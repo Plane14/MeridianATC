@@ -2736,7 +2736,7 @@ CHECKLIST_STATES: dict[str, dict[str, tuple[str, str]]] = {
         "spoilers_armed": ("them armed", "them disarmed"),
         "autopilot": ("it engaged", "it off"),
         "gps_drives_nav1": ("GPS", "NAV"),
-        "transponder_state": ("off", "standby", "test", "on", "ALT"),
+        "transponder_state": ("off", "standby", "test", "on", "ALT", "ground"),
     },
     "fr": {
         "switch": ("allumé", "éteint"),
@@ -2747,7 +2747,7 @@ CHECKLIST_STATES: dict[str, dict[str, tuple[str, str]]] = {
         "avionics_master": ("sur marche", "sur arrêt"),
         "battery_master": ("sur marche", "sur arrêt"),
         "gps_drives_nav1": ("sur GPS", "sur NAV"),
-        "transponder_state": ("arrêt", "standby", "test", "on", "ALT"),
+        "transponder_state": ("arrêt", "standby", "test", "on", "ALT", "sol"),
     },
     "de": {
         "switch": ("an", "aus"),
@@ -2755,7 +2755,7 @@ CHECKLIST_STATES: dict[str, dict[str, tuple[str, str]]] = {
         "gear_down": ("ausgefahren", "eingefahren"),
         "spoilers_armed": ("scharf", "nicht scharf"),
         "gps_drives_nav1": ("auf GPS", "auf NAV"),
-        "transponder_state": ("aus", "Standby", "Test", "an", "ALT"),
+        "transponder_state": ("aus", "Standby", "Test", "an", "ALT", "Boden"),
     },
     "nl": {
         "switch": ("aan", "uit"),
@@ -2763,7 +2763,7 @@ CHECKLIST_STATES: dict[str, dict[str, tuple[str, str]]] = {
         "gear_down": ("uit", "in"),
         "spoilers_armed": ("gewapend", "niet gewapend"),
         "gps_drives_nav1": ("op GPS", "op NAV"),
-        "transponder_state": ("uit", "standby", "test", "aan", "ALT"),
+        "transponder_state": ("uit", "standby", "test", "aan", "ALT", "grond"),
     },
 }
 

@@ -206,6 +206,16 @@ def test_transponder_modes(xp, xp_mode, expected):
     eventually(lambda: link.read().transponder_mode == 5)
 
 
+def test_transponder_ground_state_is_not_altitude(xp):
+    """X-Plane's GND knob is SimConnect state 5, however the legacy
+    transponder_mode compatibility field has to fold it onto ALT."""
+    server, link = xp
+    server.values[EXTRA["xp_transponder"]] = 5
+    assert link.connect()
+    eventually(lambda: link.read().transponder_state == 5)
+    assert link.read().transponder_mode == 4
+
+
 @pytest.mark.parametrize("engine,helo,expected", [(0, 0, 0), (1, 0, 0), (2, 0, 5),
                                                  (3, 0, 4), (4, 0, 1), (5, 0, 1),
                                                  (6, 0, 4), (7, 0, 1), (8, 0, 5),
@@ -358,6 +368,17 @@ def test_radio_and_command_writes_and_safe_noops(xp):
     assert link.loaded_flight_plan() is None and link.flight_plan_reply() is None
     assert not link.request_flight_plan() and not link.set_fuel(100)
     assert link.fuel_tanks() == []
+
+
+def test_adf_write_uses_xplane_10khz_units_and_second_receiver(xp):
+    server, link = xp
+    assert link.connect()
+    assert link.set_adf(356.5, 1) and link.set_adf(530.0, 2)
+    eventually(lambda: len(server.writes) == 2)
+    assert (RADIOS + "adf1_frequency_hz", 36) in server.writes
+    assert (RADIOS + "adf2_frequency_hz", 53) in server.writes
+    assert not link.set_adf(356.5, 3)
+    assert not link.set_adf(180, 1) and not link.set_adf(1800, 1)
 
 
 @pytest.mark.parametrize("xp_value,msfs", [(0, 0), (1, 2), (2, 6), (3, 3),

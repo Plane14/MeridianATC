@@ -203,7 +203,7 @@ class AircraftState(_ExtraEngines):
     # and the main bus in volts; -1 for either until the simulator has said.
     com1_status: int = -1
     main_bus_volts: float = -1.0
-    # TRANSPONDER STATE:1: 0 off, 1 standby, 2 test, 3 on, 4 altitude;
+    # TRANSPONDER STATE:1: 0 off, 1 standby, 2 test, 3 on, 4 altitude, 5 ground;
     # -1 until the simulator has said.
     transponder_state: int = -1
     # The aeroplane's own speeds, where the model declares them (zero where

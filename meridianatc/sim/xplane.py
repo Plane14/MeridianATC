@@ -1004,10 +1004,20 @@ class XPlaneSource:
                 state.tail_rotor_pedal_position = values["pedal_yaw"] * 100.0
         state.flaps_index = round(values.get("flaps", 0) * max(0, values.get("flap_detents", 1) - 1))
         state.flaps_detents = int(values.get("flap_detents", 0) or 0)
-        state.transponder_state = {0: 0, 1: 1, 2: 3, 3: 4, 4: 2, 5: 4, 6: 4, 7: 4}.get(
+        # X-Plane's knob order is off/standby/on/alt/test/ground. The
+        # state's SimConnect-compatible enum has a distinct ground value;
+        # flattening it into ALT made the simulator interfaces disagree
+        # about whether the transponder was in airborne Mode C or ground
+        # mode.
+        state.transponder_state = {0: 0, 1: 1, 2: 3, 3: 4, 4: 2, 5: 5, 6: 4, 7: 4}.get(
             int(values.get("xp_transponder", 0)), 0)
+        # The older transponder_mode field has no ground value and uses 5
+        # for IDENT, so ground remains folded onto ALT there even though
+        # transponder_state now carries the honest distinct value.
         state.transponder_mode = 5 if values.get("ident") else (
-            1 if state.transponder_state == 2 else state.transponder_state)
+            1 if state.transponder_state == 2
+            else 4 if state.transponder_state == 5
+            else state.transponder_state)
         state.transponder_code = f"{int(values.get('squawk', 1200)):04d}"
         # audio_com_selection is the mic selector: 0 COM1, 1 COM2. Absent
         # means "assume the radio the pilot was last on" -- COM1.
@@ -1418,11 +1428,14 @@ class XPlaneSource:
     def set_adf(self, khz, radio=1):
         """Tune an NDB on the ADF -- the receiver NAV cannot reach."""
         try:
+            radio = int(radio)
             value = float(khz)
-            if radio != 1 or not 190.0 <= value <= 1750.0:
+            if radio not in (1, 2) or not 190.0 <= value <= 1750.0:
                 return False
+            # Despite the dataref's name, DataRefs.txt declares its unit
+            # as 10 kHz: 356.5 kHz is written as 36, not 356500.
             return self._dref(
-                RADIOS + "adf1_frequency_hz", round(value * 1000.0))
+                RADIOS + f"adf{radio}_frequency_hz", round(value / 10.0))
         except (ValueError, TypeError):
             return False
 
