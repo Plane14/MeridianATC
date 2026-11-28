@@ -1499,6 +1499,18 @@ def test_the_straight_line_steers_when_no_layout_is_coming():
     assert flight._steer.called
 
 
+def test_an_unstaffed_crossing_is_not_an_atc_hold():
+    """At a field with nobody able to grant a crossing, the published
+    strip is a lookout responsibility, not a hold the aeroplane waits
+    at for ever."""
+    flight = _path_flight(None)
+    flight.session.hold_short_of = "17"
+    flight.session.crossing_granted = ""
+    flight._taxi_issuing_position = Mock(return_value=None)
+    state = _ground_state(41.24, -8.67, gs=0.0)
+    assert flight._pending_crossing_distance(state) is None
+
+
 def test_an_unstaffed_field_taxis_on_the_airports_own_taxiways():
     """Nobody giving a route does not mean no route: with the taxiways
     read, the crew follows the airport diagram, not the crow."""
@@ -4150,6 +4162,7 @@ def test_taxi_stops_short_of_an_uncleared_runway_crossing():
     flight.session.crossing_granted = ""
     flight.navdb = SimpleNamespace(runways=lambda ident: [runway])
     flight.brain = SimpleNamespace(ground_layout=lambda ident: Layout())
+    flight._taxi_issuing_position = Mock(return_value=object())
     state = _ground_state(41.2413, -8.6725, gs=4.0)
     flight._taxi_along_path(state, outbound=True)
     assert flight._stop.called

@@ -133,6 +133,13 @@ class _Taxi:
                   else "") or getattr(session, "hold_short_of", "")
         if not runway or getattr(session, "crossing_granted", ""):
             return None
+        if self._taxi_issuing_position() is None:
+            # A runway crossing clearance exists only where a controlled
+            # surface position exists to issue it. At an uncontrolled or
+            # advisory field the crew checks and crosses on its own
+            # authority; treating the published strip as an ATC hold here
+            # parks the aeroplane for a grant nobody can ever give.
+            return None
         airport = (getattr(session, "departure", None)
                    or self._get_current_airport())
         ask = getattr(getattr(self, "brain", None), "ground_layout", None)
