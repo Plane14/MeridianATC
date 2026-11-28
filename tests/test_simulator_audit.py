@@ -720,3 +720,11 @@ def test_atis_languages_share_one_information_letter():
     assert second.issue(weather).letter == first.issue(weather).letter
     rolled = first.issue(weather).letter
     assert second.issue(weather).letter == rolled
+
+
+def test_nav_frequency_decoding_distinguishes_khz_from_hz():
+    """A raw 350000 Hz ADF reading is 0.350 MHz, not 350 MHz."""
+    assert sources.decode_nav_frequency(350) == pytest.approx(0.350)
+    assert sources.decode_nav_frequency(350_000) == pytest.approx(0.350)
+    assert sources.decode_nav_frequency(110_300) == pytest.approx(110.300)
+    assert sources.decode_nav_frequency(110_300_000) == pytest.approx(110.300)

@@ -262,11 +262,15 @@ def decode_nav_frequency(raw) -> float:
     # is what keeps a kHz figure like 500 (an NDB) out of this branch.
     if 0.1 <= value <= 130.0:
         return round(value, 4)
-    # kHz.
-    if 100.0 <= value <= 2_000_000.0:
+    # kHz. The ADF band is only a few hundred kHz and the VOR/LOC band
+    # is 108-118 MHz, so neither reaches the hundreds of thousands of
+    # kHz this previously accepted -- which swallowed a Hz reading such
+    # as 350000 and reported it as a 350 MHz NAV frequency.
+    if 100.0 <= value <= 2_000.0 or 108_000.0 <= value <= 118_000.0:
         return round(value / 1000.0, 4)
     # Hz.
-    if 100_000.0 <= value <= 2_000_000_000.0:
+    if 100_000.0 <= value <= 2_000_000.0 \
+            or 108_000_000.0 <= value <= 118_000_000.0:
         return round(value / 1_000_000.0, 4)
     # BCD, the same packing the COM decoder knows.
     return decode_frequency(raw)
