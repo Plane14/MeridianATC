@@ -306,3 +306,90 @@ def test_invented_hold_short_can_be_crossed_when_asked_without_a_layout():
         session, GROUND, brain.for_station(GROUND), AWAY, asked=True)
     assert reply is not None and "cross" in reply.text.lower()
     assert session.crossing_granted == "09"
+
+
+def test_departure_route_continues_past_a_crossing_to_its_own_hold():
+    """A crossing runway's pavement is not the departure runway.
+
+    The KMVY live flight reached the bars on the near side of runway 15/33
+    and the planner mistook that connector for runway 24's holding point,
+    so no crossing was ever named and the FO called ready for departure
+    there. The route has to continue across the crossing -- with that
+    crossing explicit -- to the assigned runway's own holding point.
+    """
+    from meridianatc.atc.ground import PATH_RUNWAY, PATH_TAXI, GroundLayout
+    from meridianatc.atc.taxi import RunwayLine, plan_departure
+
+    # Taxiway A runs north at x=100. It crosses runway 09/27 at z=500,
+    # continues beyond it, then turns onto departure runway 18/36 at z=800.
+    points = [(0, 0, x, z) for x, z in (
+        (100, 0), (100, 400), (100, 500), (100, 600),
+        (100, 780), (50, 800), (0, 800))]
+    paths = []
+
+    def add(kind, a, b):
+        paths.append((kind, 0, 0, 0, a, b, 0))
+
+    add(PATH_TAXI, 0, 1)
+    add(PATH_RUNWAY, 1, 2)
+    add(PATH_RUNWAY, 2, 3)
+    add(PATH_TAXI, 3, 4)
+    add(PATH_RUNWAY, 4, 5)
+    add(PATH_RUNWAY, 5, 6)
+    layout = GroundLayout("TEST", 42.0, -8.0, points, [], paths, ["A"])
+    # XPlaneGround marks only the nodes inside published strips, not every
+    # endpoint of a runway-labelled connector. Mirror that shape here.
+    layout.runway_nodes = {("p", 2), ("p", 6)}
+    lines = [
+        RunwayLine(("18", "36"), (0.0, 0.0), (0.0, 1000.0), 15.0),
+        RunwayLine(("09", "27"), (-200.0, 500.0), (200.0, 500.0), 15.0),
+    ]
+
+    start = layout.to_latlon(100.0, 0.0)
+    plan, why = plan_departure(layout, *start, "18", lines, busy={"18"})
+    assert plan is not None, why
+    assert plan.crossings == ["09"]
+    assert plan.hold_short == "09"
+    # Before the fix the taxi ended at node 1/2, before the crossing, and
+    # the crossing list was empty. It must reach the departure runway's own
+    # connector past the crossing instead.
+    assert ("p", 3) in plan.nodes and ("p", 4) in plan.nodes
+    assert plan.nodes.index(("p", 4)) > plan.nodes.index(("p", 2))
+
+
+def test_a_runway_fragment_that_never_reaches_the_strip_is_not_an_entry():
+    """A mixed taxi/runway junction can belong to another runway's
+    crossing. If following its marked link never reaches this runway, the
+    junction is not a departure entry."""
+    from meridianatc.atc.ground import PATH_RUNWAY, PATH_TAXI, GroundLayout
+
+    points = [(0, 0, x, z) for x, z in (
+        (100, 0), (100, 400), (100, 500), (100, 600),
+        (100, 780), (50, 800), (0, 800))]
+    paths = []
+    for kind, a, b in (
+            (PATH_TAXI, 0, 1), (PATH_RUNWAY, 1, 2), (PATH_RUNWAY, 2, 3),
+            (PATH_TAXI, 3, 4), (PATH_RUNWAY, 4, 5), (PATH_RUNWAY, 5, 6)):
+        paths.append((kind, 0, 0, 0, a, b, 0))
+    layout = GroundLayout("TEST", 42.0, -8.0, points, [], paths, ["A"])
+    layout.runway_nodes = {("p", 2), ("p", 6)}
+
+    entries = layout.entries((0.0, 0.0), 0.0, 1000.0)
+    assert entries == [(800.0, ("p", 6))]
+
+
+def test_tower_answers_a_crossing_instead_of_takeoff_before_it():
+    """Even if a premature ready call is made, the tower cannot turn the
+    crossing runway's holding point into a takeoff clearance."""
+    navdb, layout = _navdb(), _layout()
+    brain = _brain(navdb, layout)
+    session = _session(("09",))
+    session.departure_runway = "24"
+    tower = Station("TEST", "TWR", 118.1, "Tower")
+    reply = brain._issue_takeoff(
+        session, tower, Mock(), brain.for_station(tower), {}, HOLD)
+    assert reply is not None
+    assert "cross" in reply.text.lower()
+    assert "takeoff" not in reply.text.lower()
+    assert not session.cleared_takeoff
+    assert session.crossing_granted == "09"

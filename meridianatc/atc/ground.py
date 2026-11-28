@@ -634,10 +634,15 @@ class GroundLayout:
                 # connector-width short of the pavement, where the leg
                 # drawn to the centreline cuts the infield corner.
                 joined = self._down_the_link(node, threshold, heading)
-                if joined is not None:
-                    node = joined
-                    along, across = self.runway_frame(*self.xy[node],
-                                                      threshold, heading)
+                if joined is None:
+                    # A mixed taxi/runway junction whose marked edges are
+                    # somebody else's crossing, or a runway fragment that
+                    # never reaches this strip, is not an entry onto this
+                    # runway at all.
+                    continue
+                node = joined
+                along, across = self.runway_frame(*self.xy[node],
+                                                  threshold, heading)
             if abs(across) > ENTRY_ACROSS_M \
                     or not -150.0 <= along <= length_m + 150.0:
                 continue
@@ -747,12 +752,27 @@ class GroundLayout:
             # from the route's end: ending the taxi past the pavement is an
             # aeroplane on the runway without a clearance.
             first_on = len(nodes) - 1
+            first_foreign = None
             for position, node in enumerate(nodes):
-                if node in self.runway_nodes:
-                    first_on = position
-                    break
                 _, across = self.runway_frame(*self.xy[node],
                                               threshold, heading)
+                if node in self.runway_nodes \
+                        and abs(across) >= HOLD_OFF_CENTRELINE_M \
+                        and first_foreign is None \
+                        and self._down_the_link(node, threshold, heading) \
+                        is None:
+                    # A runway node away from the departure runway's own
+                    # corridor, whose marked edges never reach this strip,
+                    # belongs to a crossing runway. It must not end the
+                    # taxi route as though the destination strip had been
+                    # reached, but an entry whose only holding point is
+                    # still before it is not usable as a normal departure
+                    # entry: after the crossing the aeroplane would already
+                    # be committed onto the crossing runway with nowhere
+                    # legal to stop short of its own runway. Nodes whose
+                    # marked edges do reach this strip are its connectors;
+                    # apt.dat marks those as runway segments too.
+                    first_foreign = position
                 if abs(across) < HOLD_OFF_CENTRELINE_M:
                     first_on = position
                     break
@@ -762,11 +782,12 @@ class GroundLayout:
             for position in range(first_on - 1, -1, -1):
                 _, across = self.runway_frame(*self.xy[nodes[position]],
                                               threshold, heading)
-                if abs(across) >= HOLD_OFF_CENTRELINE_M \
-                        and nodes[position] not in self.runway_nodes:
+                if abs(across) >= HOLD_OFF_CENTRELINE_M:
                     hold_at = position
                     break
             if hold_at is None or hold_at == 0 and stand is not None:
+                continue
+            if first_foreign is not None and hold_at < first_foreign:
                 continue
             out = nodes[:hold_at + 1]
             onto = nodes[hold_at:]

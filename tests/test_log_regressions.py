@@ -4403,6 +4403,26 @@ def test_a_departure_held_for_landing_does_not_ask_again():
     flight._fo_say.assert_not_called()
 
 
+def test_ready_for_departure_waits_until_crossings_are_done():
+    """Holding short of a crossing runway is not holding short of the
+    departure runway: the ready call belongs past every crossing on the
+    taxi clearance."""
+    from meridianatc.atc.session import Phase
+    flight = _ready_flight("HOLDING_SHORT", lined_up=False,
+                           phase=Phase.HOLDING_SHORT)
+    flight.session.pending_crossing = lambda: "15"
+    flight.session.crossing_granted = ""
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._fo_say.assert_not_called()
+    # Even once the crossing is granted the aeroplane is still crossing,
+    # not yet at the departure runway's bars.
+    flight.session.pending_crossing = lambda: ""
+    flight.session.crossing_granted = "15"
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._fo_say.assert_not_called()
+
+
 def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():
     """Not told to wait, the call is remade -- but on a crew's patience,
     not the twenty-five second beat."""

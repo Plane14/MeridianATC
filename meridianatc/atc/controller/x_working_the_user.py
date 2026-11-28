@@ -339,6 +339,29 @@ class _Working_the_user:
                 p.already_cleared_for_takeoff(session.aircraft, runway), station
             )
 
+        # A runway crossed on the way is still a clearance of its own. At
+        # its bars the aeroplane is in the same HOLDING_SHORT phase it will
+        # later have at the departure runway, but the tower cannot clear it
+        # for takeoff from there: FAA AIM 4-3-18 makes every runway crossing
+        # explicit, and the taxi clearance to a departure runway does not
+        # authorize entering any runway on the way. Answer the crossing
+        # instead; once that runway is behind, the ready call belongs at
+        # the departure strip.
+        pending = getattr(session, "pending_crossing", None)
+        crossing = pending() if callable(pending) else ""
+        granted = getattr(session, "crossing_granted", "")
+        if crossing or granted:
+            reply = self.crossing_clearance(
+                session, station, p, state, asked=True)
+            if reply is not None:
+                return reply
+            runway_held = crossing or granted
+            text = p.hold_short_instruction(session.aircraft, runway_held)
+            instruction = session.remember(
+                Instruction("hold_short", station_key(station), text,
+                            {"runway": runway_held}))
+            return Reply(text, station, instruction=instruction)
+
         # A takeoff clearance is issued to an aeroplane at the runway, not
         # to one still taxiing to it -- "cleared for takeoff" heard on the
         # apron is rolled onto wherever it happened to be pointing. At it
