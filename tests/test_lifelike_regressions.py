@@ -3160,3 +3160,42 @@ def test_xplane_managed_climb_engagement_has_a_vertical_mode_at_once():
     flight._dir.vs_hold.assert_called_with(True)
     flight._dir.level_change.assert_not_called()
     assert flight.state.ap_vs_mode is True
+
+
+def test_a_go_around_drops_every_autopilot_mode_not_only_the_master():
+    """A stale HDG/NAV/ALT/FLC mode is still a second pilot in the first
+    hand-flown seconds of the missed approach."""
+    flight = _flight()
+    flight._ap_mode = "managed"
+    flight.session = SimpleNamespace(
+        assigned_altitude_ft=None, assigned_heading=None)
+    flight._dir = Mock()
+    flight._dir.sim = None
+    flight.sim = None
+    flight._ga_flag_seen = False
+    flight._field_elevation = Mock(return_value=0.0)
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._goto_sub = Mock()
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._manage_radio = False
+    flight._emit = Mock()
+    flight._manual_control_required = Mock()
+    flight.state.ap_master = False
+    flight.state.ap_hdg_mode = True
+    flight.state.ap_nav_mode = True
+    flight.state.ap_alt_mode = True
+    state = SimpleNamespace(
+        source="xplane", altitude_ft=800.0, gear_down=True,
+        vertical_speed_fpm=0.0, autopilot=True)
+
+    flight._start_go_around(state)
+
+    flight._dir.autopilot.assert_called_with(False)
+    flight._dir.nav.assert_called_with(False)
+    flight._dir.level_change.assert_called_with(False)
+    assert flight.state.ap_hdg_mode is False
+    assert flight.state.ap_nav_mode is False
+    assert flight.state.ap_alt_mode is False

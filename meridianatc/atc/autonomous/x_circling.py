@@ -493,12 +493,19 @@ class _Circling:
         # fighting, the fight the stall monitor drops the AP for.
         d.approach(False)
         if self.state.ap_master or self.state.ap_speed_mode \
-                or self.state.ap_vs_mode:
+                or self.state.ap_vs_mode or self.state.ap_hdg_mode \
+                or self.state.ap_nav_mode or self.state.ap_alt_mode \
+                or getattr(state, "autopilot", False):
             d.autopilot(False)
             d.airspeed_hold(False)
             d.vs_hold(False)
             d.localizer(False)
             d.nav(False)
+            if getattr(self, "_ap_mode", "managed") == "managed":
+                # FLC is a vertical mode of its own on the managed AP;
+                # leaving it armed lets the old descent or climb rate
+                # fight the hand-flown missed approach.
+                d.level_change(False)
             self.state.ap_master = False
             self.state.ap_speed_mode = False
             self.state.ap_vs_mode = False

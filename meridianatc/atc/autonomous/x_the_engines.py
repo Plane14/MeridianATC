@@ -81,7 +81,8 @@ class _The_engines:
 
     def _engine_limits(self):
         """The type's published figures, resolved once per session."""
-        key = (getattr(getattr(self.session, "aircraft", None),
+        session = getattr(self, "session", None)
+        key = (getattr(getattr(session, "aircraft", None),
                        "type_code", "") or "",
                getattr(self, "_aircraft_class", "") or "")
         if getattr(self, "_eng_limit_key", None) != key:
@@ -91,7 +92,8 @@ class _The_engines:
 
     def _cooling(self):
         """The type's cooling kit, resolved once per session like the limits."""
-        key = (getattr(getattr(self.session, "aircraft", None),
+        session = getattr(self, "session", None)
+        key = (getattr(getattr(session, "aircraft", None),
                        "type_code", "") or "",
                getattr(self, "_aircraft_class", "") or "")
         if getattr(self, "_cooling_key", None) != key:
