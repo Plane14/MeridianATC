@@ -25,7 +25,7 @@ def _session(kind="airliner"):
     session.last_instruction = None
     session.last_clearance = None
     session.applied = []
-    session.apply = lambda values: session.applied.append(values)
+    session.apply = lambda values, kind="": session.applied.append(values)
     return session
 
 

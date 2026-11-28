@@ -258,12 +258,12 @@ immersion:
     pilot_requests: true
 flight:
   callsign: 'BEL8KA'
-  aircraft_type: A320
+  aircraft_type: BE58
   departure: ELLX
   destination: 'LIRF'
   cruise_altitude_ft: 37000
   ifr: false
-  profile: airliner
+  profile: general_aviation
   region: auto
 network:
   provider: none

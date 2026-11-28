@@ -1116,7 +1116,13 @@ class RunwayWatch:
                 "pattern_entry", station_key(station), rejoin,
                 {"runway": now, "pattern_direction": session.pattern_direction}))
         elif (not airborne and session.departure_runway == was
-                and not session.lined_up and not session.cleared_takeoff):
+                and not session.lined_up and not session.cleared_takeoff
+                and not session.taxi_path):
+            # Only a flight not yet told its route is moved to the new
+            # runway: one already taxiing was given a path to the old one's
+            # bars, and rewriting the runway under it tells the crew a lie
+            # the ground controller never said -- the aeroplane keeps the
+            # strip it was cleared to, which is what the tower works it to.
             session.departure_runway = now
             flight = "departure_moved"
         elif (airborne and session.cleared_landing

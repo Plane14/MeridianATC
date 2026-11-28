@@ -230,9 +230,9 @@ def test_engine_types(xp, engine, helo, expected):
 
 
 @pytest.mark.parametrize("engine,helo,prop,unavailable", [
-    (8, 0, 97.0, False),   # turboprop: the blue lever is the prop channel
-    (4, 0, 97.0, False),   # piston: fixed-pitch props simply read 1.0
-    (3, 0, 0.0, True),     # jet: no lever lives on the prop channel
+    (1, 0, 97.0, False),   # injected piston: the blue lever is the prop channel
+    (9, 0, 97.0, False),   # free turboprop: the blue lever is the prop channel
+    (5, 0, 0.0, True),     # jet: no lever lives on the prop channel
     (9, 1, 0.0, True),     # helicopter: that channel is the collective
 ])
 def test_the_prop_lever_is_only_named_on_fixed_wing_props(
@@ -370,13 +370,23 @@ def test_radio_and_command_writes_and_safe_noops(xp):
     assert link.fuel_tanks() == []
 
 
-def test_adf_write_uses_xplane_10khz_units_and_second_receiver(xp):
+def test_adf_frequency_is_read_in_khz(xp):
+    server, link = xp
+    server.values[RADIOS + "adf1_frequency_hz"] = 356
+    assert link.connect()
+    eventually(lambda: link.read().adf1_freq_khz == 356)
+
+
+def test_adf_write_uses_xplane_khz_units_and_second_receiver(xp):
+    """X-Plane 12.4's DataRefs.txt labels this int ``10kHz``, but the
+    running sim clamps 36 to its 190 kHz minimum and tunes 356 as
+    356 kHz: the wire value is whole kHz whatever the label says."""
     server, link = xp
     assert link.connect()
     assert link.set_adf(356.5, 1) and link.set_adf(530.0, 2)
     eventually(lambda: len(server.writes) == 2)
-    assert (RADIOS + "adf1_frequency_hz", 36) in server.writes
-    assert (RADIOS + "adf2_frequency_hz", 53) in server.writes
+    assert (RADIOS + "adf1_frequency_hz", 356) in server.writes
+    assert (RADIOS + "adf2_frequency_hz", 530) in server.writes
     assert not link.set_adf(356.5, 3)
     assert not link.set_adf(180, 1) and not link.set_adf(1800, 1)
 
@@ -453,6 +463,20 @@ def test_fuel_distribution(xp):
     assert server.writes[0] == ("sim/flightmodel/weight/m_fuel[0]", pytest.approx(20))
     assert server.writes[1] == ("sim/flightmodel/weight/m_fuel[1]", pytest.approx(30))
     assert not link.set_fuel(float("nan")) and not link.set_fuel(-1)
+
+
+def test_an_injected_piston_fuel_tank_uses_avgas_density(xp):
+    """The Baron's ``acf_en_type`` is 1 (recip injected): it is not
+    a jet, however the raw enum is ordered, so the tank conversion
+    has to follow the source's normalised engine type."""
+    server, link = xp
+    server.values.update({EXTRA["xp_engine_type"]: 1,
+                          EXTRA["fuel_capacity_kg"]: 100,
+                          EXTRA["tank_ratio0"]: 1.0,
+                          EXTRA["tank0"]: 50})
+    assert link.connect()
+    eventually(lambda: len(link.fuel_tanks()) == 1)
+    assert link.fuel_tanks()[0][1] == pytest.approx(100 * LB / 6.0)
 
 
 def test_writes_are_confirmed_by_readback(xp):
@@ -576,6 +600,25 @@ def test_foreign_senders_values_are_ignored(xp):
         rogue.close()
     time.sleep(.3)
     assert link._values.get("latitude") == 48.0
+
+
+def test_connect_paces_the_subscription_burst(xp, monkeypatch):
+    """The live sim drops most of a 1,426-datagram burst; the initial
+    subscriptions therefore go out in paced chunks instead of one flood."""
+    server, link = xp
+    sent_at = {}
+    real = link._subscribe
+
+    def recording(index, path, frequency):
+        if frequency and index not in sent_at:
+            sent_at[index] = time.monotonic()
+        return real(index, path, frequency)
+
+    monkeypatch.setattr(link, "_subscribe", recording)
+    assert link.connect()
+    assert len(sent_at) == len(link._subscriptions)
+    times = list(sent_at.values())
+    assert max(times) - min(times) >= .2
 
 
 def test_disconnect_and_unsubscribe(xp):

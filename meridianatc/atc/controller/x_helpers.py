@@ -59,12 +59,12 @@ class _Helpers:
             return ""
         return runway
 
-    def _flow_runway(self, airport, weather, *, departing: bool) -> str:
-        """The scenery flow's first end for the direction, or "".
+    def _flow_ends(self, airport, weather, *, departing: bool) -> list:
+        """Every end the scenery flow works in this direction, in order.
 
         X-Plane's apt.dat runway-in-use rules are the airport's own "which
         runway when": where one passes it outranks a wind guess, which is
-        all the fallback ever was. Nothing under MSFS -- its facility data
+        all the fallback ever was. Empty under MSFS -- its facility data
         carries no flows -- or where no flow applies.
         """
         try:
@@ -72,8 +72,33 @@ class _Helpers:
         except Exception:
             layout = None
         flow = flowmod.pick_flow(getattr(layout, "flows", None), weather)
-        ends = flow.ends(departing) if flow is not None else []
-        return normalize_runway(ends[0]) if ends else ""
+        if flow is None:
+            return []
+        return [normalize_runway(end) for end in flow.ends(departing) if end]
+
+    def _flow_runway(self, airport, weather, *, departing: bool) -> str:
+        """The scenery flow's first end for the direction, or ""."""
+        ends = self._flow_ends(airport, weather, departing=departing)
+        return ends[0] if ends else ""
+
+    def _record_runway_change(self, airport, weather, departing: bool,
+                              was: str, now: str) -> None:
+        """A runway-in-use flip, logged and queued for the tower to say.
+
+        The landing direction is the one announced; a departure-only
+        change (a preferential system) is announced when it is the only
+        one.
+        """
+        decision("runway_change", airport=airport.ident,
+                 departing=departing, was=was, now=now,
+                 wind_dir=round(float(getattr(weather, "wind_dir", 0.0) or 0.0)),
+                 wind_kt=round(float(getattr(weather, "wind_kt", 0.0) or 0.0)),
+                 gust_kt=round(float(getattr(weather, "gust_kt", 0.0) or 0.0)) or None,
+                 variable=bool(getattr(weather, "variable", False)),
+                 weather=getattr(weather, "source", "") or None)
+        if not departing or airport.ident not in self.runway_changes \
+                or self.runway_changes[airport.ident][1] != now:
+            self.runway_changes[airport.ident] = (was, now)
 
 
     def _ai_runway_choice(self, airport, weather, *, departing: bool,
@@ -163,84 +188,103 @@ class _Helpers:
     def _departure_runway(self, airport, weather) -> str:
         if airport is None:
             return "01"
-        planned = self._planned(airport, weather, "departing")
-        if planned:
-            return planned
-        flow = self._flow_runway(airport, weather, departing=True)
-        if flow:
-            return flow
-        key = (airport.ident, True)
-        first_selection = key not in self.runway_in_use
-        baseline = self._wind_runway(airport, weather, departing=True)
-        if not first_selection or not self.realism.runway_change:
-            return baseline
-        picked = self._ai_runway_choice(airport, weather, departing=True,
-                                        baseline=baseline)
-        self.runway_in_use[key] = picked
-        return picked
+        return self._runway_in_use(airport, weather, departing=True)
 
     def _arrival_runway(self, airport, weather, *, allow_ai: bool = True) -> str:
         if airport is None:
             return "01"
-        planned = self._planned(airport, weather, "landing")
+        return self._runway_in_use(airport, weather, departing=False,
+                                   allow_ai=allow_ai)
+
+    def _runway_in_use(self, airport, weather, *, departing: bool,
+                       allow_ai: bool = True) -> str:
+        """The one runway-in-use decision every position at the field works.
+
+        There is exactly one answer per field and direction, and this is the
+        only place it is made: the plan's where the operator planned one, the
+        scenery flow's where the airport's own data says which runway the
+        weather works, the wind's where neither speaks. Every consumer --
+        clearance, ground, tower, the traffic field, the ATIS -- reads this
+        or what was read from it, so the whole field hears one runway.
+
+        Whichever layer answered, the answer is then KEPT: a tower does not
+        flip its runway on a gust, a late-loading scenery file, or a METAR
+        blip. The runway in use stands while the passing flow still works it,
+        or -- where no flow passes -- while the wind leaves it usable (a
+        tailwind of 5 kt or less, gusts included, the figure both ICAO
+        PANS-ATM and the FAA's calm-wind runway use work to; UNVERIFIED: the
+        paragraph numbers). It changes only when neither holds, and every
+        change is recorded for the tower to announce.
+        """
+        key = (airport.ident, departing)
+        current = normalize_runway(self.runway_in_use.get(key) or "")
+        planned = self._planned(airport, weather,
+                                "departing" if departing else "landing")
         if planned:
+            # The operator's plan is intent, not weather: it wins outright,
+            # and a field already working another runway is told of the
+            # change.
+            if current and current != planned:
+                self._record_runway_change(airport, weather, departing,
+                                           current, planned)
+            self.runway_in_use[key] = planned
             return planned
-        flow = self._flow_runway(airport, weather, departing=False)
-        if flow:
-            return flow
-        key = (airport.ident, False)
-        first_selection = key not in self.runway_in_use
-        baseline = self._wind_runway(airport, weather, departing=False)
-        if not allow_ai:
-            return baseline
-        if not first_selection or not self.realism.runway_change:
-            return baseline
-        picked = self._ai_runway_choice(airport, weather, departing=False,
-                                        baseline=baseline)
+
+        flow_ends = self._flow_ends(airport, weather, departing=departing)
+        if current:
+            if flow_ends:
+                if current in flow_ends:
+                    # Stable within what the field's own flow works: the
+                    # answer the first selection gave is one the weather
+                    # still authorises.
+                    return current
+            elif weather is None or self._within_limits(
+                    airport, current, weather):
+                # No flow speaks for this direction: the wind's hysteresis
+                # is the whole of the law.
+                return current
+
+        picked = ""
+        if flow_ends:
+            picked = flow_ends[0]
+        elif weather is not None:
+            best = self.navdb.best_runway(
+                airport.ident, weather.wind_dir, weather.wind_kt,
+                departing=departing,
+                variable=weather.variable, gust_kt=weather.gust_kt)
+            picked = best[0] if best else ""
+        if not picked:
+            picked = current or "01"
+        if not current and not flow_ends and allow_ai \
+                and self.realism.runway_change:
+            # The bounded tactical choice is a first-selection refinement of
+            # a wind answer only; the plan's and the flow's runways are the
+            # airport's own and are not the model's to second-guess.
+            picked = self._ai_runway_choice(airport, weather,
+                                            departing=departing,
+                                            baseline=picked)
+        if current and picked != current:
+            self._record_runway_change(airport, weather, departing,
+                                       current, picked)
         self.runway_in_use[key] = picked
         return picked
 
-    def _wind_runway(self, airport, weather, *, departing: bool) -> str:
-        """The runway the wind gives, kept until the wind takes it away.
+    def _within_limits(self, airport, runway: str, weather) -> bool:
+        """Whether the wind leaves the runway usable, gusts included."""
+        try:
+            return bool(self.navdb.runway_within_limits(
+                airport.ident, runway, weather.wind_dir, weather.wind_kt,
+                gust_kt=weather.gust_kt, variable=weather.variable))
+        except Exception:
+            return False
 
-        It was worked out afresh on every call, so a wind veering through
-        the crossover flipped the runway on the next transmission and back
-        on the one after, and nobody was ever told. A tower keeps the runway
-        in use while the wind leaves it usable -- a tailwind of 5 kt or less,
-        gusts included, which is the figure both ICAO PANS-ATM (Doc 4444,
-        aerodrome control, runway in use) and the FAA's calm-wind runway use
-        work to; UNVERIFIED: the paragraph numbers -- and changes it only
-        when it does not (``NavDB.runway_within_limits``).
+    def _wind_runway(self, airport, weather, *, departing: bool) -> str:
+        """The unified runway-in-use answer, under its old name.
+
+        Kept for the callers and the tests that ask for the wind's runway:
+        the answer is the same single decision every position now works.
         """
-        best = self.navdb.best_runway(
-            airport.ident, weather.wind_dir, weather.wind_kt, departing=departing,
-            variable=weather.variable, gust_kt=weather.gust_kt,
-        )
-        choice = best[0] if best else "01"
-        if not best or not self.realism.runway_change:
-            return choice
-        key = (airport.ident, departing)
-        current = self.runway_in_use.get(key)
-        if current and current != choice:
-            if self.navdb.runway_within_limits(
-                    airport.ident, current, weather.wind_dir, weather.wind_kt,
-                    gust_kt=weather.gust_kt, variable=weather.variable):
-                return current
-            decision("runway_change", airport=airport.ident,
-                     departing=departing, was=current, now=choice,
-                     wind_dir=round(float(weather.wind_dir or 0.0)),
-                     wind_kt=round(float(weather.wind_kt or 0.0)),
-                     gust_kt=round(float(weather.gust_kt or 0.0)) or None,
-                     variable=bool(weather.variable),
-                     weather=getattr(weather, "source", "") or None)
-            # The landing direction is the one announced; a departure-only
-            # change (a preferential system) is announced when it is the
-            # only one.
-            if not departing or airport.ident not in self.runway_changes \
-                    or self.runway_changes[airport.ident][1] != choice:
-                self.runway_changes[airport.ident] = (current, choice)
-        self.runway_in_use[key] = choice
-        return choice
+        return self._runway_in_use(airport, weather, departing=departing)
 
     @classmethod
     def _departing(cls, session, state) -> bool:

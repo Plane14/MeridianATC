@@ -54,7 +54,7 @@ class _Entry_point:
             # changed is applied before it is dropped -- only the chase for
             # its readback is lost, not the instruction.
             if session.pending.values:
-                session.apply(session.pending.values)
+                session.apply(session.pending.values, session.pending.kind)
             session.clear_pending()
 
         # With Ground switched off there is no separate pushback

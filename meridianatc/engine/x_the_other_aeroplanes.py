@@ -123,11 +123,16 @@ class _The_other_aeroplanes:
         ) if state.has_position else None)
 
         # The traffic uses the runway the user has been given, so the whole
-        # field is working one configuration rather than two.
+        # field is working one configuration rather than two. Before the
+        # user has been given one the brain's runway-in-use answer stands
+        # in: the one decision every position works, so the traffic is
+        # already on the configuration the user will be given rather than
+        # inventing its own from the same wind.
+        dep_rwy, arr_rwy = self._runways_for_field(session, station.ident)
         self.traffic.set_field(
             station.ident,
-            departure_runway=session.departure_runway,
-            arrival_runway=session.arrival_runway or session.departure_runway,
+            departure_runway=dep_rwy,
+            arrival_runway=arr_rwy,
             weather=self._weather_cache.get(station.ident),
             tuned=station,
         )
@@ -251,6 +256,31 @@ class _The_other_aeroplanes:
                 <= self.LAYOUT_AHEAD_NM:
             self._ask_for_ground(destination.ident)
 
+    def _runways_for_field(self, session: FlightSession,
+                           ident: str) -> tuple[str, str]:
+        """The departure and arrival runways the field is worked on.
+
+        The session's where the user has been given one; before that the
+        brain's runway-in-use answer, so the traffic works the configuration
+        the user will be given rather than deriving its own from the same
+        wind. Empty where even the brain cannot say yet (no weather read at
+        all), which is the traffic's cue to fall back as it always has.
+        """
+        dep_rwy = session.departure_runway or ""
+        arr_rwy = session.arrival_runway or dep_rwy
+        if dep_rwy:
+            return dep_rwy, arr_rwy
+        weather = self._weather_cache.get(ident)
+        airport = self.navdb.airport(ident)
+        if airport is None or weather is None:
+            return "", ""
+        try:
+            dep_rwy = self.brain.departure_runway(airport, weather)
+            arr_rwy = self.brain.arrival_runway(airport, weather)
+        except Exception:
+            return "", ""
+        return dep_rwy or "", arr_rwy or dep_rwy or ""
+
     def _work_the_field_here(self, state: AircraftState,
                              session: FlightSession) -> None:
         """Point the traffic at the airport the aeroplane is at, with nobody
@@ -265,10 +295,11 @@ class _The_other_aeroplanes:
         airport = self.navdb.home_airport(state.latitude, state.longitude)
         if airport is None:
             return
+        dep_rwy, arr_rwy = self._runways_for_field(session, airport.ident)
         self.traffic.set_field(
             airport.ident,
-            departure_runway=session.departure_runway,
-            arrival_runway=session.arrival_runway or session.departure_runway,
+            departure_runway=dep_rwy,
+            arrival_runway=arr_rwy,
             weather=self._weather_cache.get(airport.ident),
         )
         self._follow_ground(airport.ident)

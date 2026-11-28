@@ -160,7 +160,7 @@ class CpdlcLink:
             if answer in ("wilco", "roger"):
                 instruction.read_back = True
                 if answer == "wilco" and session is not None:
-                    session.apply(instruction.values)
+                    session.apply(instruction.values, instruction.kind)
             else:
                 self.refused[instruction.kind] = time.monotonic()
                 instruction.readback_required = False

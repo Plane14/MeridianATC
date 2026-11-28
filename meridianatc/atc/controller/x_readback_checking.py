@@ -80,7 +80,7 @@ class _Readback_checking:
                                           Intent.AFFIRMATIVE,
                                           Intent.READBACK):
             pending.read_back = True
-            session.apply(pending.values)
+            session.apply(pending.values, pending.kind)
             session.clear_pending()
             return None
 
@@ -102,7 +102,7 @@ class _Readback_checking:
                     "cleared to land", "cleared for takeoff",
                     "line up and wait", "line up"))):
             pending.read_back = True
-            session.apply(pending.values)
+            session.apply(pending.values, pending.kind)
             session.clear_pending()
             return None
 
@@ -199,7 +199,7 @@ class _Readback_checking:
 
         if not wrong:
             pending.read_back = True
-            session.apply(pending.values)
+            session.apply(pending.values, pending.kind)
             session.clear_pending()
 
             # Delivery hands off to Ground once the clearance is read back;

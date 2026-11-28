@@ -73,6 +73,19 @@ class _Entry:
         self.config.immersion.autonomous_flight = False
         self._handoff()
 
+    def _waiting_for_simulator(self, aircraft) -> bool:
+        """The manual placeholder is not a verdict while a simulator is
+        expected. The link connects asynchronously, so the first reads of
+        a session are the manual source the engine holds the position with
+        until X-Plane or MSFS answers -- and the same placeholder reappears
+        when a live link is lost and being retried. Neither says what the
+        simulator itself can do, so neither may condemn it: the link's
+        recovery engages the FO when the capable source answers. A manual
+        state with the simulator switched off (``--no-sim``) is the genuine
+        case this returns False for."""
+        return (getattr(aircraft, "source", "") == "manual"
+                and bool(self.config.sim.enabled))
+
     def engage(self, session: FlightSession | None = None) -> bool:
         """The panel's engage, live: start the machine fresh wherever the
         aeroplane already is. False when there is no flight to fly yet --
@@ -338,10 +351,11 @@ class _Entry:
         self._chained = bool(
             self.config.immersion.autonomous_chained_flights)
         aircraft = self.get_state()
-        if self._enabled and aircraft is not None and autofly_limit(aircraft):
+        if (self._enabled and aircraft is not None
+                and autofly_limit(aircraft)
+                and not self._waiting_for_simulator(aircraft)):
             self._enabled = False
             self._disabled_reason = autofly_limit(aircraft)
-            self.config.immersion.autonomous_flight = False
             self._emit("info", autofly_limit(aircraft), "log.autofly_unavailable")
         self.state = AutonomousState()
         # What this airframe has taught the loops before, resolved for

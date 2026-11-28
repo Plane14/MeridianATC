@@ -102,6 +102,15 @@ def _slot(key):
                 return int(digits)
     return 0
 
+
+def _engine_type(raw):
+    """X-Plane's ``acf_en_type`` onto the state's SimConnect enum."""
+    try:
+        return {0: 0, 1: 0, 2: 5, 3: 4, 4: 1, 5: 1, 6: 4,
+                7: 1, 8: 5, 9: 5, 10: 5}.get(int(raw), -1)
+    except (TypeError, ValueError, OverflowError):
+        return -1
+
 # attribute: (dataref, multiplier); booleans retain their dataclass type.
 DATAREFS = {
     "latitude": ("sim/flightmodel/position/latitude", 1),
@@ -149,6 +158,7 @@ DATAREFS = {
     "battery_master": ("sim/cockpit2/electrical/battery_on[0]", 1),
     "main_bus_volts": ("sim/cockpit2/electrical/bus_volts[0]", 1),
     "nav1_freq": (RADIOS + "nav1_frequency_hz", .01),
+    "adf1_freq_khz": (RADIOS + "adf1_frequency_hz", 1),
     "ap_airspeed_kt": ("sim/cockpit2/autopilot/airspeed_dial_kts", 1),
     "ap_altitude_ft": ("sim/cockpit2/autopilot/altitude_dial_ft", 1),
     "ap_heading_deg": ("sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", 1),
@@ -533,6 +543,9 @@ class XPlaneSource:
     # GPS drives NAV1 properly, so it keeps the flag.
     box_nav = False
 
+    SUBSCRIBE_CHUNK = 64
+    SUBSCRIBE_GAP_S = .02
+
     def __init__(self, host="127.0.0.1", port=49000, poll_interval=.25,
                  timeout_s=1.0, disconnect_s=5.0, gone_s=30.0,
                  discovery_s=1.1):
@@ -553,9 +566,10 @@ class XPlaneSource:
         # one-minute scan vertex so new passes replace stale samples.
         self._radar = {}
         self._radar_requested = False
-        # RREF asks are one UDP packet each, sent in a burst at connect;
-        # what the loopback or the simulator's buffer drops is whichever
-        # packet it drops, which is how acf_ICAO or acf_ui_name -- the
+        # RREF asks are one UDP packet each, paced at connect so the
+        # simulator's receive buffer is not flooded; what the network
+        # still drops is whichever packet it drops, which is how
+        # acf_ICAO or acf_ui_name -- the
         # string cells, subscribed last -- answer once and never again:
         # a Baron the link keeps calling the last-saved King Air. An
         # index that never answered is re-asked until it does, up to
@@ -665,12 +679,17 @@ class XPlaneSource:
                 self._answered.clear()
                 self._unanswered = set(range(len(self._subscriptions)))
                 self._resends.clear()
-                self._resend_at = 0.0
+                self._resend_at = float("inf")
                 self._thread = threading.Thread(target=self._receive,
                                                 name="XPlane-RREF", daemon=True)
                 self._thread.start()
-                for index, (_key, path) in enumerate(self._subscriptions):
-                    self._subscribe(index, path, self.frequency)
+                for start in range(0, len(self._subscriptions), self.SUBSCRIBE_CHUNK):
+                    for index, (_key, path) in enumerate(
+                            self._subscriptions[start:start + self.SUBSCRIBE_CHUNK], start):
+                        self._subscribe(index, path, self.frequency)
+                    if start + self.SUBSCRIBE_CHUNK < len(self._subscriptions):
+                        time.sleep(self.SUBSCRIBE_GAP_S)
+                self._resend_at = time.monotonic() + 1.0
                 # Ten scan vertices is the documented tactical-weather
                 # cadence; X-Plane walks them around the aircraft itself.
                 self._request_radar(10)
@@ -873,9 +892,7 @@ class XPlaneSource:
         for i in range(1, 16):
             if f"running{i}" in values and state.engine_count > i:
                 setattr(state, f"eng{i + 1}_combustion", bool(values[f"running{i}"]))
-        state.engine_type = {0: 0, 1: 0, 2: 5, 3: 4, 4: 1, 5: 1, 6: 4,
-                             7: 1, 8: 5, 9: 5, 10: 5}.get(
-            int(values.get("xp_engine_type", -1)), -1)
+        state.engine_type = _engine_type(values.get("xp_engine_type", -1))
         prop_dirs: list[float] = []
         for i in range(max(0, min(16, int(state.engine_count or 0)))):
             raw_dir = values.get(f"propdir{i}")
@@ -910,7 +927,7 @@ class XPlaneSource:
         # a helicopter: on a fixed-wing piston or turboprop prop_ratio
         # is the prop control; jets have neither lever and a helicopter
         # keeps the collective's name for it.
-        if state.engine_type in (1, 5) and "collective_position" in values:
+        if state.engine_type in (0, 5) and "collective_position" in values:
             state.prop_pct = state.collective_position
         # The checklists' remaining cockpit, per engine first: fuel
         # pumps, generators (the one electrical switch answers the
@@ -1151,7 +1168,7 @@ class XPlaneSource:
                 if state.engine_type == 5:
                     setattr(state, f"{eng}_condition_pct",
                             values[f"mix{i}"] * 100.0)
-            if f"prop{i}" in values and state.engine_type in (1, 5):
+            if f"prop{i}" in values and state.engine_type in (0, 5):
                 setattr(state, f"{eng}_prop_pct",
                         values[f"prop{i}"] * 100.0)
             if f"trq_nm{i}" in values:
@@ -1225,6 +1242,42 @@ class XPlaneSource:
                                      for i in range(count)) * 100.0
         known = {key for key in set(DATAREFS).intersection(values)
                  if _slot(key) <= state.engine_count}
+        # The structural fields are not simulator data at all -- a read
+        # always has them, whatever answered -- and the strings arrive
+        # byte by byte rather than under their own names, so neither
+        # kind can be matched against the subscription table above.
+        # Listing ``title`` or ``type_code`` as unavailable while the
+        # aircraft's own name is sitting in them is how a panel (or
+        # ``read_now``) comes to believe the sim never said what it did.
+        known.update(("connected", "source", "timestamp", "stalled",
+                      "unavailable", "callsign"))
+        for key in STRINGS:
+            if f"{key}:0" in values:
+                known.add(key)
+        if "xp_engine_type" in values:
+            known.add("engine_type")
+        if "helicopter" in values:
+            known.add("category")
+        if "acf_path" in known:
+            # The design figures are parsed out of the .acf the path
+            # names; they are as answered as the path itself is.
+            known.update(("service_ceiling_ft", "oxygen_capacity_liters",
+                          "pressurization_capable"))
+        if "fuel_capacity_kg" in values:
+            known.add("fuel_capacity_gal")
+        if "fuel_total_lb" in known or "fuel_total_kg" in values:
+            known.add("fuel_total_gal")
+        if any(f"gear_type{i}" in values for i in range(10)) \
+                or "title" in known:
+            # gear_type is the table's answer; the floats fallback reads
+            # the aircraft's own name, as answered as the title is.
+            known.add("on_floats")
+        if "tail_dragger" in values:
+            known.add("tail_dragger")
+        if "steer_deg" in values:
+            known.add("castoring_wheel")
+        if any(f"propdir{i}" in values for i in range(16)):
+            known.add("prop_rotation_dirs")
         # The derived names the dependencies answered for -- minus the
         # slots past the engine roster, whose zero answers are not an
         # engine's state (a twin's third pump is "unavailable", not off).
@@ -1258,7 +1311,7 @@ class XPlaneSource:
             known.add("eng_itt_takeoff_c")
         if state.engine_type == 5 and "mixture_pct" in values:
             known.add("condition_pct")
-        if state.engine_type in (1, 5) and "collective_position" in values:
+        if state.engine_type in (0, 5) and "collective_position" in values:
             known.add("prop_pct")
         for i in range(1, 16):
             if state.engine_count <= i:
@@ -1275,7 +1328,7 @@ class XPlaneSource:
                                 ("rpm", f"rpm{i}")):
                 if src in values:
                     known.add(f"{eng}_{suffix}")
-            if f"prop{i}" in values and state.engine_type in (1, 5):
+            if f"prop{i}" in values and state.engine_type in (0, 5):
                 known.add(f"{eng}_prop_pct")
             if f"mix{i}" in values and state.engine_type == 5:
                 known.add(f"{eng}_condition_pct")
@@ -1432,10 +1485,11 @@ class XPlaneSource:
             value = float(khz)
             if radio not in (1, 2) or not 190.0 <= value <= 1750.0:
                 return False
-            # Despite the dataref's name, DataRefs.txt declares its unit
-            # as 10 kHz: 356.5 kHz is written as 36, not 356500.
+            # DataRefs.txt labels this integer dataref "10kHz", but the
+            # running sim writes and reads whole kHz: 36 clamps to the
+            # 190 kHz minimum while 356 tunes 356 kHz.
             return self._dref(
-                RADIOS + f"adf{radio}_frequency_hz", round(value / 10.0))
+                RADIOS + f"adf{radio}_frequency_hz", round(value))
         except (ValueError, TypeError):
             return False
 
@@ -1563,7 +1617,7 @@ class XPlaneSource:
         with self._lock:
             values = self._values.copy()
         capacity = values.get("fuel_capacity_kg", 0)
-        lb_per_gal = 6.7 if int(values.get("xp_engine_type", -1)) in (1, 5) \
+        lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 5) \
             else 6.0
         return [(f"sim/flightmodel/weight/m_fuel[{i}]",
                  capacity * values[f"tank_ratio{i}"] * LB / lb_per_gal,
@@ -1597,7 +1651,7 @@ class XPlaneSource:
                 if not present:
                     return False
                 wanted = [(path, gallons / len(present)) for path in present]
-            lb_per_gal = 6.7 if int(values.get("xp_engine_type", -1)) in (1, 5) \
+            lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 5) \
                 else 6.0
             writes = [self._dref(path, gal * lb_per_gal / LB)
                       for path, gal in wanted]

@@ -23,9 +23,13 @@ class _The_loop:
             return
         reason = autofly_limit(state)
         if reason:
+            if self._waiting_for_simulator(state):
+                # The manual placeholder while the link is negotiated or
+                # retried: not flying, but not condemned either -- the
+                # capable source's first read is what the FO answers to.
+                return
             self._enabled = False
             self._disabled_reason = reason
-            self.config.immersion.autonomous_flight = False
             self._handoff()
             self._emit("info", reason, "log.autofly_unavailable")
             return

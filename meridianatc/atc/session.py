@@ -765,7 +765,7 @@ class FlightSession:
                 # A second owed readback displaces the first. The displaced
                 # instruction was still given, so what it changed is
                 # applied: the chase for its readback is what is lost.
-                self.apply(self.pending.values)
+                self.apply(self.pending.values, self.pending.kind)
             self.pending = instruction
             # A link is up and this is the authority's instruction: it is
             # uplinked rather than voiced, and WILCO is its readback.
@@ -782,7 +782,7 @@ class FlightSession:
         if len(self.log) > 500:
             del self.log[:100]
 
-    def apply(self, values: dict[str, Any]) -> None:
+    def apply(self, values: dict[str, Any], kind: str = "") -> None:
         """Record what an accepted instruction changed."""
         if "altitude_ft" in values:
             self.assigned_altitude_ft = float(values["altitude_ft"])
@@ -799,7 +799,12 @@ class FlightSession:
             self.squawk_assigned = True
         if values.get("altimeter"):
             self.altimeter = float(values["altimeter"])
-        if "runway" in values:
+        if "runway" in values and kind not in ("cross_runway", "hold_short"):
+            # A crossing or a hold-short names the runway it is ABOUT --
+            # the pavement being crossed or held short of -- not the one
+            # the flight is leaving from: "cross runway 15" on the way to
+            # 24 must not turn the departure into a 15 departure, which
+            # is exactly what the crew then read out at the bars.
             if self.phase.outbound:
                 self.departure_runway = str(values["runway"])
             else:
