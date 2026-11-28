@@ -1118,3 +1118,29 @@ def test_cowl_flaps_stay_open_at_high_power_and_low_airspeed():
     assert fo._cowl_flap_wanted(state) == pytest.approx(1.0)
     state.throttle_pct = 20.0
     assert fo._cowl_flap_wanted(state) == pytest.approx(0.0)
+
+
+def test_cowl_flaps_close_for_an_airborne_all_engine_glide():
+    """Once nothing is making heat, open cowl flaps are drag rather than
+    cooling; the all-engine glide wants them closed. On the ground the
+    heat-soak schedule still leaves them alone."""
+    pytest.importorskip("scipy")
+    fo = _fo()
+    fo.session.aircraft.type_code = "BE58"
+    fo._aircraft_class = "piston_twin"
+    fo.state.cowl_set = 1.0
+    airborne = AircraftState(on_ground=False, engines_running=False,
+                             eng2_combustion=False)
+    fo._manage_cooling(airborne)
+    fo._dir.cowl_flaps.assert_called_once_with(0.0)
+    assert fo.state.cowl_set == 0.0
+
+    fo2 = _fo()
+    fo2.session.aircraft.type_code = "BE58"
+    fo2._aircraft_class = "piston_twin"
+    fo2.state.cowl_set = 1.0
+    ground = AircraftState(on_ground=True, engines_running=False,
+                           eng2_combustion=False)
+    fo2._manage_cooling(ground)
+    fo2._dir.cowl_flaps.assert_not_called()
+    assert fo2.state.cowl_set == 1.0

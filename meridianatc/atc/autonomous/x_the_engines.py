@@ -440,6 +440,15 @@ class _The_engines:
         the FO itself wrote, so a lever the pilot moved stays his.
         """
         if self._all_engines_out(state):
+            # Airborne with nothing making heat, the open flaps are only
+            # drag in the glide. On the ground they are left alone: heat
+            # soak after shutdown is exactly why the POH schedule parks
+            # them open, and the next engine run works them normally.
+            if not getattr(state, "on_ground", False) \
+                    and self._cooling().cowl_flaps \
+                    and self.state.cowl_set != 0.0 \
+                    and self.director.cowl_flaps(0.0):
+                self.state.cowl_set = 0.0
             return
         if not self._cooling().cowl_flaps:
             return

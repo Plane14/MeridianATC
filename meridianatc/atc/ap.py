@@ -582,7 +582,9 @@ class FlightDirector:
             else range(1, 5)
         for index in engines:
             name = f"RECIP ENG COWL FLAP POSITION:{index}"
-            if self.write(name, position, unit="Percent over 100") \
+            # MSFS publishes this one in Percent -- unlike the throttle
+            # levers' Percent over 100 -- so half-open is 50, not 0.5.
+            if self.write(name, position * 100.0, unit="Percent") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:

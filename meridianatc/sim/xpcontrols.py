@@ -133,6 +133,7 @@ OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
 THRO_USE = "sim/flightmodel/engine/ENGN_thro_use"
 MIX_USE = "sim/flightmodel/engine/ENGN_mixt"
 PITCH_USE = "sim/flightmodel/engine/POINT_pitch_deg_use"
+COWL_USE = "sim/flightmodel/engine/ENGN_cowl"
 BRAKES = {
     "AXIS_LEFT_BRAKE_SET": "sim/cockpit2/controls/left_brake_ratio",
     "AXIS_RIGHT_BRAKE_SET": "sim/cockpit2/controls/right_brake_ratio",
@@ -418,6 +419,14 @@ class XPlaneControls:
                         f"{MIX_USE}[{index}]", value / 100) and ok
                 elif path == ACT + "prop_ratio":
                     ok = self._pitch_use(index, value / 100) and ok
+                elif path == ACT + "cowl_flap_ratio":
+                    # The actuator is only the cockpit handle. With the
+                    # cowl override latched the engine cools against
+                    # ENGN_cowl; without this write the lever visibly
+                    # opened while the cylinders kept the airflow they
+                    # already had.
+                    ok = self.source._dref(
+                        f"{COWL_USE}[{index}]", value / 100) and ok
                 return ok
         if name.startswith("GENERAL ENG ANTI ICE POSITION:"):
             try:

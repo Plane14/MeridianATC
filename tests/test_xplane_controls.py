@@ -553,6 +553,7 @@ def test_engine_and_ice_variables(xp):
     assert writes[act + "mixture_ratio[0]"] == pytest.approx(0.9)
     assert writes[act + "prop_ratio[1]"] == pytest.approx(0.8)
     assert writes[act + "cowl_flap_ratio[0]"] == pytest.approx(0.5)
+    assert writes["sim/flightmodel/engine/ENGN_cowl[0]"] == pytest.approx(0.5)
     assert writes[act + "carb_heat_ratio[0]"] == pytest.approx(1.0)
     assert writes[ice + "ice_inlet_heat_on_per_engine[0]"] == 1
     assert writes[ice + "cowling_thermal_anti_ice_per_engine[0]"] == 1

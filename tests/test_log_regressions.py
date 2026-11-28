@@ -4217,6 +4217,26 @@ def test_the_throttle_lever_falls_back_to_percent_without_units():
         assert value == 50.0
 
 
+def test_the_cowl_flap_levers_write_msfs_percent_units():
+    """MSFS publishes RECIP ENG COWL FLAP POSITION in Percent, unlike
+    the throttle levers' Percent over 100: half-open is 50, not 0.5."""
+    from meridianatc.atc.ap import FlightDirector
+    writes = []
+
+    class Sim:
+        def set_variable(self, name, value, unit="Number"):
+            writes.append((name, value, unit))
+            return unit == "Percent"
+
+    director = FlightDirector(Sim())
+    assert director.cowl_flaps(0.5)
+    cowl = [w for w in writes if "COWL FLAP POSITION" in w[0]]
+    assert {name for name, _value, _unit in cowl} == {
+        f"RECIP ENG COWL FLAP POSITION:{n}" for n in (1, 2, 3, 4)}
+    assert all(value == 50.0 and unit == "Percent"
+               for _name, value, unit in cowl)
+
+
 def test_the_prop_and_mixture_levers_write_every_engine():
     """The Baron's stand: props left at low pitch governed both engines
     down to propellers that could not move the aeroplane. The levers go
