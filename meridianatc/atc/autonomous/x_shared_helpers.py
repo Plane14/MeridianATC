@@ -1171,7 +1171,43 @@ class _Shared_helpers:
                             exc_info=True)
             return []
 
+    def _wrong_pavement(self, state) -> str:
+        """The strip the aeroplane is driving onto, where it is not the one.
+
+        The designator of the runway under the aeroplane where that runway
+        is neither the departure runway nor its reciprocal -- the same
+        strip pointed the other way, which is its own problem but not an
+        incursion on another runway. Empty on the right strip, on none at
+        all (the grass and the connectors are the way there), or where
+        nothing can be told.
+        """
+        session = getattr(self, "session", None)
+        wanted = (getattr(session, "departure_runway", "") or "").upper()
+        airport = getattr(session, "departure", None)
+        ident = getattr(airport, "ident", "") if airport is not None else ""
+        if not wanted or not ident or not getattr(state, "has_position", False):
+            return ""
+        try:
+            on = (self.navdb.runway_at(
+                ident, state.latitude, state.longitude,
+                getattr(state, "heading_true", None)) or "").upper()
+        except Exception:
+            return ""
+        if not on or on == wanted:
+            return ""
+
+        def number(r: str) -> int:
+            digits = "".join(ch for ch in r if ch.isdigit())
+            return int(digits) if digits else 0
+
+        w, o = number(wanted), number(on)
+        if o and (o == w or o == (w + 17) % 36 + 1):
+            # The assigned end or the far end of the same strip.
+            return ""
+        return on
+
     def _runway_blocked(self, runway: str = "", airport=None) -> bool:
+
         """Whether anybody is on the strip the flight is about to use.
 
         The departure runway unless told otherwise, resolved the way

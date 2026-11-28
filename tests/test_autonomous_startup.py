@@ -71,3 +71,28 @@ def test_a_capable_simulator_state_never_trips_the_guard():
     assert not fo._waiting_for_simulator(capable)
     manual = AircraftState(source="manual", connected=True)
     assert fo._waiting_for_simulator(manual)
+
+
+def test_wrong_pavement_flags_another_strip_but_not_the_reciprocal():
+    """The line-up guard: cleared for 24 but physically entering the
+    15/33 strip is the incursion to stop short of; being on 06 -- the
+    same strip as 24 -- is not."""
+    fo, _config = _machine()
+    airport = SimpleNamespace(ident="KMVY")
+    session = _session()
+    session.departure = airport
+    session.departure_runway = "24"
+    fo.session = session
+    state = SimpleNamespace(has_position=True, latitude=41.39,
+                            longitude=-70.61, heading_true=221.0)
+    fo.navdb = Mock()
+    fo.navdb.runway_at.return_value = "15"
+    assert fo._wrong_pavement(state) == "15"
+    # The reciprocal end of the assigned strip is the same pavement.
+    fo.navdb.runway_at.return_value = "06"
+    assert fo._wrong_pavement(state) == ""
+    # The assigned end itself, and no pavement at all, are both fine.
+    fo.navdb.runway_at.return_value = "24"
+    assert fo._wrong_pavement(state) == ""
+    fo.navdb.runway_at.return_value = ""
+    assert fo._wrong_pavement(state) == ""

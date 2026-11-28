@@ -553,6 +553,24 @@ class _The_phase_machine:
                 if self.session.cleared_takeoff:
                     self._transition(AutonomousPhase.TAKEOFF)
                 return
+            wrong = self._wrong_pavement(state)
+            if wrong:
+                # The bars being crossed are another strip's: the runway
+                # the aeroplane is driving onto is not the one the
+                # clearance is for, and a line-up finished here is the
+                # incursion the tower then cannot undo. Stop short of
+                # the paint and say so -- the hold is the end of the
+                # line until the pilot or the tower sorts it out.
+                self._stop(state)
+                if not getattr(self.state, "wrong_pavement_said", False):
+                    self.state.wrong_pavement_said = True
+                    self._emit("error",
+                               f"Not lining up: the aeroplane is entering "
+                               f"runway {wrong}, cleared for "
+                               f"{self.session.departure_runway or '?'}",
+                               "autonomous.wrong_pavement")
+                return
+            self.state.wrong_pavement_said = False
             # Somebody on the strip the aeroplane is cleared onto: wait
             # where the hold is rather than drive on behind them. A
             # departure rolling frees the strip in seconds; an arrival
