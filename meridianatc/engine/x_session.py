@@ -14,6 +14,7 @@ from ._shared import (
     every_language,
     haversine_nm,
     log,
+    threading,
     wake_suffix,
 )
 
@@ -93,8 +94,36 @@ class _Session:
 
     def begin_session(self) -> FlightSession:
         """Build the flight session from the sim state and the config."""
+        # begin_session is also called from inside handle_text. There the
+        # caller's outer text lock cannot be released by this function, so
+        # starting the FO immediately would still be control-lock-after-
+        # text-lock -- the inverse of a control tick transmitting with its
+        # control lock held. Defer that one start until handle_text has
+        # unwound; direct callers start immediately.
+        text_owned = bool(getattr(self._text_lock, "_is_owned", lambda: False)())
         with self._text_lock:
-            return self._begin_session()
+            session = self._begin_session()
+        if self.autonomous_flight:
+            if text_owned:
+                lock = getattr(self, "_deferred_begin_lock", None)
+                if lock is None:
+                    lock = self._deferred_begin_lock = threading.Lock()
+                with lock:
+                    self._deferred_begin_flight = session
+            else:
+                self.autonomous_flight.begin_flight(session)
+        return session
+
+    def _start_deferred_autonomous(self) -> None:
+        """Start a flight deferred until the text pipeline unwound."""
+        lock = getattr(self, "_deferred_begin_lock", None)
+        if lock is None:
+            return
+        with lock:
+            session = getattr(self, "_deferred_begin_flight", None)
+            self._deferred_begin_flight = None
+        if session is not None and self.autonomous_flight:
+            self.autonomous_flight.begin_flight(session)
 
     def _begin_session(self) -> FlightSession:
         flight = self.config.flight
@@ -281,9 +310,6 @@ class _Session:
         # A new flight is a new crew: whatever the last one had already said
         # is forgotten, or the safety briefing never happens again.
         self.crew.begin(session, self.last_language)
-        # Initialize autonomous flight for this session
-        if self.autonomous_flight:
-            self.autonomous_flight.begin_flight(session)
         self._check_announcements()
         # And a new runway, so a departure held on the last flight is not
         # still waiting for it to clear on this one.

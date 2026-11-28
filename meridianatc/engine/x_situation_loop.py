@@ -98,9 +98,18 @@ class _Situation_loop:
         # tick: another radio's talk button, the copilot's mic, copy_error.
         self._drain_plugin_commands()
 
-        previous = self.state
+        # The comparison baseline is the last snapshot this sequencer
+        # consumed, not whatever the telemetry lane published a millisecond
+        # ago. Using the global newest object here would erase exactly the
+        # takeoff/touchdown transitions the watches below exist to see.
+        previous = getattr(self, "_situation_previous", self.state)
         with timed("tick.read", warn_over_ms=500):
             state = self.refresh_state()
+            self._situation_previous = state
+            # Aircraft-type reconciliation belongs to this one sequencer.
+            # Letting every web/radio caller consume the publication would
+            # make whichever thread asked first own a session rebuild.
+            self._reconcile_aircraft()
         # Renders the lane finished since the last pass, handed back on this
         # thread: the radio to the player, a crew line to its queue slot.
         self.synth.drain_renders()
@@ -308,19 +317,10 @@ class _Situation_loop:
                 log.info("the crew recovered")
             self._crew_raised = False
 
-        # Autonomous flight tick (First Officer flying the aircraft)
-        if self.autonomous_flight:
-            try:
-                with timed("tick.autonomous", warn_over_ms=500):
-                    self.autonomous_flight.tick()
-            except Exception:
-                if not getattr(self, "_autonomous_raised", False):
-                    log.warning("autonomous flight raised", exc_info=True)
-                self._autonomous_raised = True
-            else:
-                if getattr(self, "_autonomous_raised", False):
-                    log.info("autonomous flight recovered")
-                self._autonomous_raised = False
+        # The First Officer runs on the controls lane now
+        # (x_runtime_threads.py), not behind the controller's work here. A
+        # rotorcraft cyclic write or a flare correction cannot wait for a
+        # frequency import, a traffic pass or an ATIS rebuild.
 
         # A hand-flown pilot still gets the scan as an advisory. The FO's own
         # scan asks for and flies the deviation when it is flying, so this is

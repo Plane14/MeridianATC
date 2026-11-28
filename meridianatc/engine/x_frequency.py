@@ -53,13 +53,11 @@ class _Frequency:
         # Believe the write until the next read confirms it. Without this the
         # panel shows the old frequency for a poll interval, which reads as
         # the button not having worked.
-        if radio == 1 and not standby:
-            self.state.com1_active = value
-            self._tuned_by_us = value
-            return True, ""
         field_name = f"com{int(radio)}_{'standby' if standby else 'active'}"
         if hasattr(self.state, field_name):
-            setattr(self.state, field_name, value)
+            self._update_published_state(**{field_name: value})
+        if radio == 1 and not standby:
+            self._tuned_by_us = value
         return True, ""
 
     def swap_radio(self, radio: int = 1) -> tuple[bool, str]:
@@ -71,11 +69,9 @@ class _Frequency:
             active = f"com{int(radio)}_active"
             standby = f"com{int(radio)}_standby"
             if hasattr(self.state, active) and hasattr(self.state, standby):
-                was = getattr(self.state, active)
-                setattr(self.state, active, getattr(self.state, standby))
-                setattr(self.state, standby, was)
+                state = self._swap_published_values(active, standby)
                 if radio == 1:
-                    self._tuned_by_us = self.state.com1_active
+                    self._tuned_by_us = state.com1_active
             return True, ""
 
     def set_squawk(self, code: str) -> tuple[bool, str]:
@@ -84,8 +80,8 @@ class _Frequency:
             setter = getattr(self.source, "set_squawk", None)
             if setter is None or not setter(code):
                 return False, "the transponder would not take that code"
-            self.state.transponder_code = "".join(
-                c for c in str(code) if c.isdigit())[:4].rjust(4, "0")
+            self._update_published_state(transponder_code="".join(
+                c for c in str(code) if c.isdigit())[:4].rjust(4, "0"))
             return True, ""
 
     def spawn_on_runway(self) -> tuple[bool, str, str]:

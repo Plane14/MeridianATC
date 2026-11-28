@@ -61,7 +61,7 @@ class _The_simulator_link:
         # Read once before anything is told the sim is here, so the first
         # thing that asks gets the aeroplane's real position rather than the
         # placeholder the manual source was holding.
-        self.state = state
+        self._publish_state(state)
         if not capabilities(self.state.source).lvars:
             self._detach_simulator_integrations()
             self.emit("info", "X-Plane uses the browser/desktop panel. GSX, MSFS facilities, "
@@ -77,7 +77,14 @@ class _The_simulator_link:
 
         # Update autonomous flight with the new sim source
         if self.autonomous_flight and hasattr(self.autonomous_flight, 'sim'):
-            self.autonomous_flight.sim = sim
+            # Do not let a control tick finish a write through the source
+            # being replaced. The FO's own lock makes the handoff atomic.
+            control_lock = getattr(self.autonomous_flight, "_control_lock", None)
+            if hasattr(control_lock, "__enter__"):
+                with control_lock:
+                    self.autonomous_flight.sim = sim
+            else:
+                self.autonomous_flight.sim = sim
             if self.config.immersion.autonomous_flight and not autofly_limit(self.state):
                 self.autonomous_flight.enable()
 

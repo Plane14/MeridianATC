@@ -12,6 +12,7 @@ from ._shared import (
     NavDB,
     SimConnectSource,
     fly,
+    threading,
     vspeeds,
 )
 from .x_chain_flights_unchanged import _Chain_flights_unchanged
@@ -65,6 +66,11 @@ class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envel
         self.use_route = use_route
 
         self.state = AutonomousState()
+        # One control mutation at a time. The control lane ticks at 20 Hz
+        # while the panel or the session lane may engage, disengage or begin
+        # a replacement flight; the re-entrant lock keeps handoff ordering
+        # exact without serialising the whole ATC engine.
+        self._control_lock = threading.RLock()
         self._enabled = config.immersion.autonomous_flight
         # Why the FO let go on its own -- an airframe the autofly limits
         # refused -- when that is why it is off. The panel shows it where

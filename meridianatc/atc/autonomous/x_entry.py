@@ -71,7 +71,10 @@ class _Entry:
         """
         self._enabled = False
         self.config.immersion.autonomous_flight = False
-        self._handoff()
+        # A tick already in flight finishes before the handoff; after the
+        # handoff no control write from the old owner can land.
+        with self._control_lock:
+            self._handoff()
 
     def _waiting_for_simulator(self, aircraft) -> bool:
         """The manual placeholder is not a verdict while a simulator is
@@ -94,7 +97,8 @@ class _Entry:
         session = session or self.session
         if session is None:
             return False
-        self.begin_flight(session)
+        with self._control_lock:
+            self.begin_flight(session)
         return True
 
     def disengage(self) -> None:
@@ -344,7 +348,11 @@ class _Entry:
         self._broke_lever = None
 
     def begin_flight(self, session: FlightSession) -> None:
-        """Start a new autonomous flight."""
+        """Start a new autonomous flight, serialized against control ticks."""
+        with self._control_lock:
+            self._begin_flight(session)
+
+    def _begin_flight(self, session: FlightSession) -> None:
         self.session = session
         # The config's own word on chaining, re-read each flight: an
         # emergency's kill is this flight's, not the program's.

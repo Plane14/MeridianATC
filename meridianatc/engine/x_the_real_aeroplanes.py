@@ -243,6 +243,11 @@ class _The_real_aeroplanes:
                 log.warning("could not close %s", name, exc_info=True)
 
         self._stop.set()
+        # The lanes stop before their resources: no telemetry read may be
+        # inside the simulator source when it is closed, no control write
+        # may be in flight after the FO has been disengaged, and neither
+        # lane may emit into speech/AI components already closed.
+        self._stop_runtime_threads()
         with self._sim_lock:
             self._sim_wanted = False
             self._discard_simulator_attempt()

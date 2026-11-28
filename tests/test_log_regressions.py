@@ -4685,7 +4685,7 @@ def test_the_roll_tracks_the_centreline(monkeypatch):
     flight._phase_takeoff(state, 1000.0)
     args, kwargs = flight._ground_directional.call_args
     assert abs(args[1] - 173.5) < 1e-6
-    assert abs(kwargs["err_gain"] - 0.01) < 1e-9
+    assert abs(kwargs["err_gain"] - 0.03) < 1e-9
 
 
 def test_a_healthy_roll_is_not_rejected_for_a_lagging_read():
@@ -4774,7 +4774,7 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
     spool = SimpleNamespace(throttle_pct=100.0,
                             indicated_airspeed_kt=0.0,
                             ground_speed_kt=0.0)
-    assert 0.08 < flight._right_foot(spool) < 0.15
+    assert 0.04 < flight._right_foot(spool) < 0.08
     fast = SimpleNamespace(throttle_pct=100.0,
                            indicated_airspeed_kt=70.0,
                            ground_speed_kt=70.0)

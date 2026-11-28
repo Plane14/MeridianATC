@@ -3,6 +3,34 @@
 Line-by-line audit by 10 parallel readers + manual verification. Each finding:
 severity · status (CONFIRMED / SUSPECTED) · file:line · effect · real-world expectation.
 
+## Fixed (multithreading audit pass, 2026-11-28)
+
+- **Simulator reads and control writes were serialized behind ATC work.**
+  The situation loop alternated a blocking simulator read, all controller
+  work and the First Officer tick. Telemetry and controls now run as
+  named lanes, while the situation loop remains the ATC sequencer.
+- **Published `AircraftState` objects were mutated after exposure.** Radio
+  and transponder writes now publish replacement snapshots under the
+  publication lock; readers never see a half-written aeroplane.
+- **The situation baseline could erase takeoff/touchdown transitions.**
+  It is now the last snapshot the sequencer itself consumed, not whichever
+  newer object the telemetry lane happened to publish first.
+- **MSFS, X-Plane, manual and replay source I/O was not serialized.**
+  Public reads/writes on each simulator connection now share a re-entrant
+  per-source lock, including X-Plane's multi-packet axis operations.
+- **Session startup had a text-lock/control-lock inversion.** A control
+  tick transmits while holding the control lock, so a nested session start
+  is deferred until the text pipeline unwinds; direct starts remain
+  synchronous.
+- **Continuous-axis slew depended on loop cadence.** It is now limited by
+  elapsed wall time, preserving the validated control rate when the FO
+  runs faster than the old quarter-second loop.
+- **Simulator-source replacement and shutdown could race live control**
+  writes. Source handoff uses the FO control lock, and both runtime lanes
+  are stopped before audio, AI, simulator or navigation resources close.
+- **The web transcript reader iterated a deque while other lanes appended.**
+  Transcript reads and writes now share a lock.
+
 ## Fixed (turnaround + verification pass, 2026-11-19)
 
 - **#54** Go-around releases armed AP/VS/SPD modes — `_start_go_around`

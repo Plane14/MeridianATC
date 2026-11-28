@@ -27,6 +27,30 @@ X-Plane 12 ──UDP RREF──>       ↑
   `llm/rendering` rephrases engine-approved text with every fact token
   validated against the approved wording. Either can be absent entirely.
 
+## Runtime lanes
+
+The engine runs three cooperating lanes after startup:
+
+* **Telemetry** (`MeridianATC-telemetry`) owns simulator reads and publishes
+  one whole immutable `AircraftState` snapshot at a time. A slow SimConnect
+  round trip therefore cannot hold up ATC radio work or aircraft control.
+* **Controls** (`MeridianATC-controls`) owns the First Officer at a 20 Hz
+  cadence. Rotorcraft axes, stall recovery, engine/weather watches and the
+  fixed-wing phase machine are serialized by the FO's control lock; engage,
+  disengage, handoff and session replacement cannot interleave with a tick.
+* **Situation** (`MeridianATC-situation`) remains the ATC sequencer. It
+  consumes the newest published snapshot, compares it with the last snapshot
+  the sequencer itself consumed, and does not perform a blocking live-sim
+  read of its own.
+
+Simulator-source I/O is serialized per connection (MSFS SimConnect, X-Plane
+UDP, manual and replay sources), so telemetry reads cannot interleave with
+radio, axis or flight-plan writes. Operator radio writes optimistically
+publish replacement snapshots rather than mutating state other lanes are
+already reading. Continuous axis demands are slewed by elapsed time rather
+than by tick count, preserving the validated control rates independent of
+cadence.
+
 ## Layout
 
 Invented traffic uses interchangeable render backends: `SimTraffic` drives

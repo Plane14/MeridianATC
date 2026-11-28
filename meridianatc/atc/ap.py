@@ -39,6 +39,7 @@ and asks again next tick.
 from __future__ import annotations
 
 import logging
+import time
 
 log = logging.getLogger(__name__)
 
@@ -70,18 +71,28 @@ class FlightDirector:
         # each channel's demand is slewed to the call's step, the
         # continuous correction a hand makes.
         self._axis_pos: dict[bytes, float] = {}
+        self._axis_at: dict[bytes, float] = {}
 
-    # The most a continuous axis may move per call: at the loop's
-    # quarter-second cadence a control reaches its stop in about a
-    # second, and callers at slower cadences simply walk slower.
-    _AXIS_SLEW = 0.2
+    # The most a continuous axis may move per second. The original loop
+    # ran four times a second and walked 0.2 a call; the control lane now
+    # runs faster, so cadence must not make the aeroplane five times as
+    # violent. Measuring the wall time keeps the same one-second-ish full
+    # travel at every cadence.
+    _AXIS_SLEW_PER_S = 0.8
 
     def _slewing(self, axis: bytes, position: float) -> float:
-        """The demand walked toward, at most a step from the last one."""
-        prev = self._axis_pos.get(axis, position)
-        step = max(-self._AXIS_SLEW, min(self._AXIS_SLEW,
-                                       position - prev))
-        pos = self._axis_pos[axis] = prev + step
+        """The demand walked toward, at most the elapsed time allows."""
+        now = time.monotonic()
+        prev = self._axis_pos.get(axis)
+        if prev is None:
+            pos = position
+        else:
+            elapsed = max(0.0, now - self._axis_at.get(axis, now))
+            limit = self._AXIS_SLEW_PER_S * elapsed
+            step = max(-limit, min(limit, position - prev))
+            pos = prev + step
+        self._axis_pos[axis] = pos
+        self._axis_at[axis] = now
         return pos
 
     # -- plumbing ---------------------------------------------------------

@@ -722,7 +722,13 @@ def create_app(engine: Engine, broadcaster: Broadcaster) -> FastAPI:
         connection open. The window on this machine is fed the same
         transmissions as they happen, over the socket, and does not use this.
         """
-        kept = list(engine.transcript)[-max(1, min(limit, 200)):]
+        transcript_lock = getattr(engine, "_transcript_lock", None)
+        if transcript_lock is None:
+            entries = list(engine.transcript)
+        else:
+            with transcript_lock:
+                entries = list(engine.transcript)
+        kept = entries[-max(1, min(limit, 200)):]
         return {"transmissions": kept}
 
     @app.get("/api/history")

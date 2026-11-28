@@ -66,7 +66,12 @@ class _Setup:
             if params.get("radio"):
                 # "com1"/"com2", so a panel can give each radio its own page.
                 entry["radio"] = params["radio"]
-            self.transcript.append(entry)
+            transcript_lock = getattr(self, "_transcript_lock", None)
+            if transcript_lock is None:
+                self.transcript.append(entry)
+            else:
+                with transcript_lock:
+                    self.transcript.append(entry)
             if self.history is not None:
                 # The durable copy: who, what, and on which station, into the
                 # session the flight opened. Nothing here reaches back into
@@ -570,8 +575,10 @@ class _Setup:
         self._start_ptt()
 
         self._stop.clear()
+        self._start_runtime_threads()
         self._situation_thread = threading.Thread(
-            target=self._situation_loop, daemon=True
+            target=self._situation_loop,
+            name="MeridianATC-situation", daemon=True
         )
         self._situation_thread.start()
 

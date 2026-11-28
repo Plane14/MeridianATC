@@ -31,6 +31,7 @@ import math
 import random
 import re
 import sqlite3
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -476,6 +477,7 @@ __all__ = [
     "random",
     "re",
     "sqlite3",
+    "threading",
     "time",
     "Callable",
     "dataclass",

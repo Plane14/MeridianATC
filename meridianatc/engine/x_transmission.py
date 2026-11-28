@@ -327,7 +327,12 @@ class _Transmission:
         refused, when the recogniser was unsure of it.
         """
         with self._text_lock:
-            return self._handle_text(text, language, speaker, confidence)
+            reply = self._handle_text(text, language, speaker, confidence)
+        # A session begun inside the text pipeline cannot start the FO while
+        # the outer text lock is still held (the control lane transmits in
+        # the opposite lock order). It starts as soon as the pipeline unwinds.
+        self._start_deferred_autonomous()
+        return reply
 
     def _handle_text(self, text: str, language: str | None,
                      speaker: str, confidence: float) -> Reply | None:

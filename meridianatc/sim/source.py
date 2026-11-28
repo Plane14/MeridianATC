@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import functools
 import logging
 import math
 import re
@@ -32,6 +33,38 @@ from .serial import serialize
 from .state import AircraftState, floats_said, normalize_angle
 
 log = logging.getLogger(__name__)
+
+
+def serialized_methods(*names: str):
+    """Serialize a simulator source's public I/O on one re-entrant lock.
+
+    The runtime reads telemetry on its own thread while control, radio and
+    test callers write from others. SimConnect's wrapper is not thread-safe,
+    and even X-Plane's UDP socket must not interleave multi-step operations.
+    The lock is re-entrant because public connect/read helpers deliberately
+    call one another.
+    """
+
+    def decorate(cls):
+        for name in names:
+            original = cls.__dict__.get(name)
+            if original is None or isinstance(original, property):
+                continue
+
+            @functools.wraps(original)
+            def locked(self, *args, _original=original, **kwargs):
+                lock = getattr(self, "_io_lock", None)
+                if lock is None:
+                    # Tests occasionally instantiate with __new__; production
+                    # constructors assign the shared lock before exposure.
+                    lock = self._io_lock = threading.RLock()
+                with lock:
+                    return _original(self, *args, **kwargs)
+
+            setattr(cls, name, locked)
+        return cls
+
+    return decorate
 
 
 class StateSource(Protocol):
@@ -518,6 +551,12 @@ _ENGINE_ATTR = re.compile(
     r"^(?:eng(\d+)_|magneto(\d+)_(?:left|right))")
 
 
+@serialized_methods(
+    "connect", "read_now", "value", "read",
+    "set_com", "pushback", "pushback_stop", "swap_com", "set_nav",
+    "set_adf", "set_squawk", "set_variable", "_send", "loaded_flight_plan",
+    "request_flight_plan", "flight_plan_reply", "load_fms_plan",
+    "fuel_tanks", "set_fuel", "close")
 class SimConnectSource:
     """Reads aircraft state from Microsoft Flight Simulator over SimConnect."""
 
@@ -912,6 +951,10 @@ class SimConnectSource:
         self._silent: dict[str, int] = {}
         self._state = AircraftState()
         self._lock = threading.Lock()
+        # Public reads and writes are serialized on this re-entrant lock by
+        # serialized_methods; the telemetry lane can therefore poll while
+        # control and radio writes arrive from other runtime lanes.
+        self._io_lock = threading.RLock()
         # Events are mapped to the simulator once each and kept. Mapping is a
         # round trip, and tuning a radio should not pay for one.
         self._events: dict[bytes, object] = {}
@@ -2589,6 +2632,10 @@ def _radio_callsign(registration: str, airline: str, number: str,
 # --------------------------------------------------------------------------
 
 
+@serialized_methods(
+    "read", "update", "set_com", "swap_com", "set_nav", "set_adf",
+    "set_squawk", "pushback", "loaded_flight_plan", "request_flight_plan",
+    "flight_plan_reply", "load_fms_plan", "fuel_tanks", "set_fuel", "close")
 class ManualSource:
     """A state the operator sets directly, for use without a simulator.
 
@@ -2598,6 +2645,7 @@ class ManualSource:
     """
 
     def __init__(self, state: AircraftState | None = None):
+        self._io_lock = threading.RLock()
         self._state = state or AircraftState(connected=True, source="manual")
         self._state.connected = True
         self._state.source = "manual"
@@ -2750,11 +2798,15 @@ class ReplayFrame:
     fields: dict
 
 
+@serialized_methods(
+    "connect", "read", "loaded_flight_plan", "request_flight_plan",
+    "flight_plan_reply", "load_fms_plan", "fuel_tanks", "set_fuel", "close")
 class ReplaySource:
     """Plays a scripted sequence of state changes against a wall clock."""
 
     def __init__(self, frames: Iterable[ReplayFrame], loop: bool = False,
                  speed: float = 1.0):
+        self._io_lock = threading.RLock()
         self.frames = sorted(frames, key=lambda f: f.at_s)
         self.loop = loop
         self.speed = max(0.01, speed)

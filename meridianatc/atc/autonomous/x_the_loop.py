@@ -6,6 +6,7 @@ from ._shared import (
     autofly_limit,
     capabilities,
     log,
+    threading,
     time,
 )
 
@@ -14,7 +15,16 @@ class _The_loop:
     # -- the loop ------------------------------------------------------------
 
     def tick(self) -> None:
-        """Main autonomous flight loop. Called from the situation loop."""
+        """Main autonomous flight loop, run by the controls lane."""
+        lock = getattr(self, "_control_lock", None)
+        if lock is None:
+            # Unit tests often build the FO with __new__; production assigns
+            # the lock in AutonomousFlight.__init__ before the lanes exist.
+            lock = self._control_lock = threading.RLock()
+        with lock:
+            self._tick_locked()
+
+    def _tick_locked(self) -> None:
         if not self._enabled:
             return
 

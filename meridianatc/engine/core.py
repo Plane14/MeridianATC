@@ -74,6 +74,7 @@ from ._shared import (
     tone_for,
 )
 from .x_frequency import _Frequency
+from .x_runtime_threads import _Runtime_threads
 from .x_session import _Session
 from .x_setup import _Setup
 from .x_situation_loop import _Situation_loop
@@ -89,7 +90,7 @@ from .x_the_simulator_link import _The_simulator_link
 from .x_transmission import _Transmission
 
 
-class Engine(_Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_plan_the, _The_language_follows, _State_and_weather, _Frequency, _Test_tools_traffic, _Transmission, _The_people_who, _Speaking, _Situation_loop, _The_other_aeroplanes):
+class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_plan_the, _The_language_follows, _State_and_weather, _Frequency, _Test_tools_traffic, _Transmission, _The_people_who, _Speaking, _Situation_loop, _The_other_aeroplanes):
     """Runs the ATC simulation for one flight."""
 
     def __init__(
@@ -633,6 +634,13 @@ class Engine(_Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_p
         self._ptt = None
         self._stop = threading.Event()
         self._situation_thread: threading.Thread | None = None
+        # Runtime lanes. Telemetry owns simulator reads; controls own the
+        # First Officer. Publication is one whole immutable snapshot at a
+        # time, never a half-written aircraft.
+        self._telemetry_thread: threading.Thread | None = None
+        self._autonomous_thread: threading.Thread | None = None
+        self._state_publish_lock = threading.Lock()
+        self._state_publication = 0
         self._busy = threading.Lock()
         # One pilot call at a time, spoken or typed. The spoken pipeline's
         # lock covers the transcription worker only; a typed call off the
@@ -640,6 +648,8 @@ class Engine(_Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_p
         # thread used to reach handle_text and retune mid-response, where
         # both callers then ate the same pending readback.
         self._text_lock = threading.RLock()
+        self._deferred_begin_lock = threading.Lock()
+        self._deferred_begin_flight = None
         # Who is really on the frequency, where a network is configured. The
         # one thing this program must never do is talk over a person.
         # Offline mode: nothing that can reach out is registered -- the poll
@@ -743,6 +753,7 @@ class Engine(_Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_p
         # last. Short: it is what a panel shows, not an archive, and the log
         # files are where a transmission goes to be kept.
         self.transcript: deque = deque(maxlen=200)
+        self._transcript_lock = threading.Lock()
         # The durable transcript (StormATC's session history, ported):
         # SQLite in the data root, opened lazily by the flight that begins.
         self.history = None

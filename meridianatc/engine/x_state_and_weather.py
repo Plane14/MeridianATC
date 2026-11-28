@@ -5,6 +5,7 @@ from ._shared import (
     AtisGenerator,
     AtisReport,
     FlightProfile,
+    ManualSource,
     Phase,
     Weather,
     WeatherSample,
@@ -18,6 +19,7 @@ from ._shared import (
     parse_metar,
     replace,
     reply_language,
+    threading,
     time,
     variation,
     weather_from_sim,
@@ -29,20 +31,91 @@ class _State_and_weather:
     # state and weather
     # ------------------------------------------------------------------
 
-    def refresh_state(self) -> AircraftState:
+    def _publication_lock(self):
+        lock = getattr(self, "_state_publish_lock", None)
+        if lock is None:
+            # Hand-built test engines do not run Engine.__init__; production
+            # always assigns this before a lane can publish.
+            lock = self._state_publish_lock = threading.Lock()
+        return lock
+
+    def _publish_state(self, state: AircraftState) -> None:
+        """Publish one whole simulator snapshot to every runtime lane.
+
+        The object itself is never mutated after publication: each source
+        builds a fresh AircraftState for a read, so web, control and
+        situation readers can use the newest whole object without a lock of
+        their own. The sequence is diagnostic publication ordering.
+        """
+        with self._publication_lock():
+            self.state = state
+            self._state_publication = getattr(
+                self, "_state_publication", 0) + 1
+
+    def _update_published_state(self, **fields) -> AircraftState:
+        """Publish an optimistic operator write as a new immutable snapshot.
+
+        A radio write is confirmed by the simulator a read later, but the
+        panel should answer immediately. The old code wrote onto the shared
+        AircraftState itself; with telemetry, controls and the web server on
+        different lanes that object must stay read-only after publication.
+        The replacement is built under the publication lock so a telemetry
+        snapshot cannot be overwritten by a stale optimistic copy.
+        """
+        with self._publication_lock():
+            state = replace(self.state, **fields)
+            self.state = state
+            self._state_publication = getattr(
+                self, "_state_publication", 0) + 1
+        return state
+
+    def _swap_published_values(self, first: str, second: str) -> AircraftState:
+        """Atomically interchange two fields on the published snapshot."""
+        with self._publication_lock():
+            state = replace(
+                self.state,
+                **{first: getattr(self.state, second),
+                   second: getattr(self.state, first)})
+            self.state = state
+            self._state_publication = getattr(
+                self, "_state_publication", 0) + 1
+        return state
+
+    def _read_state_now(self) -> AircraftState:
+        """A synchronous read, used before startup and by cheap manual sources."""
         try:
-            self.state = self.source.read()
+            state = self.source.read()
         except Exception as exc:
             if not getattr(self, "_state_read_failed", False):
                 log.warning("state read failed; flying on the last "
                             "numbers: %s", exc, exc_info=True)
             self._state_read_failed = True
-        else:
-            if getattr(self, "_state_read_failed", False):
-                log.info("state reads recovered")
-            self._state_read_failed = False
-            self._reconcile_aircraft()
-        return self.state
+            return self.state
+        if getattr(self, "_state_read_failed", False):
+            log.info("state reads recovered")
+        self._state_read_failed = False
+        self._publish_state(state)
+        return state
+
+    def refresh_state(self) -> AircraftState:
+        """The newest telemetry snapshot for the situation lane.
+
+        Once the telemetry lane is running this deliberately does not read
+        the simulator again: a slow SimConnect round trip belongs off the
+        ATC sequencer. Before startup (or in hand-built test engines) the
+        old synchronous path is still the truthful one.
+        """
+        telemetry = getattr(self, "_telemetry_thread", None)
+        if (telemetry is None or not telemetry.is_alive()
+                or isinstance(self.source, ManualSource)):
+            # Manual/no-sim callers write the aeroplane directly and then
+            # refresh it synchronously; making them race a 20 ms lane would
+            # turn a deterministic scripted flight into timing. Live sources
+            # stay lane-owned: their reads are the expensive ones.
+            return self._read_state_now()
+
+        with self._publication_lock():
+            return self.state
 
     def _reconcile_aircraft(self) -> None:
         """Rebuild the session when the simulator's type lands on it.

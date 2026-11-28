@@ -23,7 +23,6 @@ is never silently moved to another strip.
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 from meridianatc.atc import flows as flowmod
 from meridianatc.atc.controller import ControllerBrain
@@ -150,7 +149,7 @@ def test_a_real_wind_shift_flips_once_and_is_announced():
     shifted = _weather(120.0, 20.0)
     flipped = brain.departure_runway(airport, shifted)
     assert flipped == "15"
-    assert brain.runway_changes.get(("KMVY")) == ("33", "15")
+    assert brain.runway_changes.get("KMVY") == ("33", "15")
     for _ in range(5):
         assert brain.departure_runway(airport, shifted) == "15"
 
@@ -205,9 +204,9 @@ def test_departure_and_arrival_are_tracked_independently():
 # ---------------------------------------------------------------------------
 
 def _watch_fixture():
+    from meridianatc.atc.session import Instruction  # noqa: F401  (import order)
     from meridianatc.atc.watch import RunwayWatch
     from meridianatc.navdata.db import Station
-    from meridianatc.atc.session import Instruction  # noqa: F401  (import order)
 
     brain = SimpleNamespace(
         realism=SimpleNamespace(runway_change=True),

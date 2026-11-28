@@ -20,7 +20,7 @@ from dataclasses import fields
 from pathlib import Path
 
 from .models import XP_READ_ALIASES, XP_WRITE_ALIASES, xp_model_key
-from .source import SimConnectSource
+from .source import SimConnectSource, serialized_methods
 from .state import AircraftState, floats_said
 from .xpcontrols import OVERRIDES, OVR, READS, XPlaneControls
 
@@ -521,6 +521,13 @@ for _w in range(16):
         f"ignition_on{_w}", 1)
 
 
+@serialized_methods(
+    "connect", "weather_radar_points", "read", "read_now", "dref",
+    "value", "subscribe", "_dref", "_command", "set_com", "swap_com",
+    "set_nav", "set_adf",
+    "set_squawk", "pushback", "set_variable", "_send", "loaded_flight_plan",
+    "request_flight_plan", "flight_plan_reply", "load_fms_plan",
+    "fuel_tanks", "set_fuel", "close")
 class XPlaneSource:
     # The simulator's level-change is pitch-for-speed: the throttle
     # manager chases the same airspeed, and two controllers on one
@@ -561,6 +568,10 @@ class XPlaneSource:
         self._stop = threading.Event()
         self._answered = threading.Event()
         self._lock = threading.Lock()
+        # Public source operations also run under this re-entrant I/O lock
+        # (serialized_methods); the receive thread keeps using _lock for the
+        # value cache it owns.
+        self._io_lock = threading.RLock()
         self._values = {}
         # Timestamped weather-radar scan points, keyed by the simulator's
         # one-minute scan vertex so new passes replace stale samples.
