@@ -725,7 +725,13 @@ class _The_checklist_answered:
             pedal = max(-pedal_max, min(
                 pedal_max, pedal + max(-err_share,
                                        min(err_share, err * err_gain))))
-        if abs(err) < 1.5 and abs(rate) < 1.0:
+        # The deadband the standing veer hides in: at a hundred knots a
+        # degree and a half of un-answered error is eight metres of
+        # runway width in ten seconds, and a pedal forced to zero while
+        # the load persists guarantees the drift restarts the moment
+        # each correction ends. Half a degree is still wider than the
+        # measurement noise the band exists to ignore.
+        if abs(err) < 0.8 and abs(rate) < 1.0:
             pedal = 0.0
         # Walked like the taxi wheel, and smoothed harder than it: the
         # measured rate this demand answers is itself the weave, and a
@@ -823,7 +829,13 @@ class _The_checklist_answered:
         rotate = ((getattr(self.state, "rotate_speed_kt", 0.0) or 0.0)
                   or 55.0)
         balance = self._prop_rotation_balance(state)
-        return (0.12 * throttle * balance * max(
+        # Half the historic figure: on the live Baron the 0.12 lead was
+        # itself the roll's standing rightward disturbance -- X-Plane's
+        # torque model on a symmetric twin is far milder than the real
+        # airframe's, and the logged rolls showed the feedback law
+        # fighting a right veer (heading 222.4 -> 224.0 against the
+        # strip's 221) with left pedal the whole way down the runway.
+        return (0.05 * throttle * balance * max(
             0.0, 1.0 - ias / max(1.0, rotate)))
 
 

@@ -1130,7 +1130,7 @@ class _The_phase_machine:
                 # arrives at half the rollout's proportional gain: a roll
                 # corrects smoothly, where the larger share made each
                 # centreline correction the next swerve's push.
-                rate_damp=0.25, err_share=0.5, err_gain=0.01)
+                rate_damp=0.25, err_share=0.5, err_gain=0.03)
             # The foot a prop takeoff is flown with: torque, slipstream
             # and P-factor are the roll's standing load, led before the
             # heading can leave. Its side follows the propeller rotation;
