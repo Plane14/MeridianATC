@@ -602,6 +602,23 @@ class _Shared_helpers:
         if vs_fpm:
             vs_fpm = max(lim["vs_dn_fpm"], min(float(vs_fpm),
                                              lim["vs_up_fpm"]))
+            # The capture shape: an unshaped demand holds the full rate
+            # all the way to the target, and the level-off gate -- inside
+            # two hundred feet *and* slower than two hundred a minute --
+            # is one a full-rate arrival can never satisfy. It blows the
+            # level, the demand flips to the whole opposite rate, and the
+            # porpoise is the flight. Three feet a minute per foot of
+            # error arrives at the gate on a decaying rate instead: a
+            # thousand out still earns the full rate, sixty out is
+            # already under the gate's figure. Only a demand that agrees
+            # with the error's own direction is shaped -- a clearance
+            # answered the other way is a level change, not a capture.
+            if altitude:
+                err_ft = (self._safe_altitude(state, altitude, lim)
+                          - self._flown_altitude_ft(state))
+                if err_ft * vs_fpm > 0.0:
+                    mag = min(abs(vs_fpm), abs(err_ft) * 3.0)
+                    vs_fpm = mag if vs_fpm > 0.0 else -mag
             vs_fpm = self._climb_within_speed(state, vs_fpm, lim)
             # The bug is slewed to the demand, not stepped: the AP's
             # pitch answer follows a ramp instead of a stair.
