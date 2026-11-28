@@ -24,6 +24,44 @@ struct AircraftState {
     bool ground = false, taxi = false, land = false, beacon = true, strobe = false, nav = true;
 };
 
+struct RotationRates {
+    double engineRpm = 0, propRpm = 0;
+};
+
+// CSL models animate through XPMP2's engine/prop rotation datarefs; the
+// traffic feed carries no engine telemetry, so the rendered speed is the
+// plausible type-dependent state the lights and motion already publish.
+// ``classification`` is the Doc8643 code XPMP2 matched, like L1P or H1T.
+inline RotationRates RotationFor(const AircraftState& s,
+                                 const std::string& classification) {
+    RotationRates rates;
+    if (s.type == "GLID") return rates;
+    // Airborne engines windmill even when a beacon update is absent. On
+    // the ground the beacon is the engine-running cue; a moving aircraft
+    // is plainly not parked either.
+    const bool running = !s.ground || s.beacon || s.gs > 2.0;
+    if (!running) return rates;
+    const double motion = std::clamp(s.gs / (s.ground ? 40.0 : 250.0), 0.0, 1.0);
+    const bool rotor = !classification.empty() && classification.front() == 'H';
+    const char engine = classification.size() >= 3 ? classification[2] : '?';
+    if (rotor) {
+        rates.propRpm = s.ground ? 280.0 + 120.0 * motion : 450.0;
+        rates.engineRpm = 5000.0;
+    } else {
+        if (engine == 'T')
+            rates.propRpm = s.ground ? 900.0 + 600.0 * motion : 1600.0;
+        else if (engine == 'P' || engine == 'E')
+            rates.propRpm = s.ground ? 650.0 + 1250.0 * motion : 2400.0;
+        if (engine == 'T')
+            rates.engineRpm = 10000.0;
+        else if (engine == 'P' || engine == 'E')
+            rates.engineRpm = rates.propRpm;
+        else
+            rates.engineRpm = s.ground ? 2500.0 + 3500.0 * motion : 6500.0;
+    }
+    return rates;
+}
+
 inline std::string Text(const Json& j, const char* key, size_t max, bool required = false) {
     if (!j.contains(key) && !required) return {};
     auto s = j.at(key).get<std::string>();

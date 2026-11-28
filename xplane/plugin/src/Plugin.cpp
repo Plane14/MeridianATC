@@ -169,9 +169,16 @@ public:
     // The drawn reference point's height over the probed terrain,
     // feet; -1 until the first ground probe answers.
     double agl_ft = -1.0;
+    std::string classification;
+    double animationAt = -1.0;
+    float propAngle = 0.0f, engineAngle = 0.0f;
     TrafficAircraft(const AircraftState& s, double now) :
         Aircraft(s.type, s.op, s.livery, 0, "", s.id), motion(s, now),
-        modelKey(s.type + "\n" + s.op + "\n" + s.livery) { Apply(s, now, false); }
+        modelKey(s.type + "\n" + s.op + "\n" + s.livery) {
+        classification = GetModelInfo().doc8643Classification;
+        animationAt = now;
+        Apply(s, now, false);
+    }
     ~TrafficAircraft() override { if (probe) XPLMDestroyProbe(probe); }
     void Apply(const AircraftState& s, double now, bool update = true) {
         applied = s;
@@ -195,8 +202,24 @@ public:
         SetOnGrnd(s.ground); bClampToGround = s.ground;
         SetVisible(visible);
     }
+    void AnimateRotation(const AircraftState& s, double now) {
+        if (animationAt < 0.0) animationAt = now;
+        const double dt = std::clamp(now - animationAt, 0.0, 0.25);
+        animationAt = now;
+        const auto rates = RotationFor(s, classification);
+        propAngle = static_cast<float>(Wrap(propAngle + rates.propRpm * 6.0 * dt));
+        engineAngle = static_cast<float>(Wrap(engineAngle + rates.engineRpm * 6.0 * dt));
+        // Both the angle and speed families are fed: CSL packages differ
+        // over which one drives the rotation, and XPMP2 synchronises rpm
+        // with radians/second inside its setter.
+        SetPropRotAngle(propAngle);
+        SetPropRotRpm(static_cast<float>(rates.propRpm));
+        SetEngineRotAngle(engineAngle);
+        SetEngineRotRpm(static_cast<float>(rates.engineRpm));
+    }
     void UpdatePosition(float, int) override {
-        auto s = motion.Sample(Now());
+        const double now = Now();
+        auto s = motion.Sample(now);
         if (s.ground) {
             if (!probe) probe = XPLMCreateProbe(xplm_ProbeY);
             double x, y, z;
@@ -211,6 +234,7 @@ public:
             }
         }
         SetLocation(s.lat, s.lon, s.alt);
+        AnimateRotation(s, now);
         SetHeading(static_cast<float>(s.hdg)); SetPitch(static_cast<float>(s.pitch)); SetRoll(static_cast<float>(s.roll));
     }
 };

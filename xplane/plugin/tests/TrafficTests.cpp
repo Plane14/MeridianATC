@@ -206,6 +206,29 @@ void Movement() {
     Check(std::abs(Delta(90, Project(taxi, 1, 0, -20).hdg) + 12.642) < .5,
           "turn rate decays exponentially");
 }
+void Rotation() {
+    AircraftState s{};
+    s.type = "C172"; s.ground = false; s.gs = 110; s.beacon = true;
+    auto piston = RotationFor(s, "L1P");
+    Check(std::abs(piston.propRpm - 2400.0) < .001
+          && std::abs(piston.engineRpm - 2400.0) < .001,
+          "airborne piston propeller turns");
+    auto turbo = RotationFor(s, "L2T");
+    Check(std::abs(turbo.propRpm - 1600.0) < .001
+          && std::abs(turbo.engineRpm - 10000.0) < .001,
+          "airborne turboprop propeller turns");
+    auto rotor = RotationFor(s, "H1T");
+    Check(std::abs(rotor.propRpm - 450.0) < .001,
+          "helicopter rotor uses rotor rpm");
+    s.type = "GLID";
+    Check(RotationFor(s, "").propRpm == 0.0, "glider has no engine animation");
+    s.type = "C172"; s.ground = true; s.gs = 0; s.beacon = false;
+    Check(RotationFor(s, "L1P").propRpm == 0.0, "parked propeller stopped");
+    s.beacon = true; s.gs = 10;
+    auto taxi = RotationFor(s, "L1P");
+    Check(taxi.propRpm > 700.0 && taxi.propRpm < 1200.0,
+          "ground piston idles above zero");
+}
 void Socket() {
     Udp server;
     int port = 49110;
@@ -240,6 +263,6 @@ void Socket() {
     server.Close(); Check(server.Open(port), "clean socket reopen");
 }
 int main() {
-    try { Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Socket(); std::cout << "protocol, ownership, snapshot lifecycle, motion and UDP tests passed\n"; }
+    try { Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Rotation(); Socket(); std::cout << "protocol, ownership, snapshot lifecycle, motion, rotation and UDP tests passed\n"; }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }
