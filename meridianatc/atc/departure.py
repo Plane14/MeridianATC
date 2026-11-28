@@ -475,6 +475,13 @@ class SidWatch:
             return None
         if state is None or state.on_ground or not session.phase.outbound:
             return None
+        if session.vector_leg or session.assigned_heading is not None:
+            # A radar vector is the lateral clearance while it stands. The
+            # SID is deliberately not being flown then, so measuring the
+            # vector's cross-track error as a SID deviation makes the same
+            # controller challenge its own instruction.
+            self._off_since = 0.0
+            return None
         fixes = route.procedure(route.sid, CLB)
         if len(fixes) < 2:
             return None

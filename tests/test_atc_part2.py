@@ -347,6 +347,38 @@ def test_transponder_watch_ignores_non_code_observations():
         assert w.look(s, st, state) is None
 
 
+def test_sid_watch_does_not_challenge_an_atc_vector():
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from meridianatc.atc.departure import SidWatch
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    route = SimpleNamespace(
+        sid="TEST1",
+        fixes=["A", "B", "C"],
+        procedure=lambda name, kind: ["A", "B"],
+        progress=lambda lat, lon: SimpleNamespace(
+            leg=1, leg_name="A-B", cross_track_nm=4.0))
+    brain = SimpleNamespace(realism=SimpleNamespace(sid_watch=True),
+                            route=route,
+                            for_station=lambda station, language: Phraseology(),
+                            navdb=Mock())
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.sid = "TEST1"
+    session.assigned_heading = 270.0
+    watch = SidWatch(brain)
+    watch._off_since = 1.0
+    state = AircraftState(latitude=50.0, longitude=3.0, on_ground=False)
+    assert watch.look(session, Station("TEST", "DEP", 124.5, "Departure"),
+                      state, 100.0) is None
+    assert watch._off_since == 0.0
+
+
 def test_restriction_say_altitude_is_stamped_for_the_crew_to_answer():
     from unittest.mock import Mock
 
