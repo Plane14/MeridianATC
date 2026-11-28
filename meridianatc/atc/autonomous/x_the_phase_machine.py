@@ -376,7 +376,15 @@ class _The_phase_machine:
     def _phase_taxi_out(self, state, now: float) -> None:
         """Taxi to the departure runway along the planned route."""
         self._run_checklist_for_phase("taxi")
-        if self.session.phase == Phase.HOLDING_SHORT:
+        if self._runway_crossing_ahead():
+            # A crossing runway's bars are a hold inside the taxi
+            # clearance, not the departure runway's holding point. If a
+            # position estimate already made the wrong mark, correct the
+            # session rather than hand the stop to the tower as a ready
+            # aircraft.
+            if self.session.phase is Phase.HOLDING_SHORT:
+                self.session.phase = Phase.TAXI_OUT
+        elif self.session.phase == Phase.HOLDING_SHORT:
             self._transition(AutonomousPhase.HOLDING_SHORT)
             return
 
@@ -392,6 +400,11 @@ class _The_phase_machine:
         elif sub == "hold_point":
             self._stop(state)
             if (state.ground_speed_kt or 0.0) <= 1.0:
+                if self._runway_crossing_ahead():
+                    # This hold is discharged by the crossing clearance
+                    # and its readback, after which the taxi continues.
+                    self._goto_sub("taxi")
+                    return
                 if self._held_at_split:
                     # Held at the taxiway a cut clearance was split at,
                     # not the runway's holding point: the rest of the
@@ -409,6 +422,15 @@ class _The_phase_machine:
 
     def _phase_holding_short(self, state, now: float) -> None:
         """Holding short of runway, run before-takeoff checklist."""
+        if self._runway_crossing_ahead():
+            # A crossing runway is not the strip the flight is leaving
+            # from. The hold belongs to the taxi out: ask for the crossing,
+            # read the clearance back, and continue past it before the
+            # before-takeoff checklist and the ready call belong here.
+            if self.session.phase is Phase.HOLDING_SHORT:
+                self.session.phase = Phase.TAXI_OUT
+            self._transition(AutonomousPhase.TAXI_OUT)
+            return
         # Stopped at the bars is itself the report the session's position
         # guess could not make: a hold reached on the route can sit far
         # from the published end, and the tower works off the session --

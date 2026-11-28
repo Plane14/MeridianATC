@@ -116,6 +116,35 @@ class _Taxi:
     CORNER_BRAKE_KT_M = 0.1
     CORNER_FULL_M = 8.0
 
+    def _runway_crossing_ahead(self) -> bool:
+        """Whether a runway crossing still stands between the aeroplane
+        and the end of its outbound taxi.
+
+        The distinction matters because both holds are physically a stop
+        at runway bars: one is the departure runway's holding point, the
+        other is still the taxi clearance. Only the first belongs to the
+        tower's ready-for-departure exchange.
+        """
+        session = getattr(self, "session", None)
+        if session is None:
+            return False
+        ahead = getattr(session, "runway_crossing_ahead", None)
+        if callable(ahead):
+            try:
+                return bool(ahead())
+            except Exception:
+                log.debug("could not ask whether a crossing is ahead",
+                          exc_info=True)
+        pending_crossing = getattr(session, "pending_crossing", None)
+        try:
+            pending = pending_crossing() if callable(pending_crossing) else ""
+        except Exception:
+            log.debug("could not ask which runway crossing is pending",
+                      exc_info=True)
+            pending = ""
+        return bool(pending or getattr(session, "crossing_granted", "")
+                    or getattr(session, "hold_short_of", ""))
+
     def _pending_crossing_distance(self, state):
         """(centreline metres, half-width metres) for the route's next
         uncrossed runway, or None when there is no hold to work.
@@ -514,6 +543,12 @@ class _Taxi:
                     and (state.ground_speed_kt or 0.0) <= 1.0
                     and self._sub_age() > 10.0):
                 self._held_at_split = False
+                if self._runway_crossing_ahead():
+                    # A stop at a crossing runway stays in the taxi flow:
+                    # the crossing clearance and its readback release the
+                    # same route, and only a stop past every crossing is
+                    # the departure runway's hold.
+                    return
                 self._goto_sub("hold_point")
                 self._transition(AutonomousPhase.HOLDING_SHORT)
                 return

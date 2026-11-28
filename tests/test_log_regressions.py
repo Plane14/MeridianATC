@@ -1584,6 +1584,61 @@ def test_a_split_taxi_waits_for_the_rest_not_the_runway():
     flight._transition.assert_not_called()
 
 
+def test_a_crossing_hold_is_not_the_departure_hold():
+    """Stopped for a runway crossed on the route, the aeroplane is still
+    taxiing out: it must ask for and read back that crossing, then continue,
+    not wait where it is for a takeoff clearance."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    flight = _taxi_flight(stations=[_gnd()], phase=Phase.HOLDING_SHORT)
+    flight.state.phase = AutonomousPhase.TAXI_OUT
+    flight.state.sub = "hold_point"
+    flight.session.pending_crossing = lambda: "15"
+    flight.session.crossing_granted = ""
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    flight._phase_taxi_out(state, 10.0)
+    assert flight.session.phase is Phase.TAXI_OUT
+    flight._goto_sub.assert_called_once_with("taxi")
+    assert AutonomousPhase.HOLDING_SHORT not in [
+        call.args[0] for call in flight._transition.call_args_list]
+
+
+def test_holding_short_at_a_crossing_returns_to_the_taxi():
+    """If the misclassified hold is already in HOLDING_SHORT, the next tick
+    puts the flight back in taxi rather than leave it calling for departure."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    flight = _taxi_flight(stations=[_gnd()], phase=Phase.HOLDING_SHORT)
+    flight.state.phase = AutonomousPhase.HOLDING_SHORT
+    flight.session.pending_crossing = lambda: "15"
+    flight.session.crossing_granted = ""
+    state = SimpleNamespace(ground_speed_kt=0.0, on_ground=True)
+    flight._phase_holding_short(state, 10.0)
+    assert flight.session.phase is Phase.TAXI_OUT
+    flight._transition.assert_called_once_with(AutonomousPhase.TAXI_OUT)
+
+
+def test_the_crossing_readback_releases_the_taxi():
+    """The granted crossing is not taxied across while its own readback is
+    still owed; once read back, the same taxi continues."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Instruction, Phase
+    flight = _taxi_flight(stations=[_gnd()], phase=Phase.TAXI_OUT)
+    flight.state.phase = AutonomousPhase.TAXI_OUT
+    flight.state.sub = "taxi"
+    flight.session.taxi_route = ["A"]
+    flight.session.pending_crossing = lambda: "15"
+    flight.session.crossing_granted = "15"
+    flight.session.pending = Instruction(
+        "cross_runway", "LPPT:GND", "cross runway 15", {"runway": "15"})
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    flight._phase_taxi_out(state, 10.0)
+    flight._taxi_along_path.assert_not_called()
+    flight.session.pending.read_back = True
+    flight._phase_taxi_out(state, 11.0)
+    flight._taxi_along_path.assert_called_once()
+
+
 def _vigo_tower_setup():
     """A tower brain over LEVX's real runway numbers, for the hold-short
     cases: the sim's strip runs 42.2213,-8.6297 (01) to 42.2425,-8.6239
@@ -2892,6 +2947,35 @@ def test_the_routes_own_bars_are_the_holding_point():
     assert session.phase == Phase.HOLDING_SHORT
 
 
+def test_a_runway_crossing_ahead_is_not_the_departure_holding_point():
+    """The same position is only the departure hold once every crossing
+    on the taxi route is behind the aeroplane."""
+    from meridianatc.atc.session import Phase
+    from meridianatc.sim.state import AircraftState
+    engine = _hold_point_engine()
+    session = _departure_session(Phase.PREFLIGHT)
+    session.taxi_crossings = ["15"]
+    rolling = AircraftState(latitude=42.22342, longitude=-8.63195,
+                            altitude_ft=837.0, on_ground=True,
+                            ground_speed_kt=8.0)
+    engine._update_phase(rolling, rolling, session)
+    assert session.phase == Phase.TAXI_OUT
+    at_the_bars = AircraftState(latitude=42.22450, longitude=-8.63050,
+                                altitude_ft=837.0, on_ground=True,
+                                ground_speed_kt=0.0)
+    engine._update_phase(rolling, at_the_bars, session)
+    assert session.phase == Phase.TAXI_OUT
+    # Even if the wrong mark was already made, the crossing takes it back.
+    session.phase = Phase.HOLDING_SHORT
+    engine._update_phase(at_the_bars, at_the_bars, session)
+    assert session.phase == Phase.TAXI_OUT
+    # Crossed and behind: the same stop is the departure hold again.
+    session.spend_crossing()
+    session.left_the_stand = True
+    engine._update_phase(at_the_bars, at_the_bars, session)
+    assert session.phase == Phase.HOLDING_SHORT
+
+
 def _rolling_read(on_ground, kt=45.0):
     from meridianatc.sim.state import AircraftState
     return AircraftState(latitude=42.232, longitude=-8.627,
@@ -4163,10 +4247,16 @@ def test_taxi_stops_short_of_an_uncleared_runway_crossing():
     flight.navdb = SimpleNamespace(runways=lambda ident: [runway])
     flight.brain = SimpleNamespace(ground_layout=lambda ident: Layout())
     flight._taxi_issuing_position = Mock(return_value=object())
+    # Make the crossing hold sit inside what would otherwise be the end-of-
+    # route hold radius: even then it is not the departure runway's hold.
+    bars_stop = flight._bars_stop_m
+    flight._bars_stop_m = lambda: 500.0
     state = _ground_state(41.2413, -8.6725, gs=4.0)
     flight._taxi_along_path(state, outbound=True)
     assert flight._stop.called
     assert not flight._steer.called
+    flight._transition.assert_not_called()
+    flight._bars_stop_m = bars_stop
 
     flight._stop.reset_mock()
     flight.session.crossing_granted = "17"
@@ -4441,6 +4531,20 @@ def test_ready_for_departure_waits_until_crossings_are_done():
     flight.session.crossing_granted = "15"
     flight._work_the_calls(state, flight.session, 1000.0)
     flight._fo_say.assert_not_called()
+
+
+def test_a_crossing_hold_asks_for_the_crossing_not_the_departure():
+    """The call owed at the crossing is the explicit runway crossing."""
+    from meridianatc.atc.session import Phase
+    flight = _ready_flight("TAXI_OUT", lined_up=False,
+                           phase=Phase.TAXI_OUT)
+    flight.session.pending_crossing = lambda: "15"
+    flight.session.crossing_granted = ""
+    flight._pending_crossing_distance = Mock(return_value=(20.0, 15.0))
+    flight._bars_stop_m = lambda: 10.0
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._fo_say.assert_called_once_with("cross_runway")
 
 
 def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():

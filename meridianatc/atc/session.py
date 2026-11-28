@@ -869,6 +869,16 @@ class FlightSession:
         self.hold_short_of = crossing
         return crossing
 
+    def runway_crossing_ahead(self) -> bool:
+        """Whether a runway still has to be crossed before the taxi's end.
+
+        The departure runway's own holding point is not one of these:
+        ``hold_short_of`` is only set for a runway crossed on the way,
+        never for the assigned strip itself.
+        """
+        return bool(self.pending_crossing() or self.crossing_granted
+                    or self.hold_short_of)
+
     def tell_to_wait(self, hold: bool = False) -> None:
         """The controller's answer was to wait -- "standby", or a
         literal "hold position". A crew told either one waits for the

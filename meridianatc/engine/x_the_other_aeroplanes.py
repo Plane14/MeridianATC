@@ -1763,6 +1763,25 @@ class _The_other_aeroplanes:
     #: the tower's handoff does not turn on the last few metres either way.
     AT_THE_BARS_NM = 0.06
 
+    @staticmethod
+    def _runway_crossing_ahead(session: FlightSession) -> bool:
+        """Whether a runway crossed on the taxi route is still ahead or
+        being crossed, rather than behind the aeroplane."""
+        ahead = getattr(session, "runway_crossing_ahead", None)
+        if callable(ahead):
+            try:
+                return bool(ahead())
+            except Exception:
+                log.debug("could not ask whether a crossing is ahead",
+                          exc_info=True)
+        pending = getattr(session, "pending_crossing", None)
+        try:
+            crossing = pending() if callable(pending) else ""
+        except Exception:
+            crossing = ""
+        return bool(crossing or getattr(session, "crossing_granted", "")
+                    or getattr(session, "hold_short_of", ""))
+
     def _reached_the_holding_point(self, state: AircraftState,
                                    session: FlightSession) -> bool:
         """Whether the aeroplane has taxied up to the runway it is leaving from.
@@ -1781,6 +1800,11 @@ class _The_other_aeroplanes:
         not reached anything.
         """
         if not (state.on_ground and state.has_position):
+            return False
+        if self._runway_crossing_ahead(session):
+            # Bars on a runway crossed en route are a hold within the taxi
+            # clearance. They are never the departure runway's holding point,
+            # however close the published end happens to read.
             return False
         lineup = getattr(session, "lineup_path", None) or ()
         if lineup:
@@ -1974,6 +1998,12 @@ class _The_other_aeroplanes:
                 session.left_the_stand = True
         else:
             session.left_the_stand = False
+        if state.on_ground and session.phase is Phase.HOLDING_SHORT \
+                and self._runway_crossing_ahead(session):
+            # A hold already marked at a crossing runway was never the
+            # departure hold. Put the flight back on its taxi clearance;
+            # the crossing clearance and readback are what release it.
+            session.phase = Phase.TAXI_OUT
         # The gear's word on a roll is not a landing's: at takeoff speed the
         # struts unload and touch again, a skipped sim frame reads the same,
         # and taken at face value the pair spends the takeoff clearance on a

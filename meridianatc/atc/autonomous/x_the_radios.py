@@ -42,9 +42,9 @@ _BROADCAST_POSITIONS = ("CTAF", "INFO")
 # owed on the frequency it is leaving, before the switch -- and a
 # go-around or a "runway vacated" cannot wait for a dial to settle.
 _VOLUNTEERED = frozenset({
-    "clearance", "vfr", "taxi", "ready", "pushback", "check_in",
-    "weather_deviation", "clear_of_weather", "downwind", "base", "final",
-    "step_climb",
+    "clearance", "vfr", "taxi", "cross_runway", "ready", "pushback",
+    "check_in", "weather_deviation", "clear_of_weather", "downwind",
+    "base", "final", "step_climb",
 })
 
 # Seconds of quiet on the frequency before the first officer keys in. A
