@@ -1009,6 +1009,11 @@ class UserAircraft:
     heading: float = 0.0
     ground_speed_kt: float = 0.0
     on_ground: bool = True
+    # The runway the user is landing on, and a crossing runway they have
+    # read back a LAHSO hold-short for. Positions alone cannot tell a tower
+    # whether that acknowledgment exists.
+    arrival_runway: str = ""
+    lahso_runway: str = ""
 
     @property
     def has_position(self) -> bool:

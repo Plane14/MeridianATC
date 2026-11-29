@@ -380,3 +380,37 @@ def test_ai_lahso_can_be_amended_after_the_original_landing_clearance():
     flight.commands.append(pending)
     obj._work_the_arrival(flight, 12.0)
     assert not sent
+
+
+def test_user_crossing_final_blocks_a_departure_until_lahso_is_read_back():
+    from meridianatc.atc.traffic import TrafficInjector
+
+    navdb = _crossing_field()
+    east = navdb.runways("TEST")[0]
+    south = navdb.runways("TEST")[1]
+    traffic = TrafficInjector(navdb, seed=1)
+    traffic.field = SimpleNamespace(
+        ident="TEST", departure_runway="18", arrival_runway="27",
+        thresholds={
+            "27": (east.le_lat, east.le_lon, east.le_heading),
+            "09": (east.he_lat, east.he_lon, east.he_heading),
+            "18": (south.le_lat, south.le_lon, south.le_heading),
+            "36": (south.he_lat, south.he_lon, south.he_heading),
+        })
+    lat, lon = project(east.le_lat, east.le_lon, 270.0, 0.5)
+    traffic.user = SimpleNamespace(
+        latitude=lat, longitude=lon, heading=90.0, on_ground=False,
+        ground_speed_kt=90.0, has_position=True, arrival_runway="27",
+        lahso_runway="", type_code="C172", callsign="N123AB",
+        altitude_ft=500.0)
+    flight = SimpleNamespace(runway="18")
+
+    crossing = traffic._user_crossing_final("18")
+    assert crossing is not None and crossing[0] == "27"
+    assert not traffic._room_to_depart(flight, 100.0)
+
+    traffic.user.lahso_runway = "18"
+    assert traffic._room_to_depart(flight, 100.0)
+    advisory = traffic._user_lahso_takeoff_traffic(flight, Phraseology("faa"))
+    assert "landing runway two seven" in advisory
+    assert "holding short of runway one eight" in advisory

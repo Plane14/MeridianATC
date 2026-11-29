@@ -120,6 +120,8 @@ class _The_other_aeroplanes:
             heading=state.heading_true,
             ground_speed_kt=state.ground_speed_kt,
             on_ground=state.on_ground,
+            arrival_runway=getattr(session, "arrival_runway", ""),
+            lahso_runway=getattr(session, "lahso_runway", ""),
         ) if state.has_position else None)
 
         # The traffic uses the runway the user has been given, so the whole
@@ -312,6 +314,8 @@ class _The_other_aeroplanes:
             heading=state.heading_true,
             ground_speed_kt=state.ground_speed_kt,
             on_ground=state.on_ground,
+            arrival_runway=getattr(session, "arrival_runway", ""),
+            lahso_runway=getattr(session, "lahso_runway", ""),
         ))
         self._take_observed(session)
 

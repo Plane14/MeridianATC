@@ -390,6 +390,11 @@ class _Where_it_is:
                   + RUNWAY_ROLL_S + self.DEPARTURE_MARGIN_S)
         strip = _runway_key(flight.runway or self.field.departure_runway)
         for other in self._approaching(flight):
+            if getattr(other, "user_stand_in", False)                     and self._user_lahso_protects(
+                        flight.runway or self.field.departure_runway):
+                # The user's readback is the second half of the LAHSO: this
+                # departure may roll while they land and stop short of it.
+                continue
             theirs = _runway_key(other.runway
                                  or self.field.arrival_runway)
             if theirs != strip and _strips_parallel(theirs, strip):
@@ -398,7 +403,32 @@ class _Where_it_is:
                 continue
             if self._seconds_to_threshold(other) < needed:
                 return False
+        crossing = self._user_crossing_final(
+            flight.runway or self.field.departure_runway)
+        if crossing is not None and not self._user_lahso_protects(
+                flight.runway or self.field.departure_runway):
+            _name, distance = crossing
+            speed = max(30.0, float(getattr(self.user, "ground_speed_kt", 0.0)
+                                    or 0.0))
+            if distance / speed * 3600.0 < needed:
+                return False
         return True
+
+    def _user_lahso_takeoff_traffic(self, flight: Flight, phrase) -> str:
+        """Traffic information for a departure protected by the user's LAHSO."""
+        user = self.user
+        runway = flight.runway or self.field.departure_runway
+        if user is None or user.on_ground or not runway                 or not self._user_lahso_protects(runway):
+            return ""
+        crossing = self._user_crossing_final(runway)
+        if crossing is None:
+            return ""
+        crossing_runway, _distance = crossing
+        landing = str(getattr(user, "arrival_runway", "") or crossing_runway)
+        make = make_of(user.type_code) or "aircraft"
+        indefinite = f"{'an' if make[:1].upper() in 'AEIOU' else 'a'} {make}"
+        return (f"traffic, {indefinite} landing runway {phrase.rwy(landing)}, "
+                f"holding short of runway {phrase.rwy(runway)}")
 
     def _work_the_departure(self, flight: Flight, now: float) -> None:
         """Decide what to do with an aeroplane that wants the runway.
@@ -508,6 +538,7 @@ class _Where_it_is:
                 flight, now, "TWR",
                 controller=lambda c, a, s: c.cleared_for_takeoff(
                     a, flight.runway, self.field.weather, station=s,
+                    traffic=self._user_lahso_takeoff_traffic(flight, c),
                     intersection=self._said_intersection(flight),
                     remaining_m=flight.remaining_m),
                 pilot_back=lambda p, a, s: p.takeoff(

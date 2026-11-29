@@ -1429,6 +1429,62 @@ class _The_live_ones:
             best = to_run if best is None else min(best, to_run)
         return best
 
+    @staticmethod
+    def _reciprocal_runway(runway: str) -> str:
+        digits = "".join(ch for ch in (runway or "") if ch.isdigit())
+        suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
+        if not digits:
+            return ""
+        return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+
+    def _user_final_distance(self, runway: str) -> float | None:
+        """How far the user has to run on ``runway``'s final, if they are
+        established on it. The session's assigned landing runway disambiguates
+        somebody merely flying near another centreline."""
+        user = self.user
+        if user is None or user.on_ground or not user.has_position or not runway:
+            return None
+        assigned = str(getattr(user, "arrival_runway", "") or "")
+        if assigned and _runway_key(assigned) != _runway_key(runway):
+            return None
+        end = self._threshold(runway)
+        if end is None:
+            return None
+        along, across = offset_from_track(user.latitude, user.longitude,
+                                          end[0], end[1], end[2])
+        to_run = -along
+        aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
+        if aligned and abs(across) <= 1.0 and 0.0 < to_run <= 12.0:
+            return to_run
+        return None
+
+    def _user_crossing_final(self, runway: str):
+        """``(crossing runway, distance)`` when the user is established on a
+        final crossing ``runway``; otherwise None."""
+        if not runway:
+            return None
+        try:
+            from ..lahso import crossings
+            hits = crossings(self.navdb, self.field.ident, runway)
+        except Exception:
+            return None
+        for hit in hits:
+            directions = [hit.runway]
+            reciprocal = self._reciprocal_runway(hit.runway)
+            if reciprocal:
+                directions.append(reciprocal)
+            for direction in directions:
+                distance = self._user_final_distance(direction)
+                if distance is not None:
+                    return direction, distance
+        return None
+
+    def _user_lahso_protects(self, runway: str) -> bool:
+        """Whether the user's read back LAHSO restriction protects ``runway``."""
+        accepted = str(getattr(self.user, "lahso_runway", "") or "")
+        return bool(accepted and runway
+                    and _runway_key(accepted) == _runway_key(runway))
+
     def _user_on_crossing_conflict(self, runway: str = "") -> bool:
         """Whether the person flying occupies the conflicting part of a
         runway crossing ``runway``.
