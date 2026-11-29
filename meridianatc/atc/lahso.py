@@ -197,6 +197,38 @@ def weather_acceptable(weather, course: float, *, air_carrier: bool = False,
                          reported)
 
 
+def visual_reference_acceptable(navdb, airport, runway: str,
+                                *, air_carrier: bool = False,
+                                approaches=None, when=None) -> bool:
+    """The JO 7110.118C glidepath/vertical guidance condition.
+
+    Air-carrier LAHSO requires an electronic or visual glidepath by day and
+    a visual glideslope indicator at night. Meridian has ILS/localizer data
+    but no PAPI/VASI inventory. Non-air-carrier operations have no such
+    equipment condition; air-carrier operations are therefore accepted only
+    by day where an ILS transmitter is known. Night and uninstrumented ends
+    are withheld rather than inventing a VGSI.
+    """
+    if not air_carrier:
+        return True
+    lat = float(getattr(airport, "lat", getattr(airport, "latitude", 0.0))
+                or 0.0)
+    lon = float(getattr(airport, "lon", getattr(airport, "longitude", 0.0))
+                or 0.0)
+    try:
+        from .svfr import is_night
+        if is_night(lat, lon, "faa", when):
+            return False
+    except Exception:
+        return False
+    if approaches is None:
+        return False
+    try:
+        return "ILS" in approaches.types(runway)
+    except Exception:
+        return False
+
+
 def required_landing_ft(type_code: str, *, light: bool = False) -> float:
     """A conservative landing distance for accepting LAHSO.
 
@@ -234,4 +266,4 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
 
 __all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
            "reported_ceiling_ft", "required_landing_ft", "tailwind_kt",
-           "weather_acceptable"]
+           "visual_reference_acceptable", "weather_acceptable"]

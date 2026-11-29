@@ -360,7 +360,7 @@ class _Working_the_user:
                if state is not None else 9999.0)
         if state is not None and not agl:
             agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
-        from ..lahso import acceptable, weather_acceptable
+        from ..lahso import acceptable, visual_reference_acceptable, weather_acceptable
 
         # Meridian can control the half of the operation it owns: the
         # landing aircraft holds short, and the crossing aircraft is still
@@ -371,10 +371,14 @@ class _Working_the_user:
         stopped_departure = bool(occupants) and not finals and float(
             getattr(contact, "ground_speed_kt", 0.0) or 0.0) <= 2.0
         final = final_for(self.navdb, airport.ident, runway)
+        carrier = bool(session.profile.airliner)
+        visual_ok = visual_reference_acceptable(
+            self.navdb, airport, runway, air_carrier=carrier,
+            approaches=getattr(self, "approach_data", {}).get(airport.ident))
         weather_ok = (final is not None and weather_acceptable(
-            weather, final.course, air_carrier=bool(session.profile.airliner)))
+            weather, final.course, air_carrier=carrier))
         can = (region == "faa" and language == "en" and not session.pattern_work
-               and stopped_departure and weather_ok
+               and stopped_departure and weather_ok and visual_ok
                and acceptable(hit, session.aircraft.type_code,
                               light=not session.profile.airliner,
                               agl_ft=agl))

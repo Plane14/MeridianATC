@@ -482,3 +482,33 @@ def test_lahso_weather_minima_tailwind_contamination_and_windshear():
         marginal_carrier, 180.0, air_carrier=True)
     assert lahso.weather_acceptable(
         marginal_carrier, 180.0, air_carrier=True, vgsi=True)
+
+
+def test_air_carrier_lahso_needs_daytime_glidepath_reference():
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    navdb = _crossing_field()
+    airport = SimpleNamespace(ident="TEST", lat=40.0, lon=-74.0)
+    noon = datetime(2026, 6, 1, 16, 0, tzinfo=UTC)
+    night = datetime(2026, 6, 1, 4, 0, tzinfo=UTC)
+    approaches = SimpleNamespace(types=lambda runway: {"ILS"})
+
+    assert lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True, approaches=approaches,
+        when=noon)
+    assert not lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True, approaches=approaches,
+        when=night)
+    assert not lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True,
+        approaches=SimpleNamespace(types=lambda runway: {"LOC"}), when=noon)
+    assert lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=False, when=night)
+
+    east = replace(navdb.runways("TEST")[0], le_ils_kind="ILS")
+    navdb.runways = lambda ident: [east]
+    # The runway cache's "ILS" label covers a localizer-only approach too;
+    # without exact approach data it cannot prove the required glideslope.
+    assert not lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True, when=noon)
