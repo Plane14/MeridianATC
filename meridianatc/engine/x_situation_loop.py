@@ -222,6 +222,7 @@ class _Situation_loop:
 
         if not session.tcas_ra_active:
             self._watch_low_altitude(state, session)
+            self._watch_traffic_alert(state, session)
 
         # A liftoff off a landing rollout is classified first, so that the
         # surface watch does not take a bounce for a takeoff.

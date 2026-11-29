@@ -133,6 +133,7 @@ PHRASE_KEYS: tuple[str, ...] = (
     "at_or_below", "turn_heading", "fly_heading", "direct_to",
     "resume_own_navigation", "maintain_speed", "reduce_speed", "or_greater",
     "or_less", "resume_normal_speed", "traffic", "oclock", "at_distance",
+    "traffic_alert", "traffic_avoid_turn",
     "altitude_unknown", "say_altitude", "terrain_alert", "minimum_altitude_is",
     "descend_at_or_below", "i_show_you_at",
     "traffic_no_factor", "maintain_visual_separation",
@@ -1134,8 +1135,10 @@ class LocalisedPhraseology:
 
     def traffic_call(self, aircraft: Aircraft, *, oclock: int,
                      distance_nm: float, motion: str, heading: float,
-                     traffic: str = "", relative_ft: int = 0) -> str:
-        parts = [aircraft.spoken(True), self._("traffic"),
+                     traffic: str = "", relative_ft: int = 0,
+                     avoidance: tuple[str, float] | None = None) -> str:
+        parts = [aircraft.spoken(avoidance is None),
+                 self._("traffic_alert" if avoidance else "traffic"),
                  self._("oclock").format(hour=self.n(oclock)),
                  self._("at_distance").format(distance=self.distance(distance_nm)),
                  self._(f"motion_{motion}")]
@@ -1146,6 +1149,11 @@ class LocalisedPhraseology:
         else:
             key = "feet_above" if relative_ft > 0 else "feet_below"
             parts.append(self._(key).format(height=self.alt(abs(relative_ft))))
+        if avoidance:
+            side, degrees = avoidance
+            parts.append(self._("traffic_avoid_turn").format(
+                side=self.book.left if side == "left" else self.book.right,
+                heading=self.hdg(degrees)))
         return _join(*parts) + "."
 
     def caution_wake(self, traffic: str = "") -> str:

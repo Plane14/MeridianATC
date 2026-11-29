@@ -179,6 +179,8 @@ SPANISH = Phrasebook(
         "at_distance": "a {distance}",
         "altitude_unknown": "nivel desconocido",
         "traffic_no_factor": "el tráfico anterior no es factor",
+        "traffic_alert": "alerta de tráfico",
+        "traffic_avoid_turn": "vire inmediatamente a la {side} rumbo {heading}",
         "maintain_visual_separation": "mantenga su propia separación visual",
         "follow_that_traffic": "siga a ese tráfico",
         # approach
@@ -549,6 +551,8 @@ GERMAN = Phrasebook(
         "at_distance": "in {distance}",
         "altitude_unknown": "Höhe unbekannt",
         "traffic_no_factor": "der vorherige Verkehr ist kein Faktor",
+        "traffic_alert": "Verkehrswarnung",
+        "traffic_avoid_turn": "drehen Sie sofort nach {side} Steuerkurs {heading}",
         "maintain_visual_separation": "halten Sie eigene Sichtstaffelung",
         "follow_that_traffic": "folgen Sie diesem Verkehr",
         # approach
@@ -917,6 +921,8 @@ ITALIAN = Phrasebook(
         "at_distance": "a {distance}",
         "altitude_unknown": "livello sconosciuto",
         "traffic_no_factor": "il traffico precedente non è un fattore",
+        "traffic_alert": "allarme traffico",
+        "traffic_avoid_turn": "virate subito a {side} prua {heading}",
         "maintain_visual_separation": "mantenga la propria separazione a vista",
         "follow_that_traffic": "segua quel traffico",
         # approach
@@ -1285,6 +1291,8 @@ PORTUGUESE = Phrasebook(
         "at_distance": "a {distance}",
         "altitude_unknown": "nível desconhecido",
         "traffic_no_factor": "o tráfego anterior não é factor",
+        "traffic_alert": "alerta de tráfego",
+        "traffic_avoid_turn": "vire imediatamente à {side} rumo {heading}",
         "maintain_visual_separation": "mantenha a sua própria separação visual",
         "follow_that_traffic": "siga esse tráfego",
         # approach

@@ -993,11 +993,13 @@ class FrenchPhraseology:
 
     def traffic_call(self, aircraft: Aircraft, *, oclock: int,
                      distance_nm: float, motion: str, heading: float,
-                     traffic: str = "", relative_ft: int = 0) -> str:
+                     traffic: str = "", relative_ft: int = 0,
+                     avoidance: tuple[str, float] | None = None) -> str:
         # UNVERIFIED: the DGAC wording for a traffic call.
         hour = ("midi" if oclock == 12 else "une heure" if oclock == 1
                 else f"{fr.cardinal(oclock)} heures")
-        parts = [aircraft.spoken(True), f"trafic à {hour}",
+        alert = "alerte trafic" if avoidance else "trafic"
+        parts = [aircraft.spoken(avoidance is None), f"{alert} à {hour}",
                  f"à {fr.distance(distance_nm)}",
                  {"same": "même sens", "opposite": "sens opposé",
                   "left_to_right": "de gauche à droite",
@@ -1009,6 +1011,10 @@ class FrenchPhraseology:
         else:
             parts.append(f"{self.alt(abs(relative_ft))} "
                          f"{'plus haut' if relative_ft > 0 else 'plus bas'}")
+        if avoidance:
+            side, degrees = avoidance
+            side = "gauche" if side == "left" else "droite"
+            parts.append(f"tournez immédiatement à {side} cap {self.hdg(degrees)}")
         return _join(*parts) + "."
 
     def caution_wake(self, traffic: str = "") -> str:

@@ -470,6 +470,7 @@ class FlightSession:
     # "seen", "looking", "negative", or "done" once it was said to be no
     # factor (atc.trafficinfo).
     traffic_called: dict = field(default_factory=dict)
+    traffic_alerted: set[str] = field(default_factory=set)
     # A VFR flight plan opened with flight service and not yet closed.
     flight_plan_open: bool = False
     # Given Special VFR into or out of the zone (atc.svfr), so the

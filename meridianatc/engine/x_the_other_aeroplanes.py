@@ -1518,6 +1518,13 @@ class _The_other_aeroplanes:
         decision("picture", observed=count, within_10nm=within,
                  nearest=nearest or None)
 
+    def _watch_traffic_alert(self, state: AircraftState,
+                             session: FlightSession) -> None:
+        self._say_watched(state, session, "traffic_alert",
+                          lambda station, spoken: self.traffic_watch.look_alert(
+                              session, station, state, language=spoken),
+                          safety=True)
+
     def _watch_traffic(self, state: AircraftState, session: FlightSession) -> None:
         """Traffic calls for a flight on radar advisories
         (:class:`~meridianatc.atc.trafficinfo.TrafficWatch`)."""

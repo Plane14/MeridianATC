@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm
+from ..navdata.magvar import variation
 from .session import Instruction, station_key
 
 # A traffic call is made for anything converging inside these (FAA JO
@@ -328,6 +329,80 @@ class TrafficWatch:
         # situation loop, which may not stall behind a provider timeout.
         self._picks: dict = {}
 
+    def look_alert(self, session, station, state, language: str = "en"):
+        from .controller import Reply
+        from .enroute import is_oceanic
+        from .final import course_over_ground
+
+        if (session.tcas_ra_active or station is None
+                or station.position not in ("APP", "DEP", "CTR")
+                or is_oceanic(station) or not session.established_with(station)
+                or not self.brain.staffed(station)
+                or state is None or not state.has_position or state.on_ground):
+            return None
+        track = course_over_ground(state)
+        speed = state.ground_speed_kt
+        altitude = state.altitude_ft
+        if track is None or speed <= 0 or altitude == 0 or not all(map(
+                math.isfinite, (speed, altitude, state.vertical_speed_fpm))):
+            return None
+
+        horizon = 35.0
+        lat, lon = state.latitude, state.longitude
+
+        def predict(contact, course):
+            return closest_approach(
+                lat, lon, altitude, course, speed,
+                contact.latitude, contact.longitude, contact.altitude_ft,
+                contact.heading, contact.ground_speed_kt,
+                own_vs_fpm=state.vertical_speed_fpm,
+                vs_fpm=contact.vertical_rate_fpm, horizon_s=horizon)
+
+        threats = []
+        for contact in self.brain.contacts():
+            if (contact.on_ground or not contact.written
+                    or contact.written == session.aircraft.callsign.written
+                    or contact.altitude_ft == 0 or contact.ground_speed_kt <= 0
+                    or not all(map(math.isfinite, (
+                        contact.latitude, contact.longitude, contact.altitude_ft,
+                        contact.heading, contact.ground_speed_kt,
+                        contact.vertical_rate_fpm)))):
+                continue
+            if haversine_nm(lat, lon, contact.latitude, contact.longitude) > 10:
+                continue
+            miss, seconds, gap = predict(contact, track)
+            if (seconds > 0 and miss < 0.75 and gap < 500
+                    or miss < 0.35 and gap < 350):
+                threats.append((seconds, miss, contact.written, contact))
+
+        alerted = session.traffic_alerted
+        alerted.intersection_update(item[2] for item in threats)
+        new = [item for item in threats if item[2] not in alerted]
+        if not new:
+            return None
+        seconds, miss, name, contact = min(new, key=lambda item: item[:3])
+        where = relative(lat, lon, altitude, track, contact.latitude,
+                         contact.longitude, contact.altitude_ft,
+                         contact.heading, own_speed=speed,
+                         speed=contact.ground_speed_kt)
+        candidates = ((30, "right"), (-30, "left"))
+        turn, side = max(candidates,
+                         key=lambda candidate: min(
+                             predict(item[3], track + candidate[0])[0]
+                             for item in threats))
+        heading = (track + turn - variation(lat, lon)) % 360
+        p = self.brain.for_station(station, language)
+        session.aircraft.language = getattr(p, "language", "en")
+        text = p.traffic_call(
+            session.aircraft, oclock=where.oclock, distance_nm=where.distance_nm,
+            motion=where.motion, heading=contact.heading,
+            traffic=contact.indefinite(session.aircraft.language),
+            relative_ft=where.relative_ft, avoidance=(side, heading))
+        alerted.add(name)
+        decision("traffic", contact=name, said="safety_alert",
+                 miss_nm=round(miss, 2), time_s=round(seconds, 1))
+        return Reply(text, station)
+
     def look(self, session, station, state, language: str = "en"):
         from .controller import Reply
         from .final import course_over_ground
@@ -357,9 +432,12 @@ class TrafficWatch:
         own = (state.latitude, state.longitude, float(state.altitude_ft or 0.0), track)
         own_speed = float(getattr(state, "ground_speed_kt", 0.0) or 100.0)
         called = session.traffic_called
+        alerted = getattr(session, "traffic_alerted", ())
         eligible = []
         for contact in self.brain.contacts():
             if contact.on_ground or not contact.written:
+                continue
+            if contact.written in alerted:
                 continue
             where = relative(*own, contact.latitude, contact.longitude,
                              contact.altitude_ft, contact.heading,

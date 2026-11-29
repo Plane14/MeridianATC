@@ -1454,6 +1454,48 @@ def test_a_route_for_an_aeroplane_still_on_the_runway_leaves_by_an_exit():
                        [(0.0, 1500.0)]) == []
 
 
+def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.trafficinfo import Contact, TrafficWatch
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    closing = Contact("TRAFFIC1", "A320", 0.01, 0.025, 5000, 270, 180)
+    opening = replace(closing, written="TRAFFIC2", heading=90, ground_speed_kt=200)
+    above = replace(closing, written="TRAFFIC3", altitude_ft=6500)
+    contacts = [opening, above]
+    brain = SimpleNamespace(contacts=lambda: contacts, staffed=lambda _: True,
+                            for_station=lambda *_: Phraseology(dialect="faa"))
+    watch = TrafficWatch(brain)
+    station = Station("TEST", "APP", 124.5, "Approach")
+    session = FlightSession(Aircraft(parse_callsign("N123")), ifr=True)
+    session.establish(station)
+    state = AircraftState(latitude=0.01, longitude=0.0, on_ground=False,
+                          altitude_ft=5000, track_true=90, ground_speed_kt=180)
+
+    assert watch.look_alert(session, station, state) is None
+    contacts.append(closing)
+    assert watch.look(session, station, state) is None
+    session.traffic_called[closing.written] = "seen"
+    session.tcas_ra_active = True
+    assert watch.look_alert(session, station, state) is None
+    session.tcas_ra_active = False
+    reply = watch.look_alert(session, station, state)
+    assert "traffic alert" in reply.text.lower()
+    assert "advise you turn" in reply.text.lower()
+    assert reply.instruction is None
+    assert watch.look_alert(session, station, state) is None
+    contacts.remove(closing)
+    assert watch.look_alert(session, station, state) is None
+    contacts.append(closing)
+    assert watch.look_alert(session, station, state) is not None
+
+
 def test_the_closest_approach_arithmetic():
     """The conflict probe's straight-line look ahead: head-on merges,
     in-trail does not, an opening pair is already past."""
