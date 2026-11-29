@@ -112,3 +112,84 @@ def test_traffic_sees_the_user_before_but_not_past_a_crossing_intersection():
     beyond = project(hit.lat, hit.lon, 180.0, 0.1)
     obj.user.latitude, obj.user.longitude = beyond
     assert not obj._user_on_crossing_conflict("27")
+
+
+def test_crossing_arrival_acknowledgment_separates_that_final():
+    from meridianatc.atc.controller.x_working_the_user import _Working_the_user
+
+    accepted = SimpleNamespace(contact=SimpleNamespace(lahso_runway="27"))
+    reciprocal = SimpleNamespace(contact=SimpleNamespace(lahso_runway="09"))
+    none = SimpleNamespace(contact=SimpleNamespace(lahso_runway=""))
+    assert _Working_the_user._lahso_acknowledged(accepted, "27")
+    assert _Working_the_user._lahso_acknowledged(reciprocal, "27")
+    assert not _Working_the_user._lahso_acknowledged(none, "27")
+
+
+def test_invented_arrival_accepts_lahso_only_for_the_users_crossing_strip():
+    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+
+    navdb = _crossing_field()
+    east = navdb.runways("TEST")[0]
+    south = navdb.runways("TEST")[1]
+    obj = _Arrivals.__new__(_Arrivals)
+    obj.navdb = navdb
+    obj.field = SimpleNamespace(ident="TEST", elevation_ft=0.0)
+    obj._phrase = lambda language: SimpleNamespace(dialect="faa")
+    thresholds = {
+        "27": (east.le_lat, east.le_lon, east.le_heading),
+        "09": (east.he_lat, east.he_lon, east.he_heading),
+        "18": (south.le_lat, south.le_lon, south.le_heading),
+    }
+    obj._threshold = lambda runway: thresholds.get(runway)
+
+    final_lat, final_lon = project(east.le_lat, east.le_lon, 270.0, 3.0)
+    obj.user = SimpleNamespace(latitude=final_lat, longitude=final_lon,
+                               heading=90.0, on_ground=False,
+                               has_position=True)
+    flight = SimpleNamespace(runway="18", type_code="C172", operator=None,
+                             altitude_ft=2000.0, pattern_work=False,
+                             language="en")
+    assert obj._arrival_lahso(flight) == "27"
+
+    obj.user.heading = 270.0  # not aligned with the crossing final
+    assert obj._arrival_lahso(flight) == ""
+
+    final_lat, final_lon = project(east.he_lat, east.he_lon, 90.0, 3.0)
+    obj.user.latitude, obj.user.longitude = final_lat, final_lon
+    assert obj._arrival_lahso(flight) == "09"
+
+
+def test_lahso_rollout_is_capped_before_the_intersection():
+    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+
+    navdb = _crossing_field()
+    obj = _Arrivals.__new__(_Arrivals)
+    obj.navdb = navdb
+    obj.field = SimpleNamespace(ident="TEST")
+    obj.RUNWAY_LENGTH_M = 2400.0
+    flight = SimpleNamespace(runway="18", lahso_runway="27")
+    limit = obj._arrival_rollout_limit_m(flight)
+    assert 880.0 < limit < 900.0
+    flight.lahso_runway = ""
+    assert obj._arrival_rollout_limit_m(flight) == 2400.0
+
+
+def test_contact_picture_carries_the_arrivals_lahso_acknowledgment():
+    from meridianatc.atc.trafficinfo import from_flight
+
+    contact = from_flight(SimpleNamespace(
+        written="N1", type_code="C172", latitude=0.0, longitude=0.0,
+        altitude_ft=0.0, heading=0.0, ground_speed_kt=0.0,
+        vertical_rate_fpm=0.0, on_ground=False, observed=False,
+        runway="18", phase="final", arriving=True, lahso_runway="27"))
+    assert contact.lahso_runway == "27"
+
+
+def test_ai_lahso_acknowledgment_takes_effect_on_readback():
+    from meridianatc.atc.traffic.x_instructions_and_being import _Instructions_and_being
+
+    flight = SimpleNamespace(lahso_runway="")
+    obj = _Instructions_and_being.__new__(_Instructions_and_being)
+    obj._carry_out(flight, SimpleNamespace(
+        kind="land", values={"runway": "18", "lahso_runway": "27"}), 0.0)
+    assert flight.lahso_runway == "27"

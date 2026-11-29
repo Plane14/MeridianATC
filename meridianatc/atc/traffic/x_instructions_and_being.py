@@ -65,6 +65,9 @@ class _Instructions_and_being:
             # Released: no longer waiting, and no longer a reason for the
             # tower to hold the arrivals off.
             flight.held_since = 0.0
+        if kind == "land":
+            # LAHSO exists only once the pilot has read the hold-short back.
+            flight.lahso_runway = str(values.get("lahso_runway", "") or "")
         if kind == "touch_and_go" and flight.arriving:
             # Cleared for the option on base or final: the clearance is used
             # on the runway, by the touchdown in _work_the_arrival, which is

@@ -75,6 +75,7 @@ class Contact:
     runway: str = ""
     phase: str = ""
     arriving: bool = False
+    lahso_runway: str = ""
 
     def describe(self, language: str = "en") -> str:
         """"the Piper", "le Cessna": by make, as it is pointed out."""
@@ -109,7 +110,8 @@ def from_flight(flight) -> Contact:
         observed=bool(getattr(flight, "observed", False)),
         runway=getattr(flight, "runway", "") or "",
         phase=str(getattr(flight, "phase", "") or ""),
-        arriving=bool(getattr(flight, "arriving", False)))
+        arriving=bool(getattr(flight, "arriving", False)),
+        lahso_runway=str(getattr(flight, "lahso_runway", "") or ""))
 
 
 def from_seen(one) -> Contact:

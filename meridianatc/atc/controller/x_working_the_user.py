@@ -216,8 +216,30 @@ class _Working_the_user:
                 if one.along_nm <= hit.other_along_nm + 0.03
             ]
             finals = self.arrivals_on_final(airport, hit.runway, 8.0)
+            finals = [one for one in finals
+                      if not self._lahso_acknowledged(one, runway)]
             rows.append((hit, occupants, finals))
         return rows
+
+    @staticmethod
+    def _lahso_acknowledged(arrival, runway: str) -> bool:
+        """Whether this crossing arrival has acknowledged holding short of
+        ``runway``. Reciprocal ends are the same physical strip."""
+        accepted = str(getattr(getattr(arrival, "contact", arrival),
+                               "lahso_runway", "") or "")
+        if not accepted or not runway:
+            return False
+        from meridianatc.navdata.db import normalize_runway
+        def strip(name):
+            name = normalize_runway(name)
+            digits = "".join(ch for ch in name if ch.isdigit())
+            suffix = "".join(ch for ch in name if ch.isalpha())
+            try:
+                reciprocal = f"{(int(digits) + 18) % 36 or 36:02d}"
+            except ValueError:
+                reciprocal = digits
+            return {digits + suffix, reciprocal + suffix}
+        return normalize_runway(runway) in strip(accepted)
 
     def intersecting_runway_blocked(self, airport, runway: str):
         """The first intersecting-runway conflict, or None.

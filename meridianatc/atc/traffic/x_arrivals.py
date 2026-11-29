@@ -16,6 +16,14 @@ from ._shared import (
 )
 
 
+def _reciprocal(runway: str) -> str:
+    digits = "".join(ch for ch in (runway or "") if ch.isdigit())
+    suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
+    if not digits:
+        return ""
+    return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+
+
 class _Arrivals:
     # -- arrivals ------------------------------------------------------
 
@@ -351,16 +359,17 @@ class _Arrivals:
         closed = self._closed_runway_edges(
             flight.runway or self.field.arrival_runway)
         taxi = None
+        rollout_m = self._arrival_rollout_limit_m(flight)
         for avoid in (standing, self._avoid_user(), set()):
             taxi = layout.vacate(x, z, flight.heading, threshold, heading,
-                                 self.RUNWAY_LENGTH_M, stand, avoid=avoid,
+                                 rollout_m, stand, avoid=avoid,
                                  closed=closed)
             if taxi is not None:
                 break
         if taxi is None and closed:
             for avoid in (standing, self._avoid_user(), set()):
                 taxi = layout.vacate(x, z, flight.heading, threshold,
-                                     heading, self.RUNWAY_LENGTH_M, stand,
+                                     heading, rollout_m, stand,
                                      avoid=avoid)
                 if taxi is not None:
                     break
@@ -370,6 +379,86 @@ class _Arrivals:
         flight.stand = stand.index
         flight.planned_stand = None
         flight.taxi = taxi
+
+    def _arrival_rollout_limit_m(self, flight: Flight) -> float:
+        """How far along its runway a LAHSO arrival may use.
+
+        The taxi plan is capped at the intersection: where no exit exists
+        before it, the aeroplane remains stopped there rather than crossing
+        the protected runway without a further clearance.
+        """
+        if not getattr(flight, "lahso_runway", ""):
+            return self.RUNWAY_LENGTH_M
+        try:
+            from ..lahso import crossing
+            hit = crossing(self.navdb, self.field.ident, flight.runway,
+                           flight.lahso_runway)
+        except Exception:
+            hit = None
+        if hit is None:
+            return 0.0
+        # Keep the nosewheel short of the brickwork rather than exactly on
+        # the centreline intersection.
+        return max(0.0, hit.along_nm * 1852.0 - 35.0)
+
+    def _arrival_lahso(self, flight: Flight) -> str:
+        """The crossing runway this arrival accepts to hold short of.
+
+        LAHSO is a FAA operation, and it is only needed when the person
+        flying is using the crossing strip. The invented crew accepts only
+        where the measured geometry meets the same ALD minima as the user's
+        clearance logic; anything else remains ordinary intersecting-runway
+        separation.
+        """
+        user = self.user
+        if user is None or not user.has_position:
+            return ""
+        phrase = self._phrase(flight.language)
+        if getattr(phrase, "dialect", "") != "faa" or flight.pattern_work:
+            return ""
+        try:
+            from ..lahso import acceptable, crossings
+            from ._shared import offset_from_track
+        except Exception:
+            return ""
+        try:
+            hits = crossings(self.navdb, self.field.ident, flight.runway)
+        except Exception:
+            return ""
+        light = flight.operator is None
+        agl = float(flight.altitude_ft or 0.0) - float(self.field.elevation_ft or 0.0)
+        for hit in hits:
+            if not acceptable(hit, flight.type_code, light=light, agl_ft=agl):
+                continue
+            ends = []
+            for name in (hit.runway, _reciprocal(hit.runway)):
+                if name and name not in ends:
+                    ends.append(name)
+            for name in ends:
+                end = self._threshold(name)
+                if end is None:
+                    continue
+                along, across = offset_from_track(
+                    user.latitude, user.longitude, end[0], end[1], end[2])
+                aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
+                on_strip = (user.on_ground and abs(across) <= 0.05
+                            and -0.15 <= along <= 2.2)
+                on_final = (not user.on_ground and aligned and abs(across) <= 1.0
+                            and 0.0 < -along <= 12.0)
+                if on_strip or on_final:
+                    return name
+        return ""
+
+    def _user_lahso_traffic(self, phrase, runway: str) -> str:
+        """The FAA-required traffic information with a LAHSO clearance."""
+        user = self.user
+        if user is None:
+            return ""
+        from ._shared import make_of
+        make = make_of(user.type_code) or "aircraft"
+        indefinite = f"{'an' if make[:1].upper() in 'AEIOU' else 'a'} {make}"
+        doing = "departing" if user.on_ground else "landing"
+        return f"traffic, {indefinite} {doing} runway {phrase.rwy(runway)}"
 
     def _work_the_arrival(self, flight: Flight, now: float) -> None:
         """An aeroplane on final: clear it, then watch it land."""
@@ -385,6 +474,7 @@ class _Arrivals:
             if flight.sequence > 1 and ahead:
                 sequence = self._sequence_text(flight, ahead[-1])
             following = self._user_ahead_of(flight)
+            lahso = self._arrival_lahso(flight)
             if flight.pattern_work:
                 # Round again: the option covers the touch-and-go without the
                 # tower having to know which one the pilot has chosen.
@@ -407,9 +497,13 @@ class _Arrivals:
                         following=following),
                     controller=lambda c, a, s: c.cleared_to_land(
                         a, flight.runway, self.field.weather, station=s,
-                        sequence=sequence),
-                    pilot_back=lambda p, a, s: p.land(a, flight.runway),
-                    command=("land", {"runway": flight.runway}),
+                        sequence=sequence, hold_short=lahso,
+                        traffic=(self._user_lahso_traffic(c, lahso)
+                                 if lahso else "")),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                  "lahso_runway": lahso}),
                 )
             else:
                 self._exchange(
@@ -417,9 +511,13 @@ class _Arrivals:
                     pilot_first=lambda p, a, s: p.established(a, flight.runway),
                     controller=lambda c, a, s: c.cleared_to_land(
                         a, flight.runway, self.field.weather, station=s,
-                        sequence=sequence),
-                    pilot_back=lambda p, a, s: p.land(a, flight.runway),
-                    command=("land", {"runway": flight.runway}),
+                        sequence=sequence, hold_short=lahso,
+                        traffic=(self._user_lahso_traffic(c, lahso)
+                                 if lahso else "")),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                  "lahso_runway": lahso}),
                 )
             flight.wind_at_clearance = wind_snapshot(self.field.weather)
             flight.next_at = now + 3.0

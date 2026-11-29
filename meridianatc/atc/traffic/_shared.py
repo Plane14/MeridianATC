@@ -304,6 +304,9 @@ class Flight:
     # departure profile underneath its real altitude.
     live_airborne: bool = False
     cleared: bool = False        # delivery has given it its clearance
+    # An intersecting runway this arrival has accepted to hold short of
+    # (LAHSO). Empty means no such acknowledgment exists.
+    lahso_runway: str = ""
 
     # The procedures it is flying, picked the way the controller picks
     # them (atc.procedure_select): the names for the radio, and the
