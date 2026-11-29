@@ -11,6 +11,7 @@ point.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 from ..navdata.build import project
@@ -127,6 +128,75 @@ def crossings(navdb, ident: str, runway: str) -> list[Crossing]:
     return found
 
 
+
+def reported_ceiling_ft(weather) -> float:
+    """The reported ceiling in feet AGL, or a large value when there is no
+    broken/overcast/vertical-visibility layer."""
+    if weather is None:
+        return 0.0
+    layers = [float(height or 0.0) for cover, height in
+              getattr(weather, "clouds", []) or []
+              if str(cover).upper() in ("BKN", "OVC", "VV")]
+    return min(layers) if layers else 99999.0
+
+
+def tailwind_kt(weather, course: float) -> float:
+    """The tailwind component on a runway course, knots.
+
+    The reported gust is included: a calm mean wind with a tailwind gust is
+    not the calm LAHSO condition FAA JO 7110.118C requires.
+    """
+    if weather is None or course is None:
+        return 99.0
+    speed = max(float(getattr(weather, "wind_kt", 0.0) or 0.0),
+                float(getattr(weather, "gust_kt", 0.0) or 0.0))
+    if speed < 0.5:
+        return 0.0
+    if getattr(weather, "variable", False):
+        # A variable wind can be a tailwind; without a direction the safe
+        # answer is the whole speed.
+        return speed
+    direction = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+    headwind = speed * math.cos(math.radians(direction - float(course)))
+    return max(0.0, -headwind)
+
+
+def weather_acceptable(weather, course: float, *, air_carrier: bool = False,
+                       vgsi: bool = False) -> bool:
+    """Whether FAA JO 7110.118C weather/runway conditions permit LAHSO.
+
+    Meridian does not receive an airport runway-condition report or braking-
+    action score, so actual precipitation or frozen contamination is treated
+    as disqualifying rather than guessed dry. Wind-shear/microburst remarks
+    likewise terminate the operation. Air-carrier minima use the stricter
+    no-VGSI figures unless the caller knows an operating PAPI/VASI exists.
+    """
+    if weather is None:
+        return False
+    need_ceiling = 1000.0 if not air_carrier or vgsi else 1500.0
+    need_visibility = 3.0 if not air_carrier or vgsi else 5.0
+    if float(getattr(weather, "visibility_sm", 0.0) or 0.0) < need_visibility:
+        return False
+    if reported_ceiling_ft(weather) < need_ceiling:
+        return False
+    if tailwind_kt(weather, course) >= 3.0:
+        return False
+    present = str(getattr(weather, "present", "") or "").upper()
+    contaminated = False
+    for token in present.split():
+        code = token.lstrip("+-")
+        if code.startswith(("DZ", "RA", "SN", "SG", "PL", "GR", "GS",
+                            "UP", "SH", "TS", "FZ")):
+            contaminated = True
+            break
+    if contaminated:
+        return False
+    reported = " ".join(str(getattr(weather, name, "") or "").upper()
+                        for name in ("present", "remarks", "raw"))
+    return not re.search(r"\b(?:LLWS|WS|MBST)\b|MICROBURST|WIND SHEAR",
+                         reported)
+
+
 def required_landing_ft(type_code: str, *, light: bool = False) -> float:
     """A conservative landing distance for accepting LAHSO.
 
@@ -163,4 +233,5 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
 
 
 __all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
-           "required_landing_ft"]
+           "reported_ceiling_ft", "required_landing_ft", "tailwind_kt",
+           "weather_acceptable"]

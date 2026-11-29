@@ -459,7 +459,7 @@ class _Arrivals:
         if getattr(phrase, "dialect", "") != "faa" or flight.pattern_work:
             return ""
         try:
-            from ..lahso import acceptable, crossings
+            from ..lahso import acceptable, crossings, weather_acceptable
         except Exception:
             return ""
         try:
@@ -467,6 +467,11 @@ class _Arrivals:
         except Exception:
             return ""
         light = flight.operator is None
+        end = self._threshold(flight.runway)
+        if end is None or not weather_acceptable(
+                getattr(self.field, "weather", None), end[2],
+                air_carrier=not light):
+            return ""
         agl = float(flight.altitude_ft or 0.0) - float(self.field.elevation_ft or 0.0)
         for hit in hits:
             if not acceptable(hit, flight.type_code, light=light, agl_ft=agl):

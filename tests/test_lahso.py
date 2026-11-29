@@ -133,7 +133,9 @@ def test_invented_arrival_accepts_lahso_only_for_the_users_crossing_strip():
     south = navdb.runways("TEST")[1]
     obj = _Arrivals.__new__(_Arrivals)
     obj.navdb = navdb
-    obj.field = SimpleNamespace(ident="TEST", elevation_ft=0.0)
+    obj.field = SimpleNamespace(
+        ident="TEST", elevation_ft=0.0,
+        weather=Weather(wind_dir=180.0, wind_kt=5.0, visibility_sm=10.0))
     obj._phrase = lambda language: SimpleNamespace(dialect="faa")
     thresholds = {
         "27": (east.le_lat, east.le_lon, east.le_heading),
@@ -449,3 +451,34 @@ def test_lahso_landing_distance_uses_the_types_own_braking():
     expected = (lahso.TOUCHDOWN_DISPERSION_FT + light_braking) * lahso.SAFETY_MARGIN
     assert abs(light - expected) < 1.0
     assert airliner > light
+
+
+def test_lahso_weather_minima_tailwind_contamination_and_windshear():
+    good = Weather(wind_dir=180.0, wind_kt=5.0, visibility_sm=4.0,
+                   clouds=[("BKN", 1200)])
+    assert lahso.weather_acceptable(good, 180.0)
+    assert not lahso.weather_acceptable(None, 180.0)
+
+    low_ceiling = Weather(wind_dir=180.0, wind_kt=0.0, visibility_sm=4.0,
+                          clouds=[("BKN", 800)])
+    assert not lahso.weather_acceptable(low_ceiling, 180.0)
+    low_visibility = Weather(wind_dir=180.0, wind_kt=0.0, visibility_sm=2.0)
+    assert not lahso.weather_acceptable(low_visibility, 180.0)
+
+    tailwind = Weather(wind_dir=0.0, wind_kt=3.0, visibility_sm=10.0)
+    assert lahso.tailwind_kt(tailwind, 180.0) == 3.0
+    assert not lahso.weather_acceptable(tailwind, 180.0)
+
+    rain = Weather(wind_dir=180.0, wind_kt=0.0, visibility_sm=10.0,
+                   present="-RA")
+    assert not lahso.weather_acceptable(rain, 180.0)
+    shear = Weather(wind_dir=180.0, wind_kt=0.0, visibility_sm=10.0,
+                    remarks="LLWS ADDS")
+    assert not lahso.weather_acceptable(shear, 180.0)
+
+    marginal_carrier = Weather(wind_dir=180.0, wind_kt=0.0,
+                               visibility_sm=4.0, clouds=[("BKN", 1200)])
+    assert not lahso.weather_acceptable(
+        marginal_carrier, 180.0, air_carrier=True)
+    assert lahso.weather_acceptable(
+        marginal_carrier, 180.0, air_carrier=True, vgsi=True)
