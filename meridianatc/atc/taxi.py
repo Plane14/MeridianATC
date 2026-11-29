@@ -625,9 +625,14 @@ def plan_departure(layout: GroundLayout, latitude: float, longitude: float,
     own |= next((set(line.ends) for line in lines if own & set(line.ends)),
                 set())
     in_use = own | {normalize_runway(r) for r in busy if r}
+    foreign = {normalize_runway(end) for line in lines for end in line.ends
+               if normalize_runway(end) not in own}
+    no_foreign = in_use | foreign
     closed = closed_runway_edges(
-        layout, lines, along=in_use, across=in_use - own)
-    closed_along = closed_runway_edges(layout, lines, along=in_use) \
+        layout, lines, along=no_foreign, across=in_use - own)
+    closed_along = closed_runway_edges(layout, lines, along=no_foreign) \
+        if closed else set()
+    foreign_along = closed_runway_edges(layout, lines, along=foreign) \
         if closed else set()
     legs = layout.departure(stand, (x, z), threshold, heading, length_m,
                             closed=closed, need_m=need_m,
@@ -636,10 +641,10 @@ def plan_departure(layout: GroundLayout, latitude: float, longitude: float,
         legs = layout.departure(stand, (x, z), threshold, heading, length_m,
                                 closed=closed_along, need_m=need_m,
                                 prefer_intersection=prefer_intersection)
-    if legs is None and closed:
+    if legs is None and foreign_along != closed_along:
         legs = layout.departure(stand, (x, z), threshold, heading, length_m,
-                              need_m=need_m,
-                              prefer_intersection=prefer_intersection)
+                                closed=foreign_along, need_m=need_m,
+                                prefer_intersection=prefer_intersection)
     if avoid and legs is not None:
         around = layout.departure(stand, (x, z), threshold, heading,
                                   length_m, avoid=set(avoid), closed=closed,
@@ -648,7 +653,7 @@ def plan_departure(layout: GroundLayout, latitude: float, longitude: float,
         if around is None and closed:
             around = layout.departure(stand, (x, z), threshold, heading,
                                       length_m, avoid=set(avoid),
-                                      need_m=need_m,
+                                      closed=foreign_along, need_m=need_m,
                                       prefer_intersection=prefer_intersection)
         # Round somebody only by a way a controller would give. Avoiding an
         # aeroplane stopped at the entry found a two-kilometre backtrack from
@@ -748,16 +753,21 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
         if runway else ()
     own = {normalize_runway(runway)} | set(reciprocal) if runway else set()
     in_use = own | {normalize_runway(r) for r in busy if r}
+    foreign = {normalize_runway(end) for line in lines for end in line.ends
+               if normalize_runway(end) not in own}
+    no_foreign = in_use | foreign
     closed = closed_runway_edges(
-        layout, lines, along=in_use, across=in_use - own)
-    closed_along = closed_runway_edges(layout, lines, along=in_use) \
+        layout, lines, along=no_foreign, across=in_use - own)
+    closed_along = closed_runway_edges(layout, lines, along=no_foreign) \
+        if closed else set()
+    foreign_along = closed_runway_edges(layout, lines, along=foreign) \
         if closed else set()
     for stand in candidates[first:] + candidates[:first]:
         taxi = layout.to_stand(x, z, stand, closed=closed)
         if taxi is None and closed_along != closed:
             taxi = layout.to_stand(x, z, stand, closed=closed_along)
-        if taxi is None and closed:
-            taxi = layout.to_stand(x, z, stand)
+        if taxi is None and foreign_along != closed_along:
+            taxi = layout.to_stand(x, z, stand, closed=foreign_along)
         if taxi is None:
             continue
         nodes = [node for node in taxi.nodes if node is not None]

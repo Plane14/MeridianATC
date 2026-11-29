@@ -357,6 +357,48 @@ def test_departure_route_continues_past_a_crossing_to_its_own_hold():
     assert plan.nodes.index(("p", 4)) > plan.nodes.index(("p", 2))
 
 
+def test_intersecting_crossing_runway_is_not_a_taxiway():
+    """At intersecting runways, the crossing strip is not a taxiway.
+
+    LEBL's apt.dat marks the pavement across runway 02/20 as runway edges,
+    and one of those edges continues down 02/20 to its intersection with
+    06L/24R. Priced as a graph edge it was a shortcut onto the departure
+    runway, so the taxi ended on the crossing runway centreline and the
+    crossing could never be vacated. The route must cross 02/20 squarely
+    and hold short of the departure strip on the far side instead.
+    """
+    from meridianatc.atc.ground import PATH_RUNWAY, PATH_TAXI, GroundLayout
+    from meridianatc.atc.taxi import RunwayLine, plan_departure
+
+    points = [(0, 0, x, z) for x, z in (
+        (100, 0), (100, 400), (100, 500), (100, 600),
+        (100, 780), (50, 800), (0, 800), (0, 500), (20, 500))]
+    paths = []
+
+    def add(kind, a, b):
+        paths.append((kind, 0, 0, 0, a, b, 0))
+
+    for kind, a, b in (
+            (PATH_TAXI, 0, 1), (PATH_RUNWAY, 1, 2), (PATH_RUNWAY, 2, 3),
+            (PATH_TAXI, 3, 4), (PATH_RUNWAY, 4, 5), (PATH_RUNWAY, 5, 6),
+            (PATH_RUNWAY, 2, 7), (PATH_RUNWAY, 7, 6),
+            (PATH_TAXI, 7, 8), (PATH_TAXI, 8, 3)):
+        add(kind, a, b)
+    layout = GroundLayout("TEST", 42.0, -8.0, points, [], paths, ["A"])
+    layout.runway_nodes = {("p", 2), ("p", 6), ("p", 7)}
+    lines = [
+        RunwayLine(("18", "36"), (0.0, 0.0), (0.0, 1000.0), 15.0),
+        RunwayLine(("09", "27"), (-200.0, 500.0), (200.0, 500.0), 15.0),
+    ]
+
+    start = layout.to_latlon(100.0, 0.0)
+    plan, why = plan_departure(layout, *start, "18", lines, busy={"18"})
+    assert plan is not None, why
+    assert plan.crossings == ["09"]
+    assert ("p", 7) not in plan.nodes
+    assert plan.nodes[-1] == ("p", 3)
+
+
 def test_a_runway_fragment_that_never_reaches_the_strip_is_not_an_entry():
     """A mixed taxi/runway junction can belong to another runway's
     crossing. If following its marked link never reaches this runway, the
