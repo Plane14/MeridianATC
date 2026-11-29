@@ -300,17 +300,29 @@ class Circuit:
 
 
 def runway_length_nm(navdb, ident: str, runway: str) -> float:
-    """Threshold to threshold, where the data has both ends."""
+    """Landing threshold to the far pavement end, where the data has both
+    ends -- the landing distance available in this direction."""
     wanted = normalize_runway(runway)
     for rw in navdb.runways(ident):
         ends = list(rw.ends())
         names = [normalize_runway(e[0]) for e in ends]
         if wanted not in names or len(ends) < 2:
             continue
-        (_n1, _h1, lat1, lon1), (_n2, _h2, lat2, lon2) = ends[0], ends[1]
+        (n1, _h1, lat1, lon1), (n2, _h2, lat2, lon2) = ends[0], ends[1]
         if None in (lat1, lon1, lat2, lon2):
             return DEFAULT_LENGTH_NM
-        return haversine_nm(lat1, lon1, lat2, lon2) or DEFAULT_LENGTH_NM
+        length = haversine_nm(lat1, lon1, lat2, lon2)
+        if not length:
+            return DEFAULT_LENGTH_NM
+        displaced = 0.0
+        if wanted == normalize_runway(getattr(rw, "le_ident", n1)):
+            displaced = float(getattr(rw, "le_displaced_ft", 0.0) or 0.0)
+        elif wanted == normalize_runway(getattr(rw, "he_ident", n2)):
+            displaced = float(getattr(rw, "he_displaced_ft", 0.0) or 0.0)
+        # Along-track distances in a landing direction start at its landing
+        # threshold. The pavement behind a displaced threshold is not landing
+        # distance available in that direction.
+        return max(0.05, length - displaced / 6076.11549)
     return DEFAULT_LENGTH_NM
 
 

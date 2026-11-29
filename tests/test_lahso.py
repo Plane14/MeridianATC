@@ -566,3 +566,16 @@ def test_final_geometry_uses_a_displaced_threshold():
     # The reciprocal threshold is unchanged.
     reciprocal = final_for(navdb, "TEST", "09")
     assert reciprocal.lat == base.he_lat and reciprocal.lon == base.he_lon
+
+
+def test_landing_direction_length_starts_at_the_displaced_threshold():
+    from meridianatc.atc.circuit import runway_length_nm
+
+    base = _runway("27", "09", 40.0, -74.0, 90.0, 8000.0)
+    displaced = type(base)(**{**base.__dict__, "le_displaced_ft": 1000.0})
+    navdb = SimpleNamespace(runways=lambda ident: [displaced])
+    available = runway_length_nm(navdb, "TEST", "27")
+    reciprocal = runway_length_nm(navdb, "TEST", "09")
+    full = 8000.0 / 6076.11549
+    assert abs(available - (full - 1000.0 / 6076.11549)) < 0.01
+    assert abs(reciprocal - full) < 0.01
