@@ -201,9 +201,10 @@ class _Helpers:
         """The one runway-in-use decision every position at the field works.
 
         There is exactly one answer per field and direction, and this is the
-        only place it is made: the plan's where the operator planned one, the
-        scenery flow's where the airport's own data says which runway the
-        weather works, the wind's where neither speaks. Every consumer --
+        only place it is made: the plan's where the operator planned one the
+        airport is working, the scenery flow's where the airport's own data
+        says which runway the weather works, the wind's where neither speaks.
+        Every consumer --
         clearance, ground, tower, the traffic field, the ATIS -- reads this
         or what was read from it, so the whole field hears one runway.
 
@@ -218,19 +219,16 @@ class _Helpers:
         """
         key = (airport.ident, departing)
         current = normalize_runway(self.runway_in_use.get(key) or "")
+        flow_ends = self._flow_ends(airport, weather, departing=departing)
         planned = self._planned(airport, weather,
                                 "departing" if departing else "landing")
-        if planned:
-            # The operator's plan is intent, not weather: it wins outright,
-            # and a field already working another runway is told of the
-            # change.
+        if planned and (not flow_ends or planned in flow_ends):
             if current and current != planned:
                 self._record_runway_change(airport, weather, departing,
                                            current, planned)
             self.runway_in_use[key] = planned
             return planned
 
-        flow_ends = self._flow_ends(airport, weather, departing=departing)
         if current:
             if flow_ends:
                 if current in flow_ends:

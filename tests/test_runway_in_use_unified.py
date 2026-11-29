@@ -11,10 +11,10 @@ something else again. One incursion and one deadlock later the flight
 was unrecoverable.
 
 The unification: the brain's runway-in-use picker is the single source
-of truth. The plan's runway wins where one is planned, the scenery flow
-where the airport's own apt.dat says which runway the weather works, the
-wind where neither speaks -- and whichever layer answered, the answer is
-kept while the passing flow still works it or the wind leaves it usable,
+of truth. The plan's runway wins where the airport is working it, the
+scenery flow where the airport's own apt.dat says which runway the weather
+works, the wind where neither speaks -- and whichever layer answered,
+the answer is kept while the passing flow still works it or the wind leaves it usable,
 flipping only when neither holds. The traffic field is handed the same
 answer before the user has one, and a flight already told its taxi route
 is never silently moved to another strip.
@@ -197,6 +197,34 @@ def test_departure_and_arrival_are_tracked_independently():
     assert arr == "33"
     assert brain.runway_in_use[("KMVY", True)] == "33"
     assert brain.runway_in_use[("KMVY", False)] == "33"
+
+
+def test_a_planned_runway_cannot_pick_an_end_the_flow_is_not_operating():
+    """LEBL west operations are segregated: 24R arrivals, 24L departures.
+    A runway-specific flight plan for the non-operated end is a planning
+    assumption for ATC to amend, not authority to open that end."""
+    brain = _brain()
+    airport = _kmvy(brain)
+    weather = _weather(280.0, 15.0)
+
+    def use(end: str) -> flowmod.RunwayUse:
+        return flowmod.RunwayUse(
+            end=end, frequency=133.75, arrivals=True, departures=True,
+            types=frozenset({"props", "turboprops", "jets"}),
+            course=(0.0, 359.0), departure=(0.0, 359.0))
+
+    flow = flowmod.Flow(name="Segregated")
+    flow.wind = [(225.0, 359.0, 35.0)]
+    flow.runways = [use("33")]
+    layout = SimpleNamespace(flows=[flow], ident="KMVY")
+    brain.ground_layout = lambda ident: layout if ident == "KMVY" else None
+    brain.plan_runways["KMVY"] = {"departing": "24"}
+
+    assert brain.departure_runway(airport, weather) == "33"
+
+    brain.runway_in_use.clear()
+    flow.runways.append(use("24"))
+    assert brain.departure_runway(airport, weather) == "24"
 
 
 # ---------------------------------------------------------------------------
