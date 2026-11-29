@@ -2026,6 +2026,31 @@ def test_a_castoring_nosewheel_keeps_the_steering_demand_it_turns_with():
         flight._steer(state, 30.0, 10.0)
     pedal = flight.director.rudder.call_args[0][0]
     assert pedal > 0.20
+    flight.director.steering.assert_not_called()
+    left, right = flight.director.brakes_split.call_args[0]
+    assert max(left, right) > 0.0
+
+
+def test_castoring_brake_steering_adapts_to_measured_surface_authority():
+    """The inside brake is a measured control effect, not a fixed gain:
+    wet/grass/high-speed braking that yields less yaw per brake ratio is
+    met with more brake, while grippier conditions are met with less."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._brake_authority_at = lambda gs: 40.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=10.0, heading_true=0.0,
+        type_code="SF50")
+    for _ in range(4):
+        flight._steer(state, 30.0, 10.0)
+    soft_surface = max(flight.director.brakes_split.call_args[0])
+    flight._brake_authority_at = lambda gs: 120.0
+    flight._pedal_out = 0.0
+    flight._steer_want = None
+    for _ in range(4):
+        flight._steer(state, 30.0, 10.0)
+    firm_surface = max(flight.director.brakes_split.call_args[0])
+    assert firm_surface < soft_surface
 
 
 def test_a_taxi_weave_slows_the_aeroplane_instead_of_powering_it():

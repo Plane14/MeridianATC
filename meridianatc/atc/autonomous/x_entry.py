@@ -340,11 +340,15 @@ class _Entry:
             self._yaw_authority_b = {
                 i: v for i in range(6)
                 if (v := adapt.value(f"steer.authority.{i}", 0.0)) > 0.0}
+            self._brake_authority_b = {
+                i: v for i in range(6)
+                if (v := adapt.value(f"brake.authority.{i}", 0.0)) > 0.0}
         else:
             self._pedal_flip = False
             self._pedal_votes = 0
             self._yaw_authority = 0.0
             self._yaw_authority_b = {}
+            self._brake_authority_b = {}
         self._broke_lever = None
 
     def begin_flight(self, session: FlightSession) -> None:

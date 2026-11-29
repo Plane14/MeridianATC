@@ -942,3 +942,24 @@ def test_xplane_acf_reads_oxygen_and_pressurization_design(tmp_path):
     values = acf_design_values("Aircraft/Test/test.acf", roots=[tmp_path])
     assert values["oxygen_capacity_liters"] == 0.0
     assert values["pressurization_capable"] is True
+
+
+def test_xplane_acf_castoring_checkbox_outranks_steering_travel(tmp_path):
+    """The corrected stock SF50 carries nonzero nosewheel steering angles
+    while gear zero is still flagged as free-castering. Plane Maker's
+    checkbox is the behaviour: the travel numbers are not a steerable
+    nosewheel on their own."""
+    from meridianatc.sim.xplane import acf_design_values
+
+    acf = tmp_path / "Aircraft" / "Test" / "test.acf"
+    acf.parent.mkdir(parents=True)
+    acf.write_text("P _gear/0/_gear_castors 1\n"
+                   "P _gear/0/_steerdeg_lospeed 40.000000000\n",
+                   encoding="utf-8")
+    values = acf_design_values("Aircraft/Test/test.acf", roots=[tmp_path])
+    assert values["castoring_wheel"] is True
+    acf.write_text("P _gear/0/_gear_castors 0\n"
+                   "P _gear/0/_steerdeg_lospeed 40.000000000\n",
+                   encoding="utf-8")
+    values = acf_design_values("Aircraft/Test/test.acf", roots=[tmp_path])
+    assert values["castoring_wheel"] is False
