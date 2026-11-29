@@ -388,7 +388,8 @@ class _Working_the_user:
                and stopped_departure and weather_ok and visual_ok and published
                and acceptable(hit, session.aircraft.type_code,
                               light=not session.profile.airliner,
-                              agl_ft=agl, ald_ft=published))
+                              agl_ft=agl, ald_ft=published,
+                              elevation_ft=elevation))
         if can:
             who = contact.indefinite(language) or contact.describe(language)
             arriving = bool(getattr(contact, "arriving", False)

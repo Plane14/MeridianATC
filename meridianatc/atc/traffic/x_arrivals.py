@@ -488,7 +488,9 @@ class _Arrivals:
             published = published_ald_ft(self.field.ident, flight.runway, hit)
             if not published or not acceptable(
                     hit, flight.type_code, light=light, agl_ft=agl,
-                    ald_ft=published):
+                    ald_ft=published,
+                    elevation_ft=float(self.field.elevation_ft or 0.0),
+                    performance=True):
                 continue
             ends = []
             for name in (hit.runway, _reciprocal(hit.runway)):

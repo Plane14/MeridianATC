@@ -531,3 +531,20 @@ def test_published_lahso_table_controls_the_approved_combination():
         "18", 0.5, 0.5, 40.0, -74.0)) == 0.0
     assert lahso.published_ald_ft("KORD", "09C", hit) == 0.0
     assert lahso.published_ald_ft("TEST", "27", hit) == 0.0
+
+
+def test_faa_aircraft_group_minima_follow_type_and_elevation():
+    assert lahso.aircraft_group("C172") == 1
+    assert lahso.aircraft_group("A320") == 7
+    assert lahso.aircraft_group("B738") == 8
+    assert lahso.aircraft_group("NOTATYPE") == 0
+    assert lahso.group_minimum_ft("C172", 0.0) == 2500.0
+    assert lahso.group_minimum_ft("C172", 2500.0) == 2600.0
+    assert lahso.group_minimum_ft("A320", 0.0) == 6000.0
+    assert lahso.group_minimum_ft("A320", 7500.0) == 6700.0
+    assert lahso.group_minimum_ft("A320", 8000.0) == 0.0
+
+    hit = lahso.Crossing("18", 0.9, 0.5, 40.0, -74.0)  # about 5,469 ft
+    assert lahso.acceptable(hit, "C172", agl_ft=1500.0)
+    assert not lahso.acceptable(hit, "A320", agl_ft=1500.0)
+    assert not lahso.acceptable(hit, "NOTATYPE", agl_ft=1500.0)

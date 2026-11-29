@@ -160,6 +160,44 @@ def tailwind_kt(weather, course: float) -> float:
     headwind = speed * math.cos(math.radians(direction - float(course)))
     return max(0.0, -headwind)
 
+# FAA JO 7360.1K TBL 1, by 1,000-ft airport-elevation band from sea level
+# through 7,999 ft. The final Group 2 figure is 3,500 in the order.
+GROUP_MINIMA_FT = {
+    1: (2500, 2550, 2600, 2650, 2700, 2750, 2800, 2850),
+    2: (3000, 3050, 3100, 3150, 3200, 3250, 3300, 3500),
+    3: (3500, 3550, 3600, 3650, 3700, 3750, 3800, 3850),
+    4: (4000, 4050, 4100, 4150, 4200, 4250, 4300, 4350),
+    5: (4500, 4550, 4600, 4650, 4700, 4750, 4800, 4850),
+    6: (5000, 5100, 5200, 5300, 5400, 5500, 5600, 5700),
+    7: (6000, 6100, 6200, 6300, 6400, 6500, 6600, 6700),
+    8: (7000, 7100, 7200, 7300, 7400, 7500, 7600, 7700),
+    9: (8000, 8100, 8200, 8300, 8400, 8500, 8600, 8700),
+}
+
+
+def aircraft_group(type_code: str) -> int:
+    """The FAA LAHSO group for a type designator, zero when ineligible."""
+    from .lahso_aircraft import AIRCRAFT_GROUPS
+
+    return int(AIRCRAFT_GROUPS.get((type_code or "").strip().upper(), 0))
+
+
+def group_minimum_ft(type_code: str, elevation_ft: float = 0.0) -> float:
+    """The FAA group/elevation minimum ALD, zero when LAHSO is ineligible.
+
+    Group 10 means "greater than 8,000 feet" rather than a fixed distance;
+    because the airport table is itself the published approval, 8,000 is the
+    test used here. Airports at or above 8,000 ft are outside the published
+    elevation bands and are not invented into eligibility.
+    """
+    group = aircraft_group(type_code)
+    if not group or elevation_ft >= 8000.0:
+        return 0.0
+    if group == 10:
+        return 8000.0
+    band = max(0, min(7, int(float(elevation_ft or 0.0) // 1000.0)))
+    return float(GROUP_MINIMA_FT[group][band])
+
 
 def _airport_keys(ident: str) -> list[str]:
     """The identifiers under which the FAA table may file one airport."""
@@ -290,7 +328,8 @@ def required_landing_ft(type_code: str, *, light: bool = False) -> float:
 
 def acceptable(crossing_point: Crossing, type_code: str, *,
                light: bool = False, agl_ft: float = 9999.0,
-               ald_ft: float = 0.0) -> bool:
+               ald_ft: float = 0.0, elevation_ft: float = 0.0,
+               performance: bool = False) -> bool:
     """Whether the type can accept this hold-short point now.
 
     FAA JO 7110.65 3-10-5 notes that pilots may be unable to accept below
@@ -301,10 +340,18 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
     if agl_ft < 1000.0:
         return False
     available = float(ald_ft or crossing_point.ald_ft)
-    return (available >= MIN_ALD_FT
-            and available >= required_landing_ft(type_code, light=light))
+    minimum = group_minimum_ft(type_code, elevation_ft)
+    if not minimum or available < max(MIN_ALD_FT, minimum):
+        return False
+    # The group table is the controller's eligibility test. An invented
+    # pilot still has the PIC's separate performance decision, so callers
+    # modelling that acceptance may additionally apply the type's estimated
+    # landing distance.
+    return not performance or available >= required_landing_ft(
+        type_code, light=light)
 
 
 __all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
-           "published_ald_ft", "reported_ceiling_ft", "required_landing_ft",
+           "aircraft_group", "group_minimum_ft", "published_ald_ft",
+           "reported_ceiling_ft", "required_landing_ft",
            "tailwind_kt", "visual_reference_acceptable", "weather_acceptable"]
