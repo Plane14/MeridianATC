@@ -1251,7 +1251,15 @@ class _The_checklist_answered:
         # continuous correction a hand makes, at the loop's own pace.
         prev_pedal = getattr(self, "_pedal_out", 0.0)
         step = rudder - prev_pedal
-        step = max(-self._PEDAL_SLEW, min(self._PEDAL_SLEW, step))
+        slew = self._PEDAL_SLEW
+        if rudder * prev_pedal < 0.0 or (rudder and abs(rudder) < abs(prev_pedal)):
+            # Backing off and reversing are the swing's arrest, not a
+            # kick fed further in: a hand arresting a swerve does not
+            # take a second and a half crossing the detent -- at the
+            # taxi's steering cadence the walk over was most of the
+            # overshoot the arrest then had to answer.
+            slew *= 3.0
+        step = max(-slew, min(slew, step))
         rudder = self._pedal_out = prev_pedal + step
         sent = rudder * self._pedal_dir()
         log.info(

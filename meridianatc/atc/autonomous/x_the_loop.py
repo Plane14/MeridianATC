@@ -131,19 +131,7 @@ class _The_loop:
         # The phases that are flown by hand -- rotation, the flare, the
         # go-around's pitch, the taxi -- want a faster hand than the 1 Hz
         # mode selections the rest of the flight needs.
-        interval = self.ACTION_INTERVAL
-        fast = self.state.phase in (AutonomousPhase.TAKEOFF,
-                                    AutonomousPhase.LANDING,
-                                    AutonomousPhase.TAXI_OUT,
-                                    AutonomousPhase.TAXI_IN,
-                                    AutonomousPhase.LINE_UP) \
-            and self.state.sub in ("rotate", "flare", "taxi",
-                                   "align", "roll", "rollout",
-                                   "initial_climb")
-        # The go-around is hand-flown too, from the APPROACH phase: its
-        # pitch and power answer wants the same quarter-second hand.
-        if fast or self.state.sub == "go_around":
-            interval = 0.25
+        interval = self._action_interval()
         if now - self.state.last_action_at < interval:
             return
 
@@ -181,6 +169,36 @@ class _The_loop:
         self._fly_avoidance(state)
 
         self.state.last_action_at = now
+
+    def _action_interval(self) -> float:
+        """The seconds between phase actions in the state the flight is in.
+
+        The hand-flown phases want a faster hand than the 1 Hz mode
+        selections the rest of the flight needs: rotation, the flare, the
+        line-up and the roll are named by their sub-state, and the taxi is
+        fast in every sub-state -- including the empty one it actually
+        runs in. ``_transition`` wipes ``sub`` on the way into the phase,
+        the taxi dispatch reads a blank as "taxi" without ever writing it
+        back, and a gate that waited on the word never saw it: the whole
+        taxi was steered at the one-second cadence, four times slower
+        than the hand it was designed for -- the weave the apron showed,
+        worst on a castoring nosewheel whose only steering is the inside
+        brake answered two seconds of swing late.
+        """
+        fast = self.state.phase in (AutonomousPhase.TAKEOFF,
+                                    AutonomousPhase.LANDING,
+                                    AutonomousPhase.LINE_UP) \
+            and self.state.sub in ("rotate", "flare", "taxi",
+                                   "align", "roll", "rollout",
+                                   "initial_climb")
+        if self.state.phase in (AutonomousPhase.TAXI_OUT,
+                                AutonomousPhase.TAXI_IN):
+            fast = True
+        # The go-around is hand-flown too, from the APPROACH phase: its
+        # pitch and power answer wants the same quarter-second hand.
+        if fast or self.state.sub == "go_around":
+            return 0.25
+        return self.ACTION_INTERVAL
 
     # A jet's optimum level rises as fuel weight comes off. The first
     # officer asks for the next level after roughly this much maximum
