@@ -91,6 +91,7 @@ def test_the_pedal_reverses_faster_than_it_feeds():
     the detent at three times the feed slew, because at the taxi's
     cadence the walk over was most of the overshoot."""
     import inspect
+
     import meridianatc.atc.autonomous as autonomous_mod
     src = inspect.getsource(autonomous_mod.AutonomousFlight._steer)
     assert "slew *= 3.0" in src
