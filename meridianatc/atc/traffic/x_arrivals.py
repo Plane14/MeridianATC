@@ -462,6 +462,7 @@ class _Arrivals:
             from ..lahso import (
                 acceptable,
                 crossings,
+                published_ald_ft,
                 visual_reference_acceptable,
                 weather_acceptable,
             )
@@ -484,7 +485,10 @@ class _Arrivals:
             return ""
         agl = float(flight.altitude_ft or 0.0) - float(self.field.elevation_ft or 0.0)
         for hit in hits:
-            if not acceptable(hit, flight.type_code, light=light, agl_ft=agl):
+            published = published_ald_ft(self.field.ident, flight.runway, hit)
+            if not published or not acceptable(
+                    hit, flight.type_code, light=light, agl_ft=agl,
+                    ald_ft=published):
                 continue
             ends = []
             for name in (hit.runway, _reciprocal(hit.runway)):

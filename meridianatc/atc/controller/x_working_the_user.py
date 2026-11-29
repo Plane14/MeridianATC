@@ -360,7 +360,13 @@ class _Working_the_user:
                if state is not None else 9999.0)
         if state is not None and not agl:
             agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
-        from ..lahso import acceptable, visual_reference_acceptable, weather_acceptable
+        from ..lahso import (
+            FT_PER_NM,
+            acceptable,
+            published_ald_ft,
+            visual_reference_acceptable,
+            weather_acceptable,
+        )
 
         # Meridian can control the half of the operation it owns: the
         # landing aircraft holds short, and the crossing aircraft is still
@@ -377,11 +383,12 @@ class _Working_the_user:
             approaches=getattr(self, "approach_data", {}).get(airport.ident))
         weather_ok = (final is not None and weather_acceptable(
             weather, final.course, air_carrier=carrier))
+        published = published_ald_ft(airport.ident, runway, hit)
         can = (region == "faa" and language == "en" and not session.pattern_work
-               and stopped_departure and weather_ok and visual_ok
+               and stopped_departure and weather_ok and visual_ok and published
                and acceptable(hit, session.aircraft.type_code,
                               light=not session.profile.airliner,
-                              agl_ft=agl))
+                              agl_ft=agl, ald_ft=published))
         if can:
             who = contact.indefinite(language) or contact.describe(language)
             arriving = bool(getattr(contact, "arriving", False)
@@ -398,7 +405,7 @@ class _Working_the_user:
             values = {"runway": runway, "lahso_runway": hit.runway,
                       "hold_short": hit.runway,
                       "lahso_lat": hit.lat, "lahso_lon": hit.lon,
-                      "lahso_distance_nm": hit.along_nm}
+                      "lahso_distance_nm": published / FT_PER_NM}
             session.cleared_landing = True
             session.landing_withheld = False
             session.phase = Phase.LANDING

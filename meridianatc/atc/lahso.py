@@ -161,6 +161,45 @@ def tailwind_kt(weather, course: float) -> float:
     return max(0.0, -headwind)
 
 
+def _airport_keys(ident: str) -> list[str]:
+    """The identifiers under which the FAA table may file one airport."""
+    key = (ident or "").strip().upper()
+    keys = [key] if key else []
+    # The contiguous-US chart supplement uses FAA identifiers (PWK); the
+    # navigation database uses ICAO identifiers (KPWK). Pacific rows publish
+    # both, so PHNL is in the table in its own right.
+    if len(key) == 4 and key.startswith("K"):
+        keys.append(key[1:])
+    return keys
+
+
+def published_ald_ft(ident: str, landing_runway: str,
+                     crossing_point: Crossing) -> float:
+    """The FAA-published ALD for this exact runway combination, or zero.
+
+    LAHSO is airport-specific rather than a geometric permission. A crossing
+    strip that merely intersects is not enough: the chart-supplement table
+    must publish the landing runway, that crossing runway pair, and the
+    measured distance. Taxiway and predetermined-point rows intentionally do
+    not satisfy this runway-intersection query.
+    """
+    from .lahso_data import PUBLISHED_POINTS
+
+    wanted = normalize_runway(landing_runway)
+    for key in _airport_keys(ident):
+        for published_runway, point, distance in PUBLISHED_POINTS.get(key, ()):
+            if normalize_runway(published_runway) != wanted:
+                continue
+            point = str(point).upper()
+            if "-" not in point or "TWY" in point:
+                continue
+            left, right = point.split("-", 1)
+            if (_same_strip(crossing_point.runway, left)
+                    or _same_strip(crossing_point.runway, right)):
+                return float(distance)
+    return 0.0
+
+
 def weather_acceptable(weather, course: float, *, air_carrier: bool = False,
                        vgsi: bool = False) -> bool:
     """Whether FAA JO 7110.118C weather/runway conditions permit LAHSO.
@@ -250,7 +289,8 @@ def required_landing_ft(type_code: str, *, light: bool = False) -> float:
 
 
 def acceptable(crossing_point: Crossing, type_code: str, *,
-               light: bool = False, agl_ft: float = 9999.0) -> bool:
+               light: bool = False, agl_ft: float = 9999.0,
+               ald_ft: float = 0.0) -> bool:
     """Whether the type can accept this hold-short point now.
 
     FAA JO 7110.65 3-10-5 notes that pilots may be unable to accept below
@@ -260,10 +300,11 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
     """
     if agl_ft < 1000.0:
         return False
-    return (crossing_point.ald_ft >= MIN_ALD_FT
-            and crossing_point.ald_ft >= required_landing_ft(type_code, light=light))
+    available = float(ald_ft or crossing_point.ald_ft)
+    return (available >= MIN_ALD_FT
+            and available >= required_landing_ft(type_code, light=light))
 
 
 __all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
-           "reported_ceiling_ft", "required_landing_ft", "tailwind_kt",
-           "visual_reference_acceptable", "weather_acceptable"]
+           "published_ald_ft", "reported_ceiling_ft", "required_landing_ft",
+           "tailwind_kt", "visual_reference_acceptable", "weather_acceptable"]

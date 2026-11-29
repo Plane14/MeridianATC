@@ -127,9 +127,12 @@ def test_crossing_arrival_acknowledgment_separates_that_final():
     assert not _Working_the_user._lahso_acknowledged(none, "27")
 
 
-def test_invented_arrival_accepts_lahso_only_for_the_users_crossing_strip():
+def test_invented_arrival_accepts_lahso_only_for_the_users_crossing_strip(monkeypatch):
+    from meridianatc.atc.lahso_data import PUBLISHED_POINTS
     from meridianatc.atc.traffic.x_arrivals import _Arrivals
 
+    monkeypatch.setitem(PUBLISHED_POINTS, "TEST",
+                        (("18", "09-27", 3000),))
     navdb = _crossing_field()
     east = navdb.runways("TEST")[0]
     south = navdb.runways("TEST")[1]
@@ -514,3 +517,17 @@ def test_air_carrier_lahso_needs_daytime_glidepath_reference():
     # without exact approach data it cannot prove the required glideslope.
     assert not lahso.visual_reference_acceptable(
         navdb, airport, "27", air_carrier=True, when=noon)
+
+
+def test_published_lahso_table_controls_the_approved_combination():
+    hit = lahso.Crossing("30", 0.5, 0.5, 40.0, -74.0)
+    assert lahso.published_ald_ft("KPWK", "16", hit) == 3600.0
+    # The table's runway pair is physical, not directional.
+    reciprocal = lahso.Crossing("12", 0.5, 0.5, 40.0, -74.0)
+    assert lahso.published_ald_ft("KPWK", "16", reciprocal) == 3600.0
+    # Merely intersecting geometry is not approval, and a taxiway LAHSO row
+    # does not approve the crossing runway.
+    assert lahso.published_ald_ft("KPWK", "16", lahso.Crossing(
+        "18", 0.5, 0.5, 40.0, -74.0)) == 0.0
+    assert lahso.published_ald_ft("KORD", "09C", hit) == 0.0
+    assert lahso.published_ald_ft("TEST", "27", hit) == 0.0
