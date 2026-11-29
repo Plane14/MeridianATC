@@ -240,7 +240,7 @@ class _Where_it_is:
                                     closed=closed,
                                     need_m=need_m)
                 or layout.departure(stand, here, threshold, heading,
-                                    length_m, avoid=extra or None,
+                                    length_m, avoid=None,
                                     closed=closed,
                                     need_m=need_m))
         # Joining the runway anywhere but the threshold is an

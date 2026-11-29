@@ -1429,6 +1429,54 @@ class _The_live_ones:
             best = to_run if best is None else min(best, to_run)
         return best
 
+    def _user_on_crossing_conflict(self, runway: str = "") -> bool:
+        """Whether the person flying occupies the conflicting part of a
+        runway crossing ``runway``.
+
+        A crossing strip is not one long blockage: once the aircraft has
+        passed the shared pavement it no longer holds the other runway, but
+        anywhere before that point it still does (JO 7110.65 3-9-8). The
+        user has no assigned runway in the traffic model, so this is measured
+        on the pavement rather than guessed from a name.
+        """
+        user = self.user
+        if user is None or not user.on_ground or not user.has_position                 or not runway:
+            return False
+        try:
+            from ..circuit import runway_length_nm
+            from ..final import final_for
+            from ..lahso import crossings
+
+            hits = crossings(self.navdb, self.field.ident, runway)
+        except Exception:
+            return False
+        for hit in hits:
+            final = final_for(self.navdb, self.field.ident, hit.runway)
+            if final is None:
+                continue
+            length = runway_length_nm(self.navdb, self.field.ident, hit.runway)
+            along, across = offset_from_track(
+                user.latitude, user.longitude, final.lat, final.lon,
+                final.course)
+            if abs(across) > self.ON_RUNWAY_NM                     or not -0.15 <= along <= length + 0.15:
+                continue
+            end_err = abs((user.heading - final.course + 540.0) % 360.0 - 180.0)
+            reciprocal = (final.course + 180.0) % 360.0
+            rec_err = abs((user.heading - reciprocal + 540.0) % 360.0 - 180.0)
+            if min(end_err, rec_err) > 60.0:
+                # Crossing traffic on a taxiway through the intersection is
+                # a conflict only while it is in the shared pavement.
+                if abs(along - hit.other_along_nm) <= 0.03:
+                    return True
+                continue
+            forward = end_err <= rec_err
+            progress = along if forward else length - along
+            intersection = (hit.other_along_nm if forward
+                            else length - hit.other_along_nm)
+            if progress <= intersection + 0.03:
+                return True
+        return False
+
     def runway_occupied(self, now: float, ignore: Flight | None = None,
                         runway: str = "") -> bool:
         """Whether anybody at all is on the runway -- the user included.
@@ -1448,6 +1496,7 @@ class _The_live_ones:
         """
         return (self.runway_is_busy(now, runway)
                 or self._user_on_runway(runway)
+                or self._user_on_crossing_conflict(runway)
                 or self._somebody_on_runway(ignore, runway))
 
     def _somebody_on_runway(self, ignore: Flight | None = None,

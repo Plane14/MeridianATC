@@ -91,3 +91,24 @@ def test_lahso_is_recorded_only_when_the_clearance_is_read_back():
     assert session.lahso_distance_nm == 0.5
     session.clear_lahso()
     assert session.lahso_runway == ""
+
+
+def test_traffic_sees_the_user_before_but_not_past_a_crossing_intersection():
+    from meridianatc.atc.traffic.x_the_live_ones import _The_live_ones
+
+    navdb = _crossing_field()
+    hit = lahso.crossing(navdb, "TEST", "27", "18")
+    obj = _The_live_ones.__new__(_The_live_ones)
+    obj.navdb = navdb
+    obj.field = SimpleNamespace(ident="TEST")
+    obj.ON_RUNWAY_NM = 30.0 / 1852.0
+
+    before = project(hit.lat, hit.lon, 0.0, 0.1)
+    obj.user = SimpleNamespace(latitude=before[0], longitude=before[1],
+                               heading=180.0, on_ground=True,
+                               has_position=True)
+    assert obj._user_on_crossing_conflict("27")
+
+    beyond = project(hit.lat, hit.lon, 180.0, 0.1)
+    obj.user.latitude, obj.user.longitude = beyond
+    assert not obj._user_on_crossing_conflict("27")

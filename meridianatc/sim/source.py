@@ -1672,6 +1672,9 @@ class SimConnectSource:
             self._silent.clear()
             self._missing.clear()
             self._make_batch()
+        state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
+        state.true_airspeed_kt = max(0.0, state.true_airspeed_kt)
+        state.ground_speed_kt = max(0.0, state.ground_speed_kt)
         state.paused = self._is_paused()
         # A menu move or a slew is a position the aeroplane could not have
         # flown to -- further than its groundspeed could carry it since
