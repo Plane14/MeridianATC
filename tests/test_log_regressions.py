@@ -6368,3 +6368,36 @@ def test_unable_refuses_a_lahso_landing_clearance():
     assert not session.cleared_landing
     assert session.landing_withheld
     assert not session.lahso_runway
+
+
+def test_lahso_readback_must_include_the_hold_short_runway():
+    """FAA LAHSO procedure requires the hold-short instructions themselves
+    to be read back; merely saying the landing runway is not acceptance."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.atc.session import Instruction, station_key
+    brain = _talk_brain()
+    station = _ground_station()
+    p = brain.for_station(station)
+    session = _talk_session()
+    key = station_key(station)
+    values = {"runway": "27", "lahso_runway": "18", "hold_short": "18",
+              "lahso_lat": 40.0, "lahso_lon": -74.0,
+              "lahso_distance_nm": 0.5}
+    session.remember(Instruction(
+        "landing_clearance", key,
+        "runway 27 cleared to land, hold short of runway 18", values,
+        readback_required=True))
+
+    parsed = SimpleNamespace(intent=Intent.ACKNOWLEDGE,
+                             normalized="cleared to land runway two seven",
+                             readback_items={"runway": "27"})
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is not None and reply.speak
+    assert session.pending is not None
+    assert not session.lahso_runway
+
+    parsed.readback_items = {"runway": "27", "hold_short": "18"}
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is None or not reply.speak
+    assert session.pending is None
+    assert session.lahso_runway == "18"

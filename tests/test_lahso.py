@@ -76,6 +76,8 @@ def test_landing_clearance_and_readback_carry_the_hold_short():
     assert "traffic" in low
     readback = PilotSpeech("en", p).land(aircraft, "27", hold_short="18")
     assert "hold short of runway one eight" in readback.lower()
+    from meridianatc.atc.intents import extract_hold_short
+    assert extract_hold_short(readback) == "18"
 
 
 def test_lahso_is_recorded_only_when_the_clearance_is_read_back():

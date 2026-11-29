@@ -396,6 +396,7 @@ class _Working_the_user:
                 abbreviated=bool(session.established_with(station)),
                 caution=caution, hold_short=hit.runway, traffic=traffic)
             values = {"runway": runway, "lahso_runway": hit.runway,
+                      "hold_short": hit.runway,
                       "lahso_lat": hit.lat, "lahso_lon": hit.lon,
                       "lahso_distance_nm": hit.along_nm}
             session.cleared_landing = True
