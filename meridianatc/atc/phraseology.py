@@ -2581,6 +2581,11 @@ class Phraseology:
         return _join(aircraft.spoken(True), body,
                      "advise ready to taxi") + "."
 
+    def startup(self, aircraft: Aircraft, delay_minutes: int = 0) -> str:
+        words = (f"expect departure delay {self.d(delay_minutes)} minutes due traffic"
+                 if delay_minutes else "start up approved")
+        return _join(aircraft.spoken(True), words) + "."
+
     def maintain_visual_separation(self, aircraft: Aircraft) -> str:
         return _join(aircraft.spoken(True), "maintain visual separation",
                      "follow that traffic") + "."

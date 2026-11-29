@@ -507,9 +507,9 @@ SPANISH = Grammar(
         ("radio_check", r"\b(prueba de radio|como me (copia|recibe)|"
                         r"control de radio)\b"),
 
+        ("request_startup", r"\bsolicito (?:la |autorizacion de )?puesta en marcha\b"),
         ("request_clearance", r"\b(solicito (la )?autorizacion|"
                               r"autorizacion de salida|listo para copiar|"
-                              r"solicito (la )?puesta en marcha|"
                               r"autorizacion ifr)\b"),
         # UNVERIFIED: Special VFR as the pilot asks for it.
         ("request_special_vfr", r"\b(vfr especial)\b"),
@@ -638,8 +638,9 @@ GERMAN = Grammar(
         ("radio_check", r"\b((sprech)?funk ?(probe|check)|wie horen sie( mich)?|"
                         r"radio ?check)\b"),
 
+        ("request_startup", r"\b(?:erbitte (?:die )?anlassfreigabe|bereit zum anlassen)\b"),
         ("request_clearance", r"\b(erbitte (die )?freigabe|streckenfreigabe|"
-                              r"bereit zum mitschreiben|erbitte anlassfreigabe|"
+                              r"bereit zum mitschreiben|"
                               r"ifr freigabe)\b"),
         # UNVERIFIED: Special VFR as the pilot asks for it.
         ("request_special_vfr", r"\b(sonder[ -]?vfr)\b"),
@@ -759,9 +760,10 @@ ITALIAN = Grammar(
         ("request_qdr", r"\bqdr\b"),
         ("radio_check", r"\b(prova radio|come mi ricev\w+|controllo radio)\b"),
 
+        ("request_startup", r"\bchiedo (?:la |l autorizzazione alla )?messa in moto\b"),
         ("request_clearance", r"\b(chiedo (l )?autorizzazione|"
                               r"autorizzazione alla partenza|pronto a copiare|"
-                              r"chiedo (la )?messa in moto|autorizzazione ifr)\b"),
+                              r"autorizzazione ifr)\b"),
         # UNVERIFIED: Special VFR as the pilot asks for it.
         ("request_special_vfr", r"\b(vfr speciale)\b"),
         ("request_vfr_departure", r"\b(partenza vfr|chiedo partenza vfr)\b"),
@@ -880,8 +882,9 @@ PORTUGUESE = Grammar(
         ("request_qdr", r"\bqdr\b"),
         ("radio_check", r"\b(teste de radio|como me recebe|controlo de radio)\b"),
 
+        ("request_startup", r"\bpeco (?:o |autorizacao de )?arranque\b"),
         ("request_clearance", r"\b(peco (a )?autorizacao|autorizacao de partida|"
-                              r"pronto para copiar|peco (o )?arranque|"
+                              r"pronto para copiar|"
                               r"autorizacao ifr)\b"),
         # UNVERIFIED: Special VFR as the pilot asks for it.
         ("request_special_vfr", r"\b(vfr especial)\b"),

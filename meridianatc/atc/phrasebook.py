@@ -121,6 +121,7 @@ PHRASE_KEYS: tuple[str, ...] = (
     "hold_position",
     "continue_via", "continue_taxi", "give_way", "then_continue",
     "pushback_approved", "report_ready_to_taxi",
+    "startup_approved", "departure_delay_traffic",
     # tower
     "runway_is", "runway_at", "runway_remaining",
     "line_up_and_wait", "cleared_takeoff", "cleared_to_land",
@@ -572,6 +573,11 @@ class LocalisedPhraseology:
     def pushback_approved(self, aircraft: Aircraft) -> str:
         return _join(aircraft.spoken(True), self._("pushback_approved"),
                      self._("report_ready_to_taxi")) + "."
+
+    def startup(self, aircraft: Aircraft, delay_minutes: int = 0) -> str:
+        words = (self._("departure_delay_traffic").format(minutes=self.n(delay_minutes))
+                 if delay_minutes else self._("startup_approved"))
+        return _join(aircraft.spoken(True), words) + "."
 
     # ------------------------------------------------------------------
     # tower

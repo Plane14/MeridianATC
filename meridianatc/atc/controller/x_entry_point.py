@@ -88,6 +88,9 @@ class _Entry_point:
                 Intent.EMERGENCY_DETAILS):
             return Reply(p.roger(aircraft), station)
 
+        if parsed.intent is Intent.REQUEST_STARTUP and p.dialect == "faa":
+            parsed.intent = Intent.REQUEST_CLEARANCE
+
         if session.pending is not None and session.pending.station_key != station_key(station):
             # A readback owed to the frequency the pilot just left cannot be
             # collected here, but the instruction was still given: what it
@@ -228,6 +231,11 @@ class _Entry_point:
         if insisted is not None:
             session.establish(station)
             return insisted
+
+        if (parsed.intent is Intent.REQUEST_STARTUP and p.dialect != "faa"
+                and station.position in ("GND", "DEL", "TWR")):
+            session.establish(station)
+            return self._start_up(session, station, weather, p, state)
 
         # "Say again" from the pilot asks this controller to repeat itself,
         # which it can do exactly, because it wrote down what it said. What it

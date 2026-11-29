@@ -403,6 +403,11 @@ class FrenchPhraseology:
         return _join(aircraft.spoken(True), "repoussage et mise en route approuvés",
                      "rappelez prêt au roulage") + "."
 
+    def startup(self, aircraft: Aircraft, delay_minutes: int = 0) -> str:
+        words = (f"prévoyez {fr.cardinal(delay_minutes)} minutes de retard au départ "
+                 "en raison du trafic" if delay_minutes else "mise en route approuvée")
+        return _join(aircraft.spoken(True), words) + "."
+
     # ------------------------------------------------------------------
     # tower
     # ------------------------------------------------------------------

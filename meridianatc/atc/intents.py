@@ -45,6 +45,7 @@ class Intent(StrEnum):
     # Circuits: touch-and-goes, the option, staying in the pattern.
     REQUEST_PATTERN_WORK = "request_pattern_work"
     REQUEST_PUSHBACK = "request_pushback"
+    REQUEST_STARTUP = "request_startup"
     REQUEST_TAXI = "request_taxi"
     # "Request cross runway two seven" -- each runway the taxi route meets
     # is a clearance of its own.
@@ -807,17 +808,12 @@ _RULES: list[tuple[Intent, str]] = [
 
     # Pilots ask for a clearance a dozen ways and rarely the textbook way:
     # "ready to copy", "IFR to Boston", "clearance on request".
-    # Start-up is asked for here, as it is in French ("demande la mise en
-    # route"): at a field with a delivery position the two are one call, and
-    # asking for one without the other is not something a controller hears.
     (Intent.REQUEST_CLEARANCE, r"\b(ifr clearance|"
                                r"clearance (on request|please|when ready|available)|"
                                r"request (our |my )?(ifr )?clearance|"
                                r"ready to copy|ready for (our |my )?clearance|"
                                r"ifr (to|for) \w+|"
-                               r"like (our|my) (ifr )?clearance|"
-                               r"request(ing)? (our |my )?(engine )?start( ?-? ?up)?|"
-                               r"ready for (our |my )?(engine )?start( ?-? ?up)?)\b"),
+                               r"like (our|my) (ifr )?clearance)\b"),
     # Before the VFR departure: "special VFR departure" is not a plain one.
     (Intent.REQUEST_SPECIAL_VFR, r"\b(special vfr|s ?vfr|special v f r)\b"),
     # Said after landing, and a quick reply of the panel's in a circuit.
@@ -834,6 +830,8 @@ _RULES: list[tuple[Intent, str]] = [
     (Intent.ACKNOWLEDGE, r"\b(push ?back( and start)?|push and start|"
                          r"start ?up) approved\b"),
     (Intent.REQUEST_PUSHBACK, r"\b(push ?back|request push|ready for push)\b"),
+    (Intent.REQUEST_STARTUP, r"\b(?:request(?:ing)?|ready for) "
+                             r"(?:our |my )?(?:engine )?start(?: ?-? ?up)?\b"),
     (Intent.REQUEST_TAXI_TO_PARKING,
      r"\b(taxi to (the )?(gate|ramp|parking|fbo|terminal)|"
      r"request (taxi to )?(parking|the gate|the ramp))\b"),

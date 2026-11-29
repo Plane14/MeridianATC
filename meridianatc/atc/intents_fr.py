@@ -465,13 +465,15 @@ RULES_FR: list[tuple[str, str]] = [
     # lookahead keeps a request to land, take off, taxi or cross out of it:
     # those are their own calls, and their rules come later in this table.
     ("request_clearance", r"\b(demande (la )?clairance|autorisation de depart|"
-                          r"pret? a copier|demande (la )?mise en route|"
+                          r"pret? a copier|"
                           r"clairance (ifr|de depart)|"
                           r"demande (?:l |la |une )?autorisation"
-                          r"(?! (?:d\s?atterr|de (?:decoll|roul|travers|penetr)|"
+                          r"(?! (?:d\s?atterr|de (?:decoll|roul|travers|penetr|mise en route)|"
                           r"d\s?entrer)))\b"),
     ("request_pushback", r"\b(repoussage|demande (le )?repoussage|pret? (au|pour le) repoussage|"
                          r"demande (le )?push)\b"),
+    ("request_startup", r"\b(?:demande (?:la |(?:l )?autorisation de )?|"
+                        r"pret pour la )mise en route\b"),
     ("request_taxi_to_parking", r"\b(roulage vers (le )?parking|vers le parking|"
                                 r"demande le parking|vers (mon|le) poste)\b"),
     ("request_taxi", r"\b(demande (le |du )?roulage|pret? (au|pour le) roulage|"

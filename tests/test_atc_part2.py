@@ -494,6 +494,60 @@ def test_acas_ra_supersedes_readback_and_resumes_clearance():
     assert respond("clear of conflict, five thousand resumed").instruction is None
 
 
+@pytest.mark.parametrize("language,text", [
+    ("en", "request start-up"),
+    ("fr", "demande la mise en route"),
+    ("es", "solicito la puesta en marcha"),
+    ("de", "erbitte Anlassfreigabe"),
+    ("it", "chiedo la messa in moto"),
+    ("pt", "peço o arranque"),
+])
+def test_startup_request_is_distinct_from_pushback_or_clearance(language, text):
+    parser = intents.IntentParser(["N123"])
+    assert parser.parse(f"N123 {text}", language).intent is intents.Intent.REQUEST_STARTUP
+    assert parser.parse("N123 request pushback and start-up").intent is intents.Intent.REQUEST_PUSHBACK
+
+
+@pytest.mark.parametrize("position", ["GND", "DEL", "TWR"])
+def test_icao_startup_uses_the_active_departure_queue(position):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain, Reply
+    from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    nav = Mock()
+    nav.airport.return_value = None
+    brain = ControllerBrain(nav, Phraseology())
+    brain.staffed = lambda _: True
+    brain.for_station = lambda *_: Phraseology(dialect="icao")
+    brain._runway_blocked = lambda *_: False
+    brain.landing_on_top = lambda *_: None
+    station = Station("TEST", position, 119.0, "Test")
+    session = FlightSession(Aircraft(parse_callsign("N123")), departure_runway="27")
+    parsed = intents.IntentParser(["N123"]).parse("N123 request start-up")
+    state = AircraftState(on_ground=True)
+    brain.traffic = None
+    assert "start up approved" in brain.respond(parsed, session, station, Weather(), state).text
+    brain.traffic = SimpleNamespace(
+        field=SimpleNamespace(ident=station.ident),
+        traffic_ahead=lambda **_: [SimpleNamespace(runway=r) for r in ("27", "27", "09L")])
+    reply = brain.respond(parsed, session, station, Weather(), state)
+    assert "departure delay two minutes due traffic" in reply.text
+    assert not reply.ground
+    assert reply.instruction is None
+
+    brain.for_station = lambda *_: Phraseology(dialect="faa")
+    brain.controller_at = lambda *_: None
+    brain._issue_clearance = lambda *_: Reply("IFR clearance", station)
+    reply = brain.respond(parsed, session, station, Weather(), state)
+    assert reply.text == "IFR clearance"
+
+
 def test_low_altitude_watch_contact_airport_and_episode(monkeypatch):
     from unittest.mock import Mock
 

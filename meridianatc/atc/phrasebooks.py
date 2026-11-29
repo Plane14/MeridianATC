@@ -133,6 +133,8 @@ SPANISH = Phrasebook(
         "give_way": "ceda el paso a {traffic}",
         "then_continue": "después continúe",
         "pushback_approved": "retroceso y puesta en marcha aprobados",
+        "startup_approved": "puesta en marcha aprobada",
+        "departure_delay_traffic": "prevea demora de salida de {minutes} minutos por tráfico",
         "report_ready_to_taxi": "notifique listo para rodar",
         # tower
         "runway_is": "pista {runway}",
@@ -505,6 +507,8 @@ GERMAN = Phrasebook(
         "give_way": "geben Sie {traffic} Vorrang",
         "then_continue": "danach weiter",
         "pushback_approved": "Push-back und Anlassen genehmigt",
+        "startup_approved": "Anlassen genehmigt",
+        "departure_delay_traffic": "rechnen Sie mit {minutes} Minuten Abflugverzögerung wegen Verkehr",
         "report_ready_to_taxi": "melden Sie rollbereit",
         # tower
         "runway_is": "Piste {runway}",
@@ -875,6 +879,8 @@ ITALIAN = Phrasebook(
         "give_way": "dia la precedenza a {traffic}",
         "then_continue": "poi prosegua",
         "pushback_approved": "push-back e messa in moto approvati",
+        "startup_approved": "messa in moto approvata",
+        "departure_delay_traffic": "prevedete {minutes} minuti di ritardo alla partenza per traffico",
         "report_ready_to_taxi": "riporti pronto al rullaggio",
         # tower
         "runway_is": "pista {runway}",
@@ -1245,6 +1251,8 @@ PORTUGUESE = Phrasebook(
         "give_way": "ceda passagem a {traffic}",
         "then_continue": "depois continue",
         "pushback_approved": "push-back e arranque aprovados",
+        "startup_approved": "arranque aprovado",
+        "departure_delay_traffic": "preveja {minutes} minutos de atraso na partida devido a tráfego",
         "report_ready_to_taxi": "reporte pronto para taxiar",
         # tower
         "runway_is": "pista {runway}",

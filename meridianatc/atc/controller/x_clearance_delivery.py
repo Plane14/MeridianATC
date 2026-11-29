@@ -27,6 +27,25 @@ class _Clearance_delivery:
     # clearance delivery
     # ------------------------------------------------------------------
 
+    def _start_up(self, session, station, weather, p, state) -> Reply:
+        aircraft = session.aircraft
+        if _airborne(state):
+            return Reply(p.already_airborne(aircraft), station)
+        airport = self.navdb.airport(station.ident)
+        runway = session.departure_runway or self._departure_runway(airport, weather)
+        traffic = self.traffic
+        queued = 0
+        if traffic is not None and traffic.field.ident == station.ident:
+            queued = sum(
+                not flight.runway or normalize_runway(flight.runway) == normalize_runway(runway)
+                for flight in traffic.traffic_ahead(arriving=False))
+        blocked = bool(runway and (self._runway_blocked(airport, runway)
+                                  or self.landing_on_top(airport, runway) is not None))
+        delay = max(queued, int(blocked))
+        decision("start_up", station=station.callsign, runway=runway,
+                 delay_minutes=delay)
+        return Reply(p.startup(aircraft, delay), station)
+
     def _send_on(self, session, station, p, *positions) -> Reply | None:
         """Hand the aircraft to the first of these positions that is staffed.
 
@@ -568,4 +587,3 @@ class _Clearance_delivery:
                         required_items=required_readback_items(values, p.dialect))
         )
         return Reply(text, station, instruction=instruction)
-
