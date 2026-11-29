@@ -360,6 +360,11 @@ class TrafficWatch:
                 own_vs_fpm=state.vertical_speed_fpm,
                 vs_fpm=contact.vertical_rate_fpm, horizon_s=horizon)
 
+        def conflicts(miss, seconds, gap):
+            return ((seconds > 0 and miss < 0.75 and gap < 500)
+                    or (miss < 0.35 and gap < 350))
+
+        contacts = []
         threats = []
         for contact in self.brain.contacts():
             if (contact.on_ground or not contact.written
@@ -372,9 +377,9 @@ class TrafficWatch:
                 continue
             if haversine_nm(lat, lon, contact.latitude, contact.longitude) > 10:
                 continue
+            contacts.append(contact)
             miss, seconds, gap = predict(contact, track)
-            if (seconds > 0 and miss < 0.75 and gap < 500
-                    or miss < 0.35 and gap < 350):
+            if conflicts(miss, seconds, gap):
                 threats.append((seconds, miss, contact.written, contact))
 
         alerted = session.traffic_alerted
@@ -387,19 +392,23 @@ class TrafficWatch:
                          contact.longitude, contact.altitude_ft,
                          contact.heading, own_speed=speed,
                          speed=contact.ground_speed_kt)
-        candidates = ((30, "right"), (-30, "left"))
-        turn, side = max(candidates,
-                         key=lambda candidate: min(
-                             predict(item[3], track + candidate[0])[0]
-                             for item in threats))
-        heading = (track + turn - variation(lat, lon)) % 360
+        options = []
+        for turn, side in ((30, "right"), (-30, "left")):
+            predictions = [predict(other, track + turn) for other in contacts]
+            if not any(conflicts(*prediction) for prediction in predictions):
+                clearance = min(miss for miss, _, _ in predictions)
+                options.append((clearance, side, turn))
+        avoidance = None
+        if options:
+            _, side, turn = max(options, key=lambda option: option[0])
+            avoidance = side, (track + turn - variation(lat, lon)) % 360
         p = self.brain.for_station(station, language)
         session.aircraft.language = getattr(p, "language", "en")
         text = p.traffic_call(
             session.aircraft, oclock=where.oclock, distance_nm=where.distance_nm,
             motion=where.motion, heading=contact.heading,
             traffic=contact.indefinite(session.aircraft.language),
-            relative_ft=where.relative_ft, avoidance=(side, heading))
+            relative_ft=where.relative_ft, avoidance=avoidance, safety_alert=True)
         alerted.add(name)
         decision("traffic", contact=name, said="safety_alert",
                  miss_nm=round(miss, 2), time_s=round(seconds, 1))

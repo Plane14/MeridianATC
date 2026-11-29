@@ -1570,7 +1570,8 @@ class Phraseology:
     def traffic_call(self, aircraft: Aircraft, *, oclock: int,
                      distance_nm: float, motion: str, heading: float,
                      traffic: str = "", relative_ft: int = 0,
-                     avoidance: tuple[str, float] | None = None) -> str:
+                     avoidance: tuple[str, float] | None = None,
+                     safety_alert: bool = False) -> str:
         """A traffic call: where it is, which way it is going, what it is,
         and how high relative to the pilot.
 
@@ -1585,8 +1586,9 @@ class Phraseology:
         words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
                  7: "seven", 8: "eight", 9: "niner", 10: "ten", 11: "eleven",
                  12: "twelve"}
-        parts = [aircraft.spoken(avoidance is None),
-                 "traffic alert" if avoidance else "traffic",
+        alert = safety_alert or avoidance is not None
+        parts = [aircraft.spoken(not alert),
+                 "traffic alert" if alert else "traffic",
                  f"{words.get(oclock, self.d(oclock))} o'clock",
                  sp.distance(distance_nm, self.digit_dialect)]
         if self.region == "faa":

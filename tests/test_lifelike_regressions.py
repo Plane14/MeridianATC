@@ -1465,7 +1465,7 @@ def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
     from meridianatc.navdata.db import Station
     from meridianatc.sim.state import AircraftState
 
-    closing = Contact("TRAFFIC1", "A320", 0.01, 0.025, 5000, 270, 180)
+    closing = Contact("TRAFFIC1", "A320", 0.01, 0.0533, 5000, 270, 180)
     opening = replace(closing, written="TRAFFIC2", heading=90, ground_speed_kt=200)
     above = replace(closing, written="TRAFFIC3", altitude_ft=6500)
     contacts = [opening, above]
@@ -1494,6 +1494,19 @@ def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
     assert watch.look_alert(session, station, state) is None
     contacts.append(closing)
     assert watch.look_alert(session, station, state) is not None
+
+    # One contact lies off either proposed track, outside the initial
+    # heading's alert envelope, but inside the turn's alert envelope.
+    right = Contact("TRAFFIC4", "C172", -0.008, 0.031, 5000, 300, 80)
+    left = replace(right, written="TRAFFIC5", latitude=0.028, heading=240)
+    contacts[:] = [closing, right]
+    session.traffic_alerted.clear()
+    assert "advise you turn left" in watch.look_alert(session, station, state).text
+    contacts.append(left)
+    session.traffic_alerted.clear()
+    reply = watch.look_alert(session, station, state)
+    assert "traffic alert" in reply.text
+    assert "advise you turn" not in reply.text
 
 
 def test_the_closest_approach_arithmetic():

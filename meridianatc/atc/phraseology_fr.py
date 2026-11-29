@@ -1004,12 +1004,14 @@ class FrenchPhraseology:
     def traffic_call(self, aircraft: Aircraft, *, oclock: int,
                      distance_nm: float, motion: str, heading: float,
                      traffic: str = "", relative_ft: int = 0,
-                     avoidance: tuple[str, float] | None = None) -> str:
+                     avoidance: tuple[str, float] | None = None,
+                     safety_alert: bool = False) -> str:
         # UNVERIFIED: the DGAC wording for a traffic call.
         hour = ("midi" if oclock == 12 else "une heure" if oclock == 1
                 else f"{fr.cardinal(oclock)} heures")
-        alert = "alerte trafic" if avoidance else "trafic"
-        parts = [aircraft.spoken(avoidance is None), f"{alert} à {hour}",
+        alert = safety_alert or avoidance is not None
+        label = "alerte trafic" if alert else "trafic"
+        parts = [aircraft.spoken(not alert), f"{label} à {hour}",
                  f"à {fr.distance(distance_nm)}",
                  {"same": "même sens", "opposite": "sens opposé",
                   "left_to_right": "de gauche à droite",

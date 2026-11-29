@@ -1148,9 +1148,11 @@ class LocalisedPhraseology:
     def traffic_call(self, aircraft: Aircraft, *, oclock: int,
                      distance_nm: float, motion: str, heading: float,
                      traffic: str = "", relative_ft: int = 0,
-                     avoidance: tuple[str, float] | None = None) -> str:
-        parts = [aircraft.spoken(avoidance is None),
-                 self._("traffic_alert" if avoidance else "traffic"),
+                     avoidance: tuple[str, float] | None = None,
+                     safety_alert: bool = False) -> str:
+        alert = safety_alert or avoidance is not None
+        parts = [aircraft.spoken(not alert),
+                 self._("traffic_alert" if alert else "traffic"),
                  self._("oclock").format(hour=self.n(oclock)),
                  self._("at_distance").format(distance=self.distance(distance_nm)),
                  self._(f"motion_{motion}")]
