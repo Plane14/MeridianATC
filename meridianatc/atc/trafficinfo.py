@@ -189,6 +189,16 @@ def closest_approach(own_lat: float, own_lon: float, own_alt_ft: float,
     ``seconds_to_it`` of zero means the closest point is now or behind:
     the pair is already opening, whatever the distance reads.
     """
+    rx, ry, vx, vy = _relative_motion(own_lat, own_lon, own_track, own_speed_kt,
+                                     lat, lon, heading, speed_kt)
+    miss, t = _closest_in_window(rx, ry, vx, vy, 0.0, horizon_s)
+    vertical = abs((alt_ft + vs_fpm * t / 60.0)
+                   - (own_alt_ft + own_vs_fpm * t / 60.0))
+    return miss, t, vertical
+
+
+def _relative_motion(own_lat, own_lon, own_track, own_speed_kt,
+                     lat, lon, heading, speed_kt):
     distance = haversine_nm(own_lat, own_lon, lat, lon)
     bearing = bearing_deg(own_lat, own_lon, lat, lon)
     rx = distance * math.sin(math.radians(bearing))
@@ -199,16 +209,26 @@ def closest_approach(own_lat: float, own_lon: float, own_alt_ft: float,
           - own_speed_kt * math.sin(math.radians(own_track))) / 3600.0
     vy = (speed_kt * math.cos(math.radians(heading))
           - own_speed_kt * math.cos(math.radians(own_track))) / 3600.0
+    return rx, ry, vx, vy
+
+
+def _closest_in_window(rx, ry, vx, vy, start, end):
     speed2 = vx * vx + vy * vy
     if speed2 <= 1e-12:
         # Stationary relative motion: the distance is what it is.
-        t = 0.0
+        t = start
     else:
-        t = max(0.0, min(horizon_s, -(rx * vx + ry * vy) / speed2))
-    miss = math.hypot(rx + vx * t, ry + vy * t)
-    vertical = abs((alt_ft + vs_fpm * t / 60.0)
-                   - (own_alt_ft + own_vs_fpm * t / 60.0))
-    return miss, t, vertical
+        t = max(start, min(end, -(rx * vx + ry * vy) / speed2))
+    return math.hypot(rx + vx * t, ry + vy * t), t
+
+
+def _vertical_window(gap_ft, relative_fps, threshold_ft, horizon_s):
+    if relative_fps == 0.0:
+        return (0.0, horizon_s) if abs(gap_ft) < threshold_ft else None
+    first, last = sorted(((-threshold_ft - gap_ft) / relative_fps,
+                          (threshold_ft - gap_ft) / relative_fps))
+    start, end = max(0.0, first), min(horizon_s, last)
+    return (start, end) if start < end else None
 
 
 # ----------------------------------------------------------------------
@@ -353,16 +373,21 @@ class TrafficWatch:
         lat, lon = state.latitude, state.longitude
 
         def predict(contact, course):
-            return closest_approach(
-                lat, lon, altitude, course, speed,
-                contact.latitude, contact.longitude, contact.altitude_ft,
-                contact.heading, contact.ground_speed_kt,
-                own_vs_fpm=state.vertical_speed_fpm,
-                vs_fpm=contact.vertical_rate_fpm, horizon_s=horizon)
-
-        def conflicts(miss, seconds, gap):
-            return ((seconds > 0 and miss < 0.75 and gap < 500)
-                    or (miss < 0.35 and gap < 350))
+            motion = _relative_motion(
+                lat, lon, course, speed, contact.latitude, contact.longitude,
+                contact.heading, contact.ground_speed_kt)
+            gap = contact.altitude_ft - altitude
+            rate = (contact.vertical_rate_fpm - state.vertical_speed_fpm) / 60.0
+            hits = []
+            for distance, height in ((0.75, 500), (0.35, 350)):
+                window = _vertical_window(gap, rate, height, horizon)
+                if window is None:
+                    continue
+                miss, seconds = _closest_in_window(*motion, *window)
+                if miss < distance and (seconds > 0 or height == 350):
+                    hits.append((seconds, miss))
+            miss, _ = _closest_in_window(*motion, 0.0, horizon)
+            return min(hits, default=None), miss
 
         contacts = []
         threats = []
@@ -378,8 +403,9 @@ class TrafficWatch:
             if haversine_nm(lat, lon, contact.latitude, contact.longitude) > 10:
                 continue
             contacts.append(contact)
-            miss, seconds, gap = predict(contact, track)
-            if conflicts(miss, seconds, gap):
+            conflict, _ = predict(contact, track)
+            if conflict is not None:
+                seconds, miss = conflict
                 threats.append((seconds, miss, contact.written, contact))
 
         alerted = session.traffic_alerted
@@ -395,8 +421,8 @@ class TrafficWatch:
         options = []
         for turn, side in ((30, "right"), (-30, "left")):
             predictions = [predict(other, track + turn) for other in contacts]
-            if not any(conflicts(*prediction) for prediction in predictions):
-                clearance = min(miss for miss, _, _ in predictions)
+            if not any(conflict is not None for conflict, _ in predictions):
+                clearance = min(miss for _, miss in predictions)
                 options.append((clearance, side, turn))
         avoidance = None
         if options:

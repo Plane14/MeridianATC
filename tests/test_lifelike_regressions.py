@@ -1508,6 +1508,17 @@ def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
     assert "traffic alert" in reply.text
     assert "advise you turn" not in reply.text
 
+    # The horizontal CPA is too late: the other aircraft climbs out of the
+    # vertical envelope after a period where both minima were breached.
+    crossing = replace(closing, longitude=0.040, altitude_ft=4700,
+                       vertical_rate_fpm=2400)
+    contacts[:] = [crossing]
+    session.traffic_alerted.clear()
+    assert "traffic alert" in watch.look_alert(session, station, state).text
+    contacts[:] = [replace(crossing, vertical_rate_fpm=4200)]
+    session.traffic_alerted.clear()
+    assert watch.look_alert(session, station, state) is None
+
 
 def test_the_closest_approach_arithmetic():
     """The conflict probe's straight-line look ahead: head-on merges,
