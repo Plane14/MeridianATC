@@ -16,8 +16,9 @@ is pointing down the runway -- so the arrival watch, the tower and the engine
 all ask the same question.
 
 The thresholds and headings are the navigation data's: the paved end of the
-runway and its true heading. A displaced threshold is not modelled; it moves
-the answer by a few hundred feet at most.
+runway and its true heading. Displaced thresholds are moved inland from the pavement end where the
+runway data publishes them; the difference is where the aeroplane is
+flaring, not a rounding error on a short final.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from ..navdata.build import bearing_deg, haversine_nm
+from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import normalize_runway
 
 # The half-width of the wedge. Thirty degrees either side of the final
@@ -134,6 +135,14 @@ def final_for(navdb, ident: str, runway: str) -> Final | None:
                 if magnetic is None:
                     return None
                 heading = to_true(magnetic, variation(lat, lon))
+            displaced = 0.0
+            if end == getattr(rw, "le_ident", None):
+                displaced = float(getattr(rw, "le_displaced_ft", 0.0) or 0.0)
+            elif end == getattr(rw, "he_ident", None):
+                displaced = float(getattr(rw, "he_displaced_ft", 0.0) or 0.0)
+            if displaced:
+                lat, lon = project(float(lat), float(lon), float(heading),
+                                   float(displaced) / 6076.11549)
             return Final(end, float(lat), float(lon), float(heading))
     return None
 

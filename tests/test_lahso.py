@@ -548,3 +548,21 @@ def test_faa_aircraft_group_minima_follow_type_and_elevation():
     assert lahso.acceptable(hit, "C172", agl_ft=1500.0)
     assert not lahso.acceptable(hit, "A320", agl_ft=1500.0)
     assert not lahso.acceptable(hit, "NOTATYPE", agl_ft=1500.0)
+
+
+def test_final_geometry_uses_a_displaced_threshold():
+    from meridianatc.atc.final import final_for
+
+    base = _runway("27", "09", 40.0, -74.0, 90.0, 8000.0)
+    displaced = type(base)(**{**base.__dict__, "le_displaced_ft": 1000.0})
+    navdb = SimpleNamespace(runways=lambda ident: [displaced])
+    plain = final_for(SimpleNamespace(runways=lambda ident: [base]), "TEST", "27")
+    moved = final_for(navdb, "TEST", "27")
+    assert moved is not None and plain is not None
+    assert moved.lat != plain.lat or moved.lon != plain.lon
+    from meridianatc.navdata.build import haversine_nm
+    separation = haversine_nm(plain.lat, plain.lon, moved.lat, moved.lon)
+    assert 0.15 < separation < 0.18  # 1,000 ft east along the runway
+    # The reciprocal threshold is unchanged.
+    reciprocal = final_for(navdb, "TEST", "09")
+    assert reciprocal.lat == base.he_lat and reciprocal.lon == base.he_lon
