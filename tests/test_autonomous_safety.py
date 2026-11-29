@@ -75,7 +75,8 @@ def test_native_ra_reversal_and_both_clearance_reports():
     assert fo._fly_collision_resolution(state)
     assert fo._fly_collision_resolution(state)
     fo._fly_safety_command.assert_called_with(state, 5000, 1500, 270)
-    state.altitude_ft = 5000
+    state.altitude_ft = 4850
+    state.indicated_altitude_ft = 5000
     assert not fo._fly_collision_resolution(state)
     messages = [call.args[0] for call in fo._safety_transmit.call_args_list]
     parser = IntentParser(["N123AB"])

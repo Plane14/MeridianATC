@@ -173,8 +173,9 @@ class _Safety_alerts:
             estimate = self._estimated_resolution(state, tracked)
         if active is None and estimate is None:
             return False
+        indicated = self._flown_altitude_ft(state)
         if active is None:
-            altitude = self.session.assigned_altitude_ft or state.altitude_ft
+            altitude = self.session.assigned_altitude_ft or indicated
             heading = self.session.assigned_heading
             active = (altitude, heading, estimate[0], estimate[1], False, False, None)
         altitude, heading, rate, tracked, reported, returning, hold = active
@@ -186,14 +187,14 @@ class _Safety_alerts:
                 rate = new_rate
             if not reported or returning:
                 reported = self._safety_transmit(f"TCAS RA, {name}.")
-            hold = state.altitude_ft if hold is None or rate else hold
+            hold = indicated if hold is None or rate else hold
             self.state.collision_resolution = (altitude, heading, rate, contact,
                                                reported, False, hold)
-            target = state.altitude_ft + (1200 if rate > 0 else -1200) if rate else hold
+            target = indicated + (1200 if rate > 0 else -1200) if rate else hold
             command_rate = rate
             if advisory is None and rate < 0:
                 available = max(0.0, state.altitude_agl_ft - _ESTIMATED_RA_FLOOR_FT)
-                target = max(target, state.altitude_ft - available)
+                target = max(target, indicated - available)
                 command_rate = max(rate, -available * 3)
             self._fly_safety_command(state, target, command_rate)
             return True
@@ -206,7 +207,7 @@ class _Safety_alerts:
             self.state.collision_resolution = (altitude, heading, rate, tracked,
                                                reported, returning, hold)
             return True
-        error = altitude - state.altitude_ft
+        error = altitude - indicated
         heading_error = (abs((heading - state.heading_magnetic + 180) % 360 - 180)
                          if heading is not None else 0.0)
         if returning and abs(error) < 100 and heading_error < 8 and (
