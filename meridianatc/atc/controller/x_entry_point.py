@@ -21,12 +21,17 @@ from ._shared import (
 
 class _Entry_point:
     def _clear_of_conflict(self, session, station, p, state) -> Reply:
+        from ..arrival import CLEARED_APPROACH_KEY
+
         aircraft = session.aircraft
         acknowledged = p.roger(aircraft)
         was_active = session.tcas_ra_active
         session.tcas_ra_active = False
         session.establish(station)
         if not was_active or not _airborne(state) or not self.issues_clearances(station):
+            return Reply(acknowledged, station)
+        if (session.joined_final or session.cleared_landing
+                or CLEARED_APPROACH_KEY in session.advisories):
             return Reply(acknowledged, station)
 
         clauses = [acknowledged]

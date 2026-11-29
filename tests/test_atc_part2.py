@@ -464,7 +464,9 @@ def test_distress_and_urgency_take_priority_over_tcas(language, words, expected)
     assert parser.parse(f"N123 {words}, TCAS RA", language).intent is expected
 
 
-def test_acas_ra_supersedes_readback_and_resumes_clearance():
+@pytest.mark.parametrize("approach", ["not_cleared", "joined_final",
+                                      "cleared_approach", "cleared_landing"])
+def test_acas_ra_supersedes_readback_and_resumes_clearance(approach):
     from unittest.mock import Mock
 
     from meridianatc.atc.controller import ControllerBrain
@@ -496,8 +498,17 @@ def test_acas_ra_supersedes_readback_and_resumes_clearance():
     assert session.tcas_ra_active
     assert session.pending is pending
     assert respond("request descent").instruction is None
+    if approach == "cleared_approach":
+        session.advisories.add("arrival:cleared_approach")
+    elif approach != "not_cleared":
+        setattr(session, approach, True)
     reply = respond("clear of conflict, returning to five thousand")
     assert not session.tcas_ra_active
+    if approach != "not_cleared":
+        assert "roger" in reply.text.lower()
+        assert "heading" not in reply.text.lower()
+        assert reply.instruction is None
+        return
     assert "heading" in reply.text.lower()
     assert reply.instruction.values == {"altitude_ft": 5000, "heading": 180}
     assert respond("clear of conflict, five thousand resumed").instruction is None
