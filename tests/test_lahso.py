@@ -414,3 +414,28 @@ def test_user_crossing_final_blocks_a_departure_until_lahso_is_read_back():
     advisory = traffic._user_lahso_takeoff_traffic(flight, Phraseology("faa"))
     assert "landing runway two seven" in advisory
     assert "holding short of runway one eight" in advisory
+
+
+def test_user_lahso_is_spent_by_an_exit_before_the_intersection():
+    from meridianatc.atc.departure import DepartureWatch
+
+    navdb = _crossing_field()
+    east = navdb.runways("TEST")[0]
+    watch = DepartureWatch(navdb, SimpleNamespace())
+    field = SimpleNamespace(ident="TEST", elev_ft=0.0)
+    session = SimpleNamespace(arrival_runway="27", lahso_runway="18",
+                              lahso_distance_nm=0.5)
+
+    def state_at(along, across):
+        lat, lon = project(east.le_lat, east.le_lon, east.le_heading, along)
+        lat, lon = project(lat, lon, 180.0, across)
+        return SimpleNamespace(latitude=lat, longitude=lon, altitude_ft=0.0,
+                               heading_true=90.0, on_ground=True,
+                               has_position=True)
+
+    assert watch._exited_before_lahso(
+        field, "27", session, state_at(0.30, 0.04))
+    assert not watch._exited_before_lahso(
+        field, "27", session, state_at(0.60, 0.04))
+    assert not watch._exited_before_lahso(
+        field, "27", session, state_at(0.30, 0.0))

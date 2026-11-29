@@ -92,6 +92,7 @@ class DepartureWatch:
         if session.emergency:
             return None
         if session.phase in (Phase.LANDED, Phase.TAXI_IN):
+            self._note_lahso_exit(session, station, state)
             # Down and rolling out -- or stopped at a LAHSO point waiting
             # for the crossing operation to clear: either way the runway
             # still wants working, and the taxi-in is the release.
@@ -286,6 +287,41 @@ class DepartureWatch:
             ground_speed_kt=0.0)
         return bool(on_the_runway(self.navdb, field, runway, [me]))
 
+    def _exited_before_lahso(self, field, runway: str, session, state) -> bool:
+        """Whether the aeroplane has left its landing runway before the
+        LAHSO intersection rather than beyond it."""
+        if (field is None or not runway
+                or not getattr(session, "lahso_runway", "")
+                or not getattr(state, "has_position", True)
+                or not getattr(state, "on_ground", True)):
+            return False
+        if self._still_on_it(field, runway, state):
+            return False
+        from .circuit import runway_frame
+        from .final import final_for
+
+        final = final_for(self.navdb, getattr(field, "ident", ""), runway)
+        if final is None:
+            return False
+        along, _across = runway_frame(
+            state.latitude, state.longitude, final.lat, final.lon,
+            final.course)
+        # A small margin keeps a turnoff whose nose is beside the brickwork
+        # conservative; everything clearly before it no longer needs the
+        # crossing runway released.
+        return (bool(getattr(session, "lahso_exit_before", False))
+                or along < float(session.lahso_distance_nm or 0.0) - 0.04)
+
+    def _note_lahso_exit(self, session, station, state) -> None:
+        """Remember the first time a LAHSO aircraft is seen off the runway
+        short of the intersection, while that fact is still observable."""
+        if getattr(session, "lahso_exit_before", False):
+            return
+        field = self.navdb.airport(station.ident)
+        runway = session.arrival_runway or session.departure_runway
+        if self._exited_before_lahso(field, runway, session, state):
+            session.lahso_exit_before = True
+
     # How long "expedite" stands: the window the crew's brisk taxi is
     # bought for. The same figure the traffic side gives its aeroplanes
     # (x_instructions_and_being).
@@ -309,11 +345,19 @@ class DepartureWatch:
             return None
         field = self.navdb.airport(station.ident)
         runway = session.arrival_runway or session.departure_runway
-        if self.brain.intersecting_runway_blocked(field, runway) is not None:
-            return None
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
         weather = self._weather(weather_for, field, station)
+        if self._exited_before_lahso(field, runway, session, state):
+            # Turning off ahead of the shared pavement is compliance already:
+            # there is nothing left to release, only the ordinary taxi-in.
+            decision("lahso_release", airport=station.ident, runway=runway,
+                     crossing=session.lahso_runway,
+                     why="exited before the intersection")
+            session.clear_lahso()
+            return self.brain._issue_taxi_in(session, station, weather, p, state)
+        if self.brain.intersecting_runway_blocked(field, runway) is not None:
+            return None
         decision("lahso_release", airport=station.ident, runway=runway,
                  crossing=session.lahso_runway)
         session.clear_lahso()

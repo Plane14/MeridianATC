@@ -561,6 +561,10 @@ class FlightSession:
     # for an unrestricted landing; cleared when the restriction is spent or
     # the landing is abandoned.
     lahso_runway: str = ""
+    # Set when the aircraft is first seen off its landing runway before the
+    # hold-short point; the restriction is then spent even if it taxies on
+    # abeam the intersection before stopping.
+    lahso_exit_before: bool = False
     lahso_lat: float = 0.0
     lahso_lon: float = 0.0
     lahso_distance_nm: float = 0.0
@@ -831,6 +835,7 @@ class FlightSession:
                      distance_nm: float) -> None:
         """Record the hold-short point of an accepted LAHSO clearance."""
         self.lahso_runway = str(runway or "")
+        self.lahso_exit_before = False
         self.lahso_lat = float(lat or 0.0)
         self.lahso_lon = float(lon or 0.0)
         self.lahso_distance_nm = float(distance_nm or 0.0)
@@ -838,6 +843,7 @@ class FlightSession:
     def clear_lahso(self) -> None:
         """Spend or abandon the LAHSO restriction."""
         self.lahso_runway = ""
+        self.lahso_exit_before = False
         self.lahso_lat = 0.0
         self.lahso_lon = 0.0
         self.lahso_distance_nm = 0.0
