@@ -84,7 +84,10 @@ DEFAULT_MINIMUMS_FT = 200.0
 APPROACHING_MINIMUMS_FT = 100.0
 # The deviations (Phase 2.3 of the plan): below this height, these limits.
 DEVIATION_BELOW_FT = 1000.0
-SPEED_LIMIT_KT = 10.0
+# Transport-category stabilized-approach callouts: fast is a bigger
+# deviation than slow, because energy on final is the overrun's side.
+SPEED_FAST_LIMIT_KT = 10.0
+SPEED_SLOW_LIMIT_KT = 5.0
 SINK_LIMIT_FPM = 1000.0
 BANK_LIMIT_DEG = 30.0
 ALTITUDE_LIMIT_FT = 300.0
@@ -443,11 +446,12 @@ class Callouts:
                     and height > SPEED_ABOVE_FT) or (
             s.leg == "final" and height > SPEED_ABOVE_FT)
         # No speed read is no speed call: zero is the simulator not saying.
-        if target and on_final and state.indicated_airspeed_kt and abs(
-                (state.indicated_airspeed_kt or 0.0) - target) > SPEED_LIMIT_KT:
-            out += self._deviation("speed",
-                                   f"{state.indicated_airspeed_kt:.0f} kt "
-                                   f"against {target:.0f}")
+        if target and on_final and state.indicated_airspeed_kt:
+            error = (state.indicated_airspeed_kt or 0.0) - target
+            if error > SPEED_FAST_LIMIT_KT or error < -SPEED_SLOW_LIMIT_KT:
+                out += self._deviation("speed",
+                                       f"{state.indicated_airspeed_kt:.0f} kt "
+                                       f"against {target:.0f}")
         assigned = s.assigned_altitude_ft or 0.0
         if assigned:
             off = abs((state.altitude_ft or 0.0) - assigned)
