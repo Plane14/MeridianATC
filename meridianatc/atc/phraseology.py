@@ -924,6 +924,10 @@ class Phraseology:
             parts.append(f"fly heading {self.hdg(heading)}")
         return _join(*parts) + "."
 
+    def aligned_wrong_runway(self) -> str:
+        """The wrong-surface warning in FAA JO 7110.65 3-10-5."""
+        return "you appear to be aligned with the wrong runway"
+
     def go_around(self, aircraft: Aircraft, reason: str = "",
                   instruction: str = "") -> str:
         parts = [aircraft.spoken(True), "go around"]
@@ -2657,11 +2661,12 @@ class Phraseology:
 
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
                            transition_altitude: int = 0,
-                           runway_heading: bool = True) -> str:
+                           runway_heading: bool = True,
+                           reason: str = "") -> str:
         verb = "climb and maintain" if self.dialect == "faa" else "climb to"
         climb = f"{verb} {self.alt(altitude_ft, transition_altitude)}"
         return self.go_around(
-            aircraft, "",
+            aircraft, reason,
             f"{self.RUNWAY_HEADING}, {climb}" if runway_heading else climb,
         )
 

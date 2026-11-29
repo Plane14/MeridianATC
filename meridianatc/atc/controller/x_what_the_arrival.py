@@ -245,7 +245,7 @@ class _What_the_arrival:
         return max(intercept, self.minimum_for(airport, state))
 
     def go_around(self, session, station, weather, p, airport,
-                  told: bool = False) -> Reply:
+                  told: bool = False, reason: str = "") -> Reply:
         """An arrival that has gone round, announced or seen.
 
         The landing clearance is spent and is not given back until the
@@ -260,7 +260,7 @@ class _What_the_arrival:
         aircraft = session.aircraft
         if session.visual:
             return self._back_into_the_circuit(session, station, weather, p,
-                                               airport, told)
+                                               airport, told, reason)
         session.cleared_landing = False
         session.going_around = True
         session.final_low_ft = 0.0
@@ -296,7 +296,8 @@ class _What_the_arrival:
                                          approach_name) is not None
         if station.position == "TWR" or told:
             text = p.go_around_standard(aircraft, altitude, transition,
-                                        runway_heading=not published)
+                                        runway_heading=not published,
+                                        reason=reason)
         else:
             text = p.climb_maintain(aircraft, altitude,
                                     transition_altitude=transition)
@@ -306,7 +307,7 @@ class _What_the_arrival:
         return Reply(text, station, instruction=instruction)
 
     def _back_into_the_circuit(self, session, station, weather, p, airport,
-                               told: bool) -> Reply:
+                               told: bool, reason: str = "") -> Reply:
         """A VFR aeroplane that has gone round, announced or seen.
 
         It was given the instrument missed approach -- an altitude to climb
@@ -341,6 +342,8 @@ class _What_the_arrival:
             direction=self._pattern_direction(session, None, p, airport,
                                               session.arrival_runway),
             report=p.join_report())
+        if reason:
+            text = f"{p.go_around(session.aircraft, reason)} {text}"
         instruction = session.remember(
             Instruction("circuit_report", station_key(station), text, {},
                         readback_required=False))

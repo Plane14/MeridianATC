@@ -13,13 +13,14 @@ This module is the surface half of it. The other two are
 and told to wait, and :mod:`meridianatc.atc.arrival`, for one nobody has said
 anything to on the way in.
 
-Three things are worth calling, and they are exactly the three where being
-somewhere without a clearance is an event in its own right rather than a matter
-of taste:
+These are worth calling because being somewhere without a clearance -- or
+lined up against the clearance you do hold -- is an event in its own right
+rather than a matter of taste:
 
 * **taking a runway** you have not been cleared onto;
 * **departing** without a takeoff clearance;
-* **landing** without a landing clearance.
+* **landing** without a landing clearance;
+* **lining up with the wrong runway** after a landing clearance.
 
 Each is said once. A controller does not repeat an advisory four times a second
 because the simulator is being polled that often.
@@ -63,6 +64,13 @@ ALIGNED_DEG = 35.0
 # it stops a simulator that has just connected, or an aircraft placed in the
 # air by the user, from reading as a departure.
 ROLLING_KT = 20.0
+
+# The close final where a wrong-surface lineup is distinct enough for the
+# tower to intervene. Parallel-runway ambiguity is resolved by lateral
+# distance in ``SurfaceWatch._wrong_surface_runway`` rather than by angle.
+WRONG_SURFACE_NM = 5.0
+WRONG_SURFACE_CONE_DEG = 15.0
+WRONG_SURFACE_ALIGNED_DEG = 20.0
 
 
 class SurfaceWatch:
@@ -171,6 +179,23 @@ class SurfaceWatch:
                 station,
             )
 
+        # --- aligned with the wrong runway ----------------------------
+        # FAA JO 7110.65 3-10-5: once the controller is aware, the pilot is
+        # told and given control instructions. A go-around is the positive
+        # control instruction available here; merely saying nothing is how
+        # wrong-surface landings happen.
+        if (not state.on_ground and station.position == "TWR"
+                and session.cleared_landing and session.arrival_runway):
+            wrong = self._wrong_surface_runway(
+                airport.ident, session.arrival_runway, state)
+            if wrong and session.advise_once(f"wrong_surface:{wrong}"):
+                reason = p.aligned_wrong_runway()
+                decision("wrong_surface", airport=airport.ident,
+                         cleared=session.arrival_runway, aligned=wrong)
+                return self.brain.go_around(
+                    session, station, None, p, airport, told=True,
+                    reason=reason)
+
         # --- lined up on a runway without a clearance -----------------
         if (state.on_ground and runway and not self._allowed(
                 airport.ident, session, runway)
@@ -183,6 +208,63 @@ class SurfaceWatch:
         return None
 
     # ------------------------------------------------------------------
+
+    def _wrong_surface_runway(self, ident: str, cleared: str, state) -> str:
+        """The runway this arrival is lined up with, when it is not the cleared one.
+
+        Angles alone cannot separate close parallels: five hundred feet of
+        lateral offset is less than a degree four miles out. The candidate
+        and the cleared final are therefore compared by lateral distance,
+        and an aircraft no closer to the wrong centreline than to its own is
+        left alone rather than accused on ambiguity.
+        """
+        from ..navdata.db import normalize_runway
+        from .final import final_for
+
+        if not getattr(state, "has_position", False):
+            return ""
+
+        def lateral(final) -> float:
+            return final.distance(state) * math.sin(math.radians(final.offset(state)))
+
+        correct = final_for(self.navdb, ident, cleared)
+        if correct is None:
+            # Without the cleared final's own geometry there is no reference
+            # against which a wrong one can be proved; incomplete navdata must
+            # not accuse a correctly established pilot.
+            return ""
+        correct_lateral = lateral(correct)
+        correct_aligned = (
+            correct.distance(state) <= WRONG_SURFACE_NM
+            and correct.offset(state) <= WRONG_SURFACE_CONE_DEG
+            and correct.aligned(state, WRONG_SURFACE_ALIGNED_DEG))
+
+        candidates = []
+        wanted = normalize_runway(cleared)
+        seen = set()
+        try:
+            runways = self.navdb.runways(ident)
+        except Exception:
+            return ""
+        for runway in runways:
+            for end, _heading, _lat, _lon in runway.ends():
+                normalized = normalize_runway(end)
+                if normalized == wanted or normalized in seen:
+                    continue
+                seen.add(normalized)
+                final = final_for(self.navdb, ident, end)
+                if final is None:
+                    continue
+                if (final.distance(state) <= WRONG_SURFACE_NM
+                        and final.offset(state) <= WRONG_SURFACE_CONE_DEG
+                        and final.aligned(state, WRONG_SURFACE_ALIGNED_DEG)):
+                    candidates.append((lateral(final), final.distance(state), end))
+        if not candidates:
+            return ""
+        wrong_lateral, _distance, wrong = min(candidates)
+        if correct_aligned and correct_lateral <= wrong_lateral * 1.2:
+            return ""
+        return wrong
 
     def _runway_under(self, ident: str, state) -> str:
         # True, because the runway ends it is compared with are true.

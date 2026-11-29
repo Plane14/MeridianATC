@@ -125,7 +125,7 @@ PHRASE_KEYS: tuple[str, ...] = (
     "runway_is", "runway_at", "runway_remaining",
     "line_up_and_wait", "cleared_takeoff", "cleared_to_land",
     "change_to_runway",
-    "cleared_option", "go_around", "continue_approach", "number", "follow",
+    "cleared_option", "go_around", "aligned_wrong_runway", "continue_approach", "number", "follow",
     "enter_pattern", "report", "extend_downwind", "i_will_call_your_base",
     "cleared_low_approach",
     # radar
@@ -765,6 +765,9 @@ class LocalisedPhraseology:
                 heading=self.hdg(heading)))
         return _join(*parts) + "."
 
+    def aligned_wrong_runway(self) -> str:
+        return self._("aligned_wrong_runway")
+
     def go_around(self, aircraft: Aircraft, reason: str = "",
                   instruction: str = "") -> str:
         parts = [aircraft.spoken(True), self._("go_around")]
@@ -775,11 +778,14 @@ class LocalisedPhraseology:
         return _join(*parts) + "."
 
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
-                           transition_altitude: int = 0) -> str:
-        return self.go_around(aircraft, "", _join(
-            self._("runway_heading"),
-            self._("climb_to").format(
-                altitude=self.alt(altitude_ft, transition_altitude))))
+                           transition_altitude: int = 0,
+                           runway_heading: bool = True,
+                           reason: str = "") -> str:
+        climb = self._("climb_to").format(
+            altitude=self.alt(altitude_ft, transition_altitude))
+        instruction = (_join(self._("runway_heading"), climb)
+                       if runway_heading else climb)
+        return self.go_around(aircraft, reason, instruction)
 
     def continue_approach(self, aircraft: Aircraft, reason: str = "") -> str:
         parts = [aircraft.spoken(True), self._("continue_approach")]

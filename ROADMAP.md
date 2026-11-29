@@ -22,6 +22,7 @@
 - X-Plane AP-level FO assistance through standard commands/datarefs (airborne fixed-wing only)
 - X-Plane 12.1.1+ Web API fallback for telemetry/radios/controls when UDP input is blocked
 - FAA-correct reclearance after a tower runway change: "change to runway …, runway … cleared to land"
+- Wrong-runway final alignment detection with the FAA 3-10-5 go-around warning
 
 ## Next
 

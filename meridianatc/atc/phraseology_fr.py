@@ -609,6 +609,10 @@ class FrenchPhraseology:
             parts.append(f"prenez le cap {self.hdg(heading)}")
         return _join(*parts) + "."
 
+    def aligned_wrong_runway(self) -> str:
+        # UNVERIFIED: the DGAC wrong-surface warning.
+        return "vous semblez être aligné avec la mauvaise piste"
+
     def go_around(self, aircraft: Aircraft, reason: str = "",
                   instruction: str = "") -> str:
         parts = [aircraft.spoken(True), "remettez les gaz"]
@@ -619,11 +623,13 @@ class FrenchPhraseology:
         return _join(*parts) + "."
 
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
-                           transition_altitude: int = 5000) -> str:
-        return self.go_around(
-            aircraft, "",
-            f"{self.RUNWAY_HEADING}, montez {self.alt(altitude_ft, transition_altitude)}",
-        )
+                           transition_altitude: int = 5000,
+                           runway_heading: bool = True,
+                           reason: str = "") -> str:
+        climb = f"montez {self.alt(altitude_ft, transition_altitude)}"
+        instruction = (f"{self.RUNWAY_HEADING}, {climb}"
+                       if runway_heading else climb)
+        return self.go_around(aircraft, reason, instruction)
 
     def continue_approach(self, aircraft: Aircraft, reason: str = "") -> str:
         parts = [aircraft.spoken(True), "continuez l'approche"]
