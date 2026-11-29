@@ -128,8 +128,6 @@ class _The_loop:
         # Ordinary see-and-avoid gives way to an active resolution advisory.
         self._watch_traffic(state, now)
         if self._heli is not None:
-            if self._heli.state.stage == "start" and not self._startup_clear(now):
-                return
             self._heli.tick(state)
             return
 

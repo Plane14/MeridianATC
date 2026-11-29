@@ -8,6 +8,7 @@ import pytest
 
 from meridianatc.atc.autonomous import AutonomousFlight
 from meridianatc.atc.autonomous._shared import AutonomousPhase, AutonomousState
+from meridianatc.atc.autonomous_heli import ENGINE_START, RotorcraftFlight
 from meridianatc.atc.intents import Intent, IntentParser
 from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
 from meridianatc.atc.session import Instruction, station_key
@@ -132,6 +133,26 @@ def test_icao_startup_waits_for_a_fresh_approval_not_just_a_delay():
     fo.session.last_instruction = Instruction(
         "start_up", station_key(station), values={"delay_minutes": 0}, issued_at=73)
     assert fo._startup_clear(74)
+
+
+def test_rotorcraft_powers_radio_before_waiting_for_start_approval():
+    owner = Mock()
+    rotor = RotorcraftFlight(owner)
+    state = AircraftState(battery_master=False, avionics_master=False)
+
+    def startup_clear(_now):
+        owner._send_event.assert_any_call(b"MASTER_BATTERY_SET", 1)
+        owner._send_event.assert_any_call(b"AVIONICS_MASTER_SET", 1)
+        return False
+
+    owner._startup_clear.side_effect = startup_clear
+    rotor._start(state)
+    assert not rotor.state.start_sent
+    assert len(owner._send_event.call_args_list) == 2
+    owner._startup_clear.side_effect = None
+    owner._startup_clear.return_value = True
+    rotor._start(state)
+    owner._send_event.assert_any_call(ENGINE_START, 1)
 
 
 def test_runway_condition_uses_model_distance_and_available_pavement():

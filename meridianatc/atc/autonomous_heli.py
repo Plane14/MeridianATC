@@ -869,6 +869,9 @@ class RotorcraftFlight:
                 self._send(b"MASTER_BATTERY_SET", 1)
             if not getattr(state, "avionics_master", False):
                 self._send(b"AVIONICS_MASTER_SET", 1)
+        startup_clear = getattr(self.owner, "_startup_clear", None)
+        if startup_clear is not None and not startup_clear(time.monotonic()):
+            return
         if not self.state.start_sent:
             self.state.start_sent = True
             self.state.start_asked_at = 0.0
