@@ -91,9 +91,10 @@ class SourceError(Exception):
     """A source did not give an answer that can be used; ``status`` is the
     HTTP status when there was one."""
 
-    def __init__(self, text: str, status: int = 0):
+    def __init__(self, text: str, status: int = 0, retry_after_s: float = 0.0):
         super().__init__(text)
         self.status = status
+        self.retry_after_s = float(retry_after_s or 0.0)
 
 
 @dataclass(frozen=True)
@@ -199,7 +200,13 @@ def http_get(url: str, timeout_s: float = TIMEOUT_S):
     except requests.RequestException as exc:
         raise SourceError(str(exc)) from exc
     if r.status_code != 200:
-        raise SourceError(f"HTTP {r.status_code}", r.status_code)
+        retry_after = 0.0
+        try:
+            retry_after = max(0.0, float(r.headers.get("Retry-After", 0) or 0))
+        except (TypeError, ValueError):
+            retry_after = 0.0
+        raise SourceError(f"HTTP {r.status_code}", r.status_code,
+                          retry_after)
     try:
         return r.json()
     except ValueError as exc:
@@ -272,7 +279,10 @@ class Feed:
                      s.name)
             return
         if exc.status == 429:
-            s.resting_until, s.why = now + BUSY_S, "busy (HTTP 429)"
+            # The source's own Retry-After beats the nominal rest: fixed
+            # polling through a rate limit is exactly what keeps it limited.
+            rest = max(BUSY_S, exc.retry_after_s)
+            s.resting_until, s.why = now + rest, "busy (HTTP 429)"
         else:
             s.failures += 1
             s.resting_until = now + min(DOWN_MAX_S,
