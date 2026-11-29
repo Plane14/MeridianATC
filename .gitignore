@@ -26,6 +26,7 @@ cache/
 # Local corrections are yours to keep, so these are tracked:
 !data/navdata/overrides.csv
 !data/navdata/preferred_runways.csv
+!data/navdata/frequency_assignments.csv
 !data/navdata/minimum_altitudes.csv
 !data/navdata/service_hours.csv
 !data/navdata/circuits.csv

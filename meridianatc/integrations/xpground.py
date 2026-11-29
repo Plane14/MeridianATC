@@ -31,6 +31,7 @@ import json
 import logging
 import math
 import re
+import threading
 from pathlib import Path
 
 from ..atc.flows import Flow, RunwayUse, parse_course_range
@@ -319,6 +320,11 @@ class XPlaneGround:
         self._blocks: dict[str, _AirportBlock | None] = {}
         self._packs: list[Path] | None = None
         self._indices: dict[Path, dict[str, tuple[int, int]]] = {}
+        # The first global-airports index is a several-hundred-megabyte scan.
+        # The taxi-layout and frequency readers start together for the same
+        # airport; serialize the scan so the second waits for the cache
+        # instead of reading the same file in parallel.
+        self._io_lock = threading.RLock()
 
     # -- which file answers ----------------------------------------------
 
@@ -373,36 +379,37 @@ class XPlaneGround:
 
     def _index_for(self, path: Path) -> dict[str, tuple[int, int]]:
         """The file's airports by byte offset, from cache or one scan."""
-        if path in self._indices:
-            return self._indices[path]
-        index: dict[str, tuple[int, int]] = {}
-        try:
-            stat = path.stat()
-            stamp = (stat.st_mtime_ns, stat.st_size)
-            disk = _index_path(path)
+        with self._io_lock:
+            if path in self._indices:
+                return self._indices[path]
+            index: dict[str, tuple[int, int]] = {}
             try:
-                cached = json.loads(disk.read_text("utf-8"))
-                if cached.get("stamp") == stamp and \
-                        isinstance(cached.get("airports"), dict):
-                    index = {key.upper(): tuple(pair)
-                             for key, pair in cached["airports"].items()}
-            except (OSError, ValueError, TypeError, AttributeError):
-                pass
-            if not index:
-                index = _scan_index(path)
+                stat = path.stat()
+                stamp = (stat.st_mtime_ns, stat.st_size)
+                disk = _index_path(path)
                 try:
-                    disk.parent.mkdir(parents=True, exist_ok=True)
-                    disk.write_text(json.dumps(
-                        {"stamp": stamp,
-                         "airports": {key: list(pair)
-                                      for key, pair in index.items()}}),
-                        "utf-8")
-                except OSError:
+                    cached = json.loads(disk.read_text("utf-8"))
+                    if cached.get("stamp") == stamp and \
+                            isinstance(cached.get("airports"), dict):
+                        index = {key.upper(): tuple(pair)
+                                 for key, pair in cached["airports"].items()}
+                except (OSError, ValueError, TypeError, AttributeError):
                     pass
-        except OSError:
-            pass
-        self._indices[path] = index
-        return index
+                if not index:
+                    index = _scan_index(path)
+                    try:
+                        disk.parent.mkdir(parents=True, exist_ok=True)
+                        disk.write_text(json.dumps(
+                            {"stamp": stamp,
+                             "airports": {key: list(pair)
+                                          for key, pair in index.items()}}),
+                            "utf-8")
+                    except OSError:
+                        pass
+            except OSError:
+                pass
+            self._indices[path] = index
+            return index
 
     # -- the layout -------------------------------------------------------
 
@@ -431,8 +438,9 @@ class XPlaneGround:
         ident = (ident or "").strip().upper()
         if not ident:
             return None
-        if ident in self._blocks:
-            return self._blocks[ident]
+        with self._io_lock:
+            if ident in self._blocks:
+                return self._blocks[ident]
         block = None
         for path in self._files():
             index = self._index_for(path)
@@ -447,7 +455,8 @@ class XPlaneGround:
                 continue
             block = _parse_block(raw.decode("utf-8", "replace"))
             break
-        self._blocks[ident] = block
+        with self._io_lock:
+            self._blocks[ident] = block
         return block
 
     def _find(self, ident: str) -> GroundLayout | None:

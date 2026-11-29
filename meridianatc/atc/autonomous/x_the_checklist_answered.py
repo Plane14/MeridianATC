@@ -284,8 +284,8 @@ class _The_checklist_answered:
             "carb_heat_pct": lambda: d.write(
                 "GENERAL ENG ANTI ICE POSITION:1",
                 float(expected) / 100.0),
-            "exits_open_pct": lambda: d.write(
-                "EXIT OPEN:1", float(expected)),
+            "exits_open_pct": lambda: self._write_indexed(
+                d, "EXIT OPEN", float(expected), 4),
             "brake_left_pct": lambda: d.write(
                 "BRAKE LEFT POSITION", float(expected), unit="Percent"),
             "brake_right_pct": lambda: d.write(
@@ -318,11 +318,8 @@ class _The_checklist_answered:
                 "PROP DEICE SWITCH:1", 1.0 if want_on else 0.0),
             "aoa_heat_on": lambda: d.write(
                 "PANEL ANTI ICE SWITCH", 1.0 if want_on else 0.0),
-            "hydraulic_pump_on": lambda: d.write(
-                "HYDRAULIC SWITCH:1", 1.0 if want_on else 0.0) or d.write(
-                # MSFS files the var unindexed; X-Plane's map wants the
-                # :1 the first write already tried.
-                "HYDRAULIC SWITCH", 1.0 if want_on else 0.0),
+            "hydraulic_pump_on": lambda: self._write_indexed(
+                d, "HYDRAULIC SWITCH", 1.0 if want_on else 0.0, 4),
             "cabin_altitude_goal_ft": lambda: d.write(
                 "PRESSURIZATION CABIN ALTITUDE GOAL", float(expected)),
             "minimums_ft": lambda: d.write(
@@ -388,6 +385,15 @@ class _The_checklist_answered:
             return bool(self._send_event(b"ENGINE_AUTO_START", 1))
         self._shutdown_engines()
         return True
+
+    @staticmethod
+    def _write_indexed(d, base: str, value: float, count: int) -> bool:
+        """Write every indexed unit of a duplicated system, plus the
+        unindexed legacy variable a simpler model may expose."""
+        ok = False
+        for index in range(1, count + 1):
+            ok = d.write(f"{base}:{index}", value) or ok
+        return d.write(base, value) or ok
 
     @staticmethod
     def _magneto(d, engine: int, expected) -> bool:

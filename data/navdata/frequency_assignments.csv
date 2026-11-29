@@ -1,0 +1,13 @@
+# Split positions whose responsibility cannot be inferred from the simulator's
+# short frequency names. ``runways`` is a space/plus/slash-separated set of
+# ends; ``mhz`` is the published channel name, matched by carrier; the optional
+# description words are a fallback for simulator rows whose text uses ARR/DPT
+# rather than a runway list.
+#
+# LEBL: AENA/ENAIRE GMC chart and AIP AD 2-LEBL runway configuration. The
+# north local control position works 06L/24R on 118.105 and the south local
+# control position works 06R/24L on 118.330. X-Plane names the same rows
+# "TWR ARR" and "TWR DPT" rather than naming runways.
+ident,position,runways,mhz,description_words
+LEBL,TWR,06L+24R,118.105,ARR ARRIVAL
+LEBL,TWR,06R+24L,118.330,DEP DPT DEPARTURE

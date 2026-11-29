@@ -769,6 +769,27 @@ def _end_position(end_ident: str, runway) -> tuple[float, float] | None:
     return pair
 
 
+def _civil_hour(tzname: str, lon: float) -> float:
+    """The field's civil hour where a row names its timezone.
+
+    Noise-abatement runway times are local civil time, not solar time; at
+    Barcelona the difference is about an hour in winter and two in summer.
+    Rows without a timezone keep the longitude approximation.
+    """
+    if tzname:
+        try:
+            from datetime import datetime
+            from zoneinfo import ZoneInfo
+
+            now = datetime.now(ZoneInfo(tzname))
+            return now.hour + now.minute / 60.0 + now.second / 3600.0
+        except Exception:
+            pass
+    from ..atc.local_time import field_hour
+
+    return field_hour(lon)
+
+
 class NavDB:
     """Read-only accessor for the nav database."""
 
@@ -789,6 +810,8 @@ class NavDB:
         self._boundaries: list[tuple] | None = None
         self._enroute = None
         self._preferences: dict[str, tuple[list[str], list[str], float]] | None = None
+        # Split-frequency assignments from ``frequency_assignments.csv``.
+        self._frequency_assignments: list[tuple] | None = None
         # Per-field descent floors from ``minimum_altitudes.csv``.
         self._minimums: dict[str, int] | None = None
         # Staffing hours from ``service_hours.csv``, read on first use.
@@ -1112,18 +1135,22 @@ class NavDB:
 
     def station_for_runway(self, ident: str, position: str,
                            runway: str) -> Station | None:
-        """The one of a split position whose description names this runway.
+        """The one of a split position responsible for this runway.
 
         Big fields publish a tower per runway pair -- Brussels "TWR (RWY
         07R/25L and 01)" and "TWR (RWY 07L/25R or 19)" -- and the handoff
         named whichever came first. Only the runways after "RWY" count, so a
-        frequency figure in a description is never read as one. None where
-        no description says.
+        frequency figure in a description is never read as one. Where the
+        simulator names its positions operationally instead (Barcelona's
+        "TWR ARR"/"TWR DPT"), ``frequency_assignments.csv`` supplies the
+        runway pair each frequency really controls. None where neither the
+        data nor a description says.
         """
         key = normalize_runway(runway)
         if not key:
             return None
-        for station in self.stations(ident, position):
+        stations = self.stations(ident, position)
+        for station in stations:
             text = (station.description or "").upper()
             at = text.find("RWY")
             if at < 0:
@@ -1132,7 +1159,56 @@ class NavDB:
                      re.findall(r"\b(\d{1,2}[LRC]?)\b", text[at + 3:])}
             if key in named:
                 return station
+
+        self._load_frequency_assignments()
+        ident = (ident or "").strip().upper()
+        position = (position or "").strip().upper()
+        for row_ident, row_position, runways, mhz, words in \
+                self._frequency_assignments or []:
+            if row_ident != ident or row_position != position \
+                    or key not in runways:
+                continue
+            by_frequency = [station for station in stations
+                            if mhz and same_channel(station.mhz, mhz, 1)]
+            if by_frequency:
+                return by_frequency[0]
+            if words:
+                for station in stations:
+                    text = (station.description or "").upper()
+                    if any(re.search(rf"\b{re.escape(word)}\b", text)
+                           for word in words):
+                        return station
         return None
+
+    def _load_frequency_assignments(self) -> None:
+        """Load hand-kept split-position runway assignments, once."""
+        if self._frequency_assignments is not None:
+            return
+        self._frequency_assignments = []
+        path = self.path.parent / "frequency_assignments.csv"
+        if not path.exists():
+            return
+        import csv
+
+        with path.open(encoding="utf-8", newline="") as fh:
+            rows = [ln for ln in fh if not ln.lstrip().startswith("#")]
+        for r in csv.DictReader(rows):
+            ident = (r.get("ident") or "").strip().upper()
+            position = (r.get("position") or "").strip().upper()
+            if not ident or not position:
+                continue
+            runways = {normalize_runway(end)
+                       for end in re.split(r"[+\s/]+", r.get("runways") or "")
+                       if normalize_runway(end)}
+            if not runways:
+                continue
+            try:
+                mhz = float(r.get("mhz") or 0.0)
+            except ValueError:
+                mhz = 0.0
+            words = tuple((r.get("description_words") or "").upper().split())
+            self._frequency_assignments.append(
+                (ident, position, frozenset(runways), mhz, words))
 
     def station_for(self, ident: str, position: str) -> Station | None:
         """Best station for a position, following the real-world fallback chain."""
@@ -1679,7 +1755,19 @@ class NavDB:
         entry = self._preferences.get((ident or "").upper())
         if entry is None:
             return None
-        landing, depart, limit, crosswind = entry
+        landing, depart, limit, crosswind = entry[:4]
+        # Rows may carry the airport's night configuration beside its day
+        # one. Where the row names a timezone the civil clock is used --
+        # the AIP's 0700/2300 LT is not the longitude approximation.
+        if len(entry) > 4 and entry[4] is not None:
+            night_landing, night_depart, start, end, tzname = entry[4]
+            airport = self.airport(ident)
+            if airport is not None:
+                hour = _civil_hour(tzname, airport.lon)
+                night = ((start <= hour < end) if start < end
+                         else (hour >= start or hour < end))
+                if night:
+                    landing, depart = night_landing, night_depart
         chosen = (depart or landing) if departing else landing
         if not chosen:
             return None
@@ -1723,7 +1811,30 @@ class NavDB:
                 crosswind = float(r.get("max_crosswind_kt") or 20.0)
             except ValueError:
                 crosswind = 20.0
-            self._preferences[ident] = (landing, departing, limit, crosswind)
+            night = None
+            night_landing = [tuple(t.split("+"))
+                             for t in (r.get("night_landing") or "").upper().split()]
+            night_departing = [tuple(t.split("+"))
+                               for t in (r.get("night_departing") or "").upper().split()]
+            if night_landing or night_departing:
+                def clock(raw: str, default: float) -> float:
+                    text = (raw or "").strip()
+                    try:
+                        if ":" in text:
+                            hh, mm = text.split(":", 1)
+                            return (int(hh) + int(mm) / 60.0) % 24.0
+                        if len(text) in (3, 4):
+                            return (int(text[:-2]) + int(text[-2:]) / 60.0) % 24.0
+                        return float(text) % 24.0
+                    except (TypeError, ValueError):
+                        return default
+
+                night = (night_landing, night_departing or night_landing,
+                         clock(r.get("night_start") or "", 23.0),
+                         clock(r.get("night_end") or "", 7.0),
+                         (r.get("timezone") or "").strip())
+            self._preferences[ident] = (landing, departing, limit, crosswind,
+                                        night)
 
     def _minimums_path(self) -> Path:
         return self.path.parent / "minimum_altitudes.csv"

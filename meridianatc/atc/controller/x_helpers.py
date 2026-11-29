@@ -222,7 +222,32 @@ class _Helpers:
         flow_ends = self._flow_ends(airport, weather, departing=departing)
         planned = self._planned(airport, weather,
                                 "departing" if departing else "landing")
-        if planned and (not flow_ends or planned in flow_ends):
+        operating = []
+        if weather is not None:
+            # A filed runway is authority only where the airport is actually
+            # working it. At a preferential-runway field the curated
+            # real-world configuration is that authority: Barcelona does not
+            # open 24R for an ordinary departure merely because the flight
+            # plan was built around it, while simultaneous ends (San
+            # Francisco's 01L/01R) remain interchangeable because both are
+            # operated. It also outranks the scenery's generic wind rule,
+            # which knows the pavement but not the published noise
+            # configuration.
+            try:
+                best = self.navdb.best_runway(
+                    airport.ident, weather.wind_dir, weather.wind_kt,
+                    departing=departing, variable=weather.variable,
+                    gust_kt=weather.gust_kt)
+                if best and self.navdb._preference(airport.ident, departing):
+                    operating = [normalize_runway(end) for end in
+                                 self.navdb.active_runways(
+                                     airport.ident, best[0], departing,
+                                     parallels=False)]
+            except Exception:
+                operating = []
+        if not operating:
+            operating = list(flow_ends)
+        if planned and (not operating or planned in operating):
             if current and current != planned:
                 self._record_runway_change(airport, weather, departing,
                                            current, planned)
@@ -230,11 +255,11 @@ class _Helpers:
             return planned
 
         if current:
-            if flow_ends:
-                if current in flow_ends:
-                    # Stable within what the field's own flow works: the
-                    # answer the first selection gave is one the weather
-                    # still authorises.
+            if operating:
+                if current in operating:
+                    # Stable within what the field's own flow or published
+                    # preferential configuration works: the answer the first
+                    # selection gave is one the weather still authorises.
                     return current
             elif weather is None or self._within_limits(
                     airport, current, weather):

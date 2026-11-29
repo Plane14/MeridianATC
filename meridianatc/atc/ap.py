@@ -681,25 +681,49 @@ class FlightDirector:
         return self.send(b"AVIONICS_MASTER_SET", 1 if on else 0)
 
     def pitot_heat(self, on: bool = True) -> bool:
-        return self.send(b"PITOT_HEAT_ON" if on else b"PITOT_HEAT_OFF", 0)
+        """Every pitot/probe heat switch, not only the pilot-side one."""
+        value = 1.0 if on else 0.0
+        ok = self.write("PITOT HEAT SWITCH:0", value)
+        for index in range(1, 5):
+            ok = self.write(f"PITOT HEAT SWITCH:{index}", value) or ok
+        ok = self.write("PITOT HEAT SWITCH", value) or ok
+        return self.send(b"PITOT_HEAT_ON" if on else b"PITOT_HEAT_OFF", 0) or ok
 
     def seatbelts(self, on: bool = True) -> bool:
         return self.send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
 
+    def _light(self, variable: str, root: bytes, on: bool) -> bool:
+        """Every circuit of one exterior light, not only the first.
+
+        The MSFS electrical model indexes light circuits per type; index
+        zero addresses all of them where the model is new enough, with
+        the numbered writes covering the legacy indexing. X-Plane maps
+        the unindexed SimConnect name onto its own switch path (and, for
+        landing lights, the sixteen-way array) in ``XPlaneSource``. The
+        explicit event remains the fallback for models whose switches are
+        only event-driven.
+        """
+        value = 1.0 if on else 0.0
+        ok = self.write(f"{variable}:0", value)
+        for index in range(1, 17):
+            ok = self.write(f"{variable}:{index}", value) or ok
+        ok = self.write(variable, value) or ok
+        return self.send(root + (b"_ON" if on else b"_OFF"), 0) or ok
+
     def beacon(self, on: bool = True) -> bool:
-        return self.send(b"BEACON_LIGHTS_ON" if on else b"BEACON_LIGHTS_OFF", 0)
+        return self._light("LIGHT BEACON", b"BEACON_LIGHTS", on)
 
     def nav_lights(self, on: bool = True) -> bool:
-        return self.send(b"NAV_LIGHTS_ON" if on else b"NAV_LIGHTS_OFF", 0)
+        return self._light("LIGHT NAV", b"NAV_LIGHTS", on)
 
     def strobes(self, on: bool = True) -> bool:
-        return self.send(b"STROBES_ON" if on else b"STROBES_OFF", 0)
+        return self._light("LIGHT STROBE", b"STROBES", on)
 
     def taxi_light(self, on: bool = True) -> bool:
-        return self.send(b"TAXI_LIGHTS_ON" if on else b"TAXI_LIGHTS_OFF", 0)
+        return self._light("LIGHT TAXI", b"TAXI_LIGHTS", on)
 
     def landing_light(self, on: bool = True) -> bool:
-        return self.send(b"LANDING_LIGHTS_ON" if on else b"LANDING_LIGHTS_OFF", 0)
+        return self._light("LIGHT LANDING", b"LANDING_LIGHTS", on)
 
     def transponder(self, code: str) -> bool:
         """Squawk through the source's own BCD packing."""

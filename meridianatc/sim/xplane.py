@@ -511,6 +511,8 @@ WRITABLE = {
     "TURB ENG IGNITION SWITCH:1": ("ignition_on0", 1),
     "TURB ENG IGNITION SWITCH:2": ("ignition_on1", 1),
 }
+for _door in range(10):
+    WRITABLE[f"EXIT OPEN:{_door + 1}"] = (f"door{_door}", 0.01)
 for _w in range(16):
     WRITABLE[f"GENERAL ENG FUEL PUMP SWITCH:{_w + 1}"] = (f"fuelpump{_w}", 1)
     WRITABLE[f"GENERAL ENG GENERATOR SWITCH:{_w + 1}"] = (f"gen{_w}", 1)
@@ -1529,6 +1531,19 @@ class XPlaneSource:
             if (path := XP_WRITE_ALIASES.get(self._model,
                                              {}).get(name)) is not None:
                 return self._dref(path, value)
+            if name == "LIGHT LANDING":
+                # cockpit2's scalar switch drives only the first light.
+                # X-Plane models up to sixteen independent landing-light
+                # systems in the brightness array; write every slot so a
+                # twin with separate left/right switches really has both
+                # on or both off. Nonexistent slots are harmlessly refused
+                # by the sim, while the scalar keeps older aircraft honest.
+                ok = self._dref(DATAREFS["landing_light"][0], value)
+                for index in range(16):
+                    ok = self._dref(
+                        "sim/cockpit2/switches/landing_lights_switch"
+                        f"[{index}]", value) or ok
+                return ok
             if name == "FUEL TANK SELECTOR:1":
                 # SimConnect's selector enum to X-Plane's: positions the
                 # model does not have (aux, tips, externals, crossfeeds)

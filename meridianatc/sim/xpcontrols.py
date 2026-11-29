@@ -527,6 +527,20 @@ class XPlaneControls:
                     "sim/flight_controls/park_brake_set" if value
                     else "sim/flight_controls/park_brake_release")
             return source.set_variable("BRAKE PARKING POSITION", value)
+        if name in ("PITOT_HEAT_ON", "PITOT_HEAT_OFF"):
+            # The single heat event is the checklist's "the pitot heat",
+            # not only the captain's probe: pilot, copilot and standby
+            # heaters all go together where the airframe carries them.
+            on = 1 if name.endswith("_ON") else 0
+            ok = False
+            for path in (
+                    "sim/cockpit2/ice/ice_pitot_heat_on_pilot",
+                    "sim/cockpit2/ice/ice_pitot_heat_on_copilot",
+                    "sim/cockpit2/ice/ice_pitot_heat_on_standby",
+                    "sim/cockpit/switches/pitot_heat_on",
+                    "sim/cockpit/switches/pitot_heat_on2"):
+                ok = source._dref(path, on) or ok
+            return ok or source._command(COMMANDS[name])
         if name in COMMANDS:
             return source._command(COMMANDS[name])
         # -- the hand-flown channels ----------------------------------------
