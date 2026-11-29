@@ -6344,3 +6344,27 @@ def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
                    for call in flight._transition.call_args_list)
     flight._self_plan_arrival.assert_called()
     flight._stop.assert_called()
+
+
+def test_unable_refuses_a_lahso_landing_clearance():
+    """A pilot may decline LAHSO; the conditional clearance is not held as
+    accepted while the tower waits for a readback that means the opposite."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.atc.session import Instruction, station_key
+    brain = _talk_brain()
+    station = _ground_station()
+    p = brain.for_station(station)
+    session = _talk_session()
+    key = station_key(station)
+    session.remember(Instruction(
+        "landing_clearance", key,
+        "runway 27 cleared to land, hold short of runway 18",
+        {"runway": "27", "lahso_runway": "18"}, readback_required=True))
+    session.cleared_landing = True
+    parsed = SimpleNamespace(intent=Intent.UNABLE, readback_items={})
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is not None and "roger" in reply.text.lower()
+    assert session.pending is None
+    assert not session.cleared_landing
+    assert session.landing_withheld
+    assert not session.lahso_runway
