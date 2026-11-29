@@ -679,10 +679,11 @@ class _Working_the_user:
         # cleared -- which is the whole of what a tower does with a departure
         # queue, and it is why a takeoff clearance sometimes takes a minute.
         landing = self.landing_on_top(airport, runway)
+        wake_wait = self._wake_delay_s(airport, runway)
         blocked = (self._runway_blocked(airport, runway)
                    or bool(self.departure_conflicts(
                        airport, runway, session.aircraft.type_code))
-                   or self._wake_delay_s(airport, runway) > 0.0)
+                   or wake_wait > 0.0)
         if blocked or landing is not None:
             if session.lined_up or session.held_for_landing:
                 # Already on the runway and still waiting. Asking again does
@@ -692,12 +693,36 @@ class _Working_the_user:
             if not blocked and self.realism.conditional_clearances:
                 return self._held_for_landing(session, station, p, runway,
                                               landing)
+            wake_only = (wake_wait > 0.0
+                         and not self._runway_blocked(airport, runway)
+                         and not self.departure_conflicts(
+                             airport, runway, session.aircraft.type_code)
+                         and landing is None)
+            from ..occupancy import _srs_category
+            small = _srs_category(session.aircraft.type_code) in (1, 2)
+            if wake_only and small and not session.lined_up:
+                # JO 7110.65 3-9-6: a small aircraft is not even lined up on
+                # the same runway behind a departing super or heavy -- the
+                # interval is taken at the holding point, and the crew is
+                # told why it is held.
+                session.tell_to_wait(hold=True)
+                text = p.hold_position(session.aircraft)
+                decision("takeoff", airport=getattr(airport, "ident", ""),
+                         runway=runway, said="hold_wake",
+                         wait_s=round(wake_wait))
+                hold = text.rstrip(".")
+                return Reply(hold + " for wake turbulence.", station)
             reason = ""
             if landing is not None:
                 from ..traffic import landing_traffic
 
                 reason = landing_traffic(landing.describe(language_of(p)),
                                          language_of(p))
+            elif wake_wait > 0.0 and not self._runway_blocked(airport, runway):
+                # Already lined up when the heavy went: the strip itself is
+                # free and only the interval holds the roll, so the wait is
+                # on the runway but it is still explained.
+                reason = "wake turbulence"
             # Lining up off an intersection, the taxiway is named too --
             # 7110.65 3-7-1 wants it in both the line-up and the takeoff
             # clearance, because a pilot who rolls from the wrong entry
