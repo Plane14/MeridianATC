@@ -478,6 +478,24 @@ class FrenchPhraseology:
         parts.append("autorisé atterrissage")
         return _join(*parts) + "."
 
+    def change_runway_cleared_to_land(
+        self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
+        *, station: str = "", abbreviated: bool = True,
+    ) -> str:
+        """Une clairance d'atterrissage réécrite sur une autre piste.
+
+        UNVERIFIED: the DGAC wording. The doubled runway number is kept from
+        the FAA/ICAO-facing procedure because the repetition is the safety
+        feature, not a stylistic choice.
+        """
+        parts = [self.addressed(aircraft, station, abbreviated)]
+        if weather is not None:
+            parts.append(self.wind(weather))
+        parts.append(f"changement de piste {self.rwy(runway)}")
+        parts.append(f"piste {self.rwy(runway)}")
+        parts.append("autorisé atterrissage")
+        return _join(*parts) + "."
+
     def cleared_touch_and_go(self, aircraft: Aircraft, runway: str,
                              weather: Weather | None = None, *,
                              sequence: str = "", station: str = "",

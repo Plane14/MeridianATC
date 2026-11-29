@@ -428,7 +428,9 @@ def _runway_watch_fixture():
         go_around=go_around)
     airport = SimpleNamespace(ident="TEST")
     navdb = SimpleNamespace(airport=lambda ident: airport)
-    weather = SimpleNamespace(qnh_hpa=1013.0, altimeter_inhg=29.92)
+    weather = SimpleNamespace(qnh_hpa=1013.0, altimeter_inhg=29.92,
+                              wind_dir=210.0, wind_kt=12.0, gust_kt=0.0,
+                              variable=False, variation=0.0)
     watch = RunwayWatch(navdb, brain,
                         weather_for=lambda ident: weather)
     station = Station("TEST", "TWR", 118.1, "Tower")
@@ -437,23 +439,31 @@ def _runway_watch_fixture():
     return watch, session, station
 
 
-def test_a_cleared_landing_is_sent_round_to_the_new_runway():
-    """Cleared to land 03 when the tower's broadcast makes 21 the runway
-    in use: the strip the clearance was written for no longer passes the
-    wind, so the flight is sent around and worked back for 21 -- the
-    call the tower owes the last arrival of the old direction."""
+def test_a_cleared_landing_is_recleared_to_the_changed_runway():
+    """Cleared to land 03 when the tower changes the runway to 21: FAA JO
+    7110.65BB 3-10-5 requires "change to runway 21, runway 21 cleared to
+    land" -- a fresh landing clearance with the runway stated twice -- not
+    an automatic go-around merely because the preferred direction changed."""
     watch, session, station = _runway_watch_fixture()
+    from meridianatc.atc.session import Instruction, station_key
     session.arrival_runway = "03"
     session.cleared_landing = True
+    session.remember(Instruction(
+        "landing_clearance", station_key(station),
+        "runway zero three cleared to land", {"runway": "03"}))
     state = SimpleNamespace(on_ground=False)
     reply = watch.look(session, station, state)
     assert reply is not None
-    assert "runway in use two one" in reply.text.lower() \
-        or "runway two one" in reply.text.lower()
-    assert "go around" in reply.text.lower()
-    assert not session.cleared_landing
-    assert session.going_around
+    lowered = reply.text.lower()
+    assert "change to runway two one" in lowered
+    assert "runway two one, cleared to land" in lowered
+    assert "go around" not in lowered
+    assert session.cleared_landing
+    assert not session.going_around
     assert session.arrival_runway == "21"
+    assert reply.instruction is not None
+    assert reply.instruction.kind == "landing_clearance"
+    assert reply.instruction.values["runway"] == "21"
 
 
 def test_a_lined_up_departure_keeps_the_runway_it_was_given():

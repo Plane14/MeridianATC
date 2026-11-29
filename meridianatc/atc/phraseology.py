@@ -745,6 +745,25 @@ class Phraseology:
         parts.append("cleared to land")
         return _join(*parts) + "."
 
+    def change_runway_cleared_to_land(
+        self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
+        *, station: str = "", abbreviated: bool = True,
+    ) -> str:
+        """A landing clearance rewritten onto another runway.
+
+        FAA JO 7110.65BB 3-10-5(c): when the landing runway is changed,
+        preface the clearance with "change to runway" and then restate the
+        runway number in the landing clearance itself. Saying the number
+        twice is deliberate: it is the guard against a wrong-surface landing.
+        """
+        parts = [self.addressed(aircraft, station, abbreviated)]
+        if weather is not None:
+            parts.append(self.wind(weather))
+        parts.append(f"change to runway {self.rwy(runway)}")
+        parts.append(f"runway {self.rwy(runway)}")
+        parts.append("cleared to land")
+        return _join(*parts) + "."
+
     def cleared_touch_and_go(self, aircraft: Aircraft, runway: str,
                              weather: Weather | None = None, *,
                              sequence: str = "", station: str = "",

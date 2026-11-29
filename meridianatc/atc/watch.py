@@ -1034,10 +1034,12 @@ class RunwayWatch:
     two four", with the new information letter where the field has one --
     and a VFR flight still in the circuit for the old runway is told which
     way round to join for the new one. A flight cleared to land on the
-    runway the wind just took -- outside the tailwind limit by the change's
-    own definition -- is sent round for the new one; a flight lined up or
-    cleared for takeoff keeps the runway it was given, and one waiting on
-    the ground is moved to the new one for its takeoff clearance.
+    runway the wind just took is given the runway change as a fresh landing
+    clearance -- the runway number twice, as FAA JO 7110.65BB 3-10-5
+    requires -- rather than being sent round merely because the preferred
+    direction changed. A flight lined up or cleared for takeoff keeps the
+    runway it was given, and one waiting on the ground is moved to the new
+    one for its takeoff clearance.
 
     Said once per change and only to a flight that was given the old runway:
     the first look at a field, before any METAR has come, chooses from calm,
@@ -1127,22 +1129,31 @@ class RunwayWatch:
             flight = "departure_moved"
         elif (airborne and session.cleared_landing
                 and session.arrival_runway == was):
-            # The runway the landing clearance was written for is the one
-            # the wind just took past the tailwind limit -- a change fires
-            # only once the old direction is outside it. "Runway in use
-            # two one" alone leaves the aeroplane cleared to land on
-            # pavement that is no longer usable, so the clearance is
-            # spent and the flight is sent round for the new runway: the
-            # same call the tower would make to the last arrival of the
-            # old direction.
+            # A change in the preferred direction does not make the old
+            # pavement disappear, so a go-around is not the procedure. The
+            # tower rewrites the landing clearance onto the new runway and
+            # says the runway twice: "change to runway two one, runway two
+            # one cleared to land" (FAA JO 7110.65BB 3-10-5). The readback
+            # rules are the ordinary landing-clearance ones because this is
+            # a fresh landing clearance, not a broadcast the pilot is left
+            # to infer anything from.
+            session.aircraft.language = language_of(p)
+            changed = p.change_runway_cleared_to_land(
+                session.aircraft, now, weather,
+                station=name, abbreviated=True)
+            text = f"{text} {changed}"
+            instruction = session.remember(Instruction(
+                "landing_clearance", station_key(station), changed,
+                {"runway": now}))
+            # remember() applies a displaced older landing clearance before
+            # holding this one. The newer clearance is the authority, so its
+            # runway is written after that displacement rather than before it.
             session.arrival_runway = now
-            then = self.brain.go_around(session, station, weather, p,
-                                        airport, told=True)
-            order = p.go_around(session.aircraft)
-            then.text = f"{order} {then.text}"
-            text = f"{text} {then.text}"
-            instruction = then.instruction
-            flight = "sent_around"
+            session.allow_runway(now)
+            session.landing_withheld = False
+            session.landing_anticipated = ""
+            session.note_clearance_wind(weather)
+            flight = "landing_changed"
         elif session.cleared_landing or session.cleared_takeoff or session.lined_up:
             flight = "kept"
         decision("runway_change", airport=station.ident, said="broadcast",
