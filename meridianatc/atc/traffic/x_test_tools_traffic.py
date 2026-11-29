@@ -233,6 +233,26 @@ class _Test_tools_traffic:
                 return code
         return "4521"
 
+    def _published_circuit(self, runway: str) -> tuple[str, float]:
+        """The field's published circuit side and height for ``runway``.
+
+        The hand-built/FAA circuit files carry either half, both or neither;
+        an empty side and zero height mean "not published", never a right
+        circuit invented at random or a height of zero feet.
+        """
+        try:
+            published = self.navdb.circuit_data(self.field.ident, runway)
+        except Exception:
+            published = None
+        side = str(getattr(published, "side", "") or "").lower()
+        if side not in ("left", "right"):
+            side = ""
+        try:
+            height = float(getattr(published, "height_ft_agl", 0) or 0)
+        except (TypeError, ValueError):
+            height = 0.0
+        return side, max(0.0, height)
+
     def _new_flight(self, now: float, arriving: bool | None = None,
                     parked: bool = True,
                     category: str | None = None) -> Flight | None:
@@ -343,8 +363,9 @@ class _Test_tools_traffic:
             # And it comes from, or goes to, a field near this one, not Nice.
             flight.origin = self._nearby_field() or flight.origin
             flight.destination = self._nearby_field() or flight.destination
-            flight.pattern_direction = (
-                "right" if self.random.random() < 0.2 else "left")
+            side, height = self._published_circuit(runway)
+            flight.pattern_direction = side or "left"
+            flight.pattern_agl_ft = height
         elif flight.ifr:
             # An IFR flight's ends are real aerodromes inside what it can
             # fly and what its operator flies -- the field at this end, a

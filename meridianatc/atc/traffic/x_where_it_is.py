@@ -16,6 +16,7 @@ from ._shared import (
     _runway_key,
     _strips_parallel,
     bearing_deg,
+    circuit_height_agl,
     glide_altitude,
     landing_traffic,
     log,
@@ -152,7 +153,7 @@ class _Where_it_is:
                 "base": project(lat, lon, heading, -base),
             }
             order = ["upwind", "crosswind", "downwind", "base"]
-            pattern = elevation + flight.performance.pattern_agl_ft
+            pattern = elevation + circuit_height_agl(flight)
             for leg in order[order.index(flight.phase):]:
                 point = legs[leg]
                 path.append((point[0], point[1], pattern))
@@ -607,7 +608,7 @@ class _Where_it_is:
             flight.next_at = now + 5.0
             return
         pattern_ft = (self.field.elevation_ft
-                      + flight.performance.pattern_agl_ft)
+                      + circuit_height_agl(flight))
         if getattr(flight, "ifr", False):
             # The published missed where the legs are not coded: runway
             # heading up to its altitude, then back into the arrival

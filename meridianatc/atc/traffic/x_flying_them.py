@@ -24,6 +24,7 @@ from ._shared import (
     _turn_radius_nm,
     approach_speed,
     bearing_deg,
+    circuit_height_agl,
     circuitry,
     glide_altitude,
     haversine_nm,
@@ -63,7 +64,7 @@ class _Flying_them:
             flight.latitude, flight.longitude = project(
                 lat, lon, from_where, max(1.0, flight.distance_nm))
             flight.altitude_ft = (elevation
-                                  + flight.performance.pattern_agl_ft + 500.0)
+                                  + circuit_height_agl(flight) + 500.0)
             flight.ground_speed_kt = ias_to_tas(
                 flight.performance.cruise_kt, flight.altitude_ft)
             flight.heading = (from_where + 180.0) % 360.0
@@ -225,7 +226,7 @@ class _Flying_them:
             # the runway heading; a VFR one to pattern height.
             target.altitude_ft = (
                 getattr(flight, "missed_alt_ft", 0.0)
-                or elevation + performance.pattern_agl_ft)
+                or elevation + circuit_height_agl(flight))
             target.intent = "going around"
             missed_nav = getattr(flight, "missed_nav", None)
             if missed_nav is not None:
@@ -259,7 +260,7 @@ class _Flying_them:
             target.heading = self._bearing_to_join(flight, heading)
             target.speed_kt = ias_to_tas(performance.cruise_kt,
                                          flight.altitude_ft) * 0.85
-            target.altitude_ft = elevation + performance.pattern_agl_ft
+            target.altitude_ft = elevation + circuit_height_agl(flight)
             target.intent = "joining downwind"
         elif phase in ("inbound", "final"):
             target.heading = self._intercept(flight, heading)
@@ -274,7 +275,7 @@ class _Flying_them:
                 # it down.
                 target.altitude_ft = (
                     getattr(flight, "missed_alt_ft", 0.0)
-                    or elevation + performance.pattern_agl_ft)
+                    or elevation + circuit_height_agl(flight))
             target.intent = "on approach" if phase == "inbound" else "on final"
             height = flight.altitude_ft - surface
             if phase == "final" and height < FLARE_FT:
@@ -512,7 +513,7 @@ class _Flying_them:
         """
         target = flight.target
         performance = flight.performance
-        pattern_ft = elevation + performance.pattern_agl_ft
+        pattern_ft = elevation + circuit_height_agl(flight)
         along, across = self._runway_frame(flight, runway_heading)
         side = -1.0 if flight.pattern_direction != "right" else 1.0
         # A circuit speed, not a cruise: an airliner going round at two
@@ -582,7 +583,7 @@ class _Flying_them:
         elif flight.phase == "base":
             target.heading = (runway_heading - 90.0 * side) % 360.0
             target.intent = "base"
-            target.altitude_ft = elevation + performance.pattern_agl_ft * 0.6
+            target.altitude_ft = elevation + circuit_height_agl(flight) * 0.6
             target.speed_kt = performance.approach_kt * 1.15
             # Rolling out on the centreline rather than through it: the turn
             # starts one turn radius short of it.

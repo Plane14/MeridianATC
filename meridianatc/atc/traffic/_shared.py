@@ -153,6 +153,22 @@ def _strips_parallel(a: str, b: str) -> bool:
                                for key in key.split("/")])
 
 
+def circuit_height_agl(flight) -> float:
+    """The circuit height this flight is flying, feet above the field.
+
+    A published circuit height overrides the type's ordinary figure; where
+    the files carry none, the type's performance table is the fallback.
+    """
+    try:
+        published = float(getattr(flight, "pattern_agl_ft", 0.0) or 0.0)
+        if published > 0.0:
+            return published
+    except (TypeError, ValueError):
+        pass
+    performance = getattr(flight, "performance", None)
+    return float(getattr(performance, "pattern_agl_ft", 1000.0) or 1000.0)
+
+
 @dataclass
 class Flight:
     """One AI aeroplane, from first call to last."""
@@ -171,6 +187,8 @@ class Flight:
     # Staying in the circuit rather than leaving it.
     pattern_work: bool = False
     pattern_direction: str = "left"
+    # Published circuit height, where the files carry one; 0 uses the type.
+    pattern_agl_ft: float = 0.0
     runway: str = ""
     destination: str = ""
     origin: str = ""
@@ -1286,6 +1304,7 @@ __all__ = [
     "haversine_nm",
     "normalize_runway",
     "circuitry",
+    "circuit_height_agl",
     "fleets",
     "groundwork",
     "livemod",

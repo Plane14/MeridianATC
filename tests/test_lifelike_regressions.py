@@ -3222,3 +3222,27 @@ def test_a_go_around_drops_every_autopilot_mode_not_only_the_master():
     assert flight.state.ap_hdg_mode is False
     assert flight.state.ap_nav_mode is False
     assert flight.state.ap_alt_mode is False
+
+
+def test_invented_traffic_uses_the_published_circuit_side_and_height():
+    from meridianatc.atc.traffic.core import TrafficInjector
+    from meridianatc.navdata.vfrdata import CircuitData
+
+    navdb = Mock()
+    navdb.circuit_data.return_value = CircuitData("right", 800, "test")
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.ident = "TEST"
+    assert injector._published_circuit("27") == ("right", 800.0)
+
+    navdb.circuit_data.return_value = CircuitData("", 0, "test")
+    assert injector._published_circuit("27") == ("", 0.0)
+
+
+def test_traffic_circuit_height_falls_back_to_the_type_without_a_published_one():
+    from meridianatc.atc.traffic._shared import circuit_height_agl
+
+    performance = SimpleNamespace(pattern_agl_ft=1000.0)
+    published = SimpleNamespace(pattern_agl_ft=800.0, performance=performance)
+    unpublished = SimpleNamespace(pattern_agl_ft=0.0, performance=performance)
+    assert circuit_height_agl(published) == 800.0
+    assert circuit_height_agl(unpublished) == 1000.0
