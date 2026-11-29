@@ -440,8 +440,15 @@ class _Transmission:
         # Addressed to another aeroplane on the frequency, the answer is that
         # aeroplane's: "Delta four five, say your position" is not the
         # controller's to take.
-        if self._answer_from_traffic(session, station, parsed):
+        acas_report = parsed.intent in (Intent.TCAS_RA, Intent.CLEAR_OF_CONFLICT)
+        if not acas_report and self._answer_from_traffic(session, station, parsed):
             return None
+
+        if parsed.intent is Intent.TCAS_RA and self._held_reply is not None:
+            held, *_ = self._held_reply
+            if held.instruction is not None and held.instruction is session.pending:
+                session.clear_pending()
+            self._held_reply = None
 
         # Somebody else's exchange is half way through on this frequency:
         # the first call of a flight the controller has not worked yet may
@@ -526,4 +533,3 @@ class _Transmission:
                 log.debug("the first officer raised", exc_info=True)
 
         return reply
-

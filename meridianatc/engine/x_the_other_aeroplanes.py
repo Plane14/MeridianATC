@@ -1158,7 +1158,8 @@ class _The_other_aeroplanes:
         if not self.config.immersion.controller.congestion:
             return False
         if parsed.intent in (Intent.EMERGENCY, Intent.URGENCY,
-                             Intent.MINIMUM_FUEL):
+                             Intent.MINIMUM_FUEL, Intent.TCAS_RA,
+                             Intent.CLEAR_OF_CONFLICT):
             return False
         to_come = list(self._traffic_queue)
         if self.traffic is not None:

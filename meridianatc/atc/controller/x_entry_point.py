@@ -4,6 +4,7 @@ from ._shared import (
     _ASKS_FOR_RUNWAY,
     _REPORT_WORD,
     FlightSession,
+    Instruction,
     Intent,
     ParsedIntent,
     Phase,
@@ -19,6 +20,34 @@ from ._shared import (
 
 
 class _Entry_point:
+    def _clear_of_conflict(self, session, station, p, state) -> Reply:
+        aircraft = session.aircraft
+        acknowledged = p.roger(aircraft)
+        was_active = session.tcas_ra_active
+        session.tcas_ra_active = False
+        session.establish(station)
+        if not was_active or not _airborne(state) or not self.issues_clearances(station):
+            return Reply(acknowledged, station)
+
+        clauses = [acknowledged]
+        values = {}
+        pending = session.pending
+        altitude = (pending.values.get("altitude_ft", session.assigned_altitude_ft)
+                    if pending is not None else session.assigned_altitude_ft)
+        heading = (pending.values.get("heading", session.assigned_heading)
+                   if pending is not None else session.assigned_heading)
+        if altitude:
+            transition = self._transition_altitude(self.navdb.airport(station.ident))
+            clauses.append(p.maintain_altitude(aircraft, altitude, transition))
+            values["altitude_ft"] = altitude
+        if heading is not None:
+            clauses.append(p.turn_heading(aircraft, heading))
+            values["heading"] = heading
+        text = " ".join(clauses)
+        instruction = (Instruction("acas_resume", station_key(station), text, values)
+                       if values else None)
+        return Reply(text, station, instruction=instruction)
+
     # ------------------------------------------------------------------
     # entry point
     # ------------------------------------------------------------------
@@ -47,6 +76,17 @@ class _Entry_point:
         # right, and a voice when they did not.
         if not self.staffed(station):
             return Reply("", station, silent=True)
+
+        if parsed.intent is Intent.TCAS_RA:
+            session.establish(station)
+            session.tcas_ra_active = True
+            return Reply(p.roger(aircraft), station)
+        if parsed.intent is Intent.CLEAR_OF_CONFLICT:
+            return self._clear_of_conflict(session, station, p, state)
+        if session.tcas_ra_active and parsed.intent not in (
+                Intent.EMERGENCY, Intent.URGENCY, Intent.MINIMUM_FUEL,
+                Intent.EMERGENCY_DETAILS):
+            return Reply(p.roger(aircraft), station)
 
         if session.pending is not None and session.pending.station_key != station_key(station):
             # A readback owed to the frequency the pilot just left cannot be
@@ -391,4 +431,3 @@ class _Entry_point:
         decision("atis_letter_old", airport=field.ident, heard=heard,
                  current=report.letter)
         return p.information_current(report.letter, pressure)
-

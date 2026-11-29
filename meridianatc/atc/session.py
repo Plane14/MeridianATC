@@ -389,6 +389,7 @@ class FlightSession:
     shortcut_at: float = 0.0
     assigned_altitude_ft: float = 0.0
     assigned_heading: float | None = None
+    tcas_ra_active: bool = False
     assigned_speed_kt: float | None = None
     squawk: str = "1200"
     # Whether a controller has actually given this flight a code: the

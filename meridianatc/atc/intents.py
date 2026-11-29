@@ -33,6 +33,8 @@ class Intent(StrEnum):
     """What the pilot is trying to do."""
 
     UNKNOWN = "unknown"
+    TCAS_RA = "tcas_ra"
+    CLEAR_OF_CONFLICT = "clear_of_conflict"
 
     # --- getting started ---
     RADIO_CHECK = "radio_check"
@@ -966,6 +968,26 @@ _RULES: list[tuple[Intent, str]] = [
 
 _COMPILED = [(intent, re.compile(pattern)) for intent, pattern in _RULES]
 
+_CLEAR_OF_CONFLICT = {
+    "fr": r"conflit (?:termine|resolu)",
+    "es": r"conflicto (?:terminado|resuelto|finalizado)",
+    "de": r"konflikt (?:beendet|geloest|gelost)",
+    "it": r"conflitto (?:terminato|risolto)",
+    "pt": r"conflito (?:terminado|resolvido)",
+}
+_RA_REPORT = re.compile(
+    r"\b(?:tcas|acas|t cas) (?:r\s*a|resolution advisory)\b")
+
+
+def _acas_rules(language: str):
+    local = _CLEAR_OF_CONFLICT.get(language)
+    safe = r"clear of conflict"
+    return (
+        (Intent.CLEAR_OF_CONFLICT, re.compile(
+            rf"\b(?:{safe}|{local})\b" if local else rf"\b{safe}\b")),
+        (Intent.TCAS_RA, _RA_REPORT),
+    )
+
 # Words that signal the pilot is reading an instruction back rather than
 # requesting something new.
 _READBACK_MARKERS = re.compile(
@@ -1094,7 +1116,7 @@ class IntentParser:
         for key, value in self._values(normalize(raw, keep_commas=True)).items():
             result.values.setdefault(key, value)
 
-        for intent, pattern in _COMPILED:
+        for intent, pattern in (*_acas_rules("en"), *_COMPILED):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6
@@ -1154,7 +1176,7 @@ class IntentParser:
         result.values = loc.values(
             loc.normalize(self._raw_without_callsign(raw), grammar), grammar)
 
-        for intent, pattern in self._local_rules(grammar):
+        for intent, pattern in (*_acas_rules(grammar.language), *self._local_rules(grammar)):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6
@@ -1196,7 +1218,7 @@ class IntentParser:
         result.station_addressed = station.group(1) if station else ""
         result.values = values_fr(self._raw_without_callsign(raw))
 
-        for intent, pattern in self._french_rules():
+        for intent, pattern in (*_acas_rules("fr"), *self._french_rules()):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6

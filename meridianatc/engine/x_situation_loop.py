@@ -220,7 +220,8 @@ class _Situation_loop:
             self.online.poll()
             self._watch_for_humans(state)
 
-        self._watch_low_altitude(state, session)
+        if not session.tcas_ra_active:
+            self._watch_low_altitude(state, session)
 
         # A liftoff off a landing rollout is classified first, so that the
         # surface watch does not take a bounce for a takeoff.
@@ -235,11 +236,12 @@ class _Situation_loop:
             # updated, because a departure and a touchdown are transitions:
             # updating first would clear the very flags that say whether
             # either was cleared.
-            self._watch_surface(previous, state, session)
-            # And the runway crossings on a real taxi route, worked the same
-            # way: granted or held as the aeroplane reaches each one.
-            self._watch_crossings(previous, state, session)
-            self._watch_taxi(state, session)
+            if not session.tcas_ra_active:
+                self._watch_surface(previous, state, session)
+                # And the runway crossings on a real taxi route, worked the same
+                # way: granted or held as the aeroplane reaches each one.
+                self._watch_crossings(previous, state, session)
+                self._watch_taxi(state, session)
 
             # Track the phase from what the aircraft is actually doing, so
             # the controller stays in step even if the pilot skips a call.
@@ -268,35 +270,39 @@ class _Situation_loop:
         # A readback that never came. Chasing it is what makes a readback
         # mandatory rather than merely expected: without this the instruction
         # sat pending for the rest of the flight and nothing was ever said.
-        self._chase_readback(session)
+        if session.tcas_ra_active:
+            if session.pending is not None:
+                session.pending.hold_off()
+        else:
+            self._chase_readback(session)
 
-        # The departure that was told to line up and wait, and the arrival,
-        # worked rather than waited for. The arrival is before the handoff on
-        # purpose: an aircraft is cleared for the approach by the radar
-        # position that then passes it to the tower, not by the tower it
-        # arrives on.
-        with timed("tick.atc", warn_over_ms=500):
-            self._work_the_departure(state, session)
-            self._work_the_climb(state, session)
-            self._work_the_arrival(previous, state, session)
-            self._watch_airspace(state, session)
-            self._watch_restriction(state, session)
-            self._watch_radar_service(state, session)
-            self._watch_transponder(state, session)
-            self._watch_deviation(state, session)
-            self._watch_traffic(state, session)
-            self._watch_runway(state, session)
-            self._watch_points(state, session)
-        if not self.stand_down:
-            self._say_held_reply(time.monotonic())
+            # The departure that was told to line up and wait, and the arrival,
+            # worked rather than waited for. The arrival is before the handoff on
+            # purpose: an aircraft is cleared for the approach by the radar
+            # position that then passes it to the tower, not by the tower it
+            # arrives on.
+            with timed("tick.atc", warn_over_ms=500):
+                self._work_the_departure(state, session)
+                self._work_the_climb(state, session)
+                self._work_the_arrival(previous, state, session)
+                self._watch_airspace(state, session)
+                self._watch_restriction(state, session)
+                self._watch_radar_service(state, session)
+                self._watch_transponder(state, session)
+                self._watch_deviation(state, session)
+                self._watch_traffic(state, session)
+                self._watch_runway(state, session)
+                self._watch_points(state, session)
+            if not self.stand_down:
+                self._say_held_reply(time.monotonic())
 
-        # The handoffs the flight itself calls for: off the tower after
-        # departure, back to ground after landing. These are not reminders and
-        # are not optional, which is why they are not behind the setting.
-        self._hand_off_on_phase(state, session)
+            # The handoffs the flight itself calls for: off the tower after
+            # departure, back to ground after landing. These are not reminders and
+            # are not optional, which is why they are not behind the setting.
+            self._hand_off_on_phase(state, session)
 
-        if self.config.atc.proactive_handoff:
-            self._offer_handoff(state, session)
+            if self.config.atc.proactive_handoff:
+                self._offer_handoff(state, session)
 
         # The rest of the aeroplane, following the same state the controller
         # is reading. It can only make noise; it cannot change anything here.

@@ -441,6 +441,59 @@ def test_low_altitude_watch_uses_projected_agl(ifr, agl, rate, expected):
     assert (watch.look(session, station, state) is not None) is expected
 
 
+@pytest.mark.parametrize("language,clear", [
+    ("en", "clear of conflict, returning to five thousand"),
+    ("fr", "conflit terminé"),
+    ("es", "conflicto resuelto"),
+    ("de", "Konflikt beendet"),
+    ("it", "conflitto risolto"),
+    ("pt", "conflito resolvido"),
+])
+def test_acas_reports_parse_before_readbacks(language, clear):
+    parser = intents.IntentParser(["N123"])
+    assert parser.parse("N123 TCAS R A", language).intent is intents.Intent.TCAS_RA
+    assert parser.parse(f"N123 {clear}", language).intent is intents.Intent.CLEAR_OF_CONFLICT
+
+
+def test_acas_ra_supersedes_readback_and_resumes_clearance():
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
+    from meridianatc.atc.session import FlightSession, station_key
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    nav = Mock()
+    nav.airport.return_value = None
+    brain = ControllerBrain(nav, Phraseology())
+    brain.staffed = lambda _: True
+    brain.for_station = lambda *_: Phraseology(dialect="icao")
+    station = Station("TEST", "APP", 124.5, "Approach")
+    session = FlightSession(Aircraft(parse_callsign("N123")), ifr=True,
+                            assigned_heading=180, assigned_altitude_ft=4000)
+    pending = session.remember(Instruction("climb", station_key(station),
+                                           values={"altitude_ft": 5000}))
+    state = AircraftState(latitude=50, longitude=3, on_ground=False,
+                          altitude_ft=5500)
+    parser = intents.IntentParser(["N123"])
+
+    def respond(words):
+        return brain.respond(parser.parse(f"N123 {words}"), session, station,
+                             Weather(), state)
+
+    assert "roger" in respond("TCAS RA").text.lower()
+    assert session.tcas_ra_active
+    assert session.pending is pending
+    assert respond("request descent").instruction is None
+    reply = respond("clear of conflict, returning to five thousand")
+    assert not session.tcas_ra_active
+    assert "heading" in reply.text.lower()
+    assert reply.instruction.values == {"altitude_ft": 5000, "heading": 180}
+    assert respond("clear of conflict, five thousand resumed").instruction is None
+
+
 def test_low_altitude_watch_contact_airport_and_episode(monkeypatch):
     from unittest.mock import Mock
 
