@@ -415,7 +415,7 @@ GERMAN = Phrasebook(
     right="rechts",
     legs={"downwind": "Gegenanflug", "base": "Queranflug",
           "final": "Endanflug", "crosswind": "Querabflug",
-          "upwind": "Gegenanflug entgegen"},
+          "upwind": "Abflug"},
     airspaces={"B": "Nahverkehrszone", "C": "Nahverkehrszone",
                "D": "Kontrollzone"},
     vfr_squawk="7000",
