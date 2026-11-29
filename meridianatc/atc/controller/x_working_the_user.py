@@ -265,7 +265,8 @@ class _Working_the_user:
                 contact = getattr(one, "contact", one)
                 who = (contact.indefinite(language)
                        if hasattr(contact, "indefinite") else "")                     or contact.describe(language)
-                return (f"traffic, {who} landing runway {p.rwy(hit.runway)}, "
+                landing_runway = str(getattr(contact, "runway", "") or hit.runway)
+                return (f"traffic, {who} landing runway {p.rwy(landing_runway)}, "
                         f"holding short of runway {p.rwy(runway)}")
         return ""
 

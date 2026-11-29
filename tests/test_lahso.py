@@ -273,3 +273,17 @@ def test_user_lahso_braking_releases_once_the_intersection_is_behind():
     beyond = project(hit.lat, hit.lon, 90.0, 0.1)
     state.latitude, state.longitude = beyond
     assert obj._lahso_stop_distance_m(state) is None
+
+
+def test_go_around_cancels_an_ai_lahso_acknowledgment():
+    from meridianatc.atc.traffic.x_instructions_and_being import _Instructions_and_being
+
+    flight = SimpleNamespace(
+        lahso_runway="27", phase="final", arriving=False, extending=False,
+        go_arounds=0, assigned_heading=1.0, assigned_altitude_ft=1.0,
+        assigned_speed_kt=1.0, ifr=False)
+    obj = _Instructions_and_being.__new__(_Instructions_and_being)
+    obj.random = SimpleNamespace(uniform=lambda a, b: a)
+    obj._carry_out(flight, SimpleNamespace(kind="go_around", values={}), 0.0)
+    assert flight.lahso_runway == ""
+    assert flight.phase == "go_around"

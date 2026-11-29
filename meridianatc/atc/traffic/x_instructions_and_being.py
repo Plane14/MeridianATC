@@ -111,6 +111,7 @@ class _Instructions_and_being:
             # back: the aeroplane stops descending and climbs away. An IFR
             # arrival flies the approach's published missed; a VFR one --
             # or a field whose data codes none -- rejoins the circuit.
+            flight.lahso_runway = ""
             flight.phase = "go_around"
             flight.arriving = False
             flight.extending = False
