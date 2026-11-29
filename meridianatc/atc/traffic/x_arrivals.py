@@ -554,6 +554,32 @@ class _Arrivals:
             flight.next_at = now + 3.0
             return
 
+        # The need for LAHSO can appear after the original landing
+        # clearance: the person flying may only then line up on, or turn
+        # onto the final of, the crossing runway. The tower amends the
+        # clearance while the arrival is still airborne, and the amendment
+        # becomes operative only on its own readback.
+        if not flight.on_ground and not getattr(flight, "lahso_runway", "")                 and getattr(getattr(flight, "doing", None), "kind", "") == "land":
+            lahso = self._arrival_lahso(flight)
+            pending = any(
+                command.kind == "land" and not command.applied
+                and command.values.get("lahso_runway") == lahso
+                for command in getattr(flight, "commands", []))
+            if lahso and not pending:
+                self._exchange(
+                    flight, now, "TWR",
+                    controller=lambda c, a, s: c.cleared_to_land(
+                        a, flight.runway, self.field.weather, station=s,
+                        hold_short=lahso,
+                        traffic=self._user_lahso_traffic(c, lahso)),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                      "lahso_runway": lahso}),
+                )
+                flight.next_at = now + 2.0
+                return
+
         if flight.distance_nm > self.TOUCHDOWN_NM or not flight.on_ground:
             flight.next_at = now + 2.0
             return

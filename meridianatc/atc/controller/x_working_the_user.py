@@ -265,15 +265,20 @@ class _Working_the_user:
             return ""
         language = language_of(p)
         for hit in hits:
-            for one in self.arrivals_on_final(airport, hit.runway, 8.0):
-                if not self._lahso_acknowledged(one, runway):
-                    continue
-                contact = getattr(one, "contact", one)
-                who = (contact.indefinite(language)
-                       if hasattr(contact, "indefinite") else "")                     or contact.describe(language)
-                landing_runway = str(getattr(contact, "runway", "") or hit.runway)
-                return (f"traffic, {who} landing runway {p.rwy(landing_runway)}, "
-                        f"holding short of runway {p.rwy(runway)}")
+            directions = [hit.runway]
+            reciprocal = self._reciprocal_runway(hit.runway)
+            if reciprocal:
+                directions.append(reciprocal)
+            for direction in directions:
+                for one in self.arrivals_on_final(airport, direction, 8.0):
+                    if not self._lahso_acknowledged(one, runway):
+                        continue
+                    contact = getattr(one, "contact", one)
+                    who = (contact.indefinite(language)
+                           if hasattr(contact, "indefinite") else "")                         or contact.describe(language)
+                    landing_runway = str(getattr(contact, "runway", "") or direction)
+                    return (f"traffic, {who} landing runway {p.rwy(landing_runway)}, "
+                            f"holding short of runway {p.rwy(runway)}")
         return ""
 
     @staticmethod

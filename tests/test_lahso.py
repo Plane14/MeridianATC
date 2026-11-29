@@ -355,3 +355,28 @@ def test_intersecting_operations_watch_both_directions_of_the_crossing_strip():
     rows = obj._intersecting_operations(
         SimpleNamespace(ident="TEST", elev_ft=0.0), "27")
     assert rows and rows[0][2] and rows[0][2][0].written == "N36"
+
+
+def test_ai_lahso_can_be_amended_after_the_original_landing_clearance():
+    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+
+    obj = _Arrivals.__new__(_Arrivals)
+    obj._arrival_lahso = lambda flight: "27"
+    obj._user_lahso_traffic = lambda phrase, runway: "traffic, a Cessna"
+    obj.field = SimpleNamespace(weather=None)
+    sent = []
+    obj._exchange = lambda *args, **kwargs: sent.append(kwargs)
+    command = SimpleNamespace(kind="land", applied=True, values={})
+    flight = SimpleNamespace(
+        step=1, distance_nm=4.0, on_ground=False, lahso_runway="",
+        doing=SimpleNamespace(kind="land"), commands=[command], runway="18",
+        next_at=0.0)
+    obj._work_the_arrival(flight, 10.0)
+    assert sent and sent[0]["command"][1]["lahso_runway"] == "27"
+
+    sent.clear()
+    pending = SimpleNamespace(kind="land", applied=False,
+                              values={"lahso_runway": "27"})
+    flight.commands.append(pending)
+    obj._work_the_arrival(flight, 12.0)
+    assert not sent
