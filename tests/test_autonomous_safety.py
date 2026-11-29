@@ -168,6 +168,35 @@ def test_runway_condition_uses_model_distance_and_available_pavement():
     assert not fo._contaminated_runway_usable(light, arriving=True)
 
 
+def test_msfs_ice_observed_after_lineup_prevents_starting_the_roll():
+    fo = _fo()
+    fo.state.sub = "wait_clearance"
+    fo.state.aligned = True
+    fo.session.cleared_takeoff = True
+    fo.session.departure_runway = "09"
+    fo._dir = Mock()
+    fo.sim = None
+    fo._dir.sim = None
+    fo._compute_speeds = Mock()
+    fo._airborne_confirmed = Mock(return_value=False)
+    fo._runway_blocked = Mock(return_value=False)
+    fo._stop = Mock()
+    fo._goto_sub = Mock()
+    fo._emit = Mock()
+    fo._field_weather = Mock(return_value=Weather(runway_condition_code=6))
+    state = AircraftState(source="simconnect", surface_condition=2,
+                          on_any_runway=True, surface_info_valid=True)
+
+    fo._phase_takeoff(state, 100)
+    fo._goto_sub.assert_not_called()
+    fo.director.parking_brake.assert_called_with(True)
+    assert fo.state.unsuitable_runway == (False, "09", 1)
+
+    state.surface_condition = 0
+    fo._phase_takeoff(state, 110)
+    fo._goto_sub.assert_called_once_with("roll")
+
+
 @pytest.mark.parametrize("visibility,expected", [(2, 1000), (8, 500)])
 def test_fo_selects_the_stabilization_gate_from_weather(visibility, expected):
     fo = _fo()

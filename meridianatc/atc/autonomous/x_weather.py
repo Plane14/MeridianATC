@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...weather.runway import condition_code
 from ._shared import (
     AutonomousPhase,
     contextlib,
@@ -992,13 +993,18 @@ class _Weather:
         xlim, tlim = self._wind_limits()
         return cross > xlim or tail > tlim
 
-    def _runway_condition_code(self, arriving: bool) -> int:
+    def _runway_condition_code(self, arriving: bool, state=None) -> int:
         airport = getattr(self.session, "destination" if arriving else "departure", None)
         code = getattr(self._field_weather(airport), "runway_condition_code", 6)
-        return code if isinstance(code, int) and 0 <= code <= 6 else 6
+        code = code if isinstance(code, int) and 0 <= code <= 6 else 6
+        if (getattr(state, "source", "") == "simconnect"
+                and getattr(state, "on_any_runway", False)
+                and getattr(state, "surface_info_valid", False)):
+            return min(code, condition_code(state))
+        return code
 
     def _contaminated_runway_usable(self, state, arriving: bool) -> bool:
-        code = self._runway_condition_code(arriving)
+        code = self._runway_condition_code(arriving, state)
         if code == 6:
             self.state.unsuitable_runway = None
             return True

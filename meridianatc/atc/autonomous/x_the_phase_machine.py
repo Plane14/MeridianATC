@@ -942,6 +942,8 @@ class _The_phase_machine:
                     # is made first.
                     self._transition(AutonomousPhase.LINE_UP)
                     return
+                if not self._contaminated_runway_usable(state, arriving=False):
+                    return
                 # The power events are one-shot: a new roll is a new
                 # press of TO/GA and THROTTLE_FULL.
                 self.director.forget("takeoff_power", "toga")
@@ -955,6 +957,14 @@ class _The_phase_machine:
                 # the air a crossed yoke only banks it.
                 d.aileron(0.0)
                 self._goto_sub("rotate")
+                return
+            if (getattr(state, "on_ground", False)
+                    and max(state.ground_speed_kt or 0.0,
+                            state.indicated_airspeed_kt or 0.0) < 5.0
+                    and not self._contaminated_runway_usable(state, arriving=False)):
+                self._stop(state)
+                d.parking_brake(True)
+                self._goto_sub("wait_clearance")
                 return
             # Brakes off -- all of them: the parking lever and the toe
             # pedals, whose override latches a hold the parking release
