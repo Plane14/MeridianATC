@@ -193,3 +193,29 @@ def test_ai_lahso_acknowledgment_takes_effect_on_readback():
     obj._carry_out(flight, SimpleNamespace(
         kind="land", values={"runway": "18", "lahso_runway": "27"}), 0.0)
     assert flight.lahso_runway == "27"
+
+
+def test_user_landing_clearance_reports_acknowledged_crossing_lahso_traffic():
+    from meridianatc.atc.controller.x_working_the_user import _Working_the_user
+
+    navdb = _crossing_field()
+    obj = _Working_the_user.__new__(_Working_the_user)
+    obj.navdb = navdb
+    arrival = SimpleNamespace(
+        lahso_runway="27",
+        indefinite=lambda language: "a Cessna",
+        describe=lambda language: "the Cessna")
+    # The helper reads the contact half of an OnFinal row.
+    arrival = SimpleNamespace(contact=arrival)
+    obj.arrivals_on_final = lambda airport, runway, within: (
+        [arrival] if runway == "18" else [])
+    p = Phraseology("faa")
+    text = obj.acknowledged_lahso_traffic(
+        SimpleNamespace(ident="TEST"), "27", p)
+    assert text == ("traffic, a Cessna landing runway one eight, "
+                    "holding short of runway two seven")
+
+    aircraft = Aircraft(parse_callsign("N123AB"), type_code="C172")
+    clearance = p.cleared_to_land(aircraft, "27", traffic=text)
+    assert "cleared to land" in clearance.lower()
+    assert "traffic, a cessna landing runway one eight" in clearance.lower()

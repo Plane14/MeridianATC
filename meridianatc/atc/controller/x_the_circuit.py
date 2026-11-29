@@ -756,6 +756,8 @@ class _The_circuit:
         if withheld is not None:
             return withheld
 
+        crossing_traffic = self.acknowledged_lahso_traffic(
+            airport, runway, p)
         text = p.cleared_to_land(
             session.aircraft, runway, weather,
             station=self._station_name(station, p) if not session.established_with(station) else "",
@@ -764,6 +766,7 @@ class _The_circuit:
             caution=self._caution(session, weather, p,
                                   ahead[-1].type_code if ahead else "",
                                   "landing"),
+            traffic=crossing_traffic,
         )
         session.cleared_landing = True
         session.phase = Phase.LANDING

@@ -749,8 +749,8 @@ class Phraseology:
             # FAA JO 7110.65 3-10-5: RUNWAY (number) CLEARED TO LAND,
             # HOLD SHORT OF RUNWAY (number), traffic information.
             parts.append(f"hold short of runway {self.rwy(hold_short)}")
-            if traffic:
-                parts.append(traffic)
+        if traffic:
+            parts.append(traffic)
         return _join(*parts) + "."
 
     def change_runway_cleared_to_land(

@@ -241,6 +241,34 @@ class _Working_the_user:
             return {digits + suffix, reciprocal + suffix}
         return normalize_runway(runway) in strip(accepted)
 
+
+    def acknowledged_lahso_traffic(self, airport, runway: str, p) -> str:
+        """Traffic information for a crossing arrival whose LAHSO readback
+        protects ``runway``.
+
+        The crossing aircraft is no longer a separation conflict once it has
+        acknowledged the hold-short, but FAA LAHSO procedure still requires
+        traffic information to both aircraft.
+        """
+        if airport is None or not runway:
+            return ""
+        from ..lahso import crossings
+        try:
+            hits = crossings(self.navdb, airport.ident, runway)
+        except Exception:
+            return ""
+        language = language_of(p)
+        for hit in hits:
+            for one in self.arrivals_on_final(airport, hit.runway, 8.0):
+                if not self._lahso_acknowledged(one, runway):
+                    continue
+                contact = getattr(one, "contact", one)
+                who = (contact.indefinite(language)
+                       if hasattr(contact, "indefinite") else "")                     or contact.describe(language)
+                return (f"traffic, {who} landing runway {p.rwy(hit.runway)}, "
+                        f"holding short of runway {p.rwy(runway)}")
+        return ""
+
     def intersecting_runway_blocked(self, airport, runway: str):
         """The first intersecting-runway conflict, or None.
 
@@ -636,6 +664,9 @@ class _Working_the_user:
                          arrival=soon[0].written or None,
                          arrival_nm=round(soon[0].distance_nm, 1),
                          observed=soon[0].contact.observed)
+            if not traffic:
+                traffic = self.acknowledged_lahso_traffic(
+                    airport, runway, p)
             intersection = (say_words(
                 station.ident, [session.departure_intersection])[0]
                 if session.departure_intersection else "")
