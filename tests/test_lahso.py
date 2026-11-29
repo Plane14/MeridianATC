@@ -287,3 +287,29 @@ def test_go_around_cancels_an_ai_lahso_acknowledgment():
     obj._carry_out(flight, SimpleNamespace(kind="go_around", values={}), 0.0)
     assert flight.lahso_runway == ""
     assert flight.phase == "go_around"
+
+
+def test_ai_lahso_may_vacate_before_the_intersection_without_release():
+    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+
+    navdb = _crossing_field()
+    east = navdb.runways("TEST")[0]
+    obj = _Arrivals.__new__(_Arrivals)
+    obj.ground = object()
+    obj._threshold = lambda runway: (
+        (east.le_lat, east.le_lon, east.le_heading) if runway == "27" else None)
+    obj.user = SimpleNamespace(latitude=east.le_lat, longitude=east.le_lon,
+                               heading=90.0, on_ground=True, has_position=True)
+    obj._plan_arrival = lambda flight: setattr(flight, "on_layout", True)
+    obj._stop_flying = lambda flight: None
+    obj._next_station = lambda position, language: ("", 0.0)
+    obj.random = SimpleNamespace(uniform=lambda a, b: a)
+    sent = []
+    obj._exchange = lambda *args, **kwargs: sent.append(kwargs)
+    flight = SimpleNamespace(phase="landed", ground_speed_kt=0.0,
+                             lahso_runway="27", next_at=0.0,
+                             on_layout=False, language="en")
+    obj._advance_arrival(flight, 10.0)
+    assert flight.lahso_runway == ""
+    assert flight.phase == "taxi_in"
+    assert not sent

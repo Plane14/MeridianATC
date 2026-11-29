@@ -164,6 +164,14 @@ class _Arrivals:
             if flight.ground_speed_kt > 30.0:
                 flight.next_at = now + 2.0
                 return
+            # An exit before the intersection is already compliance: the
+            # crew may take it without waiting for the protected runway to
+            # clear. Only an aeroplane that must cross the intersection
+            # waits for the release.
+            if getattr(flight, "lahso_runway", "")                     and getattr(self, "ground", None) is not None                     and not getattr(flight, "on_layout", False):
+                self._plan_arrival(flight)
+                if getattr(flight, "on_layout", False):
+                    flight.lahso_runway = ""
             if getattr(flight, "lahso_runway", ""):
                 if self._user_using_runway(flight.lahso_runway):
                     flight.next_at = now + 2.0
