@@ -34,6 +34,7 @@ class _The_simulator_link:
                     simulator=self.config.sim.simulator,
                     xplane_host=self.config.sim.xplane_host,
                     xplane_port=self.config.sim.xplane_port,
+                    xplane_web_port=self.config.sim.xplane_web_port,
                     dll_path=self.config.sim.simconnect_dll)
 
     def _adopt_simulator(self, sim) -> bool:

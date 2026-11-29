@@ -841,5 +841,6 @@
   "set.autonomous_departure_weather_mode_why": "Qué hacer cuando una celda convectiva está sobre el campo antes de la salida: hold la espera; deviate sale solo cuando los primeros quince millas de la senda de la pista están demostradamente despejados; bypass ignora la celda pero sigue obedeciendo los límites demostrados de viento cruzado y de cola.",
   "set.departure_weather_hold": "Esperar",
   "set.departure_weather_deviate": "Desviar",
-  "set.departure_weather_bypass": "Ignorar"
+  "set.departure_weather_bypass": "Ignorar",
+  "set.xplane_web_port": "X-Plane Web API port"
 }

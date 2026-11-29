@@ -2863,18 +2863,27 @@ class ReplaySource:
 
 def open_source(prefer_sim: bool = True, poll_interval: float = 0.25,
                 simulator: str = "auto", xplane_host: str = "127.0.0.1",
-                xplane_port: int = 49000, dll_path: str = ""):
+                xplane_port: int = 49000, xplane_web_port: int = 8086,
+                dll_path: str = ""):
     """Connect to the simulator if it is running, otherwise fall back."""
     if prefer_sim:
         from .xplane import XPlaneSource
+        from .xpweb import XPlaneWebSource
 
         factories = []
         if simulator in ("auto", "msfs"):
             factories.append(lambda: SimConnectSource(poll_interval=poll_interval,
                                                        dll_path=dll_path))
         if simulator in ("auto", "xplane"):
+            # UDP is preferred because it is the complete built-in aircraft
+            # link (telemetry, control, radar and FMS upload). The 12.1.1+
+            # Web API is the modern fallback when that UDP input is blocked;
+            # it preserves telemetry and controls but honestly has no radar.
             factories.append(lambda: XPlaneSource(host=xplane_host, port=xplane_port,
                                                    poll_interval=poll_interval))
+            factories.append(lambda: XPlaneWebSource(host=xplane_host, port=xplane_port,
+                                                      web_port=xplane_web_port,
+                                                      poll_interval=poll_interval))
         for factory in factories:
             source = None
             try:

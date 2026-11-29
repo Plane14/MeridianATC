@@ -37,8 +37,11 @@ RREF subscriptions.** MeridianATC requests the datarefs and X-Plane replies to
 the requesting socket. The Data Output screen's UDP checkboxes configure
 unsolicited **DATA** packets, a different interface. Leave X-Plane's receive
 port at 49000, or match `sim.xplane_port` if you changed it. Firewalls can
-still block UDP; `meridianatc doctor` checks the actual response. This does
-not require the newer X-Plane Web API on port 8086.
+still block UDP; `meridianatc doctor` checks the actual response. If UDP is
+blocked, MeridianATC automatically falls back to X-Plane 12.1.1+'s local
+Web API (`sim.xplane_web_port`, default 8086) for telemetry, radios and
+controls. The Web API fallback has no tactical-weather-scan equivalent, so
+UDP remains the preferred and complete transport.
 
 To **draw invented traffic**, install **MeridianATC-XP** and an XPMP2-compatible
 CSL aircraft package such as Bluebell. The Windows setup wizard offers the
@@ -74,7 +77,8 @@ Native payloads are optional in app builds: a checkout needs a CMake plugin
 build first; a release without a native payload gives a clear install error.
 See [the X-Plane guide](xplane/README.md) for build/install steps, CSL roots,
 INI options, protocol and limitations. The app's doctor reports discovered
-roots, installed version, RREF response, plugin hello response and CSL count.
+roots, installed version, RREF/Web API response, plugin hello response and
+CSL count.
 
 ## 🧩 What this build adds
 

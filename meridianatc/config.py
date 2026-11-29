@@ -1467,6 +1467,7 @@ class SimConfig:
     simulator: str = "auto"
     xplane_host: str = "127.0.0.1"
     xplane_port: int = 49000
+    xplane_web_port: int = 8086
     poll_interval_s: float = 0.25
     reconnect_interval_s: float = 10.0
     # Take each airport's frequency list from the simulator rather than from
@@ -1490,6 +1491,8 @@ describe(
                        advanced=True, restart=True),
     xplane_port=Setting("weather_data", "simulator", label="set.xplane_port",
                        min=1, max=65535, advanced=True, restart=True),
+    xplane_web_port=Setting("weather_data", "simulator", label="set.xplane_web_port",
+                            min=1, max=65535, advanced=True, restart=True),
     poll_interval_s=Setting("weather_data", "simulator", min=0.05, max=5,
                             step=0.05, unit="s", advanced=True),
     reconnect_interval_s=Setting("weather_data", "simulator", min=1, max=120,

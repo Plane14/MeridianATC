@@ -1729,3 +1729,9 @@ class XPlaneSource:
         self._sender = None
         self._answered.clear()
         self._controls.clear()
+
+
+# The real class object for sibling transports. Tests monkeypatch the public
+# XPlaneSource name when they are exercising source selection; subclassing
+# through that mutable name would make the Web API transport inherit a Mock.
+XPLANE_SOURCE_IMPL = XPlaneSource
