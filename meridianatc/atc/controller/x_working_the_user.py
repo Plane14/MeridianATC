@@ -210,12 +210,18 @@ class _Working_the_user:
 
         rows = []
         for hit in crossings(self.navdb, airport.ident, runway):
+            length = runway_length_nm(self.navdb, airport.ident, hit.runway)
+            final = final_for(self.navdb, airport.ident, hit.runway)
+            course = final.course if final is not None else None
             occupants = [
                 one for one in on_the_runway(
                     self.navdb, airport, hit.runway, self.contacts())
-                if one.along_nm <= hit.other_along_nm + 0.03
+                if self._before_intersection(one, hit, length, course)
             ]
             finals = self.arrivals_on_final(airport, hit.runway, 8.0)
+            reciprocal = self._reciprocal_runway(hit.runway)
+            if reciprocal:
+                finals += self.arrivals_on_final(airport, reciprocal, 8.0)
             finals = [one for one in finals
                       if not self._lahso_acknowledged(one, runway)]
             rows.append((hit, occupants, finals))
@@ -269,6 +275,39 @@ class _Working_the_user:
                 return (f"traffic, {who} landing runway {p.rwy(landing_runway)}, "
                         f"holding short of runway {p.rwy(runway)}")
         return ""
+
+    @staticmethod
+    def _reciprocal_runway(runway: str) -> str:
+        digits = "".join(ch for ch in (runway or "") if ch.isdigit())
+        suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
+        if not digits:
+            return ""
+        return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+
+    @staticmethod
+    def _before_intersection(one, hit, length_nm: float, course: float | None) -> bool:
+        """Whether an occupant of the crossing strip is still short of the
+        shared pavement in the direction it is using the runway.
+
+        ``along_nm`` is measured from the named end. A reciprocal-direction
+        departure therefore approaches the intersection as that coordinate
+        decreases, not as it increases.
+        """
+        margin = 0.03
+        if course is None or not length_nm:
+            return one.along_nm <= hit.other_along_nm + margin
+        def turn(a, b):
+            return abs(((a - b) + 540.0) % 360.0 - 180.0)
+        heading = float(getattr(one.contact, "heading", 0.0) or 0.0)
+        forward = turn(heading, course)
+        backward = turn(heading, (course + 180.0) % 360.0)
+        if forward <= 60.0 and forward <= backward:
+            return one.along_nm <= hit.other_along_nm + margin
+        if backward <= 60.0:
+            return one.along_nm >= hit.other_along_nm - margin
+        # A vehicle or aircraft crossing the strip rather than using it is a
+        # conflict only while it is at the shared pavement.
+        return abs(one.along_nm - hit.other_along_nm) <= margin
 
     def intersecting_runway_blocked(self, airport, runway: str):
         """The first intersecting-runway conflict, or None.

@@ -313,3 +313,45 @@ def test_ai_lahso_may_vacate_before_the_intersection_without_release():
     assert flight.lahso_runway == ""
     assert flight.phase == "taxi_in"
     assert not sent
+
+
+def test_crossing_occupancy_is_measured_in_the_direction_of_travel():
+    from meridianatc.atc.controller.x_working_the_user import _Working_the_user
+
+    hit = lahso.Crossing("18", 0.5, 0.5, 40.0, -74.0)
+    def at(along, heading):
+        return SimpleNamespace(
+            along_nm=along, contact=SimpleNamespace(heading=heading))
+    before_forward = at(0.4, 180.0)
+    past_forward = at(0.6, 180.0)
+    before_reciprocal = at(0.8, 0.0)
+    past_reciprocal = at(0.2, 0.0)
+    crossing_it = at(0.5, 90.0)
+    away_crossing = at(0.8, 90.0)
+    check = _Working_the_user._before_intersection
+    assert check(before_forward, hit, 1.0, 180.0)
+    assert not check(past_forward, hit, 1.0, 180.0)
+    assert check(before_reciprocal, hit, 1.0, 180.0)
+    assert not check(past_reciprocal, hit, 1.0, 180.0)
+    assert check(crossing_it, hit, 1.0, 180.0)
+    assert not check(away_crossing, hit, 1.0, 180.0)
+
+
+def test_intersecting_operations_watch_both_directions_of_the_crossing_strip():
+    from meridianatc.atc.controller.x_working_the_user import _Working_the_user
+
+    navdb = _crossing_field()
+    south = navdb.runways("TEST")[1]
+    lat, lon = project(south.he_lat, south.he_lon, 180.0, 3.0)
+    contact = SimpleNamespace(
+        written="N36", type_code="C172", latitude=lat, longitude=lon,
+        altitude_ft=1000.0, heading=0.0, ground_speed_kt=90.0,
+        vertical_rate_fpm=-500.0, on_ground=False, observed=False,
+        runway="36", phase="final", arriving=True, lahso_runway="")
+    obj = _Working_the_user.__new__(_Working_the_user)
+    obj.navdb = navdb
+    obj.contacts = lambda: [contact]
+    obj.realism = SimpleNamespace(conditional_clearances=True)
+    rows = obj._intersecting_operations(
+        SimpleNamespace(ident="TEST", elev_ft=0.0), "27")
+    assert rows and rows[0][2] and rows[0][2][0].written == "N36"
