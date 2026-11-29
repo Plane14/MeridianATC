@@ -495,7 +495,8 @@ class _Working_the_user:
         abbreviated = bool(session.established_with(station))
         region = getattr(p, "region", "icao")
         final = final_for(self.navdb, airport.ident, runway)
-        departing = bool(final is not None and abs(((first.contact.heading
+        departing = bool(final is not None and first.moving
+                         and abs(((first.contact.heading
                          - final.course) + 540.0) % 360.0 - 180.0) <= 30.0
                          and first.along_nm < 0.5 * max(0.3, runway_length_nm(
                              self.navdb, airport.ident, runway)))
@@ -530,6 +531,10 @@ class _Working_the_user:
             decision("landing_clearance", said="land_after", **log_fields)
             return self._landing_given(session, station, runway, text,
                                        weather)
+        # JO 7110.65 3-10-6: anticipating separation must not be applied
+        # when conducting line-up-and-wait operations. A stationary aircraft
+        # aligned with the runway is exactly that -- holding in position --
+        # so the anticipated clearance is only for one already rolling.
         if region == "faa" and departing and not session.pattern_work:
             text = p.cleared_to_land(
                 aircraft, runway, weather, station=station_name,
