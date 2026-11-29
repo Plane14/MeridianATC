@@ -27,8 +27,9 @@ MIN_ALD_FT = 2500.0
 SAFETY_MARGIN = 1.25
 # Flare/touchdown dispersion before braking proper begins.
 TOUCHDOWN_DISPERSION_FT = 900.0
-# A transport/braking figure in feet per second squared, conservative for a
-# dry runway with spoilers and brakes in normal use.
+# Fallback braking in feet per second squared where the performance table
+# carries no figure: conservative for a dry runway with spoilers and brakes
+# in normal use.
 BRAKING_DECEL_FPS2 = 8.0
 FT_PER_NM = 6076.11549
 KT_TO_FPS = 1.68780986
@@ -137,7 +138,12 @@ def required_landing_ft(type_code: str, *, light: bool = False) -> float:
     """
     perf = performance_for(type_code, light=light)
     speed_fps = max(55.0, float(perf.approach_kt or 120.0)) * KT_TO_FPS
-    braking = speed_fps * speed_fps / (2.0 * BRAKING_DECEL_FPS2)
+    # The traffic model's own class braking, rather than one transport jet
+    # figure for everything: a Cessna neither slows nor may be counted on to
+    # slow like a transport with spoilers and autobrakes.
+    braking_fps2 = (float(perf.braking_kt_s or 0.0) * KT_TO_FPS
+                    or BRAKING_DECEL_FPS2)
+    braking = speed_fps * speed_fps / (2.0 * braking_fps2)
     return (TOUCHDOWN_DISPERSION_FT + braking) * SAFETY_MARGIN
 
 

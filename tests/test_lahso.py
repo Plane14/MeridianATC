@@ -439,3 +439,13 @@ def test_user_lahso_is_spent_by_an_exit_before_the_intersection():
         field, "27", session, state_at(0.60, 0.04))
     assert not watch._exited_before_lahso(
         field, "27", session, state_at(0.30, 0.0))
+
+
+def test_lahso_landing_distance_uses_the_types_own_braking():
+    light = lahso.required_landing_ft("C172", light=True)
+    airliner = lahso.required_landing_ft("A320")
+    generic_speed = 70.0 * lahso.KT_TO_FPS
+    light_braking = generic_speed * generic_speed / (2.0 * 3.5 * lahso.KT_TO_FPS)
+    expected = (lahso.TOUCHDOWN_DISPERSION_FT + light_braking) * lahso.SAFETY_MARGIN
+    assert abs(light - expected) < 1.0
+    assert airliner > light
