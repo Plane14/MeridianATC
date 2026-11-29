@@ -23,3 +23,21 @@ def test_retry_after_extends_the_429_rest(monkeypatch):
                      clock=lambda: 1000.0)
     feed.poll(40.0, -74.0)
     assert feed.sources[0].resting_until == 1180.0
+
+
+def test_retry_after_http_date_is_understood():
+    from datetime import UTC, datetime
+    now = datetime(2028, 11, 29, 21, 0, 0, tzinfo=UTC).timestamp()
+    assert adsb.retry_after_seconds(
+        "Wed, 29 Nov 2028 21:00:30 GMT", now=now) == 30.0
+    assert adsb.retry_after_seconds("not a date", now=1000.0) == 0.0
+
+
+def test_retry_after_also_extends_a_503_rest():
+    feed = adsb.Feed(sources=(("one", "http://one"),),
+                     fetch=lambda url: (_ for _ in ()).throw(
+                         adsb.SourceError("HTTP 503", 503, 150.0)),
+                     clock=lambda: 1000.0)
+    feed.poll(40.0, -74.0)
+    assert feed.sources[0].resting_until == 1150.0
+    assert feed.sources[0].why == "busy (HTTP 503)"
