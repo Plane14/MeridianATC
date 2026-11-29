@@ -12,6 +12,7 @@ def _db(monkeypatch, stations):
     db.path = Path("data/navdata/nav.sqlite")
     db._frequency_assignments = None
     monkeypatch.setattr(db, "stations", lambda ident, position=None: stations)
+    monkeypatch.setattr(db, "runway_ends", lambda ident: [])
     return db
 
 
@@ -64,3 +65,34 @@ def test_barcelona_filed_24r_departure_is_amended_to_the_operated_runway(monkeyp
 
     assert brain.departure_runway(airport, weather) == "24L"
     assert brain.arrival_runway(airport, weather) == "24R"
+
+
+def test_worldwide_runway_numbers_in_descriptions_are_understood(monkeypatch):
+    stations = [
+        Station("LEMD", "TWR", 118.075, "Madrid", "TWR 36L"),
+        Station("LEMD", "TWR", 118.675, "Madrid", "TWR 36R"),
+    ]
+    db = _db(monkeypatch, stations)
+    monkeypatch.setattr(db, "runway_ends", lambda ident: [
+        ("36L", 360.0, None), ("18R", 180.0, None),
+        ("36R", 360.0, None), ("18L", 180.0, None),
+    ])
+
+    assert db.station_for_runway("LEMD", "TWR", "36L") is stations[0]
+    assert db.station_for_runway("LEMD", "TWR", "36R") is stations[1]
+
+
+def test_worldwide_cardinal_tower_names_follow_runway_geography(monkeypatch):
+    stations = [
+        Station("EDDF", "TWR", 119.905, "Frankfurt", "TOWER SOUTH"),
+        Station("EDDF", "TWR", 136.5, "Frankfurt", "TOWER NORTH"),
+    ]
+    db = _db(monkeypatch, stations)
+    runway = SimpleNamespace(le_lat=50.03, le_lon=8.53,
+                             he_lat=50.04, he_lon=8.58)
+    monkeypatch.setattr(db, "airport",
+                        lambda ident: SimpleNamespace(lat=50.033, lon=8.56))
+    monkeypatch.setattr(db, "runway_ends", lambda ident: [
+        ("07C", 70.0, runway), ("25C", 250.0, runway)])
+
+    assert db.station_for_runway("EDDF", "TWR", "07C") is stations[1]

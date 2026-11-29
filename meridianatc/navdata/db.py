@@ -1137,27 +1137,35 @@ class NavDB:
                            runway: str) -> Station | None:
         """The one of a split position responsible for this runway.
 
-        Big fields publish a tower per runway pair -- Brussels "TWR (RWY
-        07R/25L and 01)" and "TWR (RWY 07L/25R or 19)" -- and the handoff
-        named whichever came first. Only the runways after "RWY" count, so a
-        frequency figure in a description is never read as one. Where the
-        simulator names its positions operationally instead (Barcelona's
-        "TWR ARR"/"TWR DPT"), ``frequency_assignments.csv`` supplies the
-        runway pair each frequency really controls. None where neither the
-        data nor a description says.
+        Big fields publish a tower per runway pair or side -- Brussels "TWR
+        (RWY 07R/25L and 01)", Madrid "TWR 36L", Frankfurt "Turm Nord" --
+        and the handoff used to name whichever came first. Runway numbers are
+        accepted only when the airport really has them, so a frequency figure
+        is never read as one. Geographic names are inferred from the runway
+        system's own lateral ordering. Hand-kept assignments cover operational
+        names descriptions cannot express (Barcelona's "TWR ARR"/"TWR DPT").
+        None where neither data nor geometry says.
         """
         key = normalize_runway(runway)
         if not key:
             return None
         stations = self.stations(ident, position)
+        valid = {normalize_runway(end) for end, _hdg, _rw in
+                 self.runway_ends(ident)}
         for station in stations:
             text = (station.description or "").upper()
             at = text.find("RWY")
-            if at < 0:
-                continue
+            if at >= 0:
+                text = text[at + 3:]
+            # Frequency descriptions name runway responsibility in several
+            # national styles: Brussels "RWY 07R/25L", Madrid "TWR 36L",
+            # Sochi "RW 06/24". Accept the runway-looking words wherever the
+            # description puts them, but only when they are ends this airport
+            # really has; a frequency figure or telephone number is therefore
+            # never mistaken for one.
             named = {normalize_runway(token) for token in
-                     re.findall(r"\b(\d{1,2}[LRC]?)\b", text[at + 3:])}
-            if key in named:
+                     re.findall(r"\b(\d{1,2}[LRC]?)\b", text)}
+            if key in named & valid:
                 return station
 
         self._load_frequency_assignments()
@@ -1178,7 +1186,88 @@ class NavDB:
                     if any(re.search(rf"\b{re.escape(word)}\b", text)
                            for word in words):
                         return station
+        if key in valid:
+            # Very large fields often publish the split geographically
+            # instead: Frankfurt's North/South towers, Munich's Tower
+            # Nord/Süd, Calgary's North/South ground. Curated assignments
+            # above are exact; this worldwide inference is the fallback.
+            cardinal = self._station_for_cardinal(ident, stations, key)
+            if cardinal is not None:
+                return cardinal
         return None
+
+    def _station_for_cardinal(self, ident: str, stations: list[Station],
+                              runway: str) -> Station | None:
+        """The geographically named station serving this runway's side."""
+        labels = {
+            "N": ("NORTH", "NORTHERN", "NORD", "NORTE", "N"),
+            "S": ("SOUTH", "SOUTHERN", "SUD", "SÜD", "SUED", "SUR", "S"),
+            "E": ("EAST", "EASTERN", "OST", "ESTE", "E"),
+            "W": ("WEST", "WESTERN", "WESTE", "OUEST", "W"),
+        }
+        sides = {}
+        for station in stations:
+            text = (station.description or "").upper()
+            words = set(re.findall(r"\b[A-ZÄÖÜ]+\b", text))
+            for side, names in labels.items():
+                if any(name in words for name in names):
+                    sides.setdefault(side, []).append(station)
+        if not sides:
+            return None
+        airport = self.airport(ident)
+        rows = [(end, hdg, rw) for end, hdg, rw in self.runway_ends(ident)]
+        match = None
+        heading = 0.0
+        for end, hdg, rw in rows:
+            if normalize_runway(end) == runway:
+                match = rw
+                heading = hdg
+                break
+        if airport is None or match is None or not rows:
+            return None
+
+        def point(rw):
+            north = (rw.le_lat + rw.he_lat) / 2.0 - airport.lat
+            east = ((rw.le_lon + rw.he_lon) / 2.0 - airport.lon)                    * math.cos(math.radians(airport.lat))
+            return east, north
+
+        # Compare parallel strips with one another, not with the aerodrome
+        # reference point: that point is often terminal-centred rather than
+        # midway between the runways. East-west strips separate north/south;
+        # north-south strips separate east/west; diagonal strips use whichever
+        # compass axis their across-runway direction mostly follows.
+        rad = math.radians(heading)
+        across_east, across_north = math.cos(rad), -math.sin(rad)
+        use_north = abs(across_north) >= abs(across_east)
+        positive_side, negative_side = (("N", "S") if use_north else ("E", "W"))
+
+        def lateral(hdg, rw):
+            east, north = point(rw)
+            hrad = math.radians(hdg)
+            ae, an = math.cos(hrad), -math.sin(hrad)
+            value = east * ae + north * an
+            # Orient every reciprocal/parallel strip's across axis the same
+            # way: positive toward north for north/south-separated systems,
+            # positive toward east for east/west-separated ones.
+            orient = an if use_north else ae
+            return value if orient >= 0 else -value
+
+        same = []
+        seen = set()
+        for end, hdg, rw in rows:
+            strip = tuple(sorted((normalize_runway(end),
+                                  normalize_runway(getattr(rw, 'he_ident', '')))))
+            if strip in seen:
+                continue
+            seen.add(strip)
+            diff = abs(((hdg - heading) + 90) % 180 - 90)
+            if diff <= 30.0:
+                same.append((end, lateral(hdg, rw)))
+        target = lateral(heading, match)
+        mean = sum(value for _end, value in same) / len(same) if same else 0.0
+        side = positive_side if target >= mean else negative_side
+        found = sides.get(side)
+        return found[0] if found else None
 
     def _load_frequency_assignments(self) -> None:
         """Load hand-kept split-position runway assignments, once."""
