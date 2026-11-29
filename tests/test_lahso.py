@@ -250,3 +250,26 @@ def test_ai_lahso_release_waits_for_the_user_then_crosses_on_readback():
         kind="continue", values={"lahso_release": "27"}), 12.0)
     assert flight.lahso_runway == ""
     assert flight.extending is False
+
+
+def test_user_lahso_braking_releases_once_the_intersection_is_behind():
+    from meridianatc.atc.autonomous.x_taxi import _Taxi
+
+    navdb = _crossing_field()
+    hit = lahso.crossing(navdb, "TEST", "27", "18")
+    obj = _Taxi.__new__(_Taxi)
+    obj.navdb = navdb
+    obj.session = SimpleNamespace(
+        lahso_runway="18", lahso_lat=hit.lat, lahso_lon=hit.lon,
+        lahso_distance_nm=hit.along_nm, arrival_runway="27",
+        destination=SimpleNamespace(ident="TEST"))
+
+    before = project(hit.lat, hit.lon, 270.0, 0.1)
+    state = SimpleNamespace(latitude=before[0], longitude=before[1],
+                            has_position=True)
+    stop_m = obj._lahso_stop_distance_m(state)
+    assert 145.0 < stop_m < 155.0
+
+    beyond = project(hit.lat, hit.lon, 90.0, 0.1)
+    state.latitude, state.longitude = beyond
+    assert obj._lahso_stop_distance_m(state) is None
