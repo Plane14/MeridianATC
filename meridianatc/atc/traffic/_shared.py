@@ -221,6 +221,15 @@ class Flight:
     # the wheels leave flying.LIFTOFF_AFTER_S later, and the injector's
     # follower pitches the drawn aeroplane from it.
     rotate_at: float | None = None
+    # The drawn attitude -- the pitch and roll the renderer was last sent,
+    # slew-limited toward what the flight state asks for -- and the heading
+    # memory the bank is measured from. The attitude model owns these;
+    # nothing else reads them.
+    att_pitch: float = 0.0
+    att_roll: float = 0.0
+    _att_prev_hdg: float | None = None
+    _att_prev_t: float | None = None
+    _att_step_t: float | None = None
 
     # What it can do, and what it is currently trying to do.
     performance: Performance = AIRLINER

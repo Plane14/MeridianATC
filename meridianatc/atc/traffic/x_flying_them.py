@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from . import attitude
 from ..flying import ias_to_tas
 from ._shared import (
     _CIRCUIT_PHASES,
@@ -842,6 +843,13 @@ class _Flying_them:
 
     def motion_of(self, flight: Flight) -> dict:
         """How an aeroplane is moving, for drawing it between ticks."""
+        surface_ft = (self._surface_ft(flight) if flight.runway
+                      else self.field.elevation_ft)
+        # A light aircraft rotates less and climbs flatter.
+        light = flight.performance.climb_fpm <= LIGHT_PERFORMANCE.climb_fpm
+        pitch, roll = attitude.step(flight, surface_ft,
+                                    self._flown_at or 0.0, light,
+                                    heavy=flight.is_heavy)
         motion = {
             "t": self._flown_at or 0.0,
             "lat": flight.latitude, "lon": flight.longitude,
@@ -849,11 +857,13 @@ class _Flying_them:
             "gs": flight.ground_speed_kt, "vs": flight.vertical_rate_fpm,
             "on_ground": bool(flight.on_ground),
             "arriving": bool(flight.arriving),
-            # A light aircraft rotates less and climbs flatter.
-            "light": flight.performance.climb_fpm <= LIGHT_PERFORMANCE.climb_fpm,
+            "light": light,
+            # What the aeroplane is tilted at: bank into its turns, the
+            # nose up off the runway and held into the flare. The follower
+            # draws these between ticks the same as the positions.
+            "pitch": pitch, "roll": roll,
             "rotate_at": flight.rotate_at,
-            "surface_ft": (self._surface_ft(flight) if flight.runway
-                           else self.field.elevation_ft),
+            "surface_ft": surface_ft,
             "route": [], "push": 0,
         }
         taxi = flight.taxi
