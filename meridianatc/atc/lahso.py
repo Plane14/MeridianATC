@@ -1,11 +1,12 @@
 """Intersecting-runway geometry and LAHSO feasibility.
 
-The simulator and the navigation data do not publish an airport's approved
-LAHSO table. This module therefore does the conservative part that can be
-known: where two physical strips intersect, how much landing distance is
-available to that point, and whether the type's measured/estimated landing
-performance leaves a margin. A point that cannot be proved is not a LAHSO
-point.
+The FAA chart supplement publishes the approved runway combinations and
+available landing distances; this module uses that table rather than treating
+every geometric intersection as a LAHSO point. Around it are the parts the
+table does not answer: whether the type has a FAA LAHSO group, whether the
+weather permits the operation, and whether an invented pilot's estimated
+landing performance leaves a margin. A point that cannot be proved is not a
+LAHSO point.
 """
 
 from __future__ import annotations
@@ -185,9 +186,8 @@ def aircraft_group(type_code: str) -> int:
 def group_minimum_ft(type_code: str, elevation_ft: float = 0.0) -> float:
     """The FAA group/elevation minimum ALD, zero when LAHSO is ineligible.
 
-    Group 10 means "greater than 8,000 feet" rather than a fixed distance;
-    because the airport table is itself the published approval, 8,000 is the
-    test used here. Airports at or above 8,000 ft are outside the published
+    Group 10 means strictly more than 8,000 feet, so its least whole-foot
+    test is 8,001. Airports at or above 8,000 ft are outside the published
     elevation bands and are not invented into eligibility.
     """
     group = aircraft_group(type_code)
