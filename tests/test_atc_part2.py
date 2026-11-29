@@ -455,6 +455,15 @@ def test_acas_reports_parse_before_readbacks(language, clear):
     assert parser.parse(f"N123 {clear}", language).intent is intents.Intent.CLEAR_OF_CONFLICT
 
 
+@pytest.mark.parametrize("language", ["en", "fr", "es", "de", "it", "pt"])
+@pytest.mark.parametrize("words,expected", [
+    ("Mayday", intents.Intent.EMERGENCY), ("Pan Pan", intents.Intent.URGENCY),
+])
+def test_distress_and_urgency_take_priority_over_tcas(language, words, expected):
+    parser = intents.IntentParser(["N123"])
+    assert parser.parse(f"N123 {words}, TCAS RA", language).intent is expected
+
+
 def test_acas_ra_supersedes_readback_and_resumes_clearance():
     from unittest.mock import Mock
 

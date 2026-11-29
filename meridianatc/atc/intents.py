@@ -986,6 +986,13 @@ def _acas_rules(language: str):
         (Intent.TCAS_RA, _RA_REPORT),
     )
 
+
+def _with_acas_rules(language, rules):
+    priority = (Intent.EMERGENCY, Intent.URGENCY)
+    yield from (rule for rule in rules if rule[0] in priority)
+    yield from _acas_rules(language)
+    yield from (rule for rule in rules if rule[0] not in priority)
+
 # Words that signal the pilot is reading an instruction back rather than
 # requesting something new.
 _READBACK_MARKERS = re.compile(
@@ -1114,7 +1121,7 @@ class IntentParser:
         for key, value in self._values(normalize(raw, keep_commas=True)).items():
             result.values.setdefault(key, value)
 
-        for intent, pattern in (*_acas_rules("en"), *_COMPILED):
+        for intent, pattern in _with_acas_rules("en", _COMPILED):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6
@@ -1174,7 +1181,7 @@ class IntentParser:
         result.values = loc.values(
             loc.normalize(self._raw_without_callsign(raw), grammar), grammar)
 
-        for intent, pattern in (*_acas_rules(grammar.language), *self._local_rules(grammar)):
+        for intent, pattern in _with_acas_rules(grammar.language, self._local_rules(grammar)):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6
@@ -1216,7 +1223,7 @@ class IntentParser:
         result.station_addressed = station.group(1) if station else ""
         result.values = values_fr(self._raw_without_callsign(raw))
 
-        for intent, pattern in (*_acas_rules("fr"), *self._french_rules()):
+        for intent, pattern in _with_acas_rules("fr", self._french_rules()):
             if pattern.search(norm):
                 result.intent = intent
                 result.confidence = 0.85 if result.callsign_matched else 0.6
