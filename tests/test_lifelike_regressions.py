@@ -1747,6 +1747,29 @@ def test_a_cleared_arrival_is_sent_round_for_an_incursion():
     assert brain.order_go_around.call_args[1]["why"] == "runway_incursion"
 
 
+
+def test_a_cleared_arrival_is_sent_round_for_a_crossing_incursion():
+    """An aircraft or vehicle on the intersecting strip before the
+    intersection is the same immediate go-around as runway occupancy."""
+    from meridianatc.atc import arrival
+    brain = Mock()
+    brain.runway_occupants = Mock(return_value=[])
+    brain.intersecting_runway_blocked = Mock(return_value=("crossing", object(), "occupied"))
+    brain.order_go_around = Mock(return_value="GO_AROUND")
+    watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
+    watch.navdb = SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(ident="LPPR"))
+    watch.brain = brain
+    watch._weather = Mock(return_value=None)
+    session = SimpleNamespace(
+        cleared_landing=True, arrival_runway="17",
+        aircraft=SimpleNamespace(language=""))
+    state = SimpleNamespace(on_ground=False)
+    assert watch._cancel_the_landing(
+        session, SimpleNamespace(ident="LPPR"), state,
+        SimpleNamespace(ident="LPPR"), lambda ident: None, Mock()) == "GO_AROUND"
+    assert brain.order_go_around.call_args[1]["why"] == "runway_incursion"
+
 def test_a_cleared_arrival_down_is_not_sent_round():
     """On the pavement the word is too late: the rollout, not the go
     around, is the aeroplane's business now."""

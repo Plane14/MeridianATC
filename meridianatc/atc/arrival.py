@@ -1890,7 +1890,11 @@ class ArrivalWatch:
             return None
         if not session.arrival_runway:
             session.arrival_runway = runway
-        if not self.brain.runway_occupants(field, runway):
+        occupants = self.brain.runway_occupants(field, runway)
+        crossing = self.brain.intersecting_runway_blocked(field, runway)
+        if not isinstance(crossing, tuple):
+            crossing = None
+        if not occupants and crossing is None:
             return None
         return self.brain.order_go_around(
             session, station, self._weather(weather_for, field), p,
