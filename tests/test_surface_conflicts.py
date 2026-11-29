@@ -1608,3 +1608,25 @@ def test_departure_conflicts_light_follower_needs_less_room():
                      heading=90.0, type_code="C172")
     assert not departure_conflicts(navdb, airport, "27", [ahead], "C172")
     assert departure_conflicts(navdb, airport, "27", [ahead], "A320")
+
+
+def test_intersection_departure_adds_a_minute_to_the_wake_interval():
+    """JO 7110.65 3-9-7: the intersection departure -- and a touch-and-go
+    is one -- waits longer behind the heavy than the full-length does."""
+    import time as _time
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Phraseology
+
+    brain = ControllerBrain(Mock(), Phraseology())
+    airport = SimpleNamespace(ident="TEST")
+    key = ("TEST", "27", "SHT123")
+    brain._wake_rolls = {key: (_time.monotonic() - 150.0, "heavy")}
+    # Two and a half minutes behind a heavy: the full-length departure is
+    # free at two, the intersection one still owes half a minute.
+    assert brain._wake_delay_s(airport, "27") == 0.0
+    assert brain._wake_delay_s(airport, "27", intersection=True) > 0.0
+    brain._wake_rolls = {key: (_time.monotonic() - 150.0, "super")}
+    # Behind a super even the full-length interval is three minutes.
+    assert brain._wake_delay_s(airport, "27") > 0.0

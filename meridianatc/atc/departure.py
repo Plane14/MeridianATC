@@ -132,7 +132,9 @@ class DepartureWatch:
         field = self.navdb.airport(station.ident)
         if not self.brain.runway_available(
                 field, session.departure_runway,
-                behind_type=session.aircraft.type_code):
+                behind_type=session.aircraft.type_code,
+                intersection=bool(session.pattern_work
+                                  or session.departure_intersection)):
             self._busy_at = now
             return None
         if now - self._busy_at < SETTLE_S:

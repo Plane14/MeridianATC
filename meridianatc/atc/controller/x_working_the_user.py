@@ -83,7 +83,8 @@ class _Working_the_user:
         return seen[0] if seen else None
 
     def runway_available(self, airport=None, runway: str = "",
-                         behind_type: str = "") -> bool:
+                         behind_type: str = "",
+                         intersection: bool = False) -> bool:
         """Whether the runway is free enough to clear somebody for takeoff.
 
         Public because the tower has to answer this question twice: once when
@@ -99,7 +100,8 @@ class _Working_the_user:
         return (not self._runway_blocked(airport, runway)
                 and self.landing_on_top(airport, runway) is None
                 and not self.departure_conflicts(airport, runway, behind_type)
-                and self._wake_delay_s(airport, runway) <= 0.0)
+                and self._wake_delay_s(airport, runway,
+                                       intersection=intersection) <= 0.0)
 
     def departure_conflicts(self, airport, runway: str,
                             behind_type: str = "") -> list:
@@ -156,8 +158,17 @@ class _Working_the_user:
             if rolled_at < cutoff:
                 rolls.pop(ident, None)
 
-    def _wake_delay_s(self, airport, runway: str) -> float:
-        """Seconds still owed before the next same-runway departure."""
+    def _wake_delay_s(self, airport, runway: str,
+                      intersection: bool = False) -> float:
+        """Seconds still owed before the next same-runway departure.
+
+        Full-length, the same-runway intervals of JO 7110.65 3-9-6 are two
+        minutes behind a heavy and three behind a super. From an
+        intersection -- and a touch-and-go or stop-and-go is one, the roll
+        beginning where the aeroplane came back to the ground -- 3-9-7 adds
+        a minute to each, because the following aircraft spends longer in
+        the wake's part of the sky.
+        """
         if airport is None or not runway:
             return 0.0
         now = time.monotonic()
@@ -167,6 +178,8 @@ class _Working_the_user:
             if (ident, strip) != prefix:
                 continue
             need = 180.0 if wake == "super" else 120.0
+            if intersection:
+                need += 60.0
             wait = max(wait, rolled_at + need - now)
         return max(0.0, wait)
 
@@ -679,7 +692,10 @@ class _Working_the_user:
         # cleared -- which is the whole of what a tower does with a departure
         # queue, and it is why a takeoff clearance sometimes takes a minute.
         landing = self.landing_on_top(airport, runway)
-        wake_wait = self._wake_delay_s(airport, runway)
+        wake_wait = self._wake_delay_s(
+            airport, runway,
+            intersection=bool(session.pattern_work
+                              or session.departure_intersection))
         blocked = (self._runway_blocked(airport, runway)
                    or bool(self.departure_conflicts(
                        airport, runway, session.aircraft.type_code))
