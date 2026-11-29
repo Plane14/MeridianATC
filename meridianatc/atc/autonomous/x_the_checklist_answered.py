@@ -669,6 +669,37 @@ class _The_checklist_answered:
             got = 30.0
         return got
 
+    def _brake_authority_at(self, gs: float) -> float:
+        bands = getattr(self, "_brake_authority_b", None) or {}
+        got = bands.get(_gs_band(gs))
+        if got is None:
+            band = _gs_band(gs)
+            for off in range(1, 6):
+                got = bands.get(band - off) or bands.get(band + off)
+                if got is not None:
+                    break
+        return max(15.0, min(160.0, got or 80.0))
+
+    def _brake_check(self, signed_amount: float, rate: float,
+                     gs: float) -> None:
+        prev = getattr(self, "_brake_demand", 0.0)
+        self._brake_demand = signed_amount
+        if abs(prev) < 0.025 or abs(rate) < 1.5 or gs < 1.0 \
+                or rate * prev <= 0.0:
+            return
+        sample = abs(rate) / abs(prev)
+        if not 15.0 <= sample <= 160.0 or abs(rate) > 45.0:
+            return
+        band = _gs_band(gs)
+        bands = getattr(self, "_brake_authority_b", None)
+        if bands is None:
+            bands = self._brake_authority_b = {}
+        learned = bands.get(band, 0.0)
+        bands[band] = sample if learned <= 0.0 else 0.5 * learned + 0.5 * sample
+        adapt = getattr(self, "_adapt", None)
+        if adapt is not None:
+            adapt.learn(f"brake.authority.{band}", bands[band], blend=0.5)
+
     def _ground_directional(self, state, want_hdg: float, gs: float,
                             rate_cap: float = 5.0, pedal_max: float = 0.4,
                             demand: float = 1.0, rate_damp: float = 1.0,
@@ -1184,8 +1215,8 @@ class _The_checklist_answered:
         # the sim, whose reads arrive a beat late: half that kick still
         # kills the droop and keeps the extra gain under what the lag
         # can ring.
-        rudder = max(-0.5, min(0.5,
-                               (1.5 * want_rate - 0.5 * rate) / authority))
+        rate_need = 1.5 * want_rate - 0.5 * rate
+        rudder = max(-0.5, min(0.5, rate_need / authority))
         # The same droop the roll's law gets a share against: an error
         # held by an authority figure that flatters the model is never
         # answered at the pedal it needs -- the lineup's centreline
@@ -1231,15 +1262,20 @@ class _The_checklist_answered:
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
         now = time.monotonic()
-        self._pedal_check(rudder, rate, gs)
+        pedal_rate = 0.0 if castor and gs < 25.0 else rate
+        self._pedal_check(rudder, pedal_rate, gs,
+                          vote=not (castor and gs < 25.0))
         d.rudder(sent)
         # The nosewheel follows the same demand where the model steers it
         # separately -- faded out with speed the way a real gear's tiller
         # is, so a full ask at forty knots reaches the tiller as a
         # fraction of itself while the rudder keeps the whole demand. A
         # taildragger on rudder alone and a tricycle gear on STEERING_SET
-        # both get their turn.
-        d.steering(sent * _nws_fade(gs))
+        # both get their turn. A free-castering nosewheel gets neither:
+        # forcing its steer command is a steerable gear the airframe does
+        # not have, and takes away the castering the brakes steer through.
+        if not castor:
+            d.steering(sent * _nws_fade(gs))
         # Stick position for the wind, the way the AFH has it held on
         # the ground: aileron up on the windward wing in a quartering
         # headwind, everything diving away from a quartering tailwind,
@@ -1343,7 +1379,21 @@ class _The_checklist_answered:
                 # it is a chock -- the aeroplane sat on the runway's
                 # edge for over a minute holding exactly the brake that
                 # kept the nosewheel's turn from being made.
-                add_left, add_right = tailwheel.brake_assist(rudder, gs)
+                if castor:
+                    brake_rate = max(-rate_cap, min(rate_cap, rate_need))
+                    brake_amount = (0.0 if abs(brake_rate) < 0.75 else
+                                    min(0.25, abs(brake_rate)
+                                        / self._brake_authority_at(gs)))
+                    add_left, add_right = ((0.0, brake_amount)
+                                           if brake_rate > 0.0 else
+                                           (brake_amount, 0.0))
+                    signed_brake = (brake_amount if brake_rate > 0.0
+                                    else -brake_amount)
+                else:
+                    add_left, add_right = tailwheel.brake_assist(rudder, gs)
+                    signed_brake = (add_right if add_right > 0.0
+                                    else -add_left)
+                self._brake_check(signed_brake, rate, gs)
                 d.brakes_split(max(brake, add_left),
                                max(brake, add_right))
             else:

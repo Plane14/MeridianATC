@@ -43,7 +43,8 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
     rel = (acf_path or "").replace("\\", "/").lstrip("/")
     empty = {"service_ceiling_ft": 0.0,
              "oxygen_capacity_liters": 0.0,
-             "pressurization_capable": False}
+             "pressurization_capable": False,
+             "castoring_wheel": None}
     if not rel or ".." in Path(rel).parts:
         return empty
     if roots is None:
@@ -54,9 +55,11 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
             return empty
     keys = {"P acf/_max_atc_alt_ft": "service_ceiling_ft",
             "P acf/_o2_bottle_liter": "oxygen_capacity_liters",
-            "P acf/_max_press_diff": "_max_press_diff"}
+            "P acf/_max_press_diff": "_max_press_diff",
+            "P _gear/0/_gear_castors": "_gear_castors"}
     found = dict(empty)
     raw_press_diff = 0.0
+    raw_castoring = None
     for root in roots or ():
         candidate = Path(root) / rel
         try:
@@ -79,9 +82,12 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
                         found[name] = value if 0.0 < value <= 100000.0 else 0.0
                     elif name == "oxygen_capacity_liters":
                         found[name] = max(0.0, value)
+                    elif name == "_gear_castors":
+                        raw_castoring = value > 0.5
                     else:
                         raw_press_diff = max(0.0, value)
             found["pressurization_capable"] = raw_press_diff > 0.0
+            found["castoring_wheel"] = raw_castoring
             return found
         except OSError:
             continue
@@ -888,6 +894,13 @@ class XPlaneSource:
             "oxygen_capacity_liters", 0.0)
         state.pressurization_capable = bool(self._acf_design.get(
             "pressurization_capable", False))
+        if self._acf_design.get("castoring_wheel") is not None:
+            # ``acf_nw_steerdeg1`` is not evidence on its own: the
+            # corrected stock SF50 carries nonzero steering angles in
+            # Plane Maker while its first gear is still flagged as a
+            # free caster. The checkbox is the behaviour; the degrees
+            # are only the steering system's travel where there is one.
+            state.castoring_wheel = bool(self._acf_design["castoring_wheel"])
         model = xp_model_key(state.acf_path, state.title)
         if model != self._model:
             self._model = model
@@ -1275,7 +1288,7 @@ class XPlaneSource:
             # The design figures are parsed out of the .acf the path
             # names; they are as answered as the path itself is.
             known.update(("service_ceiling_ft", "oxygen_capacity_liters",
-                          "pressurization_capable"))
+                          "pressurization_capable", "castoring_wheel"))
         if "fuel_capacity_kg" in values:
             known.add("fuel_capacity_gal")
         if "fuel_total_lb" in known or "fuel_total_kg" in values:
