@@ -82,18 +82,37 @@ class _Working_the_user:
         seen = self.arrivals_on_final(airport, runway, self.RUNWAY_CONFLICT_NM)
         return seen[0] if seen else None
 
-    def runway_available(self, airport=None, runway: str = "") -> bool:
+    def runway_available(self, airport=None, runway: str = "",
+                         behind_type: str = "") -> bool:
         """Whether the runway is free enough to clear somebody for takeoff.
 
         Public because the tower has to answer this question twice: once when
         the pilot asks, and again on its own, for an aeroplane it has already
         put on the runway and told to wait. See
         :class:`~meridianatc.atc.departure.DepartureWatch`.
+
+        ``behind_type`` is the waiting aircraft's type, for the JO 7110.65
+        3-9-6 same-runway categories; nothing known is the conservative
+        category III.
         """
         self._scan_departure_wake(airport, runway)
         return (not self._runway_blocked(airport, runway)
                 and self.landing_on_top(airport, runway) is None
+                and not self.departure_conflicts(airport, runway, behind_type)
                 and self._wake_delay_s(airport, runway) <= 0.0)
+
+    def departure_conflicts(self, airport, runway: str,
+                            behind_type: str = "") -> list:
+        """The airborne departures ahead a takeoff roll must still wait for
+        (atc.occupancy.departure_conflicts): airborne over the strip but
+        neither past the end nor turned away, and inside the category
+        distance."""
+        if airport is None or not runway or not self.realism.conditional_clearances:
+            return []
+        from ..occupancy import departure_conflicts
+
+        return departure_conflicts(self.navdb, airport, runway,
+                                   self.contacts(), behind_type)
 
     def _scan_departure_wake(self, airport, runway: str) -> None:
         """Remember when each heavy or super first leaves the runway.
@@ -655,7 +674,10 @@ class _Working_the_user:
         # cleared -- which is the whole of what a tower does with a departure
         # queue, and it is why a takeoff clearance sometimes takes a minute.
         landing = self.landing_on_top(airport, runway)
-        blocked = self._runway_blocked(airport, runway)
+        blocked = (self._runway_blocked(airport, runway)
+                   or bool(self.departure_conflicts(
+                       airport, runway, session.aircraft.type_code))
+                   or self._wake_delay_s(airport, runway) > 0.0)
         if blocked or landing is not None:
             if session.lined_up or session.held_for_landing:
                 # Already on the runway and still waiting. Asking again does

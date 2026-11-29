@@ -34,6 +34,7 @@ ALIGNED_DEG = 30.0
 STILL_ON_IT_FT = 100.0
 # On final: in the cone, below this above the field, pointing down it.
 FINAL_BELOW_FT = 3000.0
+FT_PER_NM = 6076.11549
 
 
 @dataclass(frozen=True)
@@ -129,4 +130,94 @@ def on_final(navdb, airport, runway: str, contacts,
     return found
 
 
-__all__ = ["OnFinal", "OnRunway", "on_final", "on_the_runway"]
+def _srs_category(type_code: str) -> int:
+    """The FAA same-runway-separation category of a type, 1/2/3.
+
+    JO 7110.65 3-9-6: category I is small single-engine propeller aircraft
+    of 12,500 lbs or less and all helicopters; category II small twin-engine
+    propeller aircraft of 12,500 lbs or less; category III everything else.
+    The class table is the best evidence Meridian has of that weight and
+    engine count.
+    """
+    from .aircraft_class import HELICOPTER, PISTON_SINGLE, PISTON_TWIN, classify
+
+    if not (type_code or "").strip():
+        # Nothing known is the conservative category: everything else.
+        return 3
+    name = classify(type_code).name
+    if name in (PISTON_SINGLE, HELICOPTER):
+        return 1
+    if name == PISTON_TWIN:
+        return 2
+    return 3
+
+
+def same_runway_separation_ft(ahead_type: str, behind_type: str) -> float:
+    """The airborne distance a following departure needs behind a preceding
+    one, JO 7110.65 3-9-6 (b): 3,000 ft where only category I aircraft are
+    involved or a category I follows a category II; 4,500 ft where the
+    succeeding aircraft or both are category II; 6,000 ft where either is
+    category III."""
+    ahead = _srs_category(ahead_type)
+    behind = _srs_category(behind_type)
+    if ahead == 3 or behind == 3:
+        return 6000.0
+    if behind == 2 or (ahead == 2 and behind == 2):
+        return 4500.0
+    return 3000.0
+
+
+# A departure this high above the field and this far past the end is gone
+# however it is pointing; a scan without the cap would follow it forever.
+DEPARTURE_SCAN_BELOW_FT = 2500.0
+DEPARTURE_SCAN_BEYOND_NM = 3.0
+# "Turned to avert any conflict" reads as a track no longer the runway's.
+TURNED_AWAY_DEG = 30.0
+
+
+def departure_conflicts(navdb, airport, runway: str, contacts,
+                        behind_type: str = "") -> list:
+    """The preceding departures a takeoff roll still has to wait for.
+
+    JO 7110.65 3-9-6: the roll begins only once the aircraft ahead has
+    departed and crossed the runway end or turned to avert conflict -- or,
+    where distances can be determined, once it is airborne with the
+    category separation between them. Meridian can determine distances, so
+    the second test is the one applied: airborne and far enough along the
+    runway axis, where far enough counts from the departure threshold the
+    follower rolls from. An aircraft past the end or turned away is no
+    conflict at any distance.
+    """
+    final = final_for(navdb, getattr(airport, "ident", ""), runway)
+    if final is None:
+        return []
+    length = runway_length_nm(navdb, airport.ident, runway)
+    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    found = []
+    for contact in contacts:
+        if contact.on_ground:
+            continue
+        if contact.altitude_ft - elevation > DEPARTURE_SCAN_BELOW_FT:
+            continue
+        along, across = runway_frame(contact.latitude, contact.longitude,
+                                     final.lat, final.lon, final.course)
+        if not -0.05 <= along <= length + DEPARTURE_SCAN_BEYOND_NM:
+            continue
+        if abs(across) > 0.5:
+            continue
+        if _turn(contact.heading, final.course) > TURNED_AWAY_DEG:
+            continue
+        # Crossed the runway end: the first test of 3-9-6 is met.
+        if along >= length:
+            continue
+        # Still over the strip. Airborne with the category distance behind
+        # it is the second test; anything closer is a conflict.
+        need = same_runway_separation_ft(
+            getattr(contact, "type_code", "") or "", behind_type)
+        if along * FT_PER_NM < need:
+            found.append(OnFinal(contact, along))
+    return found
+
+
+__all__ = ["OnFinal", "OnRunway", "departure_conflicts",
+           "on_final", "on_the_runway", "same_runway_separation_ft"]
