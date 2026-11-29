@@ -16,6 +16,7 @@ from ._shared import (
     livemod,
     log,
     math,
+    normalize_runway,
     perftable,
     wake_suffix,
 )
@@ -251,6 +252,13 @@ class _Test_tools_traffic:
             height = float(getattr(published, "height_ft_agl", 0) or 0)
         except (TypeError, ValueError):
             height = 0.0
+        if height <= 0.0:
+            try:
+                height = float((getattr(self, "sim_patterns", {}) or {}).get(
+                    getattr(self.field, "ident", ""), {}).get(
+                        normalize_runway(runway), 0) or 0)
+            except (TypeError, ValueError):
+                height = 0.0
         return side, max(0.0, height)
 
     def _new_flight(self, now: float, arriving: bool | None = None,

@@ -575,6 +575,9 @@ class _The_other_aeroplanes:
                 self.say_runway_source(ident)
             if patterns:
                 self.brain.sim_patterns[ident] = patterns
+                traffic = getattr(self, "traffic", None)
+                if traffic is not None:
+                    traffic.sim_patterns[ident] = patterns
 
         threading.Thread(target=read, name=f"MeridianATC-approaches-{ident}",
                          daemon=True).start()

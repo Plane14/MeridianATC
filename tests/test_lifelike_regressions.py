@@ -3246,3 +3246,14 @@ def test_traffic_circuit_height_falls_back_to_the_type_without_a_published_one()
     unpublished = SimpleNamespace(pattern_agl_ft=0.0, performance=performance)
     assert circuit_height_agl(published) == 800.0
     assert circuit_height_agl(unpublished) == 1000.0
+
+
+def test_invented_traffic_uses_the_simulators_circuit_height():
+    from meridianatc.atc.traffic.core import TrafficInjector
+
+    navdb = Mock()
+    navdb.circuit_data.return_value = None
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.ident = "TEST"
+    injector.sim_patterns["TEST"] = {"27": 750}
+    assert injector._published_circuit("27") == ("", 750.0)
