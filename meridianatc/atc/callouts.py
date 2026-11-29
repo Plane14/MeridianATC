@@ -22,8 +22,8 @@ the type's first letters. Callouts belong to the class and to the rules:
   flare when it is asked for; "runway vacated".
 * **The deviations, any flight**: "speed" (ten knots off the approach
   speed, below a thousand feet), "sink rate" (more than a thousand feet a
-  minute below a thousand feet), "bank" (more than thirty degrees below a
-  thousand feet), "altitude" (three hundred feet off a level that had been
+  minute below a thousand feet), "bank" (more than seven degrees in a transport aeroplane,
+  thirty in a light one, below a thousand feet), "altitude" (three hundred feet off a level that had been
   reached). Each once, then not again for :data:`DEVIATION_EVERY_S`.
 
 * **A helicopter**: none of the takeoff calls -- there is no rotation and
@@ -89,7 +89,11 @@ DEVIATION_BELOW_FT = 1000.0
 SPEED_FAST_LIMIT_KT = 10.0
 SPEED_SLOW_LIMIT_KT = 5.0
 SINK_LIMIT_FPM = 1000.0
-BANK_LIMIT_DEG = 30.0
+BANK_LIGHT_LIMIT_DEG = 30.0
+# Airbus' stabilized-approach excessive-deviation table calls bank beyond
+# seven degrees; that transport-aircraft limit is tighter than a light
+# aeroplane manoeuvring in the circuit.
+BANK_HEAVY_LIMIT_DEG = 7.0
 ALTITUDE_LIMIT_FT = 300.0
 # A level is reached once within this of it; only then is leaving it a
 # deviation, so a climb to a new level is not one.
@@ -434,7 +438,9 @@ class Callouts:
             out += self._deviation("sink_rate",
                                    f"{state.vertical_speed_fpm:.0f} fpm at "
                                    f"{height:.0f} ft")
-        if low and abs(getattr(state, "bank_deg", 0.0) or 0.0) > BANK_LIMIT_DEG:
+        bank_limit = (BANK_HEAVY_LIMIT_DEG if s.aircraft_class in HEAVY
+                      else BANK_LIGHT_LIMIT_DEG)
+        if low and abs(getattr(state, "bank_deg", 0.0) or 0.0) > bank_limit:
             out += self._deviation("bank", f"{state.bank_deg:.0f} degrees at "
                                            f"{height:.0f} ft")
         target = None

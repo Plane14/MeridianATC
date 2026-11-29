@@ -41,3 +41,15 @@ def test_altitude_deviation_uses_the_three_hundred_foot_standard():
     assert not calls._deviations(None, state, s)
     state.altitude_ft = 4699.0
     assert calls._deviations(None, state, s)[0].cue == "altitude"
+
+
+def test_bank_limit_is_transport_seven_degrees_but_light_thirty():
+    calls = Callouts()
+    state = _state(140.0)
+    state.bank_deg = 8.0
+    assert calls._deviations(None, state, _situation())[0].cue == "bank"
+
+    light = _situation()
+    light.aircraft_class = "piston_single"
+    state.bank_deg = 20.0
+    assert not Callouts()._deviations(None, state, light)
