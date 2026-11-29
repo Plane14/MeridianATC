@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from . import attitude
 from ..flying import ias_to_tas
+from . import attitude
 from ._shared import (
     _CIRCUIT_PHASES,
     ACCELERATE_AT_FT,
