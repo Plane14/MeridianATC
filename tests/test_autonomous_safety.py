@@ -95,6 +95,27 @@ def test_unavailable_native_ra_uses_a_closing_threat_not_a_passing_contact():
     assert not fo._fly_collision_resolution(state)
 
 
+def test_estimated_ra_counters_projected_relative_height_and_honors_terrain():
+    fo = _fo()
+    state = AircraftState(latitude=51, longitude=1, altitude_ft=5000, on_ground=False,
+                          altitude_agl_ft=1800, track_true=360, ground_speed_kt=180)
+    above = Contact("TEST2", "B738", 51.025, 1, 5200, 180, 180)
+    fo._surface_contacts = Mock(return_value=[above])
+    assert fo._fly_collision_resolution(state)
+    fo._fly_safety_command.assert_called_with(state, 4700, -900)
+    state.altitude_ft = 4700
+    state.altitude_agl_ft = 1500
+    assert fo._fly_collision_resolution(state)
+    fo._fly_safety_command.assert_called_with(state, 4700, 0)
+
+    state.altitude_ft = 5000
+    state.altitude_agl_ft = 1800
+    state.vertical_speed_fpm = 1200
+    fo._surface_contacts.return_value = [
+        Contact("TEST2", "B738", 51.025, 1, 5140, 180, 180, 200)]
+    assert fo._estimated_resolution(state, "") == (1500, "TEST2")
+
+
 def test_icao_startup_waits_for_a_fresh_approval_not_just_a_delay():
     fo = _fo()
     station = SimpleNamespace(ident="EGLL", position="GND", mhz=121.7)

@@ -7,6 +7,8 @@ from ..pilot import PilotSpeech
 from ..trafficinfo import closest_approach
 from ._shared import AutonomousPhase, log, time
 
+_ESTIMATED_RA_FLOOR_FT = 1500.0
+
 
 def _tcas_rate(message: int, current_fpm: float) -> float:
     if message in (1, 2, 3, 4):
@@ -124,7 +126,7 @@ class _Safety_alerts:
                                         heading=heading, prefer_vs=True)
 
     def _estimated_resolution(self, state, tracked: str) -> tuple[float, str] | None:
-        if self._heli is not None or state.altitude_agl_ft < 1500 \
+        if self._heli is not None or (not tracked and state.altitude_agl_ft < _ESTIMATED_RA_FLOOR_FT) \
                 or self.state.phase not in (AutonomousPhase.CLIMB, AutonomousPhase.CRUISE,
                                            AutonomousPhase.DESCENT):
             return None
@@ -146,8 +148,10 @@ class _Safety_alerts:
                 threats.append((seconds, miss, contact.written, 0.0))
             elif 0 < seconds < 25 and miss < 0.35 and gap < 350:
                 relative = (contact.altitude_ft - state.altitude_ft
-                            + seconds * contact.vertical_rate_fpm / 60)
-                rate = -1500.0 if relative > 0 and state.altitude_agl_ft > 2500 else 1500.0
+                            + seconds * (contact.vertical_rate_fpm
+                                         - state.vertical_speed_fpm) / 60)
+                available = max(0.0, state.altitude_agl_ft - _ESTIMATED_RA_FLOOR_FT)
+                rate = -min(1500.0, available * 60 / seconds) if relative > 0 else 1500.0
                 threats.append((seconds, miss, contact.written, rate))
         if threats:
             _, _, contact, rate = min(threats)
@@ -186,7 +190,12 @@ class _Safety_alerts:
             self.state.collision_resolution = (altitude, heading, rate, contact,
                                                reported, False, hold)
             target = state.altitude_ft + (1200 if rate > 0 else -1200) if rate else hold
-            self._fly_safety_command(state, target, rate)
+            command_rate = rate
+            if advisory is None and rate < 0:
+                available = max(0.0, state.altitude_agl_ft - _ESTIMATED_RA_FLOOR_FT)
+                target = max(target, state.altitude_ft - available)
+                command_rate = max(rate, -available * 3)
+            self._fly_safety_command(state, target, command_rate)
             return True
         clearance = f"{altitude:.0f} feet"
         if heading is not None:
