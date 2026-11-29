@@ -680,7 +680,7 @@ class _Weather:
         """
         if airport is None:
             return None
-        weather_for = getattr(self.brain, "weather_for", None)
+        weather_for = getattr(getattr(self, "brain", None), "weather_for", None)
         if weather_for is None:
             return None
         for ident in (getattr(airport, "icao", "") or "",
@@ -992,6 +992,38 @@ class _Weather:
         xlim, tlim = self._wind_limits()
         return cross > xlim or tail > tlim
 
+    def _runway_condition_code(self, arriving: bool) -> int:
+        airport = getattr(self.session, "destination" if arriving else "departure", None)
+        code = getattr(self._field_weather(airport), "runway_condition_code", 6)
+        return code if isinstance(code, int) and 0 <= code <= 6 else 6
+
+    def _contaminated_runway_usable(self, state, arriving: bool) -> bool:
+        code = self._runway_condition_code(arriving)
+        if code == 6:
+            self.state.unsuitable_runway = None
+            return True
+        # Conservative simulator estimate, not aircraft flight manual data.
+        published = getattr(state, "suggested_runway_landing_ft" if arriving
+                            else "suggested_runway_takeoff_ft", 0.0) or 0.0
+        available = self.state.runway_length_ft or 0.0
+        remaining = getattr(self.session, "departure_remaining_m", 0.0) or 0.0
+        if not arriving and remaining:
+            available = min(available or float("inf"), remaining / 0.3048)
+        factor = {2: 2.3, 3: 1.75, 4: 1.45, 5: 1.20}.get(code, float("inf"))
+        unsuitable = code < 2 or (
+            published > 0 and available > 0 and published * factor * 1.15 > available)
+        if not unsuitable:
+            self.state.unsuitable_runway = None
+            return True
+        runway = getattr(self.session, "arrival_runway" if arriving
+                         else "departure_runway", "")
+        key = (arriving, runway, code)
+        if getattr(self.state, "unsuitable_runway", None) != key:
+            self.state.unsuitable_runway = key
+            self._emit("warning", f"Runway {runway} unsuitable at condition code {code}",
+                       "autonomous.limits.runway_condition")
+        return False
+
     def _weather_below_minima(self, state) -> bool:
         """Whether the field's own report puts the approach out: the
         ceiling under the minima, or the visibility under what the
@@ -1131,4 +1163,3 @@ class _Weather:
         self.session.destination = dest
         self.state.weather_gas = 0
         self._route_diversion()
-

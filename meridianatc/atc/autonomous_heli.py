@@ -1767,15 +1767,25 @@ class RotorcraftFlight:
             return gs
         return gs * math.cos(math.radians(float(track) - hdg))
 
+    def fly_safety_command(self, state, altitude, rate, heading) -> None:
+        self._safety_heading = heading if heading >= 0 else None
+        try:
+            self._fly(state, alt_target=altitude, vs_target=rate,
+                      ias_target=self.state.ias_cruise_kt, throttle=THROTTLE_CRUISE)
+        finally:
+            self._safety_heading = None
+
     def _desired_track(self, state) -> float:
         """Where to point, in degrees true: the controller's heading, else
         the destination. An assigned heading is spoken magnetic, and the
         pedal loop steers ``heading_true`` -- without the conversion the
         pedals hold a heading off by the local variation."""
-        if self.state.stage == "landing" \
+        override = getattr(self, "_safety_heading", None)
+        if override is None and self.state.stage == "landing" \
                 and getattr(self, "_land_hdg", None) is not None:
             return self._land_hdg
-        assigned = getattr(self.session, "assigned_heading", None)
+        assigned = (override if override is not None
+                    else getattr(self.session, "assigned_heading", None))
         if assigned is not None:
             if getattr(state, "has_position", False):
                 from ..navdata.magvar import to_true, variation

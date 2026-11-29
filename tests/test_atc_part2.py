@@ -559,7 +559,8 @@ def test_icao_startup_uses_the_active_departure_queue(position):
     reply = brain.respond(parsed, session, station, Weather(), state)
     assert "departure delay two minutes due traffic" in reply.text
     assert not reply.ground
-    assert reply.instruction is None
+    assert reply.instruction.values == {"delay_minutes": 2}
+    assert not reply.instruction.readback_required
 
     brain.for_station = lambda *_: Phraseology(dialect="faa")
     brain.controller_at = lambda *_: None

@@ -364,15 +364,26 @@ class _Circling:
             if (length_m / 3.0 < where["along_m"] < length_m
                     and abs(where["offset_m"]) < 300.0):
                 return True
-        # Never stabilized by the flare's gate is a go-around however
-        # the numbers looked on the way down.
-        if 0.0 < agl < 200.0 and not self.state.stabilized:
+        if (not self.state.circling and 0.0 < agl <= 1000.0
+                and getattr(state, "has_position", False)
+                and agl <= self._stabilized_approach_gate()
+                and (
+                not self.state.stabilized
+                or not self._contaminated_runway_usable(state, arriving=True))):
             return True
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the
         # ground never get the power-and-pitch treatment.
         return bool(0.0 < agl < 30.0 and not self.session.cleared_landing
                     and state.on_ground is not True)
+
+    def _stabilized_approach_gate(self) -> float:
+        weather = self._field_weather(getattr(self.session, "destination", None))
+        if not isinstance(getattr(weather, "raw", None), str) or not weather.raw:
+            return 1000.0 if self.session.ifr else 500.0
+        ceiling = min((h for cover, h in weather.clouds
+                       if cover in ("BKN", "OVC", "VV")), default=float("inf"))
+        return 1000.0 if ceiling < 1000.0 or weather.visibility_sm < 3.0 else 500.0
 
     def _flaps_up_one_detent(self, state, director, managed=False) -> None:
         """Retract one real flap detent, using the airframe's detent count.
@@ -686,4 +697,3 @@ class _Circling:
                                    f"{dest.ident}")
         self.session.destination = dest
         self._route_diversion()
-

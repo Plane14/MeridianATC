@@ -284,6 +284,8 @@ EXTRA = {
     "rain": "sim/weather/aircraft/precipitation_on_aircraft_ratio",
     "rain_rate": "sim/weather/region/rain_percent",
     "runway_friction": "sim/weather/region/runway_friction",
+    "tcas_advisory": "sim/cockpit2/tcas/indicators/tcas_active_advisory",
+    "tcas_message": "sim/cockpit2/tcas/indicators/tcas_message",
     "hail": "sim/weather/aircraft/hail_on_aircraft_ratio",
     # The nosewheel's own authority in degrees -- what a -1..1 steering
     # write scales by; 0 or absent leaves the controls' default.
@@ -1087,6 +1089,11 @@ class XPlaneSource:
         friction = values.get("runway_friction")
         if friction in range(16):
             state.runway_friction = int(friction)
+        advisory = values.get("tcas_advisory")
+        message = values.get("tcas_message")
+        if advisory in range(3) and message in range(17):
+            state.tcas_advisory = int(advisory)
+            state.tcas_message = int(message)
         state.hail_ratio = values.get("hail", 0.0)
         state.cloud_type_max = max((values.get(f"cloud_type{i}", 0.0)
                                     for i in range(3)), default=0.0)

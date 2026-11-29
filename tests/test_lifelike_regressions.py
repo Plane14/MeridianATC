@@ -1488,7 +1488,8 @@ def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
     reply = watch.look_alert(session, station, state)
     assert "traffic alert" in reply.text.lower()
     assert "advise you turn" in reply.text.lower()
-    assert reply.instruction is None
+    assert reply.instruction.kind == "traffic_alert"
+    assert not reply.instruction.readback_required
     assert watch.look_alert(session, station, state) is None
     contacts.remove(closing)
     assert watch.look_alert(session, station, state) is None
@@ -1507,6 +1508,7 @@ def test_imminent_traffic_alert_is_independent_of_ordinary_advisories():
     reply = watch.look_alert(session, station, state)
     assert "traffic alert" in reply.text
     assert "advise you turn" not in reply.text
+    assert reply.instruction is None
 
     # The horizontal CPA is too late: the other aircraft climbs out of the
     # vertical envelope after a period where both minima were breached.

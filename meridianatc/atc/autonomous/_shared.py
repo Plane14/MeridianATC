@@ -180,6 +180,11 @@ class AutonomousState:
     tod_nm: float = 0.0
     configured: str = ""
     stabilized: bool = False
+    safety_target: tuple | None = None
+    collision_resolution: tuple | None = None
+    startup_asked_at: float = float("-inf")
+    startup_approved: bool = False
+    unsuitable_runway: tuple | None = None
     minima_ft: float = 200.0
     go_arounds: int = 0
     divert_after_missed: bool = False

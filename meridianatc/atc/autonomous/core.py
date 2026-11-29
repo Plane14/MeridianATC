@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from queue import SimpleQueue
+
 from ._shared import (
     AutonomousPhase,
     AutonomousState,
@@ -23,6 +25,7 @@ from .x_filed_cleared_sid import _Filed_cleared_sid
 from .x_fuel_planning import _Fuel_planning
 from .x_helpers_kept_from import _Helpers_kept_from
 from .x_plumbing import _Plumbing
+from .x_safety_alerts import _Safety_alerts
 from .x_shared_helpers import _Shared_helpers
 from .x_taxi import _Taxi
 from .x_the_approach_s import _The_approach_s
@@ -40,7 +43,7 @@ from .x_the_turnaround_between import _The_turnaround_between
 from .x_weather import _Weather
 
 
-class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envelope, _The_load, _The_stall, _The_engines, _The_radios, _The_checklist_answered, _The_oxygen, _The_phase_machine, _The_turnaround_between, _Taxi, _Filed_cleared_sid, _The_approach_s, _The_cleared_approach, _Circling, _Emergencies, _Fuel_planning, _Weather, _Chain_flights_unchanged, _Helpers_kept_from):
+class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Safety_alerts, _Shared_helpers, _The_envelope, _The_load, _The_stall, _The_engines, _The_radios, _The_checklist_answered, _The_oxygen, _The_phase_machine, _The_turnaround_between, _Taxi, _Filed_cleared_sid, _The_approach_s, _The_cleared_approach, _Circling, _Emergencies, _Fuel_planning, _Weather, _Chain_flights_unchanged, _Helpers_kept_from):
     """Manages autonomous flight from startup to shutdown."""
 
     def __init__(
@@ -66,6 +69,7 @@ class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envel
         self.use_route = use_route
 
         self.state = AutonomousState()
+        self._safety_inbox = SimpleQueue()
         # One control mutation at a time. The control lane ticks at 20 Hz
         # while the panel or the session lane may engage, disengage or begin
         # a replacement flight; the re-entrant lock keeps handoff ordering

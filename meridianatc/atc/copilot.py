@@ -183,6 +183,11 @@ def readback(instruction: Instruction, aircraft: Aircraft,
         if kind in ("altitude", "vfr_altitude") and "altitude_ft" in values:
             return speech.level(aircraft, float(values["altitude_ft"]),
                                 climbing=_climbing(instruction))
+        if kind == "acas_resume" and "altitude_ft" in values:
+            altitude = phraseology.alt(float(values["altitude_ft"]))
+            body = (speech.book.heading.format(heading=phraseology.hdg(float(values["heading"])))
+                    + ", " + altitude if "heading" in values else altitude)
+            return speech.report(aircraft, body)
         if "heading" in values:
             return speech.heading(aircraft, float(values["heading"]))
         if "speed_kt" in values:

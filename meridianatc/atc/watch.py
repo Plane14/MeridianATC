@@ -1280,7 +1280,12 @@ class LowAltitudeWatch:
         session.advisories.add(self.EPISODE)
         decision("low_altitude_alert", station=station.callsign, agl_ft=round(agl),
                  projected_ft=round(projected), minimum_ft=minimum)
-        return Reply(alert, station)
+        from .session import Instruction, station_key
+
+        instruction = Instruction("low_altitude_alert", station_key(station), alert,
+                                  {"minimum_ft": minimum}, readback_required=False,
+                                  language=language)
+        return Reply(alert, station, instruction=instruction)
 
 
 class RestrictionWatch:

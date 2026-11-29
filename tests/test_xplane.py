@@ -569,6 +569,19 @@ def test_runway_friction_is_carried_to_the_snapshot(xp):
     eventually(lambda: link.read().runway_friction is None)
 
 
+def test_tcas_advisory_and_message_are_carried_to_the_snapshot(xp):
+    server, link = xp
+    server.values[EXTRA["tcas_advisory"]] = 2.0
+    server.values[EXTRA["tcas_message"]] = 6.0
+    assert link.connect()
+    eventually(lambda: (link.read().tcas_advisory, link.read().tcas_message) == (2, 6))
+    server.values[EXTRA["tcas_advisory"]] = 0.0
+    server.values[EXTRA["tcas_message"]] = 5.0
+    eventually(lambda: link.read().tcas_advisory == 0)
+    server.values[EXTRA["tcas_message"]] = 99.0
+    eventually(lambda: link.read().tcas_advisory is None)
+
+
 def test_position_jump_marks_relocated(xp):
     server, link = xp
     server.values.update({DATAREFS["latitude"][0]: 48.0,

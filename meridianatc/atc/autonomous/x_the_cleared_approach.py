@@ -507,6 +507,10 @@ class _The_cleared_approach:
             return False
         rwy_hdg = self.state.runway_heading
         heading = self._magnetic(rwy_hdg, state)
+        elevation = self._field_elevation(state)
+        altitude = self._final_alt_bug(elevation)
+        rate = self._three_degree_vs(
+            state, self.state.runway_lat, self.state.runway_lon, elevation, rwy_hdg)
         if getattr(state, "has_position", False):
             gate = project(self.state.runway_lat, self.state.runway_lon,
                            (rwy_hdg + 180.0) % 360.0, 10.0)
@@ -520,12 +524,17 @@ class _The_cleared_approach:
             if steer and steer.get("heading") is not None:
                 heading = self._magnetic(
                     self._into_wind(state, steer["heading"]), state)
+            offset = self._centreline_offset_m(state)
+            distance = state.distance_to(self.state.runway_lat, self.state.runway_lon)
+            if (offset is not None and abs(offset) >= max(25.0, distance * 92.6)
+                    and distance > 1.0):
+                floor = elevation + self._stabilized_approach_gate() + 150.0
+                altitude = max(altitude, floor)
+                rate = max(rate, (floor - self._flown_altitude_ft(state)) * 3.0)
         self._apply_flight_director(
             state,
-            altitude=self._final_alt_bug(self._field_elevation(state)),
-            vs_fpm=self._three_degree_vs(
-                state, self.state.runway_lat, self.state.runway_lon,
-                self._field_elevation(state), rwy_hdg),
+            altitude=altitude,
+            vs_fpm=rate,
             heading=heading,
             speed_kt=self._approach_speed(state))
         return True
@@ -776,4 +785,3 @@ class _The_cleared_approach:
         final was joined from, the autopilot's capture holds the
         aeroplane there and the path's vertical speed is never flown."""
         return max(1.0, float(int(max(0.0, elev_ft) / 100.0) * 100))
-

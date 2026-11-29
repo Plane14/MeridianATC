@@ -173,6 +173,8 @@ class _The_phase_machine:
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
             d.parking_brake(True)
+            if not self._startup_clear(now):
+                return
             out, seen = self._engines_out(state)
             if out or not seen:
                 if self.state.engines_started_at == 0.0:
@@ -500,6 +502,8 @@ class _The_phase_machine:
             return False
         if self.state.runway_heading <= 0:
             self._find_runway(state)
+        if not self._contaminated_runway_usable(state, arriving=False):
+            return False
         need = float(getattr(state, "suggested_runway_takeoff_ft", 0.0)
                      or 0.0)
         have = float(self.state.runway_length_ft or 0.0)
@@ -1375,7 +1379,7 @@ class _The_phase_machine:
                 # Maximum braking until the aeroplane is stopped on the
                 # runway; above sixty the reverse does the work, so the
                 # wheels are eased while it is in.
-                brake = 0.7 if gs > 60.0 else 1.0
+                brake = 0.7 if gs > 60.0 and self._runway_condition_code(False) == 6 else 1.0
                 from .. import tailwheel
                 tail = tailwheel.is_tailwheel(state)
                 castor = tailwheel.is_castoring(state)
@@ -2305,6 +2309,9 @@ class _The_phase_machine:
                 # comes out -- graduated with speed the way the
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
+                code = self._runway_condition_code(True)
+                if code < 6:
+                    brake = min(1.0, brake + (6 - code) * 0.15)
                 if not tail and not castor:
                     d.brakes(brake)
                 else:
@@ -2551,4 +2558,3 @@ class _The_phase_machine:
             self._load_next_flight(self.state.plan_flight)
             self.state.plan_flight = None
             self._transition(AutonomousPhase.PREFLIGHT)
-

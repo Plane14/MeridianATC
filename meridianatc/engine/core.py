@@ -1038,6 +1038,18 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
                 if has_ground:
                     return "", "not_on:ground"
             return speech.request_taxi(aircraft, name), ""
+        if kind == "startup":
+            if station.position not in ("DEL", "GND", "TWR") or p.dialect == "faa":
+                return "", "no start-up authority"
+            requests = {
+                "en": "request start-up",
+                "fr": "demande la mise en route",
+                "es": "solicito puesta en marcha",
+                "de": "erbitte Anlassfreigabe",
+                "it": "chiedo la messa in moto",
+                "pt": "peço o arranque",
+            }
+            return speech.call(aircraft, name, requests.get(spoken, requests["en"])), ""
         if kind == "pushback":
             if station.position not in ("DEL", "GND", "RMP", "INFO",
                                         "CTAF", "UNICOM", "RDO", "AFIS"):

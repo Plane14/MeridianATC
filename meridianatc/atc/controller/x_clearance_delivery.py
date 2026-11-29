@@ -44,7 +44,10 @@ class _Clearance_delivery:
         delay = max(queued, int(blocked))
         decision("start_up", station=station.callsign, runway=runway,
                  delay_minutes=delay)
-        return Reply(p.startup(aircraft, delay), station)
+        text = p.startup(aircraft, delay)
+        instruction = Instruction("start_up", station_key(station), text,
+                                  {"delay_minutes": delay}, readback_required=False)
+        return Reply(text, station, instruction=instruction)
 
     def _send_on(self, session, station, p, *positions) -> Reply | None:
         """Hand the aircraft to the first of these positions that is staffed.

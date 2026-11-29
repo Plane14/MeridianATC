@@ -1656,6 +1656,9 @@ class _The_other_aeroplanes:
         self.speak(reply.text, station, language=spoken)
         self._radio_unprompted(reply.text, station, why, spoken,
                                reply.instruction)
+        flight = getattr(self, "autonomous_flight", None)
+        if safety and flight is not None and reply.instruction is not None:
+            flight.receive_safety_alert(session, station, reply.instruction)
 
     def _watch_transponder(self, state: AircraftState,
                            session: FlightSession) -> None:

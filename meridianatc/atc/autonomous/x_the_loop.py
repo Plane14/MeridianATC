@@ -110,9 +110,6 @@ class _The_loop:
         # A flap stage the speed gate refused is selected as soon as the
         # aeroplane has slowed to it.
         self._configure_owed(state)
-        # See-and-avoid rides the same watch: a meeting a minute out is
-        # a turn made now, not a go-around made at the merge.
-        self._watch_traffic(state, now)
         # The stall watch runs on the same cadence: a trigger held past
         # a gust hands the axes to the recovery, which flies them every
         # tick until the wing is flying again -- no mode selection waits
@@ -124,7 +121,15 @@ class _The_loop:
             self._sim_ai_release(state)
             self._fly_stall_recovery(state, now)
             return
+        if self._fly_safety_alert(state, now):
+            return
+        if self._fly_collision_resolution(state):
+            return
+        # Ordinary see-and-avoid gives way to an active resolution advisory.
+        self._watch_traffic(state, now)
         if self._heli is not None:
+            if self._heli.state.stage == "start" and not self._startup_clear(now):
+                return
             self._heli.tick(state)
             return
 
@@ -539,4 +544,3 @@ class _The_loop:
         except Exception as e:
             log.exception("autonomous flight error in phase %s: %s", phase, e)
             self._set_error(f"Phase {phase.value}: {e}")
-

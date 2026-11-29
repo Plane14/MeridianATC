@@ -42,7 +42,7 @@ _BROADCAST_POSITIONS = ("CTAF", "INFO")
 # owed on the frequency it is leaving, before the switch -- and a
 # go-around or a "runway vacated" cannot wait for a dial to settle.
 _VOLUNTEERED = frozenset({
-    "clearance", "vfr", "taxi", "cross_runway", "ready", "pushback",
+    "clearance", "vfr", "taxi", "cross_runway", "ready", "pushback", "startup",
     "check_in", "weather_deviation", "clear_of_weather", "downwind",
     "base", "final", "step_climb",
 })
@@ -357,12 +357,51 @@ class _The_radios:
         airport = self._field_under(session)
         if airport is None:
             return True
-        station = self._ground_station(airport, positions)
+        heli = getattr(self, "_heli", None)
+        starting = (self.state.phase == AutonomousPhase.PUSHBACK
+                    and self.state.sub in ("", "engines")) or (
+                        heli is not None and heli.state.stage == "start")
+        station = ((self._startup_station() if starting else None)
+                   or self._ground_station(airport, positions))
         if station is None:
             return True
         self._dial_com1(state, float(station.mhz), now, 8.0,
                         getattr(station, "callsign", ""))
         return self._on_channel(state, station.mhz)
+
+    def _startup_station(self):
+        brain = getattr(self, "brain", None)
+        if not callable(getattr(brain, "staffed", None)):
+            return None
+        for position in ("GND", "DEL", "TWR"):
+            station = self._surface_position((position,))
+            if station is None or not brain.staffed(station) \
+                    or not brain.issues_clearances(station):
+                continue
+            dialect = brain.for_station(station, "en").dialect
+            return station if isinstance(dialect, str) and dialect != "faa" else None
+        return None
+
+    def _startup_clear(self, now: float) -> bool:
+        if self.state.startup_approved:
+            return True
+        station = self._startup_station()
+        if station is None:
+            return True
+        last = getattr(self.session, "last_instruction", None)
+        asked = self.state.startup_asked_at
+        due = asked + 30
+        if (getattr(last, "kind", "") == "start_up"
+                and last.station_key == station_key(station)
+                and last.issued_at >= asked):
+            delay = last.values["delay_minutes"]
+            if delay == 0:
+                self.state.startup_approved = True
+                return True
+            due = last.issued_at + delay * 60
+        if now >= due and self._fo_say("startup"):
+            self.state.startup_asked_at = now
+        return False
 
     def _ground_station(self, airport, positions):
         """The best of the phase's candidates that exists at the field.

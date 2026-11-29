@@ -137,6 +137,8 @@ class AircraftState(_ExtraEngines):
     surface_info_valid: bool = False
     on_any_runway: bool = False
     runway_friction: int | None = None
+    tcas_advisory: int | None = None
+    tcas_message: int | None = None
     flaps_index: int = 0
     flaps_detents: int = 0
     # The two switches the crew talk about. Nothing on the radio needs them --

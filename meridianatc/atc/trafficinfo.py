@@ -438,7 +438,12 @@ class TrafficWatch:
         alerted.add(name)
         decision("traffic", contact=name, said="safety_alert",
                  miss_nm=round(miss, 2), time_s=round(seconds, 1))
-        return Reply(text, station)
+        instruction = None
+        if avoidance is not None:
+            instruction = Instruction("traffic_alert", station_key(station), text,
+                                      {"heading": round(avoidance[1]) % 360},
+                                      readback_required=False, language=language)
+        return Reply(text, station, instruction=instruction)
 
     def look(self, session, station, state, language: str = "en"):
         from .controller import Reply
