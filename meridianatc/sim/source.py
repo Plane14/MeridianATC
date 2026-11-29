@@ -630,6 +630,9 @@ class SimConnectSource:
         # 2 water, ...); on the ground over water the airframe has to
         # be built for water -- a float or a hull.
         ("SURFACE_TYPE", "surface_type", "int", "slow"),
+        ("SURFACE_CONDITION", "surface_condition", "int", "slow"),
+        ("SURFACE_INFO_VALID", "surface_info_valid", "bool", "slow"),
+        ("ON_ANY_RUNWAY", "on_any_runway", "bool", "slow"),
         ("FLAPS_HANDLE_INDEX", "flaps_index", "int", "slow"),
         ("FLAPS_NUM_HANDLE_POSITIONS", "flaps_detents", "int", "slow"),
         # For the crew rather than for the controller. Both are standard
@@ -1395,6 +1398,12 @@ class SimConnectSource:
         "AMBIENT_PRECIP_RATE": [
             "Precipitation rate, millimetres of water an hour",
             b"AMBIENT PRECIP RATE", b"millimeters of water", "N"],
+        "SURFACE_CONDITION": [
+            "Surface under the user aircraft", b"SURFACE CONDITION", b"Enum", "N"],
+        "SURFACE_INFO_VALID": [
+            "Whether surface condition is meaningful", b"SURFACE INFO VALID", b"Bool", "N"],
+        "ON_ANY_RUNWAY": [
+            "Whether the user aircraft is on a runway", b"ON ANY RUNWAY", b"Bool", "N"],
         "DESIGN_TAKEOFF_SPEED": [
             "The model's design takeoff speed",
             b"DESIGN TAKEOFF SPEED", b"Knots", "N"],

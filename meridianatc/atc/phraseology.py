@@ -259,6 +259,7 @@ class Weather:
     # The METAR's DDHHMMZ observation time; the ATIS quotes it, not the
     # moment it composed the broadcast. Empty for sim-only weather.
     observed_utc: str = ""
+    runway_condition_code: int = 6
 
 
 def spoken_wind_direction(weather: Weather) -> float | str:
@@ -687,6 +688,17 @@ class Phraseology:
             parts.append(reason)
         return _join(*parts) + "."
 
+    def runway_condition(self, weather: Weather | None) -> str:
+        code = getattr(weather, "runway_condition_code", 6)
+        if not 0 <= code < 6:
+            return ""
+        text = f"runway condition code {' '.join([self.d(code)] * 3)}"
+        if self.dialect == "faa":
+            action = ("nil", "poor", "medium to poor", "medium",
+                      "good to medium", "good")[code]
+            text += f", estimated braking action {action}"
+        return text
+
     def cleared_for_takeoff(
         self,
         aircraft: Aircraft,
@@ -706,7 +718,7 @@ class Phraseology:
         if traffic:
             parts.append(traffic)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(self._runway_at(runway, intersection))
@@ -738,7 +750,7 @@ class Phraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(f"runway {self.rwy(runway)}")
@@ -761,7 +773,7 @@ class Phraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         # "The option" is American. CAP 413 and ICAO clear the touch and go
@@ -779,7 +791,7 @@ class Phraseology:
         """Takeoff clearance for an aircraft staying in the circuit."""
         parts = [self.addressed(aircraft, station, abbreviated)]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         # FAA: "make left closed traffic" (JO 7110.65 chapter 3 section 10).
         # ICAO/UK: the circuit by its hand. UNVERIFIED: the UK form after a
         # take-off clearance.
@@ -826,7 +838,7 @@ class Phraseology:
         parts = [self.addressed(aircraft, station, abbreviated),
                  f"runway {self.rwy(runway)}", f"land after {traffic}"]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         return _join(*parts) + "."

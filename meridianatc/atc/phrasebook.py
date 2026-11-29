@@ -123,7 +123,7 @@ PHRASE_KEYS: tuple[str, ...] = (
     "pushback_approved", "report_ready_to_taxi",
     "startup_approved", "departure_delay_traffic",
     # tower
-    "runway_is", "runway_at", "runway_remaining",
+    "runway_is", "runway_at", "runway_remaining", "runway_condition_code",
     "line_up_and_wait", "cleared_takeoff", "cleared_to_land",
     "cleared_option", "go_around", "continue_approach", "number", "follow",
     "enter_pattern", "report", "extend_downwind", "i_will_call_your_base",
@@ -602,6 +602,12 @@ class LocalisedPhraseology:
             parts.append(reason)
         return _join(*parts) + "."
 
+    def runway_condition(self, weather: Weather | None) -> str:
+        code = getattr(weather, "runway_condition_code", 6)
+        return (self._("runway_condition_code").format(
+                    codes=" ".join([self.d(code)] * 3))
+                if 0 <= code < 6 else "")
+
     def cleared_for_takeoff(
         self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
         *, station: str = "", after_departure: str = "",
@@ -614,7 +620,7 @@ class LocalisedPhraseology:
         if traffic:
             parts.append(traffic)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(self._runway_at(runway, intersection))
@@ -636,7 +642,7 @@ class LocalisedPhraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(self._("runway_is").format(runway=self.rwy(runway)))
@@ -652,7 +658,7 @@ class LocalisedPhraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts += [self._("runway_is").format(runway=self.rwy(runway)),
@@ -667,7 +673,7 @@ class LocalisedPhraseology:
         direction = direction or self.book.left
         parts = [self.addressed(aircraft, station, abbreviated)]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         parts += [self._("runway_is").format(runway=self.rwy(runway)),
                   self._("cleared_takeoff"),
                   self._("closed_traffic_approved").format(direction=direction)]
@@ -703,7 +709,7 @@ class LocalisedPhraseology:
                  self._("runway_is").format(runway=self.rwy(runway)),
                  self._("land_after").format(traffic=traffic)]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         return _join(*parts) + "."

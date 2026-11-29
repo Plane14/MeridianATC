@@ -144,6 +144,8 @@ class AtisGenerator:
         runway selection, a visibility or ceiling change that crosses a
         reportable step.
         """
+        if old.runway_condition_code != new.runway_condition_code:
+            return True
         if abs(old.altimeter_inhg - new.altimeter_inhg) >= 0.01:
             return True
         if abs(old.wind_kt - new.wind_kt) >= 5:
@@ -294,6 +296,8 @@ class AtisGenerator:
             # JO 7110.65 2-9-3: the instrument approach in use, by name.
             parts.append(f"{self._approach_type(runways)} runway "
                          f"{p.rwy(runways[0])} approach in use")
+        if runways or departing:
+            parts.append(p.runway_condition(wx))
         parts.extend(self._vfr_part(runways))
 
         # --- transition level: ATIS item h for every ICAO broadcast ---
@@ -377,10 +381,11 @@ class AtisGenerator:
         precip = any(tag in present
                      for tag in ("RA", "DZ", "SN", "SG", "PL", "GR",
                                  "GS", "SH", "UP"))
-        if freezing or (precip and wx.temperature_c <= 1.0):
-            remarks.append("caution, braking action may be reduced")
-        elif precip:
-            remarks.append("runways wet")
+        if wx.runway_condition_code == 6:
+            if freezing or (precip and wx.temperature_c <= 1.0):
+                remarks.append("caution, braking action may be reduced")
+            elif precip:
+                remarks.append("runways wet")
         # A thunderstorm on the field is never just cloud.
         if wx.cb or "TS" in present:
             remarks.append("thunderstorm in the vicinity")
@@ -418,6 +423,8 @@ class AtisGenerator:
                 spoken = " et ".join(p.rwy(r) for r in runways)
                 parts.append(f"pistes en service {spoken}")
             parts.append(f"approche {self._approach_type(runways)} à prévoir")
+        if runways or departing:
+            parts.append(p.runway_condition(wx))
         parts.extend(self._vfr_part(runways, french=True))
 
         parts.append(p.wind(wx))

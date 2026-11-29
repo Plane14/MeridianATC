@@ -560,6 +560,15 @@ def test_snow_reports_precipitation(xp):
     eventually(lambda: link.read().ambient_precip_state == 4)
 
 
+def test_runway_friction_is_carried_to_the_snapshot(xp):
+    server, link = xp
+    server.values[EXTRA["runway_friction"]] = 7.0
+    assert link.connect()
+    eventually(lambda: link.read().runway_friction == 7)
+    server.values[EXTRA["runway_friction"]] = 99.0
+    eventually(lambda: link.read().runway_friction is None)
+
+
 def test_position_jump_marks_relocated(xp):
     server, link = xp
     server.values.update({DATAREFS["latitude"][0]: 48.0,

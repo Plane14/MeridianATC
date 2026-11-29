@@ -283,6 +283,7 @@ EXTRA = {
     "nav_type": "sim/cockpit2/radios/indicators/nav1_type",
     "rain": "sim/weather/aircraft/precipitation_on_aircraft_ratio",
     "rain_rate": "sim/weather/region/rain_percent",
+    "runway_friction": "sim/weather/region/runway_friction",
     "hail": "sim/weather/aircraft/hail_on_aircraft_ratio",
     # The nosewheel's own authority in degrees -- what a -1..1 steering
     # write scales by; 0 or absent leaves the controls' default.
@@ -1083,6 +1084,9 @@ class XPlaneSource:
             state.ambient_precip_state = 2 if freezing else 4
         else:
             state.ambient_precip_state = 4 if values.get("rain", 0) > 0 else 0
+        friction = values.get("runway_friction")
+        if friction in range(16):
+            state.runway_friction = int(friction)
         state.hail_ratio = values.get("hail", 0.0)
         state.cloud_type_max = max((values.get(f"cloud_type{i}", 0.0)
                                     for i in range(3)), default=0.0)

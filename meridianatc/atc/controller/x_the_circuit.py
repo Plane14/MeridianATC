@@ -192,7 +192,8 @@ class _The_circuit:
             decision("caution", wake=wake, wet=wet, ahead=ahead_type or None)
         traffic = (wake_traffic(ahead_type, role, language_of(p))
                    if wake else "")
-        return caution(p, wet=wet, wake=wake, wake_traffic=traffic)
+        return caution(p, wet=wet and getattr(weather, "runway_condition_code", 6) == 6,
+                       wake=wake, wake_traffic=traffic)
 
     def _departing_airliner(self, airport) -> str:
         """An airliner just off this field, climbing out: what a departure

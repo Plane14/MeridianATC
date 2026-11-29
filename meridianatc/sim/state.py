@@ -133,6 +133,10 @@ class AircraftState(_ExtraEngines):
     # SimConnect's SURFACE TYPE under the aircraft (0 concrete, 1 grass,
     # 2 water, ...); X-Plane does not fill it.
     surface_type: int = 0
+    surface_condition: int | None = None
+    surface_info_valid: bool = False
+    on_any_runway: bool = False
+    runway_friction: int | None = None
     flaps_index: int = 0
     flaps_detents: int = 0
     # The two switches the crew talk about. Nothing on the radio needs them --

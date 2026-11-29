@@ -440,6 +440,11 @@ class FrenchPhraseology:
             parts.append(reason)
         return _join(*parts) + "."
 
+    def runway_condition(self, weather: Weather | None) -> str:
+        code = getattr(weather, "runway_condition_code", 6)
+        return (f"code d'état de piste {' '.join([self.d(code)] * 3)}"
+                if 0 <= code < 6 else "")
+
     def cleared_for_takeoff(
         self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
         *, station: str = "", after_departure: str = "",
@@ -452,7 +457,7 @@ class FrenchPhraseology:
         if traffic:
             parts.append(traffic)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(self._runway_at(runway, intersection))
@@ -476,7 +481,7 @@ class FrenchPhraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         parts.append(f"piste {self.rwy(runway)}")
@@ -492,7 +497,7 @@ class FrenchPhraseology:
         if sequence:
             parts.append(sequence)
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         # UNVERIFIED: "posé-décollé" is the plan's DGAC form.
@@ -506,7 +511,7 @@ class FrenchPhraseology:
     ) -> str:
         parts = [self.addressed(aircraft, station, abbreviated)]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         parts += [f"piste {self.rwy(runway)}", "autorisé décollage",
                   f"tour de piste main {direction}"]
         return _join(*parts) + "."
@@ -543,7 +548,7 @@ class FrenchPhraseology:
         parts = [self.addressed(aircraft, station, abbreviated),
                  f"piste {self.rwy(runway)}", f"atterrissez après {traffic}"]
         if weather is not None:
-            parts.append(self.wind(weather))
+            parts.extend((self.wind(weather), self.runway_condition(weather)))
         if caution:
             parts.append(caution)
         return _join(*parts) + "."

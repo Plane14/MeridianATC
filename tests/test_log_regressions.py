@@ -368,7 +368,7 @@ def test_a_real_http_error_still_raises():
         update.fetch_latest(opener)
 
 
-def _batched_source():
+def _batched_source(*, register_extended=False):
     """A SimConnectSource with the batch built against a stubbed sim."""
     from meridianatc.sim.source import SimConnectSource
 
@@ -389,6 +389,13 @@ def _batched_source():
             "d", b"COM ACTIVE FREQUENCY:index", b"MHz", "N"],
     })
     source._requests = SimpleNamespace(list=[helper])
+    if register_extended:
+        class MiscellaneousData:
+            list = helper.list
+
+        source._requests.MiscellaneousData = MiscellaneousData()
+        source._requests.list = [source._requests.MiscellaneousData]
+        source.define_our_variables(source._requests)
     source._batch_names = ()
     source._batch_set = frozenset()
     source._batch_raw = {}
@@ -410,6 +417,12 @@ def test_the_batch_definition_keeps_the_request_order():
     # The :1 index is baked into the variable, not left as ":index".
     assert b"COM ACTIVE FREQUENCY:1" in added
     assert all(b":index" not in a for a in added)
+
+
+def test_batch_registers_msfs_runway_surface_observations():
+    source = _batched_source(register_extended=True)
+    observed = {args[2] for args in source._sim.dll.added}
+    assert {b"SURFACE CONDITION", b"SURFACE INFO VALID", b"ON ANY RUNWAY"} <= observed
 
 
 def test_a_batch_reply_files_every_value_by_name():

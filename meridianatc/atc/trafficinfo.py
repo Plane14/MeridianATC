@@ -224,6 +224,8 @@ _PRECIPITATION = re.compile(
 
 
 def runway_wet(weather) -> bool:
+    if getattr(weather, "runway_condition_code", 6) < 6:
+        return True
     raw = getattr(weather, "raw", "") or ""
     if not raw:
         return False

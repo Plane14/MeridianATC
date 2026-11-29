@@ -134,6 +134,7 @@ SPANISH = Phrasebook(
         "then_continue": "después continúe",
         "pushback_approved": "retroceso y puesta en marcha aprobados",
         "startup_approved": "puesta en marcha aprobada",
+        "runway_condition_code": "código de condición de pista {codes}",
         "departure_delay_traffic": "prevea demora de salida de {minutes} minutos por tráfico",
         "report_ready_to_taxi": "notifique listo para rodar",
         # tower
@@ -508,6 +509,7 @@ GERMAN = Phrasebook(
         "then_continue": "danach weiter",
         "pushback_approved": "Push-back und Anlassen genehmigt",
         "startup_approved": "Anlassen genehmigt",
+        "runway_condition_code": "Bahnzustandscode {codes}",
         "departure_delay_traffic": "rechnen Sie mit {minutes} Minuten Abflugverzögerung wegen Verkehr",
         "report_ready_to_taxi": "melden Sie rollbereit",
         # tower
@@ -880,6 +882,7 @@ ITALIAN = Phrasebook(
         "then_continue": "poi prosegua",
         "pushback_approved": "push-back e messa in moto approvati",
         "startup_approved": "messa in moto approvata",
+        "runway_condition_code": "codice di condizione della pista {codes}",
         "departure_delay_traffic": "prevedete {minutes} minuti di ritardo alla partenza per traffico",
         "report_ready_to_taxi": "riporti pronto al rullaggio",
         # tower
@@ -1252,6 +1255,7 @@ PORTUGUESE = Phrasebook(
         "then_continue": "depois continue",
         "pushback_approved": "push-back e arranque aprovados",
         "startup_approved": "arranque aprovado",
+        "runway_condition_code": "código de condição da pista {codes}",
         "departure_delay_traffic": "preveja {minutes} minutos de atraso na partida devido a tráfego",
         "report_ready_to_taxi": "reporte pronto para taxiar",
         # tower

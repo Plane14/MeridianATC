@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..weather.runway import condition_code
 from ._shared import (
     AircraftState,
     AtisGenerator,
@@ -209,6 +210,8 @@ class _State_and_weather:
         if airport is not None:
             # Spoken winds are magnetic; the observation is true.
             weather.variation = variation(airport.lat, airport.lon)
+            if near_the_field(self.state, airport):
+                weather.runway_condition_code = condition_code(self.state)
         station_name = getattr(sample, "station", "") or ""
         weather.source = {
             "metar": f"metar {station_name}", "cache": f"cached {station_name}",
