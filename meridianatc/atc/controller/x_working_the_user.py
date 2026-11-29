@@ -364,6 +364,7 @@ class _Working_the_user:
             FT_PER_NM,
             acceptable,
             published_ald_ft,
+            runway_vgsi,
             visual_reference_acceptable,
             weather_acceptable,
         )
@@ -381,8 +382,9 @@ class _Working_the_user:
         visual_ok = visual_reference_acceptable(
             self.navdb, airport, runway, air_carrier=carrier,
             approaches=getattr(self, "approach_data", {}).get(airport.ident))
+        vgsi = runway_vgsi(self.navdb, airport.ident, runway)
         weather_ok = (final is not None and weather_acceptable(
-            weather, final.course, air_carrier=carrier))
+            weather, final.course, air_carrier=carrier, vgsi=vgsi))
         published = published_ald_ft(airport.ident, runway, hit)
         can = (region == "faa" and language == "en" and not session.pattern_work
                and stopped_departure and weather_ok and visual_ok and published

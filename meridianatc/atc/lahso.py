@@ -276,17 +276,31 @@ def weather_acceptable(weather, course: float, *, air_carrier: bool = False,
                          reported)
 
 
+def runway_vgsi(navdb, ident: str, runway: str) -> bool:
+    """Whether simulator airport data shows a PAPI/VASI for this landing
+    direction. Absence of data is False: never an invented visual glidepath."""
+    wanted = normalize_runway(runway)
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        return False
+    for rw in rows:
+        if normalize_runway(getattr(rw, "le_ident", "") or "") == wanted:
+            return bool(getattr(rw, "le_vgsi", False))
+        if normalize_runway(getattr(rw, "he_ident", "") or "") == wanted:
+            return bool(getattr(rw, "he_vgsi", False))
+    return False
+
+
 def visual_reference_acceptable(navdb, airport, runway: str,
                                 *, air_carrier: bool = False,
                                 approaches=None, when=None) -> bool:
     """The JO 7110.118C glidepath/vertical guidance condition.
 
     Air-carrier LAHSO requires an electronic or visual glidepath by day and
-    a visual glideslope indicator at night. Meridian has ILS/localizer data
-    but no PAPI/VASI inventory. Non-air-carrier operations have no such
-    equipment condition; air-carrier operations are therefore accepted only
-    by day where an ILS transmitter is known. Night and uninstrumented ends
-    are withheld rather than inventing a VGSI.
+    a visual glideslope indicator at night. Non-air-carrier operations have
+    no such equipment condition. Where the simulator airport data has no
+    PAPI/VASI inventory, or none for this end, one is never invented.
     """
     if not air_carrier:
         return True
@@ -294,12 +308,15 @@ def visual_reference_acceptable(navdb, airport, runway: str,
                 or 0.0)
     lon = float(getattr(airport, "lon", getattr(airport, "longitude", 0.0))
                 or 0.0)
+    vgsi = runway_vgsi(navdb, getattr(airport, "ident", ""), runway)
     try:
         from .svfr import is_night
         if is_night(lat, lon, "faa", when):
-            return False
+            return vgsi
     except Exception:
         return False
+    if vgsi:
+        return True
     if approaches is None:
         return False
     try:
@@ -356,4 +373,5 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
 __all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
            "aircraft_group", "group_minimum_ft", "published_ald_ft",
            "reported_ceiling_ft", "required_landing_ft",
-           "tailwind_kt", "visual_reference_acceptable", "weather_acceptable"]
+           "runway_vgsi", "tailwind_kt", "visual_reference_acceptable",
+           "weather_acceptable"]

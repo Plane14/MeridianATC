@@ -713,6 +713,11 @@ class Runway:
     # is a runway to cross. Both closed is ``closed``.
     le_closed: bool = False
     he_closed: bool = False
+    # Whether the simulator's airport data shows an operating visual
+    # glide-slope indicator for each landing direction (a PAPI/VASI row in
+    # X-Plane apt.dat; database rows have no such inventory).
+    le_vgsi: bool = False
+    he_vgsi: bool = False
 
     def ends(self) -> list[tuple[str, float | None, float | None, float | None]]:
         """``[(ident, heading, lat, lon), ...]`` for both directions."""

@@ -519,6 +519,27 @@ def test_air_carrier_lahso_needs_daytime_glidepath_reference():
         navdb, airport, "27", air_carrier=True, when=noon)
 
 
+def test_air_carrier_lahso_accepts_a_simulator_papi_day_or_night():
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    navdb = _crossing_field()
+    airport = SimpleNamespace(ident="TEST", lat=40.0, lon=-74.0)
+    noon = datetime(2026, 6, 1, 16, 0, tzinfo=UTC)
+    night = datetime(2026, 6, 1, 4, 0, tzinfo=UTC)
+    east = replace(navdb.runways("TEST")[0], le_vgsi=True)
+    navdb.runways = lambda ident: [east]
+
+    assert lahso.runway_vgsi(navdb, "TEST", "27")
+    assert not lahso.runway_vgsi(navdb, "TEST", "09")
+    # Even without an ILS, the visual glidepath is enough by day; at night
+    # it is the specific reference the rule requires.
+    assert lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True, when=noon)
+    assert lahso.visual_reference_acceptable(
+        navdb, airport, "27", air_carrier=True, when=night)
+
+
 def test_published_lahso_table_controls_the_approved_combination():
     hit = lahso.Crossing("30", 0.5, 0.5, 40.0, -74.0)
     assert lahso.published_ald_ft("KPWK", "16", hit) == 3600.0

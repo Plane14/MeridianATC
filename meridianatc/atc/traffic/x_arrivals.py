@@ -463,6 +463,7 @@ class _Arrivals:
                 acceptable,
                 crossings,
                 published_ald_ft,
+                runway_vgsi,
                 visual_reference_acceptable,
                 weather_acceptable,
             )
@@ -479,9 +480,10 @@ class _Arrivals:
             self.navdb, self.field, flight.runway, air_carrier=carrier,
             approaches=(getattr(self, "approach_data", {}) or {}).get(
                 self.field.ident))
+        vgsi = runway_vgsi(self.navdb, self.field.ident, flight.runway)
         if end is None or not visual or not weather_acceptable(
                 getattr(self.field, "weather", None), end[2],
-                air_carrier=carrier):
+                air_carrier=carrier, vgsi=vgsi):
             return ""
         agl = float(flight.altitude_ft or 0.0) - float(self.field.elevation_ft or 0.0)
         for hit in hits:
