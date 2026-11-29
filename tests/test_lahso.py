@@ -219,3 +219,34 @@ def test_user_landing_clearance_reports_acknowledged_crossing_lahso_traffic():
     clearance = p.cleared_to_land(aircraft, "27", traffic=text)
     assert "cleared to land" in clearance.lower()
     assert "traffic, a cessna landing runway one eight" in clearance.lower()
+
+
+def test_ai_lahso_release_waits_for_the_user_then_crosses_on_readback():
+    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+    from meridianatc.atc.traffic.x_instructions_and_being import _Instructions_and_being
+
+    navdb = _crossing_field()
+    east = navdb.runways("TEST")[0]
+    obj = _Arrivals.__new__(_Arrivals)
+    obj._threshold = lambda runway: (
+        (east.le_lat, east.le_lon, east.le_heading) if runway == "27" else None)
+    obj.user = SimpleNamespace(latitude=east.le_lat, longitude=east.le_lon,
+                               heading=90.0, on_ground=True, has_position=True)
+    obj._already_told = lambda flight, kind: False
+    sent = []
+    obj._exchange = lambda *args, **kwargs: sent.append(kwargs)
+    flight = SimpleNamespace(phase="landed", ground_speed_kt=0.0,
+                             lahso_runway="27", next_at=0.0)
+    obj._advance_arrival(flight, 10.0)
+    assert not sent
+
+    obj.user.latitude += 0.02  # clear of the strip
+    obj._advance_arrival(flight, 12.0)
+    assert sent and sent[0]["command"][0] == "continue"
+
+    obj2 = _Instructions_and_being.__new__(_Instructions_and_being)
+    flight.extending = True
+    obj2._carry_out(flight, SimpleNamespace(
+        kind="continue", values={"lahso_release": "27"}), 12.0)
+    assert flight.lahso_runway == ""
+    assert flight.extending is False

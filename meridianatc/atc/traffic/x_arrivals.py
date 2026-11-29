@@ -164,6 +164,21 @@ class _Arrivals:
             if flight.ground_speed_kt > 30.0:
                 flight.next_at = now + 2.0
                 return
+            if getattr(flight, "lahso_runway", ""):
+                if self._user_using_runway(flight.lahso_runway):
+                    flight.next_at = now + 2.0
+                    return
+                if not self._already_told(flight, "continue"):
+                    self._exchange(
+                        flight, now, "TWR",
+                        controller=lambda c, a, s: c.cross_runway(
+                            a, flight.lahso_runway),
+                        pilot_back=lambda p, a, s: p.cross_runway(
+                            a, flight.lahso_runway),
+                        command=("continue", {"lahso_release": flight.lahso_runway}),
+                    )
+                flight.next_at = now + 2.0
+                return
             if self.ground is not None and not flight.on_layout:
                 self._plan_arrival(flight)
             self._stop_flying(flight)
@@ -380,6 +395,25 @@ class _Arrivals:
         flight.planned_stand = None
         flight.taxi = taxi
 
+    def _user_using_runway(self, runway: str) -> bool:
+        """Whether the person flying is on ``runway`` or established on its
+        final, using the same geometry as the LAHSO acceptance decision."""
+        user = self.user
+        if user is None or not user.has_position:
+            return False
+        end = self._threshold(runway)
+        if end is None:
+            return False
+        from ._shared import offset_from_track
+        along, across = offset_from_track(
+            user.latitude, user.longitude, end[0], end[1], end[2])
+        aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
+        on_strip = (user.on_ground and abs(across) <= 0.05
+                    and -0.15 <= along <= 2.2)
+        on_final = (not user.on_ground and aligned and abs(across) <= 1.0
+                    and 0.0 < -along <= 12.0)
+        return on_strip or on_final
+
     def _arrival_rollout_limit_m(self, flight: Flight) -> float:
         """How far along its runway a LAHSO arrival may use.
 
@@ -418,7 +452,6 @@ class _Arrivals:
             return ""
         try:
             from ..lahso import acceptable, crossings
-            from ._shared import offset_from_track
         except Exception:
             return ""
         try:
@@ -435,17 +468,7 @@ class _Arrivals:
                 if name and name not in ends:
                     ends.append(name)
             for name in ends:
-                end = self._threshold(name)
-                if end is None:
-                    continue
-                along, across = offset_from_track(
-                    user.latitude, user.longitude, end[0], end[1], end[2])
-                aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
-                on_strip = (user.on_ground and abs(across) <= 0.05
-                            and -0.15 <= along <= 2.2)
-                on_final = (not user.on_ground and aligned and abs(across) <= 1.0
-                            and 0.0 < -along <= 12.0)
-                if on_strip or on_final:
+                if self._user_using_runway(name):
                     return name
         return ""
 

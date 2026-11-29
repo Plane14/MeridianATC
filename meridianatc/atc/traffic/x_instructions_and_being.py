@@ -157,6 +157,8 @@ class _Instructions_and_being:
             flight.tight_base = True
         elif kind == "continue":
             flight.extending = False
+            if values.get("lahso_release"):
+                flight.lahso_runway = ""
         elif kind == "heading":
             flight.assigned_heading = float(values.get("heading", flight.heading))
             flight.target.turn = values.get("turn", "")
