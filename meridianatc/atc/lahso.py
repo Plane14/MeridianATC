@@ -194,7 +194,9 @@ def group_minimum_ft(type_code: str, elevation_ft: float = 0.0) -> float:
     if not group or elevation_ft >= 8000.0:
         return 0.0
     if group == 10:
-        return 8000.0
+        # FAA JO 7360.1K table 1 says "greater than 8000 feet", not 8,000:
+        # published distances are whole feet, so 8,001 is the least answer.
+        return 8001.0
     band = max(0, min(7, int(float(elevation_ft or 0.0) // 1000.0)))
     return float(GROUP_MINIMA_FT[group][band])
 

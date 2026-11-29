@@ -596,3 +596,11 @@ def test_circuit_height_is_above_the_landing_threshold_not_the_field():
     assert circuit is not None and reciprocal is not None
     assert circuit.elevation_ft == 700.0
     assert reciprocal.elevation_ft == 500.0
+
+
+def test_group_ten_needs_more_than_eight_thousand_feet():
+    hit = lahso.Crossing("18", 8000.0 / 6076.11549, 0.5, 40.0, -74.0)
+    assert lahso.group_minimum_ft("B744", 0.0) == 8001.0
+    assert not lahso.acceptable(hit, "B744", agl_ft=1500.0)
+    longer = lahso.Crossing("18", 8001.0 / 6076.11549, 0.5, 40.0, -74.0)
+    assert lahso.acceptable(longer, "B744", agl_ft=1500.0)
