@@ -1601,6 +1601,13 @@ class _The_other_aeroplanes:
         self._radio_unprompted(reply.text, station, "airspace", spoken,
                                reply.instruction)
 
+    def _watch_low_altitude(self, state: AircraftState,
+                            session: FlightSession) -> None:
+        self._say_watched(state, session, "low_altitude",
+                          lambda station, spoken: self.low_altitude_watch.look(
+                              session, station, state, language=spoken),
+                          safety=True)
+
     def _watch_restriction(self, state: AircraftState,
                            session: FlightSession) -> None:
         """A VFR flight above the altitude radar holds it under
@@ -1619,9 +1626,12 @@ class _The_other_aeroplanes:
                               session, station, state, language=spoken))
 
     def _say_watched(self, state: AircraftState, session: FlightSession,
-                     why: str, look) -> None:
+                     why: str, look, *, safety: bool = False) -> None:
         station = self.station
-        if station is None or self.stand_down or not self.quiet_enough():
+        if station is None or self.stand_down:
+            return
+        available = not self.radio_busy() if safety else self.quiet_enough()
+        if not available:
             return
         if not self.brain.staffed(station):
             return

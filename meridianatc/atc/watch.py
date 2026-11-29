@@ -43,6 +43,7 @@ import math
 import time
 
 from ..logs import decision
+from ..navdata import terrain
 from ..navdata.build import bearing_deg, project
 from ..navdata.db import NavDB, Station
 from .controller import ControllerBrain, Reply
@@ -1224,6 +1225,62 @@ class RadarServiceWatch:
         instruction = session.remember(Instruction(
             "frequency_change", key, text, {}, readback_required=False))
         return Reply(text, station, instruction=instruction)
+
+
+class LowAltitudeWatch:
+    """Warn radar traffic in unsafe proximity to terrain."""
+
+    AIRPORT_NM = 6.0
+    LOW_IFR_FT = 1000.0
+    PROJECTED_FT = 500.0
+    LOOKAHEAD_MIN = 0.5
+    RAPID_DESCENT_FPM = -1500.0
+    EPISODE = "low_altitude"
+
+    def __init__(self, navdb: NavDB, brain: ControllerBrain):
+        self.navdb = navdb
+        self.brain = brain
+
+    def look(self, session: FlightSession, station: Station | None, state,
+             language: str = "en") -> Reply | None:
+        if station is None or station.position not in RADAR \
+                or not session.established_with(station):
+            return None
+        if state is None or not state.has_position:
+            return None
+        agl = state.altitude_agl_ft
+        if state.on_ground:
+            session.advisories.discard(self.EPISODE)
+            return None
+        if not math.isfinite(agl) or agl <= 0:
+            return None
+        rate = state.vertical_speed_fpm
+        if not math.isfinite(rate):
+            return None
+        projected = agl + self.LOOKAHEAD_MIN * rate
+        hazard = projected < self.PROJECTED_FT and (
+            rate < 0 if session.ifr else rate <= self.RAPID_DESCENT_FPM)
+        if not (hazard or (session.ifr and agl < self.LOW_IFR_FT and rate <= 0)):
+            session.advisories.discard(self.EPISODE)
+            return None
+        if self.navdb.nearest_airport(
+                state.latitude, state.longitude, max_nm=self.AIRPORT_NM,
+                require_runway=True) is not None:
+            session.advisories.discard(self.EPISODE)
+            return None
+        if self.EPISODE in session.advisories:
+            return None
+        airport = self.navdb.airport(station.ident)
+        minimum = terrain.floor_ft(state.latitude, state.longitude,
+                                   state.altitude_ft - agl)
+        p = self.brain.for_station(station, language)
+        session.aircraft.language = language_of(p)
+        alert = p.low_altitude_alert(session.aircraft, minimum,
+                                     self.brain._transition_altitude(airport))
+        session.advisories.add(self.EPISODE)
+        decision("low_altitude_alert", station=station.callsign, agl_ft=round(agl),
+                 projected_ft=round(projected), minimum_ft=minimum)
+        return Reply(alert, station)
 
 
 class RestrictionWatch:

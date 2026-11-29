@@ -1243,6 +1243,16 @@ class FrenchPhraseology:
         # UNVERIFIED: DGAC wording.
         return _join(aircraft.spoken(True), "annoncez votre altitude") + "."
 
+    def low_altitude_alert(self, aircraft: Aircraft, minimum_ft: float = 0.0,
+                           transition: int = 0) -> str:
+        """Alerte de sécurité relief (Doc 4444 12.3.1 TERRAIN ALERT).
+        UNVERIFIED: DGAC wording."""
+        return _join(aircraft.spoken(False), "alerte relief",
+                     "vérifiez votre altitude immédiatement",
+                     f"altitude minimale de sécurité "
+                     f"{self.alt(minimum_ft, transition)}"
+                     if minimum_ft > 0 else "") + "."
+
     def descend_at_or_below(self, aircraft: Aircraft, altitude_ft: float, *,
                             transition_altitude: int = 0,
                             shown_ft: float = 0.0) -> str:

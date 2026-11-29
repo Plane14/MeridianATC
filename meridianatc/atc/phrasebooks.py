@@ -224,6 +224,9 @@ SPANISH = Phrasebook(
         "say_again": "repita",
         # UNVERIFIED: the three below; no national manual consulted.
         "say_altitude": "notifique altitud",
+        # UNVERIFIED: Doc 4444 TERRAIN ALERT, translated.
+        "terrain_alert": "alerta de terreno, compruebe su altitud inmediatamente",
+        "minimum_altitude_is": "altitud mínima de seguridad {altitude}",
         "descend_at_or_below": "descienda a {altitude} o por debajo",
         "i_show_you_at": "le tengo a {altitude}",
         "say_again_item": "repita su {item}",
@@ -592,6 +595,9 @@ GERMAN = Phrasebook(
         "say_again": "wiederholen Sie",
         # UNVERIFIED: the three below; no national manual consulted.
         "say_altitude": "melden Sie Ihre Höhe",
+        # UNVERIFIED: Doc 4444 TERRAIN ALERT, translated.
+        "terrain_alert": "Geländewarnung, überprüfen Sie sofort Ihre Höhe",
+        "minimum_altitude_is": "Mindestsicherheitshöhe {altitude}",
         "descend_at_or_below": "sinken Sie auf {altitude} oder darunter",
         "i_show_you_at": "ich habe Sie in {altitude}",
         "say_again_item": "wiederholen Sie {item}",
@@ -956,6 +962,9 @@ ITALIAN = Phrasebook(
         "say_again": "ripeta",
         # UNVERIFIED: the three below; no national manual consulted.
         "say_altitude": "riporti l'altitudine",
+        # UNVERIFIED: Doc 4444 TERRAIN ALERT, translated.
+        "terrain_alert": "allarme terreno, controlli immediatamente la sua altitudine",
+        "minimum_altitude_is": "altitudine minima di sicurezza {altitude}",
         "descend_at_or_below": "scenda a {altitude} o al di sotto",
         "i_show_you_at": "la vedo a {altitude}",
         "say_again_item": "ripeta {item}",
@@ -1321,6 +1330,9 @@ PORTUGUESE = Phrasebook(
         "say_again": "repita",
         # UNVERIFIED: the three below; no national manual consulted.
         "say_altitude": "informe a altitude",
+        # UNVERIFIED: Doc 4444 TERRAIN ALERT, translated.
+        "terrain_alert": "alerta de terreno, verifique imediatamente a sua altitude",
+        "minimum_altitude_is": "altitude mínima de segurança {altitude}",
         "descend_at_or_below": "desça para {altitude} ou abaixo",
         "i_show_you_at": "tenho-o a {altitude}",
         "say_again_item": "repita {item}",

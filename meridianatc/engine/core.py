@@ -26,6 +26,7 @@ from ._shared import (
     IntentParser,
     LandingMonitor,
     Lod,
+    LowAltitudeWatch,
     ManualSource,
     MicrophoneCapture,
     NavDB,
@@ -332,6 +333,7 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         self.crossing_watch = CrossingWatch(self.navdb, self.brain)
         # And the code the box shows against the one the flight was given.
         self.transponder_watch = TransponderWatch(self.navdb, self.brain)
+        self.low_altitude_watch = LowAltitudeWatch(self.navdb, self.brain)
         self.taxi_watch = TaxiWatch(self.navdb, self.brain)
         self.deviation_watch = DeviationAssistWatch(self.navdb, self.brain)
         self.airspace_watch = AirspaceWatch(self.navdb, self.brain)
@@ -1118,4 +1120,3 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         if not state.has_position:
             return None
         return self.navdb.home_airport(state.latitude, state.longitude)
-

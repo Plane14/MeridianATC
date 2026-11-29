@@ -407,6 +407,79 @@ def test_restriction_say_altitude_is_stamped_for_the_crew_to_answer():
     assert session.deviation_query_at == 100.0
 
 
+@pytest.mark.parametrize("ifr,agl,rate,expected", [
+    (True, 800, 0, True),
+    (True, 800, 200, False),
+    (True, 1300, -1800, True),
+    (True, 1300, -1200, False),
+    (False, 600, -600, False),
+    (False, 1000, -1600, True),
+    (False, 1800, -1600, False),
+    (True, 0, -1800, False),
+])
+def test_low_altitude_watch_uses_projected_agl(ifr, agl, rate, expected):
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession, station_key
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import LowAltitudeWatch
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    nav = Mock()
+    nav.nearest_airport.return_value = None
+    nav.airport.return_value = None
+    watch = LowAltitudeWatch(nav, ControllerBrain(nav, Phraseology(dialect="faa")))
+    station = Station("TEST", "APP", 124.5, "Approach")
+    session = FlightSession(Aircraft(parse_callsign("N123")), ifr=ifr)
+    session.contacted.add(station_key(station))
+    state = AircraftState(latitude=50, longitude=3, on_ground=False,
+                          altitude_ft=2500, altitude_agl_ft=agl,
+                          vertical_speed_fpm=rate)
+    assert (watch.look(session, station, state) is not None) is expected
+
+
+def test_low_altitude_watch_contact_airport_and_episode(monkeypatch):
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession, station_key
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import LowAltitudeWatch
+    from meridianatc.navdata import terrain
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    nav = Mock()
+    nav.airport.return_value = None
+    brain = ControllerBrain(nav, Phraseology())
+    brain.for_station = lambda *_: Phraseology(dialect="faa")
+    watch = LowAltitudeWatch(nav, brain)
+    station = Station("TEST", "APP", 124.5, "Approach")
+    tower = Station("TEST", "TWR", 119.0, "Tower")
+    session = FlightSession(Aircraft(parse_callsign("N123")), ifr=True)
+    state = AircraftState(latitude=50, longitude=3, on_ground=False,
+                          altitude_ft=2500, altitude_agl_ft=800)
+    assert watch.look(session, station, state) is None
+    session.contacted.update([station_key(station), station_key(tower)])
+    assert watch.look(session, tower, state) is None
+    assert watch.look(session, station, state) is None
+    nav.nearest_airport.assert_called_once_with(50, 3, max_nm=6, require_runway=True)
+
+    nav.nearest_airport.return_value = None
+    monkeypatch.setattr(terrain, "floor_ft", lambda *_: 3200)
+    assert "The MVA in your area is" in watch.look(session, station, state).text
+    assert watch.look(session, station, state) is None
+    state.altitude_agl_ft = 2000
+    assert watch.look(session, station, state) is None
+    state.altitude_agl_ft = 800
+    monkeypatch.setattr(terrain, "floor_ft", lambda *_: 0)
+    assert "The MVA" not in watch.look(session, station, state).text
+
+
 # ------------------------------------------------------------------
 # asking for the pressure setting
 # ------------------------------------------------------------------

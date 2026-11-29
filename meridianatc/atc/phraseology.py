@@ -1865,6 +1865,27 @@ class Phraseology:
         """Asked before anything is assumed: the readout may be wrong."""
         return _join(aircraft.spoken(True), "say altitude") + "."
 
+    def low_altitude_alert(self, aircraft: Aircraft, minimum_ft: float = 0.0,
+                           transition: int = 0) -> str:
+        """A safety alert for unsafe proximity to terrain.
+
+        FAA JO 7110.65 2-1-6a: "(identification) LOW ALTITUDE ALERT, CHECK
+        YOUR ALTITUDE IMMEDIATELY. THE (MEA/MVA/MOCA/MIA) IN YOUR AREA IS
+        (altitude)". ICAO Doc 4444 12.3.1: "(call sign) TERRAIN ALERT
+        (suggested pilot action, if possible)". The full call sign: this is
+        the transmission that must not be taken for somebody else's.
+        """
+        minimum = self.alt(minimum_ft, transition) if minimum_ft > 0 else ""
+        if self.dialect == "faa":
+            text = _join(aircraft.spoken(False), "low altitude alert",
+                         "check your altitude immediately") + "."
+            if minimum:
+                text += f" The MVA in your area is {minimum}."
+            return text
+        return _join(aircraft.spoken(False), "terrain alert",
+                     "check your altitude immediately",
+                     f"minimum safe altitude {minimum}" if minimum else "") + "."
+
     def descend_at_or_below(self, aircraft: Aircraft, altitude_ft: float, *,
                             transition_altitude: int = 0,
                             shown_ft: float = 0.0) -> str:

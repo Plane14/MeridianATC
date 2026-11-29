@@ -133,7 +133,8 @@ PHRASE_KEYS: tuple[str, ...] = (
     "at_or_below", "turn_heading", "fly_heading", "direct_to",
     "resume_own_navigation", "maintain_speed", "reduce_speed", "or_greater",
     "or_less", "resume_normal_speed", "traffic", "oclock", "at_distance",
-    "altitude_unknown", "say_altitude", "descend_at_or_below", "i_show_you_at",
+    "altitude_unknown", "say_altitude", "terrain_alert", "minimum_altitude_is",
+    "descend_at_or_below", "i_show_you_at",
     "traffic_no_factor", "maintain_visual_separation",
     "follow_that_traffic",
     # approach
@@ -1400,6 +1401,14 @@ class LocalisedPhraseology:
 
     def say_altitude(self, aircraft: Aircraft) -> str:
         return _join(aircraft.spoken(True), self._("say_altitude")) + "."
+
+    def low_altitude_alert(self, aircraft: Aircraft, minimum_ft: float = 0.0,
+                           transition: int = 0) -> str:
+        """Doc 4444 12.3.1 TERRAIN ALERT, in the book's language."""
+        return _join(aircraft.spoken(False), self._("terrain_alert"),
+                     self._("minimum_altitude_is").format(
+                         altitude=self.alt(minimum_ft, transition))
+                     if minimum_ft > 0 else "") + "."
 
     def descend_at_or_below(self, aircraft: Aircraft, altitude_ft: float, *,
                             transition_altitude: int = 0,

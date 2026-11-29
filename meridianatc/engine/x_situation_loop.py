@@ -220,6 +220,8 @@ class _Situation_loop:
             self.online.poll()
             self._watch_for_humans(state)
 
+        self._watch_low_altitude(state, session)
+
         # A liftoff off a landing rollout is classified first, so that the
         # surface watch does not take a bounce for a takeoff.
         with timed("tick.phase", warn_over_ms=500):
@@ -393,4 +395,3 @@ class _Situation_loop:
             self._traffic_queue.clear()
             self.simtraffic.sync([])
             self.simvehicles.sync([])
-
