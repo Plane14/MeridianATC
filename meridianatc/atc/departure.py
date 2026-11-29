@@ -92,9 +92,13 @@ class DepartureWatch:
         if session.emergency:
             return None
         if session.phase in (Phase.LANDED, Phase.TAXI_IN):
-            # Down and rolling out -- or on the taxiway out still inside
-            # the runway strip: the runway wants it moving when somebody
-            # is on final behind it, and "expedite" is the call for that.
+            # Down and rolling out -- or stopped at a LAHSO point waiting
+            # for the crossing operation to clear: either way the runway
+            # still wants working, and the taxi-in is the release.
+            released = self._release_lahso(session, station, state, weather_for,
+                                           language)
+            if released is not None:
+                return released
             return self._expedite_the_rollout(
                 session, station, state, now, language)
         if session.cleared_takeoff:
@@ -184,12 +188,16 @@ class DepartureWatch:
         field = self.navdb.airport(station.ident)
         occupants = self.brain.runway_occupants(
             field, session.departure_runway)
-        if not occupants:
+        crossing = self.brain.intersecting_runway_blocked(
+            field, session.departure_runway)
+        if not isinstance(crossing, tuple):
+            crossing = None
+        if not occupants and crossing is None:
             return None
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
-        described = (occupants[0].describe(language_of(p))
-                     if occupants else "")
+        other = occupants[0] if occupants else crossing[1]
+        described = other.describe(language_of(p))
         session.takeoff_cancelled = True
         if self._rolled_for != session.cleared_takeoff_at \
                 or not session.cleared_takeoff_at:
@@ -200,7 +208,7 @@ class DepartureWatch:
             session.cleared_takeoff_at = 0.0
         decision("takeoff_cancelled", airport=station.ident,
                  runway=session.departure_runway,
-                 who=occupants[0].written or None)
+                 who=other.written or None)
         return Reply(
             p.cancel_takeoff(
                 session.aircraft, p.traffic_on_runway(described)),
@@ -282,6 +290,34 @@ class DepartureWatch:
     # bought for. The same figure the traffic side gives its aeroplanes
     # (x_instructions_and_being).
     EXPEDITE_WINDOW_S = 90.0
+
+    def _release_lahso(self, session, station, state, weather_for,
+                       language) -> Reply | None:
+        """Taxi-in once a LAHSO aircraft is stopped and the crossing operation
+        has passed or cleared the intersection.
+
+        The LAHSO clearance itself is only permission to land short of the
+        crossing strip. It is not permission to enter that strip afterwards:
+        the release is the ordinary taxi-to-parking clearance, whose route
+        planner names and protects the crossing runway again if the stand
+        lies beyond it.
+        """
+        if not getattr(session, "lahso_runway", ""):
+            return None
+        if not getattr(state, "on_ground", True) or float(
+                getattr(state, "ground_speed_kt", 0.0) or 0.0) > 1.0:
+            return None
+        field = self.navdb.airport(station.ident)
+        runway = session.arrival_runway or session.departure_runway
+        if self.brain.intersecting_runway_blocked(field, runway) is not None:
+            return None
+        p = self.brain.for_station(station, language)
+        session.aircraft.language = language_of(p)
+        weather = self._weather(weather_for, field, station)
+        decision("lahso_release", airport=station.ident, runway=runway,
+                 crossing=session.lahso_runway)
+        session.clear_lahso()
+        return self.brain._issue_taxi_in(session, station, weather, p, state)
 
     def _expedite_the_rollout(self, session, station, state, now,
                               language) -> Reply | None:

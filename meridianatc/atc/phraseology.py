@@ -733,6 +733,8 @@ class Phraseology:
         sequence: str = "",
         abbreviated: bool = True,
         caution: str = "",
+        hold_short: str = "",
+        traffic: str = "",
     ) -> str:
         parts = [self.addressed(aircraft, station, abbreviated)]
         if sequence:
@@ -743,6 +745,12 @@ class Phraseology:
             parts.append(caution)
         parts.append(f"runway {self.rwy(runway)}")
         parts.append("cleared to land")
+        if hold_short:
+            # FAA JO 7110.65 3-10-5: RUNWAY (number) CLEARED TO LAND,
+            # HOLD SHORT OF RUNWAY (number), traffic information.
+            parts.append(f"hold short of runway {self.rwy(hold_short)}")
+            if traffic:
+                parts.append(traffic)
         return _join(*parts) + "."
 
     def change_runway_cleared_to_land(

@@ -2284,7 +2284,10 @@ class _The_phase_machine:
                 # wheel that still steers when the rudder has stopped
                 # answering.
                 d.elevator(0.6)
-            if gs > self._expedite_kt(state, self.performance.taxi_kt) + 5.0:
+            lahso_m = self._lahso_stop_distance_m(state)
+            lahso_stop = lahso_m is not None
+            if lahso_stop or gs > self._expedite_kt(
+                    state, self.performance.taxi_kt) + 5.0:
                 # Reverse out to sixty knots where a fast aeroplane has
                 # it -- then the wheel brakes, graduated with speed the
                 # way the autobrake detents a crew actually selects are.
@@ -2305,6 +2308,17 @@ class _The_phase_machine:
                 # comes out -- graduated with speed the way the
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
+                if lahso_stop:
+                    speed_ms = gs * 0.514444
+                    # v^2/(2a) at a conservative 3 m/s^2, plus the control
+                    # latency the rollout itself has. Inside that figure the
+                    # hold is made with full braking; further out the normal
+                    # rollout braking continues toward it.
+                    stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+                    if lahso_m <= stopping_m:
+                        brake = 1.0
+                    elif lahso_m < 140.0:
+                        brake = max(brake, 0.7)
                 if not tail and not castor:
                     d.brakes(brake)
                 else:

@@ -560,6 +560,25 @@ class _Taxi:
                 self._goto_sub("park")
                 return
 
+    def _lahso_stop_distance_m(self, state):
+        """Metres still available before the acknowledged LAHSO point.
+
+        The margin is the crossing strip's protection rather than the point
+        itself: the aeroplane stops before the intersection, not with its
+        nose in it. Once ATC releases the restriction the session fields are
+        cleared and the ordinary rollout/taxi logic resumes.
+        """
+        session = getattr(self, "session", None)
+        if session is None or not getattr(session, "lahso_runway", ""):
+            return None
+        lat = float(getattr(session, "lahso_lat", 0.0) or 0.0)
+        lon = float(getattr(session, "lahso_lon", 0.0) or 0.0)
+        if not lat or not lon or not getattr(state, "has_position", True):
+            return None
+        metres = haversine_nm(state.latitude, state.longitude,
+                              lat, lon) * 1852.0
+        return max(0.0, metres - 35.0)
+
     def _bars_stop_m(self) -> float:
         """Metres the datum keeps from the bars for the nose to sit just
         short of them.

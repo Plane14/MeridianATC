@@ -129,7 +129,9 @@ def readback(instruction: Instruction, aircraft: Aircraft,
                 aircraft, str(values.get("runway", "")),
                 intersection=str(values.get("intersection", "")))
         if kind == "landing_clearance":
-            return speech.land(aircraft, str(values.get("runway", "")))
+            return speech.land(
+                aircraft, str(values.get("runway", "")),
+                hold_short=str(values.get("lahso_runway", "")))
         if kind == "go_around":
             return speech.going_around(
                 aircraft, float(values.get("altitude_ft", 0) or 0))

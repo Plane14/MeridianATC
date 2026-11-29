@@ -556,6 +556,14 @@ class FlightSession:
     # 7110.65 3-7-1); both empty/zero for a full-length departure.
     departure_intersection: str = ""
     departure_remaining_m: float = 0.0
+    # An acknowledged LAHSO restriction: the crossing runway and the point
+    # on the landing runway before which the aircraft must stop. Empty/zero
+    # for an unrestricted landing; cleared when the restriction is spent or
+    # the landing is abandoned.
+    lahso_runway: str = ""
+    lahso_lat: float = 0.0
+    lahso_lon: float = 0.0
+    lahso_distance_nm: float = 0.0
     # The autonomous first officer's own preference for an intersection
     # departure: rolled once a flight, the way a crew's habit is, and
     # only ever an ask -- the taxi planner still decides whether the
@@ -799,6 +807,15 @@ class FlightSession:
             self.squawk_assigned = True
         if values.get("altimeter"):
             self.altimeter = float(values["altimeter"])
+        if kind == "landing_clearance":
+            if values.get("lahso_runway"):
+                self.accept_lahso(
+                    str(values.get("lahso_runway", "")),
+                    float(values.get("lahso_lat", 0.0) or 0.0),
+                    float(values.get("lahso_lon", 0.0) or 0.0),
+                    float(values.get("lahso_distance_nm", 0.0) or 0.0))
+            else:
+                self.clear_lahso()
         if "runway" in values and kind not in ("cross_runway", "hold_short"):
             # A crossing or a hold-short names the runway it is ABOUT --
             # the pavement being crossed or held short of -- not the one
@@ -809,6 +826,21 @@ class FlightSession:
                 self.departure_runway = str(values["runway"])
             else:
                 self.arrival_runway = str(values["runway"])
+
+    def accept_lahso(self, runway: str, lat: float, lon: float,
+                     distance_nm: float) -> None:
+        """Record the hold-short point of an accepted LAHSO clearance."""
+        self.lahso_runway = str(runway or "")
+        self.lahso_lat = float(lat or 0.0)
+        self.lahso_lon = float(lon or 0.0)
+        self.lahso_distance_nm = float(distance_nm or 0.0)
+
+    def clear_lahso(self) -> None:
+        """Spend or abandon the LAHSO restriction."""
+        self.lahso_runway = ""
+        self.lahso_lat = 0.0
+        self.lahso_lon = 0.0
+        self.lahso_distance_nm = 0.0
 
     def allow_runway(self, runway: str) -> None:
         """Record that the aircraft may now occupy a runway.

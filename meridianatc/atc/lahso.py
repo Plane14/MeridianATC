@@ -1,0 +1,160 @@
+"""Intersecting-runway geometry and LAHSO feasibility.
+
+The simulator and the navigation data do not publish an airport's approved
+LAHSO table. This module therefore does the conservative part that can be
+known: where two physical strips intersect, how much landing distance is
+available to that point, and whether the type's measured/estimated landing
+performance leaves a margin. A point that cannot be proved is not a LAHSO
+point.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from ..navdata.build import project
+from ..navdata.db import normalize_runway
+from .circuit import runway_length_nm
+from .final import final_for
+from .flying import performance_for
+
+# FAA Order JO 7110.118C: the available landing distance to a LAHSO point is
+# never less than 2,500 ft.
+MIN_ALD_FT = 2500.0
+# The acceptance model adds margin rather than planning a maximum-performance
+# stop on the exact brickwork.
+SAFETY_MARGIN = 1.25
+# Flare/touchdown dispersion before braking proper begins.
+TOUCHDOWN_DISPERSION_FT = 900.0
+# A transport/braking figure in feet per second squared, conservative for a
+# dry runway with spoilers and brakes in normal use.
+BRAKING_DECEL_FPS2 = 8.0
+FT_PER_NM = 6076.11549
+KT_TO_FPS = 1.68780986
+
+
+@dataclass(frozen=True)
+class Crossing:
+    """Where another strip crosses the landing/departure direction."""
+
+    runway: str
+    along_nm: float          # from this direction's threshold
+    other_along_nm: float    # from the other direction's threshold
+    lat: float
+    lon: float
+
+    @property
+    def ald_ft(self) -> float:
+        return self.along_nm * FT_PER_NM
+
+
+def _direction(course: float) -> tuple[float, float]:
+    """East/north unit vector for a true course."""
+    rad = math.radians(course)
+    return math.sin(rad), math.cos(rad)
+
+
+def _xy(lat: float, lon: float, lat0: float, lon0: float) -> tuple[float, float]:
+    """Small-field east/north nautical-mile coordinates relative to lat0/lon0."""
+    north = (lat - lat0) * 60.0
+    east = (lon - lon0) * 60.0 * math.cos(math.radians(lat0))
+    return east, north
+
+
+def _same_strip(a: str, b: str) -> bool:
+    """Whether two directions are ends of one physical strip."""
+    aa, bb = normalize_runway(a), normalize_runway(b)
+    if aa == bb:
+        return True
+    for x, y in ((aa, bb), (bb, aa)):
+        try:
+            num = int(x[:2])
+            reciprocal = f"{((num + 17) % 36) + 1:02d}"
+            if y.startswith(reciprocal):
+                return True
+        except (TypeError, ValueError):
+            pass
+    return False
+
+
+def crossing(navdb, ident: str, runway: str, other: str) -> Crossing | None:
+    """The point where ``other``'s strip crosses ``runway``'s centreline.
+
+    Both directions are measured from their own landing thresholds. Parallel
+    strips, ends of the same strip, and centrelines intersecting outside
+    either published pavement end are not crossings.
+    """
+    if _same_strip(runway, other):
+        return None
+    first = final_for(navdb, ident, runway)
+    second = final_for(navdb, ident, other)
+    if first is None or second is None:
+        return None
+    length_a = runway_length_nm(navdb, ident, runway)
+    length_b = runway_length_nm(navdb, ident, other)
+    if length_a <= 0.0 or length_b <= 0.0:
+        return None
+    ux, uy = _direction(first.course)
+    vx, vy = _direction(second.course)
+    qx, qy = _xy(second.lat, second.lon, first.lat, first.lon)
+    det = ux * vy - uy * vx
+    if abs(det) < 0.05:      # about three degrees: parallel for this purpose
+        return None
+    # p + t*u = q + s*v, all in nautical miles of east/north.
+    t = (qx * vy - qy * vx) / det
+    s = (qx * uy - qy * ux) / det
+    if not (0.0 <= t <= length_a and 0.0 <= s <= length_b):
+        return None
+    lat, lon = project(first.lat, first.lon, first.course, t)
+    return Crossing(normalize_runway(other), t, s, lat, lon)
+
+
+def crossings(navdb, ident: str, runway: str) -> list[Crossing]:
+    """Every other strip crossing ``runway``, nearest its threshold first."""
+    found = []
+    try:
+        ends = list(navdb.runway_ends(ident))
+    except Exception:
+        return []
+    for other, _heading, _row in ends:
+        hit = crossing(navdb, ident, runway, other)
+        if hit is not None and all(not _same_strip(hit.runway, x.runway)
+                                   for x in found):
+            found.append(hit)
+    found.sort(key=lambda x: x.along_nm)
+    return found
+
+
+def required_landing_ft(type_code: str, *, light: bool = False) -> float:
+    """A conservative landing distance for accepting LAHSO.
+
+    The estimate uses the type's final-approach speed as touchdown speed,
+    normal braking, touchdown dispersion, and a 25 percent margin. It is not
+    a substitute for the approved airport LAHSO table; it is the reason the
+    autonomous aircraft can refuse a geometrically legal but physically
+    impossible restriction.
+    """
+    perf = performance_for(type_code, light=light)
+    speed_fps = max(55.0, float(perf.approach_kt or 120.0)) * KT_TO_FPS
+    braking = speed_fps * speed_fps / (2.0 * BRAKING_DECEL_FPS2)
+    return (TOUCHDOWN_DISPERSION_FT + braking) * SAFETY_MARGIN
+
+
+def acceptable(crossing_point: Crossing, type_code: str, *,
+               light: bool = False, agl_ft: float = 9999.0) -> bool:
+    """Whether the type can accept this hold-short point now.
+
+    FAA JO 7110.65 3-10-5 notes that pilots may be unable to accept below
+    1,000 ft AGL. Below that the autonomous first officer does not accept a
+    new restriction; above it the answer is the ALD against the type's
+    conservative landing distance.
+    """
+    if agl_ft < 1000.0:
+        return False
+    return (crossing_point.ald_ft >= MIN_ALD_FT
+            and crossing_point.ald_ft >= required_landing_ft(type_code, light=light))
+
+
+__all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
+           "required_landing_ft"]

@@ -1906,7 +1906,8 @@ class ArrivalWatch:
         if session.landing_anticipated:
             occupants = [o for o in occupants
                          if o.written == session.landing_anticipated]
-        if occupants:
+        crossing = self.brain.intersecting_runway_blocked(field, runway)
+        if occupants or crossing is not None:
             final = final_for(self.navdb, field.ident, runway)
             close = (final is not None
                      and final.distance(state) <= self.brain.GO_AROUND_NM)
