@@ -334,8 +334,12 @@ def circuit_for(navdb, ident: str, runway: str, side: str = DEFAULT_SIDE,
     final = final_for(navdb, ident, runway)
     if final is None:
         return None
+    from .final import threshold_elevation_ft
+
     airport = navdb.airport(ident)
-    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    elevation = threshold_elevation_ft(navdb, ident, runway)
+    if elevation is None:
+        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
     return Circuit(final.runway, final.lat, final.lon, final.course,
                    side or DEFAULT_SIDE, height_agl_ft, elevation,
                    runway_length_nm(navdb, ident, runway))

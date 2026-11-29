@@ -579,3 +579,20 @@ def test_landing_direction_length_starts_at_the_displaced_threshold():
     full = 8000.0 / 6076.11549
     assert abs(available - (full - 1000.0 / 6076.11549)) < 0.01
     assert abs(reciprocal - full) < 0.01
+
+
+def test_circuit_height_is_above_the_landing_threshold_not_the_field():
+    from dataclasses import replace
+
+    from meridianatc.atc.circuit import circuit_for
+
+    base = _runway("27", "09", 40.0, -74.0, 90.0, 8000.0)
+    rising = replace(base, le_elev_ft=700.0, he_elev_ft=500.0)
+    airport = SimpleNamespace(elev_ft=500.0)
+    navdb = SimpleNamespace(runways=lambda ident: [rising],
+                            airport=lambda ident: airport)
+    circuit = circuit_for(navdb, "TEST", "27")
+    reciprocal = circuit_for(navdb, "TEST", "09")
+    assert circuit is not None and reciprocal is not None
+    assert circuit.elevation_ft == 700.0
+    assert reciprocal.elevation_ft == 500.0

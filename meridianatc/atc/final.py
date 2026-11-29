@@ -92,6 +92,24 @@ class Final:
         return self.aligned(state) if aligned else True
 
 
+def threshold_elevation_ft(navdb, ident: str, runway: str) -> float | None:
+    """The landing threshold's own elevation, or None where the runway data
+    does not carry one. Zero is a valid sea-level answer, not missing data."""
+    wanted = normalize_runway(runway)
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        return None
+    for rw in rows:
+        for end, prefix in ((getattr(rw, "le_ident", ""), "le"),
+                            (getattr(rw, "he_ident", ""), "he")):
+            if normalize_runway(end or "") != wanted:
+                continue
+            value = getattr(rw, f"{prefix}_elev_ft", None)
+            return float(value) if value is not None else None
+    return None
+
+
 def course_over_ground(state) -> float | None:
     """The way the aeroplane is going.
 
