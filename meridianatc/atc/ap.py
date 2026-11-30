@@ -281,14 +281,14 @@ class FlightDirector:
                 if self._xp_alias("autopilot") or self._xp_alias("autopilot2"):
                     return True
                 return self._colimata_toggle(
-                    "autopilot", "Colimata/Concorde_FXP/AP/AP/AP1_main_TOGGLE", True)
+                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", True)
             ok = True
             if self._xp_alias("autopilot") or self._colimata_sent.get("autopilot"):
                 ok = self._colimata_toggle(
-                    "autopilot", "Colimata/Concorde_FXP/AP/AP/AP1_main_TOGGLE", False) and ok
+                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", False) and ok
             if self._xp_alias("autopilot2") or self._colimata_sent.get("autopilot2"):
                 ok = self._colimata_toggle(
-                    "autopilot2", "Colimata/Concorde_FXP/AP/AP/AP2_main_TOGGLE", False) and ok
+                    "autopilot2", "Colimata/Concorde_FXP/AP/AP2_main_TOGGLE", False) and ok
             return ok
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
         return ok or self.send(b"AP_MASTER", 0)
@@ -298,7 +298,7 @@ class FlightDirector:
         or explicit event exists; ``TOGGLE_FLIGHT_DIRECTOR`` last."""
         if self._model == "colimata_concorde":
             return self._colimata_write("con_ap_fd1", on) or self._colimata_toggle(
-                "con_ap_fd1", "Colimata/Concorde_FXP/AP/AP/Flight_director_1", on)
+                "con_ap_fd1", "Colimata/Concorde_FXP/AP/Flight_director_1", on)
         ok = self.write("AUTOPILOT FLIGHT DIRECTOR ACTIVE", 1.0 if on else 0.0)
         return ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
 
@@ -332,9 +332,9 @@ class FlightDirector:
             self._colimata_target(
                 "Colimata/CON_AP_sw_ap2_hdg_trk_to_i", 1.0)
             self._colimata_toggle(
-                "con_ap_hdg", "Colimata/Concorde_FXP/AP/AP/AP_HDG_hold_TOGGLE", False)
+                "con_ap_hdg", "Colimata/Concorde_FXP/AP/AP_HDG_hold_TOGGLE", False)
             self._colimata_toggle(
-                "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP/AP_TRK_HDG_TOGGLE", True)
+                "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE", True)
         bug = int(round((degrees % 360.0) * AXIS_MAX / 360.0))
         ok = self.send(b"AP_HEADING_BUG_SET_EX1", bug)
         if not ok:
@@ -355,7 +355,7 @@ class FlightDirector:
             self._dcd_mode("AP_LAT_MODE", 7, on)
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_ins", "Colimata/Concorde_FXP/AP/AP/AP_INS_TOGGLE", on)
+                "con_ap_ins", "Colimata/Concorde_FXP/AP/AP_INS_TOGGLE", on)
         return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
@@ -398,14 +398,14 @@ class FlightDirector:
                 # ALT ACQ flies the selected altitude; ALT HOLD merely
                 # freezes the altitude already being flown.
                 self._colimata_toggle(
-                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP/AP_ALT_hold_TOGGLE", False)
+                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE", False)
                 self._colimata_toggle(
-                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP/AP_ALT_ACQ_TOGGLE", True)
+                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE", True)
             else:
                 self._colimata_toggle(
-                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP/AP_ALT_ACQ_TOGGLE", False)
+                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE", False)
                 self._colimata_toggle(
-                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP/AP_ALT_hold_TOGGLE", False)
+                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE", False)
         return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
@@ -423,7 +423,7 @@ class FlightDirector:
             self._dcd_mode("AP_VERT_MODE", 7, on)
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_vs", "Colimata/Concorde_FXP/AP/AP/AP_VERT_SPEED_TOGGLE", on)
+                "con_ap_vs", "Colimata/Concorde_FXP/AP/AP_VERT_SPEED_TOGGLE", on)
         return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
@@ -432,7 +432,7 @@ class FlightDirector:
             self._dcd_mode("AP_VERT_MODE", 5, on)
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_max_climb", "Colimata/Concorde_FXP/AP/AP/AP_MAX_CLIMB_TOGGLE", on)
+                "con_ap_max_climb", "Colimata/Concorde_FXP/AP/AP_MAX_CLIMB_TOGGLE", on)
         name = (b"FLIGHT_LEVEL_CHANGE_ON" if on
                 else b"FLIGHT_LEVEL_CHANGE_OFF")
         return self.send(name, 0)
@@ -447,7 +447,7 @@ class FlightDirector:
     def pitch_leveler(self, on: bool = True) -> bool:
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_pitch", "Colimata/Concorde_FXP/AP/AP/AP_PITCH_hold_TOGGLE", on)
+                "con_ap_pitch", "Colimata/Concorde_FXP/AP/AP_PITCH_hold_TOGGLE", on)
         return self.send(b"AP_PITCH_LEVELER_ON" if on else b"AP_PITCH_LEVELER_OFF", 0)
 
     def radio_altitude(self, on: bool = True) -> bool:
@@ -481,7 +481,7 @@ class FlightDirector:
             # aeroplane is away from it the mode is acquisition, at the
             # target the same control holds it.
             self._colimata_toggle(
-                "con_ap_ias", "Colimata/Concorde_FXP/AP/AP/AP_IAS_h_byap_TOGGLE", on)
+                "con_ap_ias", "Colimata/Concorde_FXP/AP/AP_IAS_h_byap_TOGGLE", on)
         return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
@@ -489,7 +489,7 @@ class FlightDirector:
             self._dcd_mode("AP_LONG_MODE", 3, on)
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_mach", "Colimata/Concorde_FXP/AP/AP/AP_M_h_byap_TOGGLE", on)
+                "con_ap_mach", "Colimata/Concorde_FXP/AP/AP_M_h_byap_TOGGLE", on)
         return self.send(b"AP_MACH_ON" if on else b"AP_MACH_OFF", 0)
 
     # -- approach ----------------------------------------------------------
@@ -503,7 +503,7 @@ class FlightDirector:
             self._dcd_mode("AP_LAT_MODE", 8, on)
         if self._model == "colimata_concorde":
             self._colimata_toggle(
-                "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP/AP_VOR_LOC_TOGGLE", on)
+                "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", on)
         return self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
 
     def approach(self, on: bool = True) -> bool:
@@ -520,18 +520,18 @@ class FlightDirector:
                 # Concorde has no single modern APP mode: VOR/LOC is
                 # lateral guidance and GLIDE is the vertical half.
                 self._colimata_toggle(
-                    "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP/AP_TRK_HDG_TOGGLE", False)
+                    "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE", False)
                 self._colimata_toggle(
-                    "con_ap_ins", "Colimata/Concorde_FXP/AP/AP/AP_INS_TOGGLE", False)
+                    "con_ap_ins", "Colimata/Concorde_FXP/AP/AP_INS_TOGGLE", False)
                 self._colimata_toggle(
-                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP/AP_VOR_LOC_TOGGLE", True)
+                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", True)
                 self._colimata_toggle(
-                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP/AP_GLIDE_TOGGLE", True)
+                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE", True)
             else:
                 self._colimata_toggle(
-                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP/AP_VOR_LOC_TOGGLE", False)
+                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", False)
                 self._colimata_toggle(
-                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP/AP_GLIDE_TOGGLE", False)
+                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE", False)
         return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------
@@ -543,7 +543,7 @@ class FlightDirector:
             if self._xp_alias("con_ap_at1") or self._xp_alias("con_ap_at2"):
                 return True
             return self._colimata_write("con_ap_at1", True) or self._colimata_toggle(
-                "con_ap_at1", "Colimata/Concorde_FXP/AP/AP/AT1_main_TOGGLE", True)
+                "con_ap_at1", "Colimata/Concorde_FXP/AP/AT1_main_TOGGLE", True)
         return self.once("autothrottle_armed", b"AUTO_THROTTLE_ARM", 0)
 
     def autothrottle_disconnect(self) -> bool:
@@ -579,7 +579,7 @@ class FlightDirector:
             # selector left held down.
             sender = getattr(self.sim, "_command", None)
             if callable(sender) and sender(
-                    "Colimata/Concorde_FXP/AP/AP/AP_GO_AROUND_TOGGLE"):
+                    "Colimata/Concorde_FXP/AP/AP_GO_AROUND_TOGGLE"):
                 return True
         return self.toga(True)
 

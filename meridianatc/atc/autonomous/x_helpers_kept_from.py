@@ -188,7 +188,7 @@ class _Helpers_kept_from:
                 # pumps, start air, crank, HP cock, ignition. The
                 # switches latch and the plugin's own start logic spools
                 # each engine once air, fuel and ignition are present.
-                colimata.start_engines(self.director)
+                colimata.start_engines(self.director, state)
                 return
         except Exception:
             pass

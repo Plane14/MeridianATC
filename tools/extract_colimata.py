@@ -130,11 +130,11 @@ parts = [HEADER]
 
 groups = collections.defaultdict(list)
 for c in cmds:
-    groups[group_of(c)].append(c.split("/", 2)[-1])
+    groups[group_of(c)].append(c)
 for g in sorted(groups):
     parts.append(f"### `{g}` — {len(groups[g])} commands\n")
     for c in groups[g]:
-        parts.append(f"- `Colimata/Concorde_FXP/{g}/{c}`")
+        parts.append(f"- `{c}`")
     parts.append("")
 
 parts.append("""

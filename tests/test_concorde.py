@@ -59,8 +59,8 @@ def test_colimata_afcs_targets_use_concordes_selectors(xp):
     # Selected-heading guidance is TRK/HDG, never the present-heading
     # HDG HOLD mode. The pushbuttons are commanded through the plugin's
     # toggle surface; only the selector windows are written directly.
-    assert "Colimata/Concorde_FXP/AP/AP/AP_TRK_HDG_TOGGLE" in peer.commands
-    assert "Colimata/Concorde_FXP/AP/AP/AP_HDG_hold_TOGGLE" not in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE" in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_HDG_hold_TOGGLE" not in peer.commands
     assert "Colimata/CON_AP_button_trk_hdg_i" not in writes
 
 
@@ -70,12 +70,12 @@ def test_colimata_modes_use_the_plugin_toggle_commands(xp):
     assert director.alt_hold(True)
     assert director.airspeed_hold(True)
     assert director.approach(True)
-    eventually(lambda: "Colimata/Concorde_FXP/AP/AP/AP_GLIDE_TOGGLE" in peer.commands)
+    eventually(lambda: "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE" in peer.commands)
 
-    assert "Colimata/Concorde_FXP/AP/AP/AP_ALT_ACQ_TOGGLE" in peer.commands
-    assert "Colimata/Concorde_FXP/AP/AP/AP_IAS_h_byap_TOGGLE" in peer.commands
-    assert "Colimata/Concorde_FXP/AP/AP/AP_VOR_LOC_TOGGLE" in peer.commands
-    assert "Colimata/Concorde_FXP/AP/AP/AP_GLIDE_TOGGLE" in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE" in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_IAS_h_byap_TOGGLE" in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE" in peer.commands
+    assert "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE" in peer.commands
     assert not any(path.startswith("Colimata/CON_AP_button_")
                    for path, _ in peer.writes)
 
@@ -88,8 +88,8 @@ def test_colimata_ground_controls_use_explicit_commands(xp):
     assert director.parking_brake(True)
     assert director.parking_brake(False)
     eventually(lambda: peer.commands == [
-        "Colimata/Concorde_FXP/SW/SW/Landing_gear_up",
-        "Colimata/Concorde_FXP/SW/SW/Landing_gear_down",
+        "Colimata/Concorde_FXP/SW/Landing_gear_up",
+        "Colimata/Concorde_FXP/SW/Landing_gear_down",
         "sim/flight_controls/park_brake_set",
         "sim/flight_controls/park_brake_release",
     ])
@@ -100,7 +100,7 @@ def test_colimata_alias_table_subscribes_custom_system_state():
     for key in (
         "con_ap_trk_hdg", "con_ap_alt_acq", "con_ap_ias_acq",
         "con_nose_select", "con_cty1", "con_cty4", "con_start_valve1",
-        "con_trim_request", "con_vfe_mode"):
+        "con_n2_1", "con_n2_4", "con_trim_request", "con_vfe_mode"):
         assert key in aliases, key
 
 
@@ -123,7 +123,7 @@ def test_concorde_systems_colimata_reheat_follows_the_profile(xp):
     peer, source = xp
     director = _director(source)
     systems = ConcordeSystems()
-    toggle = "Colimata/Concorde_FXP/ENG/ENG/reheat_toggle"
+    toggle = "Colimata/Concorde_FXP/ENG/reheat_toggle"
 
     state = AircraftState(on_ground=True)
     systems.tick(_flight(director, AutonomousPhase.LINE_UP), state)

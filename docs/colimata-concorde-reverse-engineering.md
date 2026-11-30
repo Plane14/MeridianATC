@@ -26,11 +26,25 @@ modes exactly mirroring the fuel-trim state machine
 `meridianatc/atc/concorde.py` currently implements by hand. The vendor
 sequence, correct by construction, is one command away:
 
-- `Colimata/Concorde_FXP/VFE/ACF_startup` — full cold-and-dark power-up:
-  electrics, hydraulics, fuel feed, engine start, in the documented
-  order (the manual's cold & dark procedure is 70 pages of switch
-  choreography; the VFE is the vendor's own automation of it).
-- `Colimata/Concorde_FXP/VFE/ACF_shutdown` — the reverse.
+- `Colimata/Concorde_FXP/VFE/ACF_startup` — the **systems startup**
+  automation. Live probing showed batteries moving to their ON detent
+  immediately and `CON_SYS_MAINMODE_i` sequencing `0 -> 1 -> 2` over
+  about 23 seconds. It did not start the engines.
+- `Colimata/Concorde_FXP/VFE/ACF_shutdown` — the matching systems
+  shutdown automation.
+- There are **no registered X-Plane commands for the GUI's ENGINE START
+  or ENGINES SHUTDOWN buttons**. A full printable-string scan of
+  `win.xpl` finds only the two `ACF_*` commands above plus the trim
+  commands in the VFE family. The four-button GUI is therefore not a
+  one-to-one command surface: engine start/shutdown are internal click
+  handlers. `CON_GUI_FE_systems_i` is writable in the API sense but
+  remained 0 throughout the observed systems-off/startup/normal
+  transitions; there is no evidence that it is a command input, and it
+  should not be treated as one.
+- `CON_SYS_MAINMODE_i` was observed as `0` systems off, `1` startup in
+  progress, and `2` normal. Web API command activation needed a nonzero
+  duration (0.3 s in the probe); `duration: 0` only proves that the
+  request was accepted, not that the cockpit automation ran.
 - `Colimata/Concorde_FXP/VFE/Trim_to_GROUND|TAKEOFF|FLIGHT|DESCENT|LANDING|MANUAL`
   — fuel CG trim modes. The manual: "TRIM FUEL pumping is managed by the
   virtual Flight-Engineer following your commands (dropdown menu or GUI)".
@@ -49,24 +63,36 @@ or its automation refuses.
 From the cold & dark manual and the command surface, per engine N:
 
 1. Electrical up: batteries (`EGNER/MAIN_BATTERY1_ON`, `_BATTERY2_ON`;
-   positions at `CON_EG_ELEC2_sw_BATTERY_1_i`, `_2_i`). Generators come
-   with running engines; ground power is a GUI service item, no cockpit
-   switch.
-2. Engine feed fuel pumps on — `EGNER/ENG_<N>_fuel_pumps_to` toggles the
-   feed-tank pump pair (positions `CON_EG_TANK_sw_eng<N>_pump_1/2_i`).
-3. HP fuel cock open — `ENG/Eng_<N>_HP_TOGGLE`. No HP cock, no fuel
-   flow, no combustion.
-4. Start air — `EGNER/ENG_<N>_bleed_to` / `ENG_<N>_cross_bleed_to`;
-   start valve state `CON_EG_LL_sw_eng<N>_start_valve_i`.
-5. Crank — `ENG/Eng_<N>_starter_TOGGLE`; start-pump lamps
-   `CON_ENG_lgt_ENG_start_pump_<N>_i`.
-6. Ignition — `ENG/Eng_<N>_CTY_TOGGLE` continuous,
-   `ENG/Eng_1_relight_TOGGLE`; igniter lamps
-   `CON_ENG_lgt_LLP_igniter_L_f` / `_r_f`. Automatic ignition stays OFF
-   until all four run (safety checklist), then ON.
-7. Reheat — `ENG/reheat_toggle`, lamps `CON_ENG_lgt_ENG_reheat_<N>_i`.
-   Reversers explicit: `ENG/reverser_open` / `reverser_close` /
-   `reverser_toggle`.
+   positions at `CON_EG_ELEC2_sw_BATTERY_1_i`, `_2_i`). Ground power is
+   the electrical and bleed-air source until engines are running; the
+   service vehicle is `CON_VEH_sw_load_gpu_i` and the cockpit ground-
+   power selector `CON_EG_ELEC_sw_ground_power_i`.
+2. Open crossbleeds and the engine bleed-air valve, then open the start
+   valve. The checklist starts one engine at a time and repeats the
+   sequence; it does not crank all four together.
+3. Watch N2 rise. Open the HP fuel cock only after N2 is stable above
+   12%. No HP cock, no fuel flow, no combustion.
+4. Close the start valve when the engine is self-sustaining; idle is
+   around 67% N2. Shut the crossbleed after the post-start generator/
+   hydraulic items. Automatic ignition and probe heat are later checklist
+   items, and CTY is a reheat-mode switch rather than the engine-start
+   ignition control.
+
+Live-verified switch detents, confirmed against shutdown/running states
+and vendor toggle commands:
+
+- battery: `0` ON, `2` OFF (`1` is accepted but is not the ON detent)
+- feed pumps: `0` ON, `1` OFF
+- engine bleed valve: `0` OPEN, `1` SHUT
+- crossbleed: `1` OPEN, `0` SHUT
+- start valve: `2` OPEN, `0` SHUT
+- HP cock: `1` OPEN, `0` SHUT
+- parking brake lever: `2` PARKED, `0` RELEASED
+
+The plugin's own `CON_IP_ENG_N2_rpm_pct_vf` is the reliable N2 percent
+source. X-Plane's stock `ENGN_N2_` array shows small ratio-like residual
+values on this model and must not be compared directly with the vendor's
+12% and 55% thresholds without normalisation.
 
 ## Nose/visor — the droop nose (there are no flaps)
 
@@ -97,243 +123,243 @@ early (cold start) or quickalign on a reposition, and watch
 
 ### `ANTICE` — 6 commands
 
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/demist_TOGGLE`
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/static_TOGGLE`
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/vanes_TOGGLE`
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/visor_TOGGLE`
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/windshield_TOGGLE`
-- `Colimata/Concorde_FXP/ANTICE/ANTICE/wingtip_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/demist_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/static_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/vanes_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/visor_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/windshield_TOGGLE`
+- `Colimata/Concorde_FXP/ANTICE/wingtip_TOGGLE`
 
 ### `AP` — 28 commands
 
-- `Colimata/Concorde_FXP/AP/AP/AP1_main_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP2_main_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_ALT_ACQ_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_ALT_hold_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_AUTOLAND_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_GLIDE_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_GO_AROUND_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_HDG_hold_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_HDG_pull_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_IAS_h_byap_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_INS_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_LAND_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_MAX_CLIMB_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_MAX_CRUISE_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_M_h_byap_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_PITCH_hold_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_TRK_HDG_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_TURB_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_VERT_SPEED_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_VOR_LOC_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AP_back_beam_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AT1_main_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AT2_main_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AT_ias_hold_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AT_mach_acq_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/AT_mach_hold_TOGGLE`
-- `Colimata/Concorde_FXP/AP/AP/Flight_director_1`
-- `Colimata/Concorde_FXP/AP/AP/Flight_director_2`
+- `Colimata/Concorde_FXP/AP/AP1_main_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP2_main_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_AUTOLAND_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_GO_AROUND_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_HDG_hold_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_HDG_pull_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_IAS_h_byap_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_INS_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_LAND_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_MAX_CLIMB_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_MAX_CRUISE_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_M_h_byap_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_PITCH_hold_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_TURB_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_VERT_SPEED_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AP_back_beam_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AT1_main_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AT2_main_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AT_ias_hold_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AT_mach_acq_TOGGLE`
+- `Colimata/Concorde_FXP/AP/AT_mach_hold_TOGGLE`
+- `Colimata/Concorde_FXP/AP/Flight_director_1`
+- `Colimata/Concorde_FXP/AP/Flight_director_2`
 
 ### `EGNER` — 40 commands
 
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_1_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_1_cross_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_1_fuel_pumps_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_2_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_2_cross_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_2_fuel_pumps_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_3_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_3_cross_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_3_fuel_pumps_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_4_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_4_cross_bleed_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/ENG_4_fuel_pumps_to`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_ALGN`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_ATT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_NAV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_NEXT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_OFF`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_PREV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_main_STBY`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS1_quickalign`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_ALGN`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_ATT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_NAV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_NEXT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_OFF`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_PREV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_main_STBY`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS2_quickalign`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_ALGN`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_ATT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_NAV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_NEXT`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_OFF`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_PREV`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_main_STBY`
-- `Colimata/Concorde_FXP/EGNER/EGNER/INS3_quickalign`
-- `Colimata/Concorde_FXP/EGNER/EGNER/MAIN_BATTERY1_OFF`
-- `Colimata/Concorde_FXP/EGNER/EGNER/MAIN_BATTERY1_ON`
-- `Colimata/Concorde_FXP/EGNER/EGNER/MAIN_BATTERY2_OFF`
-- `Colimata/Concorde_FXP/EGNER/EGNER/MAIN_BATTERY2_ON`
+- `Colimata/Concorde_FXP/EGNER/ENG_1_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_1_cross_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_1_fuel_pumps_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_2_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_2_cross_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_2_fuel_pumps_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_3_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_3_cross_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_3_fuel_pumps_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_4_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_4_cross_bleed_to`
+- `Colimata/Concorde_FXP/EGNER/ENG_4_fuel_pumps_to`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_ALGN`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_ATT`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_NAV`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_NEXT`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_OFF`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_PREV`
+- `Colimata/Concorde_FXP/EGNER/INS1_main_STBY`
+- `Colimata/Concorde_FXP/EGNER/INS1_quickalign`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_ALGN`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_ATT`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_NAV`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_NEXT`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_OFF`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_PREV`
+- `Colimata/Concorde_FXP/EGNER/INS2_main_STBY`
+- `Colimata/Concorde_FXP/EGNER/INS2_quickalign`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_ALGN`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_ATT`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_NAV`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_NEXT`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_OFF`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_PREV`
+- `Colimata/Concorde_FXP/EGNER/INS3_main_STBY`
+- `Colimata/Concorde_FXP/EGNER/INS3_quickalign`
+- `Colimata/Concorde_FXP/EGNER/MAIN_BATTERY1_OFF`
+- `Colimata/Concorde_FXP/EGNER/MAIN_BATTERY1_ON`
+- `Colimata/Concorde_FXP/EGNER/MAIN_BATTERY2_OFF`
+- `Colimata/Concorde_FXP/EGNER/MAIN_BATTERY2_ON`
 
 ### `ENG` — 18 commands
 
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_1_CTY_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_1_HP_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_1_relight_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_1_starter_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_2_CTY_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_2_HP_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_2_starter_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_3_CTY_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_3_HP_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_3_starter_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_4_CTY_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_4_HP_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/Eng_4_starter_TOGGLE`
-- `Colimata/Concorde_FXP/ENG/ENG/reheat_toggle`
-- `Colimata/Concorde_FXP/ENG/ENG/reverser_close`
-- `Colimata/Concorde_FXP/ENG/ENG/reverser_open`
-- `Colimata/Concorde_FXP/ENG/ENG/reverser_toggle`
-- `Colimata/Concorde_FXP/ENG/ENG/to_monitor_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_1_CTY_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_1_HP_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_1_relight_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_1_starter_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_2_CTY_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_2_HP_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_2_starter_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_3_CTY_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_3_HP_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_3_starter_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_4_CTY_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_4_HP_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/Eng_4_starter_TOGGLE`
+- `Colimata/Concorde_FXP/ENG/reheat_toggle`
+- `Colimata/Concorde_FXP/ENG/reverser_close`
+- `Colimata/Concorde_FXP/ENG/reverser_open`
+- `Colimata/Concorde_FXP/ENG/reverser_toggle`
+- `Colimata/Concorde_FXP/ENG/to_monitor_TOGGLE`
 
 ### `EXT_LIGHTS` — 3 commands
 
-- `Colimata/Concorde_FXP/EXT_LIGHTS/EXT_LIGHTS/Landing_TOGGLE`
-- `Colimata/Concorde_FXP/EXT_LIGHTS/EXT_LIGHTS/Taxi_TOGGLE`
-- `Colimata/Concorde_FXP/EXT_LIGHTS/EXT_LIGHTS/Turn_TOGGLE`
+- `Colimata/Concorde_FXP/EXT_LIGHTS/Landing_TOGGLE`
+- `Colimata/Concorde_FXP/EXT_LIGHTS/Taxi_TOGGLE`
+- `Colimata/Concorde_FXP/EXT_LIGHTS/Turn_TOGGLE`
 
 ### `FIRE` — 12 commands
 
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_1_shot_A_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_1_shot_B_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_2_shot_A_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_2_shot_B_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_3_shot_A_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_3_shot_B_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_4_shot_A_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Ext_4_shot_B_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Fire_handle_1_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Fire_handle_2_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Fire_handle_3_TOGGLE`
-- `Colimata/Concorde_FXP/FIRE/FIRE/Fire_handle_4_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_1_shot_A_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_1_shot_B_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_2_shot_A_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_2_shot_B_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_3_shot_A_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_3_shot_B_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_4_shot_A_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Ext_4_shot_B_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Fire_handle_1_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Fire_handle_2_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Fire_handle_3_TOGGLE`
+- `Colimata/Concorde_FXP/FIRE/Fire_handle_4_TOGGLE`
 
 ### `FLTCTL` — 9 commands
 
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/antistall_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/artfeel_1_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/artfeel_2_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/autostab_1_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/autostab_2_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/electrim_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/elevons_om_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/inverters_TOGGLE`
-- `Colimata/Concorde_FXP/FLTCTL/FLTCTL/rudders_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/antistall_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/artfeel_1_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/artfeel_2_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/autostab_1_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/autostab_2_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/electrim_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/elevons_om_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/inverters_TOGGLE`
+- `Colimata/Concorde_FXP/FLTCTL/rudders_TOGGLE`
 
 ### `GUI_basic` — 9 commands
 
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_Cen_CONsole`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_CoPilot`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_ENG_instr`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_Engineering`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_Pilot`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_roof_bottom`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/View_roof_top`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/window_GUI_MAIN_toggle`
-- `Colimata/Concorde_FXP/GUI_basic/GUI_basic/window_checklist_toggle`
+- `Colimata/Concorde_FXP/GUI_basic/View_Cen_CONsole`
+- `Colimata/Concorde_FXP/GUI_basic/View_CoPilot`
+- `Colimata/Concorde_FXP/GUI_basic/View_ENG_instr`
+- `Colimata/Concorde_FXP/GUI_basic/View_Engineering`
+- `Colimata/Concorde_FXP/GUI_basic/View_Pilot`
+- `Colimata/Concorde_FXP/GUI_basic/View_roof_bottom`
+- `Colimata/Concorde_FXP/GUI_basic/View_roof_top`
+- `Colimata/Concorde_FXP/GUI_basic/window_GUI_MAIN_toggle`
+- `Colimata/Concorde_FXP/GUI_basic/window_checklist_toggle`
 
 ### `INSTRUMENTS` — 4 commands
 
-- `Colimata/Concorde_FXP/INSTRUMENTS/INSTRUMENTS/pitch_index_dwn`
-- `Colimata/Concorde_FXP/INSTRUMENTS/INSTRUMENTS/pitch_index_up`
-- `Colimata/Concorde_FXP/INSTRUMENTS/INSTRUMENTS/vs_fpm_dwn`
-- `Colimata/Concorde_FXP/INSTRUMENTS/INSTRUMENTS/vs_fpm_up`
+- `Colimata/Concorde_FXP/INSTRUMENTS/pitch_index_dwn`
+- `Colimata/Concorde_FXP/INSTRUMENTS/pitch_index_up`
+- `Colimata/Concorde_FXP/INSTRUMENTS/vs_fpm_dwn`
+- `Colimata/Concorde_FXP/INSTRUMENTS/vs_fpm_up`
 
 ### `INT_LIGHTS` — 4 commands
 
-- `Colimata/Concorde_FXP/INT_LIGHTS/INT_LIGHTS/ENG_flood_TOGGLE`
-- `Colimata/Concorde_FXP/INT_LIGHTS/INT_LIGHTS/L_flood_TOGGLE`
-- `Colimata/Concorde_FXP/INT_LIGHTS/INT_LIGHTS/R_flood_TOGGLE`
-- `Colimata/Concorde_FXP/INT_LIGHTS/INT_LIGHTS/storm_TOGGLE`
+- `Colimata/Concorde_FXP/INT_LIGHTS/ENG_flood_TOGGLE`
+- `Colimata/Concorde_FXP/INT_LIGHTS/L_flood_TOGGLE`
+- `Colimata/Concorde_FXP/INT_LIGHTS/R_flood_TOGGLE`
+- `Colimata/Concorde_FXP/INT_LIGHTS/storm_TOGGLE`
 
 ### `NAV` — 18 commands
 
-- `Colimata/Concorde_FXP/NAV/NAV/AviTab_TOGGLE`
-- `Colimata/Concorde_FXP/NAV/NAV/CIVA_1_mode_next`
-- `Colimata/Concorde_FXP/NAV/NAV/CIVA_1_mode_prev`
-- `Colimata/Concorde_FXP/NAV/NAV/CIVA_2_mode_next`
-- `Colimata/Concorde_FXP/NAV/NAV/CIVA_2_mode_prev`
-- `Colimata/Concorde_FXP/NAV/NAV/GPS_TOGGLE`
-- `Colimata/Concorde_FXP/NAV/NAV/HSI_source_1_2`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV1_source_TOGGLE`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV1_source_to_INS`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV1_source_to_RAD`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV2_source_TOGGLE`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV2_source_to_INS`
-- `Colimata/Concorde_FXP/NAV/NAV/NAV2_source_to_RAD`
-- `Colimata/Concorde_FXP/NAV/NAV/transponder_squawk`
-- `Colimata/Concorde_FXP/NAV/NAV/xCIVAv2_1_popup_to`
-- `Colimata/Concorde_FXP/NAV/NAV/xCIVAv2_2_popup_to`
-- `Colimata/Concorde_FXP/NAV/NAV/xCIVAv2_3_popup_to`
-- `Colimata/Concorde_FXP/NAV/NAV/xCIVAv2_source12_to`
+- `Colimata/Concorde_FXP/NAV/AviTab_TOGGLE`
+- `Colimata/Concorde_FXP/NAV/CIVA_1_mode_next`
+- `Colimata/Concorde_FXP/NAV/CIVA_1_mode_prev`
+- `Colimata/Concorde_FXP/NAV/CIVA_2_mode_next`
+- `Colimata/Concorde_FXP/NAV/CIVA_2_mode_prev`
+- `Colimata/Concorde_FXP/NAV/GPS_TOGGLE`
+- `Colimata/Concorde_FXP/NAV/HSI_source_1_2`
+- `Colimata/Concorde_FXP/NAV/NAV1_source_TOGGLE`
+- `Colimata/Concorde_FXP/NAV/NAV1_source_to_INS`
+- `Colimata/Concorde_FXP/NAV/NAV1_source_to_RAD`
+- `Colimata/Concorde_FXP/NAV/NAV2_source_TOGGLE`
+- `Colimata/Concorde_FXP/NAV/NAV2_source_to_INS`
+- `Colimata/Concorde_FXP/NAV/NAV2_source_to_RAD`
+- `Colimata/Concorde_FXP/NAV/transponder_squawk`
+- `Colimata/Concorde_FXP/NAV/xCIVAv2_1_popup_to`
+- `Colimata/Concorde_FXP/NAV/xCIVAv2_2_popup_to`
+- `Colimata/Concorde_FXP/NAV/xCIVAv2_3_popup_to`
+- `Colimata/Concorde_FXP/NAV/xCIVAv2_source12_to`
 
 ### `Reload_plugin` — 1 commands
 
-- `Colimata/Concorde_FXP/Reload_plugin/Reload_plugin`
+- `Colimata/Concorde_FXP/Reload_plugin`
 
 ### `SW` — 36 commands
 
-- `Colimata/Concorde_FXP/SW/SW/ASI_bugs_update`
-- `Colimata/Concorde_FXP/SW/SW/Landing_gear_TOGGLE`
-- `Colimata/Concorde_FXP/SW/SW/Landing_gear_down`
-- `Colimata/Concorde_FXP/SW/SW/Landing_gear_up`
-- `Colimata/Concorde_FXP/SW/SW/Pitch_trim_neutral`
-- `Colimata/Concorde_FXP/SW/SW/Roll_trim_neutral`
-- `Colimata/Concorde_FXP/SW/SW/WXR_L_mode_nxt`
-- `Colimata/Concorde_FXP/SW/SW/WXR_L_mode_prev`
-- `Colimata/Concorde_FXP/SW/SW/WXR_L_range_dwn`
-- `Colimata/Concorde_FXP/SW/SW/WXR_L_range_up`
-- `Colimata/Concorde_FXP/SW/SW/WXR_R_mode_nxt`
-- `Colimata/Concorde_FXP/SW/SW/WXR_R_mode_prev`
-- `Colimata/Concorde_FXP/SW/SW/WXR_R_range_dwn`
-- `Colimata/Concorde_FXP/SW/SW/WXR_R_range_up`
-- `Colimata/Concorde_FXP/SW/SW/WXR_gain_dwn`
-- `Colimata/Concorde_FXP/SW/SW/WXR_gain_up`
-- `Colimata/Concorde_FXP/SW/SW/WXR_on_off_to`
-- `Colimata/Concorde_FXP/SW/SW/WXR_tilt_dwn`
-- `Colimata/Concorde_FXP/SW/SW/WXR_tilt_up`
-- `Colimata/Concorde_FXP/SW/SW/Wheelbrakes_FULL`
-- `Colimata/Concorde_FXP/SW/SW/Wheelbrakes_HALF`
-- `Colimata/Concorde_FXP/SW/SW/Wheelbrakes_OPEN`
-- `Colimata/Concorde_FXP/SW/SW/Yaw_trim_neutral`
-- `Colimata/Concorde_FXP/SW/SW/clock_chron_to`
-- `Colimata/Concorde_FXP/SW/SW/clock_elaps_to`
-- `Colimata/Concorde_FXP/SW/SW/nose_visor_1_DOWN`
-- `Colimata/Concorde_FXP/SW/SW/nose_visor_1_UP`
-- `Colimata/Concorde_FXP/SW/SW/nose_visor_TOGGLE`
-- `Colimata/Concorde_FXP/SW/SW/wiper_L_TOGGLE`
-- `Colimata/Concorde_FXP/SW/SW/wiper_L_fast`
-- `Colimata/Concorde_FXP/SW/SW/wiper_L_off`
-- `Colimata/Concorde_FXP/SW/SW/wiper_L_slow`
-- `Colimata/Concorde_FXP/SW/SW/wiper_R_TOGGLE`
-- `Colimata/Concorde_FXP/SW/SW/wiper_R_fast`
-- `Colimata/Concorde_FXP/SW/SW/wiper_R_off`
-- `Colimata/Concorde_FXP/SW/SW/wiper_R_slow`
+- `Colimata/Concorde_FXP/SW/ASI_bugs_update`
+- `Colimata/Concorde_FXP/SW/Landing_gear_TOGGLE`
+- `Colimata/Concorde_FXP/SW/Landing_gear_down`
+- `Colimata/Concorde_FXP/SW/Landing_gear_up`
+- `Colimata/Concorde_FXP/SW/Pitch_trim_neutral`
+- `Colimata/Concorde_FXP/SW/Roll_trim_neutral`
+- `Colimata/Concorde_FXP/SW/WXR_L_mode_nxt`
+- `Colimata/Concorde_FXP/SW/WXR_L_mode_prev`
+- `Colimata/Concorde_FXP/SW/WXR_L_range_dwn`
+- `Colimata/Concorde_FXP/SW/WXR_L_range_up`
+- `Colimata/Concorde_FXP/SW/WXR_R_mode_nxt`
+- `Colimata/Concorde_FXP/SW/WXR_R_mode_prev`
+- `Colimata/Concorde_FXP/SW/WXR_R_range_dwn`
+- `Colimata/Concorde_FXP/SW/WXR_R_range_up`
+- `Colimata/Concorde_FXP/SW/WXR_gain_dwn`
+- `Colimata/Concorde_FXP/SW/WXR_gain_up`
+- `Colimata/Concorde_FXP/SW/WXR_on_off_to`
+- `Colimata/Concorde_FXP/SW/WXR_tilt_dwn`
+- `Colimata/Concorde_FXP/SW/WXR_tilt_up`
+- `Colimata/Concorde_FXP/SW/Wheelbrakes_FULL`
+- `Colimata/Concorde_FXP/SW/Wheelbrakes_HALF`
+- `Colimata/Concorde_FXP/SW/Wheelbrakes_OPEN`
+- `Colimata/Concorde_FXP/SW/Yaw_trim_neutral`
+- `Colimata/Concorde_FXP/SW/clock_chron_to`
+- `Colimata/Concorde_FXP/SW/clock_elaps_to`
+- `Colimata/Concorde_FXP/SW/nose_visor_1_DOWN`
+- `Colimata/Concorde_FXP/SW/nose_visor_1_UP`
+- `Colimata/Concorde_FXP/SW/nose_visor_TOGGLE`
+- `Colimata/Concorde_FXP/SW/wiper_L_TOGGLE`
+- `Colimata/Concorde_FXP/SW/wiper_L_fast`
+- `Colimata/Concorde_FXP/SW/wiper_L_off`
+- `Colimata/Concorde_FXP/SW/wiper_L_slow`
+- `Colimata/Concorde_FXP/SW/wiper_R_TOGGLE`
+- `Colimata/Concorde_FXP/SW/wiper_R_fast`
+- `Colimata/Concorde_FXP/SW/wiper_R_off`
+- `Colimata/Concorde_FXP/SW/wiper_R_slow`
 
 ### `VFE` — 10 commands
 
-- `Colimata/Concorde_FXP/VFE/VFE/ACF_shutdown`
-- `Colimata/Concorde_FXP/VFE/VFE/ACF_startup`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_DESCENT`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_FLIGHT`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_GROUND`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_LANDING`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_MANUAL`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_TAKEOFF`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_next_mode`
-- `Colimata/Concorde_FXP/VFE/VFE/Trim_to_previous_mode`
+- `Colimata/Concorde_FXP/VFE/ACF_shutdown`
+- `Colimata/Concorde_FXP/VFE/ACF_startup`
+- `Colimata/Concorde_FXP/VFE/Trim_to_DESCENT`
+- `Colimata/Concorde_FXP/VFE/Trim_to_FLIGHT`
+- `Colimata/Concorde_FXP/VFE/Trim_to_GROUND`
+- `Colimata/Concorde_FXP/VFE/Trim_to_LANDING`
+- `Colimata/Concorde_FXP/VFE/Trim_to_MANUAL`
+- `Colimata/Concorde_FXP/VFE/Trim_to_TAKEOFF`
+- `Colimata/Concorde_FXP/VFE/Trim_to_next_mode`
+- `Colimata/Concorde_FXP/VFE/Trim_to_previous_mode`
 
 
 ## Dataref surface, by subsystem family

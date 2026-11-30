@@ -175,7 +175,23 @@ class _The_phase_machine:
             d.parking_brake(True)
             out, seen = self._engines_out(state)
             if out or not seen:
-                if self.state.engines_started_at == 0.0:
+                colimata_model = False
+                try:
+                    from .. import colimata
+                    colimata_model = colimata.is_colimata(d)
+                except Exception:
+                    colimata_model = False
+                if colimata_model:
+                    # The Colimata sequence is state-aware and idempotent:
+                    # crank valves stay open while N2 rises, HP opens at the
+                    # vendor threshold, and already-open pumps are never
+                    # toggled off. It therefore belongs on every tick rather
+                    # than in another thirty-second burst.
+                    self._start_engines(state)
+                    if self.state.engines_started_at == 0.0:
+                        self.state.engines_started_at = now
+                        self.state.start_asked_at = now
+                elif self.state.engines_started_at == 0.0:
                     self._start_engines(state)
                     self.state.engines_started_at = now
                     self.state.start_asked_at = now

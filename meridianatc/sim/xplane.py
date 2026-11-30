@@ -19,7 +19,8 @@ import time
 from dataclasses import fields
 from pathlib import Path
 
-from .models import XP_READ_ALIASES, XP_WRITE_ALIASES, xp_model_key
+from .models import (XP_READ_ALIASES, XP_WRITE_ALIASES, xp_model_key,
+                     xp_read_bool, xp_write_position)
 from .source import SimConnectSource, serialized_methods
 from .state import AircraftState, floats_said
 from .xpcontrols import OVERRIDES, OVR, READS, XPlaneControls
@@ -852,7 +853,8 @@ class XPlaneSource:
         state.stalled = self.alive and not self.connected
         for key, (_path, factor) in DATAREFS.items():
             akey = f"alias:{key}"
-            if akey in values and key in self._alias_factors:
+            aliased = akey in values and key in self._alias_factors
+            if aliased:
                 # The add-on publishes this system on its own dataref;
                 # its answer beats the stock ref's standing value.
                 raw = values[akey] * self._alias_factors[key]
@@ -866,7 +868,10 @@ class XPlaneSource:
                 # count is read above every per-engine key in the table.
                 continue
             default = getattr(state, key)
-            setattr(state, key, bool(raw) if isinstance(default, bool)
+            setattr(state, key,
+                    (xp_read_bool(self._model, key, raw) if aliased
+                     else bool(raw))
+                    if isinstance(default, bool)
                     else int(raw) if isinstance(default, int) else raw)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
@@ -970,7 +975,7 @@ class XPlaneSource:
             attr = "fuel_pump_on" if i == 0 else f"eng{i + 1}_fuel_pump_on"
             alias = alias_read(attr)
             if alias is not None:
-                setattr(state, attr, bool(alias))
+                setattr(state, attr, xp_read_bool(self._model, attr, alias))
             elif f"fuelpump{i}" in values:
                 setattr(state, attr, bool(values[f"fuelpump{i}"]))
         for i in range(16):
@@ -993,7 +998,7 @@ class XPlaneSource:
             attr = "bleed_air_on" if i == 0 else f"eng{i + 1}_bleed_air_on"
             alias = alias_read(attr)
             if alias is not None:
-                setattr(state, attr, bool(alias))
+                setattr(state, attr, xp_read_bool(self._model, attr, alias))
             elif f"bleed{i}" in values:
                 setattr(state, attr, bool(values[f"bleed{i}"]))
         for i in range(16):
@@ -1546,7 +1551,8 @@ class XPlaneSource:
             # the stock actuator the WRITABLE table names.
             if (path := XP_WRITE_ALIASES.get(self._model,
                                              {}).get(name)) is not None:
-                return self._dref(path, value)
+                return self._dref(
+                    path, xp_write_position(self._model, name, value))
             if name == "LIGHT LANDING":
                 # cockpit2's scalar switch drives only the first light.
                 # X-Plane models up to sixteen independent landing-light
