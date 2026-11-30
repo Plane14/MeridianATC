@@ -52,14 +52,31 @@ from dataclasses import dataclass
 
 import numpy as np
 
-try:
-    from scipy import signal as sps
-except ImportError:
-    # Test-only environments skip the audio engines' deps; any code path that
-    # actually renders audio still fails loudly at the call site.
-    sps = None
-
 from .samples import pcm, rate
+
+
+class _LazyScipySignal:
+    """scipy.signal, imported the first time a filter is rendered rather
+    than at module load.
+
+    The import costs most of a second and pulls in half of scipy -- on the
+    radio chain it is only ever needed once synthesis actually starts, so
+    paying it at startup made the whole program wait on a filter nobody
+    had asked for yet. Test-only environments without scipy keep the old
+    behaviour too: the failure is loud, and it is at the call site that
+    renders audio, exactly as before."""
+
+    _real = None
+
+    def __getattr__(self, name: str):
+        real = self._real
+        if real is None:
+            from scipy import signal as real
+            type(self)._real = real
+        return getattr(real, name)
+
+
+sps = _LazyScipySignal()
 
 # The AM aviation voice channel. ICAO Annex 10 guarantees 300-2500 Hz; real
 # equipment passes a little more, and 3400 Hz is the usual design figure.
