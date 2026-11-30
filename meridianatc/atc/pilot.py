@@ -902,7 +902,11 @@ class PilotSpeech:
     def land(self, aircraft: Aircraft, runway: str,
              hold_short: str = "") -> str:
         body = self.book.land.format(runway=self.p.rwy(runway))
-        if hold_short:
+        if hold_short.startswith("taxiway "):
+            # A LAHSO hold point that is a taxiway crossing rather than a
+            # runway: "holding short of taxiway bravo one three".
+            body += ", holding short of " + hold_short
+        elif hold_short:
             body += ", " + self.book.hold_short.format(
                 runway=self.p.rwy(hold_short))
         return self.report(aircraft, body)
