@@ -34,6 +34,7 @@ import math
 import re
 import time
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm
@@ -62,6 +63,16 @@ ALERT_VERT_FT = 600.0
 ALERT_TIME_S = 45.0
 # One alert per conflict: the same pair is not re-alerted inside a minute.
 ALERT_COOLDOWN_S = 60.0
+# Low altitude alert (JO 7110.65 2-1-6): this far below the conservative
+# terrain floor is a hazard even allowing for the floor's own margin --
+# the floor carries terrain clearance inside it, so a small dip under it
+# is not yet a check-your-altitude.
+LOW_ALT_MARGIN_FT = 500.0
+# On a real final the aeroplane is supposed to be low: inside this far of
+# a runway's cone the terrain floor does not apply the way it does en
+# route, and the alert would cry wolf on every approach.
+LOW_ALT_FINAL_NM = 15.0
+LOW_ALT_COOLDOWN_S = 120.0
 # Past these, a called contact is no longer a factor whatever its geometry.
 NO_FACTOR_NM = 6.0
 NO_FACTOR_FT = 2000.0
@@ -368,6 +379,10 @@ class TrafficWatch:
                 p0, language)
             if alert is not None:
                 return alert
+            low = self._low_altitude_alert(session, station, state, pre_track,
+                                           p0, language)
+            if low is not None:
+                return low
         within_ft = CALL_WITHIN_FT
         if session.ifr:
             # A centre with radar, and only a centre: departure and approach
@@ -427,6 +442,65 @@ class TrafficWatch:
                  observed=contact.observed)
         instruction = session.remember(Instruction(
             "traffic", station_key(station), text, {}, readback_required=False))
+        return Reply(text, station, instruction=instruction)
+
+    def _low_altitude_alert(self, session, station, state, track, p,
+                            language):
+        """"Low altitude alert, check your altitude immediately" -- the
+        other half of JO 7110.65 2-1-6, for an aeroplane seen under the
+        terrain floor outside any final it should be low on."""
+        from .controller import Reply
+        from .vectors import mva_ft
+
+        altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        floor = mva_ft(state.latitude, state.longitude, track, 0.0)
+        if not floor or altitude >= floor - LOW_ALT_MARGIN_FT:
+            return None
+        # A final the aeroplane is legitimately low on: inside the cone of
+        # a runway at the field this frequency works, being low is the
+        # approach, not a hazard.
+        navdb = getattr(self.brain, "navdb", None)
+        if navdb is not None:
+            try:
+                from .final import final_for
+                fields = set()
+                for airport in (getattr(session, "destination", None),
+                                getattr(session, "origin", None)):
+                    ident = getattr(airport, "ident", airport)
+                    if isinstance(ident, str) and ident:
+                        fields.add(ident)
+                seen = SimpleNamespace(latitude=state.latitude,
+                                       longitude=state.longitude,
+                                       track_true=track, heading_true=track)
+                for ident in fields:
+                    for rw in navdb.runways(ident) or []:
+                        for end in (getattr(rw, "le_ident", ""),
+                                    getattr(rw, "he_ident", "")):
+                            if not end:
+                                continue
+                            final = final_for(navdb, ident, end)
+                            if final is not None and final.in_cone(
+                                    seen, LOW_ALT_FINAL_NM, aligned=False):
+                                return None
+            except Exception:
+                pass
+        now = time.monotonic()
+        alerted = getattr(self, "_low_alerted_at", 0.0)
+        if now - alerted < LOW_ALT_COOLDOWN_S:
+            return None
+        self._low_alerted_at = now
+        mva = int(math.ceil(floor / 100.0) * 100.0)
+        words = (f"low altitude alert, check your altitude immediately, "
+                 f"the minimum vectoring altitude in your area is "
+                 f"{p.alt(mva)}" if getattr(p, "dialect", "") == "faa"
+                 else "low altitude alert, check your altitude immediately")
+        text = f"{session.aircraft.spoken(True)}, {words}."
+        decision("low_altitude_alert", altitude_ft=round(altitude),
+                 floor_ft=round(floor))
+        instruction = session.remember(Instruction(
+            "low_altitude_alert", station_key(station), text, {},
+            readback_required=False))
+        session.aircraft.language = getattr(p, "language", "en")
         return Reply(text, station, instruction=instruction)
 
     def _safety_alert(self, session, station, state, track, own_speed,

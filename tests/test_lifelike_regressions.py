@@ -3359,3 +3359,46 @@ def test_traffic_alert_fires_on_a_collision_course():
     contact.longitude = -0.05
     watch2 = TrafficWatch(brain)
     assert watch2._safety_alert(session, station, state, 90.0, 120.0, p, "en") is None
+
+
+def test_low_altitude_alert_fires_below_the_terrain_floor():
+    """JO 7110.65 2-1-6: below the minimum safe altitude the controller
+    says so, immediately."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    p = Phraseology("faa")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.navdb = None
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="TEST", position="CTR", mhz=124.5)
+    state = SimpleNamespace(latitude=51.0, longitude=0.0, altitude_ft=1000.0,
+                            heading_true=90.0, track_true=90.0,
+                            ground_speed_kt=120.0, vertical_speed_fpm=0.0,
+                            on_ground=False, has_position=True)
+    # Navdb missing entirely: the scan degrades to nothing rather than
+    # crying wolf without a floor to compare against.
+    floor_mock = "meridianatc.atc.vectors.mva_ft"
+    import meridianatc.atc.vectors as vec_mod
+    real = vec_mod.mva_ft
+    try:
+        vec_mod.mva_ft = lambda *a, **k: 5000.0
+        reply = watch._low_altitude_alert(session, station, state, 90.0, p, "en")
+        assert reply is not None
+        low = reply.text.lower()
+        assert "low altitude alert" in low
+        assert "immediately" in low
+        assert "five thousand" in low
+        # Well above the floor: silence.
+        state.altitude_ft = 6000.0
+        watch2 = TrafficWatch(brain)
+        assert watch2._low_altitude_alert(session, station, state, 90.0, p, "en") is None
+        # Cooldown: no nagging twice in two minutes.
+        state.altitude_ft = 1000.0
+        assert watch._low_altitude_alert(session, station, state, 90.0, p, "en") is None
+    finally:
+        vec_mod.mva_ft = real
