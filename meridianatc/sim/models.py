@@ -343,6 +343,7 @@ _COLIMATA_READ: dict[str, tuple[str, float]] = {
     "con_ap_land": ("Colimata/CON_AP_button_land_i", 1),
     "con_ap_toga": ("Colimata/CON_AP_button_go_around_i", 1),
     "con_nose_visor": ("Colimata/CON_CC_EMERG_sw_nose_visor_i", 1),
+    "con_nose_deg": ("Colimata/CON_A_MORE_nose_deg_f", 1),
     "con_reheat1": ("Colimata/CON_ENG_lgt_ENG_reheat_1_i", 1),
 }
 

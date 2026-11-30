@@ -670,6 +670,12 @@ class FlightDirector:
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
+        if self._model == "colimata_concorde":
+            # Concorde has no flaps. The profile's flap numbers are nose
+            # positions: 0 retracted is visor up / nose up in cruise,
+            # takeoff is visor down / nose 5°, landing is nose 12.5°.
+            from . import colimata
+            return colimata.nose_for_flap_position(self, position)
         position = max(0.0, min(1.0, position))
         ok = self.send(b"FLAPS_SET", int(round(position * 16383.0)))
         if not ok:
@@ -678,6 +684,12 @@ class FlightDirector:
         return ok
 
     def gear(self, down: bool) -> bool:
+        if self._model == "colimata_concorde":
+            # The plugin publishes explicit up/down commands, which
+            # cannot be misread as a toggle the way the stock events can.
+            from . import colimata
+            if colimata.gear(self, down):
+                return True
         return self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
 
     def gear_set(self, position: float) -> bool:

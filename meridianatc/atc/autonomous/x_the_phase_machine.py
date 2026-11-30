@@ -1559,6 +1559,16 @@ class _The_phase_machine:
         if state.flaps_index and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
             self.director.flaps(0.0)
+        try:
+            from .. import colimata
+            if colimata.is_colimata(self.director):
+                # Reheat is the takeoff power, not the climb power: it
+                # comes off with the nose and the noise abatement, and
+                # the carbon brakes go back to HALF for the landing.
+                colimata.reheat(self.director, False)
+                colimata.wheelbrakes(self.director, "HALF")
+        except Exception:
+            pass
         if not target:
             # Engaged in the air with no level anywhere: a crew levels
             # where it is, it does not climb at a zero bug for an hour.
@@ -2297,12 +2307,24 @@ class _The_phase_machine:
                 d.parking_brake(False)
                 if (self.performance.cruise_kt >= 180.0
                         and capabilities(state.source).flight_axes):
+                    try:
+                        from .. import colimata
+                        _colimata = colimata.is_colimata(d)
+                    except Exception:
+                        _colimata = False
                     if gs > 60.0 and not self.state.reversers_out:
-                        self.state.reversers_out = bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                        if _colimata:
+                            self.state.reversers_out = colimata.reversers(d, True)
+                            colimata.wheelbrakes(d, "HALF")
+                        else:
+                            self.state.reversers_out = bool(
+                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
                     elif gs <= 60.0 and self.state.reversers_out:
-                        self.state.reversers_out = not bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                        if _colimata:
+                            self.state.reversers_out = not colimata.reversers(d, False)
+                        else:
+                            self.state.reversers_out = not bool(
+                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
                 # Reverse does the work above sixty; the wheel brakes
                 # are eased while it is in and do the stopping as it
                 # comes out -- graduated with speed the way the
@@ -2457,6 +2479,18 @@ class _The_phase_machine:
         sub = self.state.sub or "secure"
 
         if sub == "secure":
+            try:
+                from .. import colimata
+                if colimata.is_colimata(d):
+                    # The VFE owns the power-down: pumps, bleeds,
+                    # generators, batteries in the order the systems
+                    # need. The FO still turns the lights and the
+                    # autopilot off below; the electrics-off item the
+                    # shutdown card carries is the VFE's job here.
+                    colimata.shutdown(d)
+                    colimata.reversers(d, False)
+            except Exception:
+                pass
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
             # comes off too -- a parked aeroplane has no flight director.

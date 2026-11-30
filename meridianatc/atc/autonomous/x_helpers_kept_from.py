@@ -108,6 +108,12 @@ class _Helpers_kept_from:
         self.state.phase_entered_at = time.monotonic()
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
+        try:
+            from .. import colimata
+            if colimata.is_colimata(self.director):
+                colimata.trim_for_phase(self.director, new_phase.value)
+        except Exception:
+            pass
         self._emit("info", f"Autonomous: {new_phase.value}", f"autonomous.phase.{new_phase.value}")
 
     def _set_error(self, message: str) -> None:
@@ -154,6 +160,17 @@ class _Helpers_kept_from:
 
     def _ensure_systems_on(self, state) -> None:
         """Ensure battery, avionics, and essential systems are on."""
+        from .. import colimata
+        if colimata.is_colimata(self.director):
+            # The VFE runs the cold-and-dark power-up in the correct
+            # order — batteries, generators, hydraulics, fuel pumps —
+            # faster and more reliably than the FO can click individual
+            # switches. The INS quickalign follows so the AP's INS mode
+            # is alive before the taxi clearance.
+            if not getattr(state, "battery_master", False):
+                colimata.startup(self.director)
+            colimata.align_ins(self.director)
+            return
         if not getattr(state, "battery_master", False):
             self._send_event(b"MASTER_BATTERY_SET", 1)
         self.director.battery(True)
@@ -164,6 +181,17 @@ class _Helpers_kept_from:
         out, seen = self._engines_out(state)
         if seen and not out:
             return
+        try:
+            from .. import colimata
+            if colimata.is_colimata(self.director):
+                # The manual sequence in the documented order: feed
+                # pumps, start air, crank, HP cock, ignition. The
+                # switches latch and the plugin's own start logic spools
+                # each engine once air, fuel and ignition are present.
+                colimata.start_engines(self.director)
+                return
+        except Exception:
+            pass
         # Props forward and mixture rich before the crank -- the
         # levers a prop start is primed with, and the ones a low
         # quadrant position would leave the start without.

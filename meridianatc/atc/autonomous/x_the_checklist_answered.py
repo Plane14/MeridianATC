@@ -982,6 +982,15 @@ class _The_checklist_answered:
         if lever >= 1.0:
             d.takeoff_power()
         d.toga(True)
+        try:
+            from .. import colimata
+            if colimata.is_colimata(d):
+                # Reheat is the takeoff power on a Concorde: the four
+                # Olympus light in pairs once the levers are at the stop.
+                colimata.reheat(d, True)
+                colimata.wheelbrakes(d, "FULL")
+        except Exception:
+            pass
 
     def _takeoff_mixture(self, state) -> float:
         """The red knob for the roll: rich everywhere but a piston's
