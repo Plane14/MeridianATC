@@ -299,6 +299,8 @@ class _Chain_flights_unchanged:
         self._reset_scratch()
         if self._dir is not None:
             self._dir.reset()
+            if getattr(self, "_concorde_systems", None) is not None:
+                self._concorde_systems.reset()
         self._speeds = None
         self._perf = None
 

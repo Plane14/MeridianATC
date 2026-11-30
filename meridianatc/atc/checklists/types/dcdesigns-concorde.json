@@ -1,0 +1,68 @@
+{
+  "_comment": "DC Designs Concorde for MSFS. The flap lever is Concorde's nose/visor selector, not a high-lift control: notch one is takeoff nose/visor and notch three is fully down for landing. Reheat and rating switches are handled through the model's L variables.",
+  "source": "DC Designs Concorde cockpit behavior implementation",
+  "match": ["dcdesigns concorde", "dcdesigns_concorde", "dc designs concorde", "concorde dcdesigns"],
+  "no_check": [
+    "landing_light",
+    "taxi_light",
+    "nav_light",
+    "strobe_light",
+    "kohlsman_hpa",
+    "transponder_state"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": {"en": "preflight"},
+      "items": [
+        {"challenge": "Battery and electrical power", "response": "on", "accept": ["on", "check"], "check": {"var": "battery_master", "op": "eq", "value": true}},
+        {"challenge": "Parking brake", "response": "set", "accept": ["set", "check"], "check": {"var": "parking_brake", "op": "eq", "value": true}},
+        {"challenge": "Nose and visor selector", "response": "visor down, nose five", "accept": ["set", "check"], "check": {"var": "flaps_index", "op": "eq", "value": 1}},
+        {"challenge": "Fuel panel", "response": "set", "accept": ["set", "check"]}
+      ]
+    },
+    "before_start": {
+      "title": {"en": "before engine start"},
+      "items": [
+        {"challenge": "Beacon", "response": "on", "accept": ["on", "check"]},
+        {"challenge": "Engine master selectors", "response": "main", "accept": ["set", "check"]},
+        {"challenge": "Engine rating selectors", "response": "flight", "accept": ["set", "check"]},
+        {"challenge": "Fuel pumps", "response": "on", "accept": ["on", "check"]}
+      ]
+    },
+    "before_takeoff": {
+      "title": {"en": "before takeoff"},
+      "items": [
+        {"challenge": "Nose and visor selector", "response": "takeoff", "accept": ["set", "check"], "check": {"var": "flaps_index", "op": "eq", "value": 1}},
+        {"challenge": "Engine rating selectors", "response": "takeoff", "accept": ["set", "check"]},
+        {"challenge": "Reheat levers", "response": "on", "accept": ["on", "check"]},
+        {"challenge": "Autothrottle", "response": "armed", "accept": ["on", "check"]},
+        {"challenge": "Parking brake", "response": "released", "accept": ["off", "check"], "check": {"var": "parking_brake", "op": "eq", "value": false}}
+      ]
+    },
+    "after_takeoff": {
+      "title": {"en": "after takeoff"},
+      "items": [
+        {"challenge": "Landing gear", "response": "up", "accept": ["up", "check"], "check": {"var": "gear_down", "op": "eq", "value": false}},
+        {"challenge": "Reheat levers", "response": "off at a safe height", "accept": ["off", "check"]},
+        {"challenge": "Nose and visor", "response": "up when accelerating", "accept": ["up", "check"], "check": {"var": "flaps_index", "op": "eq", "value": 0}},
+        {"challenge": "Engine rating selectors", "response": "climb or cruise", "accept": ["set", "check"]}
+      ]
+    },
+    "before_landing": {
+      "title": {"en": "before landing"},
+      "items": [
+        {"challenge": "Nose and visor selector", "response": "fully down", "accept": ["down", "check"], "check": {"var": "flaps_index", "op": "eq", "value": 3}},
+        {"challenge": "Landing gear", "response": "down, four green", "accept": ["down", "green", "check"], "check": {"var": "gear_down", "op": "eq", "value": true}},
+        {"challenge": "Reheat levers", "response": "off", "accept": ["off", "check"]}
+      ]
+    },
+    "shutdown": {
+      "title": {"en": "shutdown"},
+      "items": [
+        {"challenge": "Parking brake", "response": "set", "accept": ["set", "check"], "check": {"var": "parking_brake", "op": "eq", "value": true}},
+        {"challenge": "Engine masters", "response": "off", "accept": ["off", "check"]},
+        {"challenge": "Electrical power", "response": "as required", "accept": ["check"]}
+      ]
+    }
+  }
+}

@@ -1562,10 +1562,11 @@ class _The_phase_machine:
         try:
             from .. import colimata
             if colimata.is_colimata(self.director):
-                # Reheat is the takeoff power, not the climb power: it
-                # comes off with the nose and the noise abatement, and
-                # the carbon brakes go back to HALF for the landing.
-                colimata.reheat(self.director, False)
+                # The carbon brakes go back to HALF for the landing. The
+                # reheat itself stays under the Concorde systems watch:
+                # it is owed until both safe height and 250 kt, and again
+                # for the transonic acceleration rather than being cut at
+                # the climb-phase boundary.
                 colimata.wheelbrakes(self.director, "HALF")
         except Exception:
             pass

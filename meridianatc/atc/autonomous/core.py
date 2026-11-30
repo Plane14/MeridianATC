@@ -38,6 +38,7 @@ from .x_the_radios import _The_radios
 from .x_the_stall import _The_stall
 from .x_the_turnaround_between import _The_turnaround_between
 from .x_weather import _Weather
+from ..concorde import ConcordeSystems
 
 
 class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envelope, _The_load, _The_stall, _The_engines, _The_radios, _The_checklist_answered, _The_oxygen, _The_phase_machine, _The_turnaround_between, _Taxi, _Filed_cleared_sid, _The_approach_s, _The_cleared_approach, _Circling, _Emergencies, _Fuel_planning, _Weather, _Chain_flights_unchanged, _Helpers_kept_from):
@@ -147,6 +148,7 @@ class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envel
         # after it lets go rather than on the same breath.
         self._last_busy_at = float("-inf")
         self._dir: FlightDirector | None = None
+        self._concorde_systems = ConcordeSystems()
         self._perf: fly.Performance | None = None
         self._speeds: vspeeds.Speeds | None = None
         self._fuel_known = False

@@ -94,6 +94,12 @@ class _The_loop:
         # not wait for the next one-second phase action before the masks
         # and valve are used.
         self._manage_oxygen(state)
+        # Concorde's phase-dependent systems are the same kind of watch:
+        # reheat and engine ratings follow speed, height and phase rather
+        # than only a checklist line.
+        concorde = getattr(self, "_concorde_systems", None)
+        if concorde is not None:
+            concorde.tick(self, state)
         self._manage_step_climb(state, now)
         if not self._enabled:
             return

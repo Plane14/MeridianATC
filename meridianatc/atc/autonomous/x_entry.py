@@ -381,6 +381,8 @@ class _Entry:
         self._goto_sub(sub)
         if self._dir is not None:
             self._dir.reset()
+            if getattr(self, "_concorde_systems", None) is not None:
+                self._concorde_systems.reset()
         self._perf = None
         self._speeds = None
         self._heli = None
