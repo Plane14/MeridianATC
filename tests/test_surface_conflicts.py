@@ -1630,3 +1630,31 @@ def test_intersection_departure_adds_a_minute_to_the_wake_interval():
     brain._wake_rolls = {key: (_time.monotonic() - 150.0, "super")}
     # Behind a super even the full-length interval is three minutes.
     assert brain._wake_delay_s(airport, "27") > 0.0
+
+
+def _width_field(width_ft):
+    """One runway with a published width, for the occupancy strip test."""
+    from meridianatc.navdata.db import Runway
+    rw = Runway(ident="09-27", length_ft=6000.0, width_ft=width_ft,
+                surface="asphalt", lighted=True, closed=False,
+                le_ident="09", he_ident="27",
+                le_lat=51.0, le_lon=-0.2, le_heading=90.0,
+                he_lat=51.0, he_lon=-0.1, he_heading=270.0)
+    return SimpleNamespace(runways=lambda ident: [rw],
+                           runway_ends=lambda ident: [
+                               ("09", 90.0, rw), ("27", 270.0, rw)])
+
+
+def test_aligned_occupancy_stays_off_the_parallel_taxiway():
+    # A 150-ft runway: half-width ~23 m plus margin, far inside the 60-90 m
+    # a parallel taxiway sits off the centreline. The fixed tolerance used
+    # to reach out to ~55 m and read taxiing traffic as on the strip.
+    from meridianatc.atc.occupancy import on_the_runway
+    from meridianatc.navdata.build import project
+    navdb = _width_field(150.0)
+    airport = SimpleNamespace(ident="TEST", elev_ft=0.0)
+    lat, lon = project(51.0, -0.15, 0.0, 70.0 / 1852.0)  # 70 m north
+    taxiing = _contact(lat, lon, heading=90.0)
+    onit = _contact(51.0, -0.15, heading=90.0)
+    found = on_the_runway(navdb, airport, "09", [taxiing, onit])
+    assert [one.contact is onit for one in found] == [True]
