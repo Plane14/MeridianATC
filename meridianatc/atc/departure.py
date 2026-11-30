@@ -149,8 +149,6 @@ class DepartureWatch:
                     return self._luaw_advisory(
                         session, station, field, weather_for, language)
             return None
-        if session.lined_up and session.cleared_takeoff:
-            pass
         if now - self._busy_at < SETTLE_S:
             return None
 

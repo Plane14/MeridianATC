@@ -453,7 +453,17 @@ class TrafficWatch:
         from .vectors import mva_ft
 
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
-        floor = mva_ft(state.latitude, state.longitude, track, 0.0)
+        # The reference the mountain margin is measured against is the
+        # field being flown to, the way an MSA is -- zero where the flight
+        # has none in hand, which errs on the cautious side.
+        reference = 0.0
+        for airport in (getattr(session, "destination", None),
+                        getattr(session, "origin", None)):
+            elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+            if elev:
+                reference = elev
+                break
+        floor = mva_ft(state.latitude, state.longitude, track, reference)
         if not floor or altitude >= floor - LOW_ALT_MARGIN_FT:
             return None
         # A final the aeroplane is legitimately low on: inside the cone of

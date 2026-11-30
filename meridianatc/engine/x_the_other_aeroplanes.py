@@ -3056,9 +3056,17 @@ class _The_other_aeroplanes:
         if not cpdlc.equipped(session):
             return
         link = getattr(session, "cpdlc", None)
-        on_ctr = (station is not None and station.position == "CTR"
-                  and not is_oceanic(station)
-                  and session.established_with(station))
+        handed = getattr(session, "handoff_pending", None)
+        if handed is not None and getattr(handed, "position", "") == "CTR"                 and not is_oceanic(handed):
+            # Between centres the frequency change is a formality the
+            # crew is still finishing; the data authority does not care
+            # which microphone is open, so the link rides the handoff
+            # rather than dropping for the seconds it takes.
+            on_ctr = True
+        else:
+            on_ctr = (station is not None and station.position == "CTR"
+                      and not is_oceanic(station)
+                      and session.established_with(station))
         if on_ctr:
             key = station_key(station)
             if link is None or not link.logged:
