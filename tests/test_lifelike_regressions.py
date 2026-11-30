@@ -3289,3 +3289,33 @@ def test_luaw_ninety_seconds_draws_an_update():
     session2.departure_runway = "27"
     reply2 = watch._luaw_advisory(session2, station, None, None, "en")
     assert reply2 is not None
+
+
+def test_minimum_fuel_is_not_put_in_a_sequence_hold(monkeypatch):
+    """AIM 5-5-15: no priority, but no undue delay either -- a hold issued
+    for sequencing convenience is the delay a minimum-fuel call rules out."""
+    from meridianatc.atc.arrival import ArrivalWatch
+    watch = ArrivalWatch.__new__(ArrivalWatch)
+    watch.brain = Mock()
+    watch.brain.approach_data = {}
+    watch.brain.arrival_runway = Mock(return_value="27")
+    watch._weather = lambda wf, dest: None
+    session = SimpleNamespace(hold_requested=False, arrival_runway="27",
+                              minimum_fuel=False,
+                              profile=SimpleNamespace(airliner=False))
+    destination = SimpleNamespace(ident="TEST", lat=0.0, lon=0.0)
+    watch._arrivals_queued = Mock(return_value=99)
+    watch.brain.arrival_runway = Mock(return_value="27")
+    from meridianatc.atc import holds as hold_rules
+    monkeypatch.setattr(hold_rules, "below_every_minima", lambda *a, **k: False)
+    monkeypatch.setattr(hold_rules, "sequence_hold_ahead", lambda ident: 3)
+
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == "sequence"
+    session.minimum_fuel = True
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == ""
+    # A pilot-requested hold is the pilot's own, fuel or no fuel.
+    session.hold_requested = True
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == "requested"

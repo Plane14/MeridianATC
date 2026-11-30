@@ -1173,7 +1173,13 @@ class ArrivalWatch:
                 self.brain.approach_data.get(destination.ident), runway,
                 weather, bool(getattr(session.profile, "airliner", True))):
             return "weather", ahead
-        if ahead >= hold_rules.sequence_hold_ahead(destination.ident):
+        # AIM 5-5-15: minimum fuel is not an emergency and earns no
+        # priority, but it is a statement that the flight cannot accept
+        # any more delay -- and a hold for sequencing convenience is
+        # exactly the delay it cannot accept. The sequence absorbs the
+        # flight instead of the stack.
+        if (ahead >= hold_rules.sequence_hold_ahead(destination.ident)
+                and not getattr(session, "minimum_fuel", False)):
             return "sequence", ahead
         return "", ahead
 
