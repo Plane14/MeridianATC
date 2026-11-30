@@ -2345,8 +2345,8 @@ class Phraseology:
         if self.dialect == "faa":
             return _sentence(f"attention all aircraft, {station}, "
                              f"runway {self.rwy(runway)} now in use")
-        return _sentence(f"all stations, {station}, runway in use "
-                         f"{self.rwy(runway)}")
+        return _sentence(f"all stations, {station}, runway "
+                         f"{self.rwy(runway)} in use")
 
     def information_current(self, letter: str, pressure: float) -> str:
         """The current ATIS letter, for a pilot who reported an old one.
