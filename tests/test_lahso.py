@@ -681,3 +681,20 @@ def test_taxiway_lahso_readback_names_the_taxiway():
     # confused in the readback checker.
     runway = PilotSpeech("en", p).land(aircraft, "27", hold_short="18")
     assert extract_hold_short(runway) == "18"
+
+
+def test_observed_contact_headings_arrive_true():
+    # Simulator headings are magnetic; the controller's geometry is true.
+    # The conversion belongs at ingestion, so a contact deep inside the
+    # picture needs no magnetic/true caveat of its own.
+    from meridianatc.atc.trafficinfo import from_seen
+    from meridianatc.navdata.magvar import to_true, variation
+    one = SimpleNamespace(callsign="N1", registration="", type_code="C172",
+                          latitude=47.6, longitude=-122.3, altitude_ft=2000.0,
+                          heading=90.0, ground_speed_kt=100.0,
+                          vertical_speed_fpm=0.0, on_ground=False)
+    contact = from_seen(one)
+    expected = to_true(90.0, variation(47.6, -122.3))
+    assert abs(contact.heading - expected) < 0.01
+    # Seattle variation is ~15 degrees: the conversion is not a no-op.
+    assert abs(contact.heading - 90.0) > 5.0
