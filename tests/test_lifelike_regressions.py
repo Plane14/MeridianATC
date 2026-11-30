@@ -3473,3 +3473,37 @@ def test_close_parallels_share_one_arrival_queue():
     assert cls._dependent_parallel(make([wide, RowNarrow]), "09L/27R", "09R/27L") is True
     # No geometry: the dependent answer is the safe one.
     assert cls._dependent_parallel(make([]), "09L/27R", "09R/27L") is True
+
+
+def test_cpdlc_transfer_moves_the_logon_between_authorities():
+    """Handed between data authorities, the logon transfers rather than
+    dropping; an unanswered uplink returns to the voice circuit."""
+    from meridianatc.atc import cpdlc
+    from meridianatc.atc.session import Instruction
+
+    session = SimpleNamespace(cpdlc=None, oceanic=None)
+    cpdlc.transfer(session, "EGTT CTR")
+    first = session.cpdlc
+    assert first is not None and first.authority == "EGTT CTR"
+    assert first.logged is True
+    # Same authority again: no churn, same object.
+    cpdlc.transfer(session, "EGTT CTR")
+    assert session.cpdlc is first
+    # An open uplink crosses back to voice when the logon moves.
+    instruction = Instruction("climb", "EGTT CTR", "climb and maintain",
+                              {}, readback_required=True)
+    instruction.delivery = "cpdlc"
+    first.uplink(instruction)
+    cpdlc.transfer(session, "BIRD CTR")
+    new = session.cpdlc
+    assert new is not first and new.authority == "BIRD CTR"
+    assert first.logged is False
+    assert instruction.delivery == "voice"
+
+
+def test_cpdlc_transfer_without_a_link_just_opens_one():
+    from meridianatc.atc import cpdlc
+    session = SimpleNamespace(cpdlc=None)
+    cpdlc.transfer(session, "GMMM CTR")
+    assert session.cpdlc is not None
+    assert session.cpdlc.authority == "GMMM CTR"

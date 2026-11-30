@@ -2926,6 +2926,9 @@ class _The_other_aeroplanes:
             # The flight is with the station it was sent to and has called
             # it: that handoff is done, and the next one may be given.
             session.handoff_pending = None
+        self._cpdlc_housekeeping(session, station,
+                                 float(getattr(state, "altitude_ft", 0.0)
+                                       or 0.0))
         if self._reoffer_handoff(session, station, now):
             return
         if session.handoff_pending is not None:
@@ -3025,6 +3028,53 @@ class _The_other_aeroplanes:
                 self._go_oceanic(session, station, nxt)
             return
         self._centre_hands_to(session, station, nxt, minutes=first.minutes)
+
+    # Above this level the en-route centres that run CPDLC work the
+    # written channel for the instructions that would otherwise fill the
+    # frequency. The figure is the en-route stratum's floor in the
+    # airspaces where the service really runs, not a Meridian invention.
+    ENROUTE_CPDLC_FT = 24000.0
+
+    def _cpdlc_housekeeping(self, session: FlightSession, station,
+                            altitude_ft: float) -> None:
+        """Open, transfer and close the domestic data link with the sector.
+
+        Overland the link belongs to the centre whose frequency the
+        flight is on: handed to the next sector, the logon transfers with
+        the handoff rather than dropping, and off the centres entirely --
+        down with approach, in the tower's world -- everything is said,
+        so the link closes. The ocean runs its own link and is none of
+        this method's business.
+        """
+        from ..atc import cpdlc
+        from ..atc.enroute import is_oceanic
+
+        if getattr(session, "oceanic", None) is not None:
+            return
+        if not getattr(self.config.immersion.controller, "cpdlc", True):
+            return
+        if not cpdlc.equipped(session):
+            return
+        link = getattr(session, "cpdlc", None)
+        on_ctr = (station is not None and station.position == "CTR"
+                  and not is_oceanic(station)
+                  and session.established_with(station))
+        if on_ctr:
+            key = station_key(station)
+            if link is None or not link.logged:
+                # Logons happen up in the en-route stratum; one that opens
+                # lower would be the frequency inventing a service it does
+                # not have.
+                if altitude_ft >= self.ENROUTE_CPDLC_FT:
+                    cpdlc.transfer(session, key)
+            elif link.authority != key:
+                # Handed to the next sector: the logon goes with it.
+                cpdlc.transfer(session, key)
+        elif link is not None:
+            if link.pending is not None                     and link.pending.instruction is not None:
+                link.pending.instruction.delivery = "voice"
+            link.logged = False
+            session.cpdlc = None
 
     def _past_short_sectors(self, session: FlightSession, crossings):
         """The first crossing whose sector the flight stays in for four
@@ -3212,7 +3262,7 @@ class _The_other_aeroplanes:
         from ..atc import cpdlc
         if getattr(self.config.immersion.controller, "cpdlc", True) \
                 and cpdlc.equipped(session):
-            session.cpdlc = cpdlc.open_link(station_key(oceanic))
+            cpdlc.transfer(session, station_key(oceanic))
             log.info("oceanic: %s logged %s on to CPDLC", oceanic.callsign,
                      session.aircraft.callsign.written)
         # Nothing in it can be checked: the HF family is not a number the
