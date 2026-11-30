@@ -3382,7 +3382,6 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
                             on_ground=False, has_position=True)
     # Navdb missing entirely: the scan degrades to nothing rather than
     # crying wolf without a floor to compare against.
-    floor_mock = "meridianatc.atc.vectors.mva_ft"
     import meridianatc.atc.vectors as vec_mod
     real = vec_mod.mva_ft
     try:
@@ -3408,14 +3407,6 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
     """Priority traffic is worked straight in: no hold, whatever the queue."""
     # The hold decision is the behaviour: an emergency flight answers no.
     import meridianatc.atc.traffic.x_arrivals as xa
-    holder = xa.Arrivals.__new__(xa.Arrivals) if hasattr(xa, "Arrivals") else None
-    if holder is None:
-        # The mixin lives on the injector class; test through any object
-        # exposing the method directly.
-        class Probe:
-            _arrivals_ahead = lambda self, flight: 99
-            field = SimpleNamespace(ident="TEST")
-        Probe._needs_the_hold = xa.TrafficArrivals._needs_the_hold if hasattr(xa, "TrafficArrivals") else None
     # Simpler: exercise the method unbound with a stub self.
     flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
     self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
