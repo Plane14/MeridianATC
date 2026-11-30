@@ -6,6 +6,7 @@ from ._shared import (
     Phase,
     Reply,
     _airborne,
+    decision,
     station_key,
 )
 
@@ -41,8 +42,31 @@ class _Emergencies:
         kind = parsed.intent.value
         first = not session.emergency
         session.emergency = kind
+        # What the trouble is, when the crew has said. The declaration
+        # itself often carries it ("mayday, engine fire") and the answer
+        # to the controller's question always does.
+        from ..intents import extract_emergency_nature
+        nature = extract_emergency_nature(getattr(parsed, "normalized", "")
+                                          or getattr(parsed, "text", "")
+                                          or "")
+        if nature and nature != getattr(session, "emergency_detail", ""):
+            session.emergency_detail = nature
+            decision("emergency", event="nature", nature=nature,
+                     callsign=aircraft.callsign.written)
+        nature = getattr(session, "emergency_detail", "")
 
         if first:
+            if nature:
+                # The nature came with the call: asking for it again is
+                # the controller not listening, so the answer is the
+                # priority straight away, shaped by what is wrong.
+                runway = self._emergency_runway(session, station, weather,
+                                                state)
+                return Reply(
+                    p.emergency_priority(
+                        aircraft, runway,
+                        equipment=nature != "medical",
+                        nature=nature), station)
             return Reply(
                 p.emergency_acknowledged(
                     aircraft,
@@ -67,7 +91,9 @@ class _Emergencies:
                             {"runway": runway}))
             return Reply(text, station, instruction=instruction)
 
-        return Reply(p.emergency_priority(aircraft, runway), station)
+        return Reply(p.emergency_priority(
+            aircraft, runway, equipment=nature != "medical",
+            nature=nature), station)
 
     def _emergency_runway(self, session, station, weather, state) -> str:
         """The runway to send somebody in trouble to: the nearest one there is."""

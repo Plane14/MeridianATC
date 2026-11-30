@@ -674,6 +674,10 @@ class FlightSession:
     minimum_fuel: bool = False
     # What the pilot said when asked: souls on board, fuel endurance.
     emergency_details: dict[str, Any] = field(default_factory=dict)
+    # What is wrong, when the crew has said -- "fire", "engine", "gear",
+    # "medical", "fuel" and the like. The declaration often carries it,
+    # the answer to the controller's question always does.
+    emergency_detail: str = ""
 
     # --- conversation ---
     phase: Phase = Phase.PREFLIGHT

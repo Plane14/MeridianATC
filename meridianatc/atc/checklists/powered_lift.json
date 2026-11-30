@@ -1,829 +1,1089 @@
 {
-  "_comment": "Generic powered-lift normal flows. They are deliberately sparse: a tiltrotor, STOVL jet and eVTOL do not share one exact POH, so type files override the type-specific conversion sequence.",
-  "source": "Class synthesis from FAA powered-lift/rotorcraft operating principles and manufacturer conversion-aircraft operating conventions; not a substitute for the aircraft AFM/POH.",
-  "checklists": {
-    "before_start": {
-      "title": {
-        "en": "before start",
-        "fr": "before start"
-      },
-      "items": [
-        {
-          "challenge": "Preflight inspection",
-          "response": "complete",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Weight, balance and vertical performance",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Parking brake or rotor brake",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Battery or energy system",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Fuel or energy quantity",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Conversion surfaces and nacelles",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Beacon",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+ "_comment": "Generic powered-lift normal flows. They are deliberately sparse: a tiltrotor, STOVL jet and eVTOL do not share one exact POH, so type files override the type-specific conversion sequence.",
+ "source": "Class synthesis from FAA powered-lift/rotorcraft operating principles and manufacturer conversion-aircraft operating conventions; not a substitute for the aircraft AFM/POH.",
+ "checklists": {
+  "before_start": {
+   "title": {
+    "en": "before start",
+    "fr": "before start"
+   },
+   "items": [
+    {
+     "challenge": "Preflight inspection",
+     "response": "complete",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "after_start": {
-      "title": {
-        "en": "after start",
-        "fr": "after start"
-      },
-      "items": [
-        {
-          "challenge": "Engine or motor instruments",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Gearbox, transmission and conversion warnings",
-          "response": "clear",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Avionics master",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Transponder code",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Weight, balance and vertical performance",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "taxi": {
-      "title": {
-        "en": "taxi",
-        "fr": "taxi"
-      },
-      "items": [
-        {
-          "challenge": "Brakes or hover check",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flight instruments",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Navigation source",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Parking brake or rotor brake",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "before_takeoff": {
-      "title": {
-        "en": "before takeoff",
-        "fr": "before takeoff"
-      },
-      "items": [
-        {
-          "challenge": "Conversion mode or nacelle position",
-          "response": "takeoff setting",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flaps and trim",
-          "response": "takeoff setting",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flight controls",
-          "response": "free and correct",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Engine or motor limits",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Clearance",
-          "response": "received",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Transponder",
-          "response": "altitude",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Strobes",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Landing light",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Battery or energy system",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "after_takeoff": {
-      "title": {
-        "en": "after takeoff",
-        "fr": "after takeoff"
-      },
-      "items": [
-        {
-          "challenge": "Landing gear",
-          "response": "up or confirmed fixed",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Conversion sequence",
-          "response": "complete",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Climb power",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Fuel or energy quantity",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "cruise": {
-      "title": {
-        "en": "cruise",
-        "fr": "cruise"
-      },
-      "items": [
-        {
-          "challenge": "Cruise configuration",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Power",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Fuel or energy",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Conversion surfaces and nacelles",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     },
-    "descent": {
-      "title": {
-        "en": "descent",
-        "fr": "descent"
-      },
-      "items": [
-        {
-          "challenge": "Conversion and landing briefing",
-          "response": "complete",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Fuel or energy",
-          "response": "checked",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Landing data",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Next frequency",
-          "response": "noted",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
-    },
-    "approach": {
-      "title": {
-        "en": "approach",
-        "fr": "approach"
-      },
-      "items": [
-        {
-          "challenge": "Approach briefing",
-          "response": "complete",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Minimums",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Altimeter",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Navigation source",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
-    },
-    "before_landing": {
-      "title": {
-        "en": "before landing",
-        "fr": "before landing"
-      },
-      "items": [
-        {
-          "challenge": "Conversion mode or nacelle position",
-          "response": "landing setting",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Landing gear",
-          "response": "down or confirmed fixed",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "landing setting",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Landing light",
-          "response": "on",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
-    },
-    "after_landing": {
-      "title": {
-        "en": "after landing",
-        "fr": "after landing"
-      },
-      "items": [
-        {
-          "challenge": "Conversion mode or nacelle position",
-          "response": "normal ground setting",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Flaps",
-          "response": "up",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Strobes",
-          "response": "off",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
-    },
-    "shutdown": {
-      "title": {
-        "en": "shutdown",
-        "fr": "shutdown"
-      },
-      "items": [
-        {
-          "challenge": "Parking brake",
-          "response": "set",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Power",
-          "response": "idle or off",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Avionics master",
-          "response": "off",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        },
-        {
-          "challenge": "Battery or energy system",
-          "response": "off",
-          "accept": [
-            "check",
-            "set",
-            "complete",
-            "on",
-            "off",
-            "up",
-            "down",
-            "green",
-            "value"
-          ]
-        }
-      ]
+    {
+     "challenge": "Beacon",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
     }
+   ]
+  },
+  "after_start": {
+   "title": {
+    "en": "after start",
+    "fr": "after start"
+   },
+   "items": [
+    {
+     "challenge": "Engine or motor instruments",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Gearbox, transmission and conversion warnings",
+     "response": "clear",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Avionics master",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Altimeter",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Transponder code",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Transponder",
+     "response": "standby",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "taxi": {
+   "title": {
+    "en": "taxi",
+    "fr": "taxi"
+   },
+   "items": [
+    {
+     "challenge": "Brakes or hover check",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Flight instruments",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Navigation source",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "before_takeoff": {
+   "title": {
+    "en": "before takeoff",
+    "fr": "before takeoff"
+   },
+   "items": [
+    {
+     "challenge": "Conversion mode or nacelle position",
+     "response": "takeoff setting",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Flaps and trim",
+     "response": "takeoff setting",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Flight controls",
+     "response": "free and correct",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Engine or motor limits",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Clearance",
+     "response": "received",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Transponder",
+     "response": "altitude",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Strobes",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Landing light",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "after_takeoff": {
+   "title": {
+    "en": "after takeoff",
+    "fr": "after takeoff"
+   },
+   "items": [
+    {
+     "challenge": "Landing gear",
+     "response": "up or confirmed fixed",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Conversion sequence",
+     "response": "complete",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Climb power",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "cruise": {
+   "title": {
+    "en": "cruise",
+    "fr": "cruise"
+   },
+   "items": [
+    {
+     "challenge": "Cruise configuration",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Power",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Fuel or energy",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "descent": {
+   "title": {
+    "en": "descent",
+    "fr": "descent"
+   },
+   "items": [
+    {
+     "challenge": "Conversion and landing briefing",
+     "response": "complete",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Fuel or energy",
+     "response": "checked",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Landing data",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Next frequency",
+     "response": "noted",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "approach": {
+   "title": {
+    "en": "approach",
+    "fr": "approach"
+   },
+   "items": [
+    {
+     "challenge": "Approach briefing",
+     "response": "complete",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Minimums",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Altimeter",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Navigation source",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "before_landing": {
+   "title": {
+    "en": "before landing",
+    "fr": "before landing"
+   },
+   "items": [
+    {
+     "challenge": "Conversion mode or nacelle position",
+     "response": "landing setting",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Landing gear",
+     "response": "down or confirmed fixed",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Flaps",
+     "response": "landing setting",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Landing light",
+     "response": "on",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "after_landing": {
+   "title": {
+    "en": "after landing",
+    "fr": "after landing"
+   },
+   "items": [
+    {
+     "challenge": "Conversion mode or nacelle position",
+     "response": "normal ground setting",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Flaps",
+     "response": "up",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Strobes",
+     "response": "off",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "shutdown": {
+   "title": {
+    "en": "shutdown",
+    "fr": "shutdown"
+   },
+   "items": [
+    {
+     "challenge": "Parking brake",
+     "response": "set",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Power",
+     "response": "idle or off",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Avionics master",
+     "response": "off",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": "Battery or energy system",
+     "response": "off",
+     "accept": [
+      "check",
+      "set",
+      "complete",
+      "on",
+      "off",
+      "up",
+      "down",
+      "green",
+      "value"
+     ]
+    }
+   ]
+  },
+  "emergency_engine": {
+   "title": {
+    "en": "engine failure",
+    "fr": "panne moteur"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Aircraft control",
+      "fr": "Contrôle de l'appareil"
+     },
+     "response": {
+      "en": "maintain",
+      "fr": "maintenir"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Power",
+      "fr": "Puissance"
+     },
+     "response": {
+      "en": "mixture, propellers, throttles forward",
+      "fr": "mélange, hélices, manettes en avant"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine",
+      "fr": "Moteur en panne"
+     },
+     "response": {
+      "en": "identify and verify",
+      "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Drag",
+      "fr": "Traînée"
+     },
+     "response": {
+      "en": "reduce, flaps and gear up",
+      "fr": "réduire, volets et train rentrés"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Land",
+      "fr": "Atterrissage"
+     },
+     "response": {
+      "en": "as soon as possible",
+      "fr": "dès que possible"
+     }
+    }
+   ]
+  },
+  "emergency_engine_out": {
+   "title": {
+    "en": "engine failure",
+    "fr": "panne moteur"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Aircraft control",
+      "fr": "Contrôle de l'appareil"
+     },
+     "response": {
+      "en": "maintain",
+      "fr": "maintenir"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Power",
+      "fr": "Puissance"
+     },
+     "response": {
+      "en": "mixture, propellers, throttles forward",
+      "fr": "mélange, hélices, manettes en avant"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine",
+      "fr": "Moteur en panne"
+     },
+     "response": {
+      "en": "identify and verify",
+      "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Drag",
+      "fr": "Traînée"
+     },
+     "response": {
+      "en": "reduce, flaps and gear up",
+      "fr": "réduire, volets et train rentrés"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Land",
+      "fr": "Atterrissage"
+     },
+     "response": {
+      "en": "as soon as possible",
+      "fr": "dès que possible"
+     }
+    }
+   ]
+  },
+  "emergency_fire": {
+   "title": {
+    "en": "engine fire",
+    "fr": "feu moteur"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Affected thrust lever",
+      "fr": "Manette du moteur affecté"
+     },
+     "response": {
+      "en": "idle, then cut off",
+      "fr": "ralenti, puis coupée"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Affected engine fuel",
+      "fr": "Carburant moteur affecté"
+     },
+     "response": {
+      "en": "cut off",
+      "fr": "coupé"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Fire extinguishing",
+      "fr": "Extinction"
+     },
+     "response": {
+      "en": "discharge as required",
+      "fr": "décharger si nécessaire"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Land",
+      "fr": "Atterrissage"
+     },
+     "response": {
+      "en": "as soon as possible",
+      "fr": "dès que possible"
+     }
+    }
+   ]
+  },
+  "emergency_electrical": {
+   "title": {
+    "en": "electrical failure",
+    "fr": "panne électrique"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Electrical load",
+      "fr": "Charge électrique"
+     },
+     "response": {
+      "en": "reduce",
+      "fr": "réduire"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Alternators and generators",
+      "fr": "Alternateurs et générateurs"
+     },
+     "response": {
+      "en": "check, reset as required",
+      "fr": "vérifier, réarmer si nécessaire"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Nonessential equipment",
+      "fr": "Équipements non essentiels"
+     },
+     "response": {
+      "en": "off",
+      "fr": "coupés"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Land",
+      "fr": "Atterrissage"
+     },
+     "response": {
+      "en": "as soon as practicable",
+      "fr": "dès que possible"
+     }
+    }
+   ]
+  },
+  "emergency_fuel": {
+   "title": {
+    "en": "fuel emergency",
+    "fr": "urgence carburant"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Fuel pumps",
+      "fr": "Pompes carburant"
+     },
+     "response": {
+      "en": "on",
+      "fr": "en marche"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Fuel selector",
+      "fr": "Sélecteur carburant"
+     },
+     "response": {
+      "en": "fullest tank",
+      "fr": "réservoir le plus plein"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Power",
+      "fr": "Puissance"
+     },
+     "response": {
+      "en": "reduce for endurance",
+      "fr": "réduire pour l'autonomie"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Land",
+      "fr": "Atterrissage"
+     },
+     "response": {
+      "en": "as soon as possible",
+      "fr": "dès que possible"
+     }
+    }
+   ]
   }
+ }
 }

@@ -3535,3 +3535,32 @@ def test_cpdlc_request_downlink_is_logged_and_routed():
     # No link, no downlink: the method refuses rather than pretending.
     engine.session = SimpleNamespace(cpdlc=None)
     assert fn(engine, "request direct") is False
+
+
+def test_emergency_nature_is_extracted_from_the_call():
+    from meridianatc.atc.intents import extract_emergency_nature
+    assert extract_emergency_nature("mayday mayday mayday, engine fire") == "fire"
+    assert extract_emergency_nature("pan pan, gear unsafe, request low pass") == "gear"
+    assert extract_emergency_nature("mayday fuel") == "fuel"
+    assert extract_emergency_nature("medical emergency, passenger ill") == "medical"
+    assert extract_emergency_nature("mayday, engine failure") == "engine"
+    # Nothing said is nothing invented: the controller asks instead.
+    assert extract_emergency_nature("mayday mayday mayday") == ""
+
+
+def test_emergency_checklists_are_in_every_book():
+    """Each class book carries the memory items the FO works on a
+    declared emergency."""
+    import json
+    from pathlib import Path
+    base = Path("meridianatc/atc/checklists")
+    wanted = {"emergency_engine", "emergency_engine_out", "emergency_fire",
+              "emergency_electrical", "emergency_fuel"}
+    for book in ("piston_single", "piston_twin", "turboprop_single",
+                 "turboprop_twin", "business_jet", "airliner", "helicopter",
+                 "powered_lift"):
+        data = json.loads((base / f"{book}.json").read_text(encoding="utf-8"))
+        missing = wanted - set(data["checklists"])
+        assert not missing, f"{book}: {missing}"
+        for card in wanted:
+            assert data["checklists"][card]["items"], f"{book}:{card} empty"

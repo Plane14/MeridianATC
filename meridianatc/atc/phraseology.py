@@ -2802,12 +2802,18 @@ class Phraseology:
         return _join(*parts) + "."
 
     def emergency_priority(self, aircraft: Aircraft, runway: str,
-                           heading: float = 0.0, equipment: bool = True) -> str:
+                           heading: float = 0.0, equipment: bool = True,
+                           nature: str = "") -> str:
         """Priority and a runway.
 
         ``equipment`` turns the fire service out, which is right for a
         declared emergency and wrong for a minimum-fuel advisory: that is a
         flight that cannot take any more delay, not one that is in trouble.
+        ``nature`` shapes what is promised beyond priority -- the books do
+        not print these as scripts, but they are what a real frequency
+        hears, and they are all information the crew is owed: the fire
+        service for anything that can burn, the medical crew for the sick,
+        and the tower's own eyes for a gear nobody can see from inside.
         """
         parts = [aircraft.spoken(True), "roger", "you have priority"]
         if heading:
@@ -2815,6 +2821,15 @@ class Phraseology:
         parts.append(f"expect runway {self.rwy(runway)}")
         if equipment:
             parts.append("equipment is standing by")
+        if nature == "fire":
+            parts.append("advise if you will evacuate on the runway")
+        elif nature == "medical":
+            parts.append("medical assistance will be waiting on arrival")
+        elif nature == "gear":
+            parts.append("we can see the gear from the tower if you "
+                         "would like a low pass first")
+        elif nature == "fuel":
+            parts.append("no delay")
         return _join(*parts) + "."
 
     def emergency_cleared_to_land(self, aircraft: Aircraft, runway: str,
