@@ -3257,3 +3257,35 @@ def test_invented_traffic_uses_the_simulators_circuit_height():
     injector.field.ident = "TEST"
     injector.sim_patterns["TEST"] = {"27": 750}
     assert injector._published_circuit("27") == ("", 750.0)
+
+
+def test_luaw_ninety_seconds_draws_an_update():
+    """JO 7110.65 3-9-4: nobody sits in line-up-and-wait over ninety
+    seconds without being told why."""
+    from meridianatc.atc.departure import DepartureWatch
+    p = Mock()
+    p.language = "en"
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    session.departure_runway = "27"
+    landing = SimpleNamespace(describe=lambda lang: "the Boeing")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.landing_on_top = Mock(return_value=landing)
+    brain._wake_delay_s = Mock(return_value=0.0)
+    watch = DepartureWatch.__new__(DepartureWatch)
+    watch.brain = brain
+    station = SimpleNamespace(ident="TEST", position="TWR", mhz=118.7)
+    reply = watch._luaw_advisory(session, station, None, None, "en")
+    assert reply is not None
+    assert reply.text.strip()
+    assert "landing" in reply.text.lower() or "traffic" in reply.text.lower()
+    # With nothing to wait on the words still come; a reason does not.
+    brain.landing_on_top = Mock(return_value=None)
+    session2 = FlightSession(aircraft)
+    session2.departure_runway = "27"
+    reply2 = watch._luaw_advisory(session2, station, None, None, "en")
+    assert reply2 is not None

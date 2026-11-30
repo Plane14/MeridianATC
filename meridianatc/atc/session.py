@@ -659,6 +659,7 @@ class FlightSession:
     # Held on the runway waiting for it to clear. Separate from being cleared
     # for takeoff, because an aircraft lined up has not been cleared to go.
     lined_up: bool = False
+    lined_up_at: float = 0.0
     cleared_runway: str = ""
     occupying_runway: str = ""
     # Advisories already given. A controller says "you departed without a

@@ -915,6 +915,7 @@ class _Working_the_user:
                 intersection=intersection,
             )
             session.lined_up = True
+            session.lined_up_at = time.monotonic()
             session.allow_runway(runway)
             instruction = session.remember(
                 Instruction("line_up_and_wait", station_key(station), text,
@@ -1049,6 +1050,7 @@ class _Working_the_user:
                                     p.landing_traffic_named(traffic),
                                     station=name, abbreviated=abbreviated)
             session.lined_up = True
+            session.lined_up_at = time.monotonic()
             session.allow_runway(runway)
             kind, values = "line_up_and_wait", {"runway": runway}
             said = "line_up_behind"
