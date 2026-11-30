@@ -1500,6 +1500,7 @@ class NavDB:
             self._sim_runways[ident] = tuple(runways)
         else:
             self._sim_runways.pop(ident, None)
+        self.__dict__.pop("_runways_memo", None)
         _runways_changed()
 
     def use_runway_cache(self, cache) -> None:
@@ -1509,6 +1510,7 @@ class NavDB:
         machine."""
         self._runway_cache = cache
         self._cached_runways = {}
+        self.__dict__.pop("_runways_memo", None)
         _runways_changed()
 
     def runway_source(self, ident: str) -> str:
@@ -1532,13 +1534,26 @@ class NavDB:
     def runways(self, ident: str, include_closed: bool = False) -> tuple[Runway, ...]:
         """The field's runways, longest first: the simulator's (live, or
         kept from an earlier session) when there are any, else the
-        database's. Closed ones are left out unless asked for."""
-        found = self._overlay(ident)
-        if found:
-            out = [rw for rw in found if include_closed or not rw.closed]
-            out.sort(key=lambda rw: -(rw.length_ft or 0))
-            return tuple(out)
-        return self.db_runways(ident, include_closed)
+        database's. Closed ones are left out unless asked for.
+
+        The answer is the database's or the overlay's, and neither moves
+        without firing the change hooks, so it is remembered rather than
+        queried again every scan of every watch -- a field's rows are
+        asked for dozens of times a second, and the database's end of the
+        answer is a sqlite query each time."""
+        key = ((ident or "").strip().upper(), bool(include_closed))
+        memo = getattr(self, "_runways_memo", None)
+        if memo is None:
+            memo = self._runways_memo = {}
+        if key not in memo:
+            found = self._overlay(ident)
+            if found:
+                out = [rw for rw in found if include_closed or not rw.closed]
+                out.sort(key=lambda rw: -(rw.length_ft or 0))
+                memo[key] = tuple(out)
+            else:
+                memo[key] = self.db_runways(ident, include_closed)
+        return memo[key]
 
     def db_runways(self, ident: str, include_closed: bool = False) -> tuple[Runway, ...]:
         """OurAirports' runways for ``ident``, whatever the simulator says."""
