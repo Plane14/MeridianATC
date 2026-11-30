@@ -886,6 +886,14 @@ class NavDB:
         ident = (ident or "").strip().upper()
         if not ident:
             return None
+        # Airport rows are the database's alone -- nothing overlays them the
+        # way the runways are overlaid -- and the dataclass is frozen, so the
+        # answer is remembered rather than queried again every scan.
+        memo = getattr(self, "_airport_memo", None)
+        if memo is None:
+            memo = self._airport_memo = {}
+        if ident in memo:
+            return memo[ident]
         row = self._conn.execute(
             "SELECT * FROM airports WHERE ident = ?", (ident,)
         ).fetchone()
@@ -894,7 +902,14 @@ class NavDB:
                 "SELECT * FROM airports WHERE icao = ? OR iata = ? "
                 "ORDER BY size_rank DESC LIMIT 1", (ident, ident)
             ).fetchone()
-        return self._airport_from_row(row)
+        found = self._airport_from_row(row)
+        # Negative answers age out rather than accumulate: a field asked
+        # about once is not worth remembering for ever, but the field the
+        # aeroplane is at is asked about dozens of times a second. The
+        # positive ones are few -- how many airports does one flight use?
+        if found is not None or len(memo) < 4096:
+            memo[ident] = found
+        return found
 
     @staticmethod
     def _airport_from_row(row: sqlite3.Row | None) -> Airport | None:
