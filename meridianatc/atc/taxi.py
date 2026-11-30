@@ -336,6 +336,38 @@ def _fraction_along(point, line) -> float:
                               + (point[1] - line.a[1]) * dz) / length))
 
 
+# A crossing aircraft this close to the taxiway's runway crossing is the
+# traffic a taxiway LAHSO protects: on the pavement crossing it, or close
+# enough to be rolling onto it inside the landing roll's horizon.
+CROSSING_TRAFFIC_M = 200.0
+
+
+def crossing_traffic(layout: GroundLayout, hits: list[TaxiwayCrossing],
+                     contacts, within_m: float = CROSSING_TRAFFIC_M) -> list:
+    """The aircraft at each taxiway's runway crossing, nearest first.
+
+    Rows are ``(crossing, contact, metres)``. An aeroplane holding short of
+    the crossing on the taxiway, rolling over it, or just across and not yet
+    clear of the point all count -- the distinction barely matters at taxi
+    speed, and the landing aircraft's rollout is the minute being protected.
+    """
+    found = []
+    for hit in hits:
+        for contact in contacts:
+            if not getattr(contact, "on_ground", True):
+                continue
+            try:
+                x, z = layout.to_xy(float(contact.latitude),
+                                    float(contact.longitude))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            metres = math.dist((x, z), (hit.x, hit.z))
+            if metres <= within_m:
+                found.append((hit, contact, metres))
+    found.sort(key=lambda row: row[2])
+    return found
+
+
 def spoken_route(layout: GroundLayout, nodes: list[object], *,
                  inbound: bool = False) -> list[tuple[str, int]]:
     """The taxiways a route uses, the way a controller says them, each with

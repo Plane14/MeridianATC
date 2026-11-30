@@ -656,3 +656,12 @@ def test_group_ten_needs_more_than_eight_thousand_feet():
     assert not lahso.acceptable(hit, "B744", agl_ft=1500.0)
     longer = lahso.Crossing("18", 8001.0 / 6076.11549, 0.5, 40.0, -74.0)
     assert lahso.acceptable(longer, "B744", agl_ft=1500.0)
+
+
+def test_published_taxiway_lahso_rows_are_exact():
+    rows = lahso.published_taxiway_ald("KATL", "08L")
+    assert rows == [("B13", 8490.0)]
+    assert lahso.published_taxiway_ald("ATL", "27L") == [("P", 8600.0)]
+    # No row, no taxiway LAHSO: nothing is invented for other fields.
+    assert lahso.published_taxiway_ald("KJFK", "04L") == []
+    assert lahso.published_taxiway_ald("KATL", "09R") == [("J", 8627.0)]

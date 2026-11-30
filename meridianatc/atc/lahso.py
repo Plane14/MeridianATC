@@ -389,6 +389,29 @@ def visual_reference_acceptable(navdb, airport, runway: str,
         return False
 
 
+def published_taxiway_ald(ident: str, landing_runway: str) -> list:
+    """The FAA-published taxiway LAHSO rows for one landing runway.
+
+    Each row is ``(taxiway, ald_ft)``: the hold-short point is the named
+    taxiway where it crosses the landing runway, the distance measured
+    from the landing threshold. Empty where the chart supplement publishes
+    none -- and nowhere else is a taxiway hold short invented.
+    """
+    from .lahso_data import PUBLISHED_POINTS
+
+    wanted = normalize_runway(landing_runway)
+    found = []
+    for key in _airport_keys(ident):
+        for published_runway, point, distance in PUBLISHED_POINTS.get(key, ()):
+            if normalize_runway(published_runway) != wanted:
+                continue
+            point = str(point).upper()
+            if not point.startswith("TWY "):
+                continue
+            found.append((point[4:].strip(), float(distance)))
+    return found
+
+
 def required_landing_ft(type_code: str, *, light: bool = False) -> float:
     """A conservative landing distance for accepting LAHSO.
 
@@ -436,6 +459,7 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
 
 __all__ = ["converging", "converging_crossings","Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
            "aircraft_group", "group_minimum_ft", "published_ald_ft",
+           "published_taxiway_ald",
            "reported_ceiling_ft", "required_landing_ft",
            "runway_vgsi", "tailwind_kt", "visual_reference_acceptable",
            "weather_acceptable"]
