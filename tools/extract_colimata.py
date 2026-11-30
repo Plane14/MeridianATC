@@ -1,13 +1,14 @@
 """Extract the complete Colimata Concorde FXP dataref/command surface
 from the installed plugin binary and write the reverse-engineering
 reference document."""
-import re
 import collections
+import re
 
 SRC = r"G:\X-Plane 12\Aircraft\Extra Aircraft\CONCORDE_FXP\plugins\Con_MAIN\64\win.xpl"
 OUT = "docs/colimata-concorde-reverse-engineering.md"
 
-data = open(SRC, "rb").read()
+with open(SRC, "rb") as fh:
+    data = fh.read()
 strings = sorted({s.decode("ascii") for s in re.findall(rb"[ -~]{6,}", data)
                   if s.startswith(b"Colimata/")})
 cmds = [s for s in strings if s.startswith("Colimata/Concorde_FXP/")]
