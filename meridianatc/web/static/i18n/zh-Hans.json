@@ -834,5 +834,6 @@
   "set.traffic_humor": "The occasional dry answer",
   "set.traffic_humor_why": "A crew answering a call to them may add a line beyond the operational minimum. Never a safety word.",
   "set.traffic_follow_me": "Follow-me car",
-  "set.traffic_follow_me_why": "In X-Plane, a follow-me car leads your aircraft along its cleared taxi route to the clearance limit."
+  "set.traffic_follow_me_why": "In X-Plane, a follow-me car leads your aircraft along its cleared taxi route to the clearance limit.",
+  "set.xplane_web_port": "X-Plane Web API port"
 }

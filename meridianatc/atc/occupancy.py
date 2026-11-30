@@ -17,8 +17,10 @@ strip, and an aeroplane in the final-approach cone of an end
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from types import SimpleNamespace
 
+from ..navdata.db import normalize_runway
 from .circuit import runway_frame, runway_length_nm
 from .final import CONE_DEG, final_for
 
@@ -34,6 +36,7 @@ ALIGNED_DEG = 30.0
 STILL_ON_IT_FT = 100.0
 # On final: in the cone, below this above the field, pointing down it.
 FINAL_BELOW_FT = 3000.0
+FT_PER_NM = 6076.11549
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,33 @@ def _turn(a: float, b: float) -> float:
     return abs(((a - b) + 540.0) % 360.0 - 180.0)
 
 
+def runway_half_width_nm(navdb, ident: str, runway: str) -> float:
+    """Half the published width of ``runway``, or 0.0 where the data does
+    not say. The 75 ft floor mirrors the strip test in navdata/db.py.
+
+    Published data, asked of every scan of every tick: worked out once
+    per runway."""
+    try:
+        return _runway_half_width_nm(navdb, ident, runway)
+    except TypeError:
+        return _runway_half_width_nm.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _runway_half_width_nm(navdb, ident: str, runway: str) -> float:
+    wanted = normalize_runway(runway)
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        return 0.0
+    for rw in rows:
+        names = {normalize_runway(getattr(rw, "le_ident", "") or ""),
+                 normalize_runway(getattr(rw, "he_ident", "") or "")}
+        if wanted in names:
+            return max(float(getattr(rw, "width_ft", 0.0) or 0.0), 75.0)                 / 2.0 / FT_PER_NM
+    return 0.0
+
+
 def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
     """Everybody on the strip of ``runway`` (either end), nearest the
     threshold first."""
@@ -86,6 +116,15 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
         return []
     length = runway_length_nm(navdb, airport.ident, runway)
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    # An aeroplane aligned with the centreline is on the runway when it is
+    # on the pavement: the published half-width plus a small taxiway-edge
+    # margin. Where the data has no width the fixed tolerance stands. The
+    # fixed 0.03 NM (~55 m) reached well onto the close parallel taxiways
+    # real fields build 60-90 m off the centreline, reading taxiing traffic
+    # as a runway occupant that was never on the strip.
+    published = runway_half_width_nm(navdb, airport.ident, runway)
+    margin_nm = 30.0 / FT_PER_NM          # ~10 m of wing/taxi error
+    aligned_width = (published + margin_nm) if published else ACROSS_ALIGNED_NM
     found = []
     for contact in contacts:
         if not contact.on_ground and contact.altitude_ft - elevation > STILL_ON_IT_FT:
@@ -96,7 +135,7 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
             continue
         axis = min(_turn(contact.heading, final.course),
                    _turn(contact.heading, final.course + 180.0))
-        width = ACROSS_ALIGNED_NM if axis <= ALIGNED_DEG else ACROSS_NM
+        width = aligned_width if axis <= ALIGNED_DEG else ACROSS_NM
         if abs(across) > width:
             continue
         found.append(OnRunway(contact, along, contact.ground_speed_kt >= 5.0))
@@ -129,4 +168,101 @@ def on_final(navdb, airport, runway: str, contacts,
     return found
 
 
-__all__ = ["OnFinal", "OnRunway", "on_final", "on_the_runway"]
+def _srs_category(type_code: str) -> int:
+    """The FAA same-runway-separation category of a type, 1/2/3.
+
+    JO 7110.65 3-9-6: category I is small single-engine propeller aircraft
+    of 12,500 lbs or less and all helicopters; category II small twin-engine
+    propeller aircraft of 12,500 lbs or less; category III everything else.
+    The class table is the best evidence Meridian has of that weight and
+    engine count.
+    """
+    from .aircraft_class import HELICOPTER, PISTON_SINGLE, PISTON_TWIN, classify
+
+    if not (type_code or "").strip():
+        # Nothing known is the conservative category: everything else.
+        return 3
+    name = classify(type_code).name
+    if name in (PISTON_SINGLE, HELICOPTER):
+        return 1
+    if name == PISTON_TWIN:
+        return 2
+    return 3
+
+
+def same_runway_separation_ft(ahead_type: str, behind_type: str) -> float:
+    """The airborne distance a following departure needs behind a preceding
+    one, JO 7110.65 3-9-6 (b): 3,000 ft where only category I aircraft are
+    involved or a category I follows a category II; 4,500 ft where the
+    succeeding aircraft or both are category II; 6,000 ft where either is
+    category III."""
+    ahead = _srs_category(ahead_type)
+    behind = _srs_category(behind_type)
+    if ahead == 3 or behind == 3:
+        return 6000.0
+    if behind == 2 or (ahead == 2 and behind == 2):
+        return 4500.0
+    return 3000.0
+
+
+# A departure this high above the field and this far past the end is gone
+# however it is pointing; a scan without the cap would follow it forever.
+DEPARTURE_SCAN_BELOW_FT = 2500.0
+DEPARTURE_SCAN_BEYOND_NM = 3.0
+# "Turned to avert any conflict" reads as a track no longer the runway's.
+TURNED_AWAY_DEG = 30.0
+
+
+def departure_conflicts(navdb, airport, runway: str, contacts,
+                        behind_type: str = "") -> list:
+    """The preceding departures a takeoff roll still has to wait for.
+
+    JO 7110.65 3-9-6: the roll begins only once the aircraft ahead has
+    departed and crossed the runway end or turned to avert conflict -- or,
+    where distances can be determined, once it is airborne with the
+    category separation between them. Meridian can determine distances, so
+    the second test is the one applied: airborne and far enough along the
+    runway axis, where far enough counts from the departure threshold the
+    follower rolls from. An aircraft past the end or turned away is no
+    conflict at any distance.
+    """
+    final = final_for(navdb, getattr(airport, "ident", ""), runway)
+    if final is None:
+        return []
+    length = runway_length_nm(navdb, airport.ident, runway)
+    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    found = []
+    for contact in contacts:
+        if contact.on_ground:
+            continue
+        if contact.altitude_ft - elevation > DEPARTURE_SCAN_BELOW_FT:
+            continue
+        along, across = runway_frame(contact.latitude, contact.longitude,
+                                     final.lat, final.lon, final.course)
+        if not -0.05 <= along <= length + DEPARTURE_SCAN_BEYOND_NM:
+            continue
+        if abs(across) > 0.5:
+            continue
+        if _turn(contact.heading, final.course) > TURNED_AWAY_DEG:
+            continue
+        # Crossed the runway end: the first test of 3-9-6 is met.
+        if along >= length:
+            continue
+        # Still over the strip. Airborne with the category distance behind
+        # it is the second test; anything closer is a conflict.
+        need = same_runway_separation_ft(
+            getattr(contact, "type_code", "") or "", behind_type)
+        if along * FT_PER_NM < need:
+            found.append(OnFinal(contact, along))
+    return found
+
+
+__all__ = ["OnFinal", "OnRunway", "departure_conflicts",
+           "on_final", "on_the_runway", "same_runway_separation_ft"]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_runway_half_width_nm.cache_clear)

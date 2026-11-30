@@ -89,6 +89,10 @@ class TrafficInjector(_The_field, _Flying_them, _What_the_pilot, _Making_aeropla
         # visit to a field replayed the same draw: the same two airlines at
         # Funchal, in the same order, on every flight.
         self.random = random.Random(seed)
+        # Simulator-published traffic-pattern heights, ident -> runway -> feet.
+        # The controller reads the same facility data; invented traffic must
+        # fly the circuit it is creating, not a generic height beside it.
+        self.sim_patterns: dict[str, dict[str, int]] = {}
         self.field = _Field()
         # The field's ATIS, asked of the engine which issues it, so a first
         # call can carry "with information Kilo". None until wired.

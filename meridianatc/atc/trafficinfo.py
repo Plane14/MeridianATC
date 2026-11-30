@@ -34,6 +34,7 @@ import math
 import re
 import time
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm
@@ -53,6 +54,25 @@ _PICK_REASK_S = 30.0
 # and a thousand feet: the RVSM level next to its own, which is the only
 # traffic a controller separating it would mention.
 IFR_CALL_WITHIN_FT = 1000.0
+
+# The safety-alert tier above routine advisories (JO 7110.65 2-1-6): a
+# conflict this close, this soon, is no longer pointed out -- the crew is
+# told to turn.
+ALERT_MISS_NM = 0.6
+ALERT_VERT_FT = 600.0
+ALERT_TIME_S = 45.0
+# One alert per conflict: the same pair is not re-alerted inside a minute.
+ALERT_COOLDOWN_S = 60.0
+# Low altitude alert (JO 7110.65 2-1-6): this far below the conservative
+# terrain floor is a hazard even allowing for the floor's own margin --
+# the floor carries terrain clearance inside it, so a small dip under it
+# is not yet a check-your-altitude.
+LOW_ALT_MARGIN_FT = 500.0
+# On a real final the aeroplane is supposed to be low: inside this far of
+# a runway's cone the terrain floor does not apply the way it does en
+# route, and the alert would cry wolf on every approach.
+LOW_ALT_FINAL_NM = 15.0
+LOW_ALT_COOLDOWN_S = 120.0
 # Past these, a called contact is no longer a factor whatever its geometry.
 NO_FACTOR_NM = 6.0
 NO_FACTOR_FT = 2000.0
@@ -75,6 +95,7 @@ class Contact:
     runway: str = ""
     phase: str = ""
     arriving: bool = False
+    lahso_runway: str = ""
 
     def describe(self, language: str = "en") -> str:
         """"the Piper", "le Cessna": by make, as it is pointed out."""
@@ -109,15 +130,24 @@ def from_flight(flight) -> Contact:
         observed=bool(getattr(flight, "observed", False)),
         runway=getattr(flight, "runway", "") or "",
         phase=str(getattr(flight, "phase", "") or ""),
-        arriving=bool(getattr(flight, "arriving", False)))
+        arriving=bool(getattr(flight, "arriving", False)),
+        lahso_runway=str(getattr(flight, "lahso_runway", "") or ""))
 
 
 def from_seen(one) -> Contact:
+    # Simulator-reported headings are magnetic; the controller's geometry
+    # is true, so observed contacts are converted at the door.
+    from ..navdata.magvar import to_true, variation
+    try:
+        heading = to_true(float(one.heading or 0.0),
+                          variation(one.latitude, one.longitude))
+    except (TypeError, ValueError):
+        heading = float(one.heading or 0.0)
     return Contact(
         written=(one.callsign or one.registration or "").strip().upper(),
         type_code=one.type_code, latitude=one.latitude,
         longitude=one.longitude, altitude_ft=float(one.altitude_ft or 0.0),
-        heading=float(one.heading or 0.0),
+        heading=heading,
         ground_speed_kt=float(one.ground_speed_kt or 0.0),
         vertical_rate_fpm=float(one.vertical_speed_fpm or 0.0),
         on_ground=bool(one.on_ground), observed=True)
@@ -334,6 +364,31 @@ class TrafficWatch:
 
         if station is None or station.position not in ("APP", "DEP", "CTR"):
             return None
+        if state is None or not state.has_position or state.on_ground:
+            return None
+        # Safety alerts are not advisory service: approach and departure
+        # owe an IFR flight the same avoiding turn a centre does, whether
+        # or not routine traffic calls are part of the service.
+        pre_track = course_over_ground(state)
+        # The picture is built once for the whole look: the safety scan and
+        # the routine calls below read the same sky, and nothing moves
+        # between them. It is built lazily -- only a radar service with the
+        # pilot established has any use for it at all.
+        contacts = None
+        if (pre_track is not None and session.established_with(station)
+                and self.brain.staffed(station)):
+            contacts = self.brain.contacts()
+            p0 = self.brain.for_station(station, language)
+            alert = self._safety_alert(
+                session, station, state, pre_track,
+                float(getattr(state, "ground_speed_kt", 0.0) or 100.0),
+                p0, language, contacts=contacts)
+            if alert is not None:
+                return alert
+            low = self._low_altitude_alert(session, station, state, pre_track,
+                                           p0, language)
+            if low is not None:
+                return low
         within_ft = CALL_WITHIN_FT
         if session.ifr:
             # A centre with radar, and only a centre: departure and approach
@@ -358,7 +413,9 @@ class TrafficWatch:
         own_speed = float(getattr(state, "ground_speed_kt", 0.0) or 100.0)
         called = session.traffic_called
         eligible = []
-        for contact in self.brain.contacts():
+        if contacts is None:
+            contacts = self.brain.contacts()
+        for contact in contacts:
             if contact.on_ground or not contact.written:
                 continue
             where = relative(*own, contact.latitude, contact.longitude,
@@ -394,6 +451,133 @@ class TrafficWatch:
         instruction = session.remember(Instruction(
             "traffic", station_key(station), text, {}, readback_required=False))
         return Reply(text, station, instruction=instruction)
+
+    def _low_altitude_alert(self, session, station, state, track, p,
+                            language):
+        """"Low altitude alert, check your altitude immediately" -- the
+        other half of JO 7110.65 2-1-6, for an aeroplane seen under the
+        terrain floor outside any final it should be low on."""
+        from .controller import Reply
+        from .vectors import mva_ft
+
+        altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        # The reference the mountain margin is measured against is the
+        # field being flown to, the way an MSA is -- zero where the flight
+        # has none in hand, which errs on the cautious side.
+        reference = 0.0
+        for airport in (getattr(session, "destination", None),
+                        getattr(session, "origin", None)):
+            elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+            if elev:
+                reference = elev
+                break
+        floor = mva_ft(state.latitude, state.longitude, track, reference)
+        if not floor or altitude >= floor - LOW_ALT_MARGIN_FT:
+            return None
+        # A final the aeroplane is legitimately low on: inside the cone of
+        # a runway at the field this frequency works, being low is the
+        # approach, not a hazard.
+        navdb = getattr(self.brain, "navdb", None)
+        if navdb is not None:
+            try:
+                from .final import final_for
+                fields = set()
+                for airport in (getattr(session, "destination", None),
+                                getattr(session, "origin", None)):
+                    ident = getattr(airport, "ident", airport)
+                    if isinstance(ident, str) and ident:
+                        fields.add(ident)
+                seen = SimpleNamespace(latitude=state.latitude,
+                                       longitude=state.longitude,
+                                       track_true=track, heading_true=track)
+                for ident in fields:
+                    for rw in navdb.runways(ident) or []:
+                        for end in (getattr(rw, "le_ident", ""),
+                                    getattr(rw, "he_ident", "")):
+                            if not end:
+                                continue
+                            final = final_for(navdb, ident, end)
+                            if final is not None and final.in_cone(
+                                    seen, LOW_ALT_FINAL_NM, aligned=False):
+                                return None
+            except Exception:
+                pass
+        now = time.monotonic()
+        alerted = getattr(self, "_low_alerted_at", 0.0)
+        if now - alerted < LOW_ALT_COOLDOWN_S:
+            return None
+        self._low_alerted_at = now
+        mva = int(math.ceil(floor / 100.0) * 100.0)
+        words = (f"low altitude alert, check your altitude immediately, "
+                 f"the minimum vectoring altitude in your area is "
+                 f"{p.alt(mva)}" if getattr(p, "dialect", "") == "faa"
+                 else "low altitude alert, check your altitude immediately")
+        text = f"{session.aircraft.spoken(True)}, {words}."
+        decision("low_altitude_alert", altitude_ft=round(altitude),
+                 floor_ft=round(floor))
+        instruction = session.remember(Instruction(
+            "low_altitude_alert", station_key(station), text, {},
+            readback_required=False))
+        session.aircraft.language = getattr(p, "language", "en")
+        return Reply(text, station, instruction=instruction)
+
+    def _safety_alert(self, session, station, state, track, own_speed,
+                      p, language, contacts=None):
+        """The collision the controller cannot wait on: a contact whose
+        extrapolated closest approach is inside the alert box, answered
+        with the avoiding turn rather than a traffic call."""
+        from .controller import Reply
+
+        now = time.monotonic()
+        alerted = getattr(self, "_alerted", None)
+        if alerted is None:
+            alerted = self._alerted = {}
+        own_vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        if contacts is None:
+            contacts = self.brain.contacts()
+        for contact in contacts:
+            if contact.on_ground or not contact.written:
+                continue
+            if now - alerted.get(contact.written, 0.0) < ALERT_COOLDOWN_S:
+                continue
+            miss, seconds, vertical = closest_approach(
+                state.latitude, state.longitude,
+                float(state.altitude_ft or 0.0), track, own_speed,
+                contact.latitude, contact.longitude,
+                float(contact.altitude_ft or 0.0),
+                float(contact.heading or 0.0),
+                float(contact.ground_speed_kt or 100.0),
+                own_vs_fpm=own_vs,
+                vs_fpm=float(getattr(contact, "vertical_rate_fpm", 0.0) or 0.0),
+                horizon_s=ALERT_TIME_S)
+            if not (0.0 < seconds <= ALERT_TIME_S
+                    and miss <= ALERT_MISS_NM
+                    and vertical <= ALERT_VERT_FT):
+                continue
+            where = relative(state.latitude, state.longitude,
+                             float(state.altitude_ft or 0.0), track,
+                             contact.latitude, contact.longitude,
+                             float(contact.altitude_ft or 0.0),
+                             float(contact.heading or 0.0),
+                             own_speed=own_speed,
+                             speed=float(contact.ground_speed_kt or 100.0))
+            # Away from the traffic: a contact on the right is avoided to
+            # the left, and a head-on one always to the right -- the same
+            # instinct the rules of the air teach.
+            direction = "left" if where.oclock in (1, 2, 3, 4, 5) else "right"
+            heading = (track + (-90.0 if direction == "left" else 90.0)) % 360.0
+            alerted[contact.written] = now
+            text = p.traffic_alert(session.aircraft, where.oclock,
+                                   where.distance_nm, direction, heading)
+            decision("traffic_alert", contact=contact.written,
+                     miss_nm=round(miss, 2), seconds=round(seconds),
+                     vertical_ft=round(vertical), turn=direction)
+            instruction = session.remember(Instruction(
+                "traffic_alert", station_key(station), text, {},
+                readback_required=False))
+            session.aircraft.language = getattr(p, "language", "en")
+            return Reply(text, station, instruction=instruction)
+        return None
 
     def _pick(self, eligible):
         """Which eligible contact gets the call: the closest, or the one the

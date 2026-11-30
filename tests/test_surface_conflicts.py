@@ -1522,3 +1522,139 @@ def test_fo_initial_climb_pid_chases_a_positive_rate_before_the_ap():
     assert pid.update.call_args.args[0] == pytest.approx(450.0)
     assert pid.update.call_args.kwargs["measurement"] == pytest.approx(150.0)
     assert fo._dir.elevator.call_args.args[0] == pytest.approx(0.45)
+
+
+# -- same-runway departure separation (JO 7110.65 3-9-6) -----------------
+
+
+def _dep_field():
+    """One runway, 27 running east from (40, -74), 8,000 ft long."""
+    from meridianatc.atc.circuit import project
+    from meridianatc.navdata.db import Runway
+
+    lat2, lon2 = project(40.0, -74.0, 90.0, 8000.0 / 6076.11549)
+    rw = Runway("27/09", "27", "09", 8000.0, 150.0,
+                "ASPHALT", True, False,
+                le_lat=40.0, le_lon=-74.0, le_heading=90.0,
+                he_lat=lat2, he_lon=lon2, he_heading=270.0)
+    rows = [("27", 90.0, rw), ("09", 270.0, rw)]
+    return SimpleNamespace(runways=lambda ident: [rw],
+                           runway_ends=lambda ident: rows)
+
+
+def _airport():
+    return SimpleNamespace(ident="TEST", elev_ft=500.0)
+
+
+def test_same_runway_separation_categories():
+    from meridianatc.atc.occupancy import same_runway_separation_ft
+
+    # Two light singles: 3,000 ft. A jet in either seat: 6,000 ft.
+    assert same_runway_separation_ft("C172", "C172") == 3000.0
+    assert same_runway_separation_ft("C172", "PA28") == 3000.0
+    assert same_runway_separation_ft("C172", "BE58") == 4500.0
+    assert same_runway_separation_ft("A320", "C172") == 6000.0
+    assert same_runway_separation_ft("C172", "A320") == 6000.0
+    # Nothing known about the follower is the conservative category.
+    assert same_runway_separation_ft("C172", "") == 6000.0
+
+
+def test_departure_conflicts_airborne_inside_category_distance():
+    from meridianatc.atc.circuit import project
+    from meridianatc.atc.occupancy import departure_conflicts
+
+    navdb, airport = _dep_field(), _airport()
+    # A 737 airborne half a mile along the strip: inside the 6,000 ft a
+    # following heavy needs, so it conflicts; past the end it does not.
+    lat, lon = project(40.0, -74.0, 90.0, 0.5)
+    ahead = _contact(lat, lon, on_ground=False, altitude_ft=800.0,
+                     heading=90.0)
+    found = departure_conflicts(navdb, airport, "27", [ahead], "A320")
+    assert [one.contact for one in found] == [ahead]
+
+    end_lat, end_lon = project(40.0, -74.0, 90.0, 8000.0 / 6076.11549 + 0.2)
+    past = _contact(end_lat, end_lon, on_ground=False, altitude_ft=800.0,
+                    heading=90.0)
+    assert not departure_conflicts(navdb, airport, "27", [past], "A320")
+
+
+def test_departure_conflicts_turned_away_and_high_are_clear():
+    from meridianatc.atc.circuit import project
+    from meridianatc.atc.occupancy import departure_conflicts
+
+    navdb, airport = _dep_field(), _airport()
+    lat, lon = project(40.0, -74.0, 90.0, 0.5)
+    turned = _contact(lat, lon, on_ground=False, altitude_ft=800.0,
+                      heading=150.0)
+    high = _contact(lat, lon, on_ground=False, altitude_ft=4000.0,
+                    heading=90.0)
+    rolling = _contact(lat, lon, on_ground=True, altitude_ft=500.0,
+                       heading=90.0)
+    assert not departure_conflicts(navdb, airport, "27", [turned], "C172")
+    assert not departure_conflicts(navdb, airport, "27", [high], "C172")
+    # On the ground the strip's own occupancy decides, not this scan.
+    assert not departure_conflicts(navdb, airport, "27", [rolling], "C172")
+
+
+def test_departure_conflicts_light_follower_needs_less_room():
+    from meridianatc.atc.circuit import project
+    from meridianatc.atc.occupancy import departure_conflicts
+
+    navdb, airport = _dep_field(), _airport()
+    # Two thirds of a mile along is past the 3,000 ft a Cessna behind a
+    # Cessna needs, but inside the 6,000 ft with a jet in either seat.
+    lat, lon = project(40.0, -74.0, 90.0, 0.66)
+    ahead = _contact(lat, lon, on_ground=False, altitude_ft=800.0,
+                     heading=90.0, type_code="C172")
+    assert not departure_conflicts(navdb, airport, "27", [ahead], "C172")
+    assert departure_conflicts(navdb, airport, "27", [ahead], "A320")
+
+
+def test_intersection_departure_adds_a_minute_to_the_wake_interval():
+    """JO 7110.65 3-9-7: the intersection departure -- and a touch-and-go
+    is one -- waits longer behind the heavy than the full-length does."""
+    import time as _time
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Phraseology
+
+    brain = ControllerBrain(Mock(), Phraseology())
+    airport = SimpleNamespace(ident="TEST")
+    key = ("TEST", "27", "SHT123")
+    brain._wake_rolls = {key: (_time.monotonic() - 150.0, "heavy")}
+    # Two and a half minutes behind a heavy: the full-length departure is
+    # free at two, the intersection one still owes half a minute.
+    assert brain._wake_delay_s(airport, "27") == 0.0
+    assert brain._wake_delay_s(airport, "27", intersection=True) > 0.0
+    brain._wake_rolls = {key: (_time.monotonic() - 150.0, "super")}
+    # Behind a super even the full-length interval is three minutes.
+    assert brain._wake_delay_s(airport, "27") > 0.0
+
+
+def _width_field(width_ft):
+    """One runway with a published width, for the occupancy strip test."""
+    from meridianatc.navdata.db import Runway
+    rw = Runway(ident="09-27", length_ft=6000.0, width_ft=width_ft,
+                surface="asphalt", lighted=True, closed=False,
+                le_ident="09", he_ident="27",
+                le_lat=51.0, le_lon=-0.2, le_heading=90.0,
+                he_lat=51.0, he_lon=-0.1, he_heading=270.0)
+    return SimpleNamespace(runways=lambda ident: [rw],
+                           runway_ends=lambda ident: [
+                               ("09", 90.0, rw), ("27", 270.0, rw)])
+
+
+def test_aligned_occupancy_stays_off_the_parallel_taxiway():
+    # A 150-ft runway: half-width ~23 m plus margin, far inside the 60-90 m
+    # a parallel taxiway sits off the centreline. The fixed tolerance used
+    # to reach out to ~55 m and read taxiing traffic as on the strip.
+    from meridianatc.atc.occupancy import on_the_runway
+    from meridianatc.navdata.build import project
+    navdb = _width_field(150.0)
+    airport = SimpleNamespace(ident="TEST", elev_ft=0.0)
+    lat, lon = project(51.0, -0.15, 0.0, 70.0 / 1852.0)  # 70 m north
+    taxiing = _contact(lat, lon, heading=90.0)
+    onit = _contact(51.0, -0.15, heading=90.0)
+    found = on_the_runway(navdb, airport, "09", [taxiing, onit])
+    assert [one.contact is onit for one in found] == [True]

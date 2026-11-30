@@ -153,6 +153,22 @@ def _strips_parallel(a: str, b: str) -> bool:
                                for key in key.split("/")])
 
 
+def circuit_height_agl(flight) -> float:
+    """The circuit height this flight is flying, feet above the field.
+
+    A published circuit height overrides the type's ordinary figure; where
+    the files carry none, the type's performance table is the fallback.
+    """
+    try:
+        published = float(getattr(flight, "pattern_agl_ft", 0.0) or 0.0)
+        if published > 0.0:
+            return published
+    except (TypeError, ValueError):
+        pass
+    performance = getattr(flight, "performance", None)
+    return float(getattr(performance, "pattern_agl_ft", 1000.0) or 1000.0)
+
+
 @dataclass
 class Flight:
     """One AI aeroplane, from first call to last."""
@@ -171,6 +187,8 @@ class Flight:
     # Staying in the circuit rather than leaving it.
     pattern_work: bool = False
     pattern_direction: str = "left"
+    # Published circuit height, where the files carry one; 0 uses the type.
+    pattern_agl_ft: float = 0.0
     runway: str = ""
     destination: str = ""
     origin: str = ""
@@ -180,6 +198,10 @@ class Flight:
     destination_icao: str = ""
     origin_icao: str = ""
     squawk: str = "2000"
+    # Inbound with a declared emergency: squawking 7700, the field gives it
+    # the runway rather than a place in the queue. Rare -- an emergency is
+    # news precisely because it does not happen on every frequency.
+    emergency: bool = False
     # The tail this airframe wears. For a light aeroplane it is the callsign
     # itself; for an airline, a plausible mark from its country of
     # registration, so the map and the traffic lists know more than
@@ -221,6 +243,15 @@ class Flight:
     # the wheels leave flying.LIFTOFF_AFTER_S later, and the injector's
     # follower pitches the drawn aeroplane from it.
     rotate_at: float | None = None
+    # The drawn attitude -- the pitch and roll the renderer was last sent,
+    # slew-limited toward what the flight state asks for -- and the heading
+    # memory the bank is measured from. The attitude model owns these;
+    # nothing else reads them.
+    att_pitch: float = 0.0
+    att_roll: float = 0.0
+    _att_prev_hdg: float | None = None
+    _att_prev_t: float | None = None
+    _att_step_t: float | None = None
 
     # What it can do, and what it is currently trying to do.
     performance: Performance = AIRLINER
@@ -295,6 +326,9 @@ class Flight:
     # departure profile underneath its real altitude.
     live_airborne: bool = False
     cleared: bool = False        # delivery has given it its clearance
+    # An intersecting runway this arrival has accepted to hold short of
+    # (LAHSO). Empty means no such acknowledgment exists.
+    lahso_runway: str = ""
 
     # The procedures it is flying, picked the way the controller picks
     # them (atc.procedure_select): the names for the radio, and the
@@ -997,6 +1031,11 @@ class UserAircraft:
     heading: float = 0.0
     ground_speed_kt: float = 0.0
     on_ground: bool = True
+    # The runway the user is landing on, and a crossing runway they have
+    # read back a LAHSO hold-short for. Positions alone cannot tell a tower
+    # whether that acknowledgment exists.
+    arrival_runway: str = ""
+    lahso_runway: str = ""
 
     @property
     def has_position(self) -> bool:
@@ -1269,6 +1308,7 @@ __all__ = [
     "haversine_nm",
     "normalize_runway",
     "circuitry",
+    "circuit_height_agl",
     "fleets",
     "groundwork",
     "livemod",

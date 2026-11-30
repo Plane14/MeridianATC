@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..navdata.build import project
 from ..navdata.db import haversine_nm, normalize_runway
@@ -300,17 +301,40 @@ class Circuit:
 
 
 def runway_length_nm(navdb, ident: str, runway: str) -> float:
-    """Threshold to threshold, where the data has both ends."""
+    """Landing threshold to the far pavement end, where the data has both
+    ends -- the landing distance available in this direction.
+
+    The data does not move during a flight; the answer is remembered per
+    runway rather than measured again every scan."""
+    try:
+        return _runway_length_nm(navdb, ident, runway)
+    except TypeError:
+        return _runway_length_nm.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _runway_length_nm(navdb, ident: str, runway: str) -> float:
     wanted = normalize_runway(runway)
     for rw in navdb.runways(ident):
         ends = list(rw.ends())
         names = [normalize_runway(e[0]) for e in ends]
         if wanted not in names or len(ends) < 2:
             continue
-        (_n1, _h1, lat1, lon1), (_n2, _h2, lat2, lon2) = ends[0], ends[1]
+        (n1, _h1, lat1, lon1), (n2, _h2, lat2, lon2) = ends[0], ends[1]
         if None in (lat1, lon1, lat2, lon2):
             return DEFAULT_LENGTH_NM
-        return haversine_nm(lat1, lon1, lat2, lon2) or DEFAULT_LENGTH_NM
+        length = haversine_nm(lat1, lon1, lat2, lon2)
+        if not length:
+            return DEFAULT_LENGTH_NM
+        displaced = 0.0
+        if wanted == normalize_runway(getattr(rw, "le_ident", n1)):
+            displaced = float(getattr(rw, "le_displaced_ft", 0.0) or 0.0)
+        elif wanted == normalize_runway(getattr(rw, "he_ident", n2)):
+            displaced = float(getattr(rw, "he_displaced_ft", 0.0) or 0.0)
+        # Along-track distances in a landing direction start at its landing
+        # threshold. The pavement behind a displaced threshold is not landing
+        # distance available in that direction.
+        return max(0.05, length - displaced / 6076.11549)
     return DEFAULT_LENGTH_NM
 
 
@@ -322,8 +346,12 @@ def circuit_for(navdb, ident: str, runway: str, side: str = DEFAULT_SIDE,
     final = final_for(navdb, ident, runway)
     if final is None:
         return None
+    from .final import threshold_elevation_ft
+
     airport = navdb.airport(ident)
-    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    elevation = threshold_elevation_ft(navdb, ident, runway)
+    if elevation is None:
+        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
     return Circuit(final.runway, final.lat, final.lon, final.course,
                    side or DEFAULT_SIDE, height_agl_ft, elevation,
                    runway_length_nm(navdb, ident, runway))
@@ -379,3 +407,10 @@ __all__ = [
     "Circuit", "Position", "agrees", "choose_join", "circuit_for",
     "join_point", "runway_frame", "runway_length_nm", "side_sign",
 ]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_runway_length_nm.cache_clear)

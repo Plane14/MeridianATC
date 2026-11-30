@@ -118,6 +118,10 @@ class Performance:
     # callers must not read zero as "cannot fly".
     range_nm: float = 0.0
     ceiling_ft: float = 0.0
+    # The level the type is actually filed at on a mid-length leg -- a
+    # Citation X rides FL430 where an A320 files the mid-thirties, and a
+    # Concorde is above them all. Zero means the table does not say.
+    cruise_ft: float = 0.0
     # Flown-by-hand numbers: the speed over the numbers and the speed a
     # go-around climbs away at, the bank a pilot would take as his limit
     # for "stable", and the flap lever positions this type uses for

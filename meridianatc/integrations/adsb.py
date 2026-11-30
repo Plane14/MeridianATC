@@ -48,6 +48,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from ..navdata.build import haversine_nm
@@ -91,9 +92,10 @@ class SourceError(Exception):
     """A source did not give an answer that can be used; ``status`` is the
     HTTP status when there was one."""
 
-    def __init__(self, text: str, status: int = 0):
+    def __init__(self, text: str, status: int = 0, retry_after_s: float = 0.0):
         super().__init__(text)
         self.status = status
+        self.retry_after_s = float(retry_after_s or 0.0)
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,21 @@ def parse(data, now: float | None = None) -> list[Flight]:
     return out
 
 
+def retry_after_seconds(value, now: float | None = None) -> float:
+    """Parse RFC 9110's Retry-After: decimal seconds or an HTTP date."""
+    if value in (None, ""):
+        return 0.0
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        pass
+    try:
+        when = parsedate_to_datetime(str(value)).timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return max(0.0, when - (time.time() if now is None else now))
+
+
 def http_get(url: str, timeout_s: float = TIMEOUT_S):
     """GET ``url`` as JSON, or SourceError with the status."""
     import requests
@@ -199,7 +216,9 @@ def http_get(url: str, timeout_s: float = TIMEOUT_S):
     except requests.RequestException as exc:
         raise SourceError(str(exc)) from exc
     if r.status_code != 200:
-        raise SourceError(f"HTTP {r.status_code}", r.status_code)
+        retry_after = retry_after_seconds(r.headers.get("Retry-After"))
+        raise SourceError(f"HTTP {r.status_code}", r.status_code,
+                          retry_after)
     try:
         return r.json()
     except ValueError as exc:
@@ -271,8 +290,12 @@ class Feed:
             log.info("live traffic: %s wants a key; not used this session",
                      s.name)
             return
-        if exc.status == 429:
-            s.resting_until, s.why = now + BUSY_S, "busy (HTTP 429)"
+        if exc.status in (429, 503):
+            # The source's own Retry-After beats the nominal rest: fixed
+            # polling through a rate limit or temporary overload is exactly
+            # what keeps it limited.
+            rest = max(BUSY_S, exc.retry_after_s)
+            s.resting_until, s.why = now + rest, f"busy (HTTP {exc.status})"
         else:
             s.failures += 1
             s.resting_until = now + min(DOWN_MAX_S,

@@ -6,6 +6,7 @@ from ._shared import (
     Command,
     Flight,
     bearing_deg,
+    circuit_height_agl,
 )
 
 
@@ -65,6 +66,9 @@ class _Instructions_and_being:
             # Released: no longer waiting, and no longer a reason for the
             # tower to hold the arrivals off.
             flight.held_since = 0.0
+        if kind == "land":
+            # LAHSO exists only once the pilot has read the hold-short back.
+            flight.lahso_runway = str(values.get("lahso_runway", "") or "")
         if kind == "touch_and_go" and flight.arriving:
             # Cleared for the option on base or final: the clearance is used
             # on the runway, by the touchdown in _work_the_arrival, which is
@@ -108,6 +112,7 @@ class _Instructions_and_being:
             # back: the aeroplane stops descending and climbs away. An IFR
             # arrival flies the approach's published missed; a VFR one --
             # or a field whose data codes none -- rejoins the circuit.
+            flight.lahso_runway = ""
             flight.phase = "go_around"
             flight.arriving = False
             flight.extending = False
@@ -154,6 +159,8 @@ class _Instructions_and_being:
             flight.tight_base = True
         elif kind == "continue":
             flight.extending = False
+            if values.get("lahso_release"):
+                flight.lahso_runway = ""
         elif kind == "heading":
             flight.assigned_heading = float(values.get("heading", flight.heading))
             flight.target.turn = values.get("turn", "")
@@ -192,7 +199,7 @@ class _Instructions_and_being:
             if missed:
                 return float(missed)
         return float(self.field.elevation_ft) + max(
-            2000.0, flight.performance.pattern_agl_ft)
+            2000.0, circuit_height_agl(flight))
 
     def _missed_for(self, flight: Flight):
         """The published missed for the approach it was flying, as a
@@ -230,7 +237,7 @@ class _Instructions_and_being:
             fallback_altitude_ft=(
                 approach.missed_ft
                 or self.field.elevation_ft
-                + flight.performance.pattern_agl_ft),
+                + circuit_height_agl(flight)),
             fallback_speed_kt=flight.performance.climb_kt)
         if not nav.active:
             return None
@@ -241,7 +248,7 @@ class _Instructions_and_being:
         flight.missed_hold = last.path in ("HA", "HF", "HM")
         flight.missed_hold_alt_ft = (
             approach.missed_ft
-            or self.field.elevation_ft + flight.performance.pattern_agl_ft)
+            or self.field.elevation_ft + circuit_height_agl(flight))
         flight.missed_hold_until = 0.0
         return nav
 

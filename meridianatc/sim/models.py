@@ -47,9 +47,16 @@ MSFS_MODELS: tuple[tuple[str, str], ...] = (
     ("maddog", "leonardo_md82"),
     ("a2a", "a2a"), ("blacksquare", "blacksquare"),
     ("devinci", "devinci_b2707"), ("2707", "devinci_b2707"),
+    # DC Designs' titles are "DCDesigns_Concorde" and
+    # "DCDesigns Concorde <livery>".
+    ("dcdesigns concorde", "dcd_concorde"),
+    ("dcdesigns_concorde", "dcd_concorde"),
+    ("dc designs concorde", "dcd_concorde"),
 )
 
 XP_MODELS: tuple[tuple[str, str], ...] = (
+    # Colimata's package and acf are both named CONCORDE_FXP.
+    ("concorde_fxp", "colimata_concorde"), ("colimata", "colimata_concorde"),
     ("devinci_b2707", "devinci_b2707"), ("b2707", "devinci_b2707"),
     ("2707", "devinci_b2707"),
     ("mad_a320", "mad_a320"),
@@ -123,9 +130,22 @@ _FBW_A380X: dict[str, str] = {
     "BLEED AIR ENGINE:4": "L:A32NX_OVHD_PNEU_ENG_4_BLEED_PB_IS_AUTO",
 }
 
+# DC Designs Concorde -- names confirmed in the installed package's
+# model XML. Most of the aircraft deliberately uses stock MSFS systems;
+# these are the cabin signs and engine bleeds it keeps in L: variables.
+_DCD_CONCORDE: dict[str, str] = {
+    "CABIN SEATBELTS ALERT SWITCH": "L:XMLVAR_SeatBelts",
+    "CABIN NO SMOKING ALERT SWITCH": "L:XMLVAR_NoSmoking",
+    "BLEED AIR ENGINE:1": "L:AIR_BLEED_ENG1",
+    "BLEED AIR ENGINE:2": "L:AIR_BLEED_ENG2",
+    "BLEED AIR ENGINE:3": "L:AIR_BLEED_ENG3",
+    "BLEED AIR ENGINE:4": "L:AIR_BLEED_ENG4",
+}
+
 MSFS_ALIASES: dict[str, dict[str, str]] = {
     "fbw_a32nx": _FBW,
     "fbw_a380x": _FBW_A380X,
+    "dcd_concorde": _DCD_CONCORDE,
 }
 
 
@@ -290,7 +310,195 @@ _TOLISS_WRITE: dict[str, str] = {
     "APU SWITCH": "AirbusFBW/APUMaster",
 }
 
+# Colimata Concorde FXP -- exact names extracted from the installed
+# win.xpl. The entries whose attribute starts ``con_`` are not checklist
+# fields: they subscribe the autopilot and Concorde-system states the
+# model-aware FlightDirector uses, in the same alias cache.
+_COLIMATA_READ: dict[str, tuple[str, float]] = {
+    "battery_master": ("Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", 1),
+    "seatbelt_sign": ("Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i", 1),
+    "no_smoking_sign": ("Colimata/CON_RP_LIGHT_sw_no_smoking_i", 1),
+    "beacon_light": ("Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i", 1),
+    "parking_brake": ("Colimata/CON_CC_BRAKES_lever_i", 1),
+    "bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_1_i", 1),
+    "eng2_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_2_i", 1),
+    "eng3_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_3_i", 1),
+    "eng4_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_4_i", 1),
+    "autopilot": ("Colimata/CON_AP_sw_AP1_i", 1),
+    "autopilot2": ("Colimata/CON_AP_sw_AP2_i", 1),
+    "con_ap_fd1": ("Colimata/CON_AP_sw_FD1_i", 1),
+    "con_ap_fd2": ("Colimata/CON_AP_sw_FD2_i", 1),
+    "con_ap_at1": ("Colimata/CON_AP_sw_AT1_i", 1),
+    "con_ap_at2": ("Colimata/CON_AP_sw_AT2_i", 1),
+    "con_ap_trk_hdg": ("Colimata/CON_AP_button_trk_hdg_i", 1),
+    "con_ap_hdg": ("Colimata/CON_AP_button_hdg_hold_i", 1),
+    "con_ap_ins": ("Colimata/CON_AP_button_ins_i", 1),
+    "con_ap_vorloc": ("Colimata/CON_AP_button_vor_loc_i", 1),
+    "con_ap_glide": ("Colimata/CON_AP_button_glide_i", 1),
+    "con_ap_alt": ("Colimata/CON_AP_button_alt_hold_i", 1),
+    "con_ap_alt_acq": ("Colimata/CON_AP_button_alt_acq_i", 1),
+    "con_ap_vs": ("Colimata/CON_AP_button_vert_speed_i", 1),
+    "con_ap_pitch": ("Colimata/CON_AP_button_pitch_hold_i", 1),
+    "con_ap_ias": ("Colimata/CON_AP_button_ias_hold_i", 1),
+    "con_ap_ias_acq": ("Colimata/CON_AP_button_ias_acq_i", 1),
+    "con_ap_mach": ("Colimata/CON_AP_button_mach_hold_i", 1),
+    "con_ap_max_climb": ("Colimata/CON_AP_button_max_climb_i", 1),
+    "con_ap_max_cruise": ("Colimata/CON_AP_button_max_cruise_i", 1),
+    "con_ap_land": ("Colimata/CON_AP_button_land_i", 1),
+    "con_ap_autoland": ("Colimata/CON_AP_button_autoland_i", 1),
+    "con_ap_toga": ("Colimata/CON_AP_button_go_around_i", 1),
+    # Selectors and target windows. These are inputs as well as state:
+    # Colimata documents DISPLAY (0..360) and AT knots as writable.
+    "con_ap_hdg_select": ("Colimata/CON_AP_sw_ap1_hdg_trk_DISPLAY_i", 1),
+    "con_ap_hdg_pull": ("Colimata/CON_AP_sw_ap1_hdg_trk_to_i", 1),
+    "con_ap_speed_select": ("Colimata/CON_AP_sw_AT_knots_i", 1),
+    "con_ap_alt_select": ("Colimata/CON_AP_sw_ALT_select_ft_i", 1),
+    "con_ap_vsi_bug": ("Colimata/CON_IP_VSI_BUG_1kft_p_min_f", 1000),
+    # Concorde's own systems: start valves and HP cocks, reheat lights,
+    # nose/visor positions, the virtual engineer, and fuel-trim state.
+    "con_start_valve1": ("Colimata/CON_EG_LL_sw_eng1_start_valve_i", 1),
+    "con_start_valve2": ("Colimata/CON_EG_LL_sw_eng2_start_valve_i", 1),
+    "con_start_valve3": ("Colimata/CON_EG_LL_sw_eng3_start_valve_i", 1),
+    "con_start_valve4": ("Colimata/CON_EG_LL_sw_eng4_start_valve_i", 1),
+    "con_hp1": ("Colimata/CON_RP_ENG_sw_hp_eng_1_i", 1),
+    "con_hp2": ("Colimata/CON_RP_ENG_sw_hp_eng_2_i", 1),
+    "con_hp3": ("Colimata/CON_RP_ENG_sw_hp_eng_3_i", 1),
+    "con_hp4": ("Colimata/CON_RP_ENG_sw_hp_eng_4_i", 1),
+    "con_ground_power": ("Colimata/CON_EG_ELEC_sw_ground_power_i", 1),
+    "con_gpu_loaded": ("Colimata/CON_VEH_sw_load_gpu_i", 1),
+    "con_debow1": ("Colimata/CON_EG_LL_sw_eng1_debow_i", 1),
+    "con_debow2": ("Colimata/CON_EG_LL_sw_eng2_debow_i", 1),
+    "con_debow3": ("Colimata/CON_EG_LL_sw_eng3_debow_i", 1),
+    "con_debow4": ("Colimata/CON_EG_LL_sw_eng4_debow_i", 1),
+    "con_nose_select": ("Colimata/CON_IP_CE_nose_sw_i", 1),
+    "con_nose_deg": ("Colimata/CON_A_MORE_nose_deg_f", 1),
+    "con_nose_visor": ("Colimata/CON_CC_EMERG_sw_nose_visor_i", 1),
+    "con_nose_5": ("Colimata/CON_CC_EMERG_sw_nose_5_i", 1),
+    "con_nose_125": ("Colimata/CON_CC_EMERG_sw_nose_125_i", 1),
+    "con_reheat1": ("Colimata/CON_ENG_lgt_ENG_reheat_1_i", 1),
+    "con_reheat2": ("Colimata/CON_ENG_lgt_ENG_reheat_2_i", 1),
+    "con_reheat3": ("Colimata/CON_ENG_lgt_ENG_reheat_3_i", 1),
+    "con_reheat4": ("Colimata/CON_ENG_lgt_ENG_reheat_4_i", 1),
+    "con_cty1": ("Colimata/CON_CC_THRO_sw_CTY1_i", 1),
+    "con_cty2": ("Colimata/CON_CC_THRO_sw_CTY2_i", 1),
+    "con_cty3": ("Colimata/CON_CC_THRO_sw_CTY3_i", 1),
+    "con_cty4": ("Colimata/CON_CC_THRO_sw_CTY4_i", 1),
+    "con_crossbleed1": ("Colimata/CON_EG_BLEED_sw_cross_bleed_1_i", 1),
+    "con_crossbleed2": ("Colimata/CON_EG_BLEED_sw_cross_bleed_2_i", 1),
+    "con_crossbleed3": ("Colimata/CON_EG_BLEED_sw_cross_bleed_3_i", 1),
+    "con_crossbleed4": ("Colimata/CON_EG_BLEED_sw_cross_bleed_4_i", 1),
+    "con_feed_pump1a": ("Colimata/CON_EG_TANK_sw_eng1_pump_1_i", 1),
+    "con_feed_pump1b": ("Colimata/CON_EG_TANK_sw_eng1_pump_2_i", 1),
+    "con_feed_pump2a": ("Colimata/CON_EG_TANK_sw_eng2_pump_1_i", 1),
+    "con_feed_pump2b": ("Colimata/CON_EG_TANK_sw_eng2_pump_2_i", 1),
+    "con_feed_pump3a": ("Colimata/CON_EG_TANK_sw_eng3_pump_1_i", 1),
+    "con_feed_pump3b": ("Colimata/CON_EG_TANK_sw_eng3_pump_2_i", 1),
+    "con_feed_pump4a": ("Colimata/CON_EG_TANK_sw_eng4_pump_1_i", 1),
+    "con_feed_pump4b": ("Colimata/CON_EG_TANK_sw_eng4_pump_2_i", 1),
+    "con_ins1_mode": ("Colimata/CON_CC_INS1_sw_MAIN_mode_i", 1),
+    "con_ins2_mode": ("Colimata/CON_CC_INS2_sw_MAIN_mode_i", 1),
+    "con_ins3_mode": ("Colimata/CON_CC_INS3_sw_MAIN_mode_i", 1),
+    "con_ins1_status": ("Colimata/CON_FE_INS1_status_i", 1),
+    "con_ins2_status": ("Colimata/CON_FE_INS2_status_i", 1),
+    "con_ins3_status": ("Colimata/CON_FE_INS3_status_i", 1),
+    "con_ins1_ready": ("Colimata/CON_FE_INS1_MCU_ready_i", 1),
+    "con_ins2_ready": ("Colimata/CON_FE_INS2_MCU_ready_i", 1),
+    "con_ins3_ready": ("Colimata/CON_FE_INS3_MCU_ready_i", 1),
+    "con_vfe_mode": ("Colimata/CON_SYS_MAINMODE_i", 1),
+    "con_vfe_init": ("Colimata/CON_SYS_INIT_DONE_i", 1),
+    "con_trim_request": ("Colimata/CON_SYS_TRIM_fuel_request_i", 1),
+    "con_trim_current": ("Colimata/CON_SYS_TRIM_fuel_current_i", 1),
+    "con_trim_active": ("Colimata/CON_SYS_TRIM_fuel_trimming_i", 1),
+    # The plugin's own N2 gauge is a true per-cent. X-Plane's stock
+    # ENGN_N2_ array is a ratio-like residual on this model and never
+    # reaches the vendor checklist's 12% HP-cock threshold when treated
+    # as a per-cent.
+    "con_n2_1": ("Colimata/CON_IP_ENG_N2_rpm_pct_vf[0]", 1),
+    "con_n2_2": ("Colimata/CON_IP_ENG_N2_rpm_pct_vf[1]", 1),
+    "con_n2_3": ("Colimata/CON_IP_ENG_N2_rpm_pct_vf[2]", 1),
+    "con_n2_4": ("Colimata/CON_IP_ENG_N2_rpm_pct_vf[3]", 1),
+    # Feed pumps are checklist state as well as raw start-sequence
+    # positions. Their running/on detent is 0, not boolean 1.
+    "fuel_pump_on": ("Colimata/CON_EG_TANK_sw_eng1_pump_1_i", 1),
+    "eng2_fuel_pump_on": ("Colimata/CON_EG_TANK_sw_eng2_pump_1_i", 1),
+    "eng3_fuel_pump_on": ("Colimata/CON_EG_TANK_sw_eng3_pump_1_i", 1),
+    "eng4_fuel_pump_on": ("Colimata/CON_EG_TANK_sw_eng4_pump_1_i", 1),
+}
+
+# Positions that mean the logical boolean is ON. Most X-Plane switches are
+# 0/1; several Colimata cockpit levers instead use panel detents where up
+# is 0. Treating every non-zero value as true made a cold aircraft look
+# powered (battery 2 is OFF) and an open bleed look closed (open is 0).
+XP_READ_ON_VALUES: dict[str, dict[str, frozenset[int]]] = {
+    "colimata_concorde": {
+        "battery_master": frozenset({0}),
+        "parking_brake": frozenset({2}),
+        "bleed_air_on": frozenset({0}),
+        "eng2_bleed_air_on": frozenset({0}),
+        "eng3_bleed_air_on": frozenset({0}),
+        "eng4_bleed_air_on": frozenset({0}),
+        "fuel_pump_on": frozenset({0}),
+        "eng2_fuel_pump_on": frozenset({0}),
+        "eng3_fuel_pump_on": frozenset({0}),
+        "eng4_fuel_pump_on": frozenset({0}),
+    },
+}
+
+# Boolean writes to non-boolean cockpit detents, as ``wire name ->
+# (off position, on position)``. Battery 1 is an intermediate guard/reset
+# position, not ON; the bleed and pump switches use 0 for OPEN/ON.
+XP_WRITE_POSITIONS: dict[str, dict[str, tuple[float, float]]] = {
+    "colimata_concorde": {
+        "ELECTRICAL MASTER BATTERY": (2.0, 0.0),
+        "BRAKE PARKING POSITION": (0.0, 2.0),
+        "BLEED AIR ENGINE:1": (1.0, 0.0),
+        "BLEED AIR ENGINE:2": (1.0, 0.0),
+        "BLEED AIR ENGINE:3": (1.0, 0.0),
+        "BLEED AIR ENGINE:4": (1.0, 0.0),
+    },
+}
+
+
+def xp_read_bool(model: str, attr: str, raw) -> bool:
+    """Interpret a numeric add-on switch as the logical ON boolean."""
+    positions = XP_READ_ON_VALUES.get(model, {}).get(attr)
+    if positions is None:
+        return bool(raw)
+    try:
+        return int(round(float(raw))) in positions
+    except (TypeError, ValueError):
+        return False
+
+
+def xp_write_position(model: str, name: str, value: float) -> float:
+    """Translate a boolean write into a model's physical switch detent."""
+    positions = XP_WRITE_POSITIONS.get(model, {}).get(name)
+    if positions is None:
+        return value
+    off, on = positions
+    return on if bool(value) else off
+
+_COLIMATA_WRITE: dict[str, str] = {
+    "ELECTRICAL MASTER BATTERY": "Colimata/CON_EG_ELEC2_sw_BATTERY_1_i",
+    "CABIN SEATBELTS ALERT SWITCH":
+        "Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i",
+    "CABIN NO SMOKING ALERT SWITCH":
+        "Colimata/CON_RP_LIGHT_sw_no_smoking_i",
+    "LIGHT BEACON": "Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i",
+    "BRAKE PARKING POSITION": "Colimata/CON_CC_BRAKES_lever_i",
+    "BLEED AIR ENGINE:1": "Colimata/CON_EG_BLEED_sw_bleed_valve_1_i",
+    "BLEED AIR ENGINE:2": "Colimata/CON_EG_BLEED_sw_bleed_valve_2_i",
+    "BLEED AIR ENGINE:3": "Colimata/CON_EG_BLEED_sw_bleed_valve_3_i",
+    "BLEED AIR ENGINE:4": "Colimata/CON_EG_BLEED_sw_bleed_valve_4_i",
+    # The AFCS selectors are writable integer datarefs; Colimata documents
+    # the heading window and AT dial as such.
+    "AUTOPILOT HEADING LOCK DIR": "Colimata/CON_AP_sw_ap1_hdg_trk_DISPLAY_i",
+    "AUTOPILOT ALTITUDE LOCK VAR": "Colimata/CON_AP_sw_ALT_select_ft_i",
+    "AUTOPILOT AIRSPEED HOLD VAR": "Colimata/CON_AP_sw_AT_knots_i",
+}
+
 XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
+    "colimata_concorde": _COLIMATA_READ,
     "mad_a320": _MAD_A320_READ,
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
@@ -298,6 +506,7 @@ XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
 }
 
 XP_WRITE_ALIASES: dict[str, dict[str, str]] = {
+    "colimata_concorde": _COLIMATA_WRITE,
     "mad_a320": _MAD_A320_WRITE,
     "zibo_738": _ZIBO_WRITE,
     "devinci_b2707": _B2707_WRITE,

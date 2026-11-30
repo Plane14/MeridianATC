@@ -428,7 +428,9 @@ def _runway_watch_fixture():
         go_around=go_around)
     airport = SimpleNamespace(ident="TEST")
     navdb = SimpleNamespace(airport=lambda ident: airport)
-    weather = SimpleNamespace(qnh_hpa=1013.0, altimeter_inhg=29.92)
+    weather = SimpleNamespace(qnh_hpa=1013.0, altimeter_inhg=29.92,
+                              wind_dir=210.0, wind_kt=12.0, gust_kt=0.0,
+                              variable=False, variation=0.0)
     watch = RunwayWatch(navdb, brain,
                         weather_for=lambda ident: weather)
     station = Station("TEST", "TWR", 118.1, "Tower")
@@ -437,23 +439,117 @@ def _runway_watch_fixture():
     return watch, session, station
 
 
-def test_a_cleared_landing_is_sent_round_to_the_new_runway():
-    """Cleared to land 03 when the tower's broadcast makes 21 the runway
-    in use: the strip the clearance was written for no longer passes the
-    wind, so the flight is sent around and worked back for 21 -- the
-    call the tower owes the last arrival of the old direction."""
+def test_a_cleared_landing_is_recleared_to_the_changed_runway():
+    """Cleared to land 03 when the tower changes the runway to 21: FAA JO
+    7110.65BB 3-10-5 requires "change to runway 21, runway 21 cleared to
+    land" -- a fresh landing clearance with the runway stated twice -- not
+    an automatic go-around merely because the preferred direction changed."""
     watch, session, station = _runway_watch_fixture()
+    from meridianatc.atc.session import Instruction, station_key
     session.arrival_runway = "03"
     session.cleared_landing = True
+    session.remember(Instruction(
+        "landing_clearance", station_key(station),
+        "runway zero three cleared to land", {"runway": "03"}))
     state = SimpleNamespace(on_ground=False)
     reply = watch.look(session, station, state)
     assert reply is not None
-    assert "runway in use two one" in reply.text.lower() \
-        or "runway two one" in reply.text.lower()
-    assert "go around" in reply.text.lower()
-    assert not session.cleared_landing
-    assert session.going_around
+    lowered = reply.text.lower()
+    assert "change to runway two one" in lowered
+    assert "runway two one, cleared to land" in lowered
+    assert "go around" not in lowered
+    assert session.cleared_landing
+    assert not session.going_around
     assert session.arrival_runway == "21"
+    assert reply.instruction is not None
+    assert reply.instruction.kind == "landing_clearance"
+    assert reply.instruction.values["runway"] == "21"
+
+
+
+
+class _RunwayEnds:
+    def __init__(self, ends):
+        self._ends = ends
+
+    def ends(self):
+        return self._ends
+
+
+def _wrong_surface_fixture():
+    """A tower, a crossing runway, and the final geometry both ways."""
+    from meridianatc.atc.controller import Reply
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import SurfaceWatch
+    from meridianatc.navdata.build import project
+    from meridianatc.navdata.db import Station
+
+    threshold = (40.0, -75.0)
+    end03 = project(*threshold, 210.0, 1.5)
+    end12 = project(*threshold, 300.0, 1.5)
+    runways = (
+        _RunwayEnds((("21", 210.0, *threshold), ("03", 30.0, *end03))),
+        _RunwayEnds((("30", 300.0, *threshold), ("12", 120.0, *end12))),
+    )
+    airport = SimpleNamespace(ident="TEST", lat=threshold[0], lon=threshold[1])
+    navdb = SimpleNamespace(
+        airport=lambda ident: airport,
+        runways=lambda ident: runways,
+        runway_at=lambda *a, **k: "",
+        runway_strip=lambda _ident, runway: runway,
+        station_for=lambda *a, **k: None)
+    station = Station("TEST", "TWR", 118.1, "Tower")
+    reply = Reply("go around", station)
+    brain = SimpleNamespace(
+        issues_clearances=lambda station: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda station, language: Phraseology(),
+        go_around=Mock(return_value=reply))
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.cleared_landing = True
+    session.arrival_runway = "21"
+    return SurfaceWatch(navdb, brain), session, station, brain, threshold
+
+
+def test_the_tower_sends_round_an_arrival_aligned_with_the_wrong_runway():
+    """FAA JO 7110.65 3-10-5: "go-around, you appear to be aligned with
+    the wrong runway" -- a positive instruction, not silence while the
+    aeroplane lands on pavement its clearance does not cover."""
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, threshold = _wrong_surface_fixture()
+    lat, lon = project(*threshold, 120.0, 2.0)  # two miles out for runway 30
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=300.0,
+                          heading_true=300.0)
+    reply = watch.look(session, station, state, state)
+    assert reply is not None
+    kwargs = brain.go_around.call_args.kwargs
+    assert kwargs["told"] is True
+    assert kwargs["reason"] == "you appear to be aligned with the wrong runway"
+
+    from meridianatc.atc.phraseology import Phraseology
+    said = Phraseology().go_around_standard(
+        session.aircraft, 3000, reason=kwargs["reason"])
+    assert "go around" in said
+    assert "you appear to be aligned with the wrong runway" in said
+    assert "runway heading" in said
+
+
+def test_the_tower_does_not_call_the_cleared_final_wrong():
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, threshold = _wrong_surface_fixture()
+    lat, lon = project(*threshold, 30.0, 2.0)  # two miles out for cleared 21
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=210.0,
+                          heading_true=210.0)
+    assert watch.look(session, station, state, state) is None
+    brain.go_around.assert_not_called()
 
 
 def test_a_lined_up_departure_keeps_the_runway_it_was_given():

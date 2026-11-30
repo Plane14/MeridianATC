@@ -83,10 +83,20 @@ class _Entry_point:
             session.emergency_details.update({
                 key: parsed.values[key] for key in ("souls", "fuel_minutes")
                 if key in parsed.values})
+            # The answer to "state the nature" names it here rather than
+            # in the declaration itself.
+            from ..intents import extract_emergency_nature
+            nature = extract_emergency_nature(
+                getattr(parsed, "normalized", "") or "")
+            if nature:
+                session.emergency_detail = nature
             if not session.emergency:
                 return Reply(p.roger(aircraft), station)
             runway = self._emergency_runway(session, station, weather, state)
-            return Reply(p.emergency_priority(aircraft, runway), station)
+            return Reply(p.emergency_priority(
+                aircraft, runway,
+                equipment=nature != "medical",
+                nature=nature), station)
 
         # The reporting point an arrival was asked to report, named on its own
         # ("Whiskey"), is that report; no rule table knows a field's points.

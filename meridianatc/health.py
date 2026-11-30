@@ -262,18 +262,35 @@ def _xplane_installs(config: Config) -> Check:
 
 def _xplane_udp(config: Config) -> Check:
     from .sim.xplane import XPlaneSource
+    from .sim.xpweb import XPlaneWebSource
 
     if not config.sim.enabled or config.sim.simulator == "msfs":
-        return Check("xplane_udp", "X-Plane UDP", "off", "X-Plane state link not selected")
+        return Check("xplane_udp", "X-Plane state link", "off", "X-Plane state link not selected")
     source = XPlaneSource(host=config.sim.xplane_host, port=config.sim.xplane_port,
                           discovery_s=0, timeout_s=.4)
     try:
-        answered = source.connect()
-        return Check("xplane_udp", "X-Plane UDP", "ok" if answered else "warn",
-                     f"{config.sim.xplane_host}:{config.sim.xplane_port}: "
-                     + ("RREF answered" if answered else "no RREF answer; start X-Plane and load a flight"))
+        if source.connect():
+            return Check("xplane_udp", "X-Plane state link", "ok",
+                         f"{config.sim.xplane_host}:{config.sim.xplane_port}: RREF answered")
     finally:
         source.close()
+
+    web = XPlaneWebSource(host=config.sim.xplane_host,
+                          port=config.sim.xplane_port,
+                          web_port=config.sim.xplane_web_port,
+                          timeout_s=.4)
+    try:
+        if web.connect():
+            return Check(
+                "xplane_udp", "X-Plane state link", "ok",
+                f"{config.sim.xplane_host}:{config.sim.xplane_web_port}: "
+                f"Web API {web._api_version} answered; UDP RREF did not "
+                "(tactical weather radar unavailable)")
+    finally:
+        web.close()
+    return Check("xplane_udp", "X-Plane state link", "warn",
+                 f"{config.sim.xplane_host}:{config.sim.xplane_port}: "
+                 "no RREF or Web API answer; start X-Plane and load a flight")
 
 
 def _xplane_plugin(config: Config) -> Check:

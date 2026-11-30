@@ -19,7 +19,13 @@ import time
 from dataclasses import fields
 from pathlib import Path
 
-from .models import XP_READ_ALIASES, XP_WRITE_ALIASES, xp_model_key
+from .models import (
+    XP_READ_ALIASES,
+    XP_WRITE_ALIASES,
+    xp_model_key,
+    xp_read_bool,
+    xp_write_position,
+)
 from .source import SimConnectSource, serialized_methods
 from .state import AircraftState, floats_said
 from .xpcontrols import OVERRIDES, OVR, READS, XPlaneControls
@@ -43,7 +49,8 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
     rel = (acf_path or "").replace("\\", "/").lstrip("/")
     empty = {"service_ceiling_ft": 0.0,
              "oxygen_capacity_liters": 0.0,
-             "pressurization_capable": False}
+             "pressurization_capable": False,
+             "castoring_wheel": None}
     if not rel or ".." in Path(rel).parts:
         return empty
     if roots is None:
@@ -54,9 +61,11 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
             return empty
     keys = {"P acf/_max_atc_alt_ft": "service_ceiling_ft",
             "P acf/_o2_bottle_liter": "oxygen_capacity_liters",
-            "P acf/_max_press_diff": "_max_press_diff"}
+            "P acf/_max_press_diff": "_max_press_diff",
+            "P _gear/0/_gear_castors": "_gear_castors"}
     found = dict(empty)
     raw_press_diff = 0.0
+    raw_castoring = None
     for root in roots or ():
         candidate = Path(root) / rel
         try:
@@ -79,9 +88,12 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
                         found[name] = value if 0.0 < value <= 100000.0 else 0.0
                     elif name == "oxygen_capacity_liters":
                         found[name] = max(0.0, value)
+                    elif name == "_gear_castors":
+                        raw_castoring = value > 0.5
                     else:
                         raw_press_diff = max(0.0, value)
             found["pressurization_capable"] = raw_press_diff > 0.0
+            found["castoring_wheel"] = raw_castoring
             return found
         except OSError:
             continue
@@ -846,7 +858,8 @@ class XPlaneSource:
         state.stalled = self.alive and not self.connected
         for key, (_path, factor) in DATAREFS.items():
             akey = f"alias:{key}"
-            if akey in values and key in self._alias_factors:
+            aliased = akey in values and key in self._alias_factors
+            if aliased:
                 # The add-on publishes this system on its own dataref;
                 # its answer beats the stock ref's standing value.
                 raw = values[akey] * self._alias_factors[key]
@@ -860,7 +873,10 @@ class XPlaneSource:
                 # count is read above every per-engine key in the table.
                 continue
             default = getattr(state, key)
-            setattr(state, key, bool(raw) if isinstance(default, bool)
+            setattr(state, key,
+                    (xp_read_bool(self._model, key, raw) if aliased
+                     else bool(raw))
+                    if isinstance(default, bool)
                     else int(raw) if isinstance(default, int) else raw)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
@@ -888,6 +904,13 @@ class XPlaneSource:
             "oxygen_capacity_liters", 0.0)
         state.pressurization_capable = bool(self._acf_design.get(
             "pressurization_capable", False))
+        if self._acf_design.get("castoring_wheel") is not None:
+            # ``acf_nw_steerdeg1`` is not evidence on its own: the
+            # corrected stock SF50 carries nonzero steering angles in
+            # Plane Maker while its first gear is still flagged as a
+            # free caster. The checkbox is the behaviour; the degrees
+            # are only the steering system's travel where there is one.
+            state.castoring_wheel = bool(self._acf_design["castoring_wheel"])
         model = xp_model_key(state.acf_path, state.title)
         if model != self._model:
             self._model = model
@@ -901,6 +924,9 @@ class XPlaneSource:
                 return values[akey] * self._alias_factors[attr]
             return None
         state.callsign = state.tail_number
+        # The pitot's signed flightpath figure can read a knot or two
+        # negative standing still; indicated airspeed itself cannot.
+        state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
         state.engines_running = any(values.get(f"running{i}", 0) for i in range(16))
         for i in range(1, 16):
             if f"running{i}" in values and state.engine_count > i:
@@ -954,7 +980,7 @@ class XPlaneSource:
             attr = "fuel_pump_on" if i == 0 else f"eng{i + 1}_fuel_pump_on"
             alias = alias_read(attr)
             if alias is not None:
-                setattr(state, attr, bool(alias))
+                setattr(state, attr, xp_read_bool(self._model, attr, alias))
             elif f"fuelpump{i}" in values:
                 setattr(state, attr, bool(values[f"fuelpump{i}"]))
         for i in range(16):
@@ -977,7 +1003,7 @@ class XPlaneSource:
             attr = "bleed_air_on" if i == 0 else f"eng{i + 1}_bleed_air_on"
             alias = alias_read(attr)
             if alias is not None:
-                setattr(state, attr, bool(alias))
+                setattr(state, attr, xp_read_bool(self._model, attr, alias))
             elif f"bleed{i}" in values:
                 setattr(state, attr, bool(values[f"bleed{i}"]))
         for i in range(16):
@@ -1275,7 +1301,7 @@ class XPlaneSource:
             # The design figures are parsed out of the .acf the path
             # names; they are as answered as the path itself is.
             known.update(("service_ceiling_ft", "oxygen_capacity_liters",
-                          "pressurization_capable"))
+                          "pressurization_capable", "castoring_wheel"))
         if "fuel_capacity_kg" in values:
             known.add("fuel_capacity_gal")
         if "fuel_total_lb" in known or "fuel_total_kg" in values:
@@ -1542,7 +1568,8 @@ class XPlaneSource:
             # the stock actuator the WRITABLE table names.
             if (path := XP_WRITE_ALIASES.get(self._model,
                                              {}).get(name)) is not None:
-                return self._dref(path, value)
+                return self._dref(
+                    path, xp_write_position(self._model, name, value))
             if name == "LIGHT LANDING":
                 # cockpit2's scalar switch drives only the first light.
                 # X-Plane models up to sixteen independent landing-light
@@ -1728,3 +1755,9 @@ class XPlaneSource:
         self._sender = None
         self._answered.clear()
         self._controls.clear()
+
+
+# The real class object for sibling transports. Tests monkeypatch the public
+# XPlaneSource name when they are exercising source selection; subclassing
+# through that mutable name would make the Web API transport inherit a Mock.
+XPLANE_SOURCE_IMPL = XPlaneSource

@@ -555,6 +555,46 @@ class _Taxi:
                 self._goto_sub("park")
                 return
 
+    def _lahso_stop_distance_m(self, state):
+        """Metres still available before the acknowledged LAHSO point.
+
+        The margin is the crossing strip's protection rather than the point
+        itself: the aeroplane stops before the intersection, not with its
+        nose in it. Once ATC releases the restriction the session fields are
+        cleared and the ordinary rollout/taxi logic resumes.
+        """
+        session = getattr(self, "session", None)
+        if session is None or not getattr(session, "lahso_runway", ""):
+            return None
+        lat = float(getattr(session, "lahso_lat", 0.0) or 0.0)
+        lon = float(getattr(session, "lahso_lon", 0.0) or 0.0)
+        if not lat or not lon or not getattr(state, "has_position", True):
+            return None
+        runway = getattr(session, "arrival_runway", "")
+        airport = getattr(session, "destination", None)
+        try:
+            from ..circuit import runway_frame
+            from ..final import final_for
+            final = final_for(self.navdb, getattr(airport, "ident", ""), runway)
+        except Exception:
+            final = None
+        along_nm = float(getattr(session, "lahso_distance_nm", 0.0) or 0.0)
+        if final is not None and along_nm > 0.0:
+            along, _across = runway_frame(
+                state.latitude, state.longitude,
+                final.lat, final.lon, final.course)
+            remaining_nm = along_nm - along
+            if remaining_nm <= 0.0:
+                # Once the intersection is behind, continuing to brake for it
+                # is not compliance; it is how the rollout is parked on the
+                # active runway. The restriction matters only ahead of the
+                # aeroplane.
+                return None
+            return max(0.0, remaining_nm * 1852.0 - 35.0)
+        metres = haversine_nm(state.latitude, state.longitude,
+                              lat, lon) * 1852.0
+        return max(0.0, metres - 35.0)
+
     def _bars_stop_m(self) -> float:
         """Metres the datum keeps from the bars for the nose to sit just
         short of them.

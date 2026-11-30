@@ -198,7 +198,7 @@ def speed(knots: float) -> str:
 
 
 _RUNWAY_SUFFIX_FR = {"L": "gauche", "R": "droite", "C": "centre",
-                     "G": "gauche", "W": "eau"}
+                     "G": "herbe", "W": "eau"}
 
 
 def runway(ident: str) -> str:

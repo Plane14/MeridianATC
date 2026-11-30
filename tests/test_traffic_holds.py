@@ -18,9 +18,23 @@ from meridianatc.atc.traffic import TrafficInjector
 from meridianatc.atc.traffic._shared import Flight
 
 
+def _parallel_rows():
+    """09L and 09R a mile and a half apart: independent parallel ops, so
+    the pair is two queues rather than one."""
+    def row(le, he, lat):
+        r = Mock()
+        r.le_ident, r.he_ident = le, he
+        r.le_lat, r.le_lon, r.le_heading = lat, -1.0, 90.0
+        r.he_lat, r.he_lon, r.he_heading = lat, -0.97, 270.0
+        return r
+    # 0.014 degrees of latitude is a little over 5,000 feet.
+    return [row("09L", "27R", 51.0), row("09R", "27L", 51.014)]
+
+
 def _injector(ident="KXXX"):
     navdb = Mock()
     navdb.airport.return_value = None
+    navdb.runways.return_value = _parallel_rows()
     injector = TrafficInjector(navdb, seed=1, density=1.0)
     injector.field.ident = ident
     injector.field.latitude = 51.0

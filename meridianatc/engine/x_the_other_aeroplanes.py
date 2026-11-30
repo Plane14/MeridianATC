@@ -120,6 +120,8 @@ class _The_other_aeroplanes:
             heading=state.heading_true,
             ground_speed_kt=state.ground_speed_kt,
             on_ground=state.on_ground,
+            arrival_runway=getattr(session, "arrival_runway", ""),
+            lahso_runway=getattr(session, "lahso_runway", ""),
         ) if state.has_position else None)
 
         # The traffic uses the runway the user has been given, so the whole
@@ -312,6 +314,8 @@ class _The_other_aeroplanes:
             heading=state.heading_true,
             ground_speed_kt=state.ground_speed_kt,
             on_ground=state.on_ground,
+            arrival_runway=getattr(session, "arrival_runway", ""),
+            lahso_runway=getattr(session, "lahso_runway", ""),
         ))
         self._take_observed(session)
 
@@ -571,6 +575,9 @@ class _The_other_aeroplanes:
                 self.say_runway_source(ident)
             if patterns:
                 self.brain.sim_patterns[ident] = patterns
+                traffic = getattr(self, "traffic", None)
+                if traffic is not None:
+                    traffic.sim_patterns[ident] = patterns
 
         threading.Thread(target=read, name=f"MeridianATC-approaches-{ident}",
                          daemon=True).start()
@@ -584,6 +591,17 @@ class _The_other_aeroplanes:
         word ever having been said about it.
         """
         positions = self.traffic.positions(invented_only=True)
+        # The unfiltered list is kept for the systems pass below: nothing
+        # moves the aeroplanes between here and there within the tick, so
+        # building the snapshots a second time was the same work done twice.
+        # The radius filter and the ambient fill make new lists rather than
+        # changing this one, which is what makes sharing it exact. The one
+        # wrinkle is a recovery's redrawn aeroplane: the second call used to
+        # pick it up because the first call had consumed the redraw flag.
+        # It now waits one tick for its systems -- a quarter of a second,
+        # once in the aeroplane's life, against the whole list being built
+        # twice every tick of every flight.
+        every_position = positions
         if self.state.has_position:
             # For how often each is drawn: thirty-five times a second near
             # the pilot, five at ten kilometres.
@@ -623,7 +641,7 @@ class _The_other_aeroplanes:
         with timed("tick.traffic.handling", warn_over_ms=500):
             self._keep_handling_real(now)
         with timed("tick.traffic.systems", warn_over_ms=500):
-            self._keep_systems_real(now)
+            self._keep_systems_real(now, every_position)
         self._say_traffic_status(now)
         self._say_motion_status(now)
         # What was already queued from an aeroplane that no longer exists
@@ -954,7 +972,7 @@ class _The_other_aeroplanes:
             one.spots = spots_for(points, self._service_layout, chosen,
                                   one.type_code, fallback, fittings) or None
 
-    def _keep_systems_real(self, now: float) -> None:
+    def _keep_systems_real(self, now: float, positions: list | None = None) -> None:
         """This program's aeroplanes' engines and lights, by where each is
         in its day (meridianatc.atc.systems). Only objects this program drew;
         never the pilot's, never anybody else's."""
@@ -966,7 +984,9 @@ class _The_other_aeroplanes:
                                                 "user_object_id", None)
             elevation = self.traffic.field.elevation_ft or 0.0
             wanted = {}
-            for position in self.traffic.positions(invented_only=True):
+            if positions is None:
+                positions = self.traffic.positions(invented_only=True)
+            for position in positions:
                 callsign = position["callsign"]
                 flight = self.traffic.flight_named(callsign)
                 if flight is None:
@@ -2919,6 +2939,9 @@ class _The_other_aeroplanes:
             # The flight is with the station it was sent to and has called
             # it: that handoff is done, and the next one may be given.
             session.handoff_pending = None
+        self._cpdlc_housekeeping(session, station,
+                                 float(getattr(state, "altitude_ft", 0.0)
+                                       or 0.0))
         if self._reoffer_handoff(session, station, now):
             return
         if session.handoff_pending is not None:
@@ -3018,6 +3041,61 @@ class _The_other_aeroplanes:
                 self._go_oceanic(session, station, nxt)
             return
         self._centre_hands_to(session, station, nxt, minutes=first.minutes)
+
+    # Above this level the en-route centres that run CPDLC work the
+    # written channel for the instructions that would otherwise fill the
+    # frequency. The figure is the en-route stratum's floor in the
+    # airspaces where the service really runs, not a Meridian invention.
+    ENROUTE_CPDLC_FT = 24000.0
+
+    def _cpdlc_housekeeping(self, session: FlightSession, station,
+                            altitude_ft: float) -> None:
+        """Open, transfer and close the domestic data link with the sector.
+
+        Overland the link belongs to the centre whose frequency the
+        flight is on: handed to the next sector, the logon transfers with
+        the handoff rather than dropping, and off the centres entirely --
+        down with approach, in the tower's world -- everything is said,
+        so the link closes. The ocean runs its own link and is none of
+        this method's business.
+        """
+        from ..atc import cpdlc
+        from ..atc.enroute import is_oceanic
+
+        if getattr(session, "oceanic", None) is not None:
+            return
+        if not getattr(self.config.immersion.controller, "cpdlc", True):
+            return
+        if not cpdlc.equipped(session):
+            return
+        link = getattr(session, "cpdlc", None)
+        handed = getattr(session, "handoff_pending", None)
+        if handed is not None and getattr(handed, "position", "") == "CTR"                 and not is_oceanic(handed):
+            # Between centres the frequency change is a formality the
+            # crew is still finishing; the data authority does not care
+            # which microphone is open, so the link rides the handoff
+            # rather than dropping for the seconds it takes.
+            on_ctr = True
+        else:
+            on_ctr = (station is not None and station.position == "CTR"
+                      and not is_oceanic(station)
+                      and session.established_with(station))
+        if on_ctr:
+            key = station_key(station)
+            if link is None or not link.logged:
+                # Logons happen up in the en-route stratum; one that opens
+                # lower would be the frequency inventing a service it does
+                # not have.
+                if altitude_ft >= self.ENROUTE_CPDLC_FT:
+                    cpdlc.transfer(session, key)
+            elif link.authority != key:
+                # Handed to the next sector: the logon goes with it.
+                cpdlc.transfer(session, key)
+        elif link is not None:
+            if link.pending is not None                     and link.pending.instruction is not None:
+                link.pending.instruction.delivery = "voice"
+            link.logged = False
+            session.cpdlc = None
 
     def _past_short_sectors(self, session: FlightSession, crossings):
         """The first crossing whose sector the flight stays in for four
@@ -3205,7 +3283,7 @@ class _The_other_aeroplanes:
         from ..atc import cpdlc
         if getattr(self.config.immersion.controller, "cpdlc", True) \
                 and cpdlc.equipped(session):
-            session.cpdlc = cpdlc.open_link(station_key(oceanic))
+            cpdlc.transfer(session, station_key(oceanic))
             log.info("oceanic: %s logged %s on to CPDLC", oceanic.callsign,
                      session.aircraft.callsign.written)
         # Nothing in it can be checked: the HF family is not a number the
@@ -3256,6 +3334,29 @@ class _The_other_aeroplanes:
         session.note("cpdlc", downlink.text)
         self.emit("cpdlc", downlink.text,
                   session.aircraft.callsign.written)
+        return True
+
+    def cpdlc_request(self, text: str) -> bool:
+        """A pilot-initiated downlink: a request typed on the link rather
+        than spoken on the frequency.
+
+        The answer comes back the way the authority works: instructions
+        from the data authority uplink themselves in ``remember()``, so a
+        request sent here is answered on the link without anything extra.
+        """
+        session = self.session
+        link = getattr(session, "cpdlc", None)
+        if session is None or link is None or not link.logged:
+            return False
+        from ..atc import cpdlc
+        link.messages.append(cpdlc.Message(id=link.next_id, direction="down",
+                                           text=text))
+        link.next_id += 1
+        log.info("cpdlc: %s requests: %s",
+                 session.aircraft.callsign.written, text)
+        session.note("cpdlc", text)
+        self.emit("cpdlc", text, session.aircraft.callsign.written)
+        self.handle_text(text, None)
         return True
 
     def cpdlc_view(self) -> dict:

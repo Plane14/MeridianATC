@@ -20,6 +20,9 @@
 - X-Plane plugin discovery, preserving install/uninstall CLI, Windows setup option,
   optional native payload packaging, and doctor installation/UDP/CSL checks
 - X-Plane AP-level FO assistance through standard commands/datarefs (airborne fixed-wing only)
+- X-Plane 12.1.1+ Web API fallback for telemetry/radios/controls when UDP input is blocked
+- FAA-correct reclearance after a tower runway change: "change to runway …, runway … cleared to land"
+- Wrong-runway final alignment detection with the FAA 3-10-5 go-around warning
 
 ## Next
 
@@ -29,8 +32,6 @@
 - Reliable native X-Plane traffic identity before importing TCAS contacts
 - Validate macOS native plugin packaging/signing and installer UI on real systems
 
-- Streaming Deepgram STT (the WS path the StormATC client used) in addition
-  to the REST path this build ships
 - Checklist simvar bindings for the converted sets (the source files ship
   them empty; the `check` fields wait on measured add-on variables)
 - Package the WPF shell + engine into the Inno installer CI artifact

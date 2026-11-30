@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..concorde import ConcordeSystems
 from ._shared import (
     AutonomousPhase,
     AutonomousState,
@@ -147,6 +148,7 @@ class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envel
         # after it lets go rather than on the same breath.
         self._last_busy_at = float("-inf")
         self._dir: FlightDirector | None = None
+        self._concorde_systems = ConcordeSystems()
         self._perf: fly.Performance | None = None
         self._speeds: vspeeds.Speeds | None = None
         self._fuel_known = False

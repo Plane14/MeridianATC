@@ -2,7 +2,7 @@
 
 ```
 MSFS 2024 ──SimConnect──> meridianatc/sim ──> meridianatc/engine.py
-X-Plane 12 ──UDP RREF──>       ↑
+X-Plane 12 ──UDP RREF/Web API──> ↑
                                 │                    │
                 navdata db (SQLite)          atc/* deterministic engine
                                 │                    │ approved text
@@ -18,7 +18,8 @@ X-Plane 12 ──UDP RREF──>       ↑
 ## The rule
 
 * **The simulator is the physical truth.** State comes from SimConnect (MSFS)
-  or built-in UDP RREF subscriptions (X-Plane). Auto selection tries MSFS first.
+  or X-Plane's built-in UDP RREF subscriptions, with the 12.1.1+ local Web
+  API as the fallback when UDP input is blocked. Auto selection tries MSFS first.
 * **The deterministic engine decides what is permitted.** Phraseology,
   clearances, frequencies, runways, separation — all fixed rules and
   fixed templates.
@@ -44,7 +45,7 @@ The engine runs three cooperating lanes after startup:
   read of its own.
 
 Simulator-source I/O is serialized per connection (MSFS SimConnect, X-Plane
-UDP, manual and replay sources), so telemetry reads cannot interleave with
+UDP/Web API, manual and replay sources), so telemetry reads cannot interleave with
 radio, axis or flight-plan writes. Operator radio writes optimistically
 publish replacement snapshots rather than mutating state other lanes are
 already reading. Continuous axis demands are slewed by elapsed time rather
@@ -57,7 +58,7 @@ Invented traffic uses interchangeable render backends: `SimTraffic` drives
 MSFS AI objects; `XPlaneTraffic` sends full JSON snapshots over localhost UDP
 49010 to the native `xplane/plugin` XPMP2 renderer. Only plugin-confirmed
 `drawn` IDs count as spawned. Missing plugins/models leave traffic radio-only.
-The state link (UDP 49000) is independent of this optional renderer. MSFS-only
+The state link (UDP 49000, or Web API 8086 fallback) is independent of this optional renderer. MSFS-only
 GSX/facility/LVAR features are guarded; native X-Plane TCAS contact import is
 not implemented (identity/deduplication is unresolved).
 

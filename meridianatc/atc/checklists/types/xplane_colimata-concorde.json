@@ -1,0 +1,90 @@
+{
+  "_comment": "Colimata Concorde FXP for X-Plane 12. Concorde has no conventional flaps; nose/visor, CTY reheat, fuel trim and pneumatic starting are handled by the model-aware autonomous systems layer rather than by generic flap or starter checklist checks.",
+  "source": "Colimata Concorde FXP manuals and published short guide",
+  "match": ["concorde_fxp", "concorde fxp", "colimata concorde"],
+  "no_check": [
+    "flaps_index",
+    "landing_light",
+    "taxi_light",
+    "nav_light",
+    "strobe_light",
+    "kohlsman_hpa",
+    "transponder_code",
+    "transponder_state"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": {"en": "preflight"},
+      "items": [
+        {"challenge": "Battery", "response": "on", "accept": ["on", "check"], "check": {"var": "battery_master", "op": "eq", "value": true}},
+        {"challenge": "Ground power and pneumatic supply", "response": "connected", "accept": ["check", "on"]},
+        {"challenge": "Parking brake", "response": "set", "accept": ["set", "check"], "check": {"var": "parking_brake", "op": "eq", "value": true}},
+        {"challenge": "Nose and visor", "response": "visor down, nose five", "accept": ["set", "check"]},
+        {"challenge": "Fuel trim", "response": "ground", "accept": ["set", "check"]}
+      ]
+    },
+    "before_start": {
+      "title": {"en": "before engine start"},
+      "items": [
+        {"challenge": "Beacon", "response": "on", "accept": ["on", "check"], "check": {"var": "beacon_light", "op": "eq", "value": true}},
+        {"challenge": "Seat belts and no smoking", "response": "on", "accept": ["on", "check"], "check": {"var": "seatbelt_sign", "op": "eq", "value": true}},
+        {"challenge": "Fuel pumps and crossfeeds", "response": "set for start", "accept": ["set", "check"]},
+        {"challenge": "Bleed air", "response": "set for pneumatic start", "accept": ["set", "check"]},
+        {"challenge": "Virtual flight engineer", "response": "automatic start selected", "accept": ["set", "check"]}
+      ]
+    },
+    "after_start": {
+      "title": {"en": "after start"},
+      "items": [
+        {"challenge": "Four engines", "response": "running and stabilised", "accept": ["check"], "check": {"var": "engines_running", "op": "eq", "value": true}},
+        {"challenge": "Ground power and air", "response": "disconnected", "accept": ["off", "check"]},
+        {"challenge": "Fuel trim", "response": "takeoff", "accept": ["set", "check"]},
+        {"challenge": "Flight controls", "response": "full and free", "accept": ["check"]}
+      ]
+    },
+    "before_takeoff": {
+      "title": {"en": "before takeoff"},
+      "items": [
+        {"challenge": "Nose and visor", "response": "visor down, nose five", "accept": ["set", "check"]},
+        {"challenge": "CTY reheat switches", "response": "on", "accept": ["on", "check"]},
+        {"challenge": "Autothrottle", "response": "armed", "accept": ["on", "check"]},
+        {"challenge": "Flight director and autopilot", "response": "set", "accept": ["set", "check"]},
+        {"challenge": "Parking brake", "response": "released", "accept": ["off", "check"], "check": {"var": "parking_brake", "op": "eq", "value": false}}
+      ]
+    },
+    "after_takeoff": {
+      "title": {"en": "after takeoff"},
+      "items": [
+        {"challenge": "Landing gear", "response": "up", "accept": ["up", "check"], "check": {"var": "gear_down", "op": "eq", "value": false}},
+        {"challenge": "Reheat", "response": "off at a safe height", "accept": ["off", "check"]},
+        {"challenge": "Nose and visor", "response": "up above two hundred fifty knots", "accept": ["up", "check"]},
+        {"challenge": "Fuel trim", "response": "flight", "accept": ["set", "check"]}
+      ]
+    },
+    "descent": {
+      "title": {"en": "descent"},
+      "items": [
+        {"challenge": "Fuel trim", "response": "descent", "accept": ["set", "check"]},
+        {"challenge": "Landing data and speeds", "response": "set", "accept": ["set", "check"]},
+        {"challenge": "Reheat", "response": "off", "accept": ["off", "check"]}
+      ]
+    },
+    "before_landing": {
+      "title": {"en": "before landing"},
+      "items": [
+        {"challenge": "Fuel trim", "response": "landing", "accept": ["set", "check"]},
+        {"challenge": "Nose and visor", "response": "fully down", "accept": ["down", "check"]},
+        {"challenge": "Landing gear", "response": "down, four green", "accept": ["down", "green", "check"], "check": {"var": "gear_down", "op": "eq", "value": true}}
+      ]
+    },
+    "shutdown": {
+      "title": {"en": "shutdown"},
+      "items": [
+        {"challenge": "Parking brake", "response": "set", "accept": ["set", "check"], "check": {"var": "parking_brake", "op": "eq", "value": true}},
+        {"challenge": "Fuel trim", "response": "ground", "accept": ["set", "check"]},
+        {"challenge": "Virtual flight engineer", "response": "automatic shutdown", "accept": ["set", "check"]},
+        {"challenge": "Seat belts", "response": "off", "accept": ["off", "check"]}
+      ]
+    }
+  }
+}

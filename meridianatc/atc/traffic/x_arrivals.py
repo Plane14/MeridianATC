@@ -15,6 +15,21 @@ from ._shared import (
     wind_snapshot,
 )
 
+# Below this spacing simultaneous independent parallel approaches are not
+# authorised and the pair is worked as one dependent stream. FAA JO
+# 7110.65 5-9-6's independent floor is higher with precision monitoring;
+# without simulating a PRM the conservative floor for ordinary radar
+# monitoring is the honest one.
+PARALLEL_INDEPENDENT_FT = 4300.0
+
+
+def _reciprocal(runway: str) -> str:
+    digits = "".join(ch for ch in (runway or "") if ch.isdigit())
+    suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
+    if not digits:
+        return ""
+    return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+
 
 class _Arrivals:
     # -- arrivals ------------------------------------------------------
@@ -104,12 +119,22 @@ class _Arrivals:
                 else:
                     def controller(c, a, s):
                         return c.radar_contact(a, s)
-                self._exchange(
-                    flight, now, "APP",
-                    pilot_first=lambda p, a, s: p.checking_in(
+                def pilot_first(p, a, s):
+                    called = p.checking_in(
                         a, s, flight.altitude_ft, climbing=False,
                         atis_letter=self._atis_letter(flight.language),
-                        type_name=self._type_of(flight)),
+                        type_name=self._type_of(flight))
+                    if getattr(flight, "emergency", False):
+                        # The first the frequency hears of it: the distress
+                        # prefix ahead of everything else, the way the
+                        # books have it -- what is wrong is for the crew to
+                        # say later, the priority starts now.
+                        called = "mayday, mayday, mayday, " + called
+                    return called
+
+                self._exchange(
+                    flight, now, "APP",
+                    pilot_first=pilot_first,
                     controller=controller,
                 )
             # The queue ahead may be longer than the runway takes. Then
@@ -154,6 +179,29 @@ class _Arrivals:
 
         if phase == "landed":
             if flight.ground_speed_kt > 30.0:
+                flight.next_at = now + 2.0
+                return
+            # An exit before the intersection is already compliance: the
+            # crew may take it without waiting for the protected runway to
+            # clear. Only an aeroplane that must cross the intersection
+            # waits for the release.
+            if getattr(flight, "lahso_runway", "")                     and getattr(self, "ground", None) is not None                     and not getattr(flight, "on_layout", False):
+                self._plan_arrival(flight)
+                if getattr(flight, "on_layout", False):
+                    flight.lahso_runway = ""
+            if getattr(flight, "lahso_runway", ""):
+                if self._user_using_runway(flight.lahso_runway):
+                    flight.next_at = now + 2.0
+                    return
+                if not self._already_told(flight, "continue"):
+                    self._exchange(
+                        flight, now, "TWR",
+                        controller=lambda c, a, s: c.cross_runway(
+                            a, flight.lahso_runway),
+                        pilot_back=lambda p, a, s: p.cross_runway(
+                            a, flight.lahso_runway),
+                        command=("continue", {"lahso_release": flight.lahso_runway}),
+                    )
                 flight.next_at = now + 2.0
                 return
             if self.ground is not None and not flight.on_layout:
@@ -244,11 +292,58 @@ class _Arrivals:
         count = 0
         for other in self._approaching(ignore=flight):
             theirs = _runway_key(other.runway or self.field.arrival_runway)
-            if theirs != strip and _strips_parallel(theirs, strip):
+            if theirs != strip and _strips_parallel(theirs, strip)                     and not self._dependent_parallel(theirs, strip):
                 continue
             if other.distance_nm <= flight.distance_nm:
                 count += 1
         return count
+
+    def _dependent_parallel(self, a: str, b: str) -> bool:
+        """Whether a parallel pair is too close for independent operations.
+
+        FAA JO 7110.65 5-9-6: simultaneous independent parallel approaches
+        need the centrelines well apart (thousands of feet; the precise
+        figure depends on the radar and the monitoring). Where a field's
+        parallels are closer than the independent floor the approaches are
+        dependent -- one stream, staggered -- which the queue already knows
+        how to do if the pair is simply not exempted from it.
+        """
+        spacing = self._parallel_spacing_ft(a, b)
+        if spacing is None:
+            # No geometry, no exemption: closer together is the safe guess.
+            return True
+        return spacing < PARALLEL_INDEPENDENT_FT
+
+    def _parallel_spacing_ft(self, a: str, b: str) -> float | None:
+        """The lateral distance between the two centrelines, in feet."""
+        try:
+            import math
+
+            def end_row(key: str):
+                end = key.split("/")[0]
+                rows = self.navdb.runways(self.field.ident) or []
+                for row in rows:
+                    for side in ("le", "he"):
+                        if getattr(row, f"{side}_ident", "") == end:
+                            return (float(getattr(row, f"{side}_lat", 0.0)),
+                                    float(getattr(row, f"{side}_lon", 0.0)),
+                                    float(getattr(row, f"{side}_heading", 0.0)
+                                          or 0.0))
+                return None
+
+            first, second = end_row(a), end_row(b)
+            if first is None or second is None:
+                return None
+            lat1, lon1, _h = first
+            lat2, lon2, heading_deg = second
+            heading = math.radians(heading_deg)
+            dy = (lat2 - lat1) * 364000.0          # feet per degree latitude
+            dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
+            # The spacing is the across-track part: the vector between the
+            # thresholds, the along-track part projected out of it.
+            return abs(dx * math.cos(heading) - dy * math.sin(heading))
+        except Exception:
+            return None
 
     def _needs_the_hold(self, flight: Flight) -> bool:
         """Whether the queue is longer than the runway takes.
@@ -258,6 +353,11 @@ class _Arrivals:
         would have it told to hold and told to leave in the same breath.
         """
         if not flight.ifr or flight.phase != "inbound":
+            return False
+        if getattr(flight, "emergency", False):
+            # Priority traffic is not stacked: the field works it straight
+            # in and the queue absorbs the delay instead of the aeroplane
+            # that cannot take one.
             return False
         sequence = hold_rules.sequence_hold_ahead(self.field.ident)
         ahead = self._arrivals_ahead(flight)
@@ -351,16 +451,17 @@ class _Arrivals:
         closed = self._closed_runway_edges(
             flight.runway or self.field.arrival_runway)
         taxi = None
+        rollout_m = self._arrival_rollout_limit_m(flight)
         for avoid in (standing, self._avoid_user(), set()):
             taxi = layout.vacate(x, z, flight.heading, threshold, heading,
-                                 self.RUNWAY_LENGTH_M, stand, avoid=avoid,
+                                 rollout_m, stand, avoid=avoid,
                                  closed=closed)
             if taxi is not None:
                 break
         if taxi is None and closed:
             for avoid in (standing, self._avoid_user(), set()):
                 taxi = layout.vacate(x, z, flight.heading, threshold,
-                                     heading, self.RUNWAY_LENGTH_M, stand,
+                                     heading, rollout_m, stand,
                                      avoid=avoid)
                 if taxi is not None:
                     break
@@ -370,6 +471,117 @@ class _Arrivals:
         flight.stand = stand.index
         flight.planned_stand = None
         flight.taxi = taxi
+
+    def _user_using_runway(self, runway: str) -> bool:
+        """Whether the person flying is on ``runway`` or established on its
+        final, using the same geometry as the LAHSO acceptance decision."""
+        user = self.user
+        if user is None or not user.has_position:
+            return False
+        end = self._threshold(runway)
+        if end is None:
+            return False
+        from ._shared import offset_from_track
+        along, across = offset_from_track(
+            user.latitude, user.longitude, end[0], end[1], end[2])
+        aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
+        on_strip = (user.on_ground and abs(across) <= 0.05
+                    and -0.15 <= along <= 2.2)
+        on_final = (not user.on_ground and aligned and abs(across) <= 1.0
+                    and 0.0 < -along <= 12.0)
+        return on_strip or on_final
+
+    def _arrival_rollout_limit_m(self, flight: Flight) -> float:
+        """How far along its runway a LAHSO arrival may use.
+
+        The taxi plan is capped at the intersection: where no exit exists
+        before it, the aeroplane remains stopped there rather than crossing
+        the protected runway without a further clearance.
+        """
+        if not getattr(flight, "lahso_runway", ""):
+            return self.RUNWAY_LENGTH_M
+        try:
+            from ..lahso import crossing
+            hit = crossing(self.navdb, self.field.ident, flight.runway,
+                           flight.lahso_runway)
+        except Exception:
+            hit = None
+        if hit is None:
+            return 0.0
+        # Keep the nosewheel short of the brickwork rather than exactly on
+        # the centreline intersection.
+        return max(0.0, hit.along_nm * 1852.0 - 35.0)
+
+    def _arrival_lahso(self, flight: Flight) -> str:
+        """The crossing runway this arrival accepts to hold short of.
+
+        LAHSO is a FAA operation, and it is only needed when the person
+        flying is using the crossing strip. The invented crew accepts only
+        where the measured geometry meets the same ALD minima as the user's
+        clearance logic; anything else remains ordinary intersecting-runway
+        separation.
+        """
+        user = self.user
+        if user is None or not user.has_position:
+            return ""
+        phrase = self._phrase(flight.language)
+        if getattr(phrase, "dialect", "") != "faa" or flight.pattern_work:
+            return ""
+        try:
+            from ..lahso import (
+                acceptable,
+                crossings,
+                published_ald_ft,
+                runway_vgsi,
+                visual_reference_acceptable,
+                weather_acceptable,
+            )
+        except Exception:
+            return ""
+        try:
+            hits = crossings(self.navdb, self.field.ident, flight.runway)
+        except Exception:
+            return ""
+        light = flight.operator is None
+        end = self._threshold(flight.runway)
+        carrier = not light
+        visual = visual_reference_acceptable(
+            self.navdb, self.field, flight.runway, air_carrier=carrier,
+            approaches=(getattr(self, "approach_data", {}) or {}).get(
+                self.field.ident))
+        vgsi = runway_vgsi(self.navdb, self.field.ident, flight.runway)
+        if end is None or not visual or not weather_acceptable(
+                getattr(self.field, "weather", None), end[2],
+                air_carrier=carrier, vgsi=vgsi):
+            return ""
+        agl = float(flight.altitude_ft or 0.0) - float(self.field.elevation_ft or 0.0)
+        for hit in hits:
+            published = published_ald_ft(self.field.ident, flight.runway, hit)
+            if not published or not acceptable(
+                    hit, flight.type_code, light=light, agl_ft=agl,
+                    ald_ft=published,
+                    elevation_ft=float(self.field.elevation_ft or 0.0),
+                    performance=True):
+                continue
+            ends = []
+            for name in (hit.runway, _reciprocal(hit.runway)):
+                if name and name not in ends:
+                    ends.append(name)
+            for name in ends:
+                if self._user_using_runway(name):
+                    return name
+        return ""
+
+    def _user_lahso_traffic(self, phrase, runway: str) -> str:
+        """The FAA-required traffic information with a LAHSO clearance."""
+        user = self.user
+        if user is None:
+            return ""
+        from ._shared import make_of
+        make = make_of(user.type_code) or "aircraft"
+        indefinite = f"{'an' if make[:1].upper() in 'AEIOU' else 'a'} {make}"
+        doing = "departing" if user.on_ground else "landing"
+        return f"traffic, {indefinite} {doing} runway {phrase.rwy(runway)}"
 
     def _work_the_arrival(self, flight: Flight, now: float) -> None:
         """An aeroplane on final: clear it, then watch it land."""
@@ -385,6 +597,7 @@ class _Arrivals:
             if flight.sequence > 1 and ahead:
                 sequence = self._sequence_text(flight, ahead[-1])
             following = self._user_ahead_of(flight)
+            lahso = self._arrival_lahso(flight)
             if flight.pattern_work:
                 # Round again: the option covers the touch-and-go without the
                 # tower having to know which one the pilot has chosen.
@@ -407,9 +620,13 @@ class _Arrivals:
                         following=following),
                     controller=lambda c, a, s: c.cleared_to_land(
                         a, flight.runway, self.field.weather, station=s,
-                        sequence=sequence),
-                    pilot_back=lambda p, a, s: p.land(a, flight.runway),
-                    command=("land", {"runway": flight.runway}),
+                        sequence=sequence, hold_short=lahso,
+                        traffic=(self._user_lahso_traffic(c, lahso)
+                                 if lahso else "")),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                  "lahso_runway": lahso}),
                 )
             else:
                 self._exchange(
@@ -417,13 +634,43 @@ class _Arrivals:
                     pilot_first=lambda p, a, s: p.established(a, flight.runway),
                     controller=lambda c, a, s: c.cleared_to_land(
                         a, flight.runway, self.field.weather, station=s,
-                        sequence=sequence),
-                    pilot_back=lambda p, a, s: p.land(a, flight.runway),
-                    command=("land", {"runway": flight.runway}),
+                        sequence=sequence, hold_short=lahso,
+                        traffic=(self._user_lahso_traffic(c, lahso)
+                                 if lahso else "")),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                  "lahso_runway": lahso}),
                 )
             flight.wind_at_clearance = wind_snapshot(self.field.weather)
             flight.next_at = now + 3.0
             return
+
+        # The need for LAHSO can appear after the original landing
+        # clearance: the person flying may only then line up on, or turn
+        # onto the final of, the crossing runway. The tower amends the
+        # clearance while the arrival is still airborne, and the amendment
+        # becomes operative only on its own readback.
+        if not flight.on_ground and not getattr(flight, "lahso_runway", "")                 and getattr(getattr(flight, "doing", None), "kind", "") == "land":
+            lahso = self._arrival_lahso(flight)
+            pending = any(
+                command.kind == "land" and not command.applied
+                and command.values.get("lahso_runway") == lahso
+                for command in getattr(flight, "commands", []))
+            if lahso and not pending:
+                self._exchange(
+                    flight, now, "TWR",
+                    controller=lambda c, a, s: c.cleared_to_land(
+                        a, flight.runway, self.field.weather, station=s,
+                        hold_short=lahso,
+                        traffic=self._user_lahso_traffic(c, lahso)),
+                    pilot_back=lambda p, a, s: p.land(
+                        a, flight.runway, hold_short=lahso),
+                    command=("land", {"runway": flight.runway,
+                                      "lahso_runway": lahso}),
+                )
+                flight.next_at = now + 2.0
+                return
 
         if flight.distance_nm > self.TOUCHDOWN_NM or not flight.on_ground:
             flight.next_at = now + 2.0

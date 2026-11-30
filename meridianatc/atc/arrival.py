@@ -1173,7 +1173,13 @@ class ArrivalWatch:
                 self.brain.approach_data.get(destination.ident), runway,
                 weather, bool(getattr(session.profile, "airliner", True))):
             return "weather", ahead
-        if ahead >= hold_rules.sequence_hold_ahead(destination.ident):
+        # AIM 5-5-15: minimum fuel is not an emergency and earns no
+        # priority, but it is a statement that the flight cannot accept
+        # any more delay -- and a hold for sequencing convenience is
+        # exactly the delay it cannot accept. The sequence absorbs the
+        # flight instead of the stack.
+        if (ahead >= hold_rules.sequence_hold_ahead(destination.ident)
+                and not getattr(session, "minimum_fuel", False)):
             return "sequence", ahead
         return "", ahead
 
@@ -1890,11 +1896,57 @@ class ArrivalWatch:
             return None
         if not session.arrival_runway:
             session.arrival_runway = runway
-        if not self.brain.runway_occupants(field, runway):
+        occupants = self.brain.runway_occupants(field, runway)
+        crossing = self.brain.intersecting_runway_blocked(field, runway)
+        if not isinstance(crossing, tuple):
+            crossing = None
+        if not occupants and crossing is None:
             return None
         return self.brain.order_go_around(
             session, station, self._weather(weather_for, field), p,
             field, why="runway_incursion")
+
+    def _separated_rollout(self, session, field, runway: str, occupant,
+                           p) -> bool:
+        """Whether a landed aircraft still rolling out is far enough down
+        the runway for the arrival to cross the threshold behind it.
+
+        JO 7110.65 3-10-3, the daylight figure: in the US, between sunrise
+        and sunset and only where distances can be determined, the traffic
+        ahead need not be clear of the runway once the category separation
+        exists from the landing threshold -- 3,000 feet for a category I
+        behind a I or II, 4,500 for a category II, and nothing at all where
+        either is a category III. It applies to an aircraft that has
+        landed: still rolling along the runway in its direction. Anything
+        holding or lining up must be clear, and outside daylight so must
+        everybody.
+        """
+        if getattr(p, "region", "") != "faa" or not occupant.moving:
+            return False
+        contact = occupant.contact
+        landing = (getattr(contact, "phase", "") in ("final", "landed")
+                   or bool(getattr(contact, "arriving", False)))
+        if not landing:
+            # A departure still rolling is separated by its own test --
+            # airborne with the category distance or past the end -- never
+            # by how much runway it has used.
+            return False
+        try:
+            from .occupancy import same_runway_separation_ft
+            from .svfr import is_night
+            if is_night(float(getattr(field, "lat", 0.0) or 0.0),
+                        float(getattr(field, "lon", 0.0) or 0.0), "faa"):
+                return False
+        except Exception:
+            return False
+        need = same_runway_separation_ft(
+            getattr(occupant.contact, "type_code", "") or "",
+            getattr(session.aircraft, "type_code", "") or "")
+        if need >= 6000.0:
+            # Category III in either seat has no reduced figure: the
+            # runway must actually be clear.
+            return False
+        return occupant.along_nm * 6076.11549 >= need
 
     def _runway_owed(self, session, station, state, field, weather_for,
                      p) -> Reply | None:
@@ -1906,7 +1958,10 @@ class ArrivalWatch:
         if session.landing_anticipated:
             occupants = [o for o in occupants
                          if o.written == session.landing_anticipated]
-        if occupants:
+        occupants = [o for o in occupants
+                     if not self._separated_rollout(session, field, runway, o, p)]
+        crossing = self.brain.intersecting_runway_blocked(field, runway)
+        if occupants or crossing is not None:
             final = final_for(self.navdb, field.ident, runway)
             close = (final is not None
                      and final.distance(state) <= self.brain.GO_AROUND_NM)

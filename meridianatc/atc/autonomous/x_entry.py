@@ -342,11 +342,15 @@ class _Entry:
             self._yaw_authority_b = {
                 i: v for i in range(6)
                 if (v := adapt.value(f"steer.authority.{i}", 0.0)) > 0.0}
+            self._brake_authority_b = {
+                i: v for i in range(6)
+                if (v := adapt.value(f"brake.authority.{i}", 0.0)) > 0.0}
         else:
             self._pedal_flip = False
             self._pedal_votes = 0
             self._yaw_authority = 0.0
             self._yaw_authority_b = {}
+            self._brake_authority_b = {}
         self._broke_lever = None
 
     def begin_flight(self, session: FlightSession) -> None:
@@ -379,6 +383,8 @@ class _Entry:
         self._goto_sub(sub)
         if self._dir is not None:
             self._dir.reset()
+            if getattr(self, "_concorde_systems", None) is not None:
+                self._concorde_systems.reset()
         self._perf = None
         self._speeds = None
         self._heli = None

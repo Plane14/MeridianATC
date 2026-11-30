@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ..flying import ias_to_tas
+from . import attitude
 from ._shared import (
     _CIRCUIT_PHASES,
     ACCELERATE_AT_FT,
@@ -23,6 +24,7 @@ from ._shared import (
     _turn_radius_nm,
     approach_speed,
     bearing_deg,
+    circuit_height_agl,
     circuitry,
     glide_altitude,
     haversine_nm,
@@ -62,7 +64,7 @@ class _Flying_them:
             flight.latitude, flight.longitude = project(
                 lat, lon, from_where, max(1.0, flight.distance_nm))
             flight.altitude_ft = (elevation
-                                  + flight.performance.pattern_agl_ft + 500.0)
+                                  + circuit_height_agl(flight) + 500.0)
             flight.ground_speed_kt = ias_to_tas(
                 flight.performance.cruise_kt, flight.altitude_ft)
             flight.heading = (from_where + 180.0) % 360.0
@@ -224,7 +226,7 @@ class _Flying_them:
             # the runway heading; a VFR one to pattern height.
             target.altitude_ft = (
                 getattr(flight, "missed_alt_ft", 0.0)
-                or elevation + performance.pattern_agl_ft)
+                or elevation + circuit_height_agl(flight))
             target.intent = "going around"
             missed_nav = getattr(flight, "missed_nav", None)
             if missed_nav is not None:
@@ -258,7 +260,7 @@ class _Flying_them:
             target.heading = self._bearing_to_join(flight, heading)
             target.speed_kt = ias_to_tas(performance.cruise_kt,
                                          flight.altitude_ft) * 0.85
-            target.altitude_ft = elevation + performance.pattern_agl_ft
+            target.altitude_ft = elevation + circuit_height_agl(flight)
             target.intent = "joining downwind"
         elif phase in ("inbound", "final"):
             target.heading = self._intercept(flight, heading)
@@ -273,7 +275,7 @@ class _Flying_them:
                 # it down.
                 target.altitude_ft = (
                     getattr(flight, "missed_alt_ft", 0.0)
-                    or elevation + performance.pattern_agl_ft)
+                    or elevation + circuit_height_agl(flight))
             target.intent = "on approach" if phase == "inbound" else "on final"
             height = flight.altitude_ft - surface
             if phase == "final" and height < FLARE_FT:
@@ -511,7 +513,7 @@ class _Flying_them:
         """
         target = flight.target
         performance = flight.performance
-        pattern_ft = elevation + performance.pattern_agl_ft
+        pattern_ft = elevation + circuit_height_agl(flight)
         along, across = self._runway_frame(flight, runway_heading)
         side = -1.0 if flight.pattern_direction != "right" else 1.0
         # A circuit speed, not a cruise: an airliner going round at two
@@ -581,7 +583,7 @@ class _Flying_them:
         elif flight.phase == "base":
             target.heading = (runway_heading - 90.0 * side) % 360.0
             target.intent = "base"
-            target.altitude_ft = elevation + performance.pattern_agl_ft * 0.6
+            target.altitude_ft = elevation + circuit_height_agl(flight) * 0.6
             target.speed_kt = performance.approach_kt * 1.15
             # Rolling out on the centreline rather than through it: the turn
             # starts one turn radius short of it.
@@ -810,31 +812,49 @@ class _Flying_them:
             # of the air, then the taxiways, then the parked ones nearest
             # first. An aeroplane on final is never left out for one parked
             # across the airport.
-            found.sort(key=self._relevance)
+            found.sort(key=self._relevance_key())
         return found
 
-    def _relevance(self, snapshot: dict) -> tuple:
-        phase = snapshot.get("phase", "")
-        on_ground = bool(snapshot.get("on_ground"))
-        if phase in ("final", "takeoff", "lineup", "landed", "go_around") \
-                or (not on_ground and phase in ("departed", "circuit")):
-            rank = 0
-        elif not on_ground:
-            rank = 1
-        elif phase not in ("parked",) and (
-                snapshot.get("ground_speed_kt", 0) >= TAXIING_KT
-                or phase in ("taxi", "taxi_in", "pushback", "holding")):
-            rank = 2
-        else:
-            rank = 3
+    def _relevance_key(self):
+        """The sort key for one positions() call, with the pilot's end of
+        the distance sum worked out once rather than once per aeroplane.
+
+        Ordering by the haversine's chord term ``a`` is ordering by the
+        distance itself -- ``2r·asin(√a)`` is monotone in ``a`` -- so the
+        square root, the arc sine and the radius are all left out, and the
+        sort comes out the same."""
         user = self.user
         if user is not None and user.has_position:
-            here = (user.latitude, user.longitude)
+            lat, lon = user.latitude, user.longitude
         else:
-            here = (self.field.latitude, self.field.longitude)
-        far = haversine_nm(here[0], here[1], snapshot.get("lat", here[0]),
-                           snapshot.get("lon", here[1]))
-        return rank, far
+            lat, lon = self.field.latitude, self.field.longitude
+        p1 = math.radians(lat)
+
+        def key(snapshot: dict) -> tuple:
+            phase = snapshot.get("phase", "")
+            on_ground = bool(snapshot.get("on_ground"))
+            if phase in ("final", "takeoff", "lineup", "landed", "go_around") \
+                    or (not on_ground and phase in ("departed", "circuit")):
+                rank = 0
+            elif not on_ground:
+                rank = 1
+            elif phase not in ("parked",) and (
+                    snapshot.get("ground_speed_kt", 0) >= TAXIING_KT
+                    or phase in ("taxi", "taxi_in", "pushback", "holding")):
+                rank = 2
+            else:
+                rank = 3
+            p2 = math.radians(snapshot.get("lat", lat))
+            dp = p2 - p1
+            dl = math.radians(snapshot.get("lon", lon) - lon)
+            chord = math.sin(dp / 2) ** 2 \
+                + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+            return rank, chord
+
+        return key
+
+    def _relevance(self, snapshot: dict) -> tuple:
+        return self._relevance_key()(snapshot)
 
     #: The most route points handed to the injector's follower: a few
     #: hundred metres of taxiway, all it can draw ahead within a tick.
@@ -842,6 +862,13 @@ class _Flying_them:
 
     def motion_of(self, flight: Flight) -> dict:
         """How an aeroplane is moving, for drawing it between ticks."""
+        surface_ft = (self._surface_ft(flight) if flight.runway
+                      else self.field.elevation_ft)
+        # A light aircraft rotates less and climbs flatter.
+        light = flight.performance.climb_fpm <= LIGHT_PERFORMANCE.climb_fpm
+        pitch, roll = attitude.step(flight, surface_ft,
+                                    self._flown_at or 0.0, light,
+                                    heavy=flight.is_heavy)
         motion = {
             "t": self._flown_at or 0.0,
             "lat": flight.latitude, "lon": flight.longitude,
@@ -849,11 +876,13 @@ class _Flying_them:
             "gs": flight.ground_speed_kt, "vs": flight.vertical_rate_fpm,
             "on_ground": bool(flight.on_ground),
             "arriving": bool(flight.arriving),
-            # A light aircraft rotates less and climbs flatter.
-            "light": flight.performance.climb_fpm <= LIGHT_PERFORMANCE.climb_fpm,
+            "light": light,
+            # What the aeroplane is tilted at: bank into its turns, the
+            # nose up off the runway and held into the flare. The follower
+            # draws these between ticks the same as the positions.
+            "pitch": pitch, "roll": roll,
             "rotate_at": flight.rotate_at,
-            "surface_ft": (self._surface_ft(flight) if flight.runway
-                           else self.field.elevation_ft),
+            "surface_ft": surface_ft,
             "route": [], "push": 0,
         }
         taxi = flight.taxi

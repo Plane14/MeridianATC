@@ -16,6 +16,7 @@ from ._shared import (
     livemod,
     log,
     math,
+    normalize_runway,
     perftable,
     wake_suffix,
 )
@@ -219,6 +220,12 @@ class _Test_tools_traffic:
     _RESERVED_SQUAWKS = {"0000", "1200", "2000", "7000", "7500", "7600",
                        "7700", "7777"}
 
+    # Per-arrival odds of an inbound emergency. Real fields see a handful
+    # a year among tens of thousands of movements; this is kinder than
+    # that so the behaviour is ever met, while still rare enough that it
+    # means something when it happens.
+    EMERGENCY_RATE = 0.02
+
     def _new_squawk(self) -> str:
         """A discrete code nobody else on the scope already has.
 
@@ -232,6 +239,33 @@ class _Test_tools_traffic:
             if code not in taken:
                 return code
         return "4521"
+
+    def _published_circuit(self, runway: str) -> tuple[str, float]:
+        """The field's published circuit side and height for ``runway``.
+
+        The hand-built/FAA circuit files carry either half, both or neither;
+        an empty side and zero height mean "not published", never a right
+        circuit invented at random or a height of zero feet.
+        """
+        try:
+            published = self.navdb.circuit_data(self.field.ident, runway)
+        except Exception:
+            published = None
+        side = str(getattr(published, "side", "") or "").lower()
+        if side not in ("left", "right"):
+            side = ""
+        try:
+            height = float(getattr(published, "height_ft_agl", 0) or 0)
+        except (TypeError, ValueError):
+            height = 0.0
+        if height <= 0.0:
+            try:
+                height = float((getattr(self, "sim_patterns", {}) or {}).get(
+                    getattr(self.field, "ident", ""), {}).get(
+                        normalize_runway(runway), 0) or 0)
+            except (TypeError, ValueError):
+                height = 0.0
+        return side, max(0.0, height)
 
     def _new_flight(self, now: float, arriving: bool | None = None,
                     parked: bool = True,
@@ -322,6 +356,19 @@ class _Test_tools_traffic:
                       and operator.fleet == livemod.FREIGHT
                       else livemod.AIRLINE if airline_field else livemod.GA),
         )
+        if arriving and flight.ifr                 and self.random.random() < self.EMERGENCY_RATE:
+            # Inbound with something wrong: the emergency code on the box
+            # and the field working it to the ground ahead of the queue.
+            # Rare on purpose -- the rate is per arrival, and even a busy
+            # evening should count them on one hand.
+            flight.emergency = True
+            flight.squawk = "7700"
+            try:
+                from ...logs import decision
+                decision("traffic_emergency", contact=written,
+                         field=self.field.ident, squawk="7700")
+            except Exception:
+                pass
         if not flight.ifr and (arriving or parked) and not self._vmc():
             # A VFR aeroplane does not fly in this: the field is under
             # its own ceiling and the light ones are staying home. The
@@ -343,8 +390,9 @@ class _Test_tools_traffic:
             # And it comes from, or goes to, a field near this one, not Nice.
             flight.origin = self._nearby_field() or flight.origin
             flight.destination = self._nearby_field() or flight.destination
-            flight.pattern_direction = (
-                "right" if self.random.random() < 0.2 else "left")
+            side, height = self._published_circuit(runway)
+            flight.pattern_direction = side or "left"
+            flight.pattern_agl_ft = height
         elif flight.ifr:
             # An IFR flight's ends are real aerodromes inside what it can
             # fly and what its operator flies -- the field at this end, a

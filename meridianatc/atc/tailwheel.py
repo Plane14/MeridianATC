@@ -74,7 +74,7 @@ TAILWHEEL_TITLE_FRAGMENTS = (
 # delivered that way (Cirrus, the Grumman-American AA line, the
 # Skycatcher, the Katana, the Columbias, the Ercoupe), not a spec.
 CASTORING_TYPES = frozenset({
-    "SR20", "SR22", "SR22T",
+    "SR20", "SR22", "SR22T", "SF50",
     "AA1", "AA1A", "AA1B", "AA1C", "AA5", "AA5A", "AA5B",
     "C162", "DA20", "COL3", "COL4", "MCR4", "ERCO",
 })

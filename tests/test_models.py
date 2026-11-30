@@ -19,6 +19,8 @@ def test_the_title_names_the_msfs_model():
     assert msfs_model_key("FlyByWire A380X") == "fbw_a380x"
     assert msfs_model_key("FlyByWire A320neo") == "fbw_a32nx"
     assert msfs_model_key("PMDG 737-800") == "pmdg_737"
+    assert msfs_model_key("DCDesigns_Concorde") == "dcd_concorde"
+    assert msfs_model_key("DCDesigns Concorde Air France") == "dcd_concorde"
     assert msfs_model_key("Cessna Skyhawk") == ""
 
 
@@ -32,6 +34,10 @@ def test_the_acf_path_names_the_xplane_model():
                         "Airbus A320 Neo") == "mad_a320"
     assert xp_model_key("Aircraft/Laminar Research/Boeing 737-800X/"
                         "b738.acf", "Boeing 737-800X") == "zibo_738"
+    assert xp_model_key("Aircraft/Extra Aircraft/CONCORDE_FXP/"
+                        "CONCORDE_FXP.acf", "Concorde FXP") == "colimata_concorde"
+    assert xp_model_key("Aircraft/Extra Aircraft/Concorde_1105v1/"
+                        "Concorde.acf", "Concorde") == ""
     assert xp_model_key("Aircraft/Laminar Research/Cessna 172SP/"
                         "c172.acf", "Cessna Skyhawk") == ""
 
@@ -112,6 +118,45 @@ def test_the_xplane_write_reaches_the_addon_dataref():
     assert written == [("laminar/B738/toggle_switch/bleed_air_1_pos", 1.0)]
 
 
+def test_colimata_nonboolean_detents_are_logical_booleans():
+    # Live-verified Colimata positions: battery 0=ON/2=OFF, bleed and
+    # feed-pump 0=OPEN/ON, parking brake 2=SET.
+    assert models.xp_read_bool("colimata_concorde", "battery_master", 0) is True
+    assert models.xp_read_bool("colimata_concorde", "battery_master", 2) is False
+    assert models.xp_read_bool("colimata_concorde", "bleed_air_on", 0) is True
+    assert models.xp_read_bool("colimata_concorde", "bleed_air_on", 1) is False
+    assert models.xp_read_bool("colimata_concorde", "fuel_pump_on", 0) is True
+    assert models.xp_read_bool("colimata_concorde", "fuel_pump_on", 1) is False
+    assert models.xp_read_bool("colimata_concorde", "parking_brake", 2) is True
+    assert models.xp_read_bool("colimata_concorde", "parking_brake", 1) is False
+
+
+def test_colimata_boolean_writes_use_physical_detents():
+    link = XPlaneSource()
+    link._model = "colimata_concorde"
+    link._controls.set_variable = lambda name, value, unit: False
+    written = []
+    link._dref = lambda path, value: written.append((path, value)) or True
+    assert link.set_variable("ELECTRICAL MASTER BATTERY", 1) is True
+    assert link.set_variable("ELECTRICAL MASTER BATTERY", 0) is True
+    assert link.set_variable("BLEED AIR ENGINE:1", 1) is True
+    assert link.set_variable("BLEED AIR ENGINE:1", 0) is True
+    assert written == [
+        ("Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", 0.0),
+        ("Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", 2.0),
+        ("Colimata/CON_EG_BLEED_sw_bleed_valve_1_i", 0.0),
+        ("Colimata/CON_EG_BLEED_sw_bleed_valve_1_i", 1.0),
+    ]
+
+
+def test_concorde_model_aliases_use_installed_names():
+    assert models.MSFS_ALIASES["dcd_concorde"]["BLEED AIR ENGINE:4"] == "L:AIR_BLEED_ENG4"
+    assert models.XP_READ_ALIASES["colimata_concorde"]["autopilot"] == (
+        "Colimata/CON_AP_sw_AP1_i", 1)
+    assert models.XP_WRITE_ALIASES["colimata_concorde"]["BRAKE PARKING POSITION"] == (
+        "Colimata/CON_CC_BRAKES_lever_i")
+
+
 def test_every_alias_table_names_a_model_the_detect_can_find():
     for table in (models.XP_READ_ALIASES, models.XP_WRITE_ALIASES):
         for key in table:
@@ -122,5 +167,5 @@ def test_every_alias_table_names_a_model_the_detect_can_find():
     # publishing -- no invented names.
     for table in models.XP_WRITE_ALIASES.values():
         for name, path in table.items():
-            assert path.startswith(("laminar/", "b2707/", "AirbusFBW/"))
+            assert path.startswith(("laminar/", "b2707/", "AirbusFBW/", "Colimata/"))
             assert name

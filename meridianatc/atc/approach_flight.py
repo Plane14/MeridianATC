@@ -156,13 +156,9 @@ def _threshold_end(navdb, ident: str, runway: str):
     found = final_for(navdb, ident, runway)
     if found is None:
         return None
-    elev = 0.0
-    wanted = normalize_runway(runway)
-    for rw in navdb.runways(ident):
-        for end, prefix in ((rw.le_ident, "le"), (rw.he_ident, "he")):
-            if normalize_runway(end or "") != wanted:
-                continue
-            elev = float(getattr(rw, f"{prefix}_elev_ft", 0.0) or 0.0)
+    from .final import threshold_elevation_ft
+
+    elev = threshold_elevation_ft(navdb, ident, runway)
     return found.lat, found.lon, found.course, elev or 0.0
 
 

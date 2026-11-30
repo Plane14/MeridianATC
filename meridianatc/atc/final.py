@@ -16,16 +16,18 @@ is pointing down the runway -- so the arrival watch, the tower and the engine
 all ask the same question.
 
 The thresholds and headings are the navigation data's: the paved end of the
-runway and its true heading. A displaced threshold is not modelled; it moves
-the answer by a few hundred feet at most.
+runway and its true heading. Displaced thresholds are moved inland from the pavement end where the
+runway data publishes them; the difference is where the aeroplane is
+flaring, not a rounding error on a short final.
 """
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
-from ..navdata.build import bearing_deg, haversine_nm
+from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import normalize_runway
 
 # The half-width of the wedge. Thirty degrees either side of the final
@@ -91,6 +93,32 @@ class Final:
         return self.aligned(state) if aligned else True
 
 
+def threshold_elevation_ft(navdb, ident: str, runway: str) -> float | None:
+    """The landing threshold's own elevation, or None where the runway data
+    does not carry one. Zero is a valid sea-level answer, not missing data."""
+    try:
+        return _threshold_elevation_ft(navdb, ident, runway)
+    except TypeError:
+        return _threshold_elevation_ft.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _threshold_elevation_ft(navdb, ident: str, runway: str) -> float | None:
+    wanted = normalize_runway(runway)
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        return None
+    for rw in rows:
+        for end, prefix in ((getattr(rw, "le_ident", ""), "le"),
+                            (getattr(rw, "he_ident", ""), "he")):
+            if normalize_runway(end or "") != wanted:
+                continue
+            value = getattr(rw, f"{prefix}_elev_ft", None)
+            return float(value) if value is not None else None
+    return None
+
+
 def course_over_ground(state) -> float | None:
     """The way the aeroplane is going.
 
@@ -116,7 +144,21 @@ def course_over_ground(state) -> float | None:
 
 def final_for(navdb, ident: str, runway: str) -> Final | None:
     """The landing direction ``runway`` at ``ident``, or None if the data
-    does not have that end with a position."""
+    does not have that end with a position.
+
+    The answer is the navigation data's and the data does not move, so it
+    is worked out once per runway rather than once per scan -- the same
+    question is asked by every watch every tick."""
+    try:
+        return _final_for(navdb, ident, runway)
+    except TypeError:
+        # A test's stand-in is not always hashable; it pays the lookup
+        # every time, which a test can afford and a hash cannot.
+        return _final_for.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _final_for(navdb, ident: str, runway: str) -> Final | None:
     if not ident or not runway:
         return None
     wanted = normalize_runway(runway)
@@ -134,8 +176,24 @@ def final_for(navdb, ident: str, runway: str) -> Final | None:
                 if magnetic is None:
                     return None
                 heading = to_true(magnetic, variation(lat, lon))
+            displaced = 0.0
+            if end == getattr(rw, "le_ident", None):
+                displaced = float(getattr(rw, "le_displaced_ft", 0.0) or 0.0)
+            elif end == getattr(rw, "he_ident", None):
+                displaced = float(getattr(rw, "he_displaced_ft", 0.0) or 0.0)
+            if displaced:
+                lat, lon = project(float(lat), float(lon), float(heading),
+                                   float(displaced) / 6076.11549)
             return Final(end, float(lat), float(lon), float(heading))
     return None
 
 
 __all__ = ["Final", "final_for", "course_over_ground", "CONE_DEG", "ALIGNED_DEG"]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_final_for.cache_clear)
+RUNWAY_CHANGE_HOOKS.append(_threshold_elevation_ft.cache_clear)

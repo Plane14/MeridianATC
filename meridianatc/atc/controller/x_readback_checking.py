@@ -84,6 +84,21 @@ class _Readback_checking:
             session.clear_pending()
             return None
 
+        if parsed.intent is Intent.UNABLE \
+                and pending.kind == "landing_clearance" \
+                and pending.values.get("lahso_runway"):
+            # LAHSO is voluntary. "Unable" refuses the conditional part, not
+            # merely the readback: the tower cannot treat that clearance as
+            # accepted, and the arrival continues without a landing clearance
+            # until ordinary intersecting-runway separation exists.
+            session.cleared_landing = False
+            session.landing_withheld = True
+            session.clear_pending()
+            decision("lahso_refused", station=station.callsign,
+                     runway=pending.values.get("runway"),
+                     crossing=pending.values.get("lahso_runway"))
+            return Reply(p.roger(session.aircraft), station)
+
         if parsed.intent in self._READBACK_EXEMPT:
             return None
 

@@ -167,6 +167,10 @@ class _AirportBlock:
         # (num1, lat1, lon1, disp1 m, num2, lat2, lon2, disp2 m,
         #  width m, surface code, edge lights on) per row-100 runway
         self.runway_records: list[tuple] = []
+        # Row-21 lighting objects: (lat, lon, type code, associated runway).
+        # Types 1, 2, 3 and 5 are VASI/PAPI glide-slope indications; wig-wags
+        # and the deprecated shuttle PAPI are not ordinary VGSI evidence.
+        self.lighting: list[tuple[float, float, int, str]] = []
         # The ATC traffic flows (rows 1000 onward): the scenery author's
         # "in this weather we use these runways for these aircraft", which
         # is the only place X-Plane writes its runway-in-use choices down.
@@ -241,6 +245,13 @@ def _parse_block(text: str) -> _AirportBlock:
                         float(fields[18]), float(fields[19]),
                         float(fields[20]), float(fields[1]),
                         int(float(fields[2])), float(fields[6]) != 0))
+            elif code == "21" and len(fields) >= 7:
+                try:
+                    block.lighting.append((
+                        float(fields[1]), float(fields[2]),
+                        int(float(fields[3])), fields[6].upper()))
+                except (TypeError, ValueError):
+                    continue
             elif code == "1000":
                 # A traffic flow opens: its rules and runway-in-use rows
                 # follow until the next header. The name is free text.
@@ -587,6 +598,8 @@ class XPlaneGround:
         from ..navdata.build import bearing_deg, haversine_nm
         from ..navdata.db import Runway
 
+        vgsi = {runway for _lat, _lon, kind, runway in block.lighting
+                if kind in (1, 2, 3, 5)}
         out = []
         for (num1, lat1, lon1, disp1, num2, lat2, lon2, disp2,
              width_m, surface, lit) in block.runway_records:
@@ -605,7 +618,9 @@ class XPlaneGround:
                 le_elev_ft=block.elevation_ft, he_elev_ft=block.elevation_ft,
                 source="sim",
                 le_displaced_ft=disp1 * _FT_PER_M,
-                he_displaced_ft=disp2 * _FT_PER_M))
+                he_displaced_ft=disp2 * _FT_PER_M,
+                le_vgsi=num1.upper() in vgsi,
+                he_vgsi=num2.upper() in vgsi))
         return tuple(out)
 
     def patterns(self, ident: str) -> dict[str, int] | None:

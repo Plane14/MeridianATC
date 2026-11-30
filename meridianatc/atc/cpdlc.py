@@ -183,5 +183,25 @@ def open_link(authority: str) -> CpdlcLink:
     return CpdlcLink(authority=authority)
 
 
+def transfer(session, authority: str) -> None:
+    """Move the flight's logon to another data authority.
+
+    The data authority is the station the link is with: crossing from one
+    oceanic firm to the next, or being handed between centres that both
+    work the link, the logon transfers rather than dropping. What was
+    open with the old authority goes back to the voice circuit -- an
+    unanswered uplink is owed its answer whoever now works the flight.
+    """
+    link = getattr(session, "cpdlc", None)
+    if link is not None and link.authority == authority:
+        return                                        # already with them
+    if link is not None:
+        pending = link.pending
+        if pending is not None and pending.instruction is not None:
+            pending.instruction.delivery = "voice"
+        link.logged = False
+    session.cpdlc = open_link(authority)
+
+
 __all__ = ["ANSWERS", "CpdlcLink", "EQUIPPED", "Message", "equipped",
-           "open_link"]
+           "open_link", "transfer"]

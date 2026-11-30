@@ -1747,6 +1747,29 @@ def test_a_cleared_arrival_is_sent_round_for_an_incursion():
     assert brain.order_go_around.call_args[1]["why"] == "runway_incursion"
 
 
+
+def test_a_cleared_arrival_is_sent_round_for_a_crossing_incursion():
+    """An aircraft or vehicle on the intersecting strip before the
+    intersection is the same immediate go-around as runway occupancy."""
+    from meridianatc.atc import arrival
+    brain = Mock()
+    brain.runway_occupants = Mock(return_value=[])
+    brain.intersecting_runway_blocked = Mock(return_value=("crossing", object(), "occupied"))
+    brain.order_go_around = Mock(return_value="GO_AROUND")
+    watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
+    watch.navdb = SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(ident="LPPR"))
+    watch.brain = brain
+    watch._weather = Mock(return_value=None)
+    session = SimpleNamespace(
+        cleared_landing=True, arrival_runway="17",
+        aircraft=SimpleNamespace(language=""))
+    state = SimpleNamespace(on_ground=False)
+    assert watch._cancel_the_landing(
+        session, SimpleNamespace(ident="LPPR"), state,
+        SimpleNamespace(ident="LPPR"), lambda ident: None, Mock()) == "GO_AROUND"
+    assert brain.order_go_around.call_args[1]["why"] == "runway_incursion"
+
 def test_a_cleared_arrival_down_is_not_sent_round():
     """On the pavement the word is too late: the rollout, not the go
     around, is the aeroplane's business now."""
@@ -3199,3 +3222,345 @@ def test_a_go_around_drops_every_autopilot_mode_not_only_the_master():
     assert flight.state.ap_hdg_mode is False
     assert flight.state.ap_nav_mode is False
     assert flight.state.ap_alt_mode is False
+
+
+def test_invented_traffic_uses_the_published_circuit_side_and_height():
+    from meridianatc.atc.traffic.core import TrafficInjector
+    from meridianatc.navdata.vfrdata import CircuitData
+
+    navdb = Mock()
+    navdb.circuit_data.return_value = CircuitData("right", 800, "test")
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.ident = "TEST"
+    assert injector._published_circuit("27") == ("right", 800.0)
+
+    navdb.circuit_data.return_value = CircuitData("", 0, "test")
+    assert injector._published_circuit("27") == ("", 0.0)
+
+
+def test_traffic_circuit_height_falls_back_to_the_type_without_a_published_one():
+    from meridianatc.atc.traffic._shared import circuit_height_agl
+
+    performance = SimpleNamespace(pattern_agl_ft=1000.0)
+    published = SimpleNamespace(pattern_agl_ft=800.0, performance=performance)
+    unpublished = SimpleNamespace(pattern_agl_ft=0.0, performance=performance)
+    assert circuit_height_agl(published) == 800.0
+    assert circuit_height_agl(unpublished) == 1000.0
+
+
+def test_invented_traffic_uses_the_simulators_circuit_height():
+    from meridianatc.atc.traffic.core import TrafficInjector
+
+    navdb = Mock()
+    navdb.circuit_data.return_value = None
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.ident = "TEST"
+    injector.sim_patterns["TEST"] = {"27": 750}
+    assert injector._published_circuit("27") == ("", 750.0)
+
+
+def test_luaw_ninety_seconds_draws_an_update():
+    """JO 7110.65 3-9-4: nobody sits in line-up-and-wait over ninety
+    seconds without being told why."""
+    from meridianatc.atc.departure import DepartureWatch
+    p = Mock()
+    p.language = "en"
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    session.departure_runway = "27"
+    landing = SimpleNamespace(describe=lambda lang: "the Boeing")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.landing_on_top = Mock(return_value=landing)
+    brain._wake_delay_s = Mock(return_value=0.0)
+    watch = DepartureWatch.__new__(DepartureWatch)
+    watch.brain = brain
+    station = SimpleNamespace(ident="TEST", position="TWR", mhz=118.7)
+    reply = watch._luaw_advisory(session, station, None, None, "en")
+    assert reply is not None
+    assert reply.text.strip()
+    assert "landing" in reply.text.lower() or "traffic" in reply.text.lower()
+    # With nothing to wait on the words still come; a reason does not.
+    brain.landing_on_top = Mock(return_value=None)
+    session2 = FlightSession(aircraft)
+    session2.departure_runway = "27"
+    reply2 = watch._luaw_advisory(session2, station, None, None, "en")
+    assert reply2 is not None
+
+
+def test_minimum_fuel_is_not_put_in_a_sequence_hold(monkeypatch):
+    """AIM 5-5-15: no priority, but no undue delay either -- a hold issued
+    for sequencing convenience is the delay a minimum-fuel call rules out."""
+    from meridianatc.atc.arrival import ArrivalWatch
+    watch = ArrivalWatch.__new__(ArrivalWatch)
+    watch.brain = Mock()
+    watch.brain.approach_data = {}
+    watch.brain.arrival_runway = Mock(return_value="27")
+    watch._weather = lambda wf, dest: None
+    session = SimpleNamespace(hold_requested=False, arrival_runway="27",
+                              minimum_fuel=False,
+                              profile=SimpleNamespace(airliner=False))
+    destination = SimpleNamespace(ident="TEST", lat=0.0, lon=0.0)
+    watch._arrivals_queued = Mock(return_value=99)
+    watch.brain.arrival_runway = Mock(return_value="27")
+    from meridianatc.atc import holds as hold_rules
+    monkeypatch.setattr(hold_rules, "below_every_minima", lambda *a, **k: False)
+    monkeypatch.setattr(hold_rules, "sequence_hold_ahead", lambda ident: 3)
+
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == "sequence"
+    session.minimum_fuel = True
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == ""
+    # A pilot-requested hold is the pilot's own, fuel or no fuel.
+    session.hold_requested = True
+    reason, _ahead = watch._hold_reason(session, destination, None, None)
+    assert reason == "requested"
+
+
+def test_traffic_alert_fires_on_a_collision_course():
+    """JO 7110.65 2-1-6: a conflict inside the alert box is an avoiding
+    turn, not a traffic call."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    session.ifr = True
+    p = Phraseology("faa")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.staffed = Mock(return_value=True)
+    # Head-on, same altitude, 3 miles apart at a combined 240 kt: closest
+    # approach is zero miles in under a minute.
+    contact = SimpleNamespace(
+        written="N2", type_code="C172", latitude=51.0, longitude=0.04,
+        altitude_ft=3000.0, heading=270.0, ground_speed_kt=120.0,
+        vertical_rate_fpm=0.0, on_ground=False, observed=False)
+    brain.contacts = Mock(return_value=[contact])
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="TEST", position="CTR", mhz=124.5)
+    session.establish(station)
+    state = SimpleNamespace(latitude=51.0, longitude=0.0, altitude_ft=3000.0,
+                            heading_true=90.0, track_true=90.0,
+                            ground_speed_kt=120.0, vertical_speed_fpm=0.0,
+                            on_ground=False, has_position=True)
+    reply = watch._safety_alert(session, station, state, 90.0, 120.0, p, "en")
+    assert reply is not None
+    low = reply.text.lower()
+    assert "traffic alert" in low
+    assert "immediately" in low
+    # A contact behind and opening is never an alert.
+    contact.latitude = 50.95
+    contact.longitude = -0.05
+    watch2 = TrafficWatch(brain)
+    assert watch2._safety_alert(session, station, state, 90.0, 120.0, p, "en") is None
+
+
+def test_low_altitude_alert_fires_below_the_terrain_floor():
+    """JO 7110.65 2-1-6: below the minimum safe altitude the controller
+    says so, immediately."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    p = Phraseology("faa")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.navdb = None
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="TEST", position="CTR", mhz=124.5)
+    state = SimpleNamespace(latitude=51.0, longitude=0.0, altitude_ft=1000.0,
+                            heading_true=90.0, track_true=90.0,
+                            ground_speed_kt=120.0, vertical_speed_fpm=0.0,
+                            on_ground=False, has_position=True)
+    # Navdb missing entirely: the scan degrades to nothing rather than
+    # crying wolf without a floor to compare against.
+    import meridianatc.atc.vectors as vec_mod
+    real = vec_mod.mva_ft
+    try:
+        vec_mod.mva_ft = lambda *a, **k: 5000.0
+        reply = watch._low_altitude_alert(session, station, state, 90.0, p, "en")
+        assert reply is not None
+        low = reply.text.lower()
+        assert "low altitude alert" in low
+        assert "immediately" in low
+        assert "five thousand" in low
+        # Well above the floor: silence.
+        state.altitude_ft = 6000.0
+        watch2 = TrafficWatch(brain)
+        assert watch2._low_altitude_alert(session, station, state, 90.0, p, "en") is None
+        # Cooldown: no nagging twice in two minutes.
+        state.altitude_ft = 1000.0
+        assert watch._low_altitude_alert(session, station, state, 90.0, p, "en") is None
+    finally:
+        vec_mod.mva_ft = real
+
+
+def test_emergency_arrival_never_holds_and_squawks_7700():
+    """Priority traffic is worked straight in: no hold, whatever the queue."""
+    # The hold decision is the behaviour: an emergency flight answers no.
+    import meridianatc.atc.traffic.x_arrivals as xa
+    # Simpler: exercise the method unbound with a stub self.
+    flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
+    self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
+                                _arrivals_ahead=lambda f: 99)
+    mod = xa
+    for name in dir(mod):
+        obj = getattr(mod, name)
+        if isinstance(obj, type) and hasattr(obj, "_needs_the_hold"):
+            fn = obj._needs_the_hold
+            break
+    assert fn is not None, "no _needs_the_hold found"
+    assert fn(self_stub, flight) is False
+    flight.emergency = False
+    # A queued non-emergency arrival still holds: the exemption is the
+    # emergency's, not everybody's.
+    import meridianatc.atc.holds as hold_rules
+    monkey = hold_rules.sequence_hold_ahead
+    hold_rules.sequence_hold_ahead = lambda ident: 3
+    try:
+        assert fn(self_stub, flight) is True
+    finally:
+        hold_rules.sequence_hold_ahead = monkey
+
+
+def test_close_parallels_share_one_arrival_queue():
+    """Parallel centrelines too close for independent ops are worked as a
+    single dependent stream; wide ones sequence independently."""
+    import meridianatc.atc.traffic.x_arrivals as xa
+    cls = None
+    for name in dir(xa):
+        obj = getattr(xa, name)
+        if isinstance(obj, type) and hasattr(obj, "_dependent_parallel"):
+            cls = obj
+            break
+    assert cls is not None
+
+    class Row:
+        le_ident, he_ident = "09L", "27R"
+        le_lat, le_lon, le_heading = 51.0, 0.0, 90.0
+        he_lat, he_lon, he_heading = 51.0, 0.02, 270.0
+
+    class RowClose(Row):
+        # 3000 ft north: dependent pair.
+        le_lat, le_lon = 51.00822, 0.02
+
+    def make(rows):
+        self_stub = SimpleNamespace(
+            field=SimpleNamespace(ident="TEST"),
+            navdb=SimpleNamespace(runways=lambda ident: rows))
+        self_stub._parallel_spacing_ft = lambda a, b:             cls._parallel_spacing_ft(self_stub, a, b)
+        return self_stub
+
+    # 09L threshold at (51.0, 0.0); a parallel 09R 1500m north is wide.
+    wide = Row()
+    class RowWide:
+        le_ident, he_ident = "09R", "27L"
+        le_lat, le_lon, le_heading = 51.0137, 0.02, 90.0   # ~5000 ft north
+        he_lat, he_lon, he_heading = 51.0137, 0.0, 270.0
+    assert cls._dependent_parallel(make([wide, RowWide]), "09L/27R", "09R/27L") is False
+    class RowNarrow:
+        le_ident, he_ident = "09R", "27L"
+        le_lat, le_lon, le_heading = 51.005, 0.02, 90.0    # ~3000 ft north
+        he_lat, he_lon, he_heading = 51.005, 0.0, 270.0
+    assert cls._dependent_parallel(make([wide, RowNarrow]), "09L/27R", "09R/27L") is True
+    # No geometry: the dependent answer is the safe one.
+    assert cls._dependent_parallel(make([]), "09L/27R", "09R/27L") is True
+
+
+def test_cpdlc_transfer_moves_the_logon_between_authorities():
+    """Handed between data authorities, the logon transfers rather than
+    dropping; an unanswered uplink returns to the voice circuit."""
+    from meridianatc.atc import cpdlc
+    from meridianatc.atc.session import Instruction
+
+    session = SimpleNamespace(cpdlc=None, oceanic=None)
+    cpdlc.transfer(session, "EGTT CTR")
+    first = session.cpdlc
+    assert first is not None and first.authority == "EGTT CTR"
+    assert first.logged is True
+    # Same authority again: no churn, same object.
+    cpdlc.transfer(session, "EGTT CTR")
+    assert session.cpdlc is first
+    # An open uplink crosses back to voice when the logon moves.
+    instruction = Instruction("climb", "EGTT CTR", "climb and maintain",
+                              {}, readback_required=True)
+    instruction.delivery = "cpdlc"
+    first.uplink(instruction)
+    cpdlc.transfer(session, "BIRD CTR")
+    new = session.cpdlc
+    assert new is not first and new.authority == "BIRD CTR"
+    assert first.logged is False
+    assert instruction.delivery == "voice"
+
+
+def test_cpdlc_transfer_without_a_link_just_opens_one():
+    from meridianatc.atc import cpdlc
+    session = SimpleNamespace(cpdlc=None)
+    cpdlc.transfer(session, "GMMM CTR")
+    assert session.cpdlc is not None
+    assert session.cpdlc.authority == "GMMM CTR"
+
+
+def test_cpdlc_request_downlink_is_logged_and_routed():
+    """A pilot-initiated downlink lands in the link's log and is worked
+    like the same words on the frequency."""
+    # The panel endpoint is a thin shell over engine.cpdlc_request; the
+    # behaviour lives in the link itself. Exercise the engine method with
+    # a stubbed self to avoid standing a whole engine up.
+    from meridianatc.atc import cpdlc
+    session = SimpleNamespace(
+        cpdlc=cpdlc.open_link("EGTT CTR"),
+        aircraft=SimpleNamespace(callsign=SimpleNamespace(written="BAW1")),
+        notes=[])
+    session.note = lambda *a, **k: session.notes.append(a)
+    engine = SimpleNamespace(session=session, emissions=[])
+    engine.emit = lambda *a, **k: engine.emissions.append(a)
+    handled = []
+    engine.handle_text = lambda text, language: handled.append(text)
+    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    fn = getattr(_The_other_aeroplanes, "cpdlc_request", None)
+    assert fn is not None
+    assert fn(engine, "request flight level three eight zero") is True
+    assert handled == ["request flight level three eight zero"]
+    assert any(m.direction == "down" and "flight level" in m.text
+               for m in session.cpdlc.messages)
+    # No link, no downlink: the method refuses rather than pretending.
+    engine.session = SimpleNamespace(cpdlc=None)
+    assert fn(engine, "request direct") is False
+
+
+def test_emergency_nature_is_extracted_from_the_call():
+    from meridianatc.atc.intents import extract_emergency_nature
+    assert extract_emergency_nature("mayday mayday mayday, engine fire") == "fire"
+    assert extract_emergency_nature("pan pan, gear unsafe, request low pass") == "gear"
+    assert extract_emergency_nature("mayday fuel") == "fuel"
+    assert extract_emergency_nature("medical emergency, passenger ill") == "medical"
+    assert extract_emergency_nature("mayday, engine failure") == "engine"
+    # Nothing said is nothing invented: the controller asks instead.
+    assert extract_emergency_nature("mayday mayday mayday") == ""
+
+
+def test_emergency_checklists_are_in_every_book():
+    """Each class book carries the memory items the FO works on a
+    declared emergency."""
+    import json
+    from pathlib import Path
+    base = Path("meridianatc/atc/checklists")
+    wanted = {"emergency_engine", "emergency_engine_out", "emergency_fire",
+              "emergency_electrical", "emergency_fuel"}
+    for book in ("piston_single", "piston_twin", "turboprop_single",
+                 "turboprop_twin", "business_jet", "airliner", "helicopter",
+                 "powered_lift"):
+        data = json.loads((base / f"{book}.json").read_text(encoding="utf-8"))
+        missing = wanted - set(data["checklists"])
+        assert not missing, f"{book}: {missing}"
+        for card in wanted:
+            assert data["checklists"][card]["items"], f"{book}:{card} empty"

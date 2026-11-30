@@ -462,6 +462,36 @@ def _count_next_to(words: list[str], at: int, before: bool) -> int | None:
     return _spoken_count(taken)
 
 
+# What the trouble is, when the call says it. Keyed by the word the crew
+# would use; matched most specific first, because "engine fire" is fire,
+# not merely an engine problem.
+EMERGENCY_NATURES = (
+    ("fire", ("fire", "smoke", "flames", "burning")),
+    ("gear", ("gear", "landing gear", "wheels", "gear unsafe")),
+    ("medical", ("medical", "heart", "unwell", "passenger ill",
+                 "sick passenger", "injured")),
+    ("fuel", ("fuel emergency", "mayday fuel", "out of fuel",
+              "fuel exhaustion", "flameout", "flamed out")),
+    ("engine", ("engine failure", "engine out", "engine failed",
+                "lost an engine", "engine problem", "roughness",
+                "loss of power", "engine emergency", "engine-out")),
+    ("electrical", ("electrical", "electric failure", "battery",
+                    "generator", "bus failure", "electrical emergency")),
+    ("hydraulic", ("hydraulic",)),
+    ("pressurization", ("pressurization", "pressurisation", "cabin altitude",
+                        "decompression")),
+)
+
+
+def extract_emergency_nature(norm: str) -> str:
+    """The kind of trouble a distress or urgency call names, or "" when
+    the crew has not said -- which is why the controller asks."""
+    for nature, words in EMERGENCY_NATURES:
+        if any(word in norm for word in words):
+            return nature
+    return ""
+
+
 def extract_emergency_details(norm: str) -> dict[str, Any]:
     """Persons on board and fuel endurance, from the answer to a MAYDAY.
 

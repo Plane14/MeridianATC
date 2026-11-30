@@ -47,8 +47,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-import requests
-
 from ..paths import command_hint, voice_dir
 
 # Called with (what is being fetched, bytes so far, bytes expected). A total of
@@ -1860,6 +1858,11 @@ def _download(url: str, target: Path, label: str,
     no use to somebody who installed this by double-clicking it. Given one,
     the printing stops: two progress reports for one download is one too many.
     """
+    # Imported here rather than at the top: the library costs a tenth of a
+    # second of startup to load, and the one use of it is a model download
+    # that happens once in the install's life, not once a flight.
+    import requests
+
     tmp = target.with_suffix(target.suffix + ".part")
     with requests.get(url, stream=True, timeout=180) as r:
         r.raise_for_status()

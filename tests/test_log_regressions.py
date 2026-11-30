@@ -2013,6 +2013,31 @@ def test_a_castoring_nosewheel_keeps_the_steering_demand_it_turns_with():
         flight._steer(state, 30.0, 10.0)
     pedal = flight.director.rudder.call_args[0][0]
     assert pedal > 0.20
+    flight.director.steering.assert_not_called()
+    left, right = flight.director.brakes_split.call_args[0]
+    assert max(left, right) > 0.0
+
+
+def test_castoring_brake_steering_adapts_to_measured_surface_authority():
+    """The inside brake is a measured control effect, not a fixed gain:
+    wet/grass/high-speed braking that yields less yaw per brake ratio is
+    met with more brake, while grippier conditions are met with less."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._brake_authority_at = lambda gs: 40.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=10.0, heading_true=0.0,
+        type_code="SF50")
+    for _ in range(4):
+        flight._steer(state, 30.0, 10.0)
+    soft_surface = max(flight.director.brakes_split.call_args[0])
+    flight._brake_authority_at = lambda gs: 120.0
+    flight._pedal_out = 0.0
+    flight._steer_want = None
+    for _ in range(4):
+        flight._steer(state, 30.0, 10.0)
+    firm_surface = max(flight.director.brakes_split.call_args[0])
+    assert firm_surface < soft_surface
 
 
 def test_a_taxi_weave_slows_the_aeroplane_instead_of_powering_it():
@@ -6401,3 +6426,60 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     state.ground_speed_kt = 2.0
     assert flight._stuck_probe(state, now) == 0
     assert flight._ground_still_since == 0.0
+
+
+def test_unable_refuses_a_lahso_landing_clearance():
+    """A pilot may decline LAHSO; the conditional clearance is not held as
+    accepted while the tower waits for a readback that means the opposite."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.atc.session import Instruction, station_key
+    brain = _talk_brain()
+    station = _ground_station()
+    p = brain.for_station(station)
+    session = _talk_session()
+    key = station_key(station)
+    session.remember(Instruction(
+        "landing_clearance", key,
+        "runway 27 cleared to land, hold short of runway 18",
+        {"runway": "27", "lahso_runway": "18"}, readback_required=True))
+    session.cleared_landing = True
+    parsed = SimpleNamespace(intent=Intent.UNABLE, readback_items={})
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is not None and "roger" in reply.text.lower()
+    assert session.pending is None
+    assert not session.cleared_landing
+    assert session.landing_withheld
+    assert not session.lahso_runway
+
+
+def test_lahso_readback_must_include_the_hold_short_runway():
+    """FAA LAHSO procedure requires the hold-short instructions themselves
+    to be read back; merely saying the landing runway is not acceptance."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.atc.session import Instruction, station_key
+    brain = _talk_brain()
+    station = _ground_station()
+    p = brain.for_station(station)
+    session = _talk_session()
+    key = station_key(station)
+    values = {"runway": "27", "lahso_runway": "18", "hold_short": "18",
+              "lahso_lat": 40.0, "lahso_lon": -74.0,
+              "lahso_distance_nm": 0.5}
+    session.remember(Instruction(
+        "landing_clearance", key,
+        "runway 27 cleared to land, hold short of runway 18", values,
+        readback_required=True))
+
+    parsed = SimpleNamespace(intent=Intent.ACKNOWLEDGE,
+                             normalized="cleared to land runway two seven",
+                             readback_items={"runway": "27"})
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is not None and reply.speak
+    assert session.pending is not None
+    assert not session.lahso_runway
+
+    parsed.readback_items = {"runway": "27", "hold_short": "18"}
+    reply = brain._settle_pending(parsed, session, station, p)
+    assert reply is None or not reply.speak
+    assert session.pending is None
+    assert session.lahso_runway == "18"

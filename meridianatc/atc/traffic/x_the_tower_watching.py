@@ -776,7 +776,7 @@ class _The_tower_watching:
                             wake_suffix(user.type_code), callsigns=forms,
                             wake_every=(dialect == "faa"))
         final = self._final_for(user)
-        return Flight(
+        stand_in = Flight(
             written=user.callsign, type_code=user.type_code,
             aircraft=aircraft, language="en", operator=None,
             arriving=True,
@@ -786,4 +786,6 @@ class _The_tower_watching:
             distance_nm=(distance_nm if distance_nm is not None
                          else self._user_on_final() or 0.0),
         )
+        stand_in.user_stand_in = True
+        return stand_in
 

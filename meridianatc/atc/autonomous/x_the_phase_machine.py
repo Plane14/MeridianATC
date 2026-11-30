@@ -175,7 +175,23 @@ class _The_phase_machine:
             d.parking_brake(True)
             out, seen = self._engines_out(state)
             if out or not seen:
-                if self.state.engines_started_at == 0.0:
+                colimata_model = False
+                try:
+                    from .. import colimata
+                    colimata_model = colimata.is_colimata(d)
+                except Exception:
+                    colimata_model = False
+                if colimata_model:
+                    # The Colimata sequence is state-aware and idempotent:
+                    # crank valves stay open while N2 rises, HP opens at the
+                    # vendor threshold, and already-open pumps are never
+                    # toggled off. It therefore belongs on every tick rather
+                    # than in another thirty-second burst.
+                    self._start_engines(state)
+                    if self.state.engines_started_at == 0.0:
+                        self.state.engines_started_at = now
+                        self.state.start_asked_at = now
+                elif self.state.engines_started_at == 0.0:
                     self._start_engines(state)
                     self.state.engines_started_at = now
                     self.state.start_asked_at = now
@@ -1541,6 +1557,17 @@ class _The_phase_machine:
         if state.flaps_index and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
             self.director.flaps(0.0)
+        try:
+            from .. import colimata
+            if colimata.is_colimata(self.director):
+                # The carbon brakes go back to HALF for the landing. The
+                # reheat itself stays under the Concorde systems watch:
+                # it is owed until both safe height and 250 kt, and again
+                # for the transonic acceleration rather than being cut at
+                # the climb-phase boundary.
+                colimata.wheelbrakes(self.director, "HALF")
+        except Exception:
+            pass
         if not target:
             # Engaged in the air with no level anywhere: a crew levels
             # where it is, it does not climb at a zero bug for an hour.
@@ -2264,7 +2291,10 @@ class _The_phase_machine:
                 # wheel that still steers when the rudder has stopped
                 # answering.
                 d.elevator(0.6)
-            if gs > self._expedite_kt(state, self.performance.taxi_kt) + 5.0:
+            lahso_m = self._lahso_stop_distance_m(state)
+            lahso_stop = lahso_m is not None
+            if lahso_stop or gs > self._expedite_kt(
+                    state, self.performance.taxi_kt) + 5.0:
                 # Reverse out to sixty knots where a fast aeroplane has
                 # it -- then the wheel brakes, graduated with speed the
                 # way the autobrake detents a crew actually selects are.
@@ -2274,17 +2304,40 @@ class _The_phase_machine:
                 d.parking_brake(False)
                 if (self.performance.cruise_kt >= 180.0
                         and capabilities(state.source).flight_axes):
+                    try:
+                        from .. import colimata
+                        _colimata = colimata.is_colimata(d)
+                    except Exception:
+                        _colimata = False
                     if gs > 60.0 and not self.state.reversers_out:
-                        self.state.reversers_out = bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                        if _colimata:
+                            self.state.reversers_out = colimata.reversers(d, True)
+                            colimata.wheelbrakes(d, "HALF")
+                        else:
+                            self.state.reversers_out = bool(
+                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
                     elif gs <= 60.0 and self.state.reversers_out:
-                        self.state.reversers_out = not bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                        if _colimata:
+                            self.state.reversers_out = not colimata.reversers(d, False)
+                        else:
+                            self.state.reversers_out = not bool(
+                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
                 # Reverse does the work above sixty; the wheel brakes
                 # are eased while it is in and do the stopping as it
                 # comes out -- graduated with speed the way the
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
+                if lahso_stop:
+                    speed_ms = gs * 0.514444
+                    # v^2/(2a) at a conservative 3 m/s^2, plus the control
+                    # latency the rollout itself has. Inside that figure the
+                    # hold is made with full braking; further out the normal
+                    # rollout braking continues toward it.
+                    stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+                    if lahso_m <= stopping_m:
+                        brake = 1.0
+                    elif lahso_m < 140.0:
+                        brake = max(brake, 0.7)
                 if not tail and not castor:
                     d.brakes(brake)
                 else:
@@ -2423,6 +2476,18 @@ class _The_phase_machine:
         sub = self.state.sub or "secure"
 
         if sub == "secure":
+            try:
+                from .. import colimata
+                if colimata.is_colimata(d):
+                    # The VFE owns the power-down: pumps, bleeds,
+                    # generators, batteries in the order the systems
+                    # need. The FO still turns the lights and the
+                    # autopilot off below; the electrics-off item the
+                    # shutdown card carries is the VFE's job here.
+                    colimata.shutdown(d)
+                    colimata.reversers(d, False)
+            except Exception:
+                pass
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
             # comes off too -- a parked aeroplane has no flight director.

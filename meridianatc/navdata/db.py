@@ -713,6 +713,11 @@ class Runway:
     # is a runway to cross. Both closed is ``closed``.
     le_closed: bool = False
     he_closed: bool = False
+    # Whether the simulator's airport data shows an operating visual
+    # glide-slope indicator for each landing direction (a PAPI/VASI row in
+    # X-Plane apt.dat; database rows have no such inventory).
+    le_vgsi: bool = False
+    he_vgsi: bool = False
 
     def ends(self) -> list[tuple[str, float | None, float | None, float | None]]:
         """``[(ident, heading, lat, lon), ...]`` for both directions."""
@@ -788,6 +793,21 @@ def _civil_hour(tzname: str, lon: float) -> float:
     from ..atc.local_time import field_hour
 
     return field_hour(lon)
+
+
+#: The runway picture is not as fixed as it looks: the simulator publishes
+#: its own runways over the database's when it connects
+#: (:meth:`NavDB.set_sim_runways`). Anything caching answers drawn from it
+#: registers a clearer here, and every mutation fires them.
+RUNWAY_CHANGE_HOOKS: list = []
+
+
+def _runways_changed() -> None:
+    import contextlib
+
+    for hook in list(RUNWAY_CHANGE_HOOKS):
+        with contextlib.suppress(Exception):
+            hook()
 
 
 class NavDB:
@@ -866,6 +886,14 @@ class NavDB:
         ident = (ident or "").strip().upper()
         if not ident:
             return None
+        # Airport rows are the database's alone -- nothing overlays them the
+        # way the runways are overlaid -- and the dataclass is frozen, so the
+        # answer is remembered rather than queried again every scan.
+        memo = getattr(self, "_airport_memo", None)
+        if memo is None:
+            memo = self._airport_memo = {}
+        if ident in memo:
+            return memo[ident]
         row = self._conn.execute(
             "SELECT * FROM airports WHERE ident = ?", (ident,)
         ).fetchone()
@@ -874,7 +902,14 @@ class NavDB:
                 "SELECT * FROM airports WHERE icao = ? OR iata = ? "
                 "ORDER BY size_rank DESC LIMIT 1", (ident, ident)
             ).fetchone()
-        return self._airport_from_row(row)
+        found = self._airport_from_row(row)
+        # Negative answers age out rather than accumulate: a field asked
+        # about once is not worth remembering for ever, but the field the
+        # aeroplane is at is asked about dozens of times a second. The
+        # positive ones are few -- how many airports does one flight use?
+        if found is not None or len(memo) < 4096:
+            memo[ident] = found
+        return found
 
     @staticmethod
     def _airport_from_row(row: sqlite3.Row | None) -> Airport | None:
@@ -1480,6 +1515,8 @@ class NavDB:
             self._sim_runways[ident] = tuple(runways)
         else:
             self._sim_runways.pop(ident, None)
+        self.__dict__.pop("_runways_memo", None)
+        _runways_changed()
 
     def use_runway_cache(self, cache) -> None:
         """Read the simulator's runways kept from earlier sessions
@@ -1488,6 +1525,8 @@ class NavDB:
         machine."""
         self._runway_cache = cache
         self._cached_runways = {}
+        self.__dict__.pop("_runways_memo", None)
+        _runways_changed()
 
     def runway_source(self, ident: str) -> str:
         """Where ``ident``'s runways come from now: sim, cache or db."""
@@ -1510,13 +1549,26 @@ class NavDB:
     def runways(self, ident: str, include_closed: bool = False) -> tuple[Runway, ...]:
         """The field's runways, longest first: the simulator's (live, or
         kept from an earlier session) when there are any, else the
-        database's. Closed ones are left out unless asked for."""
-        found = self._overlay(ident)
-        if found:
-            out = [rw for rw in found if include_closed or not rw.closed]
-            out.sort(key=lambda rw: -(rw.length_ft or 0))
-            return tuple(out)
-        return self.db_runways(ident, include_closed)
+        database's. Closed ones are left out unless asked for.
+
+        The answer is the database's or the overlay's, and neither moves
+        without firing the change hooks, so it is remembered rather than
+        queried again every scan of every watch -- a field's rows are
+        asked for dozens of times a second, and the database's end of the
+        answer is a sqlite query each time."""
+        key = ((ident or "").strip().upper(), bool(include_closed))
+        memo = getattr(self, "_runways_memo", None)
+        if memo is None:
+            memo = self._runways_memo = {}
+        if key not in memo:
+            found = self._overlay(ident)
+            if found:
+                out = [rw for rw in found if include_closed or not rw.closed]
+                out.sort(key=lambda rw: -(rw.length_ft or 0))
+                memo[key] = tuple(out)
+            else:
+                memo[key] = self.db_runways(ident, include_closed)
+        return memo[key]
 
     def db_runways(self, ident: str, include_closed: bool = False) -> tuple[Runway, ...]:
         """OurAirports' runways for ``ident``, whatever the simulator says."""

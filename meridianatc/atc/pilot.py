@@ -168,7 +168,7 @@ ENGLISH = PilotBook(
     field_in_sight="field in sight",
     traffic_in_sight="traffic in sight",
     taxi="taxi via {route} runway {runway}",
-    hold_short="hold short runway {runway}",
+    hold_short="hold short of runway {runway}",
     line_up="line up and wait runway {runway}",
     takeoff="cleared for takeoff runway {runway}",
     land="cleared to land runway {runway}",
@@ -899,9 +899,17 @@ class PilotSpeech:
                 taxiway=self._say_taxiway(intersection))
         return self.report(aircraft, body)
 
-    def land(self, aircraft: Aircraft, runway: str) -> str:
-        return self.report(
-            aircraft, self.book.land.format(runway=self.p.rwy(runway)))
+    def land(self, aircraft: Aircraft, runway: str,
+             hold_short: str = "") -> str:
+        body = self.book.land.format(runway=self.p.rwy(runway))
+        if hold_short.startswith("taxiway "):
+            # A LAHSO hold point that is a taxiway crossing rather than a
+            # runway: "holding short of taxiway bravo one three".
+            body += ", holding short of " + hold_short
+        elif hold_short:
+            body += ", " + self.book.hold_short.format(
+                runway=self.p.rwy(hold_short))
+        return self.report(aircraft, body)
 
     def contact(self, aircraft: Aircraft, station: str, mhz: float) -> str:
         """The readback of a handoff, which is the last call on this frequency."""

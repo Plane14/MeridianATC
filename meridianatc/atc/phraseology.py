@@ -733,6 +733,8 @@ class Phraseology:
         sequence: str = "",
         abbreviated: bool = True,
         caution: str = "",
+        hold_short: str = "",
+        traffic: str = "",
     ) -> str:
         parts = [self.addressed(aircraft, station, abbreviated)]
         if sequence:
@@ -741,6 +743,36 @@ class Phraseology:
             parts.append(self.wind(weather))
         if caution:
             parts.append(caution)
+        parts.append(f"runway {self.rwy(runway)}")
+        parts.append("cleared to land")
+        if hold_short.startswith("taxiway "):
+            # Same LAHSO template, the taxiway row of it: HOLD SHORT OF
+            # TAXIWAY (taxiway) -- the word is part of the form, so a pilot
+            # never mistakes a taxiway designator for a runway number.
+            parts.append(f"hold short of {hold_short}")
+        elif hold_short:
+            # FAA JO 7110.65 3-10-5: RUNWAY (number) CLEARED TO LAND,
+            # HOLD SHORT OF RUNWAY (number), traffic information.
+            parts.append(f"hold short of runway {self.rwy(hold_short)}")
+        if traffic:
+            parts.append(traffic)
+        return _join(*parts) + "."
+
+    def change_runway_cleared_to_land(
+        self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
+        *, station: str = "", abbreviated: bool = True,
+    ) -> str:
+        """A landing clearance rewritten onto another runway.
+
+        FAA JO 7110.65BB 3-10-5(c): when the landing runway is changed,
+        preface the clearance with "change to runway" and then restate the
+        runway number in the landing clearance itself. Saying the number
+        twice is deliberate: it is the guard against a wrong-surface landing.
+        """
+        parts = [self.addressed(aircraft, station, abbreviated)]
+        if weather is not None:
+            parts.append(self.wind(weather))
+        parts.append(f"change to runway {self.rwy(runway)}")
         parts.append(f"runway {self.rwy(runway)}")
         parts.append("cleared to land")
         return _join(*parts) + "."
@@ -904,6 +936,10 @@ class Phraseology:
         if heading is not None:
             parts.append(f"fly heading {self.hdg(heading)}")
         return _join(*parts) + "."
+
+    def aligned_wrong_runway(self) -> str:
+        """The wrong-surface warning in FAA JO 7110.65 3-10-5."""
+        return "you appear to be aligned with the wrong runway"
 
     def go_around(self, aircraft: Aircraft, reason: str = "",
                   instruction: str = "") -> str:
@@ -1529,6 +1565,28 @@ class Phraseology:
         if self.dialect == "faa":
             return self.resume_normal_speed(aircraft)
         return _join(aircraft.spoken(True), "no speed restrictions") + "."
+
+    def traffic_alert(self, aircraft: Aircraft, oclock: int,
+                      distance_nm: float, direction: str,
+                      heading: float) -> str:
+        """The safety alert that outranks everything else on the frequency.
+
+        FAA JO 7110.65 2-1-6: "TRAFFIC ALERT (call sign) (position) ADVISE
+        YOU TURN LEFT/RIGHT (heading) IMMEDIATELY". ICAO's avoiding-action
+        form (Doc 4444 chapter 12) leads with the word "avoiding" because it
+        is the instruction, not a description of one.
+        """
+        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+                 6: "six", 7: "seven", 8: "eight", 9: "niner", 10: "ten",
+                 11: "eleven", 12: "twelve"}
+        where = f"{words.get(oclock, self.d(oclock))} o'clock, "                 f"{sp.distance(distance_nm, self.digit_dialect)}"
+        turn = (f"turn {direction} heading {self.hdg(heading)}"
+                if direction else f"fly heading {self.hdg(heading)}")
+        if self.dialect == "faa":
+            body = f"traffic alert, traffic {where}, advise you {turn} immediately"
+        else:
+            body = f"traffic {where}, avoiding action, {turn} immediately"
+        return _join(aircraft.spoken(True), body) + "."
 
     def traffic_advisory(
         self, aircraft: Aircraft, oclock: int, distance_nm: float,
@@ -2314,8 +2372,8 @@ class Phraseology:
         if self.dialect == "faa":
             return _sentence(f"attention all aircraft, {station}, "
                              f"runway {self.rwy(runway)} now in use")
-        return _sentence(f"all stations, {station}, runway in use "
-                         f"{self.rwy(runway)}")
+        return _sentence(f"all stations, {station}, runway "
+                         f"{self.rwy(runway)} in use")
 
     def information_current(self, letter: str, pressure: float) -> str:
         """The current ATIS letter, for a pilot who reported an old one.
@@ -2638,11 +2696,12 @@ class Phraseology:
 
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
                            transition_altitude: int = 0,
-                           runway_heading: bool = True) -> str:
+                           runway_heading: bool = True,
+                           reason: str = "") -> str:
         verb = "climb and maintain" if self.dialect == "faa" else "climb to"
         climb = f"{verb} {self.alt(altitude_ft, transition_altitude)}"
         return self.go_around(
-            aircraft, "",
+            aircraft, reason,
             f"{self.RUNWAY_HEADING}, {climb}" if runway_heading else climb,
         )
 
@@ -2743,12 +2802,18 @@ class Phraseology:
         return _join(*parts) + "."
 
     def emergency_priority(self, aircraft: Aircraft, runway: str,
-                           heading: float = 0.0, equipment: bool = True) -> str:
+                           heading: float = 0.0, equipment: bool = True,
+                           nature: str = "") -> str:
         """Priority and a runway.
 
         ``equipment`` turns the fire service out, which is right for a
         declared emergency and wrong for a minimum-fuel advisory: that is a
         flight that cannot take any more delay, not one that is in trouble.
+        ``nature`` shapes what is promised beyond priority -- the books do
+        not print these as scripts, but they are what a real frequency
+        hears, and they are all information the crew is owed: the fire
+        service for anything that can burn, the medical crew for the sick,
+        and the tower's own eyes for a gear nobody can see from inside.
         """
         parts = [aircraft.spoken(True), "roger", "you have priority"]
         if heading:
@@ -2756,6 +2821,15 @@ class Phraseology:
         parts.append(f"expect runway {self.rwy(runway)}")
         if equipment:
             parts.append("equipment is standing by")
+        if nature == "fire":
+            parts.append("advise if you will evacuate on the runway")
+        elif nature == "medical":
+            parts.append("medical assistance will be waiting on arrival")
+        elif nature == "gear":
+            parts.append("we can see the gear from the tower if you "
+                         "would like a low pass first")
+        elif nature == "fuel":
+            parts.append("no delay")
         return _join(*parts) + "."
 
     def emergency_cleared_to_land(self, aircraft: Aircraft, runway: str,

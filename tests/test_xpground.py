@@ -14,6 +14,8 @@ APT_DAT = """A
 1302 datum_lat 48.3538
 1302 datum_lon 11.7861
 100 45 1 0 0 0 1 0 08L 48.353 11.771 300.0 0 0 0 0 0 26R 48.365 11.787 100.0 0 0 0 0 0
+21 48.3528 11.7708 2 41.50 3.00 08L PAPI-4L
+21 48.3652 11.7872 6 221.50 0.00 26R WIGWAG
 1050 12280 EDDM ATIS
 1053 12180 Munich Ground
 1054 11910 Munich Tower
@@ -58,6 +60,8 @@ def test_airport_elevation_and_runways(xp_root):
     assert runway.le_elev_ft == 448 and runway.he_elev_ft == 448
     assert runway.le_heading == pytest.approx(41.5, abs=1)
     assert (runway.le_heading + 180) % 360 == runway.he_heading
+    # The PAPI serves 08L; the wig-wag at 26R is not visual glidepath data.
+    assert runway.le_vgsi and not runway.he_vgsi
 
 
 def test_frequencies_as_facility_rows(xp_root):

@@ -212,9 +212,10 @@ class _Helpers:
         flip its runway on a gust, a late-loading scenery file, or a METAR
         blip. The runway in use stands while the passing flow still works it,
         or -- where no flow passes -- while the wind leaves it usable (a
-        tailwind of 5 kt or less, gusts included, the figure both ICAO
-        PANS-ATM and the FAA's calm-wind runway use work to; UNVERIFIED: the
-        paragraph numbers). It changes only when neither holds, and every
+        tailwind of 5 kt or less, gusts included: FAA JO 7110.65 3-5-1
+        works the calm-wind runway below 5 kt of wind and the most aligned
+        one at or over it, and 3-5-3 has tailwind and crosswind take
+        precedence over capacity). It changes only when neither holds, and every
         change is recorded for the tower to announce.
         """
         key = (airport.ident, departing)
@@ -444,8 +445,9 @@ class _Helpers:
     # A step climb is refused for an aeroplane this close laterally that sits
     # between the level the flight is leaving and the one it asked for, or
     # inside the vertical buffer above that one: 1,000 ft through the RVSM
-    # band (which ends at FL410) and 2,000 ft above it. UNVERIFIED as a
-    # figure: real controllers judge it off the closure, and ten miles is
+    # band (FL290 to FL410 inclusive, FAA 7110.65 2-1-27 / ICAO Doc 9574)
+    # and 2,000 ft above it. The lateral figure is a judgment, not a
+    # citation: real controllers judge it off the closure, and ten miles is
     # what two airliners closing head-on cover in under a minute.
     STEP_CLIMB_TRAFFIC_NM = 10.0
 

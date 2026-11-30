@@ -82,18 +82,39 @@ class _Working_the_user:
         seen = self.arrivals_on_final(airport, runway, self.RUNWAY_CONFLICT_NM)
         return seen[0] if seen else None
 
-    def runway_available(self, airport=None, runway: str = "") -> bool:
+    def runway_available(self, airport=None, runway: str = "",
+                         behind_type: str = "",
+                         intersection: bool = False) -> bool:
         """Whether the runway is free enough to clear somebody for takeoff.
 
         Public because the tower has to answer this question twice: once when
         the pilot asks, and again on its own, for an aeroplane it has already
         put on the runway and told to wait. See
         :class:`~meridianatc.atc.departure.DepartureWatch`.
+
+        ``behind_type`` is the waiting aircraft's type, for the JO 7110.65
+        3-9-6 same-runway categories; nothing known is the conservative
+        category III.
         """
         self._scan_departure_wake(airport, runway)
         return (not self._runway_blocked(airport, runway)
                 and self.landing_on_top(airport, runway) is None
-                and self._wake_delay_s(airport, runway) <= 0.0)
+                and not self.departure_conflicts(airport, runway, behind_type)
+                and self._wake_delay_s(airport, runway,
+                                       intersection=intersection) <= 0.0)
+
+    def departure_conflicts(self, airport, runway: str,
+                            behind_type: str = "") -> list:
+        """The airborne departures ahead a takeoff roll must still wait for
+        (atc.occupancy.departure_conflicts): airborne over the strip but
+        neither past the end nor turned away, and inside the category
+        distance."""
+        if airport is None or not runway or not self.realism.conditional_clearances:
+            return []
+        from ..occupancy import departure_conflicts
+
+        return departure_conflicts(self.navdb, airport, runway,
+                                   self.contacts(), behind_type)
 
     def _scan_departure_wake(self, airport, runway: str) -> None:
         """Remember when each heavy or super first leaves the runway.
@@ -137,8 +158,17 @@ class _Working_the_user:
             if rolled_at < cutoff:
                 rolls.pop(ident, None)
 
-    def _wake_delay_s(self, airport, runway: str) -> float:
-        """Seconds still owed before the next same-runway departure."""
+    def _wake_delay_s(self, airport, runway: str,
+                      intersection: bool = False) -> float:
+        """Seconds still owed before the next same-runway departure.
+
+        Full-length, the same-runway intervals of JO 7110.65 3-9-6 are two
+        minutes behind a heavy and three behind a super. From an
+        intersection -- and a touch-and-go or stop-and-go is one, the roll
+        beginning where the aeroplane came back to the ground -- 3-9-7 adds
+        a minute to each, because the following aircraft spends longer in
+        the wake's part of the sky.
+        """
         if airport is None or not runway:
             return 0.0
         now = time.monotonic()
@@ -148,6 +178,8 @@ class _Working_the_user:
             if (ident, strip) != prefix:
                 continue
             need = 180.0 if wake == "super" else 120.0
+            if intersection:
+                need += 60.0
             wait = max(wait, rolled_at + need - now)
         return max(0.0, wait)
 
@@ -162,7 +194,8 @@ class _Working_the_user:
                 log.warning("could not read the runway reservation; "
                             "falling back to the occupancy picture",
                             exc_info=True)
-        return bool(self.runway_occupants(airport, runway))
+        return (bool(self.runway_occupants(airport, runway))
+                or self.intersecting_runway_blocked(airport, runway) is not None)
 
     def arrivals_ahead(self, airport, runway: str, state) -> list:
         """Arrivals on the same final nearer its threshold than this
@@ -194,6 +227,447 @@ class _Working_the_user:
 
         return on_final(self.navdb, airport, runway, self.contacts(), within_nm)
 
+    def _intersecting_operations(self, airport, runway: str):
+        """Crossing-runway operations bearing on ``runway``.
+
+        Each row is ``(crossing, occupants_before, finals)``: the aircraft
+        on the crossing strip short of the shared pavement, and the aircraft
+        still inbound to it. Aircraft already past the intersection are no
+        longer a conflict for the other runway (JO 7110.65 3-9-8/3-10-4).
+        """
+        if airport is None or not runway:
+            return []
+        from ..lahso import converging_crossings, crossings
+        from ..occupancy import on_the_runway
+
+        rows = []
+        hits = crossings(self.navdb, airport.ident, runway)
+        # Converging extended centrelines within a mile of a departure end
+        # are separated exactly like a physical crossing (JO 7110.65 3-9-9).
+        hits = hits + converging_crossings(self.navdb, airport.ident, runway)
+        for hit in hits:
+            length = runway_length_nm(self.navdb, airport.ident, hit.runway)
+            final = final_for(self.navdb, airport.ident, hit.runway)
+            course = final.course if final is not None else None
+            occupants = [
+                one for one in on_the_runway(
+                    self.navdb, airport, hit.runway, self.contacts())
+                if self._before_intersection(one, hit, length, course)
+            ]
+            finals = self.arrivals_on_final(airport, hit.runway, 8.0)
+            reciprocal = self._reciprocal_runway(hit.runway)
+            if reciprocal:
+                finals += self.arrivals_on_final(airport, reciprocal, 8.0)
+            finals = [one for one in finals
+                      if not self._lahso_acknowledged(one, runway)]
+            rows.append((hit, occupants, finals))
+        return rows
+
+    @staticmethod
+    def _lahso_acknowledged(arrival, runway: str) -> bool:
+        """Whether this crossing arrival has acknowledged holding short of
+        ``runway``. Reciprocal ends are the same physical strip."""
+        accepted = str(getattr(getattr(arrival, "contact", arrival),
+                               "lahso_runway", "") or "")
+        if not accepted or not runway:
+            return False
+        from meridianatc.navdata.db import normalize_runway
+        def strip(name):
+            name = normalize_runway(name)
+            digits = "".join(ch for ch in name if ch.isdigit())
+            suffix = "".join(ch for ch in name if ch.isalpha())
+            try:
+                reciprocal = f"{(int(digits) + 18) % 36 or 36:02d}"
+            except ValueError:
+                reciprocal = digits
+            return {digits + suffix, reciprocal + suffix}
+        return normalize_runway(runway) in strip(accepted)
+
+
+    def _intersecting_departure_traffic(self, airport, runway, p):
+        """Traffic information for a takeoff clearance with an aircraft
+        holding in position on a crossing runway.
+
+        JO 7110.65 3-9-8/3-10-3: simultaneous use of intersecting runways
+        is the exception that proves the rule -- when somebody is holding
+        in position on the crossing strip, the takeoff clearance carries
+        the traffic ("traffic holding in position runway three-one"), so
+        the rolling crew knows exactly who they are passing ahead of.
+        """
+        language = getattr(p, "language", "en")
+        for hit, occupants, _finals in self._intersecting_operations(
+                airport, runway):
+            for one in occupants:
+                contact = getattr(one, "contact", one)
+                speed = float(getattr(contact, "ground_speed_kt",
+                                      getattr(contact, "speed_kt", 0.0))
+                              or 0.0)
+                if speed > 15.0:
+                    # Rolling or crossing at speed is a conflict the
+                    # clearance itself is withheld for, not a traffic
+                    # advisory inside one.
+                    continue
+                try:
+                    who = (contact.indefinite(language)
+                           or contact.describe(language))
+                except (AttributeError, TypeError):
+                    who = getattr(contact, "written", "traffic")
+                decision("takeoff", airport=getattr(airport, "ident", ""),
+                         runway=runway, said="traffic_holding",
+                         crossing=hit.runway,
+                         traffic=getattr(contact, "written", None))
+                # FAA "traffic holding in position"; the rest of the
+                # world's line-up-and-wait words for the same picture.
+                if getattr(p, "dialect", "") == "faa":
+                    doing = "holding in position runway"
+                else:
+                    doing = "lining up runway"
+                return (f"traffic, {who} {doing} "
+                        f"{p.rwy(hit.runway)}")
+        return ""
+
+    def acknowledged_lahso_traffic(self, airport, runway: str, p) -> str:
+        """Traffic information for a crossing arrival whose LAHSO readback
+        protects ``runway``.
+
+        The crossing aircraft is no longer a separation conflict once it has
+        acknowledged the hold-short, but FAA LAHSO procedure still requires
+        traffic information to both aircraft.
+        """
+        if airport is None or not runway:
+            return ""
+        from ..lahso import crossings
+        try:
+            hits = crossings(self.navdb, airport.ident, runway)
+        except Exception:
+            return ""
+        language = language_of(p)
+        for hit in hits:
+            directions = [hit.runway]
+            reciprocal = self._reciprocal_runway(hit.runway)
+            if reciprocal:
+                directions.append(reciprocal)
+            for direction in directions:
+                for one in self.arrivals_on_final(airport, direction, 8.0):
+                    if not self._lahso_acknowledged(one, runway):
+                        continue
+                    contact = getattr(one, "contact", one)
+                    who = (contact.indefinite(language)
+                           if hasattr(contact, "indefinite") else "")                         or contact.describe(language)
+                    landing_runway = str(getattr(contact, "runway", "") or direction)
+                    return (f"traffic, {who} landing runway {p.rwy(landing_runway)}, "
+                            f"holding short of runway {p.rwy(runway)}")
+        return ""
+
+    @staticmethod
+    def _reciprocal_runway(runway: str) -> str:
+        digits = "".join(ch for ch in (runway or "") if ch.isdigit())
+        suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
+        if not digits:
+            return ""
+        return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+
+    @staticmethod
+    def _before_intersection(one, hit, length_nm: float, course: float | None) -> bool:
+        """Whether an occupant of the crossing strip is still short of the
+        shared pavement in the direction it is using the runway.
+
+        ``along_nm`` is measured from the named end. A reciprocal-direction
+        departure therefore approaches the intersection as that coordinate
+        decreases, not as it increases.
+        """
+        margin = 0.03
+        if course is None or not length_nm:
+            return one.along_nm <= hit.other_along_nm + margin
+        def turn(a, b):
+            return abs(((a - b) + 540.0) % 360.0 - 180.0)
+        heading = float(getattr(one.contact, "heading", 0.0) or 0.0)
+        forward = turn(heading, course)
+        backward = turn(heading, (course + 180.0) % 360.0)
+        if forward <= 60.0 and forward <= backward:
+            return one.along_nm <= hit.other_along_nm + margin
+        if backward <= 60.0:
+            return one.along_nm >= hit.other_along_nm - margin
+        # A vehicle or aircraft crossing the strip rather than using it is a
+        # conflict only while it is at the shared pavement.
+        return abs(one.along_nm - hit.other_along_nm) <= margin
+
+    def intersecting_runway_blocked(self, airport, runway: str):
+        """The first intersecting-runway conflict, or None.
+
+        Without an acknowledged LAHSO clearance, a departure may not begin
+        its roll and an arrival may not cross the other runway's threshold
+        while another aircraft is short of the intersection or inbound to
+        the crossing strip. This is deliberately conservative: Meridian has
+        no approved airport LAHSO table, so ambiguity is separation, not a
+        conditional operation.
+        """
+        for hit, occupants, finals in self._intersecting_operations(
+                airport, runway):
+            if occupants:
+                return hit, occupants[0], "occupied"
+            if finals:
+                return hit, finals[0], "arrival"
+        return None
+
+    def _lahso_landing(self, session, station, weather, p, airport, runway,
+                       *, station_name: str, sequence: str, caution: str,
+                       state) -> Reply | None:
+        """A FAA LAHSO landing clearance, or the withheld clearance when the
+        crossing operation cannot legally be simultaneous.
+
+        Returns None only when there is no intersecting-runway conflict at
+        all; the ordinary same-runway logic then decides the clearance.
+        """
+        crossing = self._taxiway_crossing_traffic(airport, runway)
+        final = final_for(self.navdb, getattr(airport, "ident", ""), runway)
+        course = final.course if final is not None else 0.0
+
+        def crossing_not_using(contact) -> bool:
+            # Only a contact actually crossing the strip is LAHSO traffic.
+            # One aligned with the runway is using it -- backtracking,
+            # departing, rolling out -- and stays an occupant wherever it
+            # happens to be relative to a taxiway crossing.
+            heading = float(getattr(contact, "heading", 0.0) or 0.0)
+            aligned = min(
+                abs(((heading - course) + 540.0) % 360.0 - 180.0),
+                abs(((heading - course + 180.0) + 540.0) % 360.0 - 180.0))
+            return aligned > 45.0
+
+        crossing_contacts = {id(contact) for _hit, contact, _m in crossing
+                             if crossing_not_using(contact)}
+        occupants = [one for one in self.runway_occupants(airport, runway)
+                     if id(one.contact) not in crossing_contacts]
+        if occupants:
+            # The landing runway's own occupancy is decided by the ordinary
+            # logic below; LAHSO is never a way around an occupied strip.
+            # The one exception is the traffic LAHSO itself protects: an
+            # aeroplane crossing the strip at a published taxiway hold point
+            # is the operation the hold-short is issued against, not an
+            # occupant in the landing roll's way.
+            return None
+        rows = self._intersecting_operations(airport, runway)
+        conflicts = [(hit, occupants, finals) for hit, occupants, finals in rows
+                     if occupants or finals]
+        if not conflicts:
+            return self._taxiway_lahso(
+                session, station, weather, p, airport, runway,
+                station_name=station_name, sequence=sequence,
+                caution=caution, state=state, crossing=crossing)
+        hit, occupants, finals = conflicts[0]
+        other = occupants[0] if occupants else finals[0]
+        contact = other.contact
+        language = language_of(p)
+        region = getattr(p, "region", "icao")
+        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+        agl = (float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+               if state is not None else 9999.0)
+        if state is not None and not agl:
+            agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+        from ..lahso import (
+            FT_PER_NM,
+            acceptable,
+            published_ald_ft,
+            runway_vgsi,
+            visual_reference_acceptable,
+            weather_acceptable,
+        )
+
+        # Meridian can control the half of the operation it owns: the
+        # landing aircraft holds short, and the crossing aircraft is still
+        # stopped (normally line-up-and-wait or at the holding point). A
+        # crossing aircraft already rolling, or another arrival whose crew
+        # has no LAHSO model here, is separated the ordinary way instead of
+        # pretending both acknowledgments exist.
+        stopped_departure = bool(occupants) and not finals and float(
+            getattr(contact, "ground_speed_kt", 0.0) or 0.0) <= 2.0
+        final = final_for(self.navdb, airport.ident, runway)
+        carrier = bool(session.profile.airliner)
+        visual_ok = visual_reference_acceptable(
+            self.navdb, airport, runway, air_carrier=carrier,
+            approaches=getattr(self, "approach_data", {}).get(airport.ident))
+        vgsi = runway_vgsi(self.navdb, airport.ident, runway)
+        weather_ok = (final is not None and weather_acceptable(
+            weather, final.course, air_carrier=carrier, vgsi=vgsi))
+        published = published_ald_ft(airport.ident, runway, hit)
+        can = (region == "faa" and language == "en" and not session.pattern_work
+               and stopped_departure and weather_ok and visual_ok and published
+               and acceptable(hit, session.aircraft.type_code,
+                              light=not session.profile.airliner,
+                              agl_ft=agl, ald_ft=published,
+                              elevation_ft=elevation))
+        if can:
+            who = contact.indefinite(language) or contact.describe(language)
+            arriving = bool(getattr(contact, "arriving", False)
+                            or getattr(contact, "phase", "") == "final"
+                            or finals)
+            doing = "landing" if arriving else "departing"
+            traffic = (f"traffic, {who} {doing} runway "
+                       f"{p.rwy(hit.runway)}")
+            text = p.cleared_to_land(
+                session.aircraft, runway, weather,
+                station=station_name, sequence=sequence,
+                abbreviated=bool(session.established_with(station)),
+                caution=caution, hold_short=hit.runway, traffic=traffic)
+            values = {"runway": runway, "lahso_runway": hit.runway,
+                      "hold_short": hit.runway,
+                      "lahso_lat": hit.lat, "lahso_lon": hit.lon,
+                      "lahso_distance_nm": published / FT_PER_NM}
+            session.cleared_landing = True
+            session.landing_withheld = False
+            session.phase = Phase.LANDING
+            session.allow_runway(runway)
+            session.note_clearance_wind(weather)
+            decision("landing_clearance", said="lahso", airport=airport.ident,
+                     runway=runway, hold_short=hit.runway,
+                     ald_ft=round(hit.ald_ft), traffic=contact.written or None,
+                     traffic_type=contact.type_code or None)
+            instruction = session.remember(
+                Instruction("landing_clearance", station_key(station), text,
+                            values))
+            return Reply(text, station, instruction=instruction)
+
+        # Standard intersecting-runway separation: the landing clearance
+        # waits. ArrivalWatch reconsiders it as the crossing operation
+        # resolves, and sends the arrival around if nothing resolves in time.
+        session.landing_withheld = True
+        session.phase = Phase.LANDING
+        from ..traffic import runway_traffic
+        text = p.continue_approach(session.aircraft,
+                                   runway_traffic(language))
+        decision("landing_clearance", said="continue_intersecting",
+                 airport=airport.ident, runway=runway,
+                 crossing=hit.runway, traffic=contact.written or None)
+        instruction = session.remember(
+            Instruction("continue_approach", station_key(station), text, {},
+                        readback_required=False))
+        return Reply(text, station, instruction=instruction)
+
+    def _taxiway_crossing_traffic(self, airport, runway: str) -> list:
+        """The aircraft at published taxiway LAHSO crossing points of
+        ``runway``, as ``(crossing, contact, metres)``, nearest first --
+        or an empty list where the field, data or traffic is not there."""
+        try:
+            from ..lahso import published_taxiway_ald
+            rows = published_taxiway_ald(getattr(airport, "ident", ""), runway)
+        except Exception:
+            return []
+        if not rows:
+            return []
+        layout = self._layout_for(getattr(airport, "ident", ""))
+        if layout is None:
+            return []
+        try:
+            from ..taxi import crossing_traffic, runway_lines, taxiway_crossings
+            runways = self.navdb.runways(airport.ident)
+        except Exception:
+            return []
+        lines = runway_lines(layout, runways)
+        hits = [hit for hit in taxiway_crossings(layout, lines)
+                if any(hit.taxiway == name
+                       and runway in hit.ends for name, _ald in rows)]
+        if not hits:
+            return []
+        return crossing_traffic(layout, hits, self.contacts())
+
+    def _taxiway_lahso(self, session, station, weather, p, airport, runway,
+                       *, station_name: str, sequence: str, caution: str,
+                       state, crossing=None) -> Reply | None:
+        """A FAA LAHSO landing clearance holding short of a taxiway where
+        traffic is crossing the landing runway, or None.
+
+        JO 7110.65 3-10-5 treats a taxiway hold point exactly like a
+        crossing runway -- the published chart supplement has its own
+        rows for them -- but the traffic is the aeroplane crossing the
+        strip on the taxiway rather than an operation on another runway.
+        Returns None when there is no crossing traffic to separate from.
+        """
+        language = language_of(p)
+        if getattr(p, "region", "icao") != "faa" or language != "en":
+            return None
+        if session.pattern_work:
+            return None
+        from ..lahso import (
+            FT_PER_NM,
+            acceptable,
+            published_taxiway_ald,
+            runway_vgsi,
+            visual_reference_acceptable,
+            weather_acceptable,
+        )
+        rows = published_taxiway_ald(airport.ident, runway)
+        if not rows:
+            return None
+        near = crossing if crossing is not None else             self._taxiway_crossing_traffic(airport, runway)
+        if not near:
+            return None
+        hit, contact, metres = near[0]
+        layout = self._layout_for(getattr(airport, "ident", ""))
+        if layout is None:
+            return None
+        # Standing still well short of the strip is not an operation the
+        # landing has to be protected from.
+        if (float(getattr(contact, "ground_speed_kt", 0.0) or 0.0) <= 0.5
+                and metres > 60.0):
+            return None
+        final = final_for(self.navdb, airport.ident, runway)
+        if final is None:
+            return None
+        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+        agl = (float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+               if state is not None else 9999.0)
+        if state is not None and not agl:
+            agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+        carrier = bool(session.profile.airliner)
+        visual_ok = visual_reference_acceptable(
+            self.navdb, airport, runway, air_carrier=carrier,
+            approaches=getattr(self, "approach_data", {}).get(airport.ident))
+        vgsi = runway_vgsi(self.navdb, airport.ident, runway)
+        weather_ok = weather_acceptable(
+            weather, final.course, air_carrier=carrier, vgsi=vgsi)
+        ald = next((float(a) for name, a in rows if name == hit.taxiway), 0.0)
+        if not ald:
+            return None
+        from ..lahso import Crossing
+        lat, lon = layout.to_latlon(hit.x, hit.z)
+        point = Crossing(hit.taxiway, ald / FT_PER_NM, 0.0, lat, lon)
+        can = (weather_ok and visual_ok
+               and acceptable(point, session.aircraft.type_code,
+                              light=not session.profile.airliner,
+                              agl_ft=agl, ald_ft=ald,
+                              elevation_ft=elevation))
+        if not can:
+            return None
+        try:
+            who = contact.indefinite(language)
+        except (AttributeError, TypeError):
+            who = str(getattr(contact, "written", "") or "traffic")
+        traffic = (f"traffic, {who} crossing runway "
+                   f"{p.rwy(runway)} at taxiway {hit.taxiway}")
+        text = p.cleared_to_land(
+            session.aircraft, runway, weather,
+            station=station_name, sequence=sequence,
+            abbreviated=bool(session.established_with(station)),
+            caution=caution, hold_short=f"taxiway {hit.taxiway}",
+            traffic=traffic)
+        values = {"runway": runway, "lahso_runway": "taxiway " + hit.taxiway,
+                  "hold_short": hit.taxiway,
+                  "lahso_lat": lat, "lahso_lon": lon,
+                  "lahso_distance_nm": ald / FT_PER_NM}
+        session.cleared_landing = True
+        session.landing_withheld = False
+        session.phase = Phase.LANDING
+        session.allow_runway(runway)
+        session.note_clearance_wind(weather)
+        decision("landing_clearance", said="lahso_taxiway",
+                 airport=airport.ident, runway=runway,
+                 hold_short=hit.taxiway, ald_ft=round(ald),
+                 traffic=contact.written or None)
+        instruction = session.remember(
+            Instruction("landing_clearance", station_key(station), text,
+                        values))
+        return Reply(text, station, instruction=instruction)
+
     def landing_or_withheld(self, session, station, weather, p, airport,
                             runway: str, *, station_name: str = "",
                             sequence: str = "", caution: str = "",
@@ -211,6 +685,12 @@ class _Working_the_user:
         """
         if not self.realism.conditional_clearances:
             return None
+        crossing = self._lahso_landing(
+            session, station, weather, p, airport, runway,
+            station_name=station_name, sequence=sequence,
+            caution=caution, state=state)
+        if crossing is not None:
+            return crossing
         from ..svfr import is_night
         from ..traffic import runway_traffic
         from ..trafficinfo import runway_wet
@@ -225,7 +705,8 @@ class _Working_the_user:
         abbreviated = bool(session.established_with(station))
         region = getattr(p, "region", "icao")
         final = final_for(self.navdb, airport.ident, runway)
-        departing = bool(final is not None and abs(((first.contact.heading
+        departing = bool(final is not None and first.moving
+                         and abs(((first.contact.heading
                          - final.course) + 540.0) % 360.0 - 180.0) <= 30.0
                          and first.along_nm < 0.5 * max(0.3, runway_length_nm(
                              self.navdb, airport.ident, runway)))
@@ -260,6 +741,10 @@ class _Working_the_user:
             decision("landing_clearance", said="land_after", **log_fields)
             return self._landing_given(session, station, runway, text,
                                        weather)
+        # JO 7110.65 3-10-6: anticipating separation must not be applied
+        # when conducting line-up-and-wait operations. A stationary aircraft
+        # aligned with the runway is exactly that -- holding in position --
+        # so the anticipated clearance is only for one already rolling.
         if region == "faa" and departing and not session.pattern_work:
             text = p.cleared_to_land(
                 aircraft, runway, weather, station=station_name,
@@ -303,6 +788,7 @@ class _Working_the_user:
                  occupant=occupants[0].written if occupants else None)
         session.landing_withheld = False
         session.landing_anticipated = ""
+        session.clear_lahso()
         then = self.go_around(session, station, weather, p, airport, told=True)
         order = p.go_around(session.aircraft,
                             reason=runway_traffic(language_of(p)))
@@ -403,7 +889,14 @@ class _Working_the_user:
         # cleared -- which is the whole of what a tower does with a departure
         # queue, and it is why a takeoff clearance sometimes takes a minute.
         landing = self.landing_on_top(airport, runway)
-        blocked = self._runway_blocked(airport, runway)
+        wake_wait = self._wake_delay_s(
+            airport, runway,
+            intersection=bool(session.pattern_work
+                              or session.departure_intersection))
+        blocked = (self._runway_blocked(airport, runway)
+                   or bool(self.departure_conflicts(
+                       airport, runway, session.aircraft.type_code))
+                   or wake_wait > 0.0)
         if blocked or landing is not None:
             if session.lined_up or session.held_for_landing:
                 # Already on the runway and still waiting. Asking again does
@@ -413,12 +906,83 @@ class _Working_the_user:
             if not blocked and self.realism.conditional_clearances:
                 return self._held_for_landing(session, station, p, runway,
                                               landing)
+            wake_only = (wake_wait > 0.0
+                         and not self._runway_blocked(airport, runway)
+                         and not self.departure_conflicts(
+                             airport, runway, session.aircraft.type_code)
+                         and landing is None)
+            from ..occupancy import _srs_category
+            small = _srs_category(session.aircraft.type_code) in (1, 2)
+            if wake_only and small and not session.lined_up:
+                # JO 7110.65 3-9-6: a small aircraft is not even lined up on
+                # the same runway behind a departing super or heavy -- the
+                # interval is taken at the holding point, and the crew is
+                # told why it is held.
+                session.tell_to_wait(hold=True)
+                text = p.hold_position(session.aircraft)
+                decision("takeoff", airport=getattr(airport, "ident", ""),
+                         runway=runway, said="hold_wake",
+                         wait_s=round(wake_wait))
+                hold = text.rstrip(".")
+                return Reply(hold + " for wake turbulence.", station)
+            if session.departure_intersection and not session.pattern_work:
+                # JO 7110.65 3-9-4: an intersection line-up-and-wait after
+                # dark wants a facility waiver and a departure-only strip.
+                # Meridian has neither in its hands, so at night the
+                # intersection departure waits at the point instead.
+                try:
+                    from ..svfr import is_night
+                    night = airport is not None and is_night(
+                        float(getattr(airport, "lat",
+                                      getattr(airport, "latitude", 0.0))
+                              or 0.0),
+                        float(getattr(airport, "lon",
+                                      getattr(airport, "longitude", 0.0))
+                              or 0.0),
+                        "faa")
+                except Exception:
+                    night = False
+                if night:
+                    session.tell_to_wait(hold=True)
+                    text = p.hold_position(session.aircraft)
+                    decision("takeoff",
+                             airport=getattr(airport, "ident", ""),
+                             runway=runway, said="hold_night_intersection")
+                    return Reply(text, station)
             reason = ""
             if landing is not None:
                 from ..traffic import landing_traffic
 
                 reason = landing_traffic(landing.describe(language_of(p)),
                                          language_of(p))
+            # JO 7110.65 3-9-4: lining up on one of a pair of intersecting
+            # runways while traffic is on the other, the two are told about
+            # each other -- the exchange is what makes two simultaneous
+            # line-ups legal at all.
+            if airport is not None:
+                crossing_said = []
+                for hit, cross_occupants, cross_finals in                         self._intersecting_operations(airport, runway):
+                    other = (cross_occupants[0] if cross_occupants
+                             else cross_finals[0] if cross_finals else None)
+                    if other is None:
+                        continue
+                    contact = other.contact
+                    try:
+                        who = (contact.indefinite(language_of(p))
+                               or contact.describe(language_of(p)))
+                    except (AttributeError, TypeError):
+                        who = str(getattr(contact, "written", "") or "")
+                    if who:
+                        crossing_said.append(
+                            f"traffic, {who} runway {p.rwy(hit.runway)}")
+                if crossing_said:
+                    reason = ", ".join(part for part in
+                                       [reason, crossing_said[0]] if part)
+            elif wake_wait > 0.0 and not self._runway_blocked(airport, runway):
+                # Already lined up when the heavy went: the strip itself is
+                # free and only the interval holds the roll, so the wait is
+                # on the runway but it is still explained.
+                reason = "wake turbulence"
             # Lining up off an intersection, the taxiway is named too --
             # 7110.65 3-7-1 wants it in both the line-up and the takeoff
             # clearance, because a pilot who rolls from the wrong entry
@@ -434,6 +998,7 @@ class _Working_the_user:
                 intersection=intersection,
             )
             session.lined_up = True
+            session.lined_up_at = time.monotonic()
             session.allow_runway(runway)
             instruction = session.remember(
                 Instruction("line_up_and_wait", station_key(station), text,
@@ -475,6 +1040,12 @@ class _Working_the_user:
                          arrival=soon[0].written or None,
                          arrival_nm=round(soon[0].distance_nm, 1),
                          observed=soon[0].contact.observed)
+            if not traffic:
+                traffic = self.acknowledged_lahso_traffic(
+                    airport, runway, p)
+            if not traffic and self.realism.conditional_clearances:
+                traffic = self._intersecting_departure_traffic(
+                    airport, runway, p)
             intersection = (say_words(
                 station.ident, [session.departure_intersection])[0]
                 if session.departure_intersection else "")
@@ -565,6 +1136,7 @@ class _Working_the_user:
                                     p.landing_traffic_named(traffic),
                                     station=name, abbreviated=abbreviated)
             session.lined_up = True
+            session.lined_up_at = time.monotonic()
             session.allow_runway(runway)
             kind, values = "line_up_and_wait", {"runway": runway}
             said = "line_up_behind"

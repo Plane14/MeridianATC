@@ -478,6 +478,24 @@ class FrenchPhraseology:
         parts.append("autorisé atterrissage")
         return _join(*parts) + "."
 
+    def change_runway_cleared_to_land(
+        self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
+        *, station: str = "", abbreviated: bool = True,
+    ) -> str:
+        """Une clairance d'atterrissage réécrite sur une autre piste.
+
+        UNVERIFIED: the DGAC wording. The doubled runway number is kept from
+        the FAA/ICAO-facing procedure because the repetition is the safety
+        feature, not a stylistic choice.
+        """
+        parts = [self.addressed(aircraft, station, abbreviated)]
+        if weather is not None:
+            parts.append(self.wind(weather))
+        parts.append(f"changement de piste {self.rwy(runway)}")
+        parts.append(f"piste {self.rwy(runway)}")
+        parts.append("autorisé atterrissage")
+        return _join(*parts) + "."
+
     def cleared_touch_and_go(self, aircraft: Aircraft, runway: str,
                              weather: Weather | None = None, *,
                              sequence: str = "", station: str = "",
@@ -591,6 +609,10 @@ class FrenchPhraseology:
             parts.append(f"prenez le cap {self.hdg(heading)}")
         return _join(*parts) + "."
 
+    def aligned_wrong_runway(self) -> str:
+        # UNVERIFIED: the DGAC wrong-surface warning.
+        return "vous semblez être aligné avec la mauvaise piste"
+
     def go_around(self, aircraft: Aircraft, reason: str = "",
                   instruction: str = "") -> str:
         parts = [aircraft.spoken(True), "remettez les gaz"]
@@ -601,11 +623,13 @@ class FrenchPhraseology:
         return _join(*parts) + "."
 
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
-                           transition_altitude: int = 5000) -> str:
-        return self.go_around(
-            aircraft, "",
-            f"{self.RUNWAY_HEADING}, montez {self.alt(altitude_ft, transition_altitude)}",
-        )
+                           transition_altitude: int = 5000,
+                           runway_heading: bool = True,
+                           reason: str = "") -> str:
+        climb = f"montez {self.alt(altitude_ft, transition_altitude)}"
+        instruction = (f"{self.RUNWAY_HEADING}, {climb}"
+                       if runway_heading else climb)
+        return self.go_around(aircraft, reason, instruction)
 
     def continue_approach(self, aircraft: Aircraft, reason: str = "") -> str:
         parts = [aircraft.spoken(True), "continuez l'approche"]

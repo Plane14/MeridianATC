@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from ._shared import (
     Airport,
     contextlib,
@@ -226,6 +228,38 @@ class _Fuel_planning:
         dest_name = dest.ident if dest is not None else "nearest airport"
         callsign = getattr(getattr(self.session.aircraft, "callsign", None),
                            "written", "") or "this aircraft"
+        # The memory items the book carries for this trouble: the first
+        # officer works the card the way any other checklist is worked,
+        # doing what the aeroplane lets it do and reading the rest aloud.
+        # A kind with no card in this aircraft's book starts nothing --
+        # an invented checklist is worse than none.
+        card = {"engine": "emergency_engine",
+                "engine-out": "emergency_engine_out",
+                "electrical": "emergency_electrical",
+                "fuel": "emergency_fuel"}.get(kind)
+        if card:
+            runner = getattr(getattr(self, "crew", None), "checklists", None)
+            book = getattr(runner, "titles", None) if runner is not None else None
+            try:
+                known = bool(book and card in (runner.titles() or {}))
+            except Exception:
+                known = False
+            if known:
+                if runner.waiting or getattr(self, "_checklist_active", ""):
+                    deferred = list(getattr(self.state, "checklist_deferred",
+                                            []))
+                    if card not in deferred:
+                        deferred.append(card)
+                    self.state.checklist_deferred = deferred
+                else:
+                    try:
+                        runner.start(card)
+                        self._checklist_active = card
+                        self._checklist_active_since = time.monotonic()
+                        self._checklist_seen_running = False
+                    except Exception:
+                        log.debug("emergency checklist %s did not start",
+                                  card, exc_info=True)
         prefix = "Mayday mayday mayday" if mayday else "Pan pan pan pan"
         text = (f"{prefix}, {callsign} "
                 f"{kind} emergency, diverting to {dest_name}")
