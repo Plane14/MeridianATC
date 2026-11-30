@@ -377,9 +377,32 @@ class _Working_the_user:
         Returns None only when there is no intersecting-runway conflict at
         all; the ordinary same-runway logic then decides the clearance.
         """
-        if self.runway_occupants(airport, runway):
+        crossing = self._taxiway_crossing_traffic(airport, runway)
+        final = final_for(self.navdb, getattr(airport, "ident", ""), runway)
+        course = final.course if final is not None else 0.0
+
+        def crossing_not_using(contact) -> bool:
+            # Only a contact actually crossing the strip is LAHSO traffic.
+            # One aligned with the runway is using it -- backtracking,
+            # departing, rolling out -- and stays an occupant wherever it
+            # happens to be relative to a taxiway crossing.
+            heading = float(getattr(contact, "heading", 0.0) or 0.0)
+            aligned = min(
+                abs(((heading - course) + 540.0) % 360.0 - 180.0),
+                abs(((heading - course + 180.0) + 540.0) % 360.0 - 180.0))
+            return aligned > 45.0
+
+        crossing_contacts = {id(contact) for _hit, contact, _m in crossing
+                             if crossing_not_using(contact)}
+        occupants = [one for one in self.runway_occupants(airport, runway)
+                     if id(one.contact) not in crossing_contacts]
+        if occupants:
             # The landing runway's own occupancy is decided by the ordinary
             # logic below; LAHSO is never a way around an occupied strip.
+            # The one exception is the traffic LAHSO itself protects: an
+            # aeroplane crossing the strip at a published taxiway hold point
+            # is the operation the hold-short is issued against, not an
+            # occupant in the landing roll's way.
             return None
         rows = self._intersecting_operations(airport, runway)
         conflicts = [(hit, occupants, finals) for hit, occupants, finals in rows
@@ -388,7 +411,7 @@ class _Working_the_user:
             return self._taxiway_lahso(
                 session, station, weather, p, airport, runway,
                 station_name=station_name, sequence=sequence,
-                caution=caution, state=state)
+                caution=caution, state=state, crossing=crossing)
         hit, occupants, finals = conflicts[0]
         other = occupants[0] if occupants else finals[0]
         contact = other.contact
@@ -478,9 +501,36 @@ class _Working_the_user:
                         readback_required=False))
         return Reply(text, station, instruction=instruction)
 
+    def _taxiway_crossing_traffic(self, airport, runway: str) -> list:
+        """The aircraft at published taxiway LAHSO crossing points of
+        ``runway``, as ``(crossing, contact, metres)``, nearest first --
+        or an empty list where the field, data or traffic is not there."""
+        try:
+            from ..lahso import published_taxiway_ald
+            rows = published_taxiway_ald(getattr(airport, "ident", ""), runway)
+        except Exception:
+            return []
+        if not rows:
+            return []
+        layout = self._layout_for(getattr(airport, "ident", ""))
+        if layout is None:
+            return []
+        try:
+            from ..taxi import crossing_traffic, runway_lines, taxiway_crossings
+            runways = self.navdb.runways(airport.ident)
+        except Exception:
+            return []
+        lines = runway_lines(layout, runways)
+        hits = [hit for hit in taxiway_crossings(layout, lines)
+                if any(hit.taxiway == name
+                       and runway in hit.ends for name, _ald in rows)]
+        if not hits:
+            return []
+        return crossing_traffic(layout, hits, self.contacts())
+
     def _taxiway_lahso(self, session, station, weather, p, airport, runway,
                        *, station_name: str, sequence: str, caution: str,
-                       state) -> Reply | None:
+                       state, crossing=None) -> Reply | None:
         """A FAA LAHSO landing clearance holding short of a taxiway where
         traffic is crossing the landing runway, or None.
 
@@ -506,24 +556,13 @@ class _Working_the_user:
         rows = published_taxiway_ald(airport.ident, runway)
         if not rows:
             return None
-        layout = self._layout_for(getattr(airport, "ident", ""))
-        if layout is None:
-            return None
-        from ..taxi import crossing_traffic, runway_lines, taxiway_crossings
-        try:
-            runways = self.navdb.runways(airport.ident)
-        except Exception:
-            return None
-        lines = runway_lines(layout, runways)
-        hits = [hit for hit in taxiway_crossings(layout, lines)
-                if any(hit.taxiway == name
-                       and runway in hit.ends for name, _ald in rows)]
-        if not hits:
-            return None
-        near = crossing_traffic(layout, hits, self.contacts())
+        near = crossing if crossing is not None else             self._taxiway_crossing_traffic(airport, runway)
         if not near:
             return None
         hit, contact, metres = near[0]
+        layout = self._layout_for(getattr(airport, "ident", ""))
+        if layout is None:
+            return None
         # Standing still well short of the strip is not an operation the
         # landing has to be protected from.
         if (float(getattr(contact, "ground_speed_kt", 0.0) or 0.0) <= 0.5
@@ -546,9 +585,6 @@ class _Working_the_user:
             weather, final.course, air_carrier=carrier, vgsi=vgsi)
         ald = next((float(a) for name, a in rows if name == hit.taxiway), 0.0)
         if not ald:
-            return None
-        line = next((ln for ln in lines if runway in ln.ends), None)
-        if line is None:
             return None
         from ..lahso import Crossing
         lat, lon = layout.to_latlon(hit.x, hit.z)
