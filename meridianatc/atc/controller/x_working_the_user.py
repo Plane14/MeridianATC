@@ -925,6 +925,30 @@ class _Working_the_user:
                          wait_s=round(wake_wait))
                 hold = text.rstrip(".")
                 return Reply(hold + " for wake turbulence.", station)
+            if session.departure_intersection and not session.pattern_work:
+                # JO 7110.65 3-9-4: an intersection line-up-and-wait after
+                # dark wants a facility waiver and a departure-only strip.
+                # Meridian has neither in its hands, so at night the
+                # intersection departure waits at the point instead.
+                try:
+                    from ..svfr import is_night
+                    night = airport is not None and is_night(
+                        float(getattr(airport, "lat",
+                                      getattr(airport, "latitude", 0.0))
+                              or 0.0),
+                        float(getattr(airport, "lon",
+                                      getattr(airport, "longitude", 0.0))
+                              or 0.0),
+                        "faa")
+                except Exception:
+                    night = False
+                if night:
+                    session.tell_to_wait(hold=True)
+                    text = p.hold_position(session.aircraft)
+                    decision("takeoff",
+                             airport=getattr(airport, "ident", ""),
+                             runway=runway, said="hold_night_intersection")
+                    return Reply(text, station)
             reason = ""
             if landing is not None:
                 from ..traffic import landing_traffic
