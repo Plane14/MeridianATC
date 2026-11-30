@@ -745,7 +745,12 @@ class Phraseology:
             parts.append(caution)
         parts.append(f"runway {self.rwy(runway)}")
         parts.append("cleared to land")
-        if hold_short:
+        if hold_short.startswith("taxiway "):
+            # Same LAHSO template, the taxiway row of it: HOLD SHORT OF
+            # TAXIWAY (taxiway) -- the word is part of the form, so a pilot
+            # never mistakes a taxiway designator for a runway number.
+            parts.append(f"hold short of {hold_short}")
+        elif hold_short:
             # FAA JO 7110.65 3-10-5: RUNWAY (number) CLEARED TO LAND,
             # HOLD SHORT OF RUNWAY (number), traffic information.
             parts.append(f"hold short of runway {self.rwy(hold_short)}")

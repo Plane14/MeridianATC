@@ -606,14 +606,8 @@ class _Working_the_user:
             session.aircraft, runway, weather,
             station=station_name, sequence=sequence,
             abbreviated=bool(session.established_with(station)),
-            caution=caution, hold_short="",
+            caution=caution, hold_short=f"taxiway {hit.taxiway}",
             traffic=traffic)
-        # The phrasebook only knows runway hold-shorts; replace the missing
-        # hold-short clause with the taxiway one.
-        hold = f"hold short of taxiway {hit.taxiway}"
-        cleared = "cleared to land"
-        if cleared in text and hold not in text:
-            text = text.replace(cleared, cleared + ", " + hold, 1)
         values = {"runway": runway, "lahso_runway": "taxiway " + hit.taxiway,
                   "hold_short": hit.taxiway,
                   "lahso_lat": lat, "lahso_lon": lon,
@@ -895,6 +889,29 @@ class _Working_the_user:
 
                 reason = landing_traffic(landing.describe(language_of(p)),
                                          language_of(p))
+            # JO 7110.65 3-9-4: lining up on one of a pair of intersecting
+            # runways while traffic is on the other, the two are told about
+            # each other -- the exchange is what makes two simultaneous
+            # line-ups legal at all.
+            if airport is not None:
+                crossing_said = []
+                for hit, cross_occupants, cross_finals in                         self._intersecting_operations(airport, runway):
+                    other = (cross_occupants[0] if cross_occupants
+                             else cross_finals[0] if cross_finals else None)
+                    if other is None:
+                        continue
+                    contact = other.contact
+                    try:
+                        who = (contact.indefinite(language_of(p))
+                               or contact.describe(language_of(p)))
+                    except (AttributeError, TypeError):
+                        who = str(getattr(contact, "written", "") or "")
+                    if who:
+                        crossing_said.append(
+                            f"traffic, {who} runway {p.rwy(hit.runway)}")
+                if crossing_said:
+                    reason = ", ".join(part for part in
+                                       [reason, crossing_said[0]] if part)
             elif wake_wait > 0.0 and not self._runway_blocked(airport, runway):
                 # Already lined up when the heavy went: the strip itself is
                 # free and only the interval holds the roll, so the wait is
