@@ -591,6 +591,17 @@ class _The_other_aeroplanes:
         word ever having been said about it.
         """
         positions = self.traffic.positions(invented_only=True)
+        # The unfiltered list is kept for the systems pass below: nothing
+        # moves the aeroplanes between here and there within the tick, so
+        # building the snapshots a second time was the same work done twice.
+        # The radius filter and the ambient fill make new lists rather than
+        # changing this one, which is what makes sharing it exact. The one
+        # wrinkle is a recovery's redrawn aeroplane: the second call used to
+        # pick it up because the first call had consumed the redraw flag.
+        # It now waits one tick for its systems -- a quarter of a second,
+        # once in the aeroplane's life, against the whole list being built
+        # twice every tick of every flight.
+        every_position = positions
         if self.state.has_position:
             # For how often each is drawn: thirty-five times a second near
             # the pilot, five at ten kilometres.
@@ -630,7 +641,7 @@ class _The_other_aeroplanes:
         with timed("tick.traffic.handling", warn_over_ms=500):
             self._keep_handling_real(now)
         with timed("tick.traffic.systems", warn_over_ms=500):
-            self._keep_systems_real(now)
+            self._keep_systems_real(now, every_position)
         self._say_traffic_status(now)
         self._say_motion_status(now)
         # What was already queued from an aeroplane that no longer exists
@@ -961,7 +972,7 @@ class _The_other_aeroplanes:
             one.spots = spots_for(points, self._service_layout, chosen,
                                   one.type_code, fallback, fittings) or None
 
-    def _keep_systems_real(self, now: float) -> None:
+    def _keep_systems_real(self, now: float, positions: list | None = None) -> None:
         """This program's aeroplanes' engines and lights, by where each is
         in its day (meridianatc.atc.systems). Only objects this program drew;
         never the pilot's, never anybody else's."""
@@ -973,7 +984,9 @@ class _The_other_aeroplanes:
                                                 "user_object_id", None)
             elevation = self.traffic.field.elevation_ft or 0.0
             wanted = {}
-            for position in self.traffic.positions(invented_only=True):
+            if positions is None:
+                positions = self.traffic.positions(invented_only=True)
+            for position in positions:
                 callsign = position["callsign"]
                 flight = self.traffic.flight_named(callsign)
                 if flight is None:

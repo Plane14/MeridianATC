@@ -370,13 +370,19 @@ class TrafficWatch:
         # owe an IFR flight the same avoiding turn a centre does, whether
         # or not routine traffic calls are part of the service.
         pre_track = course_over_ground(state)
+        # The picture is built once for the whole look: the safety scan and
+        # the routine calls below read the same sky, and nothing moves
+        # between them. It is built lazily -- only a radar service with the
+        # pilot established has any use for it at all.
+        contacts = None
         if (pre_track is not None and session.established_with(station)
                 and self.brain.staffed(station)):
+            contacts = self.brain.contacts()
             p0 = self.brain.for_station(station, language)
             alert = self._safety_alert(
                 session, station, state, pre_track,
                 float(getattr(state, "ground_speed_kt", 0.0) or 100.0),
-                p0, language)
+                p0, language, contacts=contacts)
             if alert is not None:
                 return alert
             low = self._low_altitude_alert(session, station, state, pre_track,
@@ -407,7 +413,9 @@ class TrafficWatch:
         own_speed = float(getattr(state, "ground_speed_kt", 0.0) or 100.0)
         called = session.traffic_called
         eligible = []
-        for contact in self.brain.contacts():
+        if contacts is None:
+            contacts = self.brain.contacts()
+        for contact in contacts:
             if contact.on_ground or not contact.written:
                 continue
             where = relative(*own, contact.latitude, contact.longitude,
@@ -514,7 +522,7 @@ class TrafficWatch:
         return Reply(text, station, instruction=instruction)
 
     def _safety_alert(self, session, station, state, track, own_speed,
-                      p, language):
+                      p, language, contacts=None):
         """The collision the controller cannot wait on: a contact whose
         extrapolated closest approach is inside the alert box, answered
         with the avoiding turn rather than a traffic call."""
@@ -525,7 +533,9 @@ class TrafficWatch:
         if alerted is None:
             alerted = self._alerted = {}
         own_vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        for contact in self.brain.contacts():
+        if contacts is None:
+            contacts = self.brain.contacts()
+        for contact in contacts:
             if contact.on_ground or not contact.written:
                 continue
             if now - alerted.get(contact.written, 0.0) < ALERT_COOLDOWN_S:
