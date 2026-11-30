@@ -112,12 +112,22 @@ class _Arrivals:
                 else:
                     def controller(c, a, s):
                         return c.radar_contact(a, s)
-                self._exchange(
-                    flight, now, "APP",
-                    pilot_first=lambda p, a, s: p.checking_in(
+                def pilot_first(p, a, s):
+                    called = p.checking_in(
                         a, s, flight.altitude_ft, climbing=False,
                         atis_letter=self._atis_letter(flight.language),
-                        type_name=self._type_of(flight)),
+                        type_name=self._type_of(flight))
+                    if getattr(flight, "emergency", False):
+                        # The first the frequency hears of it: the distress
+                        # prefix ahead of everything else, the way the
+                        # books have it -- what is wrong is for the crew to
+                        # say later, the priority starts now.
+                        called = "mayday, mayday, mayday, " + called
+                    return called
+
+                self._exchange(
+                    flight, now, "APP",
+                    pilot_first=pilot_first,
                     controller=controller,
                 )
             # The queue ahead may be longer than the runway takes. Then
@@ -289,6 +299,11 @@ class _Arrivals:
         would have it told to hold and told to leave in the same breath.
         """
         if not flight.ifr or flight.phase != "inbound":
+            return False
+        if getattr(flight, "emergency", False):
+            # Priority traffic is not stacked: the field works it straight
+            # in and the queue absorbs the delay instead of the aeroplane
+            # that cannot take one.
             return False
         sequence = hold_rules.sequence_hold_ahead(self.field.ident)
         ahead = self._arrivals_ahead(flight)

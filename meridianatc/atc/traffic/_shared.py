@@ -198,6 +198,10 @@ class Flight:
     destination_icao: str = ""
     origin_icao: str = ""
     squawk: str = "2000"
+    # Inbound with a declared emergency: squawking 7700, the field gives it
+    # the runway rather than a place in the queue. Rare -- an emergency is
+    # news precisely because it does not happen on every frequency.
+    emergency: bool = False
     # The tail this airframe wears. For a light aeroplane it is the callsign
     # itself; for an airline, a plausible mark from its country of
     # registration, so the map and the traffic lists know more than

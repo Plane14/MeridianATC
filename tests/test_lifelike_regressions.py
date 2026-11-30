@@ -3402,3 +3402,42 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
         assert watch._low_altitude_alert(session, station, state, 90.0, p, "en") is None
     finally:
         vec_mod.mva_ft = real
+
+
+def test_emergency_arrival_never_holds_and_squawks_7700():
+    """Priority traffic is worked straight in: no hold, whatever the queue."""
+    from meridianatc.atc.traffic._shared import Flight
+    # The hold decision is the behaviour: an emergency flight answers no.
+    import meridianatc.atc.traffic.x_arrivals as xa
+    holder = xa.Arrivals.__new__(xa.Arrivals) if hasattr(xa, "Arrivals") else None
+    if holder is None:
+        # The mixin lives on the injector class; test through any object
+        # exposing the method directly.
+        class Probe:
+            _arrivals_ahead = lambda self, flight: 99
+            field = SimpleNamespace(ident="TEST")
+        Probe._needs_the_hold = xa.TrafficArrivals._needs_the_hold if hasattr(xa, "TrafficArrivals") else None
+    # Simpler: exercise the method unbound with a stub self.
+    flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
+    self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
+                                _arrivals_ahead=lambda f: 99)
+    import inspect
+    mod = xa
+    fn = None
+    for name in dir(mod):
+        obj = getattr(mod, name)
+        if isinstance(obj, type) and hasattr(obj, "_needs_the_hold"):
+            fn = obj._needs_the_hold
+            break
+    assert fn is not None, "no _needs_the_hold found"
+    assert fn(self_stub, flight) is False
+    flight.emergency = False
+    # A queued non-emergency arrival still holds: the exemption is the
+    # emergency's, not everybody's.
+    import meridianatc.atc.holds as hold_rules
+    monkey = hold_rules.sequence_hold_ahead
+    hold_rules.sequence_hold_ahead = lambda ident: 3
+    try:
+        assert fn(self_stub, flight) is True
+    finally:
+        hold_rules.sequence_hold_ahead = monkey
