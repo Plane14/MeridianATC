@@ -9,6 +9,8 @@ import pytest
 from meridianatc.atc.autonomous import AutonomousFlight
 from meridianatc.atc.autonomous._shared import AutonomousPhase, AutonomousState
 from meridianatc.atc.autonomous_heli import ENGINE_START, RotorcraftFlight
+from meridianatc.atc.callouts import Callouts, Situation
+from meridianatc.atc.copilot import readback
 from meridianatc.atc.intents import Intent, IntentParser
 from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
 from meridianatc.atc.session import Instruction, station_key
@@ -202,3 +204,44 @@ def test_fo_selects_the_stabilization_gate_from_weather(visibility, expected):
     fo = _fo()
     fo._field_weather = Mock(return_value=Weather(raw="METAR", visibility_sm=visibility))
     assert fo._stabilized_approach_gate() == expected
+
+
+def test_ifr_decision_altitude_and_hundred_above_use_indicated_height():
+    calls = Callouts()
+    situation = Situation("airliner", rules="ifr", minimums=1200,
+                          field_elevation_ft=950)
+    high = AircraftState(on_ground=False, altitude_ft=1400,
+                         indicated_altitude_ft=1350, vertical_speed_fpm=-500)
+    above = AircraftState(on_ground=False, altitude_ft=1350,
+                          indicated_altitude_ft=1300, vertical_speed_fpm=-500)
+    minimum = AircraftState(on_ground=False, altitude_ft=1250,
+                            indicated_altitude_ft=1200, vertical_speed_fpm=-500)
+    assert [call.cue for call in calls._approach(high, above, situation)] == [
+        "approaching_minimums"]
+    assert [call.cue for call in calls._approach(above, minimum, situation)] == [
+        "minimums"]
+
+
+def test_fo_visual_and_special_vfr_entry_readbacks():
+    ph = Phraseology()
+    aircraft = _fo().session.aircraft
+    visual = readback(Instruction("visual_approach", "", "", {"runway": "09"}),
+                      aircraft, ph)
+    assert "visual approach" in visual.lower()
+    assert ph.rwy("09") in visual
+    svfr = readback(Instruction("svfr_entry", "", "", {
+        "vfr_ceiling_ft": 1500, "altimeter": 1007,
+    }), aircraft, ph)
+    assert ph.alt(1500) in svfr
+    assert ph.pressure(1007) in svfr
+
+
+def test_approach_checklist_is_not_started_during_the_missed_approach():
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo._run_checklist_for_phase = Mock()
+    fo._fly_go_around = Mock()
+    state = AircraftState()
+    fo._phase_approach(state, 25)
+    fo._fly_go_around.assert_called_once_with(state, 25)
+    fo._run_checklist_for_phase.assert_not_called()

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from meridianatc.atc.crew import CrewDirector
+from meridianatc.atc.session import Phase
 
 
 def _crew(autonomous: bool, verbosity: str = "normal") -> CrewDirector:
@@ -60,6 +61,21 @@ def test_the_chatty_cockpit_is_flying_the_aeroplane():
     assert chatty.refused("cruise_chat") == "the first officer is flying"
     pilot = _crew(autonomous=False, verbosity="chatty")
     assert pilot.refused("cruise_chat") == ""
+
+
+def test_sterile_cockpit_keeps_safety_calls_and_has_a_low_cruise_exception():
+    crew = _crew(autonomous=False, verbosity="chatty")
+    crew._now = SimpleNamespace(on_ground=False, altitude_ft=9000)
+    crew._session = SimpleNamespace(phase=Phase.DESCENT)
+    assert crew.refused("cruise_chat") == "sterile cockpit"
+    assert crew.refused("service_cockpit") == "sterile cockpit"
+    assert crew.refused("gear_up_final") == ""
+    crew._session.phase = Phase.ENROUTE
+    assert crew.refused("cruise_chat") == ""
+    crew._session.phase = Phase.TAXI_OUT
+    crew._now.on_ground = True
+    crew._now.altitude_ft = 10500
+    assert crew.refused("cruise_chat") == "sterile cockpit"
 
 
 def _ground_state() -> SimpleNamespace:

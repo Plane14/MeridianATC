@@ -3952,6 +3952,34 @@ def test_the_altimeter_is_not_dialled_before_it_is_read_back():
     flight.director.kohlsman.assert_called_once()
 
 
+def test_the_altimeter_switches_at_distinct_transition_altitude_and_level():
+    from meridianatc.navdata.db import transition_altitude, transition_level
+
+    flight, state, _, _ = _radio_flight(phase="climb", on_ground=False)
+    flight.session.altimeter = 980.0
+    ta = transition_altitude("LPPT")
+    state.indicated_altitude_ft = ta - 100
+    flight._dial_radios(state, 1000)
+    flight.director.kohlsman.assert_called_with(980)
+    state.indicated_altitude_ft = ta + 100
+    flight._dial_radios(state, 1010)
+    flight.director.kohlsman.assert_called_with(1013.25)
+
+    flight.state.phase = "descent"
+    tl = transition_level(transition_altitude("LEMD"), 980, "LEMD")
+    state.pressure_altitude_ft = tl + 100
+    state.kohlsman_hpa = 1013.25
+    flight._dial_radios(state, 1020)
+    assert flight.state.altimeter_dialled == 1013.25
+    flight.session.assigned_altitude_ft = tl
+    state.pressure_altitude_ft = tl
+    flight._dial_radios(state, 1030)
+    assert flight.director.kohlsman.call_count == 2
+    flight.session.assigned_altitude_ft = 3500
+    flight._dial_radios(state, 1040)
+    flight.director.kohlsman.assert_called_with(980)
+
+
 def test_a_dial_the_readback_does_not_carry_goes_in_anyway():
     """A figure nobody asked for is not held behind the readback of
     another: the gate is on what the instruction carries, not on the

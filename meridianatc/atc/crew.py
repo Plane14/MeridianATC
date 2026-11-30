@@ -739,6 +739,16 @@ class CrewDirector:
         """Whether this cue is switched on at all."""
         return not self.refused(cue)
 
+    def _sterile_cockpit(self, group: str) -> bool:
+        if group not in ("chatter", "service") or getattr(self, "_now", None) is None:
+            return False
+        phase = getattr(self._session, "phase", None)
+        if phase in (Phase.TAXI_OUT, Phase.HOLDING_SHORT, Phase.LINED_UP,
+                     Phase.TAKEOFF, Phase.LANDING, Phase.LANDED, Phase.TAXI_IN):
+            return True
+        return (not self._now.on_ground and phase != Phase.ENROUTE
+                and self._now.altitude_ft < TEN_THOUSAND_FT)
+
     def refused(self, cue: str) -> str:
         """Which setting stops this cue, by name, or "" if nothing does.
 
@@ -753,6 +763,8 @@ class CrewDirector:
         group = CUE_GROUPS.get(cue, "")
         if not group:
             return "unknown cue"
+        if self._sterile_cockpit(group):
+            return "sterile cockpit"
         # There is no cabin in a light aeroplane or a helicopter: no purser,
         # no passengers to address, no boarding music. It used to be the
         # switches alone, and a C172 got the safety demonstration.
@@ -1783,6 +1795,8 @@ class CrewDirector:
                     # Its moment has gone: a "rotate" the radio held back
                     # is not said at an aeroplane already climbing.
                     late.append(pending)
+                elif self._sterile_cockpit(CUE_GROUPS.get(pending.cue, "")):
+                    CREW.write("line", said=False, cue=pending.cue, why="sterile cockpit")
                 elif pending.cue == "confirm" and self._answered(pending):
                     # The numbers went out on the air before the first
                     # officer could repeat them in here; confirming them

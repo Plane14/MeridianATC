@@ -340,8 +340,9 @@ class Callouts:
             floor = (s.field_elevation_ft + 100.0
                      if s.field_elevation_ft is not None else 2000.0)
             if figure > floor:
-                return (float(previous.altitude_ft or 0.0),
-                        float(state.altitude_ft or 0.0), float(figure))
+                return (float(previous.indicated_altitude_ft or previous.altitude_ft or 0.0),
+                        float(state.indicated_altitude_ft or state.altitude_ft or 0.0),
+                        float(figure))
         return (self._height(previous), self._height(state),
                 float(figure if figure is not None else DEFAULT_MINIMUMS_FT))
 

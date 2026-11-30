@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...navdata.db import transition_altitude, transition_level
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -754,12 +755,40 @@ class _The_radios:
             elif now - self._dialled_at >= 5.0 \
                     and self.sim.set_squawk(want):
                 self._dialled_at = now
-        alt = self._altimeter_hpa(getattr(session, "altimeter", 0.0))
-        if "altimeter" not in owed and alt > 0.0 \
-                and abs(alt - self.state.altimeter_dialled) > 0.2:
+        alt = self._pressure_setting(state, qnh_owed="altimeter" in owed)
+        if alt > 0.0 and abs(alt - self.state.altimeter_dialled) > 0.2:
             have = float(getattr(state, "kohlsman_hpa", 0.0) or 0.0)
             if have > 0.0 and abs(have - alt) <= 0.5:
                 self.state.altimeter_dialled = alt
             elif now - self._dialled_at >= 5.0:
                 self.director.kohlsman(alt)
                 self._dialled_at = now
+
+    def _pressure_setting(self, state, *, qnh_owed: bool) -> float:
+        standard = 1013.25
+        session = self.session
+        qnh = self._altimeter_hpa(getattr(session, "altimeter", 0.0))
+        phase = self.state.phase
+        if not getattr(state, "on_ground", True):
+            if phase in (AutonomousPhase.CLIMB, AutonomousPhase.CRUISE):
+                departure = getattr(session, "departure", None)
+                ta = transition_altitude(getattr(departure, "ident", ""))
+                indicated = self._flown_altitude_ft(state)
+                if qnh and abs(getattr(state, "kohlsman_hpa", 0.0) - standard) < 0.5:
+                    indicated += (qnh - standard) * 27.0
+                if indicated > ta:
+                    return standard
+            elif phase in (AutonomousPhase.DESCENT, AutonomousPhase.APPROACH,
+                           AutonomousPhase.LANDING):
+                destination = getattr(session, "destination", None)
+                ident = getattr(destination, "ident", "")
+                weather = self._field_weather(destination)
+                qnh = qnh or getattr(weather, "qnh_hpa", 0.0)
+                tl = transition_level(transition_altitude(ident), qnh, ident)
+                pressure_alt = (getattr(state, "pressure_altitude_ft", 0.0)
+                                or self._flown_altitude_ft(state))
+                assigned = getattr(session, "assigned_altitude_ft", None)
+                if pressure_alt > tl or (pressure_alt >= tl - 100
+                                         and assigned is not None and assigned >= tl):
+                    return standard
+        return 0.0 if qnh_owed else qnh

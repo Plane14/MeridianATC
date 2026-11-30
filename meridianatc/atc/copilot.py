@@ -143,15 +143,21 @@ def readback(instruction: Instruction, aircraft: Aircraft,
                 else _approach_named(instruction.text),
                 str(values.get("runway", "")),
                 0.0 if visual else float(values.get("altitude_ft", 0) or 0))
-        if kind == "approach_clearance":
+        if kind in ("approach_clearance", "visual_approach"):
             # Not the hold-short frame the runway-only fallback gives, which
             # read "hold short runway two two" back to an approach clearance
             # and set off a loop of corrections.
             return speech.approach(
-                aircraft, _approach_named(instruction.text),
+                aircraft, phraseology.approach_name("VISUAL") if kind == "visual_approach"
+                else _approach_named(instruction.text),
                 str(values.get("runway", "")),
                 float(values.get("altitude_ft", 0) or 0),
                 float(values.get("altimeter", 0) or 0))
+        if kind == "svfr_entry" and values.get("vfr_ceiling_ft"):
+            body = phraseology.alt(float(values["vfr_ceiling_ft"]))
+            if values.get("altimeter"):
+                body += ", " + phraseology.pressure(float(values["altimeter"]))
+            return speech.report(aircraft, body)
         if kind == "ifr_clearance":
             return speech.clearance(
                 aircraft,

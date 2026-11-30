@@ -66,6 +66,8 @@ class _The_phase_machine:
             self._goto_sub("clearance")
 
         elif sub == "clearance":
+            if not self._checklists_settled():
+                return
             # A crew's habits are settled once, the way the filing below
             # is: this one will take an intersection entry over the long
             # taxi to the numbers, where the runway has a legal one to
@@ -447,6 +449,9 @@ class _The_phase_machine:
             self._stop(state)
             return
         self._run_checklist_for_phase("before_takeoff")
+        if not self._checklists_settled():
+            self._stop(state)
+            return
 
         # "Line up and wait" puts the aeroplane on the runway; the takeoff
         # clearance is what starts the roll. The aeroplane only goes if it
@@ -1967,7 +1972,6 @@ class _The_phase_machine:
 
     def _phase_approach(self, state, now: float) -> None:
         """The approach: intercept, stabilize, land or go around."""
-        self._run_checklist_for_phase("approach")
         if not self.state.sub:
             # Entering the approach names the sub-step: "intercept" is
             # where the windshear and weather gates look for the
@@ -1979,6 +1983,7 @@ class _The_phase_machine:
         if sub == "go_around":
             self._fly_go_around(state, now)
             return
+        self._run_checklist_for_phase("approach")
 
         if self._fly_orbit(state):
             # Round the orbit the tower gave: nothing of the final is
