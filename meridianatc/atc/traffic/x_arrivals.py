@@ -15,6 +15,13 @@ from ._shared import (
     wind_snapshot,
 )
 
+# Below this spacing simultaneous independent parallel approaches are not
+# authorised and the pair is worked as one dependent stream. FAA JO
+# 7110.65 5-9-6's independent floor is higher with precision monitoring;
+# without simulating a PRM the conservative floor for ordinary radar
+# monitoring is the honest one.
+PARALLEL_INDEPENDENT_FT = 4300.0
+
 
 def _reciprocal(runway: str) -> str:
     digits = "".join(ch for ch in (runway or "") if ch.isdigit())
@@ -285,11 +292,58 @@ class _Arrivals:
         count = 0
         for other in self._approaching(ignore=flight):
             theirs = _runway_key(other.runway or self.field.arrival_runway)
-            if theirs != strip and _strips_parallel(theirs, strip):
+            if theirs != strip and _strips_parallel(theirs, strip)                     and not self._dependent_parallel(theirs, strip):
                 continue
             if other.distance_nm <= flight.distance_nm:
                 count += 1
         return count
+
+    def _dependent_parallel(self, a: str, b: str) -> bool:
+        """Whether a parallel pair is too close for independent operations.
+
+        FAA JO 7110.65 5-9-6: simultaneous independent parallel approaches
+        need the centrelines well apart (thousands of feet; the precise
+        figure depends on the radar and the monitoring). Where a field's
+        parallels are closer than the independent floor the approaches are
+        dependent -- one stream, staggered -- which the queue already knows
+        how to do if the pair is simply not exempted from it.
+        """
+        spacing = self._parallel_spacing_ft(a, b)
+        if spacing is None:
+            # No geometry, no exemption: closer together is the safe guess.
+            return True
+        return spacing < PARALLEL_INDEPENDENT_FT
+
+    def _parallel_spacing_ft(self, a: str, b: str) -> float | None:
+        """The lateral distance between the two centrelines, in feet."""
+        try:
+            import math
+
+            def end_row(key: str):
+                end = key.split("/")[0]
+                rows = self.navdb.runways(self.field.ident) or []
+                for row in rows:
+                    for side in ("le", "he"):
+                        if getattr(row, f"{side}_ident", "") == end:
+                            return (float(getattr(row, f"{side}_lat", 0.0)),
+                                    float(getattr(row, f"{side}_lon", 0.0)),
+                                    float(getattr(row, f"{side}_heading", 0.0)
+                                          or 0.0))
+                return None
+
+            first, second = end_row(a), end_row(b)
+            if first is None or second is None:
+                return None
+            lat1, lon1, _h = first
+            lat2, lon2, heading_deg = second
+            heading = math.radians(heading_deg)
+            dy = (lat2 - lat1) * 364000.0          # feet per degree latitude
+            dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
+            # The spacing is the across-track part: the vector between the
+            # thresholds, the along-track part projected out of it.
+            return abs(dx * math.cos(heading) - dy * math.sin(heading))
+        except Exception:
+            return None
 
     def _needs_the_hold(self, flight: Flight) -> bool:
         """Whether the queue is longer than the runway takes.

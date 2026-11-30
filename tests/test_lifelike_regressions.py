@@ -3412,7 +3412,6 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
     self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
                                 _arrivals_ahead=lambda f: 99)
     mod = xa
-    fn = None
     for name in dir(mod):
         obj = getattr(mod, name)
         if isinstance(obj, type) and hasattr(obj, "_needs_the_hold"):
@@ -3430,3 +3429,47 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
         assert fn(self_stub, flight) is True
     finally:
         hold_rules.sequence_hold_ahead = monkey
+
+
+def test_close_parallels_share_one_arrival_queue():
+    """Parallel centrelines too close for independent ops are worked as a
+    single dependent stream; wide ones sequence independently."""
+    import meridianatc.atc.traffic.x_arrivals as xa
+    cls = None
+    for name in dir(xa):
+        obj = getattr(xa, name)
+        if isinstance(obj, type) and hasattr(obj, "_dependent_parallel"):
+            cls = obj
+            break
+    assert cls is not None
+
+    class Row:
+        le_ident, he_ident = "09L", "27R"
+        le_lat, le_lon, le_heading = 51.0, 0.0, 90.0
+        he_lat, he_lon, he_heading = 51.0, 0.02, 270.0
+
+    class RowClose(Row):
+        # 3000 ft north: dependent pair.
+        le_lat, le_lon = 51.00822, 0.02
+
+    def make(rows):
+        self_stub = SimpleNamespace(
+            field=SimpleNamespace(ident="TEST"),
+            navdb=SimpleNamespace(runways=lambda ident: rows))
+        self_stub._parallel_spacing_ft = lambda a, b:             cls._parallel_spacing_ft(self_stub, a, b)
+        return self_stub
+
+    # 09L threshold at (51.0, 0.0); a parallel 09R 1500m north is wide.
+    wide = Row()
+    class RowWide:
+        le_ident, he_ident = "09R", "27L"
+        le_lat, le_lon, le_heading = 51.0137, 0.02, 90.0   # ~5000 ft north
+        he_lat, he_lon, he_heading = 51.0137, 0.0, 270.0
+    assert cls._dependent_parallel(make([wide, RowWide]), "09L/27R", "09R/27L") is False
+    class RowNarrow:
+        le_ident, he_ident = "09R", "27L"
+        le_lat, le_lon, le_heading = 51.005, 0.02, 90.0    # ~3000 ft north
+        he_lat, he_lon, he_heading = 51.005, 0.0, 270.0
+    assert cls._dependent_parallel(make([wide, RowNarrow]), "09L/27R", "09R/27L") is True
+    # No geometry: the dependent answer is the safe one.
+    assert cls._dependent_parallel(make([]), "09L/27R", "09R/27L") is True
