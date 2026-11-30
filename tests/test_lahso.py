@@ -665,3 +665,19 @@ def test_published_taxiway_lahso_rows_are_exact():
     # No row, no taxiway LAHSO: nothing is invented for other fields.
     assert lahso.published_taxiway_ald("KJFK", "04L") == []
     assert lahso.published_taxiway_ald("KATL", "09R") == [("J", 8627.0)]
+
+
+def test_taxiway_lahso_readback_names_the_taxiway():
+    p = Phraseology("faa")
+    aircraft = Aircraft(parse_callsign("N123AB"), type_code="C172")
+    readback = PilotSpeech("en", p).land(aircraft, "27",
+                                         hold_short="taxiway B13")
+    low = readback.lower()
+    assert "holding short of taxiway b13" in low
+    from meridianatc.atc.intents import extract_hold_short
+    # No runway number in it: the hold-short is acknowledged, not assigned.
+    assert extract_hold_short(readback) is True
+    # A runway hold-short still parses to the runway, so the two are never
+    # confused in the readback checker.
+    runway = PilotSpeech("en", p).land(aircraft, "27", hold_short="18")
+    assert extract_hold_short(runway) == "18"
