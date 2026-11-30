@@ -1566,6 +1566,28 @@ class Phraseology:
             return self.resume_normal_speed(aircraft)
         return _join(aircraft.spoken(True), "no speed restrictions") + "."
 
+    def traffic_alert(self, aircraft: Aircraft, oclock: int,
+                      distance_nm: float, direction: str,
+                      heading: float) -> str:
+        """The safety alert that outranks everything else on the frequency.
+
+        FAA JO 7110.65 2-1-6: "TRAFFIC ALERT (call sign) (position) ADVISE
+        YOU TURN LEFT/RIGHT (heading) IMMEDIATELY". ICAO's avoiding-action
+        form (Doc 4444 chapter 12) leads with the word "avoiding" because it
+        is the instruction, not a description of one.
+        """
+        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
+                 6: "six", 7: "seven", 8: "eight", 9: "niner", 10: "ten",
+                 11: "eleven", 12: "twelve"}
+        where = f"{words.get(oclock, self.d(oclock))} o'clock, "                 f"{sp.distance(distance_nm, self.digit_dialect)}"
+        turn = (f"turn {direction} heading {self.hdg(heading)}"
+                if direction else f"fly heading {self.hdg(heading)}")
+        if self.dialect == "faa":
+            body = f"traffic alert, traffic {where}, advise you {turn} immediately"
+        else:
+            body = f"traffic {where}, avoiding action, {turn} immediately"
+        return _join(aircraft.spoken(True), body) + "."
+
     def traffic_advisory(
         self, aircraft: Aircraft, oclock: int, distance_nm: float,
         direction: str = "", traffic_type: str = "", altitude_ft: float = 0.0,

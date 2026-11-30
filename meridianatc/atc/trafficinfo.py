@@ -53,6 +53,15 @@ _PICK_REASK_S = 30.0
 # and a thousand feet: the RVSM level next to its own, which is the only
 # traffic a controller separating it would mention.
 IFR_CALL_WITHIN_FT = 1000.0
+
+# The safety-alert tier above routine advisories (JO 7110.65 2-1-6): a
+# conflict this close, this soon, is no longer pointed out -- the crew is
+# told to turn.
+ALERT_MISS_NM = 0.6
+ALERT_VERT_FT = 600.0
+ALERT_TIME_S = 45.0
+# One alert per conflict: the same pair is not re-alerted inside a minute.
+ALERT_COOLDOWN_S = 60.0
 # Past these, a called contact is no longer a factor whatever its geometry.
 NO_FACTOR_NM = 6.0
 NO_FACTOR_FT = 2000.0
@@ -344,6 +353,21 @@ class TrafficWatch:
 
         if station is None or station.position not in ("APP", "DEP", "CTR"):
             return None
+        if state is None or not state.has_position or state.on_ground:
+            return None
+        # Safety alerts are not advisory service: approach and departure
+        # owe an IFR flight the same avoiding turn a centre does, whether
+        # or not routine traffic calls are part of the service.
+        pre_track = course_over_ground(state)
+        if (pre_track is not None and session.established_with(station)
+                and self.brain.staffed(station)):
+            p0 = self.brain.for_station(station, language)
+            alert = self._safety_alert(
+                session, station, state, pre_track,
+                float(getattr(state, "ground_speed_kt", 0.0) or 100.0),
+                p0, language)
+            if alert is not None:
+                return alert
         within_ft = CALL_WITHIN_FT
         if session.ifr:
             # A centre with radar, and only a centre: departure and approach
@@ -404,6 +428,62 @@ class TrafficWatch:
         instruction = session.remember(Instruction(
             "traffic", station_key(station), text, {}, readback_required=False))
         return Reply(text, station, instruction=instruction)
+
+    def _safety_alert(self, session, station, state, track, own_speed,
+                      p, language):
+        """The collision the controller cannot wait on: a contact whose
+        extrapolated closest approach is inside the alert box, answered
+        with the avoiding turn rather than a traffic call."""
+        from .controller import Reply
+
+        now = time.monotonic()
+        alerted = getattr(self, "_alerted", None)
+        if alerted is None:
+            alerted = self._alerted = {}
+        own_vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        for contact in self.brain.contacts():
+            if contact.on_ground or not contact.written:
+                continue
+            if now - alerted.get(contact.written, 0.0) < ALERT_COOLDOWN_S:
+                continue
+            miss, seconds, vertical = closest_approach(
+                state.latitude, state.longitude,
+                float(state.altitude_ft or 0.0), track, own_speed,
+                contact.latitude, contact.longitude,
+                float(contact.altitude_ft or 0.0),
+                float(contact.heading or 0.0),
+                float(contact.ground_speed_kt or 100.0),
+                own_vs_fpm=own_vs,
+                vs_fpm=float(getattr(contact, "vertical_rate_fpm", 0.0) or 0.0),
+                horizon_s=ALERT_TIME_S)
+            if not (0.0 < seconds <= ALERT_TIME_S
+                    and miss <= ALERT_MISS_NM
+                    and vertical <= ALERT_VERT_FT):
+                continue
+            where = relative(state.latitude, state.longitude,
+                             float(state.altitude_ft or 0.0), track,
+                             contact.latitude, contact.longitude,
+                             float(contact.altitude_ft or 0.0),
+                             float(contact.heading or 0.0),
+                             own_speed=own_speed,
+                             speed=float(contact.ground_speed_kt or 100.0))
+            # Away from the traffic: a contact on the right is avoided to
+            # the left, and a head-on one always to the right -- the same
+            # instinct the rules of the air teach.
+            direction = "left" if where.oclock in (1, 2, 3, 4, 5) else "right"
+            heading = (track + (-90.0 if direction == "left" else 90.0)) % 360.0
+            alerted[contact.written] = now
+            text = p.traffic_alert(session.aircraft, where.oclock,
+                                   where.distance_nm, direction, heading)
+            decision("traffic_alert", contact=contact.written,
+                     miss_nm=round(miss, 2), seconds=round(seconds),
+                     vertical_ft=round(vertical), turn=direction)
+            instruction = session.remember(Instruction(
+                "traffic_alert", station_key(station), text, {},
+                readback_required=False))
+            session.aircraft.language = getattr(p, "language", "en")
+            return Reply(text, station, instruction=instruction)
+        return None
 
     def _pick(self, eligible):
         """Which eligible contact gets the call: the closest, or the one the

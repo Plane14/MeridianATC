@@ -3319,3 +3319,43 @@ def test_minimum_fuel_is_not_put_in_a_sequence_hold(monkeypatch):
     session.hold_requested = True
     reason, _ahead = watch._hold_reason(session, destination, None, None)
     assert reason == "requested"
+
+
+def test_traffic_alert_fires_on_a_collision_course():
+    """JO 7110.65 2-1-6: a conflict inside the alert box is an avoiding
+    turn, not a traffic call."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    session.ifr = True
+    p = Phraseology("faa")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.staffed = Mock(return_value=True)
+    # Head-on, same altitude, 3 miles apart at a combined 240 kt: closest
+    # approach is zero miles in under a minute.
+    contact = SimpleNamespace(
+        written="N2", type_code="C172", latitude=51.0, longitude=0.04,
+        altitude_ft=3000.0, heading=270.0, ground_speed_kt=120.0,
+        vertical_rate_fpm=0.0, on_ground=False, observed=False)
+    brain.contacts = Mock(return_value=[contact])
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="TEST", position="CTR", mhz=124.5)
+    session.establish(station)
+    state = SimpleNamespace(latitude=51.0, longitude=0.0, altitude_ft=3000.0,
+                            heading_true=90.0, track_true=90.0,
+                            ground_speed_kt=120.0, vertical_speed_fpm=0.0,
+                            on_ground=False, has_position=True)
+    reply = watch._safety_alert(session, station, state, 90.0, 120.0, p, "en")
+    assert reply is not None
+    low = reply.text.lower()
+    assert "traffic alert" in low
+    assert "immediately" in low
+    # A contact behind and opening is never an alert.
+    contact.latitude = 50.95
+    contact.longitude = -0.05
+    watch2 = TrafficWatch(brain)
+    assert watch2._safety_alert(session, station, state, 90.0, 120.0, p, "en") is None
