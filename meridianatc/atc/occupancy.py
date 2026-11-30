@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import SimpleNamespace
 
+from ..navdata.db import normalize_runway
 from .circuit import runway_frame, runway_length_nm
 from .final import CONE_DEG, final_for
 
@@ -79,6 +80,22 @@ def _turn(a: float, b: float) -> float:
     return abs(((a - b) + 540.0) % 360.0 - 180.0)
 
 
+def runway_half_width_nm(navdb, ident: str, runway: str) -> float:
+    """Half the published width of ``runway``, or 0.0 where the data does
+    not say. The 75 ft floor mirrors the strip test in navdata/db.py."""
+    wanted = normalize_runway(runway)
+    try:
+        rows = navdb.runways(ident)
+    except Exception:
+        return 0.0
+    for rw in rows:
+        names = {normalize_runway(getattr(rw, "le_ident", "") or ""),
+                 normalize_runway(getattr(rw, "he_ident", "") or "")}
+        if wanted in names:
+            return max(float(getattr(rw, "width_ft", 0.0) or 0.0), 75.0)                 / 2.0 / FT_PER_NM
+    return 0.0
+
+
 def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
     """Everybody on the strip of ``runway`` (either end), nearest the
     threshold first."""
@@ -87,6 +104,15 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
         return []
     length = runway_length_nm(navdb, airport.ident, runway)
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    # An aeroplane aligned with the centreline is on the runway when it is
+    # on the pavement: the published half-width plus a small taxiway-edge
+    # margin. Where the data has no width the fixed tolerance stands. The
+    # fixed 0.03 NM (~55 m) reached well onto the close parallel taxiways
+    # real fields build 60-90 m off the centreline, reading taxiing traffic
+    # as a runway occupant that was never on the strip.
+    published = runway_half_width_nm(navdb, airport.ident, runway)
+    margin_nm = 30.0 / FT_PER_NM          # ~10 m of wing/taxi error
+    aligned_width = (published + margin_nm) if published else ACROSS_ALIGNED_NM
     found = []
     for contact in contacts:
         if not contact.on_ground and contact.altitude_ft - elevation > STILL_ON_IT_FT:
@@ -97,7 +123,7 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
             continue
         axis = min(_turn(contact.heading, final.course),
                    _turn(contact.heading, final.course + 180.0))
-        width = ACROSS_ALIGNED_NM if axis <= ALIGNED_DEG else ACROSS_NM
+        width = aligned_width if axis <= ALIGNED_DEG else ACROSS_NM
         if abs(across) > width:
             continue
         found.append(OnRunway(contact, along, contact.ground_speed_kt >= 5.0))
