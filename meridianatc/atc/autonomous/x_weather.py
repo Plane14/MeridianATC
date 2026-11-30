@@ -1030,6 +1030,27 @@ class _Weather:
                        "autonomous.limits.runway_condition")
         return False
 
+    def _arm_runway_autobrake(self, state, *, arriving: bool) -> None:
+        position = getattr(state, "autobrake_pos", None)
+        if (position is None or not 0 <= position <= 5
+                or not getattr(getattr(self.session, "profile", None), "airliner", False)):
+            return
+        if not arriving:
+            if state.source == "xplane" and position != 0:
+                self.director.write("AUTO BRAKE SWITCH CB", 0.0)
+            return
+        code = self._runway_condition_code(True, state)
+        if code == 6:
+            return
+        high = code <= 3
+        if state.source == "xplane":
+            level = 5 if high else 3
+            if position < level:
+                self.director.write("AUTO BRAKE SWITCH CB", float(level))
+        elif state.source == "simconnect" and position < (5 if high else 3):
+            event = b"AUTOBRAKE_HI_SET" if high else b"AUTOBRAKE_MED_SET"
+            self.director.once(f"landing_autobrake_{code}", event)
+
     def _weather_below_minima(self, state) -> bool:
         """Whether the field's own report puts the approach out: the
         ceiling under the minima, or the visibility under what the

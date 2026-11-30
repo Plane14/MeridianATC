@@ -949,6 +949,7 @@ class _The_phase_machine:
                     return
                 if not self._contaminated_runway_usable(state, arriving=False):
                     return
+                self._arm_runway_autobrake(state, arriving=False)
                 # The power events are one-shot: a new roll is a new
                 # press of TO/GA and THROTTLE_FULL.
                 self.director.forget("takeoff_power", "toga")
@@ -2324,7 +2325,7 @@ class _The_phase_machine:
                 # comes out -- graduated with speed the way the
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
-                code = self._runway_condition_code(True)
+                code = self._runway_condition_code(True, state)
                 if code < 6:
                     brake = min(1.0, brake + (6 - code) * 0.15)
                 if not tail and not castor:

@@ -199,6 +199,26 @@ def test_msfs_ice_observed_after_lineup_prevents_starting_the_roll():
     fo._goto_sub.assert_called_once_with("roll")
 
 
+def test_runway_autobrake_uses_each_simulators_native_control():
+    fo = _fo()
+    fo.session.profile = SimpleNamespace(airliner=True)
+    fo.sim = None
+    fo._dir = Mock(sim=None)
+    fo._runway_condition_code = Mock(return_value=3)
+    state = AircraftState(source="simconnect", autobrake_pos=1)
+    fo._arm_runway_autobrake(state, arriving=True)
+    fo.director.once.assert_called_once_with("landing_autobrake_3", b"AUTOBRAKE_HI_SET")
+
+    state.source = "xplane"
+    fo._arm_runway_autobrake(state, arriving=True)
+    fo._arm_runway_autobrake(state, arriving=False)
+    assert [args for args, _ in fo.director.write.call_args_list] == [
+        ("AUTO BRAKE SWITCH CB", 5.0), ("AUTO BRAKE SWITCH CB", 0.0)]
+    state.autobrake_pos = None
+    fo._arm_runway_autobrake(state, arriving=True)
+    assert fo.director.write.call_count == 2
+
+
 @pytest.mark.parametrize("visibility,expected", [(2, 1000), (8, 500)])
 def test_fo_selects_the_stabilization_gate_from_weather(visibility, expected):
     fo = _fo()

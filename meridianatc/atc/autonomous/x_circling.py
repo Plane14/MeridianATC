@@ -205,6 +205,8 @@ class _Circling:
             self._set_flaps(state, self.performance.landing_flaps or 1.0)
             self.state.configured = "flaps_full"
         d.spoilers_arm(True)
+        if self.state.configured in ("flaps_landing", "flaps_full"):
+            self._arm_runway_autobrake(state, arriving=True)
         # Approach speed: Vapp where known, the type's figure otherwise.
         vapp = self._vapp(state)
         self.director.speed(vapp)
@@ -464,6 +466,7 @@ class _Circling:
         # keeping it would send the next pass around the moment it sank
         # below sixty feet.
         self.state.flare_at = 0.0
+        self.director.forget(*(f"landing_autobrake_{code}" for code in range(6)))
         # Missed approach altitude: what was assigned, else the
         # procedure's own where the recipe knows it, else a safe pattern
         # height -- but never below the aeroplane. A stale low
