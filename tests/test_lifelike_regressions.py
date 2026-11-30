@@ -3406,7 +3406,6 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
 
 def test_emergency_arrival_never_holds_and_squawks_7700():
     """Priority traffic is worked straight in: no hold, whatever the queue."""
-    from meridianatc.atc.traffic._shared import Flight
     # The hold decision is the behaviour: an emergency flight answers no.
     import meridianatc.atc.traffic.x_arrivals as xa
     holder = xa.Arrivals.__new__(xa.Arrivals) if hasattr(xa, "Arrivals") else None
@@ -3421,7 +3420,6 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
     flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
     self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
                                 _arrivals_ahead=lambda f: 99)
-    import inspect
     mod = xa
     fn = None
     for name in dir(mod):
