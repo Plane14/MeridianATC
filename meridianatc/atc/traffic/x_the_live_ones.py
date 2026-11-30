@@ -453,7 +453,15 @@ class _The_live_ones:
         flight.latitude = one.latitude
         flight.longitude = one.longitude
         flight.altitude_ft = one.altitude_ft
-        flight.heading = one.heading
+        # The simulator reports magnetic headings; everywhere else a
+        # flight's heading is true, because the geometry it is compared
+        # against -- runway courses, final cones -- is true.
+        try:
+            from ...navdata.magvar import to_true, variation
+            flight.heading = to_true(float(one.heading or 0.0),
+                                     variation(one.latitude, one.longitude))
+        except (TypeError, ValueError):
+            flight.heading = one.heading
         flight.ground_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm
         flight.on_ground = one.on_ground

@@ -115,11 +115,19 @@ def from_flight(flight) -> Contact:
 
 
 def from_seen(one) -> Contact:
+    # Simulator-reported headings are magnetic; the controller's geometry
+    # is true, so observed contacts are converted at the door.
+    from ..navdata.magvar import to_true, variation
+    try:
+        heading = to_true(float(one.heading or 0.0),
+                          variation(one.latitude, one.longitude))
+    except (TypeError, ValueError):
+        heading = float(one.heading or 0.0)
     return Contact(
         written=(one.callsign or one.registration or "").strip().upper(),
         type_code=one.type_code, latitude=one.latitude,
         longitude=one.longitude, altitude_ft=float(one.altitude_ft or 0.0),
-        heading=float(one.heading or 0.0),
+        heading=heading,
         ground_speed_kt=float(one.ground_speed_kt or 0.0),
         vertical_rate_fpm=float(one.vertical_speed_fpm or 0.0),
         on_ground=bool(one.on_ground), observed=True)
