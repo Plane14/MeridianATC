@@ -284,6 +284,48 @@ class _Working_the_user:
         return normalize_runway(runway) in strip(accepted)
 
 
+    def _intersecting_departure_traffic(self, airport, runway, p):
+        """Traffic information for a takeoff clearance with an aircraft
+        holding in position on a crossing runway.
+
+        JO 7110.65 3-9-8/3-10-3: simultaneous use of intersecting runways
+        is the exception that proves the rule -- when somebody is holding
+        in position on the crossing strip, the takeoff clearance carries
+        the traffic ("traffic holding in position runway three-one"), so
+        the rolling crew knows exactly who they are passing ahead of.
+        """
+        language = getattr(p, "language", "en")
+        for hit, occupants, _finals in self._intersecting_operations(
+                airport, runway):
+            for one in occupants:
+                contact = getattr(one, "contact", one)
+                speed = float(getattr(contact, "ground_speed_kt",
+                                      getattr(contact, "speed_kt", 0.0))
+                              or 0.0)
+                if speed > 15.0:
+                    # Rolling or crossing at speed is a conflict the
+                    # clearance itself is withheld for, not a traffic
+                    # advisory inside one.
+                    continue
+                try:
+                    who = (contact.indefinite(language)
+                           or contact.describe(language))
+                except (AttributeError, TypeError):
+                    who = getattr(contact, "written", "traffic")
+                decision("takeoff", airport=getattr(airport, "ident", ""),
+                         runway=runway, said="traffic_holding",
+                         crossing=hit.runway,
+                         traffic=getattr(contact, "written", None))
+                # FAA "traffic holding in position"; the rest of the
+                # world's line-up-and-wait words for the same picture.
+                if getattr(p, "dialect", "") == "faa":
+                    doing = "holding in position runway"
+                else:
+                    doing = "lining up runway"
+                return (f"traffic, {who} {doing} "
+                        f"{p.rwy(hit.runway)}")
+        return ""
+
     def acknowledged_lahso_traffic(self, airport, runway: str, p) -> str:
         """Traffic information for a crossing arrival whose LAHSO readback
         protects ``runway``.
@@ -976,6 +1018,9 @@ class _Working_the_user:
                          observed=soon[0].contact.observed)
             if not traffic:
                 traffic = self.acknowledged_lahso_traffic(
+                    airport, runway, p)
+            if not traffic and self.realism.conditional_clearances:
+                traffic = self._intersecting_departure_traffic(
                     airport, runway, p)
             intersection = (say_words(
                 station.ident, [session.departure_intersection])[0]
