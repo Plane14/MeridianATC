@@ -385,7 +385,10 @@ class _Working_the_user:
         conflicts = [(hit, occupants, finals) for hit, occupants, finals in rows
                      if occupants or finals]
         if not conflicts:
-            return None
+            return self._taxiway_lahso(
+                session, station, weather, p, airport, runway,
+                station_name=station_name, sequence=sequence,
+                caution=caution, state=state)
         hit, occupants, finals = conflicts[0]
         other = occupants[0] if occupants else finals[0]
         contact = other.contact
@@ -473,6 +476,124 @@ class _Working_the_user:
         instruction = session.remember(
             Instruction("continue_approach", station_key(station), text, {},
                         readback_required=False))
+        return Reply(text, station, instruction=instruction)
+
+    def _taxiway_lahso(self, session, station, weather, p, airport, runway,
+                       *, station_name: str, sequence: str, caution: str,
+                       state) -> Reply | None:
+        """A FAA LAHSO landing clearance holding short of a taxiway where
+        traffic is crossing the landing runway, or None.
+
+        JO 7110.65 3-10-5 treats a taxiway hold point exactly like a
+        crossing runway -- the published chart supplement has its own
+        rows for them -- but the traffic is the aeroplane crossing the
+        strip on the taxiway rather than an operation on another runway.
+        Returns None when there is no crossing traffic to separate from.
+        """
+        language = language_of(p)
+        if getattr(p, "region", "icao") != "faa" or language != "en":
+            return None
+        if session.pattern_work:
+            return None
+        from ..lahso import (
+            FT_PER_NM,
+            acceptable,
+            published_taxiway_ald,
+            runway_vgsi,
+            visual_reference_acceptable,
+            weather_acceptable,
+        )
+        rows = published_taxiway_ald(airport.ident, runway)
+        if not rows:
+            return None
+        layout = self._layout_for(getattr(airport, "ident", ""))
+        if layout is None:
+            return None
+        from ..taxi import crossing_traffic, runway_lines, taxiway_crossings
+        try:
+            runways = self.navdb.runways(airport.ident)
+        except Exception:
+            return None
+        lines = runway_lines(layout, runways)
+        hits = [hit for hit in taxiway_crossings(layout, lines)
+                if any(hit.taxiway == name
+                       and runway in hit.ends for name, _ald in rows)]
+        if not hits:
+            return None
+        near = crossing_traffic(layout, hits, self.contacts())
+        if not near:
+            return None
+        hit, contact, metres = near[0]
+        # Standing still well short of the strip is not an operation the
+        # landing has to be protected from.
+        if (float(getattr(contact, "ground_speed_kt", 0.0) or 0.0) <= 0.5
+                and metres > 60.0):
+            return None
+        final = final_for(self.navdb, airport.ident, runway)
+        if final is None:
+            return None
+        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+        agl = (float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+               if state is not None else 9999.0)
+        if state is not None and not agl:
+            agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+        carrier = bool(session.profile.airliner)
+        visual_ok = visual_reference_acceptable(
+            self.navdb, airport, runway, air_carrier=carrier,
+            approaches=getattr(self, "approach_data", {}).get(airport.ident))
+        vgsi = runway_vgsi(self.navdb, airport.ident, runway)
+        weather_ok = weather_acceptable(
+            weather, final.course, air_carrier=carrier, vgsi=vgsi)
+        ald = next((float(a) for name, a in rows if name == hit.taxiway), 0.0)
+        if not ald:
+            return None
+        line = next((ln for ln in lines if runway in ln.ends), None)
+        if line is None:
+            return None
+        from ..lahso import Crossing
+        lat, lon = layout.to_latlon(hit.x, hit.z)
+        point = Crossing(hit.taxiway, ald / FT_PER_NM, 0.0, lat, lon)
+        can = (weather_ok and visual_ok
+               and acceptable(point, session.aircraft.type_code,
+                              light=not session.profile.airliner,
+                              agl_ft=agl, ald_ft=ald,
+                              elevation_ft=elevation))
+        if not can:
+            return None
+        try:
+            who = contact.indefinite(language)
+        except (AttributeError, TypeError):
+            who = str(getattr(contact, "written", "") or "traffic")
+        traffic = (f"traffic, {who} crossing runway "
+                   f"{p.rwy(runway)} at taxiway {hit.taxiway}")
+        text = p.cleared_to_land(
+            session.aircraft, runway, weather,
+            station=station_name, sequence=sequence,
+            abbreviated=bool(session.established_with(station)),
+            caution=caution, hold_short="",
+            traffic=traffic)
+        # The phrasebook only knows runway hold-shorts; replace the missing
+        # hold-short clause with the taxiway one.
+        hold = f"hold short of taxiway {hit.taxiway}"
+        cleared = "cleared to land"
+        if cleared in text and hold not in text:
+            text = text.replace(cleared, cleared + ", " + hold, 1)
+        values = {"runway": runway, "lahso_runway": "taxiway " + hit.taxiway,
+                  "hold_short": hit.taxiway,
+                  "lahso_lat": lat, "lahso_lon": lon,
+                  "lahso_distance_nm": ald / FT_PER_NM}
+        session.cleared_landing = True
+        session.landing_withheld = False
+        session.phase = Phase.LANDING
+        session.allow_runway(runway)
+        session.note_clearance_wind(weather)
+        decision("landing_clearance", said="lahso_taxiway",
+                 airport=airport.ident, runway=runway,
+                 hold_short=hit.taxiway, ald_ft=round(ald),
+                 traffic=contact.written or None)
+        instruction = session.remember(
+            Instruction("landing_clearance", station_key(station), text,
+                        values))
         return Reply(text, station, instruction=instruction)
 
     def landing_or_withheld(self, session, station, weather, p, airport,
