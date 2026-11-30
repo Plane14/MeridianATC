@@ -795,6 +795,21 @@ def _civil_hour(tzname: str, lon: float) -> float:
     return field_hour(lon)
 
 
+#: The runway picture is not as fixed as it looks: the simulator publishes
+#: its own runways over the database's when it connects
+#: (:meth:`NavDB.set_sim_runways`). Anything caching answers drawn from it
+#: registers a clearer here, and every mutation fires them.
+RUNWAY_CHANGE_HOOKS: list = []
+
+
+def _runways_changed() -> None:
+    import contextlib
+
+    for hook in list(RUNWAY_CHANGE_HOOKS):
+        with contextlib.suppress(Exception):
+            hook()
+
+
 class NavDB:
     """Read-only accessor for the nav database."""
 
@@ -1485,6 +1500,7 @@ class NavDB:
             self._sim_runways[ident] = tuple(runways)
         else:
             self._sim_runways.pop(ident, None)
+        _runways_changed()
 
     def use_runway_cache(self, cache) -> None:
         """Read the simulator's runways kept from earlier sessions
@@ -1493,6 +1509,7 @@ class NavDB:
         machine."""
         self._runway_cache = cache
         self._cached_runways = {}
+        _runways_changed()
 
     def runway_source(self, ident: str) -> str:
         """Where ``ident``'s runways come from now: sim, cache or db."""

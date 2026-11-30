@@ -17,6 +17,7 @@ strip, and an aeroplane in the final-approach cone of an end
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 from types import SimpleNamespace
 
 from ..navdata.db import normalize_runway
@@ -82,7 +83,18 @@ def _turn(a: float, b: float) -> float:
 
 def runway_half_width_nm(navdb, ident: str, runway: str) -> float:
     """Half the published width of ``runway``, or 0.0 where the data does
-    not say. The 75 ft floor mirrors the strip test in navdata/db.py."""
+    not say. The 75 ft floor mirrors the strip test in navdata/db.py.
+
+    Published data, asked of every scan of every tick: worked out once
+    per runway."""
+    try:
+        return _runway_half_width_nm(navdb, ident, runway)
+    except TypeError:
+        return _runway_half_width_nm.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _runway_half_width_nm(navdb, ident: str, runway: str) -> float:
     wanted = normalize_runway(runway)
     try:
         rows = navdb.runways(ident)
@@ -247,3 +259,10 @@ def departure_conflicts(navdb, airport, runway: str, contacts,
 
 __all__ = ["OnFinal", "OnRunway", "departure_conflicts",
            "on_final", "on_the_runway", "same_runway_separation_ft"]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_runway_half_width_nm.cache_clear)

@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import normalize_runway
@@ -95,6 +96,14 @@ class Final:
 def threshold_elevation_ft(navdb, ident: str, runway: str) -> float | None:
     """The landing threshold's own elevation, or None where the runway data
     does not carry one. Zero is a valid sea-level answer, not missing data."""
+    try:
+        return _threshold_elevation_ft(navdb, ident, runway)
+    except TypeError:
+        return _threshold_elevation_ft.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _threshold_elevation_ft(navdb, ident: str, runway: str) -> float | None:
     wanted = normalize_runway(runway)
     try:
         rows = navdb.runways(ident)
@@ -135,7 +144,21 @@ def course_over_ground(state) -> float | None:
 
 def final_for(navdb, ident: str, runway: str) -> Final | None:
     """The landing direction ``runway`` at ``ident``, or None if the data
-    does not have that end with a position."""
+    does not have that end with a position.
+
+    The answer is the navigation data's and the data does not move, so it
+    is worked out once per runway rather than once per scan -- the same
+    question is asked by every watch every tick."""
+    try:
+        return _final_for(navdb, ident, runway)
+    except TypeError:
+        # A test's stand-in is not always hashable; it pays the lookup
+        # every time, which a test can afford and a hash cannot.
+        return _final_for.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _final_for(navdb, ident: str, runway: str) -> Final | None:
     if not ident or not runway:
         return None
     wanted = normalize_runway(runway)
@@ -166,3 +189,11 @@ def final_for(navdb, ident: str, runway: str) -> Final | None:
 
 
 __all__ = ["Final", "final_for", "course_over_ground", "CONE_DEG", "ALIGNED_DEG"]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_final_for.cache_clear)
+RUNWAY_CHANGE_HOOKS.append(_threshold_elevation_ft.cache_clear)

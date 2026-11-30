@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ..navdata.build import project
 from ..navdata.db import haversine_nm, normalize_runway
@@ -301,7 +302,18 @@ class Circuit:
 
 def runway_length_nm(navdb, ident: str, runway: str) -> float:
     """Landing threshold to the far pavement end, where the data has both
-    ends -- the landing distance available in this direction."""
+    ends -- the landing distance available in this direction.
+
+    The data does not move during a flight; the answer is remembered per
+    runway rather than measured again every scan."""
+    try:
+        return _runway_length_nm(navdb, ident, runway)
+    except TypeError:
+        return _runway_length_nm.__wrapped__(navdb, ident, runway)
+
+
+@lru_cache(maxsize=512)
+def _runway_length_nm(navdb, ident: str, runway: str) -> float:
     wanted = normalize_runway(runway)
     for rw in navdb.runways(ident):
         ends = list(rw.ends())
@@ -395,3 +407,10 @@ __all__ = [
     "Circuit", "Position", "agrees", "choose_join", "circuit_for",
     "join_point", "runway_frame", "runway_length_nm", "side_sign",
 ]
+
+
+# The caches above are only honest while the runway picture is: when the
+# simulator publishes its own runways over the database's, they go.
+from ..navdata.db import RUNWAY_CHANGE_HOOKS  # noqa: E402
+
+RUNWAY_CHANGE_HOOKS.append(_runway_length_nm.cache_clear)
