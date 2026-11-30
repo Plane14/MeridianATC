@@ -72,6 +72,64 @@ class FlightDirector:
         # continuous correction a hand makes.
         self._axis_pos: dict[bytes, float] = {}
         self._axis_at: dict[bytes, float] = {}
+        # Toggle-driven add-ons cannot be asked blindly once a tick:
+        # without a readable position the first press is remembered here,
+        # so the next tick does not undo it. Once the add-on's own state
+        # dataref answers, that answer wins again.
+        self._colimata_sent: dict[str, bool] = {}
+
+    @property
+    def _model(self) -> str:
+        return str(getattr(self.sim, "_model", "") or "")
+
+    def _lvar(self, name: str, value: float) -> bool:
+        """One MSFS local variable, for the add-on whose FCU is L: driven."""
+        return self.write("L:" + name, float(value))
+
+    def _xp_alias(self, attr: str):
+        """The X-Plane add-on's subscribed custom value, when it answers."""
+        values = getattr(self.sim, "_values", None)
+        if not isinstance(values, dict):
+            return None
+        return values.get("alias:" + attr)
+
+    def _colimata_toggle(self, attr: str, command: str, on: bool) -> bool:
+        """Set one Colimata toggle-driven control to ``on``.
+
+        The switch datarefs are subscribed as model aliases. Unknown is
+        not licence to pulse a toggle every frame: the first press is
+        remembered, and a later read replaces that memory.
+        """
+        current = self._xp_alias(attr)
+        if current is not None:
+            return True if bool(current) == bool(on) else self._colimata_press(attr, command, on)
+        if self._colimata_sent.get(attr) == bool(on):
+            return True
+        return self._colimata_press(attr, command, on)
+
+    def _colimata_press(self, attr: str, command: str, on: bool) -> bool:
+        sender = getattr(self.sim, "_command", None)
+        if not callable(sender):
+            return False
+        try:
+            ok = bool(sender(command))
+        except Exception:
+            return False
+        if ok:
+            self._colimata_sent[attr] = bool(on)
+        return ok
+
+    def _dcd_mode(self, variable: str, mode: int, on: bool = True) -> bool:
+        """Set a DC Designs FCU mode variable, keeping its display in step."""
+        return self._lvar(variable, mode if on else 0)
+
+    def _dcd_write_bugs(self, *, heading=None, altitude=None, speed=None) -> None:
+        if heading is not None:
+            self._lvar("HDG_AP_VALUE", heading % 360.0)
+        if altitude is not None:
+            self._lvar("ALT_AP_VALUE", altitude)
+        if speed is not None:
+            self._lvar("IAS_AP_VALUE", speed)
 
     # The most a continuous axis may move per second. The original loop
     # ran four times a second and walked 0.2 a call; the control lane now
@@ -168,6 +226,22 @@ class FlightDirector:
         are the explicit setters; the toggle stands as the last fallback
         for a sim that never mapped them.
         """
+        if self._model == "dcd_concorde":
+            self._lvar("XMLVAR_Autopilot_1_Status", 1.0 if on else 0.0)
+        if self._model == "colimata_concorde":
+            if on:
+                if self._xp_alias("autopilot") or self._xp_alias("autopilot2"):
+                    return True
+                return self._colimata_toggle(
+                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", True)
+            ok = True
+            if self._xp_alias("autopilot") or self._colimata_sent.get("autopilot"):
+                ok = self._colimata_toggle(
+                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", False) and ok
+            if self._xp_alias("autopilot2") or self._colimata_sent.get("autopilot2"):
+                ok = self._colimata_toggle(
+                    "autopilot2", "Colimata/Concorde_FXP/AP/AP2_main_TOGGLE", False) and ok
+            return ok
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
         return ok or self.send(b"AP_MASTER", 0)
 
@@ -191,6 +265,12 @@ class FlightDirector:
         ``AP_HDG_VAR_SET`` name is tried after it for sims that still map
         it, and ``HEADING_BUG_SET`` last of all.
         """
+        if self._model == "dcd_concorde":
+            self._dcd_write_bugs(heading=degrees)
+            self._dcd_mode("AP_LAT_MODE", 2, True)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_hdg", "Colimata/Concorde_FXP/AP/AP_HDG_hold_TOGGLE", True)
         bug = int(round((degrees % 360.0) * AXIS_MAX / 360.0))
         ok = self.send(b"AP_HEADING_BUG_SET_EX1", bug)
         if not ok:
@@ -207,6 +287,11 @@ class FlightDirector:
         needle before the hold is asked to fly it."""
         if on:
             self.write("GPS DRIVES NAV1", 1.0)
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_LAT_MODE", 7, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_ins", "Colimata/Concorde_FXP/AP/AP_INS_TOGGLE", on)
         return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
@@ -232,10 +317,21 @@ class FlightDirector:
 
     def altitude(self, feet: float) -> bool:
         """The altitude bug, in feet (``AP_ALT_VAR_SET_ENGLISH``)."""
+        if self._model == "dcd_concorde":
+            self._dcd_write_bugs(altitude=feet)
+        if self._model == "colimata_concorde":
+            writer = getattr(self.sim, "_dref", None)
+            if callable(writer):
+                writer("Colimata/CON_AP_sw_ALT_select_ft_i", int(round(feet)))
         self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
         return True
 
     def alt_hold(self, on: bool = True) -> bool:
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_VERT_MODE", 1, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_alt", "Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE", on)
         return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
@@ -244,6 +340,11 @@ class FlightDirector:
         return True
 
     def vs_hold(self, on: bool = True) -> bool:
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_VERT_MODE", 7, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_vs", "Colimata/Concorde_FXP/AP/AP_VERT_SPEED_TOGGLE", on)
         return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
@@ -281,9 +382,19 @@ class FlightDirector:
         return True
 
     def airspeed_hold(self, on: bool = True) -> bool:
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_LONG_MODE", 1, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_ias", "Colimata/Concorde_FXP/AP/AP_IAS_h_byap_TOGGLE", on)
         return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_LONG_MODE", 3, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_mach", "Colimata/Concorde_FXP/AP/AP_M_h_byap_TOGGLE", on)
         return self.send(b"AP_MACH_ON" if on else b"AP_MACH_OFF", 0)
 
     # -- approach ----------------------------------------------------------
@@ -301,6 +412,11 @@ class FlightDirector:
             # As the localizer: APR follows the CDI's source, and the
             # source is the radio, not the GPS flight plan.
             self.write("GPS DRIVES NAV1", 0.0)
+        if self._model == "dcd_concorde":
+            self._dcd_mode("AP_LAT_MODE", 9, on)
+        if self._model == "colimata_concorde":
+            self._colimata_toggle(
+                "con_ap_glide", "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE", on)
         return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------

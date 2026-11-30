@@ -1,0 +1,31 @@
+{
+  "name": "Colimata Concorde FXP",
+  "titleMatches": ["concorde_fxp", "colimata concorde", "concorde fxp"],
+  "icao": ["CONC"],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 197,
+    "climbSpeedKnots": 400,
+    "cruiseSpeedKnots": 400,
+    "approachSpeedKnots": 180,
+    "touchdownSpeedKnots": 170,
+    "goAroundSpeedKnots": 190,
+    "takeoffFlaps": 1,
+    "landingFlaps": 3,
+    "positiveGLimit": 3.0,
+    "negativeGLimit": -2.0,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 3000,
+    "descentRateFpm": 2500
+  },
+  "handling": {
+    "throttle": {"kp": 0.020, "ki": 0.004, "kd": 0.010, "slew": 0.22},
+    "rotation": {"kp": 0.030, "ki": 0.002, "kd": 0.010, "slew": 0.18},
+    "flare": {"kp": 0.035, "ki": 0.002, "kd": 0.012, "slew": 0.16},
+    "steer": {"kp": 0.030, "ki": 0.002, "kd": 0.012, "slew": 0.20},
+    "taxi": {"kp": 0.018, "ki": 0.002, "kd": 0.006, "slew": 0.16},
+    "vertical": {"kp": 0.030, "ki": 0.003, "kd": 0.012, "slew": 0.20}
+  }
+}

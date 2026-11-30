@@ -47,9 +47,16 @@ MSFS_MODELS: tuple[tuple[str, str], ...] = (
     ("maddog", "leonardo_md82"),
     ("a2a", "a2a"), ("blacksquare", "blacksquare"),
     ("devinci", "devinci_b2707"), ("2707", "devinci_b2707"),
+    # DC Designs' titles are "DCDesigns_Concorde" and
+    # "DCDesigns Concorde <livery>".
+    ("dcdesigns concorde", "dcd_concorde"),
+    ("dcdesigns_concorde", "dcd_concorde"),
+    ("dc designs concorde", "dcd_concorde"),
 )
 
 XP_MODELS: tuple[tuple[str, str], ...] = (
+    # Colimata's package and acf are both named CONCORDE_FXP.
+    ("concorde_fxp", "colimata_concorde"), ("colimata", "colimata_concorde"),
     ("devinci_b2707", "devinci_b2707"), ("b2707", "devinci_b2707"),
     ("2707", "devinci_b2707"),
     ("mad_a320", "mad_a320"),
@@ -123,9 +130,22 @@ _FBW_A380X: dict[str, str] = {
     "BLEED AIR ENGINE:4": "L:A32NX_OVHD_PNEU_ENG_4_BLEED_PB_IS_AUTO",
 }
 
+# DC Designs Concorde -- names confirmed in the installed package's
+# model XML. Most of the aircraft deliberately uses stock MSFS systems;
+# these are the cabin signs and engine bleeds it keeps in L: variables.
+_DCD_CONCORDE: dict[str, str] = {
+    "CABIN SEATBELTS ALERT SWITCH": "L:XMLVAR_SeatBelts",
+    "CABIN NO SMOKING ALERT SWITCH": "L:XMLVAR_NoSmoking",
+    "BLEED AIR ENGINE:1": "L:AIR_BLEED_ENG1",
+    "BLEED AIR ENGINE:2": "L:AIR_BLEED_ENG2",
+    "BLEED AIR ENGINE:3": "L:AIR_BLEED_ENG3",
+    "BLEED AIR ENGINE:4": "L:AIR_BLEED_ENG4",
+}
+
 MSFS_ALIASES: dict[str, dict[str, str]] = {
     "fbw_a32nx": _FBW,
     "fbw_a380x": _FBW_A380X,
+    "dcd_concorde": _DCD_CONCORDE,
 }
 
 
@@ -290,7 +310,58 @@ _TOLISS_WRITE: dict[str, str] = {
     "APU SWITCH": "AirbusFBW/APUMaster",
 }
 
+# Colimata Concorde FXP -- exact names extracted from the installed
+# win.xpl. The entries whose attribute starts ``con_`` are not checklist
+# fields: they subscribe the autopilot and Concorde-system states the
+# model-aware FlightDirector uses, in the same alias cache.
+_COLIMATA_READ: dict[str, tuple[str, float]] = {
+    "battery_master": ("Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", 1),
+    "seatbelt_sign": ("Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i", 1),
+    "no_smoking_sign": ("Colimata/CON_RP_LIGHT_sw_no_smoking_i", 1),
+    "beacon_light": ("Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i", 1),
+    "parking_brake": ("Colimata/CON_CC_BRAKES_lever_i", 1),
+    "bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_1_i", 1),
+    "eng2_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_2_i", 1),
+    "eng3_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_3_i", 1),
+    "eng4_bleed_air_on": ("Colimata/CON_EG_BLEED_sw_bleed_valve_4_i", 1),
+    "autopilot": ("Colimata/CON_AP_sw_AP1_i", 1),
+    "autopilot2": ("Colimata/CON_AP_sw_AP2_i", 1),
+    "con_ap_fd1": ("Colimata/CON_AP_sw_FD1_i", 1),
+    "con_ap_fd2": ("Colimata/CON_AP_sw_FD2_i", 1),
+    "con_ap_at1": ("Colimata/CON_AP_sw_AT1_i", 1),
+    "con_ap_at2": ("Colimata/CON_AP_sw_AT2_i", 1),
+    "con_ap_hdg": ("Colimata/CON_AP_button_hdg_hold_i", 1),
+    "con_ap_ins": ("Colimata/CON_AP_button_ins_i", 1),
+    "con_ap_vorloc": ("Colimata/CON_AP_button_vor_loc_i", 1),
+    "con_ap_glide": ("Colimata/CON_AP_button_glide_i", 1),
+    "con_ap_alt": ("Colimata/CON_AP_button_alt_hold_i", 1),
+    "con_ap_vs": ("Colimata/CON_AP_button_vert_speed_i", 1),
+    "con_ap_ias": ("Colimata/CON_AP_button_ias_hold_i", 1),
+    "con_ap_mach": ("Colimata/CON_AP_button_mach_hold_i", 1),
+    "con_ap_max_climb": ("Colimata/CON_AP_button_max_climb_i", 1),
+    "con_ap_max_cruise": ("Colimata/CON_AP_button_max_cruise_i", 1),
+    "con_ap_land": ("Colimata/CON_AP_button_land_i", 1),
+    "con_ap_toga": ("Colimata/CON_AP_button_go_around_i", 1),
+    "con_nose_visor": ("Colimata/CON_CC_EMERG_sw_nose_visor_i", 1),
+    "con_reheat1": ("Colimata/CON_ENG_lgt_ENG_reheat_1_i", 1),
+}
+
+_COLIMATA_WRITE: dict[str, str] = {
+    "ELECTRICAL MASTER BATTERY": "Colimata/CON_EG_ELEC2_sw_BATTERY_1_i",
+    "CABIN SEATBELTS ALERT SWITCH":
+        "Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i",
+    "CABIN NO SMOKING ALERT SWITCH":
+        "Colimata/CON_RP_LIGHT_sw_no_smoking_i",
+    "LIGHT BEACON": "Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i",
+    "BRAKE PARKING POSITION": "Colimata/CON_CC_BRAKES_lever_i",
+    "BLEED AIR ENGINE:1": "Colimata/CON_EG_BLEED_sw_bleed_valve_1_i",
+    "BLEED AIR ENGINE:2": "Colimata/CON_EG_BLEED_sw_bleed_valve_2_i",
+    "BLEED AIR ENGINE:3": "Colimata/CON_EG_BLEED_sw_bleed_valve_3_i",
+    "BLEED AIR ENGINE:4": "Colimata/CON_EG_BLEED_sw_bleed_valve_4_i",
+}
+
 XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
+    "colimata_concorde": _COLIMATA_READ,
     "mad_a320": _MAD_A320_READ,
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
@@ -298,6 +369,7 @@ XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
 }
 
 XP_WRITE_ALIASES: dict[str, dict[str, str]] = {
+    "colimata_concorde": _COLIMATA_WRITE,
     "mad_a320": _MAD_A320_WRITE,
     "zibo_738": _ZIBO_WRITE,
     "devinci_b2707": _B2707_WRITE,
