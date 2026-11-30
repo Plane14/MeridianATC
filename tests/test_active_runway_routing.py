@@ -439,3 +439,57 @@ def test_the_crew_can_self_plan_the_same_mid_runway_vacate():
     assert flight.session.taxi_stand == 7
     assert layout.to_xy(*flight.session.taxi_path[0]) == \
         pytest.approx((600.0, 0.0), abs=0.01)
+
+
+def _crossing_layout() -> GroundLayout:
+    """A runway with taxiway B crossing it at midfield, x=800.
+
+    B runs north-south from z=60 to z=-60 straight over the 09/27
+    centreline; a second taxiway C ends at the edge and never crosses.
+    """
+    points = [
+        (0, 0, -200.0, 60.0),     # 0 stand
+        (0, 0, 800.0, 60.0),      # 1 b north end
+        (0, 0, 800.0, -60.0),     # 2 b south end
+        (0, 0, 400.0, 60.0),      # 3 c north end
+        (0, 0, 400.0, 20.0),      # 4 c stops short of the pavement
+        (0, 0, 0.0, 0.0),         # 5 r0
+        (0, 0, 600.0, 0.0),       # 6 r1
+        (0, 0, 1200.0, 0.0),      # 7 r2
+    ]
+    parkings = [(14, 0, "GATE", "", 1, 0, 90.0, 20.0, -200.0, 60.0)]
+    paths = [
+        (PATH_PARKING, 0, 0, "", 0, 0, -1),
+        (PATH_TAXI, 0, 0, "", 1, 2, 1),      # B, north to south over it
+        (PATH_TAXI, 0, 0, "", 3, 4, 2),      # C, short of it
+        (PATH_RUNWAY, 0, 0, "", 5, 6, -1),
+        (PATH_RUNWAY, 0, 0, "", 6, 7, -1),
+    ]
+    return GroundLayout("TEST", 51.0, 0.0, points, parkings, paths,
+                        ["A", "B", "C"])
+
+
+def test_taxiway_crossings_finds_where_a_named_taxiway_crosses():
+    from meridianatc.atc.taxi import taxiway_crossings
+
+    layout = _crossing_layout()
+    lines = [RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)]
+    found = taxiway_crossings(layout, lines)
+    assert [hit.taxiway for hit in found] == ["B"]
+    hit = found[0]
+    assert hit.runway == "09"
+    # Two thirds of the way down the centreline, on the runway's own line.
+    assert abs(hit.fraction - 800.0 / 1200.0) < 0.02
+    assert abs(hit.x - 800.0) < 5.0
+    assert abs(hit.z) < 5.0
+
+
+def test_taxiway_crossings_ignores_pavement_short_of_the_runway():
+    from meridianatc.atc.taxi import taxiway_crossings
+
+    layout = _crossing_layout()
+    lines = [RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)]
+    assert "C" not in [hit.taxiway for hit in taxiway_crossings(layout, lines)]
+    # A runway not in the list is not crossed either.
+    assert not taxiway_crossings(
+        layout, [RunwayLine(("18", "36"), (0.0, -500.0), (0.0, 500.0), 15.0)])

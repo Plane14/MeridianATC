@@ -257,6 +257,85 @@ def crossings(points: list[tuple[float, float]], lines: list[RunwayLine],
     return [name for _, name in found]
 
 
+@dataclass(frozen=True)
+class TaxiwayCrossing:
+    """Where a named taxiway's pavement crosses a runway's centreline.
+
+    The published LAHSO table holds aircraft short of taxiways at named
+    points; this is the geometry those points are measured from, in the
+    layout's own plane so distances to them are metres an aeroplane can
+    be steered to.
+    """
+
+    taxiway: str
+    runway: str                    # the crossing runway's low-end ident
+    ends: tuple[str, str]
+    x: float
+    z: float
+    fraction: float                # along the centreline, a-end 0 to b-end 1
+
+
+def taxiway_crossings(layout: GroundLayout,
+                      lines: list[RunwayLine]) -> list[TaxiwayCrossing]:
+    """Every place a named taxiway crosses a runway, deduplicated.
+
+    A crossing is a non-runway edge with a taxiway label whose segment
+    passes within the runway's half width of the centreline. The same
+    taxiway cut into several segments crosses once: the point kept is the
+    first found, the edges being metres apart on the same pavement.
+    """
+    found: list[TaxiwayCrossing] = []
+    seen: set[tuple[str, str]] = set()
+    for a, neighbours in layout.edges.items():
+        for b, _length, runway, label in neighbours:
+            if runway or not label:
+                continue
+            pa, pb = layout.xy.get(a), layout.xy.get(b)
+            if pa is None or pb is None:
+                continue
+            for line in lines:
+                gap = _segment_gap(pa, pb, line.a, line.b)
+                if gap > line.half_width_m:
+                    continue
+                key = (designator(label), line.ends[0])
+                if key in seen:
+                    continue
+                seen.add(key)
+                point, fraction = _intersection(pa, pb, line.a, line.b)
+                if point is None:
+                    # Parallel overlap: the nearer endpoint stands in.
+                    point = pa if _point_to_segment(pa, line.a, line.b)                         < _point_to_segment(pb, line.a, line.b) else pb
+                    fraction = _fraction_along(point, line)
+                found.append(TaxiwayCrossing(
+                    designator(label), line.ends[0], line.ends,
+                    point[0], point[1], fraction))
+    found.sort(key=lambda hit: (hit.runway, hit.fraction, hit.taxiway))
+    return found
+
+
+def _intersection(p, q, a, b):
+    """The crossing point of two segments as ``(x, z), fraction`` along
+    the runway segment ``a``-``b``, or (None, 0) where they are parallel."""
+    dx1, dz1 = q[0] - p[0], q[1] - p[1]
+    dx2, dz2 = b[0] - a[0], b[1] - a[1]
+    det = dx1 * dz2 - dz1 * dx2
+    if abs(det) < 1e-9:
+        return None, 0.0
+    # p + t*(q-p) = a + u*(b-a); solve for u, the runway fraction.
+    px, pz = a[0] - p[0], a[1] - p[1]
+    u = (px * dz1 - pz * dx1) / det
+    return (a[0] + u * dx2, a[1] + u * dz2), u
+
+
+def _fraction_along(point, line) -> float:
+    dx, dz = line.b[0] - line.a[0], line.b[1] - line.a[1]
+    length = dx * dx + dz * dz
+    if not length:
+        return 0.0
+    return max(0.0, min(1.0, ((point[0] - line.a[0]) * dx
+                              + (point[1] - line.a[1]) * dz) / length))
+
+
 def spoken_route(layout: GroundLayout, nodes: list[object], *,
                  inbound: bool = False) -> list[tuple[str, int]]:
     """The taxiways a route uses, the way a controller says them, each with
