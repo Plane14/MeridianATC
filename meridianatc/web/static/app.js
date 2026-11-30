@@ -467,8 +467,11 @@ function paintHeader() {
     foPill.classList.toggle("is-on", Boolean(fo.enabled));
     foPill.classList.toggle("is-error", Boolean(fo.error));
     const phaseName = fo.phase ? t(`fo.phase.${fo.phase}`, fo.phase) : "";
+    const push = fo.phase === "pushback" && fo.pushback_direction &&
+      fo.pushback_direction !== "straight"
+      ? ` ${fo.pushback_direction.replace("nose_", "nose ")}` : "";
     text($("fo-text"), fo.error ? t("fo.error", "FO failed")
-      : fo.enabled ? `FO · ${phaseName || t("fo.on", "flying")}`
+      : fo.enabled ? `FO · ${phaseName || t("fo.on", "flying")}${push}`
       : t("fo.off", "FO off"));
     foPill.title = fo.error || t("fo.title", "First Officer");
   }

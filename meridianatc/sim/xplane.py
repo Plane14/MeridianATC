@@ -1515,8 +1515,20 @@ class XPlaneSource:
         confirmed = self._await("squawk", lambda seen: int(seen) == int(code))
         return confirmed is not False
 
-    def pushback(self):
-        return self._command("sim/ground_ops/pushback_straight")
+    def pushback(self, direction="straight", heading=None):
+        """Start the tug in the direction the crew briefed.
+
+        X-Plane names the turn by where the nose finishes: its commands are
+        literally "Nose 90 left" and "Nose 90 right". This is the opposite
+        of the tail-left/tail-right wording MSFS and GSX inherited from the
+        classic pushback keys, so callers keep one nose-referenced direction
+        and the translation lives here.
+        """
+        command = {
+            "nose_left": "sim/ground_ops/pushback_left",
+            "nose_right": "sim/ground_ops/pushback_right",
+        }.get(direction, "sim/ground_ops/pushback_straight")
+        return self._command(command)
 
     def set_variable(self, name, value, unit=None):
         try:

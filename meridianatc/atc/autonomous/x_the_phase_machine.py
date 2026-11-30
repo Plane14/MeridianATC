@@ -203,14 +203,18 @@ class _The_phase_machine:
 
         elif sub == "request":
             # The stand is let go before the aeroplane asks to be: a
-            # jetway or stairs still attached is asked away once and
-            # waited on a moment, then taxied out from under anyway --
-            # a stuck GSX state cannot hold a flight for ever.
+            # jetway, stairs, a hose or the cable is physically incompatible
+            # with pushback. No clock ever overrides that; the equipment is
+            # asked away and the crew waits for the stand to be clear.
             clear, why = self._stand_clear()
-            if not clear and self._sub_age() < 45.0:
+            if not clear:
                 self._free_the_stand(why)
                 return
             self.state.stand_hold_said = False
+            # Brief the direction before the radio call: where ground's
+            # approval itself dispatches the tug, the ramp needs the same
+            # plan whether or not this FO ever presses the simulator event.
+            self._plan_pushback(state)
             # A stand the simulator says has no pushback will never send
             # a tug: rather than ask into silence, an aeroplane that can
             # drive out just does. ``pushback_available`` unread -- None
@@ -226,37 +230,32 @@ class _The_phase_machine:
             # Where somebody works the surface the push is theirs to
             # approve: the FO asks for it, and the tug the approval sends
             # is what the wait below watches for. The call only counts
-            # once it has gone out -- a busy frequency or an owed
-            # readback defers it -- and a frequency that never takes it
-            # falls back to the simulator's own tug, as before.
+            # once it has gone out -- a busy frequency or an owed readback
+            # defers it. Silence never becomes permission to push at a
+            # controlled field, however long the wait.
             self.state.push_radio = self._pushback_by_radio()
             if self.state.push_radio:
                 if self._radio_quiet() and self._fo_say("pushback"):
                     self.state.push_requested = True
                     self._goto_sub("wait")
-                elif self._sub_age() > 60.0:
-                    self.state.push_radio = False
-                    self._request_pushback()
-                    self.state.push_requested = True
-                    self._goto_sub("wait")
             else:
-                self._request_pushback()
+                self._request_pushback(state)
                 self.state.push_requested = True
                 self._goto_sub("wait")
 
         elif sub == "wait":
             # An open-ended tug (both sims' push events are toggles that
-            # push until told to let go) is let go on a clock: half a
-            # minute at walking pace is clear of any stand, and the
-            # aeroplane coming to rest is what the normal completion
-            # below then reads.
+            # push until told to let go) is released at the briefed point
+            # on the ground. No seconds-long shove is substituted for that
+            # judgement: a slow tug still finishes the push, and a fast one
+            # is not dragged past the taxi line.
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
                     and now - self.state.still_since < 2.0 \
-                    and now - self.state.push_moved_at > 30.0:
-                # The release is a toggle on both sims: sent only while
-                # the aeroplane still moves, so a tug already let go is
-                # not toggled back on.
+                    and self._pushback_complete(state):
+                # The release is a toggle or tug-disable on both sims:
+                # sent only while the aeroplane still moves, so a tug
+                # already let go is not toggled back on.
                 self.state.push_stop_sent = True
                 self.director.pushback_stop()
             # The aeroplane moved under the tug, then stopped: the push is
@@ -267,7 +266,7 @@ class _The_phase_machine:
             if self.state.moved_since_push and self.state.still_since \
                     and now - self.state.still_since > 5.0:
                 clear, _why = self._stand_clear()
-                if clear or now - self.state.still_since > 60.0:
+                if clear:
                     d.parking_brake(True)
                     self._goto_sub("taxi")
                     self._transition(AutonomousPhase.TAXI_OUT)
@@ -307,71 +306,54 @@ class _The_phase_machine:
                     # wait is simply kept, brakes held.
                     d.parking_brake(True)
                 elif stale:
-                    if self._pushback_skippable():
-                        self._emit(
-                            "info",
-                            "The pushback tug never arrived; taxiing out",
-                            "autonomous.pushback.skipped")
-                        self._goto_sub("taxi")
-                        self._transition(AutonomousPhase.TAXI_OUT)
-                        return
-                    self._set_error("Pushback tug never arrived")
-                    return
+                    # A dispatch flag can be left behind by a spawn that
+                    # failed. The crew does not abandon the flight on that
+                    # evidence: the dead dispatch is cancelled and the next
+                    # pass is free to call the tug again.
+                    self.director.pushback_stop()
+                    self.state.sub_entered_at = now
+                    self.state.push_retries = 0
                 else:
                     # A call on the frequency is repeated with patience,
-                    # not streamed -- and one never answered falls back
-                    # to the simulator's own tug before it is a failure.
-                    # An answered call is finished being a radio call:
-                    # the session's move past "cleared" is the approval,
-                    # and a tug that never shows is pressed for directly
-                    # rather than asked for on the radio a second time.
+                    # not streamed. An answered call is finished being a
+                    # radio call: the session's move past "cleared" is the
+                    # approval, and a tug that never shows is pressed for
+                    # through the ground crew rather than asked for on the
+                    # radio a second time. Nothing here ever gives the push
+                    # up as a timed-out failure.
                     if self.state.push_radio and getattr(
                             getattr(self, "session", None), "phase", None) \
                             not in (None, Phase.PREFLIGHT, Phase.CLEARED):
                         self.state.push_radio = False
                         self.state.push_retries = 0
-                    retry_after = 40.0 if self.state.push_radio else 120.0
+                    # A direct tug ask is left longer than SimConnect's own
+                    # duplicate-suppression window; otherwise every retry
+                    # could be swallowed as "already asked" and no second
+                    # dispatch would ever reach the simulator.
+                    retry_after = 40.0 if self.state.push_radio else 170.0
                     # The request event is a toggle: a slow push under
                     # ``moved_since_push``'s threshold that its model
                     # never flags as attached would be toggled OFF by a
                     # retry -- only ask again while genuinely standing.
                     if self._sub_age() > retry_after \
-                            and self.state.push_retries < 3 \
                             and abs(float(getattr(
                                 state, "ground_speed_kt", 0.0) or 0.0)) \
                             < 0.3:
-                        if self.state.push_radio:
+                        if self.state.push_radio \
+                                and self.state.push_retries < 3:
                             self._fo_say("pushback")
+                            self.state.push_retries += 1
                         else:
-                            self._request_pushback()
-                        self.state.push_retries += 1
+                            if self.state.push_radio:
+                                # The calls went unanswered: press for the
+                                # tug through the ground crew itself. That
+                                # channel is then re-tried with patience as
+                                # often as the operation needs.
+                                self.state.push_radio = False
+                                self.state.push_retries = 0
+                            self._request_pushback(state)
+                            self.state.push_retries += 1
                         self.state.sub_entered_at = now
-                    elif self._sub_age() > retry_after:
-                        if self.state.push_radio:
-                            # The calls went unanswered: press for the
-                            # tug directly before calling it failed --
-                            # its own retries, not the radio's spent ones.
-                            self.state.push_radio = False
-                            self.state.push_retries = 0
-                            self._request_pushback()
-                            self.state.sub_entered_at = now
-                        elif self._pushback_skippable():
-                            self._emit(
-                                "info",
-                                "No pushback answered at this stand; "
-                                "taxiing out",
-                                "autonomous.pushback.skipped")
-                            self._goto_sub("taxi")
-                            self._transition(AutonomousPhase.TAXI_OUT)
-                            return
-                        else:
-                            # Asked for repeatedly and nothing ever
-                            # engaged. A light aeroplane on a ramp simply
-                            # drives out; what cannot is still an error
-                            # rather than a push through the terminal.
-                            self._set_error("Pushback did not move the "
-                                            "aircraft")
-                            return
 
     def _phase_taxi_out(self, state, now: float) -> None:
         """Taxi to the departure runway along the planned route."""
@@ -2223,8 +2205,6 @@ class _The_phase_machine:
                 if self._should_go_around(state):
                     self._start_go_around(state)
                     return
-            if now - self.state.phase_entered_at > self.LANDING_TIMEOUT:
-                self._start_go_around(state)
             return
 
         if sub == "rollout":

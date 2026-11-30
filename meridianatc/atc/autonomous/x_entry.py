@@ -193,6 +193,8 @@ class _Entry:
             "helicopter": self._is_helicopter,
             "phase": self.state.phase.value,
             "sub": self.state.sub or "",
+            "pushback_direction": self.state.push_direction,
+            "pushback_target_heading": self.state.push_target_heading,
             "error": (self.state.error_message
                       if self.state.phase == AutonomousPhase.ERROR else ""),
         }

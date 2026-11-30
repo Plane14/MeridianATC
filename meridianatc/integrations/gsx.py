@@ -172,6 +172,10 @@ class Step:
     want: tuple[str, ...]
     avoid: tuple[str, ...] = ()
     required: bool = True
+    # Nose-left/nose-right for a pushback submenu; ordinary word matching
+    # cannot use "left"/"right" because GSX explains both in each entry
+    # ("tail left, nose right").
+    pushback_direction: str = ""
 
 
 # The words that stop something, which are never the words that start it.
@@ -187,12 +191,18 @@ PUSHBACK_WORDS: tuple[str, ...] = ("pushback", "push back", "push-back")
 SERVICES: dict[str, tuple[Step, ...]] = {
     "pushback": (
         Step(PUSHBACK_WORDS, NOT_PUSHBACK_WORDS),
-        # Which way off the stand. GSX asks this at some stands and not at
-        # others, and where it does ask, the entry that means "however this
-        # gate normally does it" is the one to take: choosing a direction on
-        # the pilot's behalf is a decision, and taking the default is not.
         Step(("straight", "default", "continue", "no preference"),
              ("cancel",), required=False),
+    ),
+    "pushback_nose_left": (
+        Step(PUSHBACK_WORDS, NOT_PUSHBACK_WORDS),
+        Step((), ("cancel",), required=False,
+             pushback_direction="nose_left"),
+    ),
+    "pushback_nose_right": (
+        Step(PUSHBACK_WORDS, NOT_PUSHBACK_WORDS),
+        Step((), ("cancel",), required=False,
+             pushback_direction="nose_right"),
     ),
     "stop_pushback": (
         Step(("cancel pushback", "stop pushback", "abort pushback",
@@ -234,6 +244,48 @@ SERVICES: dict[str, tuple[Step, ...]] = {
 }
 
 
+def pushback_direction_choice(entries, direction: str) -> int:
+    """Which GSX pushback entry produces the briefed nose direction.
+
+    GSX's standard labels are tail-referenced, and explanatory entries often
+    contain both words: "Left (tail left, nose right)". Scoring the explicit
+    tail/nose clauses first avoids the naive substring match that would call
+    every such entry both left and right. Plain "Left"/"Right" labels and
+    customized entries that still name nose or tail direction are handled;
+    descriptive airport-specific entries such as "facing east" are not
+    guessed without a documented wording to match.
+    """
+    want_tail = "right" if direction == "nose_left" else "left"
+    want_nose = direction.removeprefix("nose_")
+    other_tail = "left" if want_tail == "right" else "right"
+    other_nose = "left" if want_nose == "right" else "right"
+    best = (-1, -1)
+    for index, entry in enumerate(entries or ()):
+        low = str(entry).lower().strip()
+        if any(word in low for word in ("cancel", "stop", "abort")):
+            continue
+        score = 0
+        if f"tail {want_tail}" in low:
+            score += 3
+        if f"nose {want_nose}" in low:
+            score += 3
+        if f"tail {other_tail}" in low:
+            score -= 3
+        if f"nose {other_nose}" in low:
+            score -= 3
+        # A bare leading label is the standard uncustomized menu. Only a
+        # leading word counts: "nose left" inside the explanatory half of
+        # the opposite entry must not select it.
+        label = low.lstrip("0123456789.) -")
+        if label.startswith(want_tail):
+            score += 2
+        elif label.startswith(other_tail):
+            score -= 2
+        if score > best[0]:
+            best = (score, index)
+    return best[1] if best[0] > 0 else -1
+
+
 def entry_choice(entries, step: Step) -> int:
     """Which entry of this menu matches the step, or -1 if none does.
 
@@ -242,6 +294,8 @@ def entry_choice(entries, step: Step) -> int:
     at the next -- and the menu that has none of them in it at all is the one
     where choosing a number would call something else entirely.
     """
+    if step.pushback_direction:
+        return pushback_direction_choice(entries, step.pushback_direction)
     for index, entry in enumerate(entries or ()):
         low = str(entry).lower()
         if not any(word in low for word in step.want):
@@ -572,26 +626,34 @@ class GsxLink:
                            chosen=menu_now())
         return f"asking GSX for {service.replace('_', ' ')}"
 
-    def start_pushback(self, now: float | None = None) -> str:
+    def start_pushback(self, now: float | None = None,
+                       direction: str = "straight", heading=None) -> str:
         """Ask for the push, and say in words how it was asked for.
 
-        Two ways, and the first is preferred only where it is actually
-        precise. Everything GSX cannot do falls to the simulator's own
-        pushback, which needs no bridge and is what GSX drives when it is set
-        to take the default pushback over.
+        GSX is preferred where it is actually present because it follows the
+        stand's custom pushback path. Where the stand offers a direction
+        choice, the walk now takes the briefed nose-left/nose-right entry
+        rather than always taking the default; everything GSX cannot do
+        falls to the simulator's own directional tug.
         """
         if not (self.enabled and self.control):
             return ""
-        if self.request("pushback", now):
+        service = ("pushback_" + direction
+                   if direction in ("nose_left", "nose_right") else "pushback")
+        if self.request(service, now):
             return "calling the tug through GSX"
-        return self._sim_pushback()
+        return self._sim_pushback(direction=direction, heading=heading)
 
-    def _sim_pushback(self) -> str:
+    def _sim_pushback(self, direction="straight", heading=None) -> str:
         """The simulator's own tug, for want of anything more exact."""
         if self.tug is None:
             return ""
         try:
-            if self.tug():
+            try:
+                started = self.tug(direction=direction, heading=heading)
+            except TypeError:
+                started = self.tug()
+            if started:
                 return "calling the tug"
         except Exception:
             log.debug("the simulator refused the pushback", exc_info=True)
@@ -652,8 +714,10 @@ class GsxLink:
         """Nothing in GSX's menu answered to the name of what was asked for."""
         if not say_so:
             return
-        if service == "pushback":
-            self._notice = self._sim_pushback() or (
+        if service == "pushback" or service.startswith("pushback_"):
+            direction = (service.removeprefix("pushback_")
+                         if service.startswith("pushback_") else "straight")
+            self._notice = self._sim_pushback(direction=direction) or (
                 "GSX has no pushback at this stand")
             return
         self._notice = (f"GSX has no {service.replace('_', ' ')} "

@@ -74,10 +74,10 @@ class _Taxi:
     HOLD_BARS_MARGIN_M = 4.0
     # Held off the cleared line this long, the route is asked for again:
     # planned from where the aeroplane actually is, it is a route it can
-    # rejoin rather than one it holds short of for ever. Twice is enough
-    # to tell a stuck aeroplane from a slow one.
+    # rejoin rather than one it holds short of for ever. There is no
+    # count after which the crew gives up on the taxi; each spaced call
+    # is a fresh attempt on the frequency.
     REASK_AFTER_S = 60.0
-    REASK_MAX = 2
 
     # The pedal check every taxi begins with: once the aeroplane is
     # rolling, the brakes are squeezed once -- a pedal that answers
@@ -295,7 +295,6 @@ class _Taxi:
             if not getattr(self, "_off_path_since", 0.0):
                 self._off_path_since = now
             elif now - self._off_path_since > self.REASK_AFTER_S \
-                    and getattr(self, "_taxi_reasks", 0) < self.REASK_MAX \
                     and self._taxi_issuing_position() is not None:
                 # Stopped where no rejoin is safe: asking for the route
                 # again gets one planned from where the aeroplane is,
@@ -468,8 +467,7 @@ class _Taxi:
             # tolerance short of the parking position.
             target_kt = min(target_kt, 2.5)
 
-        if target_kt <= 0.0 \
-                or self._ground_still(state, time.monotonic()):
+        if target_kt <= 0.0:
             self._stop(state)
         else:
             now = time.monotonic()
@@ -533,15 +531,12 @@ class _Taxi:
                     self._held_at_split = True
                     self._goto_sub("hold_point")
                     return
-            # At the bars -- or stopped just short of them and unable to
-            # close the last metres: holding either way. HOLDING_SHORT
-            # runs the before-takeoff checklist and waits for the line-up
-            # clearance.
+            # At the bars the hold is a physical position, not a guess
+            # after ten stationary seconds nearby: traffic or an obstruction
+            # close to the bars is still taxiing, and must not be promoted
+            # into ready-for-departure by a timer.
             bars_m = self._bars_stop_m()
-            if end_m <= bars_m or (
-                    end_m <= bars_m * 3
-                    and (state.ground_speed_kt or 0.0) <= 1.0
-                    and self._sub_age() > 10.0):
+            if end_m <= bars_m:
                 self._held_at_split = False
                 if self._runway_crossing_ahead():
                     # A stop at a crossing runway stays in the taxi flow:

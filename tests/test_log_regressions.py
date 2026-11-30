@@ -2671,9 +2671,17 @@ def test_push_waits_for_the_stand_to_let_go():
     flight.brain.ground.request.assert_called_once_with("jetway")
     flight._fo_say.assert_not_called()
     flight._request_pushback.assert_not_called()
-    # A stand that never lets go is not waited on for ever.
+    # A stand that never lets go is never pushed through, however long
+    # it stays attached: no clock turns a connected jetway into permission.
     flight.state.sub_entered_at = _time.monotonic() - 50.0
     flight._phase_pushback(state, 50.0)
+    flight._fo_say.assert_not_called()
+    flight._request_pushback.assert_not_called()
+    assert flight.brain.ground.request.call_count == 1   # asked once, then waited out
+    # Once the bridge reports clear, the same request goes ahead.
+    flight.brain.ground.state.can_taxi = True
+    flight.brain.ground.state.jetway_connected = False
+    flight._phase_pushback(state, 51.0)
     flight._fo_say.assert_called_once_with("pushback")
 
 
@@ -2738,8 +2746,8 @@ def test_an_approved_pushback_is_not_asked_for_again():
     flight._fo_say.assert_not_called()
     assert not flight.state.push_radio
     # Past the long wait the tug is pressed for, not asked for again.
-    flight.state.sub_entered_at = _time.monotonic() - 130.0
-    flight._phase_pushback(state, 130.0)
+    flight.state.sub_entered_at = _time.monotonic() - 180.0
+    flight._phase_pushback(state, 180.0)
     flight._request_pushback.assert_called_once()
     flight._fo_say.assert_not_called()
 
@@ -5206,12 +5214,12 @@ def test_a_running_push_is_toggled_off_not_asked_again():
     assert not source.pushback_stop()
 
 
-def test_an_open_ended_push_is_let_go_while_it_rolls():
+def test_an_open_ended_push_is_let_go_at_the_planned_point():
     """MSFS's tug pushed the King Air tail-first for minutes because
-    nothing ever sent the release: half a minute of rolling is a
-    push long done. But the toggle only goes while the aeroplane is
-    still moving -- sent onto a stand the tug already left, it
-    starts a push."""
+    nothing ever sent the release. The release now belongs to the push's
+    geometry -- the briefed stand-clear point -- never to a fixed number
+    of seconds. But it still only goes while the aeroplane is moving:
+    sent onto a stand the tug already left, the toggle starts a push."""
     import time as _time
 
     from meridianatc.atc.autonomous import AutonomousPhase
@@ -5222,9 +5230,13 @@ def test_an_open_ended_push_is_let_go_while_it_rolls():
     flight.state.moved_since_push = True
     flight.state.push_moved_at = now - 35.0
     flight.state.still_since = now          # still rolling
+    flight.state.push_start_lat = 40.0
+    flight.state.push_start_lon = -8.0
+    flight.state.push_distance_m = 22.0
     state = SimpleNamespace(
         source="simconnect", pushback_wait=False, pushback_attached=True,
-        ground_speed_kt=2.0, on_ground=True)
+        ground_speed_kt=2.0, on_ground=True,
+        latitude=40.00030, longitude=-8.0)   # about 33 m into the push
     flight._phase_pushback(state, now)
     flight.director.pushback_stop.assert_called_once()
     # Stopped ten seconds ago: the completion branch takes it, the
@@ -5379,8 +5391,9 @@ def test_underspeed_climb_energy_does_not_cap_existing_climb_power():
     assert flight._dir.throttle.call_args.args[0] >= 0.95
 
 
-def test_a_stale_push_dispatch_is_the_tug_that_never_came():
-    """PUSHBACK WAIT stuck on a dead spawn is not waited out forever."""
+def test_a_stale_push_dispatch_is_cancelled_and_retried():
+    """PUSHBACK WAIT stuck on a dead spawn is cancelled, never turned into
+    a timeout that abandons or silently taxis the flight away."""
     import time as _time
 
     from meridianatc.atc.autonomous import AutonomousPhase
@@ -5400,7 +5413,10 @@ def test_a_stale_push_dispatch_is_the_tug_that_never_came():
         source="simconnect", pushback_wait=True, pushback_attached=False,
         ground_speed_kt=0.0, on_ground=True)
     flight._phase_pushback(state, now)
-    flight._transition.assert_called_once_with(AutonomousPhase.TAXI_OUT)
+    flight.director.pushback_stop.assert_called_once()
+    flight._transition.assert_not_called()
+    flight._set_error.assert_not_called()
+    assert flight.state.push_retries == 0
 
 
 def test_a_creeping_push_is_not_toggled_off_by_the_retry():
@@ -5416,7 +5432,7 @@ def test_a_creeping_push_is_not_toggled_off_by_the_retry():
     flight.state.push_stop_sent = False
     flight.state.push_radio = False
     flight.state.push_retries = 1
-    flight.state.sub_entered_at = now - 130.0
+    flight.state.sub_entered_at = now - 180.0
     flight._stand_clear = lambda: (True, "")
     flight._request_pushback = Mock()
     flight.brain = SimpleNamespace(ground=None)
@@ -6319,3 +6335,69 @@ def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
                    for call in flight._transition.call_args_list)
     flight._self_plan_arrival.assert_called()
     flight._stop.assert_called()
+
+
+def test_pushback_direction_is_nose_referenced_in_both_simulators():
+    """X-Plane's commands are explicitly nose-left/nose-right; MSFS gets
+    the exact final nose heading through its documented tug controls."""
+    from meridianatc.sim.xplane import XPlaneSource
+    xp = XPlaneSource.__new__(XPlaneSource)
+    commands = []
+    xp._command = lambda command: commands.append(command) or True
+    assert xp.pushback(direction="nose_left")
+    assert xp.pushback(direction="nose_right")
+    assert xp.pushback()
+    assert commands == [
+        "sim/ground_ops/pushback_left",
+        "sim/ground_ops/pushback_right",
+        "sim/ground_ops/pushback_straight",
+    ]
+
+    from meridianatc.sim.source import SimConnectSource
+    msfs = SimConnectSource.__new__(SimConnectSource)
+    msfs._connected = True
+    msfs._push_sent_at = float("-inf")
+    msfs._push_mode = ""
+    msfs._state = SimpleNamespace(pushback_wait=False, pushback_attached=False)
+    sent = []
+    msfs._send = lambda event, data=0: sent.append((event, data)) or True
+    assert msfs.pushback(direction="nose_right", heading=123.0)
+    encoded = int(round((123.0 / 360.0) * 0xFFFFFFFF)) & 0xFFFFFFFF
+    assert sent == [(b"TUG_HEADING", encoded), (b"TUG_SPEED", -4)]
+    msfs._state.pushback_attached = True
+    assert msfs.pushback_stop()
+    assert sent[-1] == (b"TUG_DISABLE", 0)
+
+
+def test_gsx_pushback_direction_choice_reads_tail_and_nose_labels():
+    """GSX's "Left" is tail-left/nose-right; the explanatory menu text
+    contains both directions, so word order must not invert the choice."""
+    from meridianatc.integrations.gsx import pushback_direction_choice
+    entries = [
+        "Right (tail right, nose left)",
+        "Left (tail left, nose right)",
+    ]
+    assert pushback_direction_choice(entries, "nose_right") == 1
+    assert pushback_direction_choice(entries, "nose_left") == 0
+    plain = ["Left", "Right"]
+    assert pushback_direction_choice(plain, "nose_right") == 0
+    assert pushback_direction_choice(plain, "nose_left") == 1
+
+
+def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
+    """The taxi stall regression: after the initial breakaway the lever is
+    never rhythmically cut to idle. The pull-away simply escalates while
+    the aeroplane remains physically stopped."""
+    flight = _taxi_flight()
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    now = 1000.0
+    assert flight._stuck_probe(state, now) == 0       # clock starts
+    flight._ground_still_since = now - 13.0
+    assert flight._stuck_probe(state, now) == 1
+    flight._ground_still_since = now - 33.0
+    assert flight._stuck_probe(state, now) == 2
+    flight._ground_still_since = now - 200.0
+    assert flight._stuck_probe(state, now) == 4
+    state.ground_speed_kt = 2.0
+    assert flight._stuck_probe(state, now) == 0
+    assert flight._ground_still_since == 0.0

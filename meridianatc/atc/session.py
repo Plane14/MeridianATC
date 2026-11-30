@@ -524,6 +524,11 @@ class FlightSession:
     # --- airport operations ---
     departure_runway: str = ""
     arrival_runway: str = ""
+    # The pushback the crew/controller briefed: nose-left or nose-right
+    # from the flight deck, and the exact final nose heading where the
+    # airport graph supplied one. Straight/negative means no direction.
+    pushback_direction: str = "straight"
+    pushback_target_heading: float = -1.0
     # Seen rolling on the way out -- the ground-speed readings have shown
     # the aeroplane moving since this outbound journey began. It is what
     # separates a holding point reached by taxiing from a stand that

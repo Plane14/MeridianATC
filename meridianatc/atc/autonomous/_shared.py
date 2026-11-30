@@ -124,10 +124,22 @@ class AutonomousState:
     push_requested: bool = False
     moved_since_push: bool = False
     still_since: float = 0.0
-    # When the push first moved the aeroplane -- the clock an open-ended
-    # tug (X-Plane's) is let go on -- and whether that let-go was sent.
+    # When the push first moved the aeroplane, and whether the let-go was
+    # sent. The release itself is geometric -- at the end of the push the
+    # crew planned for -- never a fixed seconds-long shove.
     push_moved_at: float = 0.0
     push_stop_sent: bool = False
+    # The push the crew briefed: which way the nose is to end up, the final
+    # heading where one is known, where it began, and the release point or
+    # distance the tug is aiming for. Directions are nose-left/nose-right
+    # from the flight deck; GSX and MSFS call the same turns by the tail.
+    push_direction: str = "straight"
+    push_target_heading: float = -1.0
+    push_start_lat: float = 0.0
+    push_start_lon: float = 0.0
+    push_end_lat: float = 0.0
+    push_end_lon: float = 0.0
+    push_distance_m: float = 0.0
     # Engines: when the start was asked for, so a model that never runs
     # them is an error rather than an endless wait -- and when the
     # cranking was last re-asked, an engine at a time still missing.

@@ -962,6 +962,9 @@ class SimConnectSource:
         # so a second press while the first tug is still on its way sends
         # the tug home rather than hurry it up.
         self._push_sent_at = float("-inf")
+        # "tug" for the directional KEY_TUG_* push, "toggle" for the stock
+        # straight push; the two are released differently.
+        self._push_mode = ""
         # The two tiers, split once rather than on every read. _slow_all
         # is the slow tier whole; _slow is it trimmed to the engines the
         # roster reports, rebuilt when the count moves -- an out-of-range
@@ -2132,17 +2135,23 @@ class SimConnectSource:
     # that never showed is plainly not coming and the ask is made again.
     PUSH_ASK_S = 150.0
 
-    def pushback(self) -> bool:
-        """Start the simulator's own pushback.
+    def pushback(self, direction="straight", heading=None) -> bool:
+        """Start the simulator's own pushback in the briefed direction.
 
-        One event, unchecked, unlike the radios: there is no variable that
-        reads back "a tug is attached", so there is nothing to confirm it
-        against. GSX takes this over when it is set to, which is why it is
-        worth sending even at a stand GSX is working. And the event is a
-        toggle: sent again while a tug is on its way it sends the tug
-        home, so while the sim reports one coming or attached -- or the
-        send is still inside PUSH_ASK_S -- a repeat answers True, the ask
-        already in hand, and nothing more is sent.
+        The stock straight push is ``TOGGLE_PUSHBACK``. A directional push
+        uses the documented tug controls instead: ``TUG_HEADING`` takes a
+        32-bit fraction of a circle and ``TUG_SPEED`` feet per second,
+        negative backwards. They are what the simulator exposes for a
+        precise release heading; the old ``SELECT_1``/``SELECT_2`` keyboard
+        shim is a tail-direction turn and MSFS 2024 does not honour it
+        externally for the EFB tug. ``direction`` remains nose-referenced
+        here because that is what a crew briefs; when no exact heading is
+        known the side is converted to the classic tail-left/tail-right
+        events as a compatibility fallback.
+
+        A repeat ask while a tug is coming or attached still sends nothing:
+        ``TOGGLE_PUSHBACK`` is a toggle, and re-keying the directional tug
+        is no way to hurry one either.
         """
         if not self._connected:
             return False
@@ -2153,17 +2162,40 @@ class SimConnectSource:
         now = time.monotonic()
         if now - self._push_sent_at < self.PUSH_ASK_S:
             return True
+        directional = direction in ("nose_left", "nose_right")
+        if directional and heading is not None:
+            try:
+                fraction = (float(heading) % 360.0) / 360.0
+                encoded = int(round(fraction * 0xFFFFFFFF)) & 0xFFFFFFFF
+            except (TypeError, ValueError, OverflowError):
+                encoded = -1
+            if encoded >= 0 and self._send(b"TUG_HEADING", encoded):
+                # A half-sent directional push is retried as directional,
+                # never mixed with the independent straight-push toggle.
+                if not self._send(b"TUG_SPEED", -4):
+                    return False
+                self._push_sent_at = now
+                self._push_mode = "tug"
+                return True
         if self._send(b"TOGGLE_PUSHBACK", 0):
+            if directional and heading is None:
+                # MSFS/FSX's classic 1/2 selection is tail-first: nose right
+                # is tail left (1), nose left is tail right (2). It is only
+                # the fallback -- the exact tug heading above is preferred.
+                self._send(b"SELECT_1" if direction == "nose_right"
+                           else b"SELECT_2", 0)
             self._push_sent_at = now
+            self._push_mode = "toggle"
             return True
         return False
 
     def pushback_stop(self) -> bool:
-        """Let the tug go. ``TOGGLE_PUSHBACK`` is a toggle, so a second
-        send ends the push the first began -- and would start one that is
-        not running, which is why it only goes while a push is actually
-        on: the tug attached or on its way, or the ask still inside its
-        window. A push the tug already let go of is left alone."""
+        """Let the tug go, by the mechanism that started it.
+
+        ``TUG_DISABLE`` ends the directional KEY_TUG push. ``TOGGLE_PUSHBACK``
+        remains the release for the stock toggle push; sent when no push is
+        on it would start one, so the same in-progress guard applies.
+        """
         if not self._connected:
             return False
         state = self._state
@@ -2171,8 +2203,11 @@ class SimConnectSource:
                 or getattr(state, "pushback_wait", False)
                 or time.monotonic() - self._push_sent_at < self.PUSH_ASK_S):
             return False
-        if self._send(b"TOGGLE_PUSHBACK", 0):
+        event = (b"TUG_DISABLE" if getattr(self, "_push_mode", "") == "tug"
+                 else b"TOGGLE_PUSHBACK")
+        if self._send(event, 0):
             self._push_sent_at = float("-inf")
+            self._push_mode = ""
             return True
         return False
 

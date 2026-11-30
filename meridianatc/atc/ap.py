@@ -651,7 +651,21 @@ class FlightDirector:
                 self.send(b"BRAKES", 0)
         return left or right
 
-    def pushback(self) -> bool:
+    def pushback(self, direction="straight", heading=None) -> bool:
+        """Start the tug, nose-left/nose-right where the source knows how."""
+        start = getattr(self.sim, "pushback", None)
+        if callable(start):
+            try:
+                return bool(start(direction=direction, heading=heading))
+            except TypeError:
+                # A scripted or older source with the zero-argument surface
+                # still owes the straight push rather than no push at all.
+                try:
+                    return bool(start())
+                except Exception:
+                    return False
+            except Exception:
+                return False
         return self.send(b"TOGGLE_PUSHBACK", 0)
 
     def pushback_stop(self) -> bool:

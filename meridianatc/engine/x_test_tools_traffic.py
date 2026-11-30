@@ -174,14 +174,17 @@ class _Test_tools_traffic:
             return f"{flight.phase}, {flight.distance_nm:.1f} nm to run"
         return flight.phase
 
-    def _sim_pushback(self) -> bool:
+    def _sim_pushback(self, direction="straight", heading=None) -> bool:
         """The simulator's own tug. Handed to the ground handling as a
         callable so that nothing in ``integrations`` knows what a sim is."""
         push = getattr(self.source, "pushback", None)
         if push is None:
             return False
         try:
-            return bool(push())
+            try:
+                return bool(push(direction=direction, heading=heading))
+            except TypeError:
+                return bool(push())
         except Exception:
             log.debug("the simulator refused the pushback", exc_info=True)
             return False
@@ -194,16 +197,29 @@ class _Test_tools_traffic:
         pilot can still push it themselves.
         """
         said = ""
+        session = getattr(self, "session", None)
+        direction = getattr(session, "pushback_direction", "straight") \
+            or "straight"
+        heading = getattr(session, "pushback_target_heading", -1.0)
+        if heading is not None and heading < 0.0:
+            heading = None
         if self.config.gsx.enabled:
             try:
-                said = self.gsx.start_pushback()
+                said = self.gsx.start_pushback(
+                    direction=direction, heading=heading)
+            except TypeError:
+                try:
+                    said = self.gsx.start_pushback()
+                except Exception:
+                    log.debug("could not start the pushback", exc_info=True)
             except Exception:
                 log.debug("could not start the pushback", exc_info=True)
         # The ramp that does not answer is not the end of the tug: the
         # simulator's own is still the push the approval promised --
         # "push and start approved" that never called anybody is how the
         # FO ended up asking ground for the same tug four times.
-        if not said and self._sim_pushback():
+        if not said and self._sim_pushback(direction=direction,
+                                           heading=heading):
             said = "Pushback tug called"
         if said:
             log.info("pushback: %s", said)

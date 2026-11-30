@@ -1009,45 +1009,26 @@ class _The_checklist_answered:
             "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s",
             sub, ias, gs, pitch, vs, rotate_at, dist, ask)
 
-    def _ground_still(self, state, now: float) -> bool:
-        """Whether the aeroplane has refused to move under power for a
-        while -- chocked, braked, or boxed in. Taxi power against a
-        stationary aeroplane is how the engine ends up at takeoff rpm on
-        the ramp, so after a dozen seconds of it the levers come back to
-        idle and the phase decides what to do about not moving."""
+    def _stuck_probe(self, state, now: float) -> int:
+        """How firmly a stuck aeroplane is being pulled away.
+
+        0 while it is free to roll or still inside the normal breakaway
+        handful of seconds. Beyond that the ask escalates continuously with
+        the time the aircraft has refused to move; it is never cut back to
+        idle by a timer. A real crew checks brake and obstruction rather
+        than rhythmically abandoning the pull-away, and ``_steer`` already
+        releases the parking brake on every pass before this power is made.
+        """
         if (state.ground_speed_kt or 0.0) > 1.0:
             self._ground_still_since = 0.0
-            return False
-        if self._ground_still_since == 0.0:
+            return 0
+        if not getattr(self, "_ground_still_since", 0.0):
             self._ground_still_since = now
-            return False
+            return 0
         stuck = now - self._ground_still_since
         if stuck <= 12.0:
-            return False
-        # Idle while it refuses to move, but probe with power for a few
-        # seconds of every half minute: a chock coming out or a brake
-        # releasing should not need a whole new flight to notice. The
-        # lever slews up through the window, so eight seconds is what a
-        # heavy's breakaway needs.
-        return not 22.0 <= stuck % 30.0 < 30.0
-
-    def _stuck_probe(self, state, now: float) -> int:
-        """Which pull-away probe a stuck aeroplane is being given.
-
-        0 while it is free to roll -- moving, not yet stuck, or idling
-        in the stretch between probes -- and the count of the open probe
-        window otherwise, so each retry may ask the engine for more than
-        the attempt that failed to move it. The window arithmetic is the
-        same ``_ground_still`` does: the probe is the last eight seconds
-        of every thirty stuck.
-        """
-        if (state.ground_speed_kt or 0.0) > 1.0 \
-                or not getattr(self, "_ground_still_since", 0.0):
             return 0
-        stuck = now - self._ground_still_since
-        if not 22.0 <= stuck % 30.0 < 30.0:
-            return 0
-        return int(stuck // 30) + 1
+        return min(4, int((stuck - 12.0) // 20.0) + 1)
 
     def _ground_steer_limit(self, state) -> float:
         """How much nosewheel and rudder the ground may take at this
@@ -1258,16 +1239,8 @@ class _The_checklist_answered:
         # and the lever is walked to the answer at a hand's rate rather
         # than put there. A lever write that jumps the travel is the
         # full-throttle departure from the stand this exists to prevent.
-        still = self._ground_still(state, now)
-        probe = 0 if still else self._stuck_probe(state, now)
-        if still:
-            want = 0.0
-            if self._use_pids:
-                # A wound-up integrator is why the next probe comes in
-                # as a surge: drop it, so a chock leaving sees the
-                # gentle pull-away, not the debt.
-                self._pid("taxi").reset(0.0)
-        elif self._use_pids:
+        probe = self._stuck_probe(state, now)
+        if self._use_pids:
             want = self._pid("taxi").update(target_kt - gs,
                                             measurement=gs)
             if gs > target_kt + 4.0 and state.on_ground:

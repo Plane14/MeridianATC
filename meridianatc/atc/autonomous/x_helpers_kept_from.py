@@ -196,8 +196,150 @@ class _Helpers_kept_from:
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
             ac.HELICOPTER)
 
-    def _request_pushback(self) -> None:
+    def _plan_pushback(self, state) -> None:
+        """Brief the push from the taxiway geometry before the tug is called.
+
+        Real crews are given -- or agree -- how the push ends: facing which
+        way, and roughly where the tug lets go. The departure taxi route is
+        not issued yet, but the same airport graph and departure runway are
+        enough to plan the first taxi leg. The first point beyond the stand
+        is the release point; the next leg is the nose direction. Without a
+        usable graph there is no honest direction to invent: the push stays
+        straight and ends on distance clear of the stand, not on a clock.
+        """
+        s = self.state
+        if s.push_end_lat or s.push_end_lon or s.push_target_heading >= 0.0:
+            return
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        heading = getattr(state, "heading_true", None)
+        if lat is None or lon is None:
+            return
+        s.push_start_lat = float(lat)
+        s.push_start_lon = float(lon)
+        s.push_direction = "straight"
+        s.push_target_heading = -1.0
+        # A safe push length where no stand geometry exists: enough for a
+        # light aeroplane to be wholly off the parking mark, and for an
+        # airliner gate to be clear of the stand box. It is a physical
+        # distance, unlike the old fixed thirty-second shove.
+        s.push_distance_m = 22.0 if self._pushback_skippable() else 45.0
+        airport = (getattr(self.session, "departure", None)
+                   or self._get_current_airport())
+        runway = getattr(self.session, "departure_runway", "") or ""
+        brain = getattr(self, "brain", None)
+        if airport is not None and not runway and brain is not None:
+            # At an uncontrolled or advisory field nobody has issued the
+            # departure runway yet, but the crew still briefs the push for
+            # the runway it expects to use. Use the field's one runway-in-use
+            # answer rather than inventing a second wind calculation here.
+            try:
+                weather_for = getattr(brain, "weather_for", None)
+                decide = getattr(brain, "_departure_runway", None)
+                weather = weather_for(airport.ident) if callable(weather_for) else None
+                if callable(decide):
+                    runway = decide(airport, weather)
+            except Exception:
+                log.debug("could not choose a runway for the pushback brief",
+                          exc_info=True)
+        ask = getattr(brain, "ground_layout", None)
+        if airport is None or not runway or self.navdb is None \
+                or not callable(ask):
+            return
+        try:
+            from ...navdata.build import bearing_deg, haversine_nm
+            from .. import taxi as taxiplan
+            layout = ask(airport.ident)
+            if layout is None:
+                return
+            lines = taxiplan.runway_lines(
+                layout, self.navdb.runways(airport.ident))
+            plan, _why = taxiplan.plan_departure(
+                layout, float(lat), float(lon), runway, lines)
+            points = list(getattr(plan, "points", ()) or ())
+            if plan is None or len(points) < 2:
+                return
+            end_lat, end_lon = points[1]
+            s.push_end_lat = float(end_lat)
+            s.push_end_lon = float(end_lon)
+            s.push_distance_m = max(
+                12.0,
+                haversine_nm(float(lat), float(lon), end_lat, end_lon)
+                * 1852.0)
+            if len(points) >= 3:
+                target = bearing_deg(end_lat, end_lon,
+                                     points[2][0], points[2][1])
+            elif heading is not None:
+                target = float(heading)
+            else:
+                return
+            s.push_target_heading = float(target) % 360.0
+            if heading is None:
+                return
+            turn = ((s.push_target_heading - float(heading) + 540.0)
+                    % 360.0) - 180.0
+            if turn >= 20.0:
+                s.push_direction = "nose_right"
+            elif turn <= -20.0:
+                s.push_direction = "nose_left"
+            # The controller/ramp path and the FO's own fallback both read
+            # the same brief: an approval that calls the tug cannot lose
+            # the direction merely because the radio, not the FO, started it.
+            self.session.pushback_direction = s.push_direction
+            self.session.pushback_target_heading = s.push_target_heading
+        except Exception:
+            log.debug("could not plan the pushback direction", exc_info=True)
+
+    def _pushback_complete(self, state) -> bool:
+        """Whether the tug has reached the briefed release point.
+
+        Completion is positional and directional, never elapsed time. Where
+        the graph named a release point, arriving inside a few metres of it
+        completes the push; where it did not, the planned stand-clear
+        distance is the release. The distance overshoot bound is only a
+        geometry fallback for a curved tug path whose endpoint estimate was
+        poor -- the aeroplane is never let go merely because seconds passed.
+        """
+        s = self.state
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        if lat is None or lon is None or not s.push_start_lat:
+            return False
+        try:
+            from ...navdata.build import haversine_nm
+            travelled = haversine_nm(s.push_start_lat, s.push_start_lon,
+                                     float(lat), float(lon)) * 1852.0
+            planned = max(12.0, float(s.push_distance_m or 0.0))
+            if s.push_end_lat or s.push_end_lon:
+                remaining = haversine_nm(float(lat), float(lon),
+                                         s.push_end_lat, s.push_end_lon) * 1852.0
+                there = remaining <= 10.0 or travelled >= planned
+            else:
+                there = travelled >= planned
+            if not there:
+                return False
+            # The release is both where and facing the way the crew briefed.
+            # A push at the point but still swinging keeps turning; one whose
+            # tug path cannot quite make the briefed heading is still let go
+            # after a modest geometric overshoot rather than held forever.
+            heading = getattr(state, "heading_true", None)
+            if s.push_direction in ("nose_left", "nose_right") \
+                    and s.push_target_heading >= 0.0 and heading is not None:
+                error = abs(((s.push_target_heading - float(heading) + 540.0)
+                            % 360.0) - 180.0)
+                return error <= 25.0 or travelled >= planned * 1.15
+            return True
+        except Exception:
+            log.debug("could not measure pushback completion", exc_info=True)
+            return False
+
+    def _request_pushback(self, state=None) -> None:
         """Request pushback through the ramp, then the simulator's own tug."""
+        if state is not None:
+            self._plan_pushback(state)
+        direction = self.state.push_direction
+        heading = (self.state.push_target_heading
+                   if self.state.push_target_heading >= 0.0 else None)
         # The tug cannot move the aeroplane with the parking brake set,
         # but a tug still on its way is no reason to release it: the brake
         # that held the start holds the wait too, and comes off only once
@@ -206,7 +348,11 @@ class _Helpers_kept_from:
         ground = getattr(self.brain, "ground", None)
         if ground is not None:
             try:
-                said = ground.start_pushback()
+                try:
+                    said = ground.start_pushback(
+                        direction=direction, heading=heading)
+                except TypeError:
+                    said = ground.start_pushback()
             except Exception as e:
                 log.debug("ramp pushback request failed: %s", e)
             else:
@@ -216,13 +362,19 @@ class _Helpers_kept_from:
                     return
         if self.sim is not None and getattr(self.sim, "connected", False):
             try:
-                if self.sim.pushback():
-                    log.info("autonomous pushback: simulator tug")
+                start = self.sim.pushback
+                try:
+                    started = start(direction=direction, heading=heading)
+                except TypeError:
+                    started = start()
+                if started:
+                    log.info("autonomous pushback: simulator tug %s",
+                             direction)
                     return
             except Exception as e:
                 log.debug("simulator pushback failed: %s", e)
-        if self.director.pushback():
-            log.info("autonomous pushback: director event")
+        if self.director.pushback(direction=direction, heading=heading):
+            log.info("autonomous pushback: director event %s", direction)
 
     def _request_clearance_via_fo(self) -> bool:
         """The clearance or the release the flight's rules need, asked
