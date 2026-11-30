@@ -422,11 +422,41 @@ function apply(state) {
 function paintCpdlc(link) {
   const card = $("cpdlc");
   if (!card) return;
-  const pending = link && link.pending;
-  card.hidden = !pending;
-  if (!pending) return;
+  const logged = link && link.logged;
+  card.hidden = !logged;
+  if (!logged) return;
+  const pending = link.pending;
   $("cpdlc-authority").textContent = link.authority || "";
-  $("cpdlc-text").textContent = pending.text || "";
+  $("cpdlc-text").textContent = pending ? pending.text || "" : "";
+  $("cpdlc-text").hidden = !pending;
+  const answers = $("cpdlc-answers");
+  if (answers) answers.hidden = !pending;
+}
+
+{
+  const requestBox = $("cpdlc-request-text");
+  const requestSend = $("cpdlc-request-send");
+  const sendRequest = async () => {
+    const text = (requestBox && requestBox.value || "").trim();
+    if (!text) return;
+    requestBox.value = "";
+    const result = await post("/api/cpdlc/request", { text });
+    if (result && result.cpdlc) paintCpdlc(result.cpdlc);
+  };
+  if (requestSend) requestSend.addEventListener("click", sendRequest);
+  if (requestBox) requestBox.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") sendRequest();
+  });
+}
+
+for (const answer of ["standby"]) {
+  const button = $(`cpdlc-${answer}`);
+  if (button) {
+    button.addEventListener("click", async () => {
+      const result = await post("/api/cpdlc", { answer });
+      if (result && result.cpdlc) paintCpdlc(result.cpdlc);
+    });
+  }
 }
 
 for (const answer of ["wilco", "unable", "roger"]) {

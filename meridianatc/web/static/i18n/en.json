@@ -852,5 +852,8 @@
   "set.departure_weather_hold": "Hold",
   "set.departure_weather_deviate": "Deviate",
   "set.departure_weather_bypass": "Bypass",
-  "set.xplane_web_port": "X-Plane Web API port"
+  "set.xplane_web_port": "X-Plane Web API port",
+  "cpdlc.standby": "STANDBY",
+  "cpdlc.request_placeholder": "request on the link, e.g. request flight level 380",
+  "cpdlc.request_send": "REQUEST"
 }

@@ -156,10 +156,18 @@
             <span class="cpdlc-authority" id="cpdlc-authority"></span>
           </div>
           <div class="cpdlc-text" id="cpdlc-text"></div>
-          <div class="cpdlc-answers">
+          <div class="cpdlc-answers" id="cpdlc-answers">
             <button id="cpdlc-wilco" data-i18n="cpdlc.wilco">WILCO</button>
             <button id="cpdlc-unable" data-i18n="cpdlc.unable">UNABLE</button>
             <button id="cpdlc-roger" data-i18n="cpdlc.roger">ROGER</button>
+            <button id="cpdlc-standby" data-i18n="cpdlc.standby">STANDBY</button>
+          </div>
+          <div class="cpdlc-request">
+            <input id="cpdlc-request-text" type="text" autocomplete="off"
+                   spellcheck="false"
+                   data-i18n-placeholder="cpdlc.request_placeholder"
+                   placeholder="request on the link, e.g. request flight level 380">
+            <button id="cpdlc-request-send" data-i18n="cpdlc.request_send">REQUEST</button>
           </div>
         </div>
 

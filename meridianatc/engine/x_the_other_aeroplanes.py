@@ -3315,6 +3315,29 @@ class _The_other_aeroplanes:
                   session.aircraft.callsign.written)
         return True
 
+    def cpdlc_request(self, text: str) -> bool:
+        """A pilot-initiated downlink: a request typed on the link rather
+        than spoken on the frequency.
+
+        The answer comes back the way the authority works: instructions
+        from the data authority uplink themselves in ``remember()``, so a
+        request sent here is answered on the link without anything extra.
+        """
+        session = self.session
+        link = getattr(session, "cpdlc", None)
+        if session is None or link is None or not link.logged:
+            return False
+        from ..atc import cpdlc
+        link.messages.append(cpdlc.Message(id=link.next_id, direction="down",
+                                           text=text))
+        link.next_id += 1
+        log.info("cpdlc: %s requests: %s",
+                 session.aircraft.callsign.written, text)
+        session.note("cpdlc", text)
+        self.emit("cpdlc", text, session.aircraft.callsign.written)
+        self.handle_text(text, None)
+        return True
+
     def cpdlc_view(self) -> dict:
         """The link's state for the panel, or nothing when there is none."""
         session = self.session

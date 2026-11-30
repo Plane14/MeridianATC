@@ -3507,3 +3507,31 @@ def test_cpdlc_transfer_without_a_link_just_opens_one():
     cpdlc.transfer(session, "GMMM CTR")
     assert session.cpdlc is not None
     assert session.cpdlc.authority == "GMMM CTR"
+
+
+def test_cpdlc_request_downlink_is_logged_and_routed():
+    """A pilot-initiated downlink lands in the link's log and is worked
+    like the same words on the frequency."""
+    # The panel endpoint is a thin shell over engine.cpdlc_request; the
+    # behaviour lives in the link itself. Exercise the engine method with
+    # a stubbed self to avoid standing a whole engine up.
+    from meridianatc.atc import cpdlc
+    session = SimpleNamespace(
+        cpdlc=cpdlc.open_link("EGTT CTR"),
+        aircraft=SimpleNamespace(callsign=SimpleNamespace(written="BAW1")),
+        notes=[])
+    session.note = lambda *a, **k: session.notes.append(a)
+    engine = SimpleNamespace(session=session, emissions=[])
+    engine.emit = lambda *a, **k: engine.emissions.append(a)
+    handled = []
+    engine.handle_text = lambda text, language: handled.append(text)
+    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    fn = getattr(_The_other_aeroplanes, "cpdlc_request", None)
+    assert fn is not None
+    assert fn(engine, "request flight level three eight zero") is True
+    assert handled == ["request flight level three eight zero"]
+    assert any(m.direction == "down" and "flight level" in m.text
+               for m in session.cpdlc.messages)
+    # No link, no downlink: the method refuses rather than pretending.
+    engine.session = SimpleNamespace(cpdlc=None)
+    assert fn(engine, "request direct") is False

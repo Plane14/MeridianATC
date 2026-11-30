@@ -766,6 +766,15 @@ def create_app(engine: Engine, broadcaster: Broadcaster) -> FastAPI:
         await asyncio.to_thread(engine.crew.checklists.start, name)
         return {"ok": True, "checklist": name}
 
+    @app.post("/api/cpdlc/request")
+    async def cpdlc_request(payload: dict) -> dict:
+        """Type a downlink request on the data link rather than the radio."""
+        text = (payload.get("text") or "").strip()
+        if not text:
+            return {"ok": False}
+        ok = await asyncio.to_thread(engine.cpdlc_request, text)
+        return {"ok": ok, "cpdlc": engine.cpdlc_view()}
+
     @app.post("/api/cpdlc")
     async def cpdlc_answer(payload: dict) -> dict:
         """The pilot's downlink: WILCO, UNABLE or ROGER on the open uplink."""
