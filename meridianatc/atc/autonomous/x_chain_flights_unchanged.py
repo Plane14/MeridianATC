@@ -182,6 +182,28 @@ class _Chain_flights_unchanged:
                 else:
                     level = min(level, 11000)
 
+        # The type's own typical filed level is the long-leg target
+        # where the table knows it: a Concorde legs across at FL510,
+        # not the airliner ladder's top, and a Citation X above the
+        # narrowband crowd. Shorter legs file proportionally lower --
+        # nobody climbs to the cruise level for a twenty-minute hop --
+        # while the class caps above still answer for types the table
+        # has never heard of.
+        try:
+            from ..perftable import type_perf
+            tp = type_perf(code)
+            typical = float(getattr(tp, "cruise_ft", 0.0) or 0.0)                 if tp is not None else 0.0
+        except Exception:
+            typical = 0.0
+        if typical and not self._is_helicopter:
+            # The typical level scaled by how far the leg goes -- the
+            # same shape the airliner ladder draws, but in the type's
+            # own numbers: a Concorde's long leg is FL510, never the
+            # ladder's 39,000, and a C172 never files 11,000.
+            frac = (0.45 if distance < 200 else 0.65 if distance < 500
+                    else 0.9 if distance < 1000 else 1.0)
+            level = max(3000, int(typical * frac / 100.0) * 100)
+
         # The distance ladder is a wish, not a ceiling: the loaded
         # model's own published ceiling first, the performance tables
         # where the model never declared one.

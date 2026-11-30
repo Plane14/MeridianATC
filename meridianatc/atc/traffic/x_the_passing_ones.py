@@ -136,10 +136,20 @@ class _The_passing_ones:
         tas = self._cruise_tas(type_code, perf)
         jet = tas >= 380.0
         ceiling = perf.ceiling_ft or (41000.0 if jet else 25000.0)
-        cruise = min(
-            ceiling - 1000.0,
-            self.random.uniform(30000.0, 39000.0) if jet
-            else self.random.uniform(15000.0, 24000.0))
+        typical = float(getattr(perf, "cruise_ft", 0.0) or 0.0)
+        if typical:
+            # The type's own filed level, wobbled a couple of thousand
+            # either way the way real filings of the same city pair
+            # scatter -- a Concorde crosses at FL510, not in the
+            # narrowband crowd, and a Citation X above them all.
+            cruise = min(ceiling - 1000.0,
+                         max(3000.0, typical + self.random.uniform(
+                             -2000.0, 2000.0)))
+        else:
+            cruise = min(
+                ceiling - 1000.0,
+                self.random.uniform(30000.0, 39000.0) if jet
+                else self.random.uniform(15000.0, 24000.0))
         dest = self._far_end(operator, type_code, perf)
         mode = self.random.random()
         if mode < 0.22:
