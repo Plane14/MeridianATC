@@ -129,6 +129,70 @@ def crossings(navdb, ident: str, runway: str) -> list[Crossing]:
     return found
 
 
+# JO 7110.65 3-9-9: where the extended centreline of one runway crosses a
+# converging runway or its extended centreline within a mile of either
+# departure end, the pair is worked exactly like an intersecting one.
+CONVERGING_NM = 1.0
+
+
+def converging(navdb, ident: str, runway: str, other: str) -> Crossing | None:
+    """The near-end crossing of converging extended centrelines.
+
+    Unlike :func:`crossing`, the intersection may sit up to
+    :data:`CONVERGING_NM` beyond either departure end: the strips do not
+    physically meet, but the climb-out paths do, and the tower separates
+    them the same way.
+    """
+    if _same_strip(runway, other):
+        return None
+    first = final_for(navdb, ident, runway)
+    second = final_for(navdb, ident, other)
+    if first is None or second is None:
+        return None
+    length_a = runway_length_nm(navdb, ident, runway)
+    length_b = runway_length_nm(navdb, ident, other)
+    if length_a <= 0.0 or length_b <= 0.0:
+        return None
+    ux, uy = _direction(first.course)
+    vx, vy = _direction(second.course)
+    qx, qy = _xy(second.lat, second.lon, first.lat, first.lon)
+    det = ux * vy - uy * vx
+    if abs(det) < 0.05:
+        return None
+    t = (qx * vy - qy * vx) / det
+    s = (qx * uy - qy * ux) / det
+    # Within the strips is an ordinary crossing, already handled. Beyond a
+    # departure end counts only inside the converging window.
+    beyond_a = t > length_a and t <= length_a + CONVERGING_NM
+    beyond_b = s > length_b and s <= length_b + CONVERGING_NM
+    inside = (0.0 <= t <= length_a) and (0.0 <= s <= length_b)
+    if inside or not (beyond_a or beyond_b):
+        return None
+    # Behind a landing threshold is the approach end, not the departure
+    # end the converging-runway rule is written about.
+    if t < 0.0 or s < 0.0:
+        return None
+    lat, lon = project(first.lat, first.lon, first.course, t)
+    return Crossing(normalize_runway(other), t, s, lat, lon)
+
+
+def converging_crossings(navdb, ident: str, runway: str) -> list[Crossing]:
+    """Every strip converging on ``runway`` inside the separation window."""
+    found = []
+    try:
+        ends = list(navdb.runway_ends(ident))
+    except Exception:
+        return []
+    physical = {x.runway for x in crossings(navdb, ident, runway)}
+    for other, _heading, _row in ends:
+        hit = converging(navdb, ident, runway, other)
+        if hit is not None and hit.runway not in physical and all(
+                not _same_strip(hit.runway, x.runway) for x in found):
+            found.append(hit)
+    found.sort(key=lambda x: x.along_nm)
+    return found
+
+
 
 def reported_ceiling_ft(weather) -> float:
     """The reported ceiling in feet AGL, or a large value when there is no
@@ -370,7 +434,7 @@ def acceptable(crossing_point: Crossing, type_code: str, *,
         type_code, light=light)
 
 
-__all__ = ["Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
+__all__ = ["converging", "converging_crossings","Crossing", "MIN_ALD_FT", "acceptable", "crossing", "crossings",
            "aircraft_group", "group_minimum_ft", "published_ald_ft",
            "reported_ceiling_ft", "required_landing_ft",
            "runway_vgsi", "tailwind_kt", "visual_reference_acceptable",

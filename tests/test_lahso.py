@@ -540,6 +540,37 @@ def test_air_carrier_lahso_accepts_a_simulator_papi_day_or_night():
         navdb, airport, "27", air_carrier=True, when=night)
 
 
+def test_converging_runways_inside_the_departure_end_window():
+    blat, blon = project(40.0, -74.0, 180.0, 0.5)
+    east = _runway("27", "09", 40.0, -74.0, 90.0, 8000.0)
+    angled = _runway("33", "15", blat, blon, 70.0, 8000.0)
+    rows = [("27", 90.0, east), ("09", 270.0, east),
+            ("33", 70.0, angled), ("15", 250.0, angled)]
+    navdb = SimpleNamespace(runways=lambda ident: [east, angled],
+                            runway_ends=lambda ident: rows)
+    # The strips never meet, but the climb-out paths cross just beyond the
+    # departure end: JO 7110.65 3-9-9 separates them like a crossing.
+    hit = lahso.converging(navdb, "TEST", "27", "33")
+    assert hit is not None
+    assert hit.along_nm > 8000.0 / 6076.11549
+    assert hit.along_nm < 8000.0 / 6076.11549 + 1.0
+    assert not lahso.crossings(navdb, "TEST", "27")
+    assert [one.runway for one in lahso.converging_crossings(
+        navdb, "TEST", "27")] == ["33"]
+
+
+def test_distant_or_diverging_runways_are_not_converging():
+    east = _runway("27", "09", 40.0, -74.0, 90.0, 8000.0)
+    far_lat, far_lon = project(40.0, -74.0, 180.0, 2.0)
+    far = _runway("33", "15", far_lat, far_lon, 70.0, 8000.0)
+    navdb = SimpleNamespace(runways=lambda ident: [east, far])
+    assert lahso.converging(navdb, "TEST", "27", "33") is None
+    near_lat, near_lon = project(40.0, -74.0, 180.0, 0.5)
+    away = _runway("33", "15", near_lat, near_lon, 110.0, 8000.0)
+    navdb = SimpleNamespace(runways=lambda ident: [east, away])
+    assert lahso.converging(navdb, "TEST", "27", "33") is None
+
+
 def test_published_lahso_table_controls_the_approved_combination():
     hit = lahso.Crossing("30", 0.5, 0.5, 40.0, -74.0)
     assert lahso.published_ald_ft("KPWK", "16", hit) == 3600.0

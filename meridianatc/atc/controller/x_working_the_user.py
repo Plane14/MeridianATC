@@ -237,11 +237,15 @@ class _Working_the_user:
         """
         if airport is None or not runway:
             return []
-        from ..lahso import crossings
+        from ..lahso import converging_crossings, crossings
         from ..occupancy import on_the_runway
 
         rows = []
-        for hit in crossings(self.navdb, airport.ident, runway):
+        hits = crossings(self.navdb, airport.ident, runway)
+        # Converging extended centrelines within a mile of a departure end
+        # are separated exactly like a physical crossing (JO 7110.65 3-9-9).
+        hits = hits + converging_crossings(self.navdb, airport.ident, runway)
+        for hit in hits:
             length = runway_length_nm(self.navdb, airport.ident, hit.runway)
             final = final_for(self.navdb, airport.ident, hit.runway)
             course = final.course if final is not None else None
