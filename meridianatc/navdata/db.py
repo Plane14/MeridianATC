@@ -167,7 +167,9 @@ _POSITION_WEIGHT: dict[str, float] = {
 
 # ICAO regions that use "Centre"/"Control" and hectopascals rather than the US
 # "Center"/inches. Keyed on the first letter(s) of the ICAO identifier.
-_FAA_PREFIXES = ("K", "PA", "PH", "PG", "TJ")
+_FAA_PREFIXES = (
+    "K", "PA", "PH", "PG", "TJ", "TI", "PJ", "PK", "PL", "PM", "PT", "PW",
+)
 
 
 def dialect_for(ident: str) -> str:
@@ -514,15 +516,15 @@ def transition_level(altitude_ft: int, qnh_hpa: float, ident: str = "") -> int:
     table, not a copy of it: not verified against any State's publication.
     """
     qnh = float(qnh_hpa or 1013.25)
-    if altitude_ft >= DEFAULT_TRANSITION_FT:
+    if altitude_ft >= DEFAULT_TRANSITION_FT or dialect_for(ident) == "faa":
         inhg = qnh / 33.8638866667
         if inhg >= 29.92 - 0.005:
             return 18000
-        if inhg >= 29.42 - 0.005:
-            return 18500
         if inhg >= 28.92 - 0.005:
             return 19000
-        return 19500
+        if inhg >= 27.92 - 0.005:
+            return 20000
+        return 21000
     # About 27 ft per hectopascal near sea level: a flight level sits that
     # much lower over a low QNH.
     below_standard = (1013.25 - qnh) * 27.0
@@ -1801,6 +1803,7 @@ class NavDB:
     def runway_ends(self, ident: str) -> list[tuple[str, float, Runway]]:
         """Every usable landing direction as ``(ident, heading, runway)``."""
         ends: list[tuple[str, float, Runway]] = []
+        ap = None
         for rw in self.runways(ident):
             for end_ident, hdg, _lat, _lon in rw.ends():
                 # An end the simulator says is closed is no landing
@@ -1810,6 +1813,12 @@ class NavDB:
                     continue
                 if hdg is None:
                     hdg = _heading_from_ident(end_ident)
+                    if hdg is not None:
+                        if ap is None:
+                            ap = self.airport(ident)
+                        if ap is not None:
+                            from .magvar import to_true, variation
+                            hdg = to_true(float(hdg), variation(ap.lat, ap.lon))
                 if hdg is None:
                     continue
                 ends.append((end_ident, float(hdg), rw))
@@ -2133,12 +2142,21 @@ class NavDB:
 
     def parallel_runways(self, ident: str, end_ident: str) -> list[str]:
         """Other runway ends pointing the same way, e.g. 27L given 27R."""
-        target = _heading_from_ident(end_ident)
+        target_key = normalize_runway(end_ident)
+        ends = self.runway_ends(ident)
+        target = next((hdg for other, hdg, _rw in ends
+                       if normalize_runway(other) == target_key), None)
+        if target is None:
+            target = _heading_from_ident(end_ident)
+            if target is not None:
+                ap = self.airport(ident)
+                if ap is not None:
+                    from .magvar import to_true, variation
+                    target = to_true(float(target), variation(ap.lat, ap.lon))
         if target is None:
             return []
         out = []
-        target_key = normalize_runway(end_ident)
-        for other, hdg, _rw in self.runway_ends(ident):
+        for other, hdg, _rw in ends:
             if normalize_runway(other) == target_key:
                 continue
             if abs(((hdg - target) + 540) % 360 - 180) <= 12:

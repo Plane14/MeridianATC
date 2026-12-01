@@ -418,14 +418,16 @@ class Phraseology:
         # --- altitude ---
         if self.dialect == "faa":
             climb = f"maintain {self.alt(initial_altitude, transition_altitude)}"
-            if cruise_altitude and cruise_altitude > initial_altitude:
+            if cruise_altitude and cruise_altitude > initial_altitude \
+                    and self.dialect == "faa":
                 climb += (
                     f", expect {self.alt(cruise_altitude, transition_altitude)} "
                     f"{self.d(expect_minutes)} minutes after departure"
                 )
         else:
             climb = f"climb to {self.alt(initial_altitude, transition_altitude)}"
-            if cruise_altitude and cruise_altitude > initial_altitude:
+            if cruise_altitude and cruise_altitude > initial_altitude \
+                    and self.dialect == "faa":
                 climb += (
                     f", expect {self.alt(cruise_altitude, transition_altitude)} "
                     f"{self.d(expect_minutes)} minutes after departure"
@@ -442,7 +444,7 @@ class Phraseology:
                          else f"departure runway {self.rwy(runway)}")
         parts.append(climb)
 
-        if departure_freq:
+        if departure_freq and self.dialect == "faa":
             parts.append(f"departure frequency {self.freq(departure_freq)}")
         parts.append(f"squawk {sp.squawk(squawk, self.digit_dialect)}")
         return _join(*parts) + "."
@@ -1933,9 +1935,9 @@ class Phraseology:
         when the pilot reported something else."""
         limit = self.vfr_alt(altitude_ft, transition_altitude)
         if self.region == "faa":
-            clause = f"descend and maintain at or below {limit}"
+            clause = f"maintain VFR at or below {limit}"
         else:
-            clause = f"descend to {limit} or below"
+            clause = f"descend VFR to {limit} or below"
         shown = (f"I show you at {self.vfr_alt(shown_ft, transition_altitude)}"
                  if shown_ft else "")
         return _join(aircraft.spoken(True), shown, clause) + "."

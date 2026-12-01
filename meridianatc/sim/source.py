@@ -147,7 +147,7 @@ def _exception_id() -> int:
 
         return int(SIMCONNECT_RECV_ID.SIMCONNECT_RECV_ID_EXCEPTION)
     except Exception:
-        return 2
+        return 1
 
 
 def _bytype_id() -> int:
@@ -564,6 +564,11 @@ class SimConnectSource:
     # models.py names it. Class-level so tests that build the object
     # by hand still take the stock path; __init__ keeps the same value.
     _model = ""
+    _wasm_bridge = None
+
+    def set_wasm_bridge(self, bridge) -> None:
+        """Attach optional MeridianWasmBridge for 8.33 kHz standby fallback."""
+        self._wasm_bridge = bridge
 
     # Variable name, attribute, the unit the wrapper actually returns, and how
     # often it is worth asking.
@@ -2080,6 +2085,9 @@ class SimConnectSource:
             return self._send(hz_event, encode_hz(value))
         if known == "bcd":
             if not bcdable:
+                if standby and self._wasm_bridge is not None and getattr(self._wasm_bridge, "available", False):
+                    if self._wasm_bridge.set_com_standby_hz(encode_hz(value), radio=int(radio)):
+                        return True
                 return False
             packed = encode_bcd16(value)
             return bool(packed) and self._send(bcd_event, packed)
@@ -2104,6 +2112,9 @@ class SimConnectSource:
             if packed and self._send(bcd_event, packed) \
                     and self._took(key, value):
                 self._freq_event_style[key] = "bcd"
+                return True
+        if standby and self._wasm_bridge is not None and getattr(self._wasm_bridge, "available", False):
+            if self._wasm_bridge.set_com_standby_hz(encode_hz(value), radio=int(radio)) and self._took(key, value):
                 return True
         return False
 
@@ -2397,7 +2408,7 @@ class SimConnectSource:
         ID until :meth:`loaded_flight_plan` comes back for it.
         """
         original = getattr(sim, "handle_state_event", None)
-        if original is None or getattr(original, "_wilco_captured", False):
+        if original is None or getattr(original, "_meridian_captured", False):
             return
         keep = self._system_state
         lock = self._system_state_lock
@@ -2412,7 +2423,7 @@ class SimConnectSource:
                 pass
             return original(state)
 
-        capture._wilco_captured = True
+        capture._meridian_captured = True
         sim.handle_state_event = capture
 
     # How long to wait for the FlightPlan reply. It normally comes back on

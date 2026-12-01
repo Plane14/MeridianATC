@@ -389,6 +389,7 @@ class Flight:
     on_layout: bool = False
     stand: int | None = None
     taxi: object | None = None
+    taxi_spoken_at: float = 0.0
     line_up: object | None = None
     planned: object | None = None
     parked_at: float = 0.0

@@ -701,7 +701,7 @@ def test_the_option_is_the_runway_clearance_until_touchdown():
     until touchdown. The option therefore satisfies the same runway-
     clearance gate as a full-stop landing clearance instead of being
     issued again on every final report."""
-    from meridianatc.atc.controller.x_the_circuit import _The_circuit
+    from meridianatc.atc.controller.circuit_ctl import CircuitControlMixin as _The_circuit
     brain = _The_circuit.__new__(_The_circuit)
     brain.landing_or_withheld = Mock(return_value=None)
     brain.navdb = SimpleNamespace(airport=lambda ident: None)
@@ -725,7 +725,7 @@ def test_a_full_stop_spends_the_option_clearance():
     """An aircraft that stays on the ground has used the option as a
     full stop. Leaving the flag set made its next unannounced landing
     look cleared by a circuit clearance that was already over."""
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine import Engine as _The_other_aeroplanes
     engine = _The_other_aeroplanes.__new__(_The_other_aeroplanes)
     session = SimpleNamespace(
         pattern_work=False, touchdown_at=time.monotonic() - 30.0,
@@ -746,9 +746,9 @@ def test_every_after_flight_checklist_check_has_a_control_path():
     import re
     from pathlib import Path
 
-    from meridianatc.atc.autonomous import x_the_checklist_answered
+    from meridianatc.atc.autonomous import checklists
     source = inspect.getsource(
-        x_the_checklist_answered._The_checklist_answered._switch_for)
+        checklists.ChecklistsMixin._switch_for)
     supported = set(re.findall(r'^\s+"([a-z0-9_]+)": lambda:', source,
                                re.MULTILINE))
     for n in range(2, 17):
@@ -2850,7 +2850,7 @@ def _hold_point_engine():
     inside the hold radius -- which is how a parked aeroplane was marked
     at the holding point and sent to the tower before it had ever moved.
     """
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine import Engine as _The_other_aeroplanes
     engine = _The_other_aeroplanes.__new__(_The_other_aeroplanes)
     ends = [("01", 11.4, SimpleNamespace(
         le_ident="01", he_ident="19",
@@ -2889,7 +2889,7 @@ def test_a_level_capture_dip_is_not_the_descent_phase():
     session = _departure_session(Phase.ENROUTE)
     level = AircraftState(on_ground=False, altitude_ft=16900.0,
                           vertical_speed_fpm=-400.0, ground_speed_kt=240.0)
-    with patch("meridianatc.engine.x_the_other_aeroplanes.time.monotonic") as clock:
+    with patch("meridianatc.engine.handoff_cpdlc.time.monotonic") as clock:
         clock.return_value = 100.0
         engine._update_phase(level, level, session)
         clock.return_value = 110.0
@@ -2900,7 +2900,7 @@ def test_a_level_capture_dip_is_not_the_descent_phase():
         assert session.phase == Phase.DESCENT
 
     session = _departure_session(Phase.ENROUTE)
-    with patch("meridianatc.engine.x_the_other_aeroplanes.time.monotonic") as clock:
+    with patch("meridianatc.engine.handoff_cpdlc.time.monotonic") as clock:
         clock.return_value = 200.0
         engine._update_phase(level, level, session)
         level.vertical_speed_fpm = 0.0
@@ -4669,7 +4669,7 @@ def test_a_crossing_hold_asks_for_the_crossing_not_the_departure():
 def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():
     """Not told to wait, the call is remade -- but on a crew's patience,
     not the twenty-five second beat."""
-    from meridianatc.atc.autonomous.x_the_radios import READY_REASK_S
+    from meridianatc.atc.autonomous.radios import READY_REASK_S
     from meridianatc.atc.session import Phase
     flight = _ready_flight("HOLDING_SHORT", lined_up=False,
                            phase=Phase.HOLDING_SHORT)
@@ -4689,7 +4689,7 @@ def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():
 def test_told_to_wait_silences_every_ask():
     """A "standby" is the flight's to wait out, whatever it was asking
     for: the callback is owed to the flight, not chased by it."""
-    from meridianatc.atc.autonomous.x_the_radios import READY_REASK_S
+    from meridianatc.atc.autonomous.radios import READY_REASK_S
     from meridianatc.atc.session import Phase
     flight = _ready_flight("HOLDING_SHORT", lined_up=False,
                            phase=Phase.HOLDING_SHORT,
@@ -5034,7 +5034,7 @@ def test_an_approved_push_calls_the_sim_tug_when_the_ramp_is_silent():
     """Approved over the radio and nobody called: a GSX that is not
     there -- or does not answer -- is not the end of the tug, it is
     the simulator's own."""
-    from meridianatc.engine.x_test_tools_traffic import _Test_tools_traffic
+    from meridianatc.engine.debug_tools import DebugToolsMixin as _Test_tools_traffic
     engine = _Test_tools_traffic.__new__(_Test_tools_traffic)
     engine.emit = Mock()
     pushed = []
@@ -5158,7 +5158,7 @@ def test_the_cleared_runway_is_the_runway_the_taxi_is_for():
     runway it named, and ground's fresh pick from a wind that had come
     round was the other end of the strip. Issuing the clearance now
     stores the runway it names."""
-    from meridianatc.atc.controller.x_clearance_delivery import _Clearance_delivery
+    from meridianatc.atc.controller.clearance import ClearanceMixin as _Clearance_delivery
     ctl = _Clearance_delivery.__new__(_Clearance_delivery)
     ctl.navdb = SimpleNamespace(
         airport=lambda ident: SimpleNamespace(),
@@ -6010,7 +6010,7 @@ def test_enroute_descent_does_not_hop_between_neighbouring_approaches():
     coverage handoffs must choose an enroute centre or nobody -- not an
     unrelated Salamanca Approach simply because it is underneath."""
     from meridianatc.atc.session import Phase
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine import Engine as _The_other_aeroplanes
     eng = _The_other_aeroplanes.__new__(_The_other_aeroplanes)
     salamanca = SimpleNamespace(ident="LESA", position="APP", mhz=124.4,
                                 callsign="Salamanca Approach")
@@ -6186,13 +6186,13 @@ def test_procedure_altitude_lookup_is_not_logged_every_tick(monkeypatch):
     be hot; the audit trail cannot be."""
     from types import SimpleNamespace
 
-    import meridianatc.atc.controller.x_what_the_arrival as what
+    import meridianatc.atc.controller.radar_arrival as what
 
     class Known:
         def altitudes(self, runway, kind):
             return (2500.0, 4000.0)
 
-    brain = what._What_the_arrival()
+    brain = what.RadarArrivalMixin()
     brain.approach_data = {"LECO": Known()}
     calls = []
     monkeypatch.setattr(what, "decision",
@@ -6210,7 +6210,7 @@ def test_tower_is_the_pushback_authority_where_no_ground_exists():
     though the aircraft had already left it, while Tower was explicitly
     refused. With no Ground or Ramp published, Tower is the surface
     authority a pilot actually asks."""
-    from meridianatc.atc.autonomous.x_shared_helpers import _Shared_helpers
+    from meridianatc.atc.autonomous.shared_helpers import SharedHelpersMixin as _Shared_helpers
     from meridianatc.navdata.db import Station
 
     tower = Station("ELLX", "TWR", 118.1, "Tower")

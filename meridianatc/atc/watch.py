@@ -282,10 +282,22 @@ class SurfaceWatch:
         whole strip, so an aeroplane cleared onto 24 may backtrack along it
         pointing at 06."""
         cleared = session.cleared_runway
-        if not cleared:
-            return False
-        return (self.navdb.runway_strip(ident, cleared)
-                == self.navdb.runway_strip(ident, runway))
+        if cleared:
+            return (self.navdb.runway_strip(ident, cleared)
+                    == self.navdb.runway_strip(ident, runway))
+        if getattr(session, "conditional_lineup_behind", "") and session.departure_runway:
+            airport = self.navdb.airport(ident)
+            same_strip = (
+                self.navdb.runway_strip(ident, session.departure_runway)
+                == self.navdb.runway_strip(ident, runway)
+            )
+            if same_strip and airport is not None:
+                if (self.brain.landing_on_top(airport, session.departure_runway) is None
+                        and not self.brain._runway_blocked(airport, session.departure_runway)):
+                    session.allow_runway(session.departure_runway)
+                    session.conditional_lineup_behind = ""
+                    return True
+        return False
 
     @staticmethod
     def magnetic_heading(state) -> float | None:
@@ -434,14 +446,16 @@ class CrossingWatch:
             # On the strip with the clearance: nothing to decide.
             return None
 
-        # Held short of it, or still on the way: the grant -- or the
-        # hold-short again, no oftener than once a minute.
-        last = self._held.get(strip, 0.0)
-        remind = time.monotonic() - last >= CROSSING_HOLD_S
+        # Held short of it, or still on the way: issue hold-short once on
+        # arrival at the bars, then wait quietly until the runway clears
+        # (never nagging readback-required hold-short every 60 seconds).
+        remind = strip not in self._held
         reply = self.brain.crossing_clearance(
             session, station, p, state, remind=remind)
         if reply is not None and not session.crossing_granted:
             self._held[strip] = time.monotonic()
+        elif session.crossing_granted:
+            self._held.pop(strip, None)
         return reply
 
     def _runway_under(self, ident: str, state) -> str:
@@ -1211,31 +1225,47 @@ class RunwayWatch:
             flight = "departure_moved"
         elif (airborne and session.cleared_landing
                 and session.arrival_runway == was):
-            # A change in the preferred direction does not make the old
-            # pavement disappear, so a go-around is not the procedure. The
-            # tower rewrites the landing clearance onto the new runway and
-            # says the runway twice: "change to runway two one, runway two
-            # one cleared to land" (FAA JO 7110.65BB 3-10-5). The readback
-            # rules are the ordinary landing-clearance ones because this is
-            # a fresh landing clearance, not a broadcast the pilot is left
-            # to infer anything from.
+            # FAA JO 7110.65 3-10-5 "change to runway X, runway X cleared to
+            # land" applies for parallel/closely aligned runways (<= 45 deg) or
+            # when still above short final; a reciprocal/crossing runway switch
+            # on short final requires a go-around.
+            hdg_fn = getattr(self.navdb, "runway_heading", None)
+            old_hdg = hdg_fn(station.ident, was) if callable(hdg_fn) else None
+            new_hdg = hdg_fn(station.ident, now) if callable(hdg_fn) else None
+            agl = getattr(state, "altitude_agl_ft", None)
+            dist = getattr(state, "distance_nm", None)
+            short_final = (
+                (agl is not None and 0.0 < float(agl) <= 500.0)
+                or (dist is not None and float(dist) <= 2.0)
+            )
+            aligned = (
+                old_hdg is None or new_hdg is None or not short_final
+                or abs((old_hdg - new_hdg + 540.0) % 360.0 - 180.0) <= 45.0
+            )
             session.aircraft.language = language_of(p)
-            changed = p.change_runway_cleared_to_land(
-                session.aircraft, now, weather,
-                station=name, abbreviated=True)
-            text = f"{text} {changed}"
-            instruction = session.remember(Instruction(
-                "landing_clearance", station_key(station), changed,
-                {"runway": now}))
-            # remember() applies a displaced older landing clearance before
-            # holding this one. The newer clearance is the authority, so its
-            # runway is written after that displacement rather than before it.
-            session.arrival_runway = now
-            session.allow_runway(now)
-            session.landing_withheld = False
-            session.landing_anticipated = ""
-            session.note_clearance_wind(weather)
-            flight = "landing_changed"
+            if not aligned:
+                go = p.go_around(session.aircraft, reason=f"runway change to runway {p.rwy(now)}",
+                                 station=name, abbreviated=True)
+                text = f"{text} {go}"
+                session.cleared_landing = False
+                session.going_around = True
+                session.arrival_runway = now
+                session.allow_runway("")
+                flight = "go_around_runway_change"
+            else:
+                changed = p.change_runway_cleared_to_land(
+                    session.aircraft, now, weather,
+                    station=name, abbreviated=True)
+                text = f"{text} {changed}"
+                instruction = session.remember(Instruction(
+                    "landing_clearance", station_key(station), changed,
+                    {"runway": now}))
+                session.arrival_runway = now
+                session.allow_runway(now)
+                session.landing_withheld = False
+                session.landing_anticipated = ""
+                session.note_clearance_wind(weather)
+                flight = "landing_changed"
         elif session.cleared_landing or session.cleared_takeoff or session.lined_up:
             flight = "kept"
         decision("runway_change", airport=station.ident, said="broadcast",
@@ -1309,6 +1339,7 @@ class RadarServiceWatch:
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
         session.radar_service = ""
+        session.contacted.discard(key)
         session.vfr_ceiling_ft = 0.0
         session.squawk = p.vfr_squawk
         text = p.radar_service_terminated(session.aircraft)

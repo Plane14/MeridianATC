@@ -1,0 +1,462 @@
+
+=== Build dependencies
+
+=== Icons
+skipped
+
+=== Freezing
+197 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
+197 INFO: Python: 3.12.10
+225 INFO: Platform: Windows-11-10.0.26300-SP0
+225 INFO: Python environment: C:\Users\marti\Downloads\Repos\MeridianATC\.venv
+227 INFO: Removing temporary files and cleaning cache in C:\Users\marti\AppData\Local\pyinstaller
+550 WARNING: Failed to collect submodules for 'piper.train.vits.monotonic_align' because importing 'piper.train.vits.monotonic_align' raised: ModuleNotFoundError: No module named 'torch'
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.12.10)
+3847 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\marti\\Downloads\\Repos\\MeridianATC',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\python312.zip',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\DLLs',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\Lib',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC']
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.12.10)
+4599 INFO: Appending 'binaries' from .spec
+4601 INFO: Appending 'datas' from .spec
+4695 INFO: checking Analysis
+4695 INFO: Building Analysis because Analysis-00.toc is non existent
+4695 INFO: Looking for Python shared library...
+4695 INFO: Using Python shared library: C:\Users\marti\AppData\Local\Programs\Python\Python312\python312.dll
+4695 INFO: Running Analysis Analysis-00.toc
+4695 INFO: Target bytecode optimization level: 0
+4695 INFO: Initializing module dependency graph...
+4695 INFO: Initializing module graph hook caches...
+4778 INFO: Analyzing modules for base_library.zip ...
+5937 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+6017 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7277 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7457 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8807 INFO: Caching module dependency graph...
+8850 INFO: Analyzing C:\Users\marti\Downloads\Repos\MeridianATC\run_meridianatc.py
+8885 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9034 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9244 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+9507 INFO: Processing standard module hook 'hook-rich.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+10207 INFO: Processing standard module hook 'hook-pygments.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+12000 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+12000 INFO: SetuptoolsInfo: initializing cached setuptools info...
+13482 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+13507 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+13637 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+14077 INFO: Processing standard module hook 'hook-ruamel.yaml.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+14772 INFO: Processing standard module hook 'hook-numpy.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+16377 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+16972 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+17267 INFO: Processing standard module hook 'hook-av.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+18087 INFO: Processing standard module hook 'hook-PIL.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+18182 INFO: Processing standard module hook 'hook-PIL.Image.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+18623 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+18772 INFO: Processing standard module hook 'hook-PIL.ImageFilter.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+19249 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19517 INFO: Processing standard module hook 'hook-urllib3.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+19607 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+19607 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+19947 INFO: Processing standard module hook 'hook-certifi.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+20045 INFO: Processing standard module hook 'hook-anyio.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+22133 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+22687 INFO: Processing standard module hook 'hook-pydantic.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23567 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+25867 INFO: Processing standard module hook 'hook-opentelemetry.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+26484 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+26557 INFO: Processing standard module hook 'hook-fsspec.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+27384 INFO: Processing standard module hook 'hook-onnxruntime.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+27485 INFO: Processing pre-safe-import-module hook 'hook-tensorflow.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\pre_safe_import_module'
+27487 INFO: Processing standard module hook 'hook-scipy.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+28417 INFO: Processing standard module hook 'hook-pycparser.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+28592 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+29018 INFO: Processing standard module hook 'hook-scipy.linalg.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+29142 INFO: Processing standard module hook 'hook-scipy.special._ufuncs.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+31342 INFO: Processing standard module hook 'hook-scipy.spatial._ckdtree.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+31901 INFO: Processing standard module hook 'hook-scipy.spatial.transform.rotation.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+32750 INFO: Processing standard module hook 'hook-scipy.stats._stats.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+33228 INFO: Processing standard module hook 'hook-scipy.sparse.csgraph.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+34267 INFO: Processing standard module hook 'hook-scipy.special._ellip_harm_2.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+35817 INFO: Processing standard module hook 'hook-sounddevice.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+35827 INFO: Processing standard module hook 'hook-pynput.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+36238 INFO: Processing pre-safe-import-module hook 'hook-six.moves.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+36372 INFO: Processing standard module hook 'hook-pygame.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\pygame\\__pyinstaller'
+37172 INFO: Processing standard module hook 'hook-soundfile.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+37208 INFO: Processing standard module hook 'hook-websockets.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+42417 INFO: Processing standard module hook 'hook-webview.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\webview\\__pyinstaller'
+42877 INFO: Processing pre-safe-import-module hook 'hook-gi.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+43008 INFO: Processing standard module hook 'hook-clr.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\pythonnet\\_pyinstaller'
+43045 INFO: Processing standard module hook 'hook-clr_loader.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+43284 INFO: Processing standard module hook 'hook-uvicorn.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+44107 INFO: Analyzing hidden import 'meridianatc.audio.tts_kokoro'
+44268 INFO: Analyzing hidden import 'uvicorn.__main__'
+44273 INFO: Analyzing hidden import 'uvicorn.lifespan'
+44273 INFO: Analyzing hidden import 'uvicorn.lifespan.off'
+44273 INFO: Analyzing hidden import 'uvicorn.lifespan.on'
+44277 INFO: Analyzing hidden import 'uvicorn.loops'
+44277 INFO: Analyzing hidden import 'uvicorn.loops.asyncio'
+44277 INFO: Analyzing hidden import 'uvicorn.loops.auto'
+44283 INFO: Analyzing hidden import 'uvicorn.loops.zuvloop'
+44284 INFO: Analyzing hidden import 'uvicorn.protocols.http.auto'
+44284 INFO: Analyzing hidden import 'uvicorn.protocols.websockets.auto'
+44287 INFO: Analyzing hidden import 'uvicorn.workers'
+44293 INFO: Analyzing hidden import 'pynput._info'
+44294 INFO: Analyzing hidden import 'pynput._util.darwin'
+44303 INFO: Analyzing hidden import 'pynput._util.darwin_vks'
+44305 INFO: Analyzing hidden import 'pynput._util.uinput'
+44307 INFO: Analyzing hidden import 'pynput._util.win32'
+44324 INFO: Analyzing hidden import 'pynput._util.xorg'
+44383 INFO: Analyzing hidden import 'pynput.keyboard._base'
+44395 INFO: Analyzing hidden import 'pynput.keyboard._darwin'
+44401 INFO: Analyzing hidden import 'pynput.keyboard._dummy'
+44401 INFO: Analyzing hidden import 'pynput.keyboard._uinput'
+44416 INFO: Analyzing hidden import 'pynput.keyboard._win32'
+44426 INFO: Analyzing hidden import 'pynput.keyboard._xorg'
+44445 INFO: Analyzing hidden import 'pynput.mouse._base'
+44451 INFO: Analyzing hidden import 'pynput.mouse._darwin'
+44456 INFO: Analyzing hidden import 'pynput.mouse._dummy'
+44456 INFO: Analyzing hidden import 'pynput.mouse._win32'
+44459 INFO: Analyzing hidden import 'pynput.mouse._xorg'
+44470 INFO: Analyzing hidden import 'piper.__main__'
+44533 INFO: Analyzing hidden import 'piper.download_voices'
+44538 INFO: Analyzing hidden import 'piper.http_server'
+44545 INFO: Analyzing hidden import 'piper.train'
+44547 INFO: Analyzing hidden import 'piper.train.__main__'
+44649 INFO: Analyzing hidden import 'piper.train.export_generator'
+44658 INFO: Analyzing hidden import 'piper.train.export_onnx'
+44658 INFO: Analyzing hidden import 'piper.train.infer_torch'
+44666 INFO: Analyzing hidden import 'piper.train.vits.config'
+44667 INFO: Analyzing hidden import 'pygame.__briefcase'
+44667 INFO: Analyzing hidden import 'pygame.__briefcase.pygame_ce'
+44674 INFO: Analyzing hidden import 'pygame.__pyinstaller'
+44674 INFO: Analyzing hidden import 'pygame.__pyinstaller.hook-pygame'
+44722 INFO: Processing pre-safe-import-module hook 'hook-importlib_metadata.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+44722 INFO: Setuptools: 'importlib_metadata' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.importlib_metadata'!
+44732 INFO: Processing standard module hook 'hook-win32ctypes.core.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+46331 INFO: Analyzing hidden import 'pygame._camera'
+46331 INFO: Analyzing hidden import 'pygame._camera_opencv'
+46337 INFO: Analyzing hidden import 'pygame._render'
+46384 INFO: Analyzing hidden import 'pygame._sdl2.controller'
+46387 INFO: Analyzing hidden import 'pygame._sdl2.controller_old'
+46387 INFO: Analyzing hidden import 'pygame._sdl2.mixer'
+46387 INFO: Analyzing hidden import 'pygame._sdl2.touch'
+46387 INFO: Analyzing hidden import 'pygame._sdl2.window'
+46387 INFO: Analyzing hidden import 'pygame._sprite'
+46387 INFO: Analyzing hidden import 'pygame.camera'
+46401 INFO: Analyzing hidden import 'pygame.docs'
+46401 INFO: Analyzing hidden import 'pygame.docs.__main__'
+46407 INFO: Analyzing hidden import 'pygame.examples.aacircle'
+46407 INFO: Analyzing hidden import 'pygame.examples.aliens'
+46424 INFO: Analyzing hidden import 'pygame.examples.arraydemo'
+46427 INFO: Analyzing hidden import 'pygame.examples.audiocapture'
+46432 INFO: Analyzing hidden import 'pygame.examples.blend_fill'
+46437 INFO: Analyzing hidden import 'pygame.examples.blit_blends'
+46444 INFO: Analyzing hidden import 'pygame.examples.chimp'
+46453 INFO: Analyzing hidden import 'pygame.examples.cursors'
+46459 INFO: Analyzing hidden import 'pygame.examples.dropevent'
+46459 INFO: Analyzing hidden import 'pygame.examples.eventlist'
+46470 INFO: Analyzing hidden import 'pygame.examples.font_viewer'
+46478 INFO: Analyzing hidden import 'pygame.examples.fonty'
+46478 INFO: Analyzing hidden import 'pygame.examples.freetype_misc'
+46489 INFO: Analyzing hidden import 'pygame.examples.glcube'
+46504 INFO: Analyzing hidden import 'pygame.examples.go_over_there'
+46507 INFO: Analyzing hidden import 'pygame.examples.headless_no_windows_needed'
+46509 INFO: Analyzing hidden import 'pygame.examples.joystick'
+46511 INFO: Analyzing hidden import 'pygame.examples.liquid'
+46518 INFO: Analyzing hidden import 'pygame.examples.mask'
+46524 INFO: Analyzing hidden import 'pygame.examples.midi'
+46551 INFO: Analyzing hidden import 'pygame.examples.moveit'
+46551 INFO: Analyzing hidden import 'pygame.examples.multiplayer_joystick'
+46557 INFO: Analyzing hidden import 'pygame.examples.music_drop_fade'
+46568 INFO: Analyzing hidden import 'pygame.examples.ninepatch'
+46570 INFO: Analyzing hidden import 'pygame.examples.pixelarray'
+46577 INFO: Analyzing hidden import 'pygame.examples.playmus'
+46577 INFO: Analyzing hidden import 'pygame.examples.prevent_display_stretching'
+46585 INFO: Analyzing hidden import 'pygame.examples.resizing_new'
+46587 INFO: Analyzing hidden import 'pygame.examples.retro_scaling'
+46589 INFO: Analyzing hidden import 'pygame.examples.scaletest'
+46595 INFO: Analyzing hidden import 'pygame.examples.scrap_clipboard'
+46599 INFO: Analyzing hidden import 'pygame.examples.scroll'
+46606 INFO: Analyzing hidden import 'pygame.examples.setmodescale'
+46609 INFO: Analyzing hidden import 'pygame.examples.sound'
+46611 INFO: Analyzing hidden import 'pygame.examples.sound_array_demos'
+46618 INFO: Analyzing hidden import 'pygame.examples.sprite_texture'
+46623 INFO: Analyzing hidden import 'pygame.examples.stars'
+46626 INFO: Analyzing hidden import 'pygame.examples.testsprite'
+46634 INFO: Analyzing hidden import 'pygame.examples.textinput'
+46641 INFO: Analyzing hidden import 'pygame.examples.vgrade'
+46645 INFO: Analyzing hidden import 'pygame.examples.video'
+46650 INFO: Analyzing hidden import 'pygame.examples.window_opengl'
+46655 INFO: Analyzing hidden import 'pygame.geometry'
+46665 INFO: Analyzing hidden import 'pygame.newbuffer'
+46665 INFO: Analyzing hidden import 'pygame.tests'
+47083 INFO: Analyzing hidden import 'pygame.tests.base_test'
+47142 INFO: Analyzing hidden import 'pygame.tests.blit_test'
+47152 INFO: Analyzing hidden import 'pygame.tests.bufferproxy_test'
+47170 INFO: Analyzing hidden import 'pygame.tests.camera_test'
+47171 INFO: Analyzing hidden import 'pygame.tests.color_test'
+47237 INFO: Analyzing hidden import 'pygame.tests.constants_test'
+47245 INFO: Analyzing hidden import 'pygame.tests.controller_test'
+47252 INFO: Analyzing hidden import 'pygame.tests.ctest_test'
+47257 INFO: Analyzing hidden import 'pygame.tests.cursors_test'
+47259 INFO: Analyzing hidden import 'pygame.tests.debug_test'
+47259 INFO: Analyzing hidden import 'pygame.tests.display_test'
+47300 INFO: Analyzing hidden import 'pygame.tests.docs_test'
+47300 INFO: Analyzing hidden import 'pygame.tests.draw_test'
+47517 INFO: Analyzing hidden import 'pygame.tests.event_test'
+47545 INFO: Analyzing hidden import 'pygame.tests.font_test'
+47587 INFO: Analyzing hidden import 'pygame.tests.freetype_test'
+47647 INFO: Analyzing hidden import 'pygame.tests.ftfont_test'
+47650 INFO: Analyzing hidden import 'pygame.tests.geometry_test'
+47727 INFO: Analyzing hidden import 'pygame.tests.gfxdraw_test'
+47766 INFO: Analyzing hidden import 'pygame.tests.image__save_gl_surface_test'
+47768 INFO: Analyzing hidden import 'pygame.tests.image_test'
+47892 INFO: Analyzing hidden import 'pygame.tests.imageext_test'
+47895 INFO: Analyzing hidden import 'pygame.tests.joystick_test'
+47901 INFO: Analyzing hidden import 'pygame.tests.key_test'
+47909 INFO: Analyzing hidden import 'pygame.tests.locals_test'
+47911 INFO: Analyzing hidden import 'pygame.tests.mask_test'
+48123 INFO: Analyzing hidden import 'pygame.tests.math_test'
+48268 INFO: Analyzing hidden import 'pygame.tests.midi_test'
+48290 INFO: Analyzing hidden import 'pygame.tests.mixer_music_test'
+48305 INFO: Analyzing hidden import 'pygame.tests.mixer_test'
+48351 INFO: Analyzing hidden import 'pygame.tests.mouse_test'
+48366 INFO: Analyzing hidden import 'pygame.tests.pixelarray_test'
+48437 INFO: Analyzing hidden import 'pygame.tests.pixelcopy_test'
+48463 INFO: Analyzing hidden import 'pygame.tests.rect_test'
+48584 INFO: Analyzing hidden import 'pygame.tests.render_test'
+48601 INFO: Analyzing hidden import 'pygame.tests.rwobject_test'
+48607 INFO: Analyzing hidden import 'pygame.tests.scrap_test'
+48607 INFO: Analyzing hidden import 'pygame.tests.sndarray_tags'
+48617 INFO: Analyzing hidden import 'pygame.tests.sndarray_test'
+48625 INFO: Analyzing hidden import 'pygame.tests.sprite_test'
+48668 INFO: Analyzing hidden import 'pygame.tests.surface_test'
+48838 INFO: Analyzing hidden import 'pygame.tests.surfarray_tags'
+48838 INFO: Analyzing hidden import 'pygame.tests.surfarray_test'
+48867 INFO: Analyzing hidden import 'pygame.tests.surflock_test'
+48873 INFO: Analyzing hidden import 'pygame.tests.sysfont_test'
+48877 INFO: Analyzing hidden import 'pygame.tests.system_test'
+48884 INFO: Analyzing hidden import 'pygame.tests.time_test'
+48901 INFO: Analyzing hidden import 'pygame.tests.touch_test'
+48907 INFO: Analyzing hidden import 'pygame.tests.transform_test'
+48984 INFO: Analyzing hidden import 'pygame.tests.typing_test'
+48987 INFO: Analyzing hidden import 'pygame.tests.version_test'
+48987 INFO: Analyzing hidden import 'pygame.tests.video_test'
+48987 INFO: Analyzing hidden import 'pygame.tests.window_test'
+49054 INFO: Processing module hooks (post-graph stage)...
+49694 WARNING: Hidden import "pycparser.lextab" not found!
+49694 WARNING: Hidden import "pycparser.yacctab" not found!
+49800 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+49800 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+50137 WARNING: Hidden import "tzdata" not found!
+50388 INFO: Processing standard module hook 'hook-PIL.SpiderImagePlugin.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+52367 WARNING: Hidden import "scipy.special._cdflib" not found!
+52516 INFO: Performing binary vs. data reclassification (1137 entries)
+52907 INFO: Looking for ctypes DLLs
+53157 WARNING: Library mbrola.dll required via ctypes not found
+53167 WARNING: Library _handle.dll required via ctypes not found
+53167 WARNING: Library _name.dll required via ctypes not found
+53407 INFO: Analyzing run-time hooks ...
+53418 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+53427 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+53433 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+53501 INFO: Creating base_library.zip...
+53527 INFO: Looking for dynamic libraries
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.12.10)
+58771 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\numpy.libs', 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\pygame', 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\scipy.libs', 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\av.libs', 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\ctranslate2']
+58771 INFO: Extra DLL search directories (PATH): []
+62994 WARNING: Library not found: could not resolve 'XPLM_64.dll', dependency of 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\xplane\\plugin\\build\\MeridianATC\\win_x64\\MeridianATC.xpl'.
+63101 INFO: Warnings written to C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\warn-meridianatc.txt
+63408 INFO: Graph cross-reference written to C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\xref-meridianatc.html
+63550 INFO: checking PYZ
+63550 INFO: Building PYZ because PYZ-00.toc is non existent
+63550 INFO: Building PYZ (ZlibArchive) C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\PYZ-00.pyz
+65749 INFO: Building PYZ (ZlibArchive) C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\PYZ-00.pyz completed successfully.
+65808 INFO: checking PKG
+65808 INFO: Building PKG because PKG-00.toc is non existent
+65808 INFO: Building PKG (CArchive) MeridianATC.pkg
+65849 INFO: Building PKG (CArchive) MeridianATC.pkg completed successfully.
+65851 INFO: Bootloader C:\Users\marti\Downloads\Repos\MeridianATC\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+65851 INFO: checking EXE
+65851 INFO: Building EXE because EXE-00.toc is non existent
+65851 INFO: Building EXE from EXE-00.toc
+65851 INFO: Copying bootloader EXE to C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\MeridianATC.exe
+65900 INFO: Copying icon to EXE
+65937 INFO: Copying version information to EXE
+65982 INFO: Copying 0 resources to EXE
+65982 INFO: Embedding manifest in EXE
+66017 INFO: Appending PKG archive to EXE
+66087 INFO: Fixing EXE headers
+66377 INFO: Building EXE from EXE-00.toc completed successfully.
+66379 INFO: checking PKG
+66379 INFO: Building PKG because PKG-01.toc is non existent
+66379 INFO: Building PKG (CArchive) MeridianATC-console.pkg
+66415 INFO: Building PKG (CArchive) MeridianATC-console.pkg completed successfully.
+66416 INFO: Bootloader C:\Users\marti\Downloads\Repos\MeridianATC\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\run.exe
+66416 INFO: checking EXE
+66417 INFO: Building EXE because EXE-01.toc is non existent
+66417 INFO: Building EXE from EXE-01.toc
+66417 INFO: Copying bootloader EXE to C:\Users\marti\Downloads\Repos\MeridianATC\build\meridianatc\MeridianATC-console.exe
+66457 INFO: Copying icon to EXE
+66497 INFO: Copying version information to EXE
+66537 INFO: Copying 0 resources to EXE
+66537 INFO: Embedding manifest in EXE
+66577 INFO: Appending PKG archive to EXE
+66645 INFO: Fixing EXE headers
+68669 INFO: Building EXE from EXE-01.toc completed successfully.
+68684 INFO: checking COLLECT
+68684 INFO: Building COLLECT because COLLECT-00.toc is non existent
+68684 INFO: Building COLLECT COLLECT-00.toc
+72657 INFO: Building COLLECT COLLECT-00.toc completed successfully.
+72688 INFO: Build complete! The results are available in: C:\Users\marti\Downloads\Repos\MeridianATC\dist-staging
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.12.10)
+
+=== Navigation data
+copied 47 MB of navigation data
+
+=== First-run note
+
+=== Runtime configuration
+
+=== Signing
+ADVERTENCIA: not signed. Windows will call the publisher unknown, and Defender may call the file a trojan -- an 
+unsigned PyInstaller build that hooks the keyboard for push-to-talk and opens the microphone is the exact shape its 
+classifiers are trained on. Pass -Sign with a certificate. See README, 'Windows Defender says it is a virus'.
+
+dist\MeridianATC is 523 MB
+
+=== Zipping
+dist\MeridianATC-win64.zip is 243 MB
+
+=== Installer
+1559 files in build\setup-payload\MeridianATC.zip
+180 INFO: PyInstaller: 6.22.3, contrib hooks: 2026.10
+180 INFO: Python: 3.12.10
+210 INFO: Platform: Windows-11-10.0.26300-SP0
+210 INFO: Python environment: C:\Users\marti\Downloads\Repos\MeridianATC\.venv
+214 INFO: Removing temporary files and cleaning cache in C:\Users\marti\AppData\Local\pyinstaller
+240 INFO: Module search paths (PYTHONPATH):
+['C:\\Users\\marti\\Downloads\\Repos\\MeridianATC',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\python312.zip',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\DLLs',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312\\Lib',
+ 'C:\\Users\\marti\\AppData\\Local\\Programs\\Python\\Python312',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages',
+ 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC']
+pygame-ce 2.5.8 (SDL 2.32.10, Python 3.12.10)
+860 INFO: Appending 'datas' from .spec
+875 INFO: checking Analysis
+875 INFO: Building Analysis because Analysis-00.toc is non existent
+875 INFO: Looking for Python shared library...
+875 INFO: Using Python shared library: C:\Users\marti\AppData\Local\Programs\Python\Python312\python312.dll
+875 INFO: Running Analysis Analysis-00.toc
+875 INFO: Target bytecode optimization level: 0
+875 INFO: Initializing module dependency graph...
+877 INFO: Initializing module graph hook caches...
+896 INFO: Analyzing modules for base_library.zip ...
+2389 INFO: Processing standard module hook 'hook-encodings.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+2850 INFO: Processing standard module hook 'hook-math.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+3719 INFO: Processing standard module hook 'hook-pickle.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+4549 INFO: Processing standard module hook 'hook-heapq.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+4877 INFO: Caching module dependency graph...
+4910 INFO: Analyzing C:\Users\marti\Downloads\Repos\MeridianATC\run_setup.py
+4971 INFO: Processing standard module hook 'hook-webbrowser.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+5026 INFO: Processing standard module hook 'hook-_ctypes.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+5069 INFO: Processing standard module hook 'hook-platform.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+5537 INFO: Processing standard module hook 'hook-ruamel.yaml.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+6180 INFO: Processing standard module hook 'hook-sqlite3.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+6590 INFO: Processing standard module hook 'hook-urllib3.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+6693 INFO: Processing pre-safe-import-module hook 'hook-backports.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+6694 INFO: SetuptoolsInfo: initializing cached setuptools info...
+7469 INFO: Setuptools: 'backports' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.backports'!
+7477 INFO: Processing standard module hook 'hook-setuptools.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7493 INFO: Processing pre-safe-import-module hook 'hook-distutils.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+7541 INFO: Processing standard module hook 'hook-sysconfig.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7547 INFO: Processing pre-safe-import-module hook 'hook-jaraco.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+7547 INFO: Setuptools: 'jaraco' appears to be a full setuptools-vendored copy - creating alias to 'setuptools._vendor.jaraco'!
+7556 INFO: Processing pre-safe-import-module hook 'hook-more_itertools.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+7560 INFO: Setuptools: 'more_itertools' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.more_itertools'!
+7692 INFO: Processing standard module hook 'hook-_osx_support.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+7698 INFO: Processing pre-safe-import-module hook 'hook-typing_extensions.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+7920 INFO: Processing standard module hook 'hook-multiprocessing.util.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8002 INFO: Processing standard module hook 'hook-xml.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8529 INFO: Processing pre-safe-import-module hook 'hook-packaging.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+8814 INFO: Processing standard module hook 'hook-setuptools._vendor.jaraco.text.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+8817 INFO: Processing pre-safe-import-module hook 'hook-importlib_resources.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+9310 INFO: Processing pre-safe-import-module hook 'hook-tomli.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+9310 INFO: Setuptools: 'tomli' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.tomli'!
+9922 INFO: Processing pre-safe-import-module hook 'hook-wheel.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+9922 INFO: Setuptools: 'wheel' appears to be a setuptools-vendored copy - creating alias to 'setuptools._vendor.wheel'!
+10336 INFO: Processing standard module hook 'hook-certifi.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+10394 INFO: Processing standard module hook 'hook-charset_normalizer.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+10544 INFO: Processing standard module hook 'hook-zoneinfo.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+10759 INFO: Processing standard module hook 'hook-pynput.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+11180 INFO: Processing pre-safe-import-module hook 'hook-six.moves.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+11648 INFO: Processing standard module hook 'hook-xml.etree.cElementTree.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+12110 INFO: Processing standard module hook 'hook-anyio.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+13489 INFO: Processing standard module hook 'hook-difflib.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+13589 INFO: Processing standard module hook 'hook-pygments.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+15121 INFO: Processing standard module hook 'hook-rich.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+17262 INFO: Processing standard module hook 'hook-pydantic.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+19699 INFO: Processing standard module hook 'hook-PIL.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+19806 INFO: Processing standard module hook 'hook-PIL.Image.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+20336 INFO: Processing standard module hook 'hook-PIL.ImageFilter.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+21249 INFO: Processing standard module hook 'hook-fsspec.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+22169 INFO: Processing standard module hook 'hook-websockets.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+22726 INFO: Processing standard module hook 'hook-webview.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\webview\\__pyinstaller'
+23110 INFO: Processing pre-safe-import-module hook 'hook-gi.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\pre_safe_import_module'
+23219 INFO: Processing standard module hook 'hook-clr.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\pythonnet\\_pyinstaller'
+23250 INFO: Processing standard module hook 'hook-clr_loader.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23350 INFO: Processing standard module hook 'hook-pycparser.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+23915 INFO: Processing module hooks (post-graph stage)...
+24083 INFO: Processing standard module hook 'hook-pytest.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+24489 INFO: Processing standard module hook 'hook-py.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\_pyinstaller_hooks_contrib\\stdhooks'
+26069 WARNING: Hidden import "pycparser.lextab" not found!
+26069 WARNING: Hidden import "pycparser.yacctab" not found!
+26759 WARNING: Hidden import "tzdata" not found!
+27015 INFO: Processing standard module hook 'hook-PIL.SpiderImagePlugin.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks'
+28935 INFO: Performing binary vs. data reclassification (80 entries)
+28965 INFO: Looking for ctypes DLLs
+29100 INFO: Analyzing run-time hooks ...
+29110 INFO: Including run-time hook 'pyi_rth_pkgutil.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+29111 INFO: Including run-time hook 'pyi_rth_multiprocessing.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+29114 INFO: Including run-time hook 'pyi_rth_inspect.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+29118 INFO: Including run-time hook 'pyi_rth_setuptools.py' from 'C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\PyInstaller\\hooks\\rthooks'
+29155 INFO: Creating base_library.zip...
+29207 INFO: Looking for dynamic libraries
+31125 INFO: Extra DLL search directories (AddDllDirectory): ['C:\\Users\\marti\\Downloads\\Repos\\MeridianATC\\.venv\\Lib\\site-packages\\numpy.libs']
+31125 INFO: Extra DLL search directories (PATH): []
+31769 INFO: Warnings written to C:\Users\marti\Downloads\Repos\MeridianATC\build\setup\setup\warn-setup.txt
+31940 INFO: Graph cross-reference written to C:\Users\marti\Downloads\Repos\MeridianATC\build\setup\setup\xref-setup.html
+31999 INFO: checking PYZ
+31999 INFO: Building PYZ because PYZ-00.toc is non existent
+31999 INFO: Building PYZ (ZlibArchive) C:\Users\marti\Downloads\Repos\MeridianATC\build\setup\setup\PYZ-00.pyz
+33319 INFO: Building PYZ (ZlibArchive) C:\Users\marti\Downloads\Repos\MeridianATC\build\setup\setup\PYZ-00.pyz completed successfully.
+33360 INFO: checking PKG
+33360 INFO: Building PKG because PKG-00.toc is non existent
+33360 INFO: Building PKG (CArchive) MeridianATC-Setup.pkg
+46930 INFO: Building PKG (CArchive) MeridianATC-Setup.pkg completed successfully.
+46930 INFO: Bootloader C:\Users\marti\Downloads\Repos\MeridianATC\.venv\Lib\site-packages\PyInstaller\bootloader\Windows-64bit-intel\runw.exe
+46937 INFO: checking EXE
+46937 INFO: Building EXE because EXE-00.toc is non existent
+46937 INFO: Building EXE from EXE-00.toc
+46937 INFO: Copying bootloader EXE to C:\Users\marti\Downloads\Repos\MeridianATC\dist\MeridianATC-Setup.exe
+46986 INFO: Copying icon to EXE
+47028 INFO: Copying version information to EXE
+47069 INFO: Copying 0 resources to EXE
+47069 INFO: Embedding manifest in EXE
+47111 INFO: Appending PKG archive to EXE
+47320 INFO: Fixing EXE headers
+48766 INFO: Building EXE from EXE-00.toc completed successfully.
+48770 INFO: Build complete! The results are available in: C:\Users\marti\Downloads\Repos\MeridianATC\dist
+dist\MeridianATC-Setup.exe is 277 MB
+
+Test it before shipping it:
+  dist\MeridianATC\MeridianATC-console.exe doctor
+  dist\MeridianATC\MeridianATC.exe

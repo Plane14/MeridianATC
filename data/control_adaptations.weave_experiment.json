@@ -1,0 +1,22 @@
+{
+ "BE58": {
+  "schema": 2,
+  "trims": {
+   "taxi": 0.030243782086950107
+  },
+  "scales": {
+   "taxi": 2.5
+  },
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "taxi.breakaway": 0.40624692703072574,
+   "steer.authority.0": 35.70787544425801,
+   "steer.authority": 31.879465216007002,
+   "steer.authority.1": 47.65184760537073,
+   "steer.authority.3": 28.12254855605702,
+   "steer.authority.4": 30.27295639615134
+  }
+ }
+}

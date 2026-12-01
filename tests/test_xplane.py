@@ -737,7 +737,7 @@ def test_engine_attachment_and_msfs_only_guards(monkeypatch, xp):
                  "simwatch", "facilities", "gsx", "traffic"):
         setattr(engine, name, Mock())
     factory = Mock(return_value=link)
-    monkeypatch.setattr(module.x_the_simulator_link, "open_source", factory)
+    monkeypatch.setattr(module.sim_link, "open_source", factory)
     assert engine.attach_simulator()
     assert engine.source is link and engine.autonomous_flight.sim is link
     engine.autonomous_flight.enable.assert_called_once()
@@ -762,7 +762,7 @@ def test_failed_engine_attachment_keeps_previous_source(monkeypatch):
     engine = module.Engine.__new__(module.Engine)
     engine.config = Config()
     engine.source = previous = Mock()
-    monkeypatch.setattr(module.x_the_simulator_link, "open_source", lambda **kwargs: sources.ManualSource())
+    monkeypatch.setattr(module.sim_link, "open_source", lambda **kwargs: sources.ManualSource())
     assert not engine.attach_simulator()
     assert engine.source is previous
     previous.close.assert_not_called()

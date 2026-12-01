@@ -154,7 +154,7 @@ def readback(instruction: Instruction, aircraft: Aircraft,
                 str(values.get("runway", "")),
                 float(values.get("altitude_ft", 0) or 0),
                 float(values.get("altimeter", 0) or 0))
-        if kind == "ifr_clearance":
+        if kind in ("ifr_clearance", "ifr_popup"):
             return speech.clearance(
                 aircraft,
                 str(values.get("destination", "")),

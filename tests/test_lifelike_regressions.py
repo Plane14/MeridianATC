@@ -781,7 +781,7 @@ def test_the_rollout_expedite_is_not_spent_on_an_empty_final():
 def test_an_expedite_on_the_runway_taxis_the_aeroplane_briskly():
     """The word buys a brisk taxi for as long as it stands, and nothing
     once the window has closed."""
-    from meridianatc.atc.autonomous.x_taxi import _Taxi
+    from meridianatc.atc.autonomous.taxi import TaxiMixin as _Taxi
     fo = _Taxi.__new__(_Taxi)
     fo.session = SimpleNamespace(
         expedite_until=time.monotonic() + 90.0,
@@ -798,7 +798,7 @@ def test_strobes_follow_the_clearance_and_the_crossing():
     """A takeoff, line-up or crossing clearance lights the strobes before
     the pavement is touched; vacating the strip puts the crossing's
     light out, while a light the departure owns stays for the roll."""
-    from meridianatc.atc.autonomous.x_taxi import _Taxi
+    from meridianatc.atc.autonomous.taxi import TaxiMixin as _Taxi
     from meridianatc.atc.session import Phase
     fo = _Taxi.__new__(_Taxi)
     calls = []
@@ -3059,7 +3059,7 @@ def test_the_taxi_pursuit_is_bounded_to_the_leg():
     """The hunt was the unbounded ask: beside the line the lookahead's
     bearing is near-abreast, and every crossing swung the demand through
     it. The pursuit is a rejoin angle off the leg's own direction now."""
-    from meridianatc.atc.autonomous.x_taxi import _bounded_intercept
+    from meridianatc.atc.autonomous.taxi import _bounded_intercept
     # A near-abreast ask beside the line caps at forty-five off the leg.
     assert _bounded_intercept(160.0, 90.0, rejoining=False) \
         == pytest.approx(135.0)
@@ -3098,7 +3098,7 @@ def test_the_pursuit_bound_follows_the_leg_being_joined():
     leg -- the vertex is shared, the tie keeps the first. Bounding the
     ask against it would clamp the return turn away from the route, so
     the bound is taken against the leg the ask least departs from."""
-    from meridianatc.atc.autonomous.x_taxi import _pursuit_leg
+    from meridianatc.atc.autonomous.taxi import _pursuit_leg
     # A hairpin: out east, back west.
     path = [(40.0, -7.90), (40.0, -7.89), (40.001, -7.90)]
     # Asking back down the outgoing leg: the bound is off the ~200deg
@@ -3406,7 +3406,7 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
 def test_emergency_arrival_never_holds_and_squawks_7700():
     """Priority traffic is worked straight in: no hold, whatever the queue."""
     # The hold decision is the behaviour: an emergency flight answers no.
-    import meridianatc.atc.traffic.x_arrivals as xa
+    import meridianatc.atc.traffic.arrivals as xa
     # Simpler: exercise the method unbound with a stub self.
     flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
     self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
@@ -3434,7 +3434,7 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
 def test_close_parallels_share_one_arrival_queue():
     """Parallel centrelines too close for independent ops are worked as a
     single dependent stream; wide ones sequence independently."""
-    import meridianatc.atc.traffic.x_arrivals as xa
+    import meridianatc.atc.traffic.arrivals as xa
     cls = None
     for name in dir(xa):
         obj = getattr(xa, name)
@@ -3525,7 +3525,7 @@ def test_cpdlc_request_downlink_is_logged_and_routed():
     engine.emit = lambda *a, **k: engine.emissions.append(a)
     handled = []
     engine.handle_text = lambda text, language: handled.append(text)
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin as _The_other_aeroplanes
     fn = getattr(_The_other_aeroplanes, "cpdlc_request", None)
     assert fn is not None
     assert fn(engine, "request flight level three eight zero") is True

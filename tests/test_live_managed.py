@@ -618,7 +618,7 @@ def test_a_parked_live_arrival_is_handed_back_not_dropped():
 
 
 def flight_phase_parked_s() -> float:
-    from meridianatc.atc.traffic.x_arrivals import _Arrivals
+    from meridianatc.atc.traffic.arrivals import ArrivalsMixin as _Arrivals
     return _Arrivals.PARKED_S + 1.0
 
 

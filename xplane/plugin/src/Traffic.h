@@ -2,6 +2,7 @@
 
 #include "json.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -9,6 +10,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace Meridian {
 using Json = nlohmann::json;
@@ -20,7 +22,7 @@ inline double Delta(double from, double to) { return Wrap(to - from + 180.0) - 1
 struct AircraftState {
     std::string id, type, op, livery, reg, squawk;
     double lat = 0, lon = 0, alt = 0, hdg = 0, pitch = 0, roll = 0, gs = 0, vs = 0;
-    double gear = 1, flaps = 0;
+    double gear = 1, flaps = 0, spoilers = -1;
     bool ground = false, taxi = false, land = false, beacon = true, strobe = false, nav = true;
 };
 
@@ -71,6 +73,18 @@ inline std::string Text(const Json& j, const char* key, size_t max, bool require
     return s;
 }
 
+// Like Text(), but permits newlines/tabs inside bounded payload slices/FMS plans.
+inline std::string MultiLineText(const Json& j, const char* key, size_t max, bool required = false) {
+    if (!j.contains(key) && !required) return {};
+    auto s = j.at(key).get<std::string>();
+    if ((required && s.empty()) || s.size() > max ||
+        std::any_of(s.begin(), s.end(), [](unsigned char c) {
+            return (c < 32 && c != '\n' && c != '\r' && c != '\t') || c == 127;
+        }))
+        throw std::invalid_argument(std::string("invalid ") + key);
+    return s;
+}
+
 inline double Number(const Json& j, const char* key, double min, double max) {
     if (!j.at(key).is_number()) throw std::invalid_argument(key);
     double d = j.at(key).get<double>();
@@ -93,37 +107,83 @@ struct FollowMe {
 struct NativeAssign {
     std::string id, type, op;
     int slot = 0;
-    // Where the flight is when the slot is claimed, degrees and feet,
-    // so a fresh plane starts at the controller's position, not wherever
-    // the slot was left. Missing numbers mean "no seed".
     bool pos = false;
     double lat = 0, lon = 0, ele = 0;
     double hdg = 0, gs = 0, vs = 0;
     bool ground = true;
 };
 
+struct DrefWrite {
+    std::string path, kind;
+    double value = 0.0;
+    bool hasScalar = false;
+    std::vector<double> values;
+    std::string bytes;
+    int index = 0;
+};
+
+struct CommandOp {
+    std::string path;
+    std::string action = "once"; // once, begin, end
+};
+
+struct FmsLoad {
+    int device = 0;
+    std::string fms;
+};
+
+struct WeatherQuery {
+    uint64_t id = 0;
+    double lat = 0, lon = 0, alt_m = 0;
+};
+
+struct GroundOp {
+    std::string op; // pushback_plan, pushback_start, pushback_stop, jetway_toggle
+};
+
+struct OverlayState {
+    bool hasShow = false;
+    bool show = true;
+    std::string title, freq, station, status;
+    std::vector<std::string> lines;
+    std::vector<std::string> actions;
+};
+
+struct TelemetryCfg {
+    bool enabled = true;
+    int hz = 10;
+};
+
+struct ChunkPiece {
+    uint64_t id = 0;
+    size_t index = 0;
+    size_t total = 0;
+    std::string data;
+};
+
 struct Packet {
+    int version = 1;
     std::string kind;
     uint64_t seq = 0;
     std::map<std::string, AircraftState> aircraft;
-    // "native" roster: which ICAO type each AI-plane slot should be, so the
-    // plugin can load default .acf models the engine then flies itself.
     std::vector<NativeAssign> native;
-    // When the roster owns every slot it wants: an unclaimed slot stays
-    // empty rather than being spawned into by the simulator's own AI.
     bool exclusive = false;
     FollowMe followme;
-    // The pilot's cleared taxi route for the map overlay, lat/lon pairs.
     std::vector<std::pair<double, double>> route;
     bool routeOn = false;
-    // A hello marked probe is read-only: it must never claim ownership.
     bool probe = false;
-    // A METAR request's station.
     std::string icao;
-    // A model-match question: what would XPMP2 draw this type/operator
-    // as, and how well? ``q`` is the echo token pairing reply to request.
     std::string type, op, livery, cs;
     uint64_t q = 0;
+    // v2 payloads
+    DrefWrite dref;
+    CommandOp cmd;
+    FmsLoad fmsLoad;
+    WeatherQuery weatherAt;
+    GroundOp groundOp;
+    OverlayState overlay;
+    TelemetryCfg telemetryCfg;
+    ChunkPiece chunk;
 };
 
 inline Packet Parse(const std::string& wire) {
@@ -136,10 +196,14 @@ inline Packet Parse(const std::string& wire) {
         } else if (event == Json::parse_event_t::object_end || event == Json::parse_event_t::array_end) --depth;
         return true;
     });
-    if (!j.is_object() || !j.at("v").is_number_integer() || j.at("v") != 1)
+    if (!j.is_object() || !j.at("v").is_number_integer())
+        throw std::invalid_argument("protocol version");
+    const int version = j.at("v").get<int>();
+    if (version != 1 && version != 2)
         throw std::invalid_argument("protocol version");
     Packet p;
-    p.kind = Text(j, "t", 16, true);
+    p.version = version;
+    p.kind = Text(j, "t", 24, true);
     if (p.kind == "clear" || p.kind == "hello") {
         if (p.kind == "hello" && j.contains("probe") && j.at("probe").is_boolean())
             p.probe = j.at("probe").get<bool>();
@@ -214,6 +278,109 @@ inline Packet Parse(const std::string& wire) {
         }
         return p;
     }
+    if (p.kind == "set_dref") {
+        p.dref.path = Text(j, "path", 256, true);
+        p.dref.kind = Text(j, "kind", 16);
+        if (j.contains("index")) {
+            if (!j.at("index").is_number_integer()) throw std::invalid_argument("dref index");
+            p.dref.index = std::max(0, j.at("index").get<int>());
+        }
+        if (j.contains("bytes")) {
+            p.dref.bytes = Text(j, "bytes", 1024);
+        } else if (j.contains("values")) {
+            const auto& arr = j.at("values");
+            if (!arr.is_array() || arr.size() > 256) throw std::invalid_argument("dref values");
+            for (const auto& item : arr) {
+                if (!item.is_number() || !std::isfinite(item.get<double>()))
+                    throw std::invalid_argument("dref array item");
+                p.dref.values.push_back(item.get<double>());
+            }
+        } else {
+            p.dref.value = Number(j, "value", -1e12, 1e12);
+            p.dref.hasScalar = true;
+        }
+        return p;
+    }
+    if (p.kind == "cmd") {
+        p.cmd.path = Text(j, "path", 256, true);
+        if (j.contains("action")) p.cmd.action = Text(j, "action", 16, true);
+        if (p.cmd.action != "once" && p.cmd.action != "begin" && p.cmd.action != "end")
+            throw std::invalid_argument("cmd action");
+        return p;
+    }
+    if (p.kind == "fms_load") {
+        if (j.contains("device")) {
+            if (!j.at("device").is_number_integer()) throw std::invalid_argument("device");
+            p.fmsLoad.device = std::clamp(j.at("device").get<int>(), 0, 1);
+        }
+        p.fmsLoad.fms = MultiLineText(j, "fms", 262144, true);
+        return p;
+    }
+    if (p.kind == "weather_at") {
+        if (j.contains("id")) {
+            if (!j.at("id").is_number_unsigned()) throw std::invalid_argument("weather id");
+            p.weatherAt.id = j.at("id").get<uint64_t>();
+        }
+        p.weatherAt.lat = Number(j, "lat", -90, 90);
+        p.weatherAt.lon = Number(j, "lon", -180, 180);
+        p.weatherAt.alt_m = j.contains("alt_m") ? Number(j, "alt_m", -500, 30000) : 0.0;
+        return p;
+    }
+    if (p.kind == "ground_op") {
+        p.groundOp.op = Text(j, "op", 32, true);
+        if (p.groundOp.op != "pushback_plan" && p.groundOp.op != "pushback_start"
+            && p.groundOp.op != "pushback_stop" && p.groundOp.op != "jetway_toggle")
+            throw std::invalid_argument("ground op");
+        return p;
+    }
+    if (p.kind == "overlay") {
+        if (j.contains("show")) {
+            p.overlay.hasShow = true;
+            p.overlay.show = Light(j, "show");
+        }
+        p.overlay.title = Text(j, "title", 64);
+        p.overlay.freq = Text(j, "freq", 24);
+        p.overlay.station = Text(j, "station", 64);
+        p.overlay.status = Text(j, "status", 96);
+        if (j.contains("lines")) {
+            const auto& arr = j.at("lines");
+            if (!arr.is_array() || arr.size() > 16) throw std::invalid_argument("overlay lines");
+            for (const auto& item : arr) {
+                auto line = item.get<std::string>();
+                if (line.size() > 160) line.resize(160);
+                p.overlay.lines.push_back(line);
+            }
+        }
+        if (j.contains("actions")) {
+            const auto& arr = j.at("actions");
+            if (!arr.is_array() || arr.size() > 6) throw std::invalid_argument("overlay actions");
+            for (const auto& item : arr) {
+                auto act = item.get<std::string>();
+                if (!act.empty() && act.size() <= 48) p.overlay.actions.push_back(act);
+            }
+        }
+        return p;
+    }
+    if (p.kind == "telemetry_cfg") {
+        p.telemetryCfg.enabled = !j.contains("enabled") || Light(j, "enabled");
+        if (j.contains("hz")) {
+            if (!j.at("hz").is_number_integer()) throw std::invalid_argument("telemetry hz");
+            p.telemetryCfg.hz = std::clamp(j.at("hz").get<int>(), 1, 20);
+        }
+        return p;
+    }
+    if (p.kind == "chunk") {
+        if (!j.at("id").is_number_unsigned() || !j.at("i").is_number_unsigned()
+            || !j.at("n").is_number_unsigned())
+            throw std::invalid_argument("chunk header");
+        p.chunk.id = j.at("id").get<uint64_t>();
+        p.chunk.index = j.at("i").get<size_t>();
+        p.chunk.total = j.at("n").get<size_t>();
+        if (p.chunk.total == 0 || p.chunk.total > 64 || p.chunk.index >= p.chunk.total)
+            throw std::invalid_argument("chunk bounds");
+        p.chunk.data = MultiLineText(j, "d", 65000, true);
+        return p;
+    }
     if (p.kind != "traffic" || !j.at("seq").is_number_unsigned())
         throw std::invalid_argument("message type or sequence");
     p.seq = j.at("seq").get<uint64_t>();
@@ -234,6 +401,7 @@ inline Packet Parse(const std::string& wire) {
         s.gs = Number(a, "gs_kt", 0, 2000); s.vs = Number(a, "vs_fpm", -30000, 30000);
         s.ground = a.at("gnd").get<bool>();
         s.gear = Number(a, "gear", 0, 1); s.flaps = Number(a, "flaps", 0, 1);
+        if (a.contains("spoilers")) s.spoilers = Number(a, "spoilers", 0, 1);
         const auto& lights = a.at("lights");
         s.taxi = Light(lights, "taxi"); s.land = Light(lights, "land");
         s.beacon = Light(lights, "bcn"); s.strobe = Light(lights, "strb"); s.nav = Light(lights, "nav");
@@ -242,12 +410,70 @@ inline Packet Parse(const std::string& wire) {
     return p;
 }
 
-// Where the last report's speed and turn take the picture next:
-// groundspeed and heading rates carried forward -- braking runs to its
-// stop instead of being projected through it, and a corner keeps turning
-// instead of being straightened the moment the feed hesitates. Speed
-// below zero is a stop, not a rollback; the turn decays to straight over
-// a second, because a turn that was finishing is not one that continues.
+class ChunkReassembler {
+    struct Bucket {
+        uint64_t sender = 0;
+        size_t total = 0;
+        size_t totalBytes = 0;
+        double updatedAt = 0.0;
+        std::vector<std::string> parts;
+        std::vector<bool> present;
+        size_t received = 0;
+    };
+    std::map<std::pair<uint64_t, uint64_t>, Bucket> pending;
+public:
+    static constexpr size_t MaxBytes = 512 * 1024;
+    static constexpr double ExpirySeconds = 5.0;
+
+    void Expire(double now) {
+        for (auto it = pending.begin(); it != pending.end();) {
+            if (now - it->second.updatedAt > ExpirySeconds)
+                it = pending.erase(it);
+            else
+                ++it;
+        }
+    }
+
+    bool Add(uint64_t sender, const ChunkPiece& piece, double now, std::string& completeOut) {
+        Expire(now);
+        if (piece.total == 0 || piece.total > 64 || piece.index >= piece.total) return false;
+        const auto key = std::make_pair(sender, piece.id);
+        if (pending.size() > 32 && !pending.count(key)) return false;
+        auto& bucket = pending[key];
+        if (bucket.total == 0) {
+            bucket.sender = sender;
+            bucket.total = piece.total;
+            bucket.parts.resize(piece.total);
+            bucket.present.assign(piece.total, false);
+        } else if (bucket.total != piece.total) {
+            pending.erase(key);
+            return false;
+        }
+        bucket.updatedAt = now;
+        if (!bucket.present[piece.index]) {
+            if (bucket.totalBytes + piece.data.size() > MaxBytes) {
+                pending.erase(key);
+                return false;
+            }
+            bucket.parts[piece.index] = piece.data;
+            bucket.present[piece.index] = true;
+            bucket.totalBytes += piece.data.size();
+            ++bucket.received;
+        }
+        if (bucket.received == bucket.total) {
+            completeOut.clear();
+            completeOut.reserve(bucket.totalBytes);
+            for (const auto& part : bucket.parts) completeOut += part;
+            pending.erase(key);
+            return true;
+        }
+        return false;
+    }
+
+    void Clear() { pending.clear(); }
+    size_t PendingCount() const { return pending.size(); }
+};
+
 inline AircraftState Project(AircraftState s, double seconds,
                              double gsRate = 0, double hdgRate = 0) {
     double travel = s.gs * seconds, heading = s.hdg;
@@ -279,9 +505,6 @@ public:
         else samples.emplace_back(now, s);
         while (samples.size() > 64 || (samples.size() > 2 && now - samples[1].first > 4)) samples.pop_front();
     }
-    // The rates the last pair of reports made: knots a second and
-    // degrees a second. Single-point aircraft get no continuation, and
-    // a pair older than five seconds apart is too stale to trust.
     std::pair<double, double> Trend() const {
         if (samples.size() < 2) return {0, 0};
         const auto& [t0, a] = *(samples.end() - 2);
@@ -296,8 +519,6 @@ public:
         const auto& [currentAt, current] = samples.back();
         if (renderAt >= currentAt) {
             const auto& [gsRate, hdgRate] = Trend();
-            // On the ground the next word is due soon; in the air a
-            // gap can run longer before the picture freezes.
             double cap = current.ground ? 1.0 : 2.0;
             return Project(current, std::clamp(renderAt - currentAt, 0.0, cap),
                            gsRate, hdgRate);
@@ -333,23 +554,13 @@ public:
     FollowMe followme;
     std::vector<std::pair<double, double>> route;
     bool Connected(double now) const { return ownerKnown && now - ownerAt < 10; }
-    // A restarted engine announcing itself takes the session over once
-    // the old owner has gone quiet -- its sequence numbers start from
-    // zero again, and without this the stale-seq guard would mute it
-    // until the owner timed out. An owner still accepted within the
-    // last half second is alive and keeps the session, so a status
-    // probe's hello cannot wipe drawn traffic or mute real packets.
     void Claim(uint64_t sender, double now) {
         if (sender == owner && ownerKnown) return;
         if (Connected(now) && now - ownerAt < .5) return;
         Clear();
         owner = sender; ownerKnown = true; ownerAt = now;
     }
-    // A silent engine leaves the car where it last stood for a few seconds,
-    // then pulls it -- a parked car on the taxiway is worse than none.
     bool FollowmeActive(double now) const { return followme.on && now - followmeAt < 15; }
-    // The route outlives the car -- a drawn line on the map costs nothing
-    // and losing it mid-taxi is worse than a stale one for a few seconds.
     bool RouteActive(double now) const { return !route.empty() && now - routeAt < 20; }
     bool Apply(const Packet& packet, double now, uint64_t sender = 0) {
         if (packet.kind == "hello") return true;

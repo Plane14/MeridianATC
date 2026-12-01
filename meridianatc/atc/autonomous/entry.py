@@ -1,0 +1,440 @@
+from __future__ import annotations
+
+from ._shared import (
+    AutonomousPhase,
+    AutonomousState,
+    FlightSession,
+    Phase,
+    SimConnectSource,
+    autofly_limit,
+    log,
+    time,
+)
+
+
+class EntryMixin:
+    # -- entry -------------------------------------------------------------
+
+    def _detect_helicopter(self, session: FlightSession) -> bool:
+        """Whether the aeroplane in the sim is a helicopter.
+
+        The simulator's own classification first (CATEGORY / ENGINE TYPE /
+        the Doc 8643 designator); the pilot's helicopter profile as the
+        fallback for a session begun before the state has answered.
+        """
+        from .. import aircraft_class as ac
+
+        try:
+            state = self.get_state()
+        except Exception:
+            state = None
+        if state is not None and getattr(state, "connected", False):
+            found = ac.of_state(state)
+            self._aircraft_class = found.name
+            return found.name == ac.HELICOPTER
+        if getattr(session.profile, "kind", "") == "helicopter":
+            self._aircraft_class = ac.HELICOPTER
+            return True
+        found = ac.classify(
+            getattr(session.aircraft, "type_code", ""),
+            airline=getattr(session.profile, "airliner", False)
+        )
+        self._aircraft_class = found.name
+        return found.name == ac.HELICOPTER
+
+    @property
+    def enabled(self) -> bool:
+        return self._enabled
+
+    def enable(self) -> None:
+        self._enabled = True
+        self._disabled_reason = ""
+        self.config.immersion.autonomous_flight = True
+        # A re-engage must not resume a dead phase: finished, failed or
+        # never started is joined where the aeroplane actually is, the
+        # same way ``engage`` enters mid-flight.
+        if self.session is not None and self.state.phase in (
+                AutonomousPhase.INIT, AutonomousPhase.COMPLETE,
+                AutonomousPhase.ERROR, AutonomousPhase.SHUTDOWN):
+            # PARKED and CHAIN_NEXT are live phases, not dead ones:
+            # PARKED is mid-turnaround and CHAIN_NEXT holds the legs
+            # still to fly -- re-beginning either replaces the state
+            # wholesale and the chain's bookkeeping goes with it.
+            self.begin_flight(self.session)
+
+    def disable(self) -> None:
+        """Stop the FO's hands, then hand the aeroplane back.
+
+        The flag goes first so no tick runs after the handoff has centred
+        the controls; a FO that lets go leaving the elevator deflected is
+        how a disengage becomes an upset.
+        """
+        self._enabled = False
+        self.config.immersion.autonomous_flight = False
+        # A tick already in flight finishes before the handoff; after the
+        # handoff no control write from the old owner can land.
+        with self._control_lock:
+            self._handoff()
+
+    def _waiting_for_simulator(self, aircraft) -> bool:
+        """The manual placeholder is not a verdict while a simulator is
+        expected. The link connects asynchronously, so the first reads of
+        a session are the manual source the engine holds the position with
+        until X-Plane or MSFS answers -- and the same placeholder reappears
+        when a live link is lost and being retried. Neither says what the
+        simulator itself can do, so neither may condemn it: the link's
+        recovery engages the FO when the capable source answers. A manual
+        state with the simulator switched off (``--no-sim``) is the genuine
+        case this returns False for."""
+        return (getattr(aircraft, "source", "") == "manual"
+                and bool(self.config.sim.enabled))
+
+    def engage(self, session: FlightSession | None = None) -> bool:
+        """The panel's engage, live: start the machine fresh wherever the
+        aeroplane already is. False when there is no flight to fly yet --
+        the next ``begin_flight`` picks the flag up instead."""
+        self.enable()
+        session = session or self.session
+        if session is None:
+            return False
+        with self._control_lock:
+            self.begin_flight(session)
+        return True
+
+    def disengage(self) -> None:
+        """The panel's stop: same as ``disable`` -- off, controls handed
+        back, config flag cleared so a restart does not fly itself."""
+        self.disable()
+
+    def _handoff(self) -> None:
+        """Leave the aeroplane controllable the instant the FO lets go:
+        surfaces centred, and every mode *this machine* engaged back off.
+
+        The surfaces centre unconditionally -- a deflected elevator left
+        from a flare is the worst souvenir there is. The AP and AT come
+        off only where the FO turned them on: an autopilot the pilot
+        engaged before the FO did is the pilot's, not this machine's to
+        switch.
+        """
+        heli = self._heli
+        if heli is not None and hasattr(heli, "handoff"):
+            try:
+                heli.handoff()
+            except Exception:
+                log.debug("rotorcraft handoff raised", exc_info=True)
+        # A leg the sim's own pilot was flying comes back with the rest:
+        # handing off with the AI still engaged leaves an aeroplane
+        # nobody is managing.
+        self._sim_ai_release(self._last_state)
+        d = self._dir
+        if d is None:
+            return
+        try:
+            d.elevator(0.0)
+            d.aileron(0.0)
+            d.rudder(0.0)
+            d.steering(0.0)
+            d.center_controls()
+            if self.state.ap_master:
+                d.autopilot(False)
+            if self.state.ap_apr_mode:
+                d.approach(False)
+                d.localizer(False)
+            if self.state.ap_vs_mode:
+                d.vs_hold(False)
+            if self.state.ap_alt_mode:
+                d.alt_hold(False)
+            if self.state.ap_speed_mode:
+                d.airspeed_hold(False)
+                d.autothrottle_disconnect()
+            if self._ap_mode == "managed" and self.state.ap_master:
+                d.level_change(False)
+            state = self._last_state
+            if state is None or getattr(state, "on_ground", True):
+                d.throttle(0.0)
+                d.throttle_idle()
+                d.brakes(0.0)
+            # The levers' latches release last: a lever write re-latches
+            # its override, so the handback has to come after them or
+            # the quadrant stays the machine's after the FO has let go.
+            # Overrides are X-Plane's -- SimConnect has no such event.
+            if getattr(state, "source", "") == "xplane":
+                d.send(b"RELEASE_OVERRIDES", 0)
+            d.reset()
+        except Exception:
+            log.debug("autonomous handoff raised", exc_info=True)
+        self._last_lever = 0.0
+        self._seed_control_learning()
+        self._pedal_demand = 0.0
+        self._demand_streak = 0
+        self._steer_want = None
+        self._turn_commit = 0
+        self._turn_rate_dps = 0.0
+        self._last_hdg = None
+        self.state.ap_master = False
+        self.state.ap_hdg_mode = False
+        self.state.ap_nav_mode = False
+        self.state.ap_alt_mode = False
+        self.state.ap_vs_mode = False
+        self.state.ap_speed_mode = False
+        self.state.ap_apr_mode = False
+        # The leg's learned trims and polarities are written down now --
+        # a handoff at an error is exactly when they must not be lost.
+        from .. import adaptation
+        adaptation.save(force=True)
+
+    def status(self) -> dict:
+        """What the panel shows about the FO: on or off, and if on, what
+        the machine is doing."""
+        return {
+            "available": self.sim is not None,
+            "enabled": self._enabled,
+            "disabled_reason": self._disabled_reason,
+            "helicopter": self._is_helicopter,
+            "phase": self.state.phase.value,
+            "sub": self.state.sub or "",
+            "pushback_direction": self.state.push_direction,
+            "pushback_target_heading": self.state.push_target_heading,
+            "error": (self.state.error_message
+                      if self.state.phase == AutonomousPhase.ERROR else ""),
+        }
+
+    def _entry_phase(self, session: FlightSession):
+        """Where an engage joins the flight, by where the aeroplane is.
+
+        A ground start walks the whole machine from preflight; an engage
+        in the air must not -- a FO asked to take over on climbout who
+        began by running the before-start checklist would fly the
+        aeroplane into whatever was in front of it.
+        """
+        try:
+            state = self.get_state()
+        except Exception:
+            state = None
+        if state is None or not getattr(state, "connected", False) \
+                or getattr(state, "on_ground", True):
+            if session is not None and (
+                    getattr(session, "cleared_takeoff", False)
+                    or getattr(session, "lined_up", False)
+                    or getattr(session, "phase", None) in (
+                        Phase.HOLDING_SHORT, Phase.LINED_UP,
+                        Phase.TAKEOFF)) \
+                    and float(getattr(state, "ground_speed_kt", 0.0)
+                              or 0.0) <= 10.0:
+                # Re-engaged where the leg already was: at the bars
+                # under, or waiting on, the takeoff clearance -- not
+                # walked back to a preflight the flight is long past,
+                # whose next radio call asked the tower for a pushback.
+                return AutonomousPhase.HOLDING_SHORT, ""
+            return AutonomousPhase.PREFLIGHT, "systems"
+        session_phase = getattr(session, "phase", Phase.PREFLIGHT)
+        if session_phase in (Phase.APPROACH, Phase.LANDING):
+            return AutonomousPhase.APPROACH, "intercept"
+        if session_phase == Phase.DESCENT:
+            return AutonomousPhase.DESCENT, ""
+        target = self._altitude_target(state)
+        altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        if target and altitude > target + 500.0:
+            return AutonomousPhase.DESCENT, ""
+        if target and abs(altitude - target) <= 500.0:
+            return AutonomousPhase.CRUISE, ""
+        return AutonomousPhase.CLIMB, ""
+
+    def _reset_scratch(self) -> None:
+        """The instance-level scratch a new leg must not inherit.
+
+        ``self.state`` is replaced outright for a new flight; these are
+        the fields that live on the machine itself -- the control loops'
+        memory (an integrator wound by the last leg's go-around would
+        start this leg's throttle where that one ended), the radio and
+        checklist bookkeeping, and the push/taxi flags. Left over, they
+        are how the second leg flies the first leg's ghosts.
+        """
+        self._pids = {}
+        self._wind_z_hist.clear()
+        self._ga_flag_seen = False
+        self._emergency_level = 0
+        self._fuel_known = False
+        self._fuel_capacity_seen = 0.0
+        # The debounce clocks a watch armed last leg belongs to last
+        # leg's sky: a shortage or a dead NAV still timing when the
+        # flight changed must not fall over the line on this leg's
+        # first tick.
+        self._fuel_leg_since = 0.0
+        self._fuel_min_since = 0.0
+        self._electrical_since = 0.0
+        self._engines_since = 0.0
+        self._nav_off_since = 0.0
+        self._divert_pending = False
+        # The FMS writes each departure wants -- the present-position
+        # direct on the climb's first NAV, and the vector rewrite --
+        # were spent on the last leg's climb; this leg's gets its own.
+        self._fms_direct_done = False
+        self._vector_fms_hdg = None
+        self._checklist_item_id = 0
+        self._checklist_item_since = 0.0
+        self._checklist_perform_since = 0.0
+        self._checklist_sent = set()
+        self._checklist_active = ""
+        self._checklist_active_since = 0.0
+        self._checklist_seen_running = False
+        self._dialled_at = float("-inf")
+        self._comms_settled = True
+        self._call_tried_at = float("-inf")
+        self._call_on = ""
+        self._last_busy_at = float("-inf")
+        self._last_lever = 0.0
+        self._flaps_asked = 0.0
+        self._lever_at = 0.0
+        self._ground_still_since = 0.0
+        self._held_at_split = False
+        self._taxi_announced = False
+        self._pickup_announced = False
+        self._taxi_reask = False
+        self._taxi_reasks = 0
+        self._off_path_since = 0.0
+        self._self_plan_at = float("-inf")
+        # The brake check belongs to a leg's first roll: a new flight
+        # gets the pedal squeeze its taxi deserves.
+        self._brake_checked = False
+        self._brake_check_until = 0.0
+        # The approach circuit and engine-limit memory belong to the
+        # last leg's field and powerplant: a rejoin path pointed at the
+        # previous airport, a crab angle learned on its wind, a lever
+        # cap walked down by its hot engine, and the engine roster it
+        # reported all start clean here.
+        self._rejoin_path = None
+        self._crab_deg = 0.0
+        self._over_since = {}
+        self._limit_cap = 1.0
+        self._limit_clean = 0.0
+        self._limit_step = 0.0
+        self._engines_live = set()
+        self._backtrack_blocked = False
+        self._seed_control_learning()
+
+    def _seed_control_learning(self) -> None:
+        """The scratch state the airframe's learned store preloads.
+
+        A fresh leg starts where the last leg on this model ended: the
+        steering polarity it was measured to have, the yaw authority a
+        unit of tiller buys, and the vote tally those were decided by.
+        With no store -- a model the simulator never named, or the
+        setting off -- every seed is the untried one.
+        """
+        adapt = getattr(self, "_adapt", None)
+        if adapt is not None and getattr(adapt, "enabled", False):
+            self._pedal_flip = adapt.value("steer.flip", 0.0) > 0.5
+            # A flip learned on SimConnect before the axis values were
+            # turned round at the wire is the wire's mistake, not the
+            # model's: carried into a corrected session it steers the
+            # nose backwards. The transport is honest now, so a stored
+            # flip only counts where it could still be true.
+            if self._pedal_flip and isinstance(
+                    getattr(self, "sim", None), SimConnectSource):
+                self._pedal_flip = False
+            self._pedal_votes = int(adapt.signs.get("steer", 0))
+            self._yaw_authority = adapt.value("steer.authority", 0.0)
+            # The authority measured at each speed is its own figure:
+            # bands a previous flight filled are preloaded, and a store
+            # that only carries the legacy whole-speed number leaves
+            # every band to seed from it at first use.
+            self._yaw_authority_b = {
+                i: v for i in range(6)
+                if (v := adapt.value(f"steer.authority.{i}", 0.0)) > 0.0}
+            self._brake_authority_b = {
+                i: v for i in range(6)
+                if (v := adapt.value(f"brake.authority.{i}", 0.0)) > 0.0}
+        else:
+            self._pedal_flip = False
+            self._pedal_votes = 0
+            self._yaw_authority = 0.0
+            self._yaw_authority_b = {}
+            self._brake_authority_b = {}
+        self._broke_lever = None
+
+    def begin_flight(self, session: FlightSession) -> None:
+        """Start a new autonomous flight, serialized against control ticks."""
+        with self._control_lock:
+            self._begin_flight(session)
+
+    def _begin_flight(self, session: FlightSession) -> None:
+        self.session = session
+        # The config's own word on chaining, re-read each flight: an
+        # emergency's kill is this flight's, not the program's.
+        self._chained = bool(
+            self.config.immersion.autonomous_chained_flights)
+        aircraft = self.get_state()
+        if (self._enabled and aircraft is not None
+                and autofly_limit(aircraft)
+                and not self._waiting_for_simulator(aircraft)):
+            self._enabled = False
+            self._disabled_reason = autofly_limit(aircraft)
+            self._emit("info", autofly_limit(aircraft), "log.autofly_unavailable")
+        self.state = AutonomousState()
+        # What this airframe has taught the loops before, resolved for
+        # the model actually in the sim -- before the scratch state and
+        # the rotorcraft controller are seeded from it.
+        from .. import adaptation
+        self._adapt = adaptation.for_session(
+            session, enabled=self._adaptive)
+        self.state.phase, sub = self._entry_phase(session)
+        self.state.phase_entered_at = time.monotonic()
+        self._goto_sub(sub)
+        if self._dir is not None:
+            self._dir.reset()
+            if getattr(self, "_concorde_systems", None) is not None:
+                self._concorde_systems.reset()
+        self._perf = None
+        self._speeds = None
+        self._heli = None
+        self._reset_scratch()
+        # Compute aircraft performance for chain planning
+        self._compute_aircraft_performance(session)
+        if aircraft is not None:
+            self._cap_cruise_for_physiology(session, aircraft)
+        self._is_helicopter = self._detect_helicopter(session)
+        if self._is_helicopter:
+            from ..autonomous_heli import RotorcraftFlight
+
+            self._heli = RotorcraftFlight(self)
+            self._heli.begin(session)
+        # A leg handed to the sim's own pilot on the last flight is taken
+        # back before this one starts: the delegation flag belongs to a
+        # leg, never to the aeroplane.
+        self._sim_ai_release(self._last_state)
+        self._sim_ai_said = False
+        # The engine calls this for every new session, engaged or not --
+        # only the engaged machine gets to announce itself.
+        if self._enabled:
+            self._emit("info", "Autonomous flight started",
+                       "autonomous.started")
+
+    def _cap_cruise_for_physiology(self, session, aircraft) -> None:
+        """Keep a filed cruise out of the hypoxia heights with no oxygen.
+
+        The controller's clearance and the FO's envelope both read the
+        session level; capping it once here keeps the two from filing a
+        level the aeroplane then refuses to fly.
+        """
+        type_code = (getattr(aircraft, "type_code", "")
+                     or getattr(session.aircraft, "type_code", ""))
+        if type_code and type_code != getattr(aircraft, "type_code", ""):
+            # A no-sim/manual flight often knows the type only because the
+            # pilot filed it. The session aircraft is the same aeroplane;
+            # use that type for the pressurisation question rather than
+            # treating an empty manual dataref as an unpressurised piston.
+            from contextlib import suppress
+            from dataclasses import replace
+            with suppress(TypeError):
+                aircraft = replace(aircraft, type_code=type_code)
+        ceiling = self._physiological_ceiling(aircraft)
+        cruise = float(getattr(session, "cruise_altitude_ft", 0.0) or 0.0)
+        if ceiling and (not cruise or cruise > ceiling):
+            session.cruise_altitude_ft = ceiling
+
+    def set_chain_flights(self, flights: list[dict]) -> None:
+        """Set up chained flights from a list of flight plans."""
+        self.state.chain_flights = flights
+        self.state.chain_flight_index = 0
+

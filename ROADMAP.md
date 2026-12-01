@@ -23,17 +23,13 @@
 - X-Plane 12.1.1+ Web API fallback for telemetry/radios/controls when UDP input is blocked
 - FAA-correct reclearance after a tower runway change: "change to runway …, runway … cleared to land"
 - Wrong-runway final alignment detection with the FAA 3-10-5 go-around warning
+- Complete zero-mixin modularization (all 75 `x_*.py` mixins decomposed into cohesive packages across `engine/`, `atc/`, `cli_cmds/`, `sim/adapters/`, and `web/routes/` + `web/static/js/`)
+- `MeridianATC-XP v0.3.0`: modular C++17 plugin, protocol v2 + chunked UDP, 10 Hz telemetry + `set_dref`/`cmd`, TCAS observer, `XPLMLoadFMSFlightPlan`, `XPLMGetWeatherAtLocation`, BetterPushback/openSAM/jetway, full XPMP2 animations + cached terrain probes, Vulkan/Metal-safe `XPLMCreateWindowEx` cockpit overlay (zero OpenGL)
+- MSFS 2020/2024 parity: `MeridianATC.wasm` module + `MeridianWasmBridge` (RPN + 8.33 kHz standby COM), strict-ES5 modernized panel + CPDLC banner, MSFS 2024 EFB tablet app, unified `GET /api/phrases`, configurable port install/WPF support
+- Grounded LLM slot preservation, safety-validated phrasing renderer, bounded advisor thread pool, and text-only graceful startup when local TTS voices are absent
 
 ## Next
 
-- Live X-Plane rendering/terrain/labels/TCAS validation with real CSL packages
-- Live-aircraft validation of X-Plane AP assistance; taxi/takeoff/flare/go-around
-  and rotorcraft axis control remain explicitly manual
-- Reliable native X-Plane traffic identity before importing TCAS contacts
-- Validate macOS native plugin packaging/signing and installer UI on real systems
-
-- Checklist simvar bindings for the converted sets (the source files ship
-  them empty; the `check` fields wait on measured add-on variables)
-- Package the WPF shell + engine into the Inno installer CI artifact
-- Rebuild the MSFS toolbar `.spb` so the panel's internal identifiers can
-  carry the MeridianATC name too
+- Rebuild MSFS toolbar `.spb` via DevMode / `fspackagetool` using `msfs/source/meridianatc.xml` when simulator session allows
+- Live-flight tuning of XP12 TCAS target deduplication, AP assistance across third-party study add-ons, and MSFS 2024 EFB in-cockpit QA
+- Package macOS universal `MeridianATC.xpl` and Inno installer artifacts in CI

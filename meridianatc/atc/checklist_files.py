@@ -424,6 +424,59 @@ def _simulator_allows(stem: str, simulator: str) -> bool:
     return not (xplane and key.startswith("asobo"))
 
 
+_ADDON_INDEX_LOCK = threading.Lock()
+_ADDON_INDEX_STAMP: tuple | None = None
+_ADDON_INDEX: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool]] = []
+
+
+def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool]]:
+    """Cached metadata for every file in ``TYPES``, refreshed only on stat change."""
+    global _ADDON_INDEX_STAMP, _ADDON_INDEX
+    if not TYPES.is_dir():
+        return []
+    paths = sorted(TYPES.glob("*.json"))
+    stamp_list = []
+    for path in paths:
+        try:
+            st = path.stat()
+            stamp_list.append((path.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamp_list.append((path.name, None, None))
+    stamp = tuple(stamp_list)
+    with _ADDON_INDEX_LOCK:
+        if _ADDON_INDEX_STAMP == stamp:
+            return _ADDON_INDEX
+    entries: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool]] = []
+    for path in paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entries.append((path, True, None, frozenset(), "", False))
+            continue
+        if not isinstance(data, dict):
+            entries.append((path, True, None, frozenset(), "", False))
+            continue
+        matches = data.get("match", [])
+        if not isinstance(matches, list) or not all(
+                isinstance(m, str) and m.strip() for m in matches):
+            entries.append((path, True, None, frozenset(), "", False))
+            continue
+        vendors = set(_vendors_required(matches))
+        stem_vendor = _vendor_from_stem(path.stem)
+        if stem_vendor:
+            vendors.add(stem_vendor)
+        strict_variants = any(
+            len(re.findall(r"\d+", fragment)) >= 2
+            for fragment in matches)
+        entries.append((
+            path, False, list(matches), frozenset(vendors),
+            path.stem, strict_variants))
+    with _ADDON_INDEX_LOCK:
+        _ADDON_INDEX_STAMP = stamp
+        _ADDON_INDEX = entries
+    return entries
+
+
 def _add_ons(title: str, type_code: str = "",
              simulator: str = "") -> list[Path]:
     """The add-on files whose specific fragments name this aircraft.
@@ -437,35 +490,17 @@ def _add_ons(title: str, type_code: str = "",
     """
     title_key = _compact_key(title)
     code_key = _compact_key(type_code)
-    if not TYPES.is_dir():
-        return []
     found = []
-    for path in sorted(TYPES.glob("*.json")):
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+    for path, bad, matches, vendors, stem, strict_variants in _addon_catalog():
+        if bad:
             found.append(path)        # read again, and reported, by _merge
             continue
-        if not isinstance(data, dict):
-            found.append(path)
+        if not _simulator_allows(stem, simulator):
             continue
-        matches = data.get("match", [])
-        if not isinstance(matches, list) or not all(isinstance(m, str) and m.strip() for m in matches):
-            found.append(path)
-            continue
-        if not _simulator_allows(path.stem, simulator):
-            continue
-        vendors = set(_vendors_required(matches))
-        stem_vendor = _vendor_from_stem(path.stem)
-        if stem_vendor:
-            vendors.add(stem_vendor)
         if vendors and not any(vendor in title_key for vendor in vendors):
             continue
-        strict_variants = any(
-            len(re.findall(r"\d+", fragment)) >= 2
-            for fragment in matches)
-        if any(_match_fragment(m, title_key, code_key, strict_variants)
-               for m in matches):
+        if matches and any(_match_fragment(m, title_key, code_key, strict_variants)
+                           for m in matches):
             found.append(path)
     return found
 

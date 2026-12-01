@@ -6,23 +6,24 @@ from ._shared import (
     Phraseology,
     Station,
 )
-from .x_clearance_delivery import _Clearance_delivery
-from .x_emergencies import _Emergencies
-from .x_entry_point import _Entry_point
-from .x_ground import _Ground
-from .x_helpers import _Helpers
-from .x_radar_positions_departure import _Radar_positions_departure
-from .x_readback_checking import _Readback_checking
-from .x_the_circuit import _The_circuit
-from .x_tower import _Tower
-from .x_uncontrolled_fields import _Uncontrolled_fields
-from .x_vfr_helpers import _Vfr_helpers
-from .x_what_the_arrival import _What_the_arrival
-from .x_what_the_controller import _What_the_controller
-from .x_working_the_user import _Working_the_user
+from .clearance import ClearanceMixin
+from .emergencies import EmergenciesMixin
+from .dispatch import DispatchMixin
+from .ground_ctl import GroundControlMixin
+from .helpers import HelpersMixin
+from .radar_departure import RadarDepartureMixin
+from .readback import ReadbackMixin
+from .circuit_ctl import CircuitControlMixin
+from .tower_ctl import TowerControlMixin
+from .uncontrolled import UncontrolledMixin
+from .vfr_helpers import VfrHelpersMixin
+from .radar_arrival import RadarArrivalMixin
+from .advisories import AdvisoriesMixin
+from .separation import SeparationMixin
+from .takeoff_landing import TakeoffLandingMixin
 
 
-class ControllerBrain(_Entry_point, _Emergencies, _What_the_controller, _Readback_checking, _Clearance_delivery, _Vfr_helpers, _Ground, _Tower, _Working_the_user, _The_circuit, _What_the_arrival, _Radar_positions_departure, _Uncontrolled_fields, _Helpers):
+class ControllerBrain(DispatchMixin, EmergenciesMixin, AdvisoriesMixin, ReadbackMixin, ClearanceMixin, VfrHelpersMixin, GroundControlMixin, TowerControlMixin, SeparationMixin, TakeoffLandingMixin, CircuitControlMixin, RadarArrivalMixin, RadarDepartureMixin, UncontrolledMixin, HelpersMixin):
     """Chooses the correct instruction for a situation."""
 
     def __init__(self, navdb: NavDB, phraseology: Phraseology | None = None,

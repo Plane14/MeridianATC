@@ -701,6 +701,9 @@ const AIRBORNE = new Set(["takeoff", "departure", "enroute", "descent",
                           "approach", "landing"]);
 
 function phrasesFor(flight) {
+  if (window.MeridianPhrases) {
+    return window.MeridianPhrases.forFlight(flight);
+  }
   const phase = flight.phase || "preflight";
   if ((flight.rules || "IFR") !== "VFR") {
     return [phase, PHRASES[phase] || ["say again", "radio check"]];
@@ -5015,6 +5018,11 @@ wire();
 showNotice();
 show("comms");
 connect();
+if (window.MeridianPhrases) {
+  window.MeridianPhrases.load().then((loaded) => {
+    if (loaded && app.state) paintPhrases();
+  });
+}
 get("/api/state").then((state) => state && apply(state));
 loadSettings();
 // What is installed, so the Components card is right the first time the

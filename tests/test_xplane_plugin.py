@@ -247,6 +247,8 @@ def test_health_udp():
     config = Config()
     config.sim.simulator = "xplane"
     config.sim.xplane_port = peer.port
+    # Isolate from any running X-Plane Web API on localhost:8086.
+    config.sim.xplane_web_port = 1
     try:
         row = health._xplane_udp(config)
         assert row.status == "ok" and "RREF answered" in row.detail

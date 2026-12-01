@@ -151,6 +151,7 @@ class AutonomousState:
     # warned, never abandoned on a clock.
     overdue: set = field(default_factory=set)
     push_retries: int = 0
+    push_timeout_said: bool = False
     # Whether the push is being asked for on the frequency -- an approval
     # that sends the tug -- rather than pressed for on the simulator.
     push_radio: bool = False
@@ -353,6 +354,7 @@ class AutonomousState:
     wind_hold_since: float = 0.0
     convective_hold_said: bool = False
     icing_said: bool = False
+    icing_said_at: float = 0.0
     ice_warned: bool = False
     turbulence_until: float = 0.0
     turbulence_said: bool = False

@@ -665,6 +665,8 @@ class FlightSession:
     # for takeoff, because an aircraft lined up has not been cleared to go.
     lined_up: bool = False
     lined_up_at: float = 0.0
+    held_for_departure_release: bool = False
+    conditional_lineup_behind: str = ""
     cleared_runway: str = ""
     occupying_runway: str = ""
     # Advisories already given. A controller says "you departed without a
@@ -775,7 +777,7 @@ class FlightSession:
         if not instruction.language:
             instruction.language = getattr(self.aircraft, "language", "") or "en"
         self.last_instruction = instruction
-        if instruction.kind in ("ifr_clearance", "vfr_release") \
+        if instruction.kind in ("ifr_clearance", "ifr_popup", "vfr_release") \
                 and instruction.text:
             self.last_clearance = instruction.text
         if instruction.kind in _RELEASES_HOLD:

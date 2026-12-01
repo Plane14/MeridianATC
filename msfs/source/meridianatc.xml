@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SimBase.Document Type="AceXML" version="1,0">
+  <Descr>AceXML Document</Descr>
+  <SimGameConfiguration.InGamePanels>
+    <InGamePanel Id="PANEL_MERIDIANATC">
+      <Name>MeridianATC</Name>
+      <Icon>ICON_TOOLBAR_MERIDIANATC</Icon>
+      <PanelUrl>/InGamePanels/MeridianATC/MeridianATC.html</PanelUrl>
+    </InGamePanel>
+  </SimGameConfiguration.InGamePanels>
+</SimBase.Document>

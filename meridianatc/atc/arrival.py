@@ -338,6 +338,14 @@ class ArrivalWatch:
         # and a tower cleared to land one that had never said a word to it.
         if not session.established_with(station):
             return None
+        if (session.ifr and not session.clearance_issued
+                and not session.assigned_altitude_ft
+                and not session.cleared_approach
+                and station.position != "TWR"):
+            return None
+        if (not session.ifr and station.position in ("APP", "DEP", "CTR")
+                and not session.radar_service and not session.flight_following):
+            return None
         if state is None or previous is None or not state.has_position:
             return None
         if state.on_ground or session.phase.on_ground:

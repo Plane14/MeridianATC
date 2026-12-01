@@ -599,6 +599,21 @@ def merge_weather(sim: Weather | None, real: WeatherSample,
         temperature = real.weather.temperature_c
         dewpoint = real.weather.dewpoint_c
     use_sim_wind = wind or real.source == "default"
+    # If the simulator explicitly reports unlimited/clear VFR while the METAR
+    # shows low IFR ceilings or active thunderstorms, avoid painting bogus
+    # contradictory storms/IFR ceilings over clear sim skies.
+    real_ceiling = min(
+        (h for c, h in (real.weather.clouds or []) if c in ("BKN", "OVC", "VV")),
+        default=99999,
+    )
+    sim_clear = (
+        float(getattr(sim, "visibility_sm", 0.0) or 0.0) >= 9.9
+        and not getattr(sim, "clouds", None)
+        and not getattr(sim, "cb", False)
+        and not (getattr(sim, "present", "") or "").strip()
+    )
+    real_severe_conflict = real_ceiling < 1000 or bool(real.weather.cb) or "TS" in (real.weather.present or "").upper()
+    drop_real_obscuration = sim_clear and real_severe_conflict
     # The whole wind from one place. The gust used to fall back to the
     # observation's when the simulator had none, which put Lille's 45 kt
     # gust on Kortrijk's calm.
@@ -613,9 +628,9 @@ def merge_weather(sim: Weather | None, real: WeatherSample,
         qnh_hpa=sim.qnh_hpa,
         temperature_c=temperature,
         dewpoint_c=dewpoint,
-        clouds=real.weather.clouds,
-        present=real.weather.present,
-        cb=real.weather.cb,
+        clouds=[] if drop_real_obscuration else real.weather.clouds,
+        present="" if drop_real_obscuration else real.weather.present,
+        cb=False if drop_real_obscuration else real.weather.cb,
         raw=real.weather.raw,
         wind_from=dict.fromkeys(("direction", "speed", "gust"),
                                 "sim" if use_sim_wind else observed),

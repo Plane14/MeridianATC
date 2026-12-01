@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+
 from ._shared import (
     LOCAL_PROVIDER_NAMES,
     AircraftState,
@@ -73,24 +76,27 @@ from ._shared import (
     time,
     tone_for,
 )
-from .x_frequency import _Frequency
-from .x_runtime_threads import _Runtime_threads
-from .x_session import _Session
-from .x_setup import _Setup
-from .x_situation_loop import _Situation_loop
-from .x_speaking import _Speaking
-from .x_state_and_weather import _State_and_weather
-from .x_test_tools_traffic import _Test_tools_traffic
-from .x_the_language_follows import _The_language_follows
-from .x_the_other_aeroplanes import _The_other_aeroplanes
-from .x_the_people_who import _The_people_who
-from .x_the_plan_the import _The_plan_the
-from .x_the_real_aeroplanes import _The_real_aeroplanes
-from .x_the_simulator_link import _The_simulator_link
-from .x_transmission import _Transmission
+from .frequency import FrequencyMixin
+from .runtime import RuntimeMixin
+from .session_mgr import SessionMixin
+from .setup import SetupMixin
+from .situation import SituationMixin
+from .speech_out import SpeechOutMixin
+from .weather_service import WeatherServiceMixin
+from .debug_tools import DebugToolsMixin
+from .language import LanguageMixin
+from .traffic_bridge import TrafficBridgeMixin
+from .ground_service import GroundServiceMixin
+from .watch_runner import WatchRunnerMixin
+from .handoff_cpdlc import HandoffCpdlcMixin
+from .crew_bridge import CrewBridgeMixin
+from .flight_plan import FlightPlanMixin
+from .real_traffic import RealTrafficMixin
+from .sim_link import SimLinkMixin
+from .transmission import TransmissionMixin
 
 
-class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes, _Session, _The_plan_the, _The_language_follows, _State_and_weather, _Frequency, _Test_tools_traffic, _Transmission, _The_people_who, _Speaking, _Situation_loop, _The_other_aeroplanes):
+class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMixin, FlightPlanMixin, LanguageMixin, WeatherServiceMixin, FrequencyMixin, DebugToolsMixin, TransmissionMixin, CrewBridgeMixin, SpeechOutMixin, SituationMixin, TrafficBridgeMixin, GroundServiceMixin, WatchRunnerMixin, HandoffCpdlcMixin):
     """Runs the ATC simulation for one flight."""
 
     def __init__(
@@ -129,6 +135,7 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         # transcript filling with the same red line is noise rather than
         # information.
         self._voices_reported = False
+        self.voices_missing = False
         # The languages the pilot may speak, which nobody chooses: they follow
         # the aeroplane. English everywhere, plus whatever the state below is
         # worked in, and the set changes as the flight crosses a border. The
@@ -630,7 +637,8 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         # Fields whose ATIS must be re-issued on the next ask, set from the
         # approaches worker.
         self._atis_stale: set[str] = set()
-        self._atis_lock = threading.Lock()
+        self._atis_lock = threading.RLock()
+        self._weather_lock = threading.RLock()
         self._weather_cache: dict[str, Weather] = {}
         self._ptt = None
         self._stop = threading.Event()
@@ -642,6 +650,9 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         self._autonomous_thread: threading.Thread | None = None
         self._state_publish_lock = threading.Lock()
         self._state_publication = 0
+        self._source_io_lock = threading.RLock()
+        self._io_pool = ThreadPoolExecutor(
+            max_workers=6, thread_name_prefix="MeridianATC-io")
         self._busy = threading.Lock()
         # One pilot call at a time, spoken or typed. The spoken pipeline's
         # lock covers the transcription worker only; a typed call off the
@@ -649,6 +660,8 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         # thread used to reach handle_text and retune mid-response, where
         # both callers then ate the same pending readback.
         self._text_lock = threading.RLock()
+        self._text_active_lock = threading.Lock()
+        self._text_active = 0
         self._deferred_begin_lock = threading.Lock()
         self._deferred_begin_flight = None
         # Who is really on the frequency, where a network is configured. The
@@ -797,6 +810,29 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         # How many aeroplanes of the simulator's own the pilot has been told
         # about, so the line is news rather than a running commentary.
         self._observed_said = 0
+
+    @contextmanager
+    def _track_text_activity(self):
+        lock = getattr(self, "_text_active_lock", None)
+        if lock is not None:
+            with lock:
+                self._text_active = getattr(self, "_text_active", 0) + 1
+        try:
+            yield
+        finally:
+            if lock is not None:
+                with lock:
+                    self._text_active = max(0, getattr(self, "_text_active", 1) - 1)
+
+    def _submit_io(self, fn, *args, name: str = "MeridianATC-io") -> None:
+        pool = getattr(self, "_io_pool", None)
+        if pool is not None and not self._stop.is_set():
+            try:
+                pool.submit(fn, *args)
+                return
+            except RuntimeError:
+                pass
+        threading.Thread(target=fn, args=args, name=name, daemon=True).start()
 
     def _watch_landing(self, previous, state, session) -> None:
         """Hand the landing report to whoever is watching, once it exists."""

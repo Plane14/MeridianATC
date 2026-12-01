@@ -41,7 +41,8 @@ void Protocol() {
     Check(session.snapshot.empty(), "clear session");
     j["ac"] = Json::array(); Check(Parse(j.dump()).aircraft.empty(), "empty snapshot");
     Reject([] { Parse(""); }); Reject([] { Parse("not json"); });
-    Reject([] { Parse(R"({"v":2,"t":"hello"})"); });
+    Reject([] { Parse(R"({"v":99,"t":"hello"})"); });
+    Reject([] { Parse(R"({"v":0,"t":"hello"})"); });
     Reject([] { Parse(R"({"v":1,"t":"unknown"})"); });
     Reject([] { Parse(std::string(65508, ' ')); });
     Reject([] { Parse(std::string(30, '[') + "0" + std::string(30, ']')); });
@@ -262,7 +263,38 @@ void Socket() {
 #endif
     server.Close(); Check(server.Open(port), "clean socket reopen");
 }
+void ProtocolV2AndChunking() {
+    auto dref = Parse(R"({"v":2,"t":"set_dref","path":"sim/cockpit2/radios/actuators/com1_frequency_hz_833","value":118100,"kind":"int"})");
+    Check(dref.version == 2 && dref.kind == "set_dref" && dref.dref.hasScalar && dref.dref.value == 118100, "v2 set_dref scalar");
+    auto arr = Parse(R"({"v":2,"t":"set_dref","path":"sim/foo/bar","values":[1,2,3],"index":4})");
+    Check(arr.dref.values.size() == 3 && arr.dref.index == 4, "v2 set_dref array");
+    auto cmd = Parse(R"({"v":2,"t":"cmd","path":"sim/radios/com1_standy_flip","action":"once"})");
+    Check(cmd.cmd.action == "once", "v2 cmd");
+    auto fms = Parse(R"({"v":2,"t":"fms_load","device":0,"fms":"I\n1100 Version\n"})");
+    Check(fms.fmsLoad.device == 0 && fms.fmsLoad.fms.find("1100") != std::string::npos, "v2 fms_load");
+    auto wx = Parse(R"({"v":2,"t":"weather_at","id":9,"lat":48.35,"lon":11.78,"alt_m":453})");
+    Check(wx.weatherAt.id == 9 && std::abs(wx.weatherAt.lat - 48.35) < .001, "v2 weather_at");
+    auto go = Parse(R"({"v":2,"t":"ground_op","op":"pushback_plan"})");
+    Check(go.groundOp.op == "pushback_plan", "v2 ground_op");
+    auto ov = Parse(R"({"v":2,"t":"overlay","show":true,"freq":"118.100","station":"Munich Tower","lines":["Cleared for takeoff"],"actions":["Ready"]})");
+    Check(ov.overlay.hasShow && ov.overlay.show && ov.overlay.lines.size() == 1 && ov.overlay.actions.size() == 1, "v2 overlay");
+    Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"bogus"})"); });
+    Reject([] { Parse(R"({"v":2,"t":"cmd","path":"a/b","action":"hold"})"); });
+
+    // Out-of-order and duplicate chunk reassembly
+    ChunkReassembler reassembler;
+    const std::string inner = R"({"v":2,"t":"hello","probe":true})";
+    auto p2 = Parse(R"({"v":2,"t":"chunk","id":77,"i":1,"n":2,"d":)" + Json(inner.substr(15)).dump() + "}");
+    auto p1 = Parse(R"({"v":2,"t":"chunk","id":77,"i":0,"n":2,"d":)" + Json(inner.substr(0, 15)).dump() + "}");
+    std::string assembled;
+    Check(!reassembler.Add(1, p2.chunk, 10.0, assembled), "first out-of-order chunk waits");
+    Check(!reassembler.Add(1, p2.chunk, 10.5, assembled), "duplicate chunk ignored");
+    Check(reassembler.Add(1, p1.chunk, 11.0, assembled), "second chunk completes payload");
+    Check(assembled == inner && Parse(assembled).probe, "reassembled payload parses");
+    Check(reassembler.PendingCount() == 0, "bucket cleared after completion");
+}
+
 int main() {
-    try { Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Rotation(); Socket(); std::cout << "protocol, ownership, snapshot lifecycle, motion, rotation and UDP tests passed\n"; }
+    try { Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Rotation(); Socket(); ProtocolV2AndChunking(); std::cout << "protocol, v2, chunking, ownership, snapshot lifecycle, motion, rotation and UDP tests passed\n"; }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

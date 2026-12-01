@@ -1,4 +1,4 @@
-"""traffic: split package (see core.py and x_*.py)."""
+"""traffic: split package (see core.py and domain modules)."""
 
 from ._shared import (
     _ARTICLE,

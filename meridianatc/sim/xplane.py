@@ -613,6 +613,7 @@ class XPlaneSource:
         # plan the simulator itself is flying.
         self.fms_reader = None
         self.fms_cycle_reader = None
+        self._plugin_bridge = None
         # Teleport/slew detection: the position a read ago and until when
         # a jump it could not have flown marks the state relocated.
         self._last_geo = None
@@ -942,8 +943,10 @@ class XPlaneSource:
                               if "tail_dragger" in values else None)
         # acf_nw_steerdeg1 is the deflection the gear steers by; a model
         # that reports ~0 has a free-castoring wheel the brakes steer.
-        state.castoring_wheel = (float(values["steer_deg"]) < 0.5
-                                 if "steer_deg" in values else None)
+        # Only fall back to it when the .acf gear-castors flag did not answer.
+        if state.castoring_wheel is None:
+            state.castoring_wheel = (float(values["steer_deg"]) < 0.5
+                                     if "steer_deg" in values else None)
         if any(f"gear_type{i}" in values for i in range(10)):
             state.on_floats = any(
                 int(values.get(f"gear_type{i}", 0)) == 3 for i in range(10))
@@ -1419,10 +1422,18 @@ class XPlaneSource:
         state = self.read()
         return None if attribute in state.unavailable else getattr(state, attribute, None)
 
+    def set_plugin_bridge(self, bridge) -> None:
+        """Attach optional MeridianATC-XP v0.3.0+ bridge for fast v2 paths."""
+        self._plugin_bridge = bridge
+
     def _dref(self, path, value):
         try:
             if not self.connected or not math.isfinite(float(value)):
                 return False
+            bridge = self._plugin_bridge
+            if bridge is not None and getattr(bridge, "supports_v2", False):
+                if bridge.send_dref(path, float(value)):
+                    return True
             self._packet(b"DREF\0" + struct.pack("<f500s", float(value), path.encode("ascii")))
             return True
         except (OSError, ValueError, TypeError, OverflowError):
@@ -1453,6 +1464,10 @@ class XPlaneSource:
     def _command(self, command):
         if not self.connected:
             return False
+        bridge = self._plugin_bridge
+        if bridge is not None and getattr(bridge, "supports_v2", False):
+            if bridge.send_command(command):
+                return True
         try:
             self._packet(b"CMND\0" + command.encode("ascii") + b"\0")
             return True
@@ -1550,6 +1565,10 @@ class XPlaneSource:
         classic pushback keys, so callers keep one nose-referenced direction
         and the translation lives here.
         """
+        bridge = self._plugin_bridge
+        if bridge is not None and getattr(bridge, "supports_v2", False):
+            if bridge.send_ground_op("pushback_start"):
+                return True
         command = {
             "nose_left": "sim/ground_ops/pushback_left",
             "nose_right": "sim/ground_ops/pushback_right",
@@ -1667,6 +1686,10 @@ class XPlaneSource:
             return False
         if not text or not self.connected:
             return False
+        bridge = self._plugin_bridge
+        if bridge is not None and getattr(bridge, "supports_v2", False):
+            if bridge.send_fms_load(text, device=0):
+                return True
         payload = text.encode("utf-8", "replace")
         # The reference client pads the plan to 1400 bytes; a longer one
         # is sent whole and its own datagram length ends it.

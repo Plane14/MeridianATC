@@ -650,7 +650,7 @@ class TestTrafficChatter:
     """Crews answer calls addressed to them, and call the pilot on CTAF."""
 
     def _injector(self):
-        from meridianatc.atc.traffic.x_pilots_talking import PilotsTalking
+        from meridianatc.atc.traffic.pilot_calls import PilotsTalkingMixin as PilotsTalking
         return PilotsTalking()
 
     def _flight(self, spoken="delta four five", **kw):

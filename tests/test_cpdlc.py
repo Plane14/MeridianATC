@@ -66,7 +66,7 @@ def test_centre_handoff_transfers_the_link_to_the_new_authority():
     """Regression: the data authority during a centre handoff is the
     sector being handed to, not the frequency still open."""
     from meridianatc.atc.session import station_key
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin as _The_other_aeroplanes
 
     old = SimpleNamespace(ident="LFFF", position="CTR", mhz=127.000)
     new = SimpleNamespace(ident="LFEE", position="CTR", mhz=128.000)

@@ -968,8 +968,257 @@ class DirectBridge(Bridge):
         self._shut()
 
 
+class InputEventBridge(Bridge):
+    """MSFS 2024 Input Events (``B:`` vars) via SimConnect_*InputEvent APIs.
+
+    Modern MSFS 2024 aircraft expose switches, avionics, and autopilot controls
+    as Input Events rather than legacy K-events or L-vars. Uses SimConnect's
+    input-event API when exported by the loaded SimConnect.dll, and degrades
+    gracefully on MSFS 2020 or older DLLs.
+    """
+
+    name = "input_events"
+    PUMP_S = 0.05
+
+    def __init__(self, dll_path: str = "", dll=None, handle=None):
+        self.dll_path = dll_path
+        self._dll = dll
+        self._handle = handle
+        self._own_connection = dll is None
+        self._ready = False
+        self._failed = False
+        self.trouble = ""
+        self._stop = threading.Event()
+        self._pump: threading.Thread | None = None
+        self._lock = threading.Lock()
+        self._hashes: dict[str, int] = {}
+        self._values: dict[str, float] = {}
+
+    @property
+    def available(self) -> bool:
+        return self._ready and not self._failed
+
+    @property
+    def can_write(self) -> bool:
+        return self.available
+
+    def open(self) -> bool:
+        if self._ready:
+            return True
+        if self._failed:
+            return False
+        try:
+            if self._own_connection:
+                found = find_simconnect(self.dll_path)
+                if found is None:
+                    self.trouble = "no SimConnect library was found"
+                    self._failed = True
+                    return False
+                dll = ctypes.WinDLL(str(found))
+            else:
+                dll = self._dll
+            if getattr(dll, "SimConnect_EnumerateInputEvents", None) is None:
+                self.trouble = "SimConnect.dll lacks MSFS 2024 InputEvent API"
+                self._failed = True
+                return False
+            if self._own_connection:
+                dll.SimConnect_Open.argtypes = [
+                    ctypes.POINTER(w.HANDLE), ctypes.c_char_p, w.HWND,
+                    w.DWORD, w.HANDLE, w.DWORD]
+                dll.SimConnect_Close.argtypes = [w.HANDLE]
+                handle = w.HANDLE()
+                if dll.SimConnect_Open(ctypes.byref(handle), b"MeridianATC InputEvents",
+                                       None, 0, None, 0) != 0:
+                    self.trouble = "SimConnect_Open failed"
+                    return False
+                self._handle = handle
+            self._dll = dll
+            self._dll.SimConnect_EnumerateInputEvents.argtypes = [w.HANDLE, w.DWORD]
+            self._dll.SimConnect_GetInputEvent.argtypes = [w.HANDLE, w.DWORD, ctypes.c_uint64]
+            self._dll.SimConnect_SetInputEvent.argtypes = [
+                w.HANDLE, ctypes.c_uint64, w.DWORD, ctypes.c_void_p]
+            if getattr(self._dll, "SimConnect_SubscribeInputEvent", None) is not None:
+                self._dll.SimConnect_SubscribeInputEvent.argtypes = [w.HANDLE, ctypes.c_uint64]
+            self._ready = True
+            return True
+        except Exception as exc:
+            self.trouble = str(exc)
+            self._failed = True
+            return False
+
+    def enumerate(self, request_id: int = 1) -> bool:
+        if not self.available:
+            return False
+        try:
+            return self._dll.SimConnect_EnumerateInputEvents(self._handle, int(request_id)) == 0
+        except Exception:
+            return False
+
+    def register_hash(self, name: str, hash_id: int) -> None:
+        with self._lock:
+            self._hashes[name] = int(hash_id)
+
+    def read(self, names) -> dict[str, float]:
+        with self._lock:
+            return {n: self._values[n] for n in names if n in self._values}
+
+    def write(self, name: str, value: float) -> bool:
+        if not self.available:
+            return False
+        with self._lock:
+            hash_id = self._hashes.get(name)
+        if hash_id is None:
+            return False
+        payload = ctypes.c_double(float(value))
+        try:
+            return self._dll.SimConnect_SetInputEvent(
+                self._handle, hash_id, ctypes.sizeof(payload),
+                ctypes.cast(ctypes.byref(payload), ctypes.c_void_p)) == 0
+        except Exception:
+            return False
+
+    def close(self) -> None:
+        self._ready = False
+        self._stop.set()
+        if self._own_connection and self._dll is not None and self._handle:
+            import contextlib
+            with contextlib.suppress(Exception):
+                self._dll.SimConnect_Close(self._handle)
+        self._handle = None
+
+
+MERIDIAN_WASM_COMMAND = "MeridianATC.Command"
+MERIDIAN_WASM_RESPONSE = "MeridianATC.Response"
+_AREA_WASM_CMD = 2101
+_AREA_WASM_RESP = 2102
+_DEF_WASM_CMD = 2101
+_DEF_WASM_RESP = 2102
+_REQ_WASM_RESP = 2102
+
+
+class MeridianWasmBridge(Bridge):
+    """Bridge to MeridianATC's standalone MSFS WASM module (``MeridianATC.wasm``).
+
+    Provides RPN calculator-code execution, L:/H:/B: variable writes, and exact
+    8.33 kHz COM standby frequency tuning via ``COM_STBY_RADIO_SET_HZ`` when
+    external SimConnect rejects 8.33 kHz standby events.
+    """
+
+    name = "meridian_wasm"
+
+    def __init__(self, dll_path: str = "", dll=None, handle=None):
+        self.dll_path = dll_path
+        self._dll = dll
+        self._handle = handle
+        self._own_connection = dll is None
+        self._ready = False
+        self._failed = False
+        self.trouble = ""
+        self._lock = threading.Lock()
+        self._last_response = ""
+
+    @property
+    def available(self) -> bool:
+        return self._ready and not self._failed
+
+    @property
+    def can_write(self) -> bool:
+        return self.available
+
+    @staticmethod
+    def format_rpn_command(code: str) -> bytes:
+        return f"RPN:{str(code).strip()}".encode("utf-8")[:MESSAGE_SIZE - 1]
+
+    @staticmethod
+    def format_standby_hz_command(hz: int, radio: int = 1) -> bytes:
+        prefix = "COM1_STBY_HZ" if int(radio) == 1 else "COM2_STBY_HZ"
+        return f"{prefix}:{int(hz)}".encode("utf-8")[:MESSAGE_SIZE - 1]
+
+    def open(self) -> bool:
+        if self._ready:
+            return True
+        if self._failed:
+            return False
+        try:
+            if self._own_connection:
+                found = find_simconnect(self.dll_path)
+                if found is None:
+                    self.trouble = "no SimConnect library was found"
+                    self._failed = True
+                    return False
+                dll = ctypes.WinDLL(str(found))
+                _declare(dll)
+                handle = w.HANDLE()
+                if dll.SimConnect_Open(ctypes.byref(handle), b"MeridianATC WASM",
+                                       None, 0, None, 0) != 0:
+                    self.trouble = "SimConnect_Open failed"
+                    return False
+                self._dll = dll
+                self._handle = handle
+            else:
+                _declare(self._dll)
+
+            for area_name, area_id, def_id in (
+                (MERIDIAN_WASM_COMMAND.encode("ascii"), _AREA_WASM_CMD, _DEF_WASM_CMD),
+                (MERIDIAN_WASM_RESPONSE.encode("ascii"), _AREA_WASM_RESP, _DEF_WASM_RESP),
+            ):
+                if self._dll.SimConnect_MapClientDataNameToID(
+                        self._handle, area_name, area_id) != 0:
+                    raise OSError(f"cannot map {area_name.decode('ascii')}")
+                self._dll.SimConnect_AddToClientDataDefinition(
+                    self._handle, def_id, 0, MESSAGE_SIZE, 0.0, 0)
+            self._dll.SimConnect_RequestClientData(
+                self._handle, _AREA_WASM_RESP, _REQ_WASM_RESP, _DEF_WASM_RESP,
+                SIMCONNECT_CLIENTDATA_PERIOD_ON_SET,
+                SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED, 0, 0, 0)
+            self._ready = True
+            return self.ping()
+        except Exception as exc:
+            self.trouble = str(exc)
+            self._failed = True
+            return False
+
+    def _send_raw(self, payload: bytes) -> bool:
+        if not self.available or not payload:
+            return False
+        buf = (ctypes.c_ubyte * MESSAGE_SIZE)()
+        clipped = payload[:MESSAGE_SIZE - 1]
+        for idx, b in enumerate(clipped):
+            buf[idx] = b
+        try:
+            with self._lock:
+                return self._dll.SimConnect_SetClientData(
+                    self._handle, _AREA_WASM_CMD, _DEF_WASM_CMD,
+                    0, 0, MESSAGE_SIZE, ctypes.cast(buf, ctypes.c_void_p)) == 0
+        except Exception:
+            return False
+
+    def ping(self) -> bool:
+        return self._send_raw(b"PING")
+
+    def execute_rpn(self, code: str) -> bool:
+        if not str(code or "").strip():
+            return False
+        return self._send_raw(self.format_rpn_command(code))
+
+    def set_com_standby_hz(self, hz: int, radio: int = 1) -> bool:
+        if radio not in (1, 2) or not (118_000_000 <= int(hz) <= 136_999_999):
+            return False
+        return self._send_raw(self.format_standby_hz_command(int(hz), radio=radio))
+
+    def write(self, name: str, value: float) -> bool:
+        return self.execute_rpn(f"{float(value)} (>L:{name})")
+
+    def close(self) -> None:
+        self._ready = False
+        if self._own_connection and self._dll is not None and self._handle:
+            with contextlib.suppress(Exception):
+                self._dll.SimConnect_Close(self._handle)
+        self._handle = None
+
+
 def open_bridge(kind: str = "auto", path: str = "", simconnect=None,
-                client: str = "MeridianATC") -> Bridge:
+                client: str = "MeridianATC", dll_path: str = "") -> Bridge:
     """The best bridge available, or one that politely has nothing.
 
     ``auto`` prefers a file if one is configured and present, because a file
@@ -991,14 +1240,14 @@ def open_bridge(kind: str = "auto", path: str = "", simconnect=None,
 
     nothing = Bridge()
     if kind in ("direct", "simconnect", "auto"):
-        bridge = DirectBridge()
+        bridge = DirectBridge(dll_path=dll_path)
         if bridge.open():
             return bridge
         nothing.trouble = bridge.trouble
         bridge.close()
 
     if kind in ("mobiflight", "auto"):
-        bridge = MobiFlightBridge(client=client)
+        bridge = MobiFlightBridge(client=client, dll_path=dll_path)
         if bridge.open():
             return bridge
         # Why it did not work travels with the nothing, so that the
@@ -1006,9 +1255,18 @@ def open_bridge(kind: str = "auto", path: str = "", simconnect=None,
         nothing.trouble = bridge.trouble or nothing.trouble
         bridge.close()
 
+    if kind == "meridian_wasm":
+        bridge = MeridianWasmBridge(dll_path=dll_path)
+        if bridge.open():
+            return bridge
+        nothing.trouble = bridge.trouble or nothing.trouble
+        bridge.close()
+
     return nothing
 
 
 __all__ = ["Bridge", "FileBridge", "DirectBridge", "MobiFlightBridge",
-           "open_bridge", "find_simconnect", "MF_COMMAND", "MF_RESPONSE",
-           "MF_LVARS", "MESSAGE_SIZE", "MAX_VARS", "VALUE_SIZE"]
+           "InputEventBridge", "MeridianWasmBridge", "open_bridge", "find_simconnect",
+           "MF_COMMAND", "MF_RESPONSE", "MF_LVARS",
+           "MERIDIAN_WASM_COMMAND", "MERIDIAN_WASM_RESPONSE",
+           "MESSAGE_SIZE", "MAX_VARS", "VALUE_SIZE"]

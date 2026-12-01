@@ -16,32 +16,33 @@ from ._shared import (
     threading,
     vspeeds,
 )
-from .x_chain_flights_unchanged import _Chain_flights_unchanged
-from .x_circling import _Circling
-from .x_emergencies import _Emergencies
-from .x_entry import _Entry
-from .x_filed_cleared_sid import _Filed_cleared_sid
-from .x_fuel_planning import _Fuel_planning
-from .x_helpers_kept_from import _Helpers_kept_from
-from .x_plumbing import _Plumbing
-from .x_shared_helpers import _Shared_helpers
-from .x_taxi import _Taxi
-from .x_the_approach_s import _The_approach_s
-from .x_the_checklist_answered import _The_checklist_answered
-from .x_the_cleared_approach import _The_cleared_approach
-from .x_the_engines import _The_engines
-from .x_the_envelope import _The_envelope
-from .x_the_load import _The_load
-from .x_the_loop import _The_loop
-from .x_the_oxygen import _The_oxygen
-from .x_the_phase_machine import _The_phase_machine
-from .x_the_radios import _The_radios
-from .x_the_stall import _The_stall
-from .x_the_turnaround_between import _The_turnaround_between
-from .x_weather import _Weather
+from .chain import ChainMixin
+from .circling import CirclingMixin
+from .emergencies import AutonomousEmergenciesMixin
+from .entry import EntryMixin
+from .sid_ops import SidOpsMixin
+from .fuel import FuelMixin
+from .pushback_helpers import PushbackHelpersMixin
+from .plumbing import PlumbingMixin
+from .shared_helpers import SharedHelpersMixin
+from .taxi import TaxiMixin
+from .approach_nav import ApproachNavMixin
+from .checklists import ChecklistsMixin
+from .approach_exec import ApproachExecMixin
+from .engines import EnginesMixin
+from .envelope import EnvelopeMixin
+from .load_ops import LoadOpsMixin
+from .loop import LoopMixin
+from .oxygen import OxygenMixin
+from .phases_ground import PhasesGroundMixin
+from .phases_air import PhasesAirMixin
+from .radios import RadiosMixin
+from .stall import StallMixin
+from .turnaround import TurnaroundMixin
+from .weather_ops import WeatherOpsMixin
 
 
-class AutonomousFlight(_Plumbing, _Entry, _The_loop, _Shared_helpers, _The_envelope, _The_load, _The_stall, _The_engines, _The_radios, _The_checklist_answered, _The_oxygen, _The_phase_machine, _The_turnaround_between, _Taxi, _Filed_cleared_sid, _The_approach_s, _The_cleared_approach, _Circling, _Emergencies, _Fuel_planning, _Weather, _Chain_flights_unchanged, _Helpers_kept_from):
+class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin, EnvelopeMixin, LoadOpsMixin, StallMixin, EnginesMixin, RadiosMixin, ChecklistsMixin, OxygenMixin, PhasesGroundMixin, PhasesAirMixin, TurnaroundMixin, TaxiMixin, SidOpsMixin, ApproachNavMixin, ApproachExecMixin, CirclingMixin, AutonomousEmergenciesMixin, FuelMixin, WeatherOpsMixin, ChainMixin, PushbackHelpersMixin):
     """Manages autonomous flight from startup to shutdown."""
 
     def __init__(
