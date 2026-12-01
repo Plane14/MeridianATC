@@ -1430,7 +1430,7 @@ class XPlaneSource:
         try:
             if not self.connected or not math.isfinite(float(value)):
                 return False
-            bridge = self._plugin_bridge
+            bridge = getattr(self, "_plugin_bridge", None)
             if bridge is not None and getattr(bridge, "supports_v2", False):
                 if bridge.send_dref(path, float(value)):
                     return True
@@ -1464,7 +1464,7 @@ class XPlaneSource:
     def _command(self, command):
         if not self.connected:
             return False
-        bridge = self._plugin_bridge
+        bridge = getattr(self, "_plugin_bridge", None)
         if bridge is not None and getattr(bridge, "supports_v2", False):
             if bridge.send_command(command):
                 return True
@@ -1565,7 +1565,7 @@ class XPlaneSource:
         classic pushback keys, so callers keep one nose-referenced direction
         and the translation lives here.
         """
-        bridge = self._plugin_bridge
+        bridge = getattr(self, "_plugin_bridge", None)
         if bridge is not None and getattr(bridge, "supports_v2", False):
             if bridge.send_ground_op("pushback_start"):
                 return True
@@ -1686,7 +1686,7 @@ class XPlaneSource:
             return False
         if not text or not self.connected:
             return False
-        bridge = self._plugin_bridge
+        bridge = getattr(self, "_plugin_bridge", None)
         if bridge is not None and getattr(bridge, "supports_v2", False):
             if bridge.send_fms_load(text, device=0):
                 return True

@@ -23,7 +23,7 @@ def test_canonical_phrases_match_static_js_and_setup_route():
     assert phrases_for("VFR", "preflight") == VFR_PHRASES["preflight"]
 
     app = server.create_setup_app(cfg.Config(), server.Broadcaster())
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8787")
     resp = client.get("/api/phrases")
     assert resp.status_code == 200
     body = resp.json()
