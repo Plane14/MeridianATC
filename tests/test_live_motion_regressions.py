@@ -3,7 +3,21 @@ positions still reporting speed, the touchdown altitude snap, and adoption
 of another airport's ground traffic."""
 
 import math
+from dataclasses import dataclass
 from types import SimpleNamespace
+
+
+@dataclass
+class Pose:
+    latitude: float = 0.0
+    longitude: float = 0.0
+    heading: float = 0.0
+    on_ground: bool = False
+    ground_speed_kt: float = 0.0
+    altitude_ft: float = 0.0
+    hex: str = ""
+    callsign: str = ""
+    source: str = "live"
 
 from meridianatc.atc.live import (
     CARRY_AIR_S, GONE_AFTER_S, IMPLAUSIBLE_RESET, LiveRoster, Sample, _between)
@@ -123,3 +137,120 @@ def test_ground_adoption_needs_the_field():
                            latitude=40.6450, longitude=-73.7800,
                            altitude_ft=13.0, vertical_speed_fpm=0.0)
     assert injector._live_arriving(flight, near) is True
+
+
+# -- handbacks are spread out, not one sky-wide jump ------------------------
+
+def test_mass_unadoption_is_staggered():
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.6413, longitude=-73.7781, elevation_ft=13.0,
+        stations={}, thresholds={}, surfaces={}, weather=None)
+    injector.live_managed = False
+    injector.user = SimpleNamespace(has_position=True)
+    injector.ground = None
+    # A dozen adopted live aeroplanes, the way a busy sky hands them back.
+    unadopted = []
+
+    class F:
+        observed = False
+        source = "live"
+        done = False
+        observed_id = 0
+        written = "N00000"
+        static = False
+
+        def __init__(self, i):
+            self.written = f"N{i:05d}"
+
+    injector.flights = [F(i) for i in range(12)]
+    injector.statics = []
+    injector._materialising = []
+    injector._asked_for = []
+    injector._parked_observed = {}
+    injector._unadopt = lambda f, now: unadopted.append(f.written)
+    injector._rejoin_the_feed = lambda seen, now: list(seen)
+    injector._live_pose = lambda one, now: one
+    injector._is_user = lambda one: False
+    injector._note_parked = lambda *a, **k: None
+    injector.works_here = lambda *a, **k: False
+    injector._works_here = lambda *a, **k: False
+    injector.set_observed([], 1000.0)
+    assert len(unadopted) <= 2, \
+        f"{len(unadopted)} handed back in one pass -- the sky-wide jump is back"
+
+
+# -- the nose swings round onto the stand at a walking pace ------------------
+
+def test_stand_heading_is_rate_limited():
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.6413, longitude=-73.7781, elevation_ft=13.0,
+        stations={}, thresholds={}, surfaces={}, weather=None)
+    injector.ground = SimpleNamespace(
+        to_xy=lambda lat, lon: (0.0, 0.0),
+        to_latlon=lambda x, z: (40.6413, -73.7781),
+        stand_at=lambda x, z: SimpleNamespace(x=0.0, z=0.0, heading=200.0))
+    injector.navdb = None
+    injector._roll_in = lambda one, now: None
+    injector._live_flew = set()
+    injector.live_snapped = {}
+    injector._stand_turning = {}
+    one = Pose(latitude=40.6413, longitude=-73.7781, heading=110.0,
+               on_ground=True, ground_speed_kt=0.0, altitude_ft=13.0,
+               callsign="N1")
+    first = injector._live_pose(one, 1000.0)
+    # A quarter of a second in, the nose has moved no more than a couple of
+    # degrees -- not the 90 it used to snap.
+    turn = abs((first.heading - 110.0 + 180.0) % 360.0 - 180.0)
+    assert turn <= 3.0, f"snapped {turn:.0f} degrees in one pass"
+    # Given time it does come round onto the stand's line.
+    last = first
+    for i in range(1, 40):
+        last = injector._live_pose(one, 1000.0 + i * 0.5)
+    assert abs((last.heading - 200.0 + 180.0) % 360.0 - 180.0) < 2.0
+
+
+# -- runways at the next airport over snap the same --------------------------
+
+def test_neighbour_runway_snapping():
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.6413, longitude=-73.7781, elevation_ft=13.0,
+        stations={}, thresholds={}, surfaces={}, weather=None)
+    injector.ground = None
+    injector._roll_in = lambda one, now: None
+    injector._live_flew = set()
+    injector.live_snapped = {}
+    injector._stand_turning = {}
+    # A runway 5 nm off, 3000 m long on a 90/270 line, east-west.
+    rw_lat, rw_lon = 40.72, -73.78
+    runway = SimpleNamespace(
+        closed=False, length_ft=9842.0,
+        ends=lambda: [("09", 90.0, rw_lat, rw_lon - 0.02),
+                      ("27", 270.0, rw_lat, rw_lon + 0.02)])
+    injector.navdb = SimpleNamespace(
+        nearest_airport=lambda lat, lon, **kw: SimpleNamespace(ident="KLGA"),
+        runways=lambda ident: [runway])
+    injector._neighbour_cache = {}
+    # Rolling out on 09, a touch left of the line, at the neighbour's.
+    one = Pose(latitude=rw_lat - 0.0001, longitude=rw_lon - 0.01,
+               heading=88.0, on_ground=True, ground_speed_kt=80.0,
+               altitude_ft=20.0, callsign="N2")
+    posed = injector._live_pose(one, 1000.0)
+    assert abs(posed.latitude - rw_lat) < 1e-6, \
+        "not pulled onto the neighbour's centreline"
+    assert posed.heading == 90.0
+    # And nowhere near a runway: the pose is the feed's own.
+    far = Pose(latitude=40.0, longitude=-73.0, heading=88.0,
+               on_ground=False, ground_speed_kt=200.0, altitude_ft=5000.0,
+               callsign="N3")
+    injector.navdb = SimpleNamespace(
+        nearest_airport=lambda lat, lon, **kw: None,
+        runways=lambda ident: [])
+    injector._neighbour_cache = {}
+    posed = injector._live_pose(far, 1000.0)
+    assert posed.latitude == 40.0 and posed.heading == 88.0

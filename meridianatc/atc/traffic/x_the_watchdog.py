@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...logs import timed
 from ._shared import (
     _CIRCUIT_PHASES,
     _FLYING_PHASES,
@@ -239,10 +240,13 @@ class _The_watchdog:
         # What was said a moment ago takes effect first: an aeroplane that has
         # finished reading back a go-around is going around before it is moved
         # anywhere, not a tick later.
-        self._obey(now)
-        self._fly(now)
+        with timed("tick.traffic.poll.obey", warn_over_ms=200):
+            self._obey(now)
+        with timed("tick.traffic.poll.fly", warn_over_ms=200):
+            self._fly(now)
         self._prune_reservations()
-        self._watchdog(now)
+        with timed("tick.traffic.poll.watchdog", warn_over_ms=200):
+            self._watchdog(now)
         self._protect_the_pilot(now)
         for flight in self.flights:
             if flight.done:
@@ -256,7 +260,8 @@ class _The_watchdog:
                     self._advance_departure(flight, now)
         # And then the tower looks at what has developed and says something
         # about it, which is the half of this that is not on a timetable.
-        self._watch(now)
+        with timed("tick.traffic.poll.watch", warn_over_ms=200):
+            self._watch(now)
         # Whoever has just parked for good leaves the frequency for the apron.
         parked = [f for f in self.flights if f.static]
         if parked:

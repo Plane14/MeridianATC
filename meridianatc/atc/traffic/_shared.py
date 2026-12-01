@@ -743,6 +743,9 @@ LIVE_TAXIWAY_M = 40.0
 # airport -- the scan is the whole graph an aeroplane a tick, and a busy
 # region keeps dozens of those on the ground elsewhere at once.
 SNAP_GROUND_NM = 5.0
+# Swung round onto a stand no faster than this: a stopped airliner does
+# not pivot like a helicopter. UNVERIFIED, chosen.
+STAND_TURN_DEG_S = 8.0
 # Rolled onto a stand (after LocalTC): within 150 m, ahead, at taxi speed,
 # at a walking pace, for 45 minutes at most.
 LIVE_STAND_M = 150.0

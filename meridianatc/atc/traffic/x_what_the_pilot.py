@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...logs import timed
 from ._shared import (
     Call,
     Flight,
@@ -66,8 +67,10 @@ class _What_the_pilot:
 
         if self._first_poll is None:
             self._first_poll = now
-        self._spawn(now)
-        self._advance(now)
+        with timed("tick.traffic.poll.spawn", warn_over_ms=200):
+            self._spawn(now)
+        with timed("tick.traffic.poll.advance", warn_over_ms=200):
+            self._advance(now)
 
         due: list[Call] = []
         keep: list[Call] = []

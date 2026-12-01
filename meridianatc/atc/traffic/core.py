@@ -253,6 +253,12 @@ class TrafficInjector(_The_field, _Flying_them, _What_the_pilot, _Making_aeropla
         # What each live one was last put on (runway, taxiway, stand, or
         # nothing), for traffic --live --dry-run and the status line.
         self.live_snapped: dict[str, str] = {}
+        # callsign -> (heading, at): the nose being swung round onto
+        # a stand at a walking pace rather than in a frame.
+        self._stand_turning: dict[str, tuple[float, float]] = {}
+        # rough lat/lon cell -> a neighbouring airport's runway geometry
+        # (or None): airports do not move, so the lookup is once a cell.
+        self._neighbour_cache: dict[tuple[float, float], object] = {}
 
 __all__ = ["TrafficInjector", "Flight", "Call", "UserAircraft", "make_of",
            "article", "GLIDE_FT_PER_NM", "approach_speed",

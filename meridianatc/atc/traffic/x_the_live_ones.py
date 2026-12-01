@@ -36,6 +36,7 @@ from ._shared import (
     RUNWAY_LENGTH_NM,
     RUNWAY_WIDTH_NM,
     SNAP_GROUND_NM,
+    STAND_TURN_DEG_S,
     TAXIING_KT,
     Aircraft,
     Flight,
@@ -92,6 +93,17 @@ class _The_live_ones:
         lat, lon, heading = one.latitude, one.longitude, one.heading
         snapped = ""
         runway = self._on_a_centreline(lat, lon, heading)
+        if runway is None and self.navdb is not None:
+            # Not this field's strip: a takeoff or a roll-out at the airport
+            # it is actually at is the same straight line, and unsnapped it
+            # slides sideways across the grass on every chord between the
+            # feed's reports (measured live, 1 Dec 2026: rollout at 100 kt
+            # crabbing 30+ degrees off the nose at the next airport over).
+            neighbour = self._neighbour_runways(lat, lon)
+            if neighbour is not None:
+                runway = self._on_a_centreline(
+                    lat, lon, heading,
+                    thresholds=neighbour[0], surfaces=neighbour[1])
         if runway is not None:
             _, lat, lon, course = runway
             if one.on_ground:
@@ -105,7 +117,20 @@ class _The_live_ones:
                 stand = self.ground.stand_at(x, z)
                 if stand is not None:
                     lat, lon = self.ground.to_latlon(stand.x, stand.z)
-                    heading, snapped = stand.heading, "stand"
+                    # The nose is swung round to the stand's line no faster
+                    # than an aeroplane can pivot: snapped on in one tick it
+                    # was a stopped aeroplane rotating ninety degrees in a
+                    # frame (measured live, 1 Dec 2026).
+                    key = (one.callsign or "").upper()
+                    turned, at = self._stand_turning.get(key, (heading, now))
+                    # Clamped as well as positive: parked, gone, and parked
+                    # again elsewhere is a fresh swing, not a long pivot.
+                    span = min(2.0, max(0.0, now - at))
+                    swing = livemod._wrap(stand.heading - turned)
+                    step = min(abs(swing), STAND_TURN_DEG_S * span)
+                    heading = (turned + math.copysign(step, swing)) % 360.0
+                    self._stand_turning[key] = (heading, now)
+                    snapped = "stand"
             else:
                 taxiway = self._on_a_taxiway(lat, lon)
                 if taxiway is not None:
@@ -133,12 +158,45 @@ class _The_live_ones:
             return pressure_ft
         return pressure_ft + (float(qnh) - 1013.25) * FT_PER_HPA
 
-    def _on_a_centreline(self, lat: float, lon: float, heading: float):
+    def _neighbour_runways(self, lat: float, lon: float):
+        """(thresholds, surfaces) of the airport nearest this position, in
+        the shape the user field keeps them, or None where there is no
+        airport with usable runways. Cached on a rough grid: airports do not
+        move, and most of a hundred miles is no airport at all -- the lookup
+        is asked once a cell, not once an aeroplane a tick."""
+        cell = (round(lat, 1), round(lon, 1))
+        if cell in self._neighbour_cache:
+            return self._neighbour_cache[cell]
+        found = None
+        airport = self.navdb.nearest_airport(lat, lon, max_nm=4.0)             if hasattr(self.navdb, "nearest_airport") else None
+        if airport is not None and airport.ident != self.field.ident:
+            thresholds, surfaces = {}, {}
+            for rw in self.navdb.runways(airport.ident):
+                if rw.closed:
+                    continue
+                length_nm = (rw.length_ft or 0.0) / 6076.12
+                for end, heading, elat, elon in rw.ends():
+                    if heading is None or elat is None or elon is None:
+                        continue
+                    thresholds[end] = (elat, elon, heading)
+                    surfaces[end] = (0.0, 0.0, length_nm)
+            if thresholds:
+                found = (thresholds, surfaces)
+        if len(self._neighbour_cache) > 4000:
+            self._neighbour_cache.clear()
+        self._neighbour_cache[cell] = found
+        return found
+
+    def _on_a_centreline(self, lat: float, lon: float, heading: float,
+                         thresholds=None, surfaces=None):
         """(runway, lat, lon, course) on the centreline of the runway it is
         lined up with -- on it, or on its final -- when it is within
         LIVE_CENTRELINE_M of it; else None."""
-        for runway, (lat0, lon0, course) in (
-                getattr(self.field, "thresholds", None) or {}).items():
+        if thresholds is None:
+            thresholds = getattr(self.field, "thresholds", None) or {}
+        if surfaces is None:
+            surfaces = getattr(self.field, "surfaces", None) or {}
+        for runway, (lat0, lon0, course) in thresholds.items():
             if abs(livemod._wrap(heading - course)) > LIVE_ALIGNED_DEG:
                 continue
             north = (lat - lat0) * M_PER_DEG
@@ -146,8 +204,7 @@ class _The_live_ones:
             rad = math.radians(course)
             along = north * math.cos(rad) + east * math.sin(rad)
             across = -north * math.sin(rad) + east * math.cos(rad)
-            surface = (getattr(self.field, "surfaces", None)
-                       or {}).get(runway)
+            surface = surfaces.get(runway)
             length_m = (surface[2] * 1852.0 if surface else LIVE_RUNWAY_M)
             if not (-LIVE_FINAL_M <= along <= length_m + 300.0):
                 continue
