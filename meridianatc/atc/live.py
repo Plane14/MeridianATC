@@ -88,6 +88,17 @@ GONE_AFTER_S = 5.0
 MOVING_KT = 3.0
 PUSHBACK_KT = 8.0
 PUSHBACK_DEG = 120.0
+# Faster than this no civil aeroplane travels over the ground, so a report
+# implying it is not a position but a data fault: a misassociated address
+# (two airframes answering one code) or a frame garbled in the pipeline.
+# Measured in the wild, 1 Dec 2026: one address jumping 100 km between
+# answers, drawn as a teleport either way.
+MAX_PLAUSIBLE_KT = 700.0
+# Implausible reports ignored this many times in a row before the new
+# position is accepted anyway: the first position was the wrong one, or the
+# aeroplane behind the address really did change -- either way the truth is
+# what is being heard now, not what was heard before.
+IMPLAUSIBLE_RESET = 3
 
 
 def _wrap(angle: float) -> float:
@@ -151,12 +162,17 @@ def _between(a: Sample, b: Sample, t: float, elevation: float) -> tuple:
     lat = a.lat + y / m_per_deg
     lon = a.lon + x / (m_per_deg * cos)
     on_ground = a.on_ground if u < 0.5 else b.on_ground
-    if on_ground:
-        alt = elevation
-    else:
-        alt_a = a.alt if a.alt is not None else elevation
-        alt_b = b.alt if b.alt is not None else elevation
-        alt = alt_a + (alt_b - alt_a) * u
+    # The height glides to the ground rather than snapping to it: touchdown
+    # is the ground end of the interval, and a report there is at the
+    # ground's height by definition. Before, crossing the interval's middle
+    # dropped the drawn aeroplane the last couple of hundred feet at once.
+    alt_a = a.alt if a.alt is not None else elevation
+    alt_b = b.alt if b.alt is not None else elevation
+    if a.on_ground:
+        alt_a = elevation
+    if b.on_ground:
+        alt_b = elevation
+    alt = max(elevation, alt_a + (alt_b - alt_a) * u)
     heading = (a.heading + _wrap(b.heading - a.heading) * u) % 360.0
     gs = a.gs + (b.gs - a.gs) * u
     vs = 0.0 if on_ground else a.vs + (b.vs - a.vs) * u
@@ -319,6 +335,9 @@ class LiveRoster:
         # already over.
         self._held: dict[str, tuple[float, float]] = {}   # hex -> (now, shown)
         self._behind: dict[str, float] = {}
+        # Reports thrown out as impossible in a row, per address: a few and
+        # the new position is the truth after all.
+        self._implausible: dict[str, int] = {}
 
     # -- held by our tower -------------------------------------------------
 
@@ -371,6 +390,24 @@ class LiveRoster:
                 # The same report again (a source repeats a position it has
                 # not refreshed): nothing new to draw through.
                 continue
+            if samples and f.t > samples[-1].t:
+                # The truth between two reports is a position; a report no
+                # aeroplane can have flown to from the last one is a data
+                # fault, and drawing through it is a teleport. Ignored long
+                # enough, though, the fault was the position already held.
+                dt = f.t - samples[-1].t
+                dist_nm = haversine_nm(samples[-1].lat, samples[-1].lon,
+                                       f.lat, f.lon)
+                if dist_nm / max(dt / 3600.0, 1e-6) > MAX_PLAUSIBLE_KT:
+                    refused = self._implausible.get(hex_, 0) + 1
+                    self._implausible[hex_] = refused
+                    if refused < IMPLAUSIBLE_RESET:
+                        continue
+                    # The new position is what keeps being heard: start the
+                    # aeroplane over from it rather than hold the old one.
+                    samples.clear()
+                else:
+                    self._implausible.pop(hex_, None)
             samples.append(Sample.of(f, samples[-1] if samples else None))
             # What is no longer needed to draw it delay_s behind -- or as
             # far behind as holds have put it, or where it is held.
@@ -467,8 +504,14 @@ class LiveRoster:
                 lat, lon = project(lat, lon, last.track, last.gs * dt / 3600.0)
             alt = (elevation if last.on_ground or last.alt is None
                    else last.alt + last.vs * dt / 60.0)
-            pose = (lat, lon, alt, last.heading, last.gs,
-                    0.0 if last.on_ground else last.vs, last.on_ground)
+            # Carried as far as it can be, the aeroplane no longer moves:
+            # reporting the last speed with the pinned position was a strip
+            # saying one thing and a picture doing another for half a minute.
+            still = t - last.t > horizon
+            pose = (lat, lon, alt, last.heading,
+                    0.0 if still else last.gs,
+                    0.0 if still or last.on_ground else last.vs,
+                    last.on_ground)
             track = last.track
         else:
             a, b = samples[later - 1], samples[later]

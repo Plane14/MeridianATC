@@ -738,6 +738,11 @@ LIVE_ALIGNED_DEG = 15.0
 LIVE_FINAL_M = 3.0 * 1852.0
 LIVE_RUNWAY_M = 3000.0
 LIVE_TAXIWAY_M = 40.0
+# Further from the field than this no taxiway or stand of it can be within
+# snapping reach, so the graph is not walked for one taxiing round the next
+# airport -- the scan is the whole graph an aeroplane a tick, and a busy
+# region keeps dozens of those on the ground elsewhere at once.
+SNAP_GROUND_NM = 5.0
 # Rolled onto a stand (after LocalTC): within 150 m, ahead, at taxi speed,
 # at a walking pace, for 45 minutes at most.
 LIVE_STAND_M = 150.0

@@ -35,6 +35,7 @@ from ._shared import (
     ROLLING_KT,
     RUNWAY_LENGTH_NM,
     RUNWAY_WIDTH_NM,
+    SNAP_GROUND_NM,
     TAXIING_KT,
     Aircraft,
     Flight,
@@ -96,7 +97,9 @@ class _The_live_ones:
             if one.on_ground:
                 heading = course
             snapped = "runway"
-        elif one.on_ground and self.ground is not None:
+        elif one.on_ground and self.ground is not None and (
+                haversine_nm(self.field.latitude, self.field.longitude,
+                             lat, lon) <= SNAP_GROUND_NM):
             if one.ground_speed_kt < livemod.MOVING_KT:
                 x, z = self.ground.to_xy(lat, lon)
                 stand = self.ground.stand_at(x, z)
@@ -1156,6 +1159,14 @@ class _The_live_ones:
             # flying, was taxied to a ramp at a field it overflew.
             return None
         if one.on_ground:
+            # On the ground past the field's own ground, it is at another
+            # airport whatever it flew here for: a strip adopted there is
+            # taxied to a ramp it is nowhere near, along taxiways of a
+            # field it cannot see (measured live, 1 Dec 2026: an arrival
+            # touching down at Teterboro was adopted as this field's and
+            # driven towards Kennedy's stands, 18 nm off).
+            if distance_nm > PARKED_RANGE_NM:
+                return None
             # Taxiing in or taxiing out: the one it flew here for first.
             return one.hex in self._live_flew
         if self._final_distance(one) is not None:
