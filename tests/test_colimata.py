@@ -135,6 +135,26 @@ def test_reheat_toggle_pressed_once_when_cold():
     assert d.sim.commands == ["Colimata/Concorde_FXP/ENG/reheat_toggle"]
 
 
+def test_reheat_live_switch_position_wins_over_the_remembered_press():
+    # Regression: a pilot who manually extinguished the reheat after the
+    # FO's remembered press was previously overridden by that memory. A
+    # toggle command cannot be repeated blind against the live lamp.
+    d = _Director(aliases={"con_reheat1": 0})
+    assert colimata.reheat(d, True)
+    assert d.sim.commands == ["Colimata/Concorde_FXP/ENG/reheat_toggle"]
+    # The lamp confirms the commanded state first; only after that is a
+    # contradictory lamp evidence of an external hand rather than lag.
+    d._aliases["con_reheat1"] = 1
+    assert colimata.reheat(d, True)
+    assert len(d.sim.commands) == 1
+    d._aliases["con_reheat1"] = 0
+    assert colimata.reheat(d, True)
+    assert d.sim.commands == [
+        "Colimata/Concorde_FXP/ENG/reheat_toggle",
+        "Colimata/Concorde_FXP/ENG/reheat_toggle",
+    ]
+
+
 def test_reversers_are_explicit_commands():
     d = _Director()
     assert colimata.reversers(d, True)
@@ -232,6 +252,8 @@ def test_start_engines_shuts_crossbleeds_once_all_four_run():
     for n in (1, 2, 3, 4):
         assert (f"Colimata/CON_EG_BLEED_sw_cross_bleed_{n}_i", 0.0) in d.sim.writes
         assert (f"Colimata/CON_EG_LL_sw_eng{n}_start_valve_i", 0.0) in d.sim.writes
+    assert ("Colimata/CON_VEH_sw_load_gpu_i", 0.0) in d.sim.writes
+    assert ("Colimata/CON_EG_ELEC_sw_ground_power_i", 0.0) in d.sim.writes
 
 
 def test_a_refused_command_reports_failure():

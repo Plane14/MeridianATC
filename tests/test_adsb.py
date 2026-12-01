@@ -41,3 +41,21 @@ def test_retry_after_also_extends_a_503_rest():
     feed.poll(40.0, -74.0)
     assert feed.sources[0].resting_until == 1150.0
     assert feed.sources[0].why == "busy (HTTP 503)"
+
+
+def test_lookup_retry_after_extends_the_flightbook_rest():
+    book = adsb.FlightBook(
+        path=None,
+        fetch=lambda url: (_ for _ in ()).throw(
+            adsb.SourceError("HTTP 429", 429, 180.0)),
+        clock=lambda: 1000.0)
+    assert book._ask_route("RYR1") is None
+    assert book._busy_until == 1180.0
+
+    book = adsb.FlightBook(
+        path=None,
+        fetch=lambda url: (_ for _ in ()).throw(
+            adsb.SourceError("HTTP 503", 503, 150.0)),
+        clock=lambda: 1000.0)
+    assert book._ask_aircraft("abc123") is None
+    assert book._busy_until == 1150.0

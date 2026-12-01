@@ -3070,18 +3070,22 @@ class _The_other_aeroplanes:
             return
         link = getattr(session, "cpdlc", None)
         handed = getattr(session, "handoff_pending", None)
-        if handed is not None and getattr(handed, "position", "") == "CTR"                 and not is_oceanic(handed):
+        authority_station = station
+        if handed is not None and getattr(handed, "position", "") == "CTR" \
+                and not is_oceanic(handed):
             # Between centres the frequency change is a formality the
             # crew is still finishing; the data authority does not care
             # which microphone is open, so the link rides the handoff
-            # rather than dropping for the seconds it takes.
+            # rather than dropping for the seconds it takes. The authority
+            # is the centre being handed to, not the frequency still open.
             on_ctr = True
+            authority_station = handed
         else:
             on_ctr = (station is not None and station.position == "CTR"
                       and not is_oceanic(station)
                       and session.established_with(station))
         if on_ctr:
-            key = station_key(station)
+            key = station_key(authority_station)
             if link is None or not link.logged:
                 # Logons happen up in the en-route stratum; one that opens
                 # lower would be the frequency inventing a service it does
@@ -3092,7 +3096,8 @@ class _The_other_aeroplanes:
                 # Handed to the next sector: the logon goes with it.
                 cpdlc.transfer(session, key)
         elif link is not None:
-            if link.pending is not None                     and link.pending.instruction is not None:
+            if link.pending is not None \
+                    and link.pending.instruction is not None:
                 link.pending.instruction.delivery = "voice"
             link.logged = False
             session.cpdlc = None

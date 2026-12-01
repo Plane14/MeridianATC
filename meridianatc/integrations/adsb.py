@@ -537,8 +537,12 @@ class FlightBook:
         except SourceError as exc:
             if exc.status == 404:
                 return {}
-            if exc.status == 429:
-                self._busy_until = self._clock() + BUSY_S
+            if exc.status in (429, 503):
+                # adsbdb's own Retry-After is the floor here too; route
+                # lookups otherwise keep arriving through the same rate
+                # limit the area feed already learned to respect.
+                self._busy_until = self._clock() + max(
+                    BUSY_S, exc.retry_after_s)
             else:
                 self._busy_until = self._clock() + DOWN_S
             return None

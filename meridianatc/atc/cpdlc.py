@@ -43,9 +43,32 @@ REFUSED_REPEAT_S = 120.0
 
 
 def equipped(session) -> bool:
-    """Whether this flight carries the box, by what it is."""
-    kind = getattr(getattr(session, "profile", None), "kind", "") or ""
-    return kind in EQUIPPED
+    """Whether this flight carries the box, by what the aeroplane is.
+
+    ``session.profile.kind`` is the pilot's broad kind of flying
+    (airliner/general aviation/helicopter), not the aircraft class the
+    equipage rule is written in. Reading it directly never equipped a
+    business jet or a turboprop twin, and equipped whatever happened to
+    be flown under an airliner profile. Classify the physical type first;
+    only where the type is genuinely unknown does the pilot's declared
+    airliner profile stand in for the airliner class.
+    """
+    if getattr(session, "profile", None) is None:
+        return False
+    aircraft = getattr(session, "aircraft", None)
+    callsign = getattr(aircraft, "callsign", None)
+    try:
+        from . import aircraft_class
+        classed = aircraft_class.classify(
+            getattr(aircraft, "type_code", ""),
+            airline=bool(getattr(callsign, "is_airline", False)))
+    except Exception:
+        classed = None
+    if classed is not None and classed.name in EQUIPPED:
+        return True
+    profile_kind = getattr(getattr(session, "profile", None), "kind", "")
+    return bool(classed is not None and classed.guessed
+                and profile_kind == "airliner")
 
 
 @dataclass

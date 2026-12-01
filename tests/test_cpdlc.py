@@ -16,9 +16,11 @@ from meridianatc.atc.cpdlc import (
 from meridianatc.atc.session import FlightSession, Instruction
 
 
-def _session(kind="airliner"):
+def _session(kind="airliner", type_code="A320", airline=True):
     session = FlightSession.__new__(FlightSession)
-    session.aircraft = SimpleNamespace(language="en")
+    session.aircraft = SimpleNamespace(
+        language="en", type_code=type_code,
+        callsign=SimpleNamespace(is_airline=airline))
     session.profile = SimpleNamespace(kind=kind)
     session.cpdlc = None
     session.pending = None
@@ -42,12 +44,46 @@ class TestEquipage:
         assert equipped(_session("airliner"))
 
     def test_piston_single_does_not(self):
-        assert not equipped(_session("piston_single"))
+        assert not equipped(_session("general_aviation", "C172", False))
+
+    def test_business_jet_and_turboprop_twin_carry_the_box(self):
+        # Regression: profile.kind is "general_aviation" for these, never
+        # the aircraft class the equipage table is written in.
+        assert equipped(_session("general_aviation", "C56X", False))
+        assert equipped(_session("general_aviation", "B350", False))
+
+    def test_airliner_profile_only_equips_an_unknown_type(self):
+        assert equipped(_session("airliner", "UNKNOWN", True))
+        assert not equipped(_session("general_aviation", "UNKNOWN", False))
 
     def test_missing_profile_is_not_equipped(self):
         session = _session()
         session.profile = None
         assert not equipped(session)
+
+
+def test_centre_handoff_transfers_the_link_to_the_new_authority():
+    """Regression: the data authority during a centre handoff is the
+    sector being handed to, not the frequency still open."""
+    from meridianatc.atc.session import station_key
+    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+
+    old = SimpleNamespace(ident="LFFF", position="CTR", mhz=127.000)
+    new = SimpleNamespace(ident="LFEE", position="CTR", mhz=128.000)
+    session = _session("airliner", "A320", True)
+    session.oceanic = None
+    session.cpdlc = None
+    session.handoff_pending = new
+    session.established_with = lambda station: False
+    owner = SimpleNamespace(
+        config=SimpleNamespace(immersion=SimpleNamespace(
+            controller=SimpleNamespace(cpdlc=True))),
+        ENROUTE_CPDLC_FT=24000.0)
+
+    _The_other_aeroplanes._cpdlc_housekeeping(owner, session, old, 30000.0)
+
+    assert session.cpdlc is not None
+    assert session.cpdlc.authority == station_key(new)
 
 
 class TestUplink:

@@ -249,13 +249,19 @@ def reheat(director, on: bool) -> bool:
     """
     wanted = bool(on)
     sent = getattr(director, "_colimata_sent", {})
-    if sent.get("reheat") == wanted and "reheat" in sent:
-        # A press already made is not made again: the lamps lag the
-        # command by a tick or two, and a toggle pulsed against a
-        # lagging lamp would flicker the reheat for the whole roll.
-        return True
     current = getattr(director, "_xp_alias", lambda attr: None)("con_reheat1")
     if current is not None and bool(current) == wanted:
+        sent["reheat"] = wanted
+        sent["reheat_confirmed"] = wanted
+        return True
+    if sent.get("reheat") == wanted and "reheat" in sent and (
+            current is None or sent.get("reheat_confirmed") != wanted):
+        # A press already made is not made again while its lamp has not
+        # yet confirmed it: the lamps lag the command by a tick or two,
+        # and a toggle pulsed against that lag would flicker the reheat
+        # for the whole roll. Once the lamp has confirmed the state,
+        # though, a contradictory live lamp is a hand on the switch --
+        # not lag -- and the memory must not override it.
         return True
     if _send(director, f"{_PREFIX}/ENG/reheat_toggle"):
         sent["reheat"] = wanted
@@ -341,11 +347,15 @@ def start_engines(director, state=None) -> bool:
     # Concorde has no APU. Until two engines are running, the ground power
     # unit is both the electrical source and the high-pressure bleed-air
     # source; without it the start valve can be open for ever and N2 will
-    # never rise. The vehicle-load switch is a writable service item.
+    # never rise. Once all four are self-sustaining the same unit is
+    # disconnected and deselected: leaving external power connected for
+    # pushback is both unrealistic and keeps the aircraft tied to a
+    # service vehicle that has physically gone.
+    gpu = 0.0 if all_running else 1.0
     ok = _write_value(director, "con_gpu_loaded",
-                      "Colimata/CON_VEH_sw_load_gpu_i", 1.0) and ok
+                      "Colimata/CON_VEH_sw_load_gpu_i", gpu) and ok
     ok = _write_value(director, "con_ground_power",
-                      "Colimata/CON_EG_ELEC_sw_ground_power_i", 1.0) and ok
+                      "Colimata/CON_EG_ELEC_sw_ground_power_i", gpu) and ok
     for n in order:
         n2_value, running = status[n]
         crossbleed = 0.0 if all_running else 1.0
