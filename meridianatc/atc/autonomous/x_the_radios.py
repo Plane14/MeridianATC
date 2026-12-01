@@ -120,7 +120,9 @@ class _The_radios:
 
     def _radio_quiet(self) -> bool:
         try:
-            busy = bool(self.crew.radio_busy and self.crew.radio_busy())
+            busy_for_fo = getattr(self.crew, "fo_radio_busy", None) \
+                or getattr(self.crew, "radio_busy", None)
+            busy = bool(busy_for_fo and busy_for_fo())
         except Exception:
             log.debug("could not tell whether the frequency is busy",
                       exc_info=True)

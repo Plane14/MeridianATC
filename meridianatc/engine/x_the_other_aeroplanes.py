@@ -38,7 +38,18 @@ from ._shared import (
     time,
     timed,
 )
-from .x_speaking import _render_count
+
+
+def _traffic_render_count(engine, delta: int) -> None:
+    """Move a traffic render and the radio render count together."""
+    lock = getattr(engine, "_radio_renders_lock", None)
+    if lock is None:
+        engine._radio_renders = max(0, engine._radio_renders + delta)
+        engine._traffic_renders = max(0, engine._traffic_renders + delta)
+        return
+    with lock:
+        engine._radio_renders = max(0, engine._radio_renders + delta)
+        engine._traffic_renders = max(0, engine._traffic_renders + delta)
 
 
 class _The_other_aeroplanes:
@@ -1365,7 +1376,7 @@ class _The_other_aeroplanes:
         # Same lane, same priority as a real transmission: the frequency is
         # what these aeroplanes are heard on, and the cabin yields to it the
         # moment it is asked for rather than once it can be heard.
-        _render_count(self, 1)
+        _traffic_render_count(self, 1)
         self.synth.render_soon(
             lambda: self.synth.speak(spoken, radio=radio_fx, **args),
             on_done=lambda tr, err: self._traffic_spoken(tr, err, call),
@@ -1373,7 +1384,7 @@ class _The_other_aeroplanes:
 
     def _traffic_spoken(self, transmission, error, call) -> None:
         """An AI transmission back from the lane: put it on the player."""
-        _render_count(self, -1)
+        _traffic_render_count(self, -1)
         if error is not None:
             log.debug("traffic synthesis failed", exc_info=error)
             return
@@ -2307,9 +2318,35 @@ class _The_other_aeroplanes:
         # ``_text_lock`` held is a typed call or a crew transmission
         # mid-answer -- the same busy the spoken pipeline's ``_busy`` is.
         # ``locked`` is 3.14+; ``_is_owned`` is what it had before.
-        held = getattr(self._text_lock, "locked", self._text_lock._is_owned)
+        held = getattr(self._text_lock, "locked", None) \
+            or getattr(self._text_lock, "_is_owned", lambda: False)
         return bool(self.player.busy or self.microphone.recording
                     or self._busy.locked() or held() or self._radio_renders)
+
+    def radio_busy_for_fo(self) -> bool:
+        """Whether the first officer must keep waiting for the frequency.
+
+        AI traffic counts once it is on the player, but not while it is only
+        being synthesised. Otherwise a busy field's render lane can keep the
+        frequency permanently "busy" through long silences nobody can hear,
+        and the first officer never reaches the gap behind the transmission
+        already committed. Controller and pilot renders still count: those
+        are words the crew has to hear before answering them.
+        """
+        held = getattr(self._text_lock, "locked", None) \
+            or getattr(self._text_lock, "_is_owned", lambda: False)
+        if self.player.busy or self.microphone.recording \
+                or self._busy.locked() or held():
+            return True
+        lock = getattr(self, "_radio_renders_lock", None)
+        if lock is None:
+            renders = getattr(self, "_radio_renders", 0) \
+                - getattr(self, "_traffic_renders", 0)
+        else:
+            with lock:
+                renders = self._radio_renders \
+                    - getattr(self, "_traffic_renders", 0)
+        return renders > 0
 
     def quiet_enough(self) -> bool:
         """Whether an unprompted transmission can go out now.

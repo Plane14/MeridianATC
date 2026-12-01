@@ -203,6 +203,7 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
             here=self._field_below,
             announcements=self.announcements,
             radio_busy=self.radio_busy,
+            fo_radio_busy=self.radio_busy_for_fo,
             # So the cabin knows when the push is over, which is when the
             # cabin manager picks up the handset. Read through a callable
             # rather than handed the object, because the link is built below
@@ -716,6 +717,10 @@ class Engine(_Runtime_threads, _Setup, _The_simulator_link, _The_real_aeroplanes
         # radio_busy so nobody starts a cabin line over a transmission that
         # is on its way to the speaker but not on it yet.
         self._radio_renders = 0
+        # The traffic share of those renders. The cabin still yields to a
+        # traffic transmission being made; the first officer does not, or a
+        # busy field's render lane becomes a permanent busy frequency.
+        self._traffic_renders = 0
         # Bumped on whichever thread asked for the render and decremented
         # back on the loop -- the +=/-= both take the lock, or a traffic
         # render starting mid-decrement is read as none outstanding.

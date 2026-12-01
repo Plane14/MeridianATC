@@ -3994,6 +3994,37 @@ def test_a_go_around_does_not_wait_out_the_beat():
     assert flight._fo_say("going_around")
 
 
+def test_a_traffic_render_is_not_a_voice_the_fo_has_to_wait_for():
+    """The cabin still yields to speech being made, but the first officer
+    may use the audible silence: otherwise a busy field's render lane is a
+    permanently busy frequency even when nobody is transmitting."""
+    import threading
+
+    from meridianatc.engine.core import Engine
+
+    engine = Engine.__new__(Engine)
+    engine.player = SimpleNamespace(busy=False)
+    engine.microphone = SimpleNamespace(recording=False)
+    engine._busy = threading.Lock()
+    engine._text_lock = threading.Lock()
+    engine._radio_renders_lock = threading.Lock()
+    engine._radio_renders = 1
+    engine._traffic_renders = 1
+    assert engine.radio_busy()
+    assert not engine.radio_busy_for_fo()
+    engine._traffic_renders = 0
+    assert engine.radio_busy_for_fo()
+
+
+def test_the_first_officer_reads_their_own_radio_answer():
+    flight, state, dialled, kinds = _radio_flight()
+    flight.crew.radio_busy = lambda: True
+    flight.crew.fo_radio_busy = lambda: False
+    assert flight._radio_quiet()
+    flight.crew.fo_radio_busy = lambda: True
+    assert not flight._radio_quiet()
+
+
 def test_the_ask_is_not_counted_tried_while_the_beat_runs():
     """A call refused for the unkey beat has not had its go: the retry
     clock waits for the attempt, not for the refusal."""
@@ -4164,6 +4195,61 @@ def test_the_handed_over_call_goes_once_the_frequency_is_quiet():
     assert sent == ["lisboa ground, test, ready to taxi"]
     assert director._radio_call_at is None
     assert said[-1][1] == "your_radio"
+
+
+def test_the_handed_over_call_uses_the_rendering_silence():
+    """A traffic render is still radio time to the cabin, but not yet a
+    voice the handed-over call is stepping on."""
+    import time as _time
+
+    from meridianatc.atc import crew as crew_mod
+
+    director = crew_mod.CrewDirector.__new__(crew_mod.CrewDirector)
+    director.player = SimpleNamespace(busy=False)
+    director.radio_busy = lambda: True       # a render is outstanding
+    director.fo_radio_busy = lambda: False   # none of it is audible yet
+    sent = []
+    director.transmit = lambda text: sent.append(text)
+    director._say_now = lambda text, cue, language="": None
+    director._callout_language = lambda: "en"
+    director._language = "en"
+    director._radio_call_at = (_time.monotonic() - 1.0, "the call")
+    director._send_the_call()
+    assert sent == ["the call"]
+
+
+def test_the_radio_call_comes_forward_in_the_rendering_silence():
+    """The queue lets only the radio call use that silence: ordinary cabin
+    lines still wait for a transmission they cannot yet hear."""
+    import threading
+    import time as _time
+
+    from meridianatc.atc import crew as crew_mod
+    from meridianatc.atc.crew_lines import FIRST_OFFICER, INTERCOM, Line
+
+    director = crew_mod.CrewDirector.__new__(crew_mod.CrewDirector)
+    director.player = SimpleNamespace(busy=False)
+    director.radio_busy = lambda: True
+    director.fo_radio_busy = lambda: False
+    director.state = crew_mod.CrewState()
+    director._lock = threading.Lock()
+    director._blocked_since = 0.0
+    director._now = None
+    director.say = Mock(return_value=1.0)
+    director._close_up = Mock()
+    director._prepare = Mock()
+    now = _time.monotonic()
+    ordinary = crew_mod._Pending(
+        at=now - 1.0, line=Line(FIRST_OFFICER, "wait", INTERCOM),
+        cue="checklist", expires=now + 30.0)
+    call = crew_mod._Pending(
+        at=now - 1.0, line=Line(FIRST_OFFICER, "the call", INTERCOM),
+        cue="radio_call", expires=now + 30.0, voice=object())
+    director.state.queue = [ordinary, call]
+    director._drain()
+    assert director.say.call_args[0][0].text == "the call"
+    assert director.state.queue == [ordinary]
+    assert director._radio_call_at is not None
 
 
 # ---------------------------------------------------------------------

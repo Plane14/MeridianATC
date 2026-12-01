@@ -353,7 +353,7 @@ class CrewDirector:
 
     def __init__(self, config, synth, player, emit=None, weather_for=None,
                  here=None, announcements=None, radio_busy=None, ground=None,
-                 fresh=None):
+                 fo_radio_busy=None, fresh=None):
         self.config = config
         self.synth = synth
         self.player = player
@@ -365,6 +365,12 @@ class CrewDirector:
         # the cabin hold their tongue while the radio is live, and the radio
         # never has to wait for them.
         self.radio_busy = radio_busy or (lambda: False)
+        # The call on the frequency itself uses the narrower answer: AI
+        # traffic being synthesised is not yet a voice the crew can hear,
+        # while controller and pilot renders still are transmissions to
+        # wait behind. Without the distinction a busy field's render lane
+        # can hold the first officer off through silence after silence.
+        self.fo_radio_busy = fo_radio_busy or self.radio_busy
         self.emit = emit or (lambda *a, **k: None)
         self.weather_for = weather_for
         # The pilot's own recordings, if they have put any anywhere.
@@ -1751,7 +1757,13 @@ class CrewDirector:
         """
         now = time.monotonic()
         live = self._radio_is_live()
-        if self.player.busy or live:
+        fo_live = self._radio_is_live_for_call()
+        # A traffic render still on the lane is radio time to the cabin,
+        # but not yet a voice the first officer can be stepping on. In
+        # that narrow gap only the radio call itself may come forward;
+        # the ordinary announcements still wait for the frequency.
+        calls_only = live and not fo_live
+        if self.player.busy or (live and not calls_only):
             # Somebody is already talking. Waiting is the whole of the fix for
             # two voices at once, and the wait is spent rendering what comes
             # next rather than idling through it.
@@ -1803,10 +1815,14 @@ class CrewDirector:
                 elif floor and pending.cue != floor \
                         and CUE_GROUPS.get(pending.cue) in self._FLOOR_GROUPS:
                     keep.append(pending)      # somebody is mid-announcement
-                elif live and pending.cue == "radio_call":
+                elif calls_only and pending.cue != "radio_call":
+                    keep.append(pending)      # still nobody audible to talk over
+                elif pending.cue == "radio_call" and fo_live:
                     # The one line the yield cannot be lifted for: a call
                     # goes out on the frequency itself, and a busy one
-                    # leaves it no room however long it has waited.
+                    # leaves it no room however long it has waited. The
+                    # narrower radio answer is the call's own: a traffic
+                    # render still being made is not yet a voice on it.
                     keep.append(pending)
                 else:
                     due = pending
@@ -1950,6 +1966,15 @@ class CrewDirector:
             return bool(self.radio_busy())
         except Exception:
             log.debug("could not read the radio", exc_info=True)
+            return False
+
+    def _radio_is_live_for_call(self) -> bool:
+        """Whether a first-officer radio call must keep waiting its turn."""
+        try:
+            busy = getattr(self, "fo_radio_busy", None) or self.radio_busy
+            return bool(busy())
+        except Exception:
+            log.debug("could not read the radio for the call", exc_info=True)
             return False
 
     def _prepare(self) -> None:
@@ -2570,7 +2595,7 @@ class CrewDirector:
         language = self._callout_language() or self._language
         words = FIRST_OFFICER_ANSWERS.get(language,
                                           FIRST_OFFICER_ANSWERS["en"])
-        if self._radio_is_live():
+        if self._radio_is_live_for_call():
             # Somebody else has the frequency: the call waits its turn,
             # the way any voice does -- but not past the moment the call
             # would still be an answer to.
