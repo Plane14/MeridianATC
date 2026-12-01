@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import logging
 
+from .colimata_surface import CONTROL_KINDS, SCALAR_TYPES, resolve
+
 log = logging.getLogger(__name__)
 
 _PREFIX = "Colimata/Concorde_FXP"
@@ -297,6 +299,41 @@ def wheelbrakes(director, setting: str) -> bool:
     return False
 
 
+def parking_brake(director, on: bool) -> bool:
+    """The parking-brake lever: detent 2 parked, detent 0 released.
+
+    X-Plane's stock park-brake commands move the stock ratio but not this
+    lever. The plugin keeps its hydraulic brake pressure applied while the
+    lever is at 2, so the takeoff roll cannot start until the panel lever
+    itself is moved.
+    """
+    return _write_value(
+        director, "parking_brake", "Colimata/CON_CC_BRAKES_lever_i",
+        2.0 if on else 0.0)
+
+
+def throttles(director, position: float) -> bool:
+    """The four throttle levers, 0..1 of travel, on the panel itself.
+
+    The stock X-Plane throttle actuator is not the authoritative cockpit
+    lever on this aircraft: the plugin can keep its own quadrant at idle
+    while the stock ``ENGN_thro_use`` channel is being written. Moving the
+    panel levers as well keeps the physical quadrant, reheat logic and
+    engine model in step. Their positions are per-cent, not ratios.
+    """
+    position = max(0.0, min(1.0, float(position)))
+    pct = position * 100.0
+    ok = True
+    for engine in (1, 2, 3, 4):
+        ok = _write_value(
+            director, f"con_throttle{engine}",
+            f"Colimata/CON_CC_THRO_position_eng{engine}_pct_f", pct) and ok
+    ok = _write_value(
+        director, "con_throttle",
+        "Colimata/CON_CC_THRO_position_pct_f", pct) and ok
+    return ok
+
+
 def start_engines(director, state=None) -> bool:
     """Manual engine start, state-aware and in the documented 2-3-1-4 order.
 
@@ -374,6 +411,28 @@ def start_engines(director, state=None) -> bool:
         if running:
             ok = _write_value(director, f"con_hp{n}", hp_path, 1.0) and ok
             ok = _write_value(director, f"con_start_valve{n}", start_path, 0.0) and ok
+            # Once the engine is self-sustaining it also takes over its
+            # normal aircraft-system duties: bleed to the cabin, hydraulic
+            # pressure, AC generation and DC conversion. The positions are
+            # the normal powered-up positions observed on the installed
+            # aircraft (0 for generator/TRU and hydraulic pump switches,
+            # 1 for the conditioning valve, 1 for the generator selector,
+            # and 2 for the hydraulic pump selectors).
+            ok = _write_value(director, f"con_generator{n}",
+                              f"Colimata/CON_EG_ELEC_sw_gen_sel_{n}_i", 1.0) and ok
+            ok = _write_value(director, f"con_tru{n}",
+                              f"Colimata/CON_EG_ELEC2_sw_tru_{n}_i", 0.0) and ok
+            ok = _write_value(director, f"con_cond_valve{n}",
+                              f"Colimata/CON_EG_BLEED_sw_cond_valve_{n}_i", 1.0) and ok
+            hyd_paths = {
+                1: ("pump_1_green",),
+                2: ("pump_2_green", "pump_2_yellow"),
+                3: ("pump_3_blue",),
+                4: ("pump_4_yellow", "pump_4_blue"),
+            }[n]
+            for hyd in hyd_paths:
+                ok = _write_value(director, f"con_hyd_{hyd}",
+                                  f"Colimata/CON_EG_HYD_sw_{hyd}_i", 2.0) and ok
             continue
 
         if n != starting:
@@ -388,6 +447,358 @@ def start_engines(director, state=None) -> bool:
         if n2_value is None or n2_value >= 12.0:
             ok = _write_value(director, f"con_hp{n}", hp_path, 1.0) and ok
     return ok
+
+
+def panel_control(director, selector: str, position: float) -> bool:
+    """Write any catalogued scalar Colimata cockpit control by path or key.
+
+    This is the complement to the high-rate alias table: all 2,269 published
+    datarefs are catalogued, but subscribing every lamp, animation and gauge
+    would flood the UDP channel. The FO subscribes the operational state it
+    continuously monitors and uses this resolver for the remaining cockpit
+    switches, selectors, rotary controls and guarded/test controls. Unknown
+    names and non-scalar presentation/internal datarefs are refused rather
+    than written blindly.
+    """
+    entry = resolve(selector)
+    if entry is None:
+        log.debug("colimata: unknown panel control %s", selector)
+        return False
+    if entry.kind not in CONTROL_KINDS or entry.value_type not in SCALAR_TYPES:
+        log.debug("colimata: %s is not an operable scalar control", selector)
+        return False
+    try:
+        value = float(position)
+    except (TypeError, ValueError):
+        return False
+    return _write_value(director, entry.key, entry.path, value)
+
+
+# -- Direct systems operation ----------------------------------------------
+#
+# The VFE remains the primary flight engineer, but a first officer also has
+# to be able to reach the cockpit system controls directly: normal checklist
+# items, controls the generic simulator interface cannot operate on this
+# aircraft, and abnormal/emergency controls when automation is not enough.
+# These helpers write the plugin's own switch-position datarefs rather than
+# stock X-Plane actuators. Positions below were verified on the installed
+# aircraft where a normal powered-up state was available; the documented
+# non-boolean detents (batteries, bleed valves, feed pumps and HP/start
+# valves) use their physical positions.
+
+
+def _write_many(director, writes) -> bool:
+    """Write a group of panel positions, returning False if any is refused."""
+    ok = True
+    for attr, path, position in writes:
+        ok = _write_value(director, attr, path, float(position)) and ok
+    return ok
+
+
+def batteries(director, on: bool) -> bool:
+    """Both main batteries; Colimata's physical detents are 0=ON, 2=OFF."""
+    position = 0.0 if on else 2.0
+    return _write_many(director, (
+        ("battery_master", "Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", position),
+        ("con_battery2", "Colimata/CON_EG_ELEC2_sw_BATTERY_2_i", position),
+    ))
+
+
+def ground_power(director, on: bool) -> bool:
+    """Load/select the GPU that supplies both electrics and bleed air."""
+    position = 1.0 if on else 0.0
+    return _write_many(director, (
+        ("con_gpu_loaded", "Colimata/CON_VEH_sw_load_gpu_i", position),
+        ("con_ground_power", "Colimata/CON_EG_ELEC_sw_ground_power_i", position),
+    ))
+
+
+def generators(director, on: bool) -> bool:
+    """All four engine generators and their TRUs in the normal position.
+
+    The VFE turnaround state live-verifies generator selector detent 1 as
+    CONNECT and TRU detent 0 as NORM.
+    """
+    generator_position = 1.0 if on else 0.0
+    tru_position = 0.0 if on else 1.0
+    writes = []
+    for n in (1, 2, 3, 4):
+        writes.extend((
+            (f"con_generator{n}", f"Colimata/CON_EG_ELEC_sw_gen_sel_{n}_i", generator_position),
+            (f"con_tru{n}", f"Colimata/CON_EG_ELEC2_sw_tru_{n}_i", tru_position),
+        ))
+    return _write_many(director, writes)
+
+
+def hydraulic_pumps(director, on: bool) -> bool:
+    """Engine-driven hydraulic pumps in the green/yellow/blue layout.
+
+    The VFE turnaround state live-verifies pump selector detent 2 as the
+    normal engaged position; 0 is the shutdown/off position.
+    """
+    position = 2.0 if on else 0.0
+    paths = (
+        "pump_1_green", "pump_2_green", "pump_2_yellow",
+        "pump_4_yellow", "pump_3_blue", "pump_4_blue",
+    )
+    return _write_many(director, tuple(
+        (f"con_hyd_{name}", f"Colimata/CON_EG_HYD_sw_{name}_i", position)
+        for name in paths
+    ))
+
+
+def engine_anti_ice(director, on: bool) -> bool:
+    """Engine inlet-guide-vane anti-ice on all four engines."""
+    position = 1.0 if on else 0.0
+    return _write_many(director, tuple(
+        (f"con_eng{n}_anti_ice", f"Colimata/CON_RP_ICE_sw_eng{n}_IGV_i", position)
+        for n in (1, 2, 3, 4)
+    ))
+
+
+def probe_heat(director, on: bool) -> bool:
+    """Air-data/probe heat and the drain/mast heaters used in cold air."""
+    position = 1.0 if on else 0.0
+    return _write_many(director, (
+        ("con_probe_heat1", "Colimata/CON_RP_ROOF_sw_press_heat_1_i", position),
+        ("con_probe_heat2", "Colimata/CON_RP_ROOF_sw_press_heat_2_i", position),
+        ("con_drain_heat", "Colimata/CON_RP_ROOF_sw_drain_i", position),
+        ("con_mast_heat", "Colimata/CON_RP_ROOF_sw_mast_i", position),
+        ("con_heater_master", "Colimata/CON_RP_ROOF_sw_htrs_i", position),
+    ))
+
+
+def window_heat(director, on: bool) -> bool:
+    """Windshield and visor de-ice plus cockpit demist."""
+    position = 1.0 if on else 0.0
+    writes = []
+    for item in ("wshield_deice", "visor_deice", "demist"):
+        for side in ("L", "R"):
+            writes.append((
+                f"con_{item}_{side}",
+                f"Colimata/CON_RF_LIGHTS_sw_{item}_{side}_i",
+                position,
+            ))
+    return _write_many(director, writes)
+
+
+def signs(director, on: bool) -> bool:
+    """Passenger fasten-seatbelt and no-smoking signs."""
+    position = 1.0 if on else 0.0
+    return _write_many(director, (
+        ("seatbelt_sign", "Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i", position),
+        ("con_no_smoking", "Colimata/CON_RP_LIGHT_sw_no_smoking_i", position),
+    ))
+
+
+def exterior_light(director, light: str, on: bool) -> bool:
+    """Operate one exterior-light group by name.
+
+    ``light`` is one of ``nav``, ``beacon``, ``emergency``, ``roof``,
+    ``storm``, ``landing``, ``taxi`` or ``turn``. Landing and taxi lights
+    have separate extend and on switches, so both are set together.
+    """
+    position = 1.0 if on else 0.0
+    simple = {
+        "nav": ("con_nav_light", "Colimata/CON_RP_LIGHT_sw_acf_nav_i"),
+        "beacon": ("beacon_light", "Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i"),
+        "emergency": ("con_emergency_light", "Colimata/CON_RP_LIGHT_sw_acf_emerg_i"),
+        "roof": ("con_roof_light", "Colimata/CON_RP_LIGHT_sw_acf_roof_i"),
+        "storm": ("con_storm_light", "Colimata/CON_RP_LIGHT_sw_storm_i"),
+    }
+    if light in simple:
+        attr, path = simple[light]
+        return _write_many(director, ((attr, path, position),))
+    writes = []
+    if light == "landing":
+        for n in (1, 2):
+            writes.extend((
+                (f"con_landing{n}_ext", f"Colimata/CON_RF_LIGHTS_sw_main_land_{n}_ext_i", position),
+                (f"con_landing{n}_on", f"Colimata/CON_RF_LIGHTS_sw_main_land_{n}_on_i", position),
+            ))
+    elif light == "taxi":
+        for n in (1, 2):
+            writes.extend((
+                (f"con_taxi{n}_ext", f"Colimata/CON_RF_LIGHTS_sw_land_taxi_{n}_ext_i", position),
+                (f"con_taxi{n}_on", f"Colimata/CON_RF_LIGHTS_sw_land_taxi_{n}_on_i", position),
+            ))
+    elif light == "turn":
+        for n in (1, 2):
+            writes.append((f"con_turn{n}", f"Colimata/CON_RF_LIGHTS_sw_taxi_turn_{n}_i", position))
+    else:
+        return False
+    return _write_many(director, writes)
+
+
+def wipers(director, mode: int, side: str = "both") -> bool:
+    """Windshield wipers: 0 off, 1 slow, 2 fast on the selected side(s)."""
+    try:
+        mode = int(mode)
+    except (TypeError, ValueError):
+        return False
+    if mode not in (0, 1, 2):
+        return False
+    sides = {"left": ("L",), "right": ("R",), "both": ("L", "R")}.get(side)
+    if sides is None:
+        return False
+    return _write_many(director, tuple(
+        (f"con_wiper_{letter}", f"Colimata/CON_CC_WIPERS_mode_{letter}_i", mode)
+        for letter in sides
+    ))
+
+
+def transponder(director, mode: int | None = None, code: str | None = None) -> bool:
+    """Operate the center-console transponder.
+
+    ``mode`` follows the simulator-facing enum: 1 standby, 3 on and 4 mode C
+    (other values select standby). The physical panel has separate ON/STBY
+    and ALT switches. ``code`` is a four-digit octal squawk written to the
+    four thumbwheel-position datarefs.
+    """
+    ok = True
+    if mode is not None:
+        try:
+            mode = int(mode)
+        except (TypeError, ValueError):
+            return False
+        airborne = 1.0 if mode in (2, 3, 4, 5) else 0.0
+        altitude = 1.0 if mode in (4, 5) else 0.0
+        ok = _write_many(director, (
+            ("con_transponder_on", "Colimata/CON_CC_TRANS_sw_on_stby_i", airborne),
+            ("con_transponder_alt", "Colimata/CON_CC_TRANS_sw_alt_on_off_i", altitude),
+        )) and ok
+    if code is not None:
+        code = str(code)
+        if len(code) != 4 or any(digit not in "01234567" for digit in code):
+            return False
+        wheels = ("1000", "0100", "0010", "0001")
+        ok = _write_many(director, tuple(
+            (f"con_transponder_code_{wheel}",
+             f"Colimata/CON_CC_TRANS_code_{wheel}_i", int(digit))
+            for wheel, digit in zip(wheels, code)
+        )) and ok
+    return ok
+
+
+def oxygen(director, on: bool) -> bool:
+    """Crew oxygen supply control on the lower engineering panel."""
+    return _write_value(director, "con_oxygen", "Colimata/CON_EG_LL_sw_oxygen_i",
+                        1.0 if on else 0.0)
+
+
+def audio_panel(director, com1: bool = True, com2: bool = False) -> bool:
+    """Select the VHF audio channels the crew is using."""
+    return _write_many(director, (
+        ("con_audio_vhf1", "Colimata/CON_EG_LL_sw_AUDIO_vhf_1_i", 1.0 if com1 else 0.0),
+        ("con_audio_vhf2", "Colimata/CON_EG_LL_sw_AUDIO_vhf_2_i", 1.0 if com2 else 0.0),
+    ))
+
+
+def flight_control_augmentation(director, on: bool) -> bool:
+    """Autostab, artificial-feel, electric-trim and anti-stall channels."""
+    position = 1.0 if on else 0.0
+    writes = []
+    for channel in (1, 2):
+        for axis in ("pitch", "roll", "yaw"):
+            writes.extend((
+                (f"con_autostab{channel}_{axis}",
+                 f"Colimata/CON_RF_AUTOSTAB_no{channel}_{axis}_i", position),
+                (f"con_feel{channel}_{axis}",
+                 f"Colimata/CON_RF_AUTOSTAB_feel{channel}_{axis}_i", position),
+            ))
+        writes.append((f"con_elec_trim{channel}",
+                       f"Colimata/CON_RF_AUTOSTAB_elec_trim_{channel}_i", position))
+        writes.append((f"con_anti_stall{channel}",
+                       f"Colimata/CON_RF_ELEC_sw_anti_stall_{channel}_i", position))
+    return _write_many(director, writes)
+
+
+def power_flight_controls(director, on: bool) -> bool:
+    """Powered flight-control circuits for the elevons and rudder.
+
+    In the normal powered-up aircraft these guarded changeover switches sit at
+    position 0; position 1 isolates/resets the channel.
+    """
+    position = 0.0 if on else 1.0
+    return _write_many(director, (
+        ("con_elevon_outer", "Colimata/CON_RF_ELEC_sw_elev_om_i", position),
+        ("con_elevon_inner", "Colimata/CON_RF_ELEC_sw_elev_in_i", position),
+        ("con_rudder_power", "Colimata/CON_RF_ELEC_sw_rudder_i", position),
+    ))
+
+
+def brake_fans(director, on: bool) -> bool:
+    """Brake cooling fans used after engine start and after landing."""
+    return _write_value(director, "con_brake_fans", "Colimata/CON_EG_CPR_sw_brake_fans_i",
+                        1.0 if on else 0.0)
+
+
+def air_conditioning(director, on: bool) -> bool:
+    """Engine conditioning valves and the ECS pack selector."""
+    valve_position = 1.0 if on else 0.0
+    writes = [
+        (f"con_cond_valve{n}", f"Colimata/CON_EG_BLEED_sw_cond_valve_{n}_i", valve_position)
+        for n in (1, 2, 3, 4)
+    ]
+    writes.extend((
+        ("con_ecs_mode", "Colimata/CON_EG_CPR_sw_ecs_rot_i", 1.0 if on else 0.0),
+        ("con_ecs_rate", "Colimata/CON_EG_CPR_sw_ecs_hi_lo_i", 1.0 if on else 0.0),
+    ))
+    return _write_many(director, writes)
+
+
+def engine_controls(director, on: bool) -> bool:
+    """Normal engine auto-ignition and digital-throttle master channels."""
+    position = 1.0 if on else 0.0
+    writes = []
+    for n in (1, 2, 3, 4):
+        writes.extend((
+            (f"con_autoign{n}", f"Colimata/CON_RP_ENG_sw_autoign_eng_{n}_i", position),
+            (f"con_thr_master{n}", f"Colimata/CON_RP_ENG_sw_thr_master_{n}_i", position),
+        ))
+    return _write_many(director, writes)
+
+
+def fire_handle(director, engine: int, pulled: bool) -> bool:
+    """Pull or reset one engine fire handle, isolating that engine."""
+    try:
+        engine = int(engine)
+    except (TypeError, ValueError):
+        return False
+    if engine not in (1, 2, 3, 4):
+        return False
+    return _write_value(director, f"con_fire_handle{engine}",
+                        f"Colimata/CON_RF_FIRE_handle_{engine}_i",
+                        1.0 if pulled else 0.0)
+
+
+def fire_extinguisher(director, engine: int, shot: int, discharge: bool = True) -> bool:
+    """Discharge or reset one of the two extinguisher shots for an engine."""
+    try:
+        engine = int(engine)
+        shot = int(shot)
+    except (TypeError, ValueError):
+        return False
+    if engine not in (1, 2, 3, 4) or shot not in (1, 2):
+        return False
+    return _write_value(director, f"con_fire_shot{engine}_{shot}",
+                        f"Colimata/CON_RF_FIRE_handle_{engine}_shot_{shot}_i",
+                        1.0 if discharge else 0.0)
+
+
+def ground_service(director, service: str, loaded: bool) -> bool:
+    """Load/remove a ground-service vehicle supported by the plugin GUI."""
+    services = {
+        "gpu": "gpu", "stairs": "stairs", "pushback": "pushback",
+        "catering": "catering", "fueltruck": "fueltruck", "van": "van",
+        "conveyors": "conveyors", "fridge": "fridge", "aircon": "aircon",
+    }
+    name = services.get(service)
+    if name is None:
+        return False
+    return _write_value(director, f"con_service_{name}",
+                        f"Colimata/CON_VEH_sw_load_{name}_i",
+                        1.0 if loaded else 0.0)
 
 
 def gear(director, down: bool) -> bool:

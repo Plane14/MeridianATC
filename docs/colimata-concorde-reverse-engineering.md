@@ -2443,6 +2443,24 @@ per unit. This is the complete family catalogue of the 2,269 datarefs.
 - `Colimata/CON_VEH_sw_load_van_i`
 
 
+## Runtime surface registry
+
+`meridianatc/atc/colimata_surface.py` is the machine-readable catalogue of
+this complete 2,269-dataref surface. It stores only stable paths and derived
+metadata — never X-Plane Web API numeric ids, which are session-local.
+Entries are classified as cockpit controls, indicators, animations, GUI,
+presentation, state or internal datarefs. The catalogue currently exposes
+more than 800 scalar operable controls/settings.
+
+Only continuously monitored operational state belongs in
+`XP_READ_ALIASES`; subscribing all lamps, gauges and animations at the
+normal control rate would flood the UDP interface. For the remaining panel
+controls, `colimata.panel_control(director, selector, position)` resolves a
+full path or stable generated key and writes scalar controls idempotently.
+`FlightDirector.colimata_control()` exposes the same capability to FO
+automation. Ambiguous rotary/test/emergency controls deliberately require an
+explicit numeric detent rather than guessed boolean semantics.
+
 ## Systems notes from the manuals
 
 - **Electrical**: 2 batteries; 4 engine-driven AC generators, each

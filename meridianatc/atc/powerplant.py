@@ -447,6 +447,12 @@ _FW_KITS: dict[str, IceKit] = {
     "DA62": IceKit(prop_deice=True, airframe_deice=True, windshield=True,
                    known_ice=True, source="DA62 AFM (FIKI option)",
                    ),
+    # Concorde has engine intake anti-ice, probe heat and windshield/visor
+    # heat; it has no prop or pneumatic-boot airframe system. The Colimata
+    # manual calls for engine anti-ice only in severe icing, so the weather
+    # watch's visible-moisture/freezing envelope remains the trigger.
+    "CONC": IceKit(engine_inlet=True, windshield=True, pitot=True,
+                   source="Colimata Concorde FXP manual"),
 }
 
 _CLASS_KITS: dict[str, IceKit] = {

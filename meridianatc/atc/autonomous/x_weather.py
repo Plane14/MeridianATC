@@ -359,15 +359,22 @@ class _Weather:
             if kit.engine_inlet or kit.inertial_separator:
                 # One SimVar serves the cowl anti-ice, the inlet lip and
                 # the PT6's inertial separator: whichever the model wired
-                # is the one that answers.
-                for index in engines:
-                    d.write(f"GENERAL ENG ANTI ICE POSITION:{index}", 1.0)
+                # is the one that answers. A model-specific director hook
+                # (the Colimata Concorde's IGV switches, for example) wins
+                # over the stock variables, which that aircraft does not use.
+                model_specific = getattr(d, "anti_ice", None)
+                handled = bool(model_specific and model_specific(True) is True)
+                if not handled:
+                    for index in engines:
+                        d.write(f"GENERAL ENG ANTI ICE POSITION:{index}", 1.0)
             if kit.prop_deice:
                 d.write("PROP DEICE SWITCH:1", 1.0)
             if kit.airframe_deice:
                 d.write("STRUCTURAL DEICE SWITCH", 1.0)
             if kit.windshield:
-                d.write("WINDSHIELD DEICE SWITCH:1", 1.0)
+                model_specific = getattr(d, "window_heat", None)
+                if not (model_specific and model_specific(True) is True):
+                    d.write("WINDSHIELD DEICE SWITCH:1", 1.0)
             self._emit("info", "Icing conditions: anti-ice and pitot "
                        "heat on", "autonomous.weather.icing")
         elif not icing:

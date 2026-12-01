@@ -248,6 +248,28 @@ class FlightDirector:
         simulator's lever and surface variables live in named units, and
         the wrong one is a value off by a hundred.
         """
+        if self._model == "colimata_concorde":
+            # Checklist and weather code speaks the simulator-wide system
+            # names. The Colimata aircraft does not wire those stock
+            # actuators to its cockpit, so translate the system asks here
+            # before they can disappear into unused X-Plane datarefs.
+            from . import colimata
+            name = str(variable).upper().replace("_", " ")
+            base = name.rsplit(":", 1)[0] if ":" in name else name
+            on = bool(value)
+            if base in ("ENG ANTI ICE", "GENERAL ENG ANTI ICE POSITION"):
+                return colimata.engine_anti_ice(self, on)
+            if base == "WINDSHIELD DEICE SWITCH":
+                return colimata.window_heat(self, on)
+            if base in ("PANEL ANTI ICE SWITCH", "PITOT HEAT SWITCH"):
+                return colimata.probe_heat(self, on)
+            if base in ("CABIN NO SMOKING ALERT SWITCH",
+                        "CABIN SEATBELTS ALERT SWITCH"):
+                return colimata.signs(self, on)
+            if base == "OXYGEN SWITCH":
+                return colimata.oxygen(self, on)
+            if base == "HYDRAULIC SWITCH":
+                return colimata.hydraulic_pumps(self, on)
         if self.sim is None or not hasattr(self.sim, "set_variable"):
             return False
         try:
@@ -593,6 +615,12 @@ class FlightDirector:
         # per-call step here made the same lever move several times faster
         # on a fast control loop and slammed a turboprop's fuel unit.
         position = max(0.0, min(1.0, position))
+        if self._model == "colimata_concorde":
+            # The stock actuator alone leaves Colimata's own quadrant at
+            # idle; move the panel levers too, then keep the stock writes
+            # below for the engine channel X-Plane does honour.
+            from . import colimata
+            colimata.throttles(self, position)
         ok = False
         for engine in range(1, 5):
             # The simulator's lever variable is "Percent over 100" --
@@ -873,9 +901,20 @@ class FlightDirector:
     def spoilers_arm(self, on: bool = True) -> bool:
         return self.send(b"SPOILERS_ARM_ON" if on else b"SPOILERS_ARM_OFF", 0)
 
+    def colimata_control(self, selector: str, position: float) -> bool:
+        """Operate a catalogued Colimata panel control by key or full path."""
+        if self._model != "colimata_concorde":
+            return False
+        from . import colimata
+        return colimata.panel_control(self, selector, position)
+
     # -- ground --------------------------------------------------------------
 
     def parking_brake(self, on: bool) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.parking_brake(self, on):
+                return True
         return self.send(b"PARKING_BRAKE_SET", 1 if on else 0)
 
     def brakes(self, position: float) -> bool:
@@ -950,6 +989,10 @@ class FlightDirector:
     def battery(self, on: bool = True) -> bool:
         """Every battery, the all-units setter first so a second bus
         is not left dead where the model has one."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.batteries(self, on):
+                return True
         ok = self.send(b"MASTER_BATTERY_SET", 1 if on else 0)
         return self.send(b"BATTERY1_SET", 1 if on else 0) or ok
 
@@ -958,6 +1001,10 @@ class FlightDirector:
 
     def pitot_heat(self, on: bool = True) -> bool:
         """Every pitot/probe heat switch, not only the pilot-side one."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.probe_heat(self, on):
+                return True
         value = 1.0 if on else 0.0
         ok = self.write("PITOT HEAT SWITCH:0", value)
         for index in range(1, 5):
@@ -966,6 +1013,10 @@ class FlightDirector:
         return self.send(b"PITOT_HEAT_ON" if on else b"PITOT_HEAT_OFF", 0) or ok
 
     def seatbelts(self, on: bool = True) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.signs(self, on):
+                return True
         return self.send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
 
     def _light(self, variable: str, root: bytes, on: bool) -> bool:
@@ -987,22 +1038,50 @@ class FlightDirector:
         return self.send(root + (b"_ON" if on else b"_OFF"), 0) or ok
 
     def beacon(self, on: bool = True) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.exterior_light(self, "beacon", on):
+                return True
         return self._light("LIGHT BEACON", b"BEACON_LIGHTS", on)
 
     def nav_lights(self, on: bool = True) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.exterior_light(self, "nav", on):
+                return True
         return self._light("LIGHT NAV", b"NAV_LIGHTS", on)
 
     def strobes(self, on: bool = True) -> bool:
+        # Concorde's anti-collision light is the high-intensity white
+        # flashing light; the plugin does not model a separate wingtip
+        # strobe switch, so use the anti-collision control for the
+        # simulator-facing strobe ask.
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.exterior_light(self, "beacon", on):
+                return True
         return self._light("LIGHT STROBE", b"STROBES", on)
 
     def taxi_light(self, on: bool = True) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.exterior_light(self, "taxi", on):
+                return True
         return self._light("LIGHT TAXI", b"TAXI_LIGHTS", on)
 
     def landing_light(self, on: bool = True) -> bool:
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.exterior_light(self, "landing", on):
+                return True
         return self._light("LIGHT LANDING", b"LANDING_LIGHTS", on)
 
     def transponder(self, code: str) -> bool:
         """Squawk through the source's own BCD packing."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            if colimata.transponder(self, code=code):
+                return True
         if hasattr(self.sim, "set_squawk"):
             try:
                 return bool(self.sim.set_squawk(code))
@@ -1010,6 +1089,48 @@ class FlightDirector:
                 log.debug("the simulator refused squawk %s", code,
                           exc_info=True)
                 return False
+        return False
+
+    def transponder_mode(self, mode: int) -> bool:
+        """Transponder mode on models whose panel is not the stock radio."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.transponder(self, mode=mode)
+        return False
+
+    def anti_ice(self, on: bool = True) -> bool:
+        """Engine/inlet anti-ice where the add-on owns the switches."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.engine_anti_ice(self, on)
+        return False
+
+    def window_heat(self, on: bool = True) -> bool:
+        """Windshield/visor heat and demist where the add-on owns them."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.window_heat(self, on)
+        return False
+
+    def wipers(self, mode: int, side: str = "both") -> bool:
+        """Windshield wipers: 0 off, 1 slow, 2 fast."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.wipers(self, mode, side)
+        return False
+
+    def oxygen(self, on: bool = True) -> bool:
+        """Crew oxygen supply where the add-on owns the control."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.oxygen(self, on)
+        return False
+
+    def brake_fans(self, on: bool = True) -> bool:
+        """Brake cooling fans where the add-on owns the control."""
+        if self._model == "colimata_concorde":
+            from . import colimata
+            return colimata.brake_fans(self, on)
         return False
 
     def kohlsman(self, hpa: float) -> bool:
