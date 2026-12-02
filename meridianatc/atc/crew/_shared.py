@@ -101,7 +101,6 @@ from ...audio.boarding import SAMPLE_RATE as BOARDING_RATE
 from ...audio.boarding import bed as boarding_bed
 from ...audio.boarding import cached_bed as _cached_boarding_bed
 from ...audio.boarding import warm_bed_async as _warm_boarding_bed
-_ORIG_BOARDING_BED = boarding_bed
 from ...audio.chime import chime as make_chime
 from ...audio.chime import silence
 from ...audio.imperfections import rng_for
@@ -144,6 +143,8 @@ from ..local_time import field_hour, host_hour
 from ..notices import SAFETY as SAFETY_NOTICES
 from ..notices import Notices, Watching
 from ..session import FlightSession, Phase
+
+_ORIG_BOARDING_BED = boarding_bed
 
 log = logging.getLogger(__name__)
 

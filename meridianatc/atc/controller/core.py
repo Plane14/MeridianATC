@@ -6,21 +6,21 @@ from ._shared import (
     Phraseology,
     Station,
 )
+from .advisories import AdvisoriesMixin
+from .circuit_ctl import CircuitControlMixin
 from .clearance import ClearanceMixin
-from .emergencies import EmergenciesMixin
 from .dispatch import DispatchMixin
+from .emergencies import EmergenciesMixin
 from .ground_ctl import GroundControlMixin
 from .helpers import HelpersMixin
+from .radar_arrival import RadarArrivalMixin
 from .radar_departure import RadarDepartureMixin
 from .readback import ReadbackMixin
-from .circuit_ctl import CircuitControlMixin
+from .separation import SeparationMixin
+from .takeoff_landing import TakeoffLandingMixin
 from .tower_ctl import TowerControlMixin
 from .uncontrolled import UncontrolledMixin
 from .vfr_helpers import VfrHelpersMixin
-from .radar_arrival import RadarArrivalMixin
-from .advisories import AdvisoriesMixin
-from .separation import SeparationMixin
-from .takeoff_landing import TakeoffLandingMixin
 
 
 class ControllerBrain(DispatchMixin, EmergenciesMixin, AdvisoriesMixin, ReadbackMixin, ClearanceMixin, VfrHelpersMixin, GroundControlMixin, TowerControlMixin, SeparationMixin, TakeoffLandingMixin, CircuitControlMixin, RadarArrivalMixin, RadarDepartureMixin, UncontrolledMixin, HelpersMixin):

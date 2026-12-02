@@ -1,18 +1,18 @@
 from __future__ import annotations
 
 import contextlib
-import sys
 import threading
-import time
 import webbrowser
-from pathlib import Path
-import yaml
 
 from .common import (
-    CONFIG_PATH, Config, Console, NavDB, Panel, STYLES, Table,
-    __version__, _apply_overrides, _coerce, _port, _print_event,
-    _resolve, _set_fields, _set_flight, command_hint, channel_name,
-    console, log_dir, logs, POSITION_SUFFIX, VoicesMissing,
+    Panel,
+    Table,
+    _apply_overrides,
+    _print_event,
+    _set_fields,
+    _set_flight,
+    command_hint,
+    console,
 )
 
 
@@ -73,7 +73,6 @@ def cmd_app(args) -> int:
 
 def cmd_gui(args) -> int:
     """Start the engine and serve the panel in a browser."""
-    import webbrowser
 
     from ..engine import Engine
     from ..web.server import Broadcaster, event_sink, serve, serve_setup

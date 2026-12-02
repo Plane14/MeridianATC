@@ -1494,9 +1494,9 @@ class XPlaneSource:
             if not self.connected or not math.isfinite(float(value)):
                 return False
             bridge = getattr(self, "_plugin_bridge", None)
-            if bridge is not None and getattr(bridge, "supports_v2", False):
-                if bridge.send_dref(path, float(value)):
-                    return True
+            if (bridge is not None and getattr(bridge, "supports_v2", False)
+                    and bridge.send_dref(path, float(value))):
+                return True
             self._packet(b"DREF\0" + struct.pack("<f500s", float(value), path.encode("ascii")))
             return True
         except (OSError, ValueError, TypeError, OverflowError):
@@ -1528,9 +1528,9 @@ class XPlaneSource:
         if not self.connected:
             return False
         bridge = getattr(self, "_plugin_bridge", None)
-        if bridge is not None and getattr(bridge, "supports_v2", False):
-            if bridge.send_command(command):
-                return True
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_command(command)):
+            return True
         try:
             self._packet(b"CMND\0" + command.encode("ascii") + b"\0")
             return True
@@ -1646,9 +1646,9 @@ class XPlaneSource:
     def pushback_stop(self):
         """Release the X-Plane pushback tug via plugin bridge or command."""
         bridge = getattr(self, "_plugin_bridge", None)
-        if bridge is not None and getattr(bridge, "supports_v2", False):
-            if bridge.send_ground_op("pushback_stop"):
-                return True
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_ground_op("pushback_stop")):
+            return True
         return self._command("sim/ground_ops/pushback_stop")
 
     def set_variable(self, name, value, unit=None):
@@ -1767,9 +1767,9 @@ class XPlaneSource:
         if not text or not self.connected:
             return False
         bridge = getattr(self, "_plugin_bridge", None)
-        if bridge is not None and getattr(bridge, "supports_v2", False):
-            if bridge.send_fms_load(text, device=0):
-                return True
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_fms_load(text, device=0)):
+            return True
         payload = text.encode("utf-8", "replace")
         # The reference client pads the plan to 1400 bytes; a longer one
         # is sent whole and its own datagram length ends it.

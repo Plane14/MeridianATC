@@ -189,10 +189,14 @@ class ChainMixin:
         # nobody climbs to the cruise level for a twenty-minute hop --
         # while the class caps above still answer for types the table
         # has never heard of.
+        cruise_tas = 0.0
         try:
             from ..perftable import type_perf
             tp = type_perf(code)
-            typical = float(getattr(tp, "cruise_ft", 0.0) or 0.0)                 if tp is not None else 0.0
+            typical = float(getattr(tp, "cruise_ft", 0.0) or 0.0) \
+                if tp is not None else 0.0
+            cruise_tas = float(getattr(tp, "cruise_tas_kt", 0.0) or 0.0) \
+                if tp is not None else 0.0
         except Exception:
             typical = 0.0
         if typical and not self._is_helicopter:
@@ -226,23 +230,32 @@ class ChainMixin:
             level = min(level, int(ceiling))
 
         if ifr and level > 3000:
-            from ..atmosphere import valid_ifr_level
             from ...navdata.magvar import to_magnetic, variation
+            from ..atmosphere import valid_ifr_level
 
             track_t = self._leg_track(origin, destination)
             mag_track = to_magnetic(track_t, variation(origin.lat, origin.lon))
             rvsm = self._is_pressurized_type(code) if hasattr(self, "_is_pressurized_type") else True
             if code in ("C208", "KODI", "PC6", "PC6T", "DHC6", "BE99", "D228"):
                 rvsm = False
-            v = int(valid_ifr_level(level, mag_track=mag_track, ta_ft=18000.0, rvsm_capable=rvsm, upward=False))
-            level = max(3000, v)
+            # Supersonic high-level types cruise-climb in a level block rather
+            # than holding one hemispheric level (the NAT Concorde procedure
+            # used FL470-FL600), so their published profile is the filing.
+            cruise_climb = cruise_tas >= 1000.0 and level > 43000.0
+            if not cruise_climb:
+                v = int(valid_ifr_level(level, mag_track=mag_track, ta_ft=18000.0, rvsm_capable=rvsm, upward=False))
+                level = max(3000, v)
         return int(level)
 
     def _create_flight_plan(self, origin: Airport, destination: Airport) -> dict:
         """Create a flight plan dictionary for the leg."""
         distance = haversine_nm(origin.lat, origin.lon,
                                 destination.lat, destination.lon)
-        ifr = not self._is_helicopter
+        # Rotorcraft file IFR as themselves: the controller's clearances,
+        # vectors and altitude assignments are aircraft-type independent,
+        # and the rotorcraft automation honours them. Only the lower cruise
+        # levels are helicopter-specific.
+        ifr = True
         cruise_ft = self._cruise_altitude(origin, destination, distance, ifr)
 
         return {
@@ -252,7 +265,7 @@ class ChainMixin:
             "destination_name": destination.name,
             "distance_nm": round(distance),
             "cruise_altitude_ft": cruise_ft,
-            "ifr": not self._is_helicopter,
+            "ifr": ifr,
             "aircraft_type": self.state.aircraft_type,
         }
 

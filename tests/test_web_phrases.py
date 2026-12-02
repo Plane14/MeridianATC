@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 
 from meridianatc import config as cfg
 from meridianatc.web import server
 from meridianatc.web.routes.phrases import (
-    CANONICAL_PHRASES, VFR_CIRCUIT_PHRASES, VFR_PHRASES, phrases_for,
+    CANONICAL_PHRASES,
+    VFR_CIRCUIT_PHRASES,
+    VFR_PHRASES,
+    phrases_for,
 )
 
 STATIC = Path(__file__).resolve().parents[1] / "meridianatc" / "web" / "static"

@@ -3,11 +3,23 @@
 from __future__ import annotations
 
 from ._shared import (
-    PHASE_LABELS, RUNWAY_DETAIL_FIELDS, RUNWAY_DETAIL_NM, STATION_RANGE_NM,
-    STATION_REACH_NM, _MAP_DETAIL, _order_view, Any, Engine, FastAPI, asyncio, cfg,
-    contextlib, log, same_channel, shown, carrier_khz, time,
+    _MAP_DETAIL,
+    PHASE_LABELS,
+    RUNWAY_DETAIL_FIELDS,
+    RUNWAY_DETAIL_NM,
+    STATION_RANGE_NM,
+    STATION_REACH_NM,
+    Any,
+    Engine,
+    FastAPI,
+    _order_view,
+    asyncio,
+    carrier_khz,
+    contextlib,
+    same_channel,
+    shown,
 )
-from .settings import _apply_settings, _plan_view, _settings_view
+from .settings import _plan_view, _settings_view
 
 
 def _detail_for(span_nm: float) -> dict[str, Any]:

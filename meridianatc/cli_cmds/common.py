@@ -6,13 +6,7 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-import sys
-import threading
 import time
-from pathlib import Path
-
-import yaml
 
 try:
     from rich.console import Console
@@ -55,9 +49,8 @@ except ModuleNotFoundError:  # test environments install the CLI's light deps on
                          for row in self.rows)
             return "\n".join(lines)
 
-from .. import __version__, logs
 from ..audio.voices import VoicesMissing
-from ..config import CONFIG_PATH, Config
+from ..config import Config
 from ..navdata.channels import channel_name
 from ..navdata.db import POSITION_SUFFIX, NavDB
 from ..paths import command_hint, log_dir

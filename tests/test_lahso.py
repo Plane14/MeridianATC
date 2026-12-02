@@ -117,7 +117,9 @@ def test_traffic_sees_the_user_before_but_not_past_a_crossing_intersection():
 
 
 def test_crossing_arrival_acknowledgment_separates_that_final():
-    from meridianatc.atc.controller.separation import SeparationMixin as _Working_the_user
+    from meridianatc.atc.controller.separation import (
+        SeparationMixin as _Working_the_user,
+    )
 
     accepted = SimpleNamespace(contact=SimpleNamespace(lahso_runway="27"))
     reciprocal = SimpleNamespace(contact=SimpleNamespace(lahso_runway="09"))
@@ -193,7 +195,9 @@ def test_contact_picture_carries_the_arrivals_lahso_acknowledgment():
 
 
 def test_ai_lahso_acknowledgment_takes_effect_on_readback():
-    from meridianatc.atc.traffic.instructions import InstructionsMixin as _Instructions_and_being
+    from meridianatc.atc.traffic.instructions import (
+        InstructionsMixin as _Instructions_and_being,
+    )
 
     flight = SimpleNamespace(lahso_runway="")
     obj = _Instructions_and_being.__new__(_Instructions_and_being)
@@ -203,7 +207,9 @@ def test_ai_lahso_acknowledgment_takes_effect_on_readback():
 
 
 def test_user_landing_clearance_reports_acknowledged_crossing_lahso_traffic():
-    from meridianatc.atc.controller.separation import SeparationMixin as _Working_the_user
+    from meridianatc.atc.controller.separation import (
+        SeparationMixin as _Working_the_user,
+    )
 
     navdb = _crossing_field()
     obj = _Working_the_user.__new__(_Working_the_user)
@@ -230,7 +236,9 @@ def test_user_landing_clearance_reports_acknowledged_crossing_lahso_traffic():
 
 def test_ai_lahso_release_waits_for_the_user_then_crosses_on_readback():
     from meridianatc.atc.traffic.arrivals import ArrivalsMixin as _Arrivals
-    from meridianatc.atc.traffic.instructions import InstructionsMixin as _Instructions_and_being
+    from meridianatc.atc.traffic.instructions import (
+        InstructionsMixin as _Instructions_and_being,
+    )
 
     navdb = _crossing_field()
     east = navdb.runways("TEST")[0]
@@ -283,7 +291,9 @@ def test_user_lahso_braking_releases_once_the_intersection_is_behind():
 
 
 def test_go_around_cancels_an_ai_lahso_acknowledgment():
-    from meridianatc.atc.traffic.instructions import InstructionsMixin as _Instructions_and_being
+    from meridianatc.atc.traffic.instructions import (
+        InstructionsMixin as _Instructions_and_being,
+    )
 
     flight = SimpleNamespace(
         lahso_runway="27", phase="final", arriving=False, extending=False,
@@ -323,7 +333,9 @@ def test_ai_lahso_may_vacate_before_the_intersection_without_release():
 
 
 def test_crossing_occupancy_is_measured_in_the_direction_of_travel():
-    from meridianatc.atc.controller.separation import SeparationMixin as _Working_the_user
+    from meridianatc.atc.controller.separation import (
+        SeparationMixin as _Working_the_user,
+    )
 
     hit = lahso.Crossing("18", 0.5, 0.5, 40.0, -74.0)
     def at(along, heading):
@@ -345,7 +357,9 @@ def test_crossing_occupancy_is_measured_in_the_direction_of_travel():
 
 
 def test_intersecting_operations_watch_both_directions_of_the_crossing_strip():
-    from meridianatc.atc.controller.separation import SeparationMixin as _Working_the_user
+    from meridianatc.atc.controller.separation import (
+        SeparationMixin as _Working_the_user,
+    )
 
     navdb = _crossing_field()
     south = navdb.runways("TEST")[1]

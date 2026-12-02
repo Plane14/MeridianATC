@@ -793,7 +793,18 @@ class WeatherOpsMixin:
                 # from the new destination back to itself.
                 origin = (self._get_current_airport()
                           or self.session.departure)
-                origin_ident = getattr(origin, "ident", "") or dest.ident
+                # A diversion starts at the aircraft's present position,
+                # not back at whichever airport the nearest-aerodrome
+                # lookup happens to name. The route language has a
+                # coordinate form for exactly this fix.
+                state = self.get_state() if callable(getattr(
+                    self, "get_state", None)) else None
+                if state is not None and getattr(state, "has_position", False):
+                    from ..route import latlon_token
+                    origin_ident = latlon_token(state.latitude,
+                                                state.longitude)
+                else:
+                    origin_ident = getattr(origin, "ident", "") or dest.ident
                 route = from_string(
                     f"DCT {dest.ident}", origin_ident, dest.ident,
                     resolver(self.navdb))

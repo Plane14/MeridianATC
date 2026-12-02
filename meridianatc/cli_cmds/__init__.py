@@ -1,7 +1,14 @@
 """Modular CLI command handlers."""
 
 from .common import *  # noqa: F403
-from .common import _apply_overrides, _coerce, _port, _print_event, _set_fields, _set_flight
+from .common import (
+    _apply_overrides,
+    _coerce,
+    _port,
+    _print_event,
+    _set_fields,
+    _set_flight,
+)
 from .run_cmds import (
     HELP,
     _console_loop,

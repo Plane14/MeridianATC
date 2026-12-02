@@ -21,11 +21,11 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from flight_plant import Plant  # noqa: E402
+from meridianatc.engine.x_session import _off_runway_start  # noqa: E402
 
 from meridianatc.atc.autonomous._shared import AutonomousPhase  # noqa: E402
 from meridianatc.config import Config  # noqa: E402
 from meridianatc.engine import Engine  # noqa: E402
-from meridianatc.engine.x_session import _off_runway_start  # noqa: E402
 from meridianatc.navdata.db import NavDB  # noqa: E402
 
 LOG = []

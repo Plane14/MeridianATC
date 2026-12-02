@@ -136,7 +136,9 @@ def valid_ifr_level(
     if ft <= float(ta_ft):
         step, base = 1000.0, 0.0
     elif ft > 41000.0:
-        step, base = 4000.0, (41000.0 if east else 43000.0)
+        # FAA/ICAO direction-of-flight levels restart above FL410:
+        # eastbound FL450/490/530..., westbound FL430/470/510....
+        step, base = 4000.0, (45000.0 if east else 43000.0)
     elif not rvsm_capable and 29000.0 <= ft <= 41000.0:
         step, base = 4000.0, (29000.0 if east else 31000.0)
     else:

@@ -701,7 +701,9 @@ def test_the_option_is_the_runway_clearance_until_touchdown():
     until touchdown. The option therefore satisfies the same runway-
     clearance gate as a full-stop landing clearance instead of being
     issued again on every final report."""
-    from meridianatc.atc.controller.circuit_ctl import CircuitControlMixin as _The_circuit
+    from meridianatc.atc.controller.circuit_ctl import (
+        CircuitControlMixin as _The_circuit,
+    )
     brain = _The_circuit.__new__(_The_circuit)
     brain.landing_or_withheld = Mock(return_value=None)
     brain.navdb = SimpleNamespace(airport=lambda ident: None)
@@ -5158,7 +5160,9 @@ def test_the_cleared_runway_is_the_runway_the_taxi_is_for():
     runway it named, and ground's fresh pick from a wind that had come
     round was the other end of the strip. Issuing the clearance now
     stores the runway it names."""
-    from meridianatc.atc.controller.clearance import ClearanceMixin as _Clearance_delivery
+    from meridianatc.atc.controller.clearance import (
+        ClearanceMixin as _Clearance_delivery,
+    )
     ctl = _Clearance_delivery.__new__(_Clearance_delivery)
     ctl.navdb = SimpleNamespace(
         airport=lambda ident: SimpleNamespace(),
@@ -6210,7 +6214,9 @@ def test_tower_is_the_pushback_authority_where_no_ground_exists():
     though the aircraft had already left it, while Tower was explicitly
     refused. With no Ground or Ramp published, Tower is the surface
     authority a pilot actually asks."""
-    from meridianatc.atc.autonomous.shared_helpers import SharedHelpersMixin as _Shared_helpers
+    from meridianatc.atc.autonomous.shared_helpers import (
+        SharedHelpersMixin as _Shared_helpers,
+    )
     from meridianatc.navdata.db import Station
 
     tower = Station("ELLX", "TWR", 118.1, "Tower")

@@ -50,6 +50,21 @@ def test_trim_learned_then_preloaded():
         adapt.trim("throttle"), abs=0.05)
 
 
+def test_a_non_learning_pass_is_not_written_down_as_trim():
+    """The rotorcraft cascade uses some PIDs as shaping elements and marks
+    them non-learning. Their synthetic errors must not become the model's
+    remembered trim at the next phase boundary."""
+    adapt = Adaptation()
+    pid = AdaptivePid("collective", adapt,
+                      PidTerms(kp=0.1, ki=0.5, low=0.0, high=1.0),
+                      clock=Clock())
+    pid.reset(output=0.4)
+    for _ in range(20):
+        pid.update(0.0, dt=0.25, learn=False)
+    pid.reset()
+    assert adapt.trim("collective") == 0.0
+
+
 def test_gain_grows_when_saturated_and_unanswered():
     adapt = Adaptation()
     pid = AdaptivePid("collective", adapt,

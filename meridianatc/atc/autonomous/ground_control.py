@@ -204,11 +204,8 @@ class GroundControlMixin:
         if abs(err) < 0.8 and abs(rate) < 1.0:
             pedal = 0.0
         prev_pedal = getattr(self, "_roll_pedal_out", 0.0)
-        dt = max(0.04, min(1.0, float(getattr(self, "_steer_dt", 0.25) or 0.25)))
-        alpha = dt / (0.18 + dt)
-        pedal = prev_pedal + alpha * (pedal - prev_pedal)
-        max_step = self._PEDAL_SLEW * (dt / 0.25)
-        step = max(-max_step, min(max_step, pedal - prev_pedal))
+        pedal = prev_pedal + 0.35 * (pedal - prev_pedal)
+        step = max(-self._PEDAL_SLEW, min(self._PEDAL_SLEW, pedal - prev_pedal))
         pedal = self._roll_pedal_out = prev_pedal + step
         if allow_learn and getattr(state, "on_ground", True):
             self._pedal_check(pedal, rate, gs, vote=False)
@@ -417,8 +414,7 @@ class GroundControlMixin:
             rudder = 0.0
         prev_pedal = getattr(self, "_pedal_out", 0.0)
         step = rudder - prev_pedal
-        dt_steer = max(0.25, min(2.0, float(getattr(self, "_steer_dt", 0.25) or 0.25) / 0.25))
-        slew = self._PEDAL_SLEW * dt_steer
+        slew = self._PEDAL_SLEW
         if rudder * prev_pedal < 0.0 or (rudder and abs(rudder) < abs(prev_pedal)):
             slew *= 3.0
         step = max(-slew, min(slew, step))

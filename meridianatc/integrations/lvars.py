@@ -1267,12 +1267,12 @@ class MeridianWasmBridge(Bridge):
 
     @staticmethod
     def format_rpn_command(code: str) -> bytes:
-        return f"RPN:{str(code).strip()}".encode("utf-8")[:_WASM_TEXT_SIZE - 1]
+        return f"RPN:{str(code).strip()}".encode()[:_WASM_TEXT_SIZE - 1]
 
     @staticmethod
     def format_standby_hz_command(hz: int, radio: int = 1) -> bytes:
         prefix = "COM1_STBY_HZ" if int(radio) == 1 else "COM2_STBY_HZ"
-        return f"{prefix}:{int(hz)}".encode("utf-8")[:_WASM_TEXT_SIZE - 1]
+        return f"{prefix}:{int(hz)}".encode()[:_WASM_TEXT_SIZE - 1]
 
     @staticmethod
     def pack_command(seq: int, payload: bytes) -> bytes:

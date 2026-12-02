@@ -3,14 +3,27 @@
 from __future__ import annotations
 
 from ._shared import (
-    LANGUAGE_NAMES, STATION_RANGE_NM, STATION_REACH_NM, Any, Engine, FastAPI,
-    as_written, asdict, asyncio, capabilities, carrier_khz, cfg, is_invented,
-    languages_for, log, same_channel, shown, time,
+    LANGUAGE_NAMES,
+    STATION_REACH_NM,
+    Any,
+    Engine,
+    FastAPI,
+    as_written,
+    asyncio,
+    capabilities,
+    carrier_khz,
+    is_invented,
+    languages_for,
+    log,
+    same_channel,
+    shown,
+    time,
 )
 from .flight import (
-    _final_view, _live_view, _profile_view, _traffic_strips, _traffic_view,
+    _live_view,
+    _profile_view,
+    _traffic_strips,
 )
-
 
 _STANDBY_CACHE: dict[str, Any] = {"key": None, "name": ""}
 

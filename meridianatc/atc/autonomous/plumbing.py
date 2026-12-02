@@ -44,9 +44,9 @@ class PlumbingMixin:
         # An unstamped figure is trusted -- it was put there on purpose.
         # Only a figure this property computed for another code is a
         # wrong-aeroplane cache, dropped when the code moves on.
-        if getattr(self, "_perf", None) is None \
-                or (getattr(self, "_perf_code", "")
-                    and getattr(self, "_perf_code", "") != code):
+        perf_stale = getattr(self, "_perf_computed", False) \
+            and getattr(self, "_perf_code", None) != code
+        if getattr(self, "_perf", None) is None or perf_stale:
             session = getattr(self, "session", None)
             light = getattr(getattr(session, "profile", None),
                             "kind", "") in ("piston_single", "piston_twin",
@@ -97,6 +97,7 @@ class PlumbingMixin:
                 code, title, base,
                 aircraft_class=getattr(self, "_aircraft_class", "") or "",
                 declared=declared)
+            self._perf_computed = True
         self._perf_code = code
         return self._perf
 
@@ -130,9 +131,9 @@ class PlumbingMixin:
         block matches this add-on's title.
         """
         code = self._type_code_now()
-        if getattr(self, "_gains", None) is None \
-                or (getattr(self, "_gains_code", "")
-                    and getattr(self, "_gains_code", "") != code):
+        gains_stale = getattr(self, "_gains_computed", False) \
+            and getattr(self, "_gains_code", None) != code
+        if getattr(self, "_gains", None) is None or gains_stale:
             from ..autofly import handling
             from ..control_gains import fixed_wing_gains
             title = getattr(getattr(self.session, "aircraft", None),
@@ -140,6 +141,7 @@ class PlumbingMixin:
             self._gains = handling(
                 code, title, fixed_wing_gains(self.performance),
                 aircraft_class=getattr(self, "_aircraft_class", "") or "")
+            self._gains_computed = True
         self._gains_code = code
         return self._gains
 
@@ -167,10 +169,9 @@ class PlumbingMixin:
         code = self._type_code_now()
         # As with ``performance``: an unstamped figure is trusted, only a
         # figure computed under another code is a wrong-aeroplane cache.
-        if getattr(self, "_speeds", None) is not None \
-                and not (getattr(self, "_speeds_code", "")
-                         and getattr(self, "_speeds_code", "") != code):
-            self._speeds_code = code
+        speeds_stale = getattr(self, "_speeds_computed", False) \
+            and getattr(self, "_speeds_code", None) != code
+        if getattr(self, "_speeds", None) is not None and not speeds_stale:
             return self._speeds
         if state is None:
             state = self.get_state()
@@ -193,6 +194,7 @@ class PlumbingMixin:
             s.vapp_kt = vs1 * 1.25
         s.climb_kt = self.performance.climb_kt
         self._speeds_code = code
+        self._speeds_computed = True
         return self._speeds
 
     def _goto_sub(self, sub: str) -> None:

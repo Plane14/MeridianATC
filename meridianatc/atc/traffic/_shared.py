@@ -226,6 +226,8 @@ class Flight:
     longitude: float = 0.0
     heading: float = 0.0
     ground_speed_kt: float = 0.0
+    # Speed through the air, distinct from wind-aided motion over the ground.
+    air_speed_kt: float = 0.0
     vertical_rate_fpm: float = 0.0
     on_ground: bool = True
     # The track the wind makes of the heading, and the wind doing it --

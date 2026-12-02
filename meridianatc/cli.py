@@ -6,11 +6,7 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import sys
-import threading
-import time
-from pathlib import Path
 
 import yaml
 
@@ -56,27 +52,35 @@ except ModuleNotFoundError:  # test environments install the CLI's light deps on
             return "\n".join(lines)
 
 from . import __version__, logs
-from .audio.voices import VoicesMissing
-from .config import CONFIG_PATH, Config
-from .navdata.channels import channel_name
-from .navdata.db import POSITION_SUFFIX, NavDB
-from .paths import command_hint, log_dir
-from .paths import resolve as _resolve
-
-console = Console()
-
+from . import cli_cmds as _cli_cmds
 from .cli_cmds import (
-    HELP, STYLES, _add_frequency, _apply_overrides, _audit_frequencies,
-    _cabin_test, _checklist_row, _coerce, _configured_synth, _console_loop,
-    _controllers_why, _enroute_reason, _fir_frequencies, _frequencies_from_sim,
-    _port, _print_event, _report_tug, _route_reason, _set_fields, _set_flight,
-    _show_frequencies, _show_position, _speak_once, _tail_json, _tail_lines,
-    _traffic_against_the_simulator, _who_is_on,
-    cmd_app, cmd_atis, cmd_controllers, cmd_devices, cmd_doctor, cmd_freq,
-    cmd_gsx, cmd_gui, cmd_logs, cmd_online, cmd_run, cmd_say, cmd_setup,
-    cmd_simbrief, cmd_sound_test, cmd_traffic, cmd_xplane_plugin,
+    cmd_app,
+    cmd_atis,
+    cmd_controllers,
+    cmd_devices,
+    cmd_doctor,
+    cmd_freq,
+    cmd_gsx,
+    cmd_gui,
+    cmd_logs,
+    cmd_online,
+    cmd_run,
+    cmd_say,
+    cmd_setup,
+    cmd_simbrief,
+    cmd_sound_test,
+    cmd_traffic,
+    cmd_xplane_plugin,
     console,
 )
+from .config import CONFIG_PATH
+
+Config = _cli_cmds.Config
+NavDB = _cli_cmds.NavDB
+_frequencies_from_sim = _cli_cmds._frequencies_from_sim
+_port = _cli_cmds._port
+_set_fields = _cli_cmds._set_fields
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(

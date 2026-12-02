@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from ._shared import (
-    Engine, FastAPI, as_written, asyncio, capabilities, carrier_khz, cfg, log,
-    same_channel, time,
+    Engine,
+    FastAPI,
+    as_written,
+    asyncio,
+    capabilities,
+    log,
 )
-from .settings import _apply_settings
 
 
 def register(app: FastAPI, engine: Engine) -> None:

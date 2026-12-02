@@ -344,7 +344,11 @@ class AdaptivePid(Pid):
                              rate=rate, effort=effort)
         # Keep PID timestamp consistent with single clock source when explicit dt used.
         self._prev_t = now if not explicit_dt else self._prev_t
-        self._last_err = error
+        # A deliberately non-learning pass -- the helicopter's cascade
+        # feeding a shaped demand rather than the aircraft's answer -- is
+        # not trim evidence. Keeping its error would let the next phase
+        # reset write a trim measured from the wrong signal.
+        self._last_err = error if learn else None
         if not self._adapt.enabled or not (0.0 < dt <= self.DT_MAX):
             return out
         if learn:

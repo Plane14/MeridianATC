@@ -3525,7 +3525,9 @@ def test_cpdlc_request_downlink_is_logged_and_routed():
     engine.emit = lambda *a, **k: engine.emissions.append(a)
     handled = []
     engine.handle_text = lambda text, language: handled.append(text)
-    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin as _The_other_aeroplanes
+    from meridianatc.engine.handoff_cpdlc import (
+        HandoffCpdlcMixin as _The_other_aeroplanes,
+    )
     fn = getattr(_The_other_aeroplanes, "cpdlc_request", None)
     assert fn is not None
     assert fn(engine, "request flight level three eight zero") is True

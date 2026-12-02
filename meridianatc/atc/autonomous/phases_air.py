@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -8,7 +10,6 @@ from ._shared import (
     auto_nav,
     capabilities,
     fly,
-    random,
     real_adapter,
 )
 
@@ -1026,10 +1027,8 @@ class PhasesAirMixin:
             self.director.flaps(0.0)
         adapter = real_adapter(self.director)
         if adapter is not None:
-            try:
+            with contextlib.suppress(Exception):
                 adapter.on_phase("CLIMB", state=state)
-            except Exception:
-                pass
         if not target:
             # Engaged in the air with no level anywhere: a crew levels
             # where it is, it does not climb at a zero bug for an hour.
@@ -1446,10 +1445,8 @@ class PhasesAirMixin:
         self._configure_final(state)
         adapter = real_adapter(self.director)
         if adapter is not None:
-            try:
+            with contextlib.suppress(Exception):
                 adapter.on_approach(state)
-            except Exception:
-                pass
 
         # Below ten thousand the landing light is on -- the checklist
         # may have named a switch for it, and where it did not the rule
@@ -1558,10 +1555,8 @@ class PhasesAirMixin:
                 self._configure_final(state)
                 adapter = real_adapter(self.director)
                 if adapter is not None:
-                    try:
+                    with contextlib.suppress(Exception):
                         adapter.on_approach(state)
-                    except Exception:
-                        pass
             if state.on_ground:
                 self.state.touchdown_at = now
                 # Target ~100 fpm at touchdown to align with the 100 + bias

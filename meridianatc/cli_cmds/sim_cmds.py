@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-import sys
 import time
 from pathlib import Path
-import yaml
 
 from .common import (
-    CONFIG_PATH, Config, Console, NavDB, Panel, STYLES, Table,
-    __version__, _apply_overrides, _coerce, _port, _print_event,
-    _resolve, _set_fields, _set_flight, command_hint, channel_name,
-    console, log_dir, logs, POSITION_SUFFIX, VoicesMissing,
+    POSITION_SUFFIX,
+    Config,
+    NavDB,
+    Panel,
+    Table,
+    _print_event,
+    channel_name,
+    console,
+    log_dir,
 )
 
 
@@ -349,7 +352,6 @@ def cmd_traffic(args) -> int:
     """The traffic, checked outside a flight. ``--live --dry-run`` runs the
     live traffic round a field with no simulator and says what would be
     drawn (integrations/live_dry.py)."""
-    from ..navdata.db import NavDB
 
     if not args.live:
         console.print("[yellow]--live is the one check there is: the live "

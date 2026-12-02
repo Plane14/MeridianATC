@@ -20,7 +20,13 @@ class Pose:
     source: str = "live"
 
 from meridianatc.atc.live import (
-    CARRY_AIR_S, GONE_AFTER_S, IMPLAUSIBLE_RESET, LiveRoster, Sample, _between)
+    CARRY_AIR_S,
+    GONE_AFTER_S,
+    IMPLAUSIBLE_RESET,
+    LiveRoster,
+    Sample,
+    _between,
+)
 
 
 def _flight(hex_="abc123", lat=40.5, lon=-74.0, alt=5000.0, gs=120.0,
@@ -101,7 +107,7 @@ def test_touchdown_altitude_is_continuous():
         alts.append(alt)
     # Nothing like the old one-step drop of the whole height at the middle:
     # each step descends part of the way, never below the ground.
-    for before, after in zip(alts, alts[1:]):
+    for before, after in zip(alts, alts[1:], strict=False):
         assert after < before
         assert before - after < 80.0, f"vertical snap of {before - after:.0f} ft"
     assert alts[-1] >= elevation
@@ -139,9 +145,9 @@ def test_ground_adoption_needs_the_field():
     assert injector._live_arriving(flight, near) is True
 
 
-# -- handbacks are spread out, not one sky-wide jump ------------------------
+# -- handbacks are continuous, not staggered onto stale positions -----------
 
-def test_mass_unadoption_is_staggered():
+def test_mass_unadoption_is_not_staggered():
     from meridianatc.atc.traffic.core import TrafficInjector
     injector = TrafficInjector.__new__(TrafficInjector)
     injector.field = SimpleNamespace(
@@ -177,8 +183,8 @@ def test_mass_unadoption_is_staggered():
     injector.works_here = lambda *a, **k: False
     injector._works_here = lambda *a, **k: False
     injector.set_observed([], 1000.0)
-    assert len(unadopted) <= 2, \
-        f"{len(unadopted)} handed back in one pass -- the sky-wide jump is back"
+    assert len(unadopted) == 12, \
+        "staggering the handbacks leaves adopted traffic on stale positions"
 
 
 # -- the nose swings round onto the stand at a walking pace ------------------

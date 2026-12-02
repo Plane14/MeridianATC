@@ -260,6 +260,41 @@ class ChecklistsMixin(GroundControlMixin):
                 and not getattr(self, "_checklist_active", "")
                 and not getattr(self.state, "checklist_deferred", []))
 
+    def _checklist_ready(self, name: str) -> bool:
+        """Whether a gate may treat the named card as complete.
+
+        A card is ready only after the challenge-and-response runner has
+        completed it or after the aircraft/rules book has been shown not to
+        contain it. Merely having requested the card is not enough: the
+        legacy ``checklists_completed`` set prevents duplicate starts.
+        """
+        if name in getattr(self.state, "checklists_finished", set()) \
+                or name in getattr(self.state, "checklists_missing", set()):
+            return True
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None:
+            return True
+        done = getattr(runner, "done", set())
+        if isinstance(done, (set, frozenset, list, tuple)) and name in done:
+            self.state.checklists_finished.add(name)
+            return True
+        book = getattr(runner, "book", None)
+        try:
+            cards = book.for_rules(getattr(runner, "rules", "vfr")) \
+                if book is not None else {}
+        except Exception:
+            cards = {}
+        if isinstance(cards, dict):
+            if name not in cards:
+                self.state.checklists_missing.add(name)
+                return True
+            return False
+        return True
+
+    def _checklists_ready(self, *names: str) -> bool:
+        """Whether every named checklist has genuinely finished."""
+        return all(self._checklist_ready(name) for name in names if name)
+
     def _engines_for_checklist(self, want_on: bool) -> bool:
         """The engine-running state a shutdown/start item verifies."""
         if want_on:

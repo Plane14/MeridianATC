@@ -41,22 +41,13 @@ class ExternalTrafficMixin:
         self._observed_read = seen is not None and user_known
         if not self.live_managed:
             # The managed switch off again: every live aeroplane that was
-            # adopted is handed back to the feed, wherever the real one
-            # now is -- before `known` is built, so the feed's copy lands
-            # back on the same strip rather than a second one. Handed back
-            # a few at a time rather than all in one pass: each rejoin
-            # re-anchors the drawn aeroplane onto wherever the real one has
-            # flown to in the meantime, and seventy-odd of those in one
-            # frame is the whole sky jumping at once (measured live,
-            # 1 Dec 2026: 76 in a single second). Two a pass clears a busy
-            # sky in well under a minute, one pop at a time.
-            handed_back = 0
+            # adopted is handed back before `known` is built, so the feed's
+            # copy lands back on the same strip rather than a second one. The
+            # handback itself is continuous, so the sky neither jumps in one
+            # frame nor pops one aeroplane at a time for the next minute.
             for f in list(self.flights) + list(self.statics):
                 if not f.observed and f.source == "live":
-                    if handed_back >= 2:
-                        break
                     self._unadopt(f, now)
-                    handed_back += 1
         known = {f.observed_id: f for f in self.flights if f.observed}
         here: set[int] = set()
         # The ones this program put there itself. They are in the simulator

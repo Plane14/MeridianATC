@@ -291,12 +291,12 @@ class SurfaceWatch:
                 self.navdb.runway_strip(ident, session.departure_runway)
                 == self.navdb.runway_strip(ident, runway)
             )
-            if same_strip and airport is not None:
-                if (self.brain.landing_on_top(airport, session.departure_runway) is None
-                        and not self.brain._runway_blocked(airport, session.departure_runway)):
-                    session.allow_runway(session.departure_runway)
-                    session.conditional_lineup_behind = ""
-                    return True
+            if (same_strip and airport is not None
+                    and self.brain.landing_on_top(airport, session.departure_runway) is None
+                    and not self.brain._runway_blocked(airport, session.departure_runway)):
+                session.allow_runway(session.departure_runway)
+                session.conditional_lineup_behind = ""
+                return True
         return False
 
     @staticmethod

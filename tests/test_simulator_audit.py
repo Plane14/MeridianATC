@@ -672,7 +672,9 @@ def test_no_sim_start_is_moved_off_a_runway_reference_point():
 def test_observed_traffic_log_does_not_call_live_adsb_simulator_traffic():
     """Live ADS-B aeroplanes share the observed-traffic list, but they did
     not come from the simulator -- especially in a no-sim session."""
-    from meridianatc.engine.traffic_bridge import TrafficBridgeMixin as _The_other_aeroplanes
+    from meridianatc.engine.traffic_bridge import (
+        TrafficBridgeMixin as _The_other_aeroplanes,
+    )
 
     engine = SimpleNamespace(
         traffic=SimpleNamespace(flights=[

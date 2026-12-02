@@ -3,77 +3,77 @@
     {
       "path": "html_ui/EFB/MeridianATC/efb_manifest.json",
       "size": 257,
-      "date": 134406312863847290
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/EFB/MeridianATC/MeridianEfb.css",
       "size": 3876,
-      "date": 134406312883100914
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/EFB/MeridianATC/MeridianEfb.html",
       "size": 3113,
-      "date": 134406312873757338
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/EFB/MeridianATC/MeridianEfb.js",
       "size": 9616,
-      "date": 134406312894309674
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg",
       "size": 690,
-      "date": 134406311024831762
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/icons/toolbar/ICON_TOOLBAR_WILCOATC.svg",
-      "size": 1375,
-      "date": 134401713990512736
+      "size": 1354,
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/InGamePanels/WilcoATC/logo.png",
       "size": 7422,
-      "date": 134401713990432754
+      "date": 134404364103528058
     },
     {
       "path": "html_ui/InGamePanels/WilcoATC/WilcoATC.css",
-      "size": 20206,
-      "date": 134406311927251420
+      "size": 19711,
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/InGamePanels/WilcoATC/WilcoATC.html",
-      "size": 13437,
-      "date": 134406311893297186
+      "size": 13216,
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/InGamePanels/WilcoATC/WilcoATC.js",
-      "size": 44952,
-      "date": 134406312590980048
+      "size": 43919,
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/Textures/Menu/toolbar/ICON_TOOLBAR_MERIDIANATC.svg",
       "size": 690,
-      "date": 134406311035840214
+      "date": 134407179323214238
     },
     {
       "path": "html_ui/Textures/Menu/toolbar/ICON_TOOLBAR_WILCOATC.svg",
-      "size": 1375,
-      "date": 134401713990506148
+      "size": 1354,
+      "date": 134407179323214238
     },
     {
       "path": "InGamePanels/wilcoatc.spb",
       "size": 654,
-      "date": 134401713990432754
+      "date": 134404364103480826
     },
     {
       "path": "InGamePanels/wilcoatc.xml",
-      "size": 1355,
-      "date": 134401713990432754
+      "size": 1326,
+      "date": 134407179323214238
     },
     {
       "path": "modules/MeridianATC.wasm",
       "size": 26205,
-      "date": 134406311697509558
+      "date": 134407174716877748
     }
   ]
 }

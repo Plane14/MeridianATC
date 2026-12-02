@@ -1178,6 +1178,26 @@ def test_a_re_identified_aircraft_recomputes_its_speeds():
     assert fo.state.climb_kt == 80.0
 
 
+def test_an_initially_unknown_type_does_not_freeze_the_performance_cache():
+    """The first frames can connect before the model's ICAO code arrives.
+    Figures computed for that empty name are a placeholder, not a deliberate
+    manual override, and must be recomputed when the aeroplane is named."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.session = SimpleNamespace(
+        aircraft=SimpleNamespace(type_code="", title=""),
+        profile=SimpleNamespace(kind=""))
+    fo._perf = None
+    fo._aircraft_class = ""
+    fo.get_state = lambda: SimpleNamespace(
+        min_rotation_kt=0.0, design_takeoff_kt=0.0,
+        estimated_cruise_kt=0.0, design_vc_kt=0.0,
+        design_vs1_kt=0.0, typical_descent_fpm=0.0)
+    assert fo.performance.rotate_kt == pytest.approx(145.0)
+    fo.session.aircraft.type_code = "C172"
+    assert fo.performance.rotate_kt == pytest.approx(55.0)
+
+
 def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     # The crash in the log: the sub issued nothing at all, so the
     # rotation's pull stayed latched on the stick and nothing held the

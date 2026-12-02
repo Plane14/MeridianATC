@@ -35,12 +35,11 @@ from __future__ import annotations
 import logging
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..sim.source import SimConnectSource
 from ..sim.state import combustion
 from .adaptive_axis import (
-    authority_for_band,
     committed_error,
     heading_error_deg,
 )
@@ -48,6 +47,7 @@ from .aircraft_class import HELICOPTER
 from .autonomous import AutonomousPhase
 from .autonomous._shared import _gs_band, _nws_fade
 from .powerplant import limits_for
+from .session import Phase
 from .vspeeds import speeds_for
 
 log = logging.getLogger(__name__)
@@ -276,15 +276,18 @@ def heli_profile_for(type_code: str) -> HeliProfile:
 
 # The internal machine. The owner-visible phase (AutonomousPhase) is a
 # coarser view of the same flight.
-STAGES = ("preflight", "start", "hover", "departure", "climb", "cruise",
-          "descent", "approach", "landing", "shutdown", "done",
+STAGES = ("preflight", "clearance", "start", "hover", "departure",
+          "climb", "cruise", "descent", "approach", "landing", "shutdown", "done",
           "autorotate")
 
 # stage -> the AutonomousPhase the rest of the program sees
 _STAGE_PHASE = {
     "preflight": AutonomousPhase.PREFLIGHT,
+    "clearance": AutonomousPhase.REQUEST_CLEARANCE,
     "start": AutonomousPhase.PREFLIGHT,
-    "hover": AutonomousPhase.TAXI_OUT,
+    # Hover is the rotorcraft's pre-departure hold: HOLDING_SHORT is what
+    # makes the shared radio worker call ready for departure.
+    "hover": AutonomousPhase.HOLDING_SHORT,
     "departure": AutonomousPhase.TAKEOFF,
     "climb": AutonomousPhase.CLIMB,
     "cruise": AutonomousPhase.CRUISE,
@@ -596,6 +599,7 @@ class RotorcraftFlight:
         self._adapt = getattr(owner, "_adapt", None)
         self._tq_warned = False
         self._nr_warned = ""
+        self._weather_track = None
         self._governor = None
         self._governor_at = 0.0
         self._governor_fault = ""
@@ -618,8 +622,8 @@ class RotorcraftFlight:
         if pid is None:
             base_chan = "collective" if channel == "collective_cruise" else channel
             if getattr(self, "_gains", None) is None:
-                from .control_gains import rotor_gains
                 from . import autofly
+                from .control_gains import rotor_gains
                 code = getattr(getattr(self.session, "aircraft", None),
                                "type_code", "") or ""
                 title = getattr(getattr(self.session, "aircraft", None),
@@ -677,6 +681,10 @@ class RotorcraftFlight:
         return bool(cat is not None and getattr(cat, "gear_kind", "").startswith("wheeled"))
 
     def _checklist(self, name: str) -> None:
+        request = getattr(self.owner, "_run_checklist_for_phase", None)
+        if request is not None:
+            request(name)
+            return
         done = self.owner.state.checklists_completed
         if name in done:
             return
@@ -722,6 +730,7 @@ class RotorcraftFlight:
         """A new leg (or a chained one): everything is re-planned."""
         self.session = session
         self.state = HeliState()
+        self._final_announced = False
         # What this airframe has taught before is the leg's starting
         # figure: the hover collective the last flight converged to,
         # and the pedal polarity it was measured to have.
@@ -784,11 +793,34 @@ class RotorcraftFlight:
         cruise = session.cruise_altitude_ft or 3000.0
         ceiling = self._profile.ceiling_ft
         if state_now is not None:
-            model_ceiling = (
-                float(getattr(state_now, "service_ceiling_ft", 0.0) or 0.0)
-                or float(getattr(state_now, "design_cruise_alt_ft", 0.0) or 0.0))
+            # The owner's shared ceiling logic also applies the oxygen /
+            # pressurisation cap; a helicopter's published service ceiling
+            # is not permission to plan an unpressurised cabin into the
+            # hypoxia heights.
+            model_ceiling = 0.0
+            ceiling_for = getattr(self.owner, "_model_ceiling", None)
+            if callable(ceiling_for):
+                try:
+                    model_ceiling = float(ceiling_for(state_now) or 0.0)
+                except Exception:
+                    model_ceiling = 0.0
+            if not model_ceiling:
+                model_ceiling = (
+                    float(getattr(state_now, "service_ceiling_ft", 0.0) or 0.0)
+                    or float(getattr(state_now, "design_cruise_alt_ft", 0.0)
+                             or 0.0))
             if model_ceiling > 0.0:
                 ceiling = model_ceiling
+            # A model that declares its own barber pole or design Vc narrows
+            # the type table's generic never-exceed speed.
+            model_vne = min((v for v in (
+                float(getattr(state_now, "barber_pole_kt", 0.0) or 0.0),
+                float(getattr(state_now, "design_vc_kt", 0.0) or 0.0),
+            ) if v > 0.0), default=0.0)
+            if model_vne > 0.0:
+                self._profile = replace(
+                    self._profile,
+                    max_ias_kt=min(self._profile.max_ias_kt, model_vne))
         self.state.cruise_alt_ft = min(cruise, ceiling)
         self.state.pattern_alt_ft = min(
             max(self.state.dest_elev_ft + PATTERN_AGL_FT, 1500.0),
@@ -865,6 +897,7 @@ class RotorcraftFlight:
             self._done(state)
             return
         stage = self.state.stage
+        self._weather_track = self._weather_deviation_track(state)
         # An engine that stops in flight is an autorotation, whatever the
         # stage was: the rotor's stored energy is spent getting down under
         # control, not holding the plan.
@@ -879,6 +912,8 @@ class RotorcraftFlight:
                 self._autorotate(state)
             elif stage == "preflight":
                 self._preflight(state)
+            elif stage == "clearance":
+                self._clearance(state)
             elif stage == "start":
                 self._start(state)
             elif stage == "hover":
@@ -906,23 +941,63 @@ class RotorcraftFlight:
     # -- preflight and start ----------------------------------------------
 
     def _preflight(self, state) -> None:
-        cat = getattr(self, "_cat_profile", None)
-        ifr_capable = bool(cat is not None and getattr(cat, "ifr_capable", False))
-        if self.session.ifr and not ifr_capable and not self.state.ifr_downgraded:
-            self.state.ifr_downgraded = True
-            self.session.ifr = False
-            self._emit("info",
-                       "Autonomous rotorcraft is VFR only; the flight is "
-                       "flown VFR", "autonomous.rotorcraft.vfr_only")
         if self.session.destination is None:
             self.owner._set_error("no destination for the rotorcraft leg")
             return
         self._checklist("preflight")
         self._checklist("before_start")
-        self._goto("start")
+        self._goto("clearance")
+
+    def _clearance(self, state) -> None:
+        """Collect the IFR clearance or controlled-field VFR release.
+
+        This is the rotorcraft form of the fixed-wing REQUEST_CLEARANCE
+        phase; the radio contract underneath it is identical.
+        """
+        now = time.monotonic()
+        owner = self.owner
+        if self.session.destination is None:
+            self._goto("start")
+            return
+        self.session.ifr = owner._ifr_required(state)
+        flight_cfg = getattr(getattr(owner, "config", None), "flight", None)
+        if flight_cfg is not None:
+            flight_cfg.ifr = self.session.ifr
+        needs_clearance = self.session.ifr \
+            or owner._clearance_position() is not None
+        if not needs_clearance or owner._clearance_done():
+            self._goto("start")
+            return
+        owner._ensure_systems_on(state)
+        if owner._radio_quiet() and (
+                not owner.state.has_ifr_clearance
+                or now - owner.state.last_radio_at >= 15.0
+        ) and owner._request_clearance_via_fo():
+            owner.state.has_ifr_clearance = True
+            if not owner.state.clearance_asked_at:
+                owner.state.clearance_asked_at = now
+        if owner._clearance_position() is None:
+            # Nobody clears here: the transmission is the announcement, and
+            # after it has had time on the frequency the departure is the
+            # pilot's own under the rules being flown.
+            if (owner.state.last_radio_at > 0.0
+                    and now - owner.state.last_radio_at >= 12.0) \
+                    or now - owner.state.phase_entered_at \
+                    > owner.CLEARANCE_TIMEOUT:
+                self._goto("start")
+            return
+        if owner.state.clearance_asked_at \
+                and now - owner.state.clearance_asked_at \
+                > owner.CLEARANCE_TIMEOUT:
+            owner._phase_overdue(
+                "clearance", now - owner.state.clearance_asked_at, 0.0,
+                "Still waiting for the rotorcraft clearance; asking again")
 
     def _start(self, state) -> None:
         """Best-effort engine start with flat collective, brake release, and clutch."""
+        if not self._checklist_ready("preflight") \
+                or not self._checklist_ready("before_start"):
+            return
         self._collective(5.0)
         if not self.state.systems_sent:
             self.state.systems_sent = True
@@ -958,7 +1033,8 @@ class RotorcraftFlight:
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and running)
         if running and rotor_ok:
             self._checklist("after_start")
-            self._goto("hover")
+            if self._checklist_ready("after_start"):
+                self._goto("hover")
             return
         if self._elapsed() > START_TIMEOUT_S \
                 and getattr(self, "_start_overdue_said", "") != "start":
@@ -996,6 +1072,91 @@ class RotorcraftFlight:
         if ias_kt is not None:
             director.speed(ias_kt)
 
+    def _checklist_ready(self, name: str) -> bool:
+        """The owner's true-completion gate when the full FO is present."""
+        ready = getattr(self.owner, "_checklist_ready", None)
+        return bool(ready(name)) if ready is not None else True
+
+    def _readback_pending(self) -> bool:
+        """Whether the clearance being waited on is still unacknowledged."""
+        pending = getattr(self.session, "pending", None)
+        return bool(pending is not None
+                    and getattr(pending, "readback_required", False)
+                    and not getattr(pending, "read_back", False))
+
+    def _broadcast_release(self, what: str) -> bool:
+        """Whether the frequency clears nobody, so the announcement is it."""
+        station = getattr(self.session, "current_station", None)
+        try:
+            if station is not None and self.owner.brain.issues_clearances(station):
+                return False
+        except Exception:
+            pass
+        if getattr(station, "position", "") not in (
+                "CTAF", "UNICOM", "INFO", "AFIS", "RDO", ""):
+            return False
+        # The shared radio worker makes ordinary calls. A rotorcraft's
+        # direct final is not necessarily shaped like the fixed-wing
+        # circuit that worker recognizes, so short final is announced here
+        # as well; at a field that clears nobody, that call is the release.
+        if what == "landing" and not getattr(self, "_final_announced", False):
+            say = getattr(self.owner, "_fo_say", None)
+            if say is not None and say("final"):
+                self._final_announced = True
+        if what == "landing" and getattr(self, "_final_announced", False):
+            self.session.cleared_landing = True
+            self._emit("info", "No landing clearance on this frequency; "
+                       "landing after the final call",
+                       "autonomous.rotorcraft.land.broadcast")
+            return True
+        owner_state = getattr(self.owner, "state", None)
+        if owner_state is None:
+            return False
+        entered = float(getattr(owner_state, "phase_entered_at", 0.0) or 0.0)
+        last_radio = float(getattr(owner_state, "last_radio_at",
+                                   float("-inf")) or float("-inf"))
+        elapsed = time.monotonic() - entered if entered > 0.0 else self._elapsed()
+        radio_ready = last_radio >= entered if entered > 0.0 \
+            else self._elapsed() >= 20.0
+        if not radio_ready or elapsed < 20.0:
+            return False
+        if what == "departure":
+            self.session.cleared_takeoff = True
+            self.session.cleared_takeoff_at = time.monotonic()
+            self._emit("info", "No tower on this frequency; departing after "
+                       "self-announcement",
+                       "autonomous.rotorcraft.depart.broadcast")
+        else:
+            self.session.cleared_landing = True
+            self._emit("info", "No landing clearance on this frequency; "
+                       "landing after the final call",
+                       "autonomous.rotorcraft.land.broadcast")
+        return True
+
+    def _departure_authorized(self, state) -> bool:
+        """Whether the rotorcraft may lift."""
+        if getattr(self.session, "cleared_takeoff", False) \
+                or getattr(self.session, "phase", None) in (
+                    Phase.LINED_UP, Phase.TAKEOFF):
+            return not self._readback_pending()
+        return self._broadcast_release("departure")
+
+    def _landing_authorized(self, state) -> bool:
+        """Whether the rotorcraft may land at this field."""
+        if getattr(self.session, "cleared_landing", False):
+            return not self._readback_pending()
+        return self._broadcast_release("landing")
+
+    def _assigned_altitude(self, fallback: float) -> float:
+        """Controller altitude where one stands, the plan otherwise."""
+        return float(getattr(self.session, "assigned_altitude_ft", 0.0)
+                     or fallback)
+
+    def _assigned_speed(self, fallback: float) -> float:
+        """Controller speed where one stands, the profile otherwise."""
+        return float(getattr(self.session, "assigned_speed_kt", 0.0)
+                     or fallback)
+
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""
         self._send(b"PARKING_BRAKE_SET", 0)
@@ -1015,15 +1176,26 @@ class RotorcraftFlight:
             self._send_tail_rotor(0)
             self._send(STEERING_SET, 0)
             return
-        self._hold_hover(state)
         self._checklist("taxi")
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
-        if rotor_ok and self._elapsed() > 8.0:
-            self._checklist("before_takeoff")
-            self._goto("departure")
-        elif self._elapsed() > 120.0:
-            self._checklist("before_takeoff")
-            self._goto("departure")
+        ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
+        if not ready:
+            return
+        self._checklist("before_takeoff")
+        if not self._checklist_ready("before_takeoff"):
+            return
+        if not self._departure_authorized(state):
+            # Waiting for the tower is not a hover check: the skids stay on
+            # the deck at flat pitch until the release exists.
+            if on_ground:
+                self._collective(5.0)
+                self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+                self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
+                self._send_tail_rotor(0)
+                self._send(STEERING_SET, 0)
+            return
+        self._hold_hover(state)
+        self._goto("departure")
 
     def _departure(self, state) -> None:
         """Accelerate cleanly past H-V floor, retract wheeled gear if fitted, and climb."""
@@ -1055,12 +1227,14 @@ class RotorcraftFlight:
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         if agl > 150.0 and vs > 0.0:
             self._set_gear(False)
-        self._sync_afcs(state, alt_ft=self.state.cruise_alt_ft,
+        alt_t = self._assigned_altitude(self.state.cruise_alt_ft)
+        ias_t = self._assigned_speed(self.state.ias_cruise_kt)
+        self._sync_afcs(state, alt_ft=alt_t,
                         hdg_true=self._desired_track(state),
-                        ias_kt=self.state.ias_cruise_kt)
+                        ias_kt=ias_t)
         self._fly(state, agl_target=None,
-                  alt_target=self.state.cruise_alt_ft,
-                  ias_target=self.state.ias_cruise_kt,
+                  alt_target=alt_t,
+                  ias_target=ias_t,
                   vs_target=self._profile.climb_vs_fpm,
                   throttle=THROTTLE_CLIMB)
         if (state.altitude_ft or 0.0) >= self.state.cruise_alt_ft - 150.0 \
@@ -1087,12 +1261,14 @@ class RotorcraftFlight:
 
     def _descent(self, state) -> None:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-        self._sync_afcs(state, alt_ft=self.state.pattern_alt_ft,
+        alt_t = self._assigned_altitude(self.state.pattern_alt_ft)
+        ias_t = self._assigned_speed(self.state.ias_approach_kt)
+        self._sync_afcs(state, alt_ft=alt_t,
                         hdg_true=self._desired_track(state),
-                        ias_kt=self.state.ias_approach_kt)
+                        ias_kt=ias_t)
         self._fly(state, agl_target=None,
-                  alt_target=self.state.pattern_alt_ft,
-                  ias_target=self.state.ias_approach_kt,
+                  alt_target=alt_t,
+                  ias_target=ias_t,
                   vs_target=-self._profile.climb_vs_fpm,
                   throttle=THROTTLE_CRUISE)
         dist = self._distance_nm(state)
@@ -1115,7 +1291,7 @@ class RotorcraftFlight:
         # descend into the hover over the spot.
         if ias > self.state.ias_approach_kt + 5.0 or agl > FINAL_AGL_FT + 100:
             self._fly(state, agl_target=FINAL_AGL_FT + 100.0,
-                      ias_target=self.state.ias_approach_kt,
+                      ias_target=self._assigned_speed(self.state.ias_approach_kt),
                       vs_target=-400.0, throttle=THROTTLE_CRUISE)
         else:
             # The walk-down: the speed bleeds off with the height --
@@ -1126,14 +1302,22 @@ class RotorcraftFlight:
             span = top - 50.0
             frac = _clamp((agl - 50.0) / span, 0.0, 1.0) if span > 0 \
                 else 0.0
-            ias_t = 20.0 + frac * max(
-                0.0, self.state.ias_approach_kt - 20.0)
+            approach_kt = self._assigned_speed(self.state.ias_approach_kt)
+            ias_t = 20.0 + frac * max(0.0, approach_kt - 20.0)
             self._fly(state, agl_target=0.0,
                       ias_target=max(ias_t, 15.0),
                       vs_target=self._profile.landing_vs_fpm,
                       throttle=THROTTLE_CRUISE)
         if agl <= FLARE_AGL_FT + 20.0:
             self._checklist("before_landing")
+            if not self._checklist_ready("before_landing") \
+                    or not self._landing_authorized(state):
+                self._fly(state,
+                          agl_target=max(HOVER_AGL_FT,
+                                         min(agl, FINAL_AGL_FT)),
+                          ias_target=0.0, vs_target=0.0,
+                          throttle=THROTTLE_CRUISE)
+                return
             self._goto("landing")
 
     def _approach_to_the_spot(self, state, agl: float,
@@ -1172,6 +1356,14 @@ class RotorcraftFlight:
         past = dist > nearest + 0.02 and nearest < 0.15 and agl < 150.0
         if over or past:
             self._checklist("before_landing")
+            if not self._checklist_ready("before_landing") \
+                    or not self._landing_authorized(state):
+                self._fly(state,
+                          agl_target=max(HOVER_AGL_FT,
+                                         min(agl, FINAL_AGL_FT)),
+                          ias_target=0.0, vs_target=0.0,
+                          throttle=THROTTLE_CRUISE)
+                return
             self._goto("landing")
 
     def _landing(self, state) -> None:
@@ -1484,6 +1676,7 @@ class RotorcraftFlight:
             coll = self.state.coll_trim
         self._prev_coll = coll
         coll_delta = coll - prev_coll
+        self._collective_demand_pct = coll
         if not afcs_owning:
             self._collective(coll)
 
@@ -1613,6 +1806,7 @@ class RotorcraftFlight:
 
     def _collective(self, pct: float) -> None:
         pct = _clamp(pct, 0.0, 100.0)
+        self._collective_last_pct = pct
         # The collective axis is signed like a joystick's: -16383 is the
         # floor. A bare 0..16384 put zero collective at mid-stick.
         self._send(COLLECTIVE_SET, int(-16383.0 + pct / 100.0 * 32766.0))
@@ -1696,7 +1890,7 @@ class RotorcraftFlight:
             self._send(CYCLIC_LONG_SET, CYCLIC_MAX * _cyclic_dir(self))
         torque = float(getattr(state, "eng_torque_pct", 0.0) or 0.0)
         tq_red = self._limits.tq_takeoff_pct or 100.0
-        if tq_red * 0.97 <= torque <= tq_red * 1.30:
+        if tq_red * 0.97 <= torque <= tq_red * 1.80:
             # At red line the collective comes off, whatever else wants.
             self._collective(max(0.0, self.state.coll_trim - 8.0))
             coll_overrode = True
@@ -1742,6 +1936,30 @@ class RotorcraftFlight:
                 coll_overrode = True
         else:
             self._settled_at = None
+
+        # Turbine temperature, gas-producer and crankshaft limits do not
+        # have a lever of their own here: the collective is what asks the
+        # engine for that power. When the shared engine watch has walked
+        # the power ceiling down, this tick's collective demand is reduced
+        # by the same fraction without ever raising an already-low lever.
+        if not autorotating and self.state.stage not in ("shutdown", "done"):
+            cap_for = getattr(self.owner, "_engine_limit_cap", None)
+            if callable(cap_for):
+                try:
+                    rating_for = getattr(self.owner,
+                                         "_takeoff_rating_active", None)
+                    takeoff = (bool(rating_for(state))
+                               if callable(rating_for)
+                               else self.state.stage in ("hover", "departure"))
+                    cap = float(cap_for(state, takeoff=takeoff))
+                except Exception:
+                    cap = 1.0
+                if 0.0 < cap < 1.0:
+                    demand = getattr(self, "_collective_demand_pct",
+                                     self.state.coll_trim)
+                    allowed = demand * cap
+                    if getattr(self, "_collective_last_pct", 0.0) > allowed:
+                        self._collective(allowed)
 
         g = float(getattr(state, "g_force", 1.0) or 0.0)
         if getattr(self.owner, "_envelope_protection", True) \
@@ -1823,11 +2041,111 @@ class RotorcraftFlight:
             return gs
         return gs * math.cos(math.radians(float(track) - hdg))
 
+    def _weather_deviation_track(self, state) -> float | None:
+        """The approved weather-deviation heading, degrees true, or None.
+
+        The shared FO weather watch owns detection, the ATC request and the
+        urgent decision. The rotorcraft machine owns the controls, so the
+        clearance is flown here through the pedal loop rather than through
+        the fixed-wing autopilot's heading bug.
+        """
+        session = self.session
+        if session is None or not getattr(session, "weather_deviation_at", 0.0):
+            return None
+        owner = self.owner
+        clear_weather = getattr(owner, "_clear_weather_deviation", None)
+        if not getattr(owner, "_weather_reactions", True):
+            if callable(clear_weather):
+                clear_weather(session)
+            return None
+        if getattr(state, "on_ground", True) \
+                or self.state.stage not in (
+                    "departure", "climb", "cruise", "descent"):
+            return None
+        if getattr(session, "assigned_heading", None) is not None:
+            if callable(clear_weather):
+                clear_weather(session)
+            self._emit("info",
+                       "Weather deviation ended: ATC assigned a new heading",
+                       "autonomous.weather.deviation_amended")
+            return None
+
+        elapsed = time.monotonic() - float(session.weather_deviation_at)
+        scan_after = 60.0
+        clear = True
+        rejoin_valid = False
+        if elapsed >= scan_after:
+            scan = getattr(owner, "_weather_rejoin_clear", None)
+            if callable(scan):
+                try:
+                    clear, rejoin_valid = scan(state, session)
+                except Exception:
+                    clear = False
+            else:
+                clear = False
+        if elapsed >= scan_after and clear:
+            rejoin = getattr(session, "weather_deviation_rejoin", "") or ""
+            if rejoin and rejoin_valid:
+                session.route_direct = rejoin
+            if callable(clear_weather):
+                clear_weather(session)
+            say = getattr(owner, "_fo_say", None)
+            if callable(say):
+                say("clear_of_weather")
+            self._emit("info",
+                       "Clear of the weather deviation: resuming the route",
+                       "autonomous.weather.deviation_complete")
+            return None
+        if elapsed >= scan_after and not clear:
+            last = float(getattr(self, "_weather_reclearance_at", 0.0) or 0.0)
+            say = getattr(owner, "_fo_say", None)
+            if elapsed >= 300.0 and time.monotonic() - last >= 90.0 \
+                    and callable(say) and say("weather_deviation"):
+                self._weather_reclearance_at = time.monotonic()
+
+        degrees = int(getattr(session, "weather_deviation_degrees", 0) or 30)
+        side = (getattr(session, "weather_deviation_side", "") or "left").lower()
+        sign = -1.0 if side.startswith("l") else 1.0
+        course = float(getattr(session, "weather_deviation_course", -1.0) or -1.0)
+        if course < 0.0:
+            course = float(getattr(state, "track_true", 0.0)
+                           or getattr(state, "heading_true", 0.0) or 0.0)
+        if elapsed >= scan_after and not clear:
+            # Probe progressively smaller offsets back toward the rejoin leg
+            # and fly the tightest one still clear, rather than hold a
+            # parallel heading forever.
+            try:
+                from ...weather.enroute import scan_route
+                route_scan = owner._weather_route_scan_course
+                cells_for = owner._enroute_weather_cells
+                rejoin_course, ahead_nm = route_scan(state, session)
+                cells = cells_for(state)
+                for fraction in (0.25, 0.5, 0.75, 1.0):
+                    candidate = int(round(degrees * fraction))
+                    probe = (rejoin_course + sign * candidate + 360.0) % 360.0
+                    hits, _coverage = scan_route(
+                        cells, state.latitude, state.longitude, probe,
+                        getattr(state, "altitude_ft", 0.0),
+                        ahead_nm=ahead_nm, width_nm=10.0)
+                    if not hits:
+                        degrees = candidate
+                        course = rejoin_course
+                        break
+            except Exception:
+                pass
+        return (course + sign * degrees + 360.0) % 360.0
+
     def _desired_track(self, state) -> float:
         """Where to point in degrees true: landing spot, assigned heading, route, or dest."""
         if self.state.stage == "landing" \
                 and getattr(self, "_land_hdg", None) is not None:
             return self._land_hdg
+        owner_state0 = getattr(self.owner, "state", None)
+        if owner_state0 is not None:
+            avoid = float(getattr(owner_state0, "avoid_heading", -1.0) or -1.0)
+            avoid_until = float(getattr(owner_state0, "avoid_until", 0.0) or 0.0)
+            if avoid >= 0.0 and time.monotonic() < avoid_until:
+                return avoid
         assigned = getattr(self.session, "assigned_heading", None)
         if assigned is not None:
             if getattr(state, "has_position", False):
@@ -1835,6 +2153,9 @@ class RotorcraftFlight:
                 return to_true(float(assigned),
                                variation(state.latitude, state.longitude))
             return float(assigned)
+        weather = getattr(self, "_weather_track", None)
+        if weather is not None:
+            return weather
         avoid_deg = float(getattr(getattr(self.owner, "state", None), "avoidance_offset_deg", 0.0) or 0.0)
         # Follow active route waypoints en-route before flying direct to destination.
         brain = getattr(self.owner, "brain", None)

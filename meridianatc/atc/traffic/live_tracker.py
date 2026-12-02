@@ -2,23 +2,12 @@ from __future__ import annotations
 
 from ._shared import (
     FT_PER_HPA,
-    GIVE_WAY_DEG,
-    GIVE_WAY_HEAD_ON_DEG,
-    GIVE_WAY_HEAD_ON_M,
-    GIVE_WAY_M,
-    GIVE_WAY_STUCK_M,
-    GIVE_WAY_STUCK_S,
-    HOLD_SHORT_EVERY_S,
-    INITIAL_CLIMB_FT,
-    LANDING_CLEARANCE_NM,
     LIFTOFF_AFTER_S,
     LINED_UP_DEG,
     LIVE_AHEAD_DEG,
     LIVE_ALIGNED_DEG,
-    LIVE_BEHIND_NM,
     LIVE_CENTRELINE_M,
     LIVE_FINAL_M,
-    LIVE_GO_AROUND_NM,
     LIVE_PARKED_S,
     LIVE_ROLL_MS,
     LIVE_RUNWAY_M,
@@ -28,10 +17,8 @@ from ._shared import (
     M_PER_DEG,
     OBSERVED_CEILING_FT,
     PARKED_RANGE_NM,
-    PILOT_FINAL_NM,
     PUSHBACK_DEG,
     PUSHBACK_KT,
-    RELEASE_GAP_S,
     ROLLING_KT,
     RUNWAY_LENGTH_NM,
     RUNWAY_WIDTH_NM,
@@ -42,11 +29,7 @@ from ._shared import (
     Flight,
     ParkedObserved,
     UserAircraft,
-    _runway_key,
-    _said_route,
-    _spell_route,
     _squawk,
-    bearing_deg,
     by_icao,
     decision,
     every_language,
@@ -57,7 +40,6 @@ from ._shared import (
     offset_from_track,
     perftable,
     reply_language,
-    runway_traffic,
     wake_suffix,
 )
 
@@ -523,7 +505,9 @@ class LiveTrackerMixin:
             flight.heading = one.heading
         flight.ground_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm
+        flight.track = getattr(one, "track", flight.heading)
         flight.on_ground = one.on_ground
+        self._blend_readback(flight, now)
 
         to_run = self._final_distance(one)
         flight.distance_nm = to_run if to_run is not None else haversine_nm(
@@ -912,6 +896,19 @@ class LiveTrackerMixin:
         flight.heading = one.heading
         flight.altitude_ft = one.altitude_ft
         flight.ground_speed_kt = one.ground_speed_kt
+        weather = getattr(self.field, "weather", None)
+        wind_deg = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+        wind_kt = float(getattr(weather, "wind_kt", 0.0) or 0.0)
+        flight.wind_deg = wind_deg
+        flight.wind_kt = wind_kt
+        if not one.on_ground:
+            from ..flying import airspeed_from_ground
+            flight.air_speed_kt = airspeed_from_ground(
+                one.ground_speed_kt,
+                float(getattr(one, "track", 0.0) or one.heading or 0.0),
+                wind_deg, wind_kt)
+        else:
+            flight.air_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm
         flight.arriving = arriving
         final = self._final_for(one) if arriving and not one.on_ground \
@@ -974,6 +971,37 @@ class LiveTrackerMixin:
                  why="traffic.live.managed")
         return True
 
+    # Seconds taken to ease a managed aeroplane back onto the feed's
+    # position: long enough not to teleport, short enough not to fly a
+    # stale compromise around the circuit.
+    FEED_BLEND_S = 5.0
+
+    def _blend_readback(self, flight: Flight, now: float) -> None:
+        """Ease the pose just read onto the one the model last flew."""
+        start = getattr(flight, "_feed_blend_at", 0.0)
+        end = getattr(flight, "_feed_blend_until", 0.0)
+        origin = getattr(flight, "_feed_blend_from", None)
+        if origin is None:
+            return
+        if now >= end or end <= start:
+            flight._feed_blend_from = None
+            return
+        share = max(0.0, min(1.0, (now - start) / (end - start)))
+        share = share * share * (3.0 - 2.0 * share)
+        lat0, lon0, alt0, hdg0, gs0, vs0, track0 = origin
+        keep = 1.0 - share
+        flight.latitude = lat0 * keep + flight.latitude * share
+        flight.longitude = lon0 * keep + flight.longitude * share
+        flight.altitude_ft = alt0 * keep + flight.altitude_ft * share
+        turn = (flight.heading - hdg0 + 540.0) % 360.0 - 180.0
+        flight.heading = (hdg0 + turn * share) % 360.0
+        swing = (flight.track - track0 + 540.0) % 360.0 - 180.0
+        flight.track = (track0 + swing * share) % 360.0
+        flight.ground_speed_kt = (gs0 * keep
+                                  + flight.ground_speed_kt * share)
+        flight.vertical_rate_fpm = (vs0 * keep
+                                    + flight.vertical_rate_fpm * share)
+
     def _unadopt(self, flight: Flight, now: float,
                  why: str = "traffic.live.managed off") -> None:
         """Hand an adopted live aeroplane back to the feed: the managed
@@ -987,6 +1015,13 @@ class LiveTrackerMixin:
         self._live_stands.pop(object_id, None)
         self._release_all(flight)
         flight.observed = True
+        flight._feed_blend_at = now
+        flight._feed_blend_until = now + self.FEED_BLEND_S
+        flight._feed_blend_from = (
+            flight.latitude, flight.longitude, flight.altitude_ft,
+            flight.heading, flight.ground_speed_kt,
+            flight.vertical_rate_fpm,
+            getattr(flight, "track", flight.heading))
         flight.airborne_model = False
         flight.on_layout = False
         flight.taxi = None

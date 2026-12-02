@@ -19,5 +19,21 @@
    "steer.authority.4": 20.89676486181756,
    "rotate.pitch": 4.593868732452393
   }
+ },
+ "SR22": {
+  "schema": 2,
+  "trims": {
+   "taxi": 0.2014127876623288
+  },
+  "scales": {
+   "rotation": 1.5625
+  },
+  "signs": {},
+  "values": {
+   "brake.authority.0": 50.29324630950417,
+   "taxi.breakaway": 0.3516802641311587,
+   "brake.authority.1": 29.609966887990566,
+   "rotate.pitch": 10.873567
+  }
  }
 }

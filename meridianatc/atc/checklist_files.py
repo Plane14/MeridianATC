@@ -442,9 +442,7 @@ def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
         return False
     if xplane and (vendors & _MSFS_ONLY_VENDORS):
         return False
-    if msfs and vendors == _XPLANE_ONLY_VENDORS:
-        return False
-    return True
+    return not (msfs and vendors == _XPLANE_ONLY_VENDORS)
 
 
 _ADDON_INDEX_LOCK = threading.Lock()
@@ -467,7 +465,7 @@ def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str],
             stamp_list.append((path.name, None, None))
     stamp = tuple(stamp_list)
     with _ADDON_INDEX_LOCK:
-        if _ADDON_INDEX_STAMP == stamp:
+        if stamp == _ADDON_INDEX_STAMP:
             return _ADDON_INDEX
     entries: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]] = []
     for path in paths:

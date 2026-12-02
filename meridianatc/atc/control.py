@@ -196,6 +196,7 @@ class Pid:
             self._i = max(-cap, min(cap, self._i))
         self._prev_error = None
         self._prev_measure = None
+        self._prev_t = None
         self._d_filt = None
         self._saturated = False
         self._out = output

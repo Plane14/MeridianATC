@@ -230,6 +230,22 @@ def resolve_envelope(
         or getattr(performance, "ceiling_ft", 0.0)
         or 0.0
     )
+    if ceiling_ft > 0.0 and not pressurized and state is not None:
+        capacity = float(getattr(state, "oxygen_capacity_liters", 0.0) or 0.0)
+        remaining = float(getattr(state, "oxygen_remaining_liters", 0.0) or 0.0)
+        unavailable = getattr(state, "unavailable", ()) or ()
+        oxygen_available = bool(
+            capacity > 0.0
+            and (remaining > 0.0
+                 or "oxygen_remaining_liters" not in unavailable
+                 or getattr(state, "oxygen_on", False))
+        )
+        # A service ceiling is an engine/wing number, not evidence that the
+        # occupants can breathe there. EASA/FAA operational practice keeps an
+        # unpressurised crew below 10,000 ft without supplemental oxygen;
+        # with a charged bottle the shared ceiling is the practical 25,000 ft
+        # hypoxia limit rather than a licence to cruise there indefinitely.
+        ceiling_ft = min(ceiling_ft, 25000.0 if oxygen_available else 10000.0)
 
     touchdown_kt = float(getattr(performance, "touchdown_kt", 0.0) or 0.0)
     default_floor = max(25.0, min(45.0, touchdown_kt * 0.95)) if 0.0 < touchdown_kt < 48.0 else 45.0

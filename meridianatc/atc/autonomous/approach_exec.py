@@ -417,7 +417,8 @@ class ApproachExecMixin:
         self._apply_flight_director(
             state, altitude=self._final_alt_bug(recipe.field_elev_ft),
             vs_fpm=self._recipe_vertical(state, recipe),
-            speed_kt=self._approach_speed(state))
+            speed_kt=self._approach_speed(state),
+            max_sink_fpm=1800.0)
 
     def _established_on_final(self, state, recipe) -> bool:
         """Close on the final's course and centreline, strictly enough
@@ -488,7 +489,8 @@ class ApproachExecMixin:
             state, altitude=altitude,
             vs_fpm=vs,
             heading=self._magnetic(heading, state),
-            speed_kt=self._approach_speed(state))
+            speed_kt=self._approach_speed(state),
+            max_sink_fpm=1800.0)
 
     def _fly_visual_final(self, state) -> bool:
         """The final with no procedure behind it: the extended centreline

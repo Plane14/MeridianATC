@@ -551,7 +551,8 @@ class SharedHelpersMixin:
     def _apply_flight_director(self, state, altitude: float = 0.0,
                              vs_fpm: float = 0.0, heading: float = -1.0,
                              speed_kt: float = 0.0,
-                             prefer_vs: bool = False) -> None:
+                             prefer_vs: bool = False,
+                             max_sink_fpm: float = 0.0) -> None:
         """Put the assigned numbers on the autopilot, managed or direct.
 
         ``heading`` < 0 means "not commanded"; ``vs_fpm`` nonzero means a
@@ -600,8 +601,16 @@ class SharedHelpersMixin:
         # the same breath it was asked for.
         vs_demanded = bool(vs_fpm)
         if vs_fpm:
-            vs_fpm = max(lim["vs_dn_fpm"], min(float(vs_fpm),
-                                             lim["vs_up_fpm"]))
+            down_limit = float(lim["vs_dn_fpm"])
+            if max_sink_fpm > 0.0:
+                # A published steep approach is a procedure requirement,
+                # not a normal-descent-rate preference. The class's 500 or
+                # 800 fpm planning figure cannot fly London City's 5.5
+                # degrees; within the hard maneuvering cap the profile's
+                # sink is therefore allowed through.
+                down_limit = min(down_limit, -abs(float(max_sink_fpm)))
+            vs_fpm = max(down_limit, min(float(vs_fpm),
+                                         lim["vs_up_fpm"]))
             # The capture shape: an unshaped demand holds the full rate
             # all the way to the target, and the level-off gate -- inside
             # two hundred feet *and* slower than two hundred a minute --
@@ -897,7 +906,7 @@ class SharedHelpersMixin:
         mach = float(getattr(state, "airspeed_mach", 0.0) or 0.0)
         overspeed = (barber > 0.0 and ias >= barber * 0.97) \
             or (max_mach > 0.0 and mach >= max_mach - 0.005)
-        limit_cap = self._engine_limit_cap(state)
+        limit_cap = self._current_engine_limit_cap(state)
         if overspeed:
             # At the red line -- knots low down, mach high up -- the lever
             # comes down, whatever the target.

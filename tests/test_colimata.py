@@ -367,7 +367,7 @@ def test_transponder_wipers_and_emergency_controls_are_explicit():
     writes = set(d.sim.writes)
     assert ("Colimata/CON_CC_TRANS_sw_on_stby_i", 1.0) in writes
     assert ("Colimata/CON_CC_TRANS_sw_alt_on_off_i", 1.0) in writes
-    for wheel, digit in zip(("1000", "0100", "0010", "0001"), "1207"):
+    for wheel, digit in zip(("1000", "0100", "0010", "0001"), "1207", strict=False):
         assert (f"Colimata/CON_CC_TRANS_code_{wheel}_i", float(digit)) in writes
     assert ("Colimata/CON_CC_WIPERS_mode_L_i", 2.0) in writes
     assert ("Colimata/CON_CC_WIPERS_mode_R_i", 2.0) in writes
@@ -435,6 +435,7 @@ def test_panel_control_refuses_unknown_indicators_and_arrays():
 def test_every_source_colimata_dataref_is_in_the_surface_catalogue():
     import re
     from pathlib import Path
+
     from meridianatc.atc.colimata_surface import BY_PATH
 
     root = Path(__file__).parents[1]

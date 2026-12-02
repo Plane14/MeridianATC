@@ -5,8 +5,6 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-import pytest
-
 
 def test_perftable_a359_and_ceiling_clamp():
     from meridianatc.atc.perftable import ceiling_for, clamp_cruise_altitude, type_perf

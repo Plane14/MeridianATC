@@ -67,6 +67,7 @@ class KinematicsMixin:
                                   + circuit_height_agl(flight) + 500.0)
             flight.ground_speed_kt = ias_to_tas(
                 flight.performance.cruise_kt, flight.altitude_ft)
+            flight.air_speed_kt = flight.ground_speed_kt
             flight.heading = (from_where + 180.0) % 360.0
             flight.on_ground = False
             return
@@ -87,6 +88,7 @@ class KinematicsMixin:
                                                 GLIDE_FT_PER_NM)
             flight.ground_speed_kt = approach_speed(flight.distance_nm,
                                                     flight.performance)
+            flight.air_speed_kt = flight.ground_speed_kt
             flight.on_ground = False
             return
 
@@ -97,6 +99,7 @@ class KinematicsMixin:
                                                         0.04)
         flight.altitude_ft = self._surface_ft(flight)
         flight.ground_speed_kt = 0.0
+        flight.air_speed_kt = 0.0
         flight.on_ground = True
 
     def _stop_flying(self, flight: Flight) -> None:
@@ -144,6 +147,7 @@ class KinematicsMixin:
                 flight.latitude, flight.longitude, *nav.points[1][:2])
         flight.ground_speed_kt = ias_to_tas(
             flight.performance.cruise_kt, flight.altitude_ft)
+        flight.air_speed_kt = flight.ground_speed_kt
         flight.on_ground = False
         flight.procedure_nav = nav
         end = self._threshold(flight.runway)
@@ -162,8 +166,13 @@ class KinematicsMixin:
         assignment is taken away.
         """
         target = flight.target
+        weather = getattr(self.field, "weather", None)
+        if weather is not None:
+            flight.wind_deg = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+            flight.wind_kt = float(getattr(weather, "wind_kt", 0.0) or 0.0)
         target.hold = False
         target.turn = ""
+        target.course = None
         target.accel_kt_s = None
         target.max_descent_fpm = None
         end = self._threshold(flight.runway)
@@ -308,9 +317,14 @@ class KinematicsMixin:
             self._steer_hold(flight, target)
         else:
             self._steer_procedure(flight, target)
+        # Phase steering is navigation over the ground; an assigned ATC
+        # heading is the direction the nose is told to point.
+        if target.heading is not None and not flight.on_ground:
+            target.course = target.heading
         # And what it was told, which beats all of that.
         if flight.assigned_heading is not None:
             target.heading = flight.assigned_heading
+            target.course = None
         if flight.assigned_altitude_ft is not None:
             target.altitude_ft = flight.assigned_altitude_ft
         if (flight.assigned_speed_kt is not None and not target.hold
@@ -721,7 +735,8 @@ class KinematicsMixin:
         if flight.phase == "takeoff":
             if not flight.on_ground:
                 pass                     # once off, it stays off
-            elif flight.ground_speed_kt < performance.rotate_kt:
+            elif getattr(flight, "air_speed_kt", flight.ground_speed_kt)\
+                    < performance.rotate_kt:
                 flight.rotate_at = None
             else:
                 now = self._flown_at

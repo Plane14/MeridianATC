@@ -586,7 +586,7 @@ class SimConnectSource:
 
     def release_overrides(self) -> None:
         """No persistent joystick override flags on SimConnect."""
-        return None
+        return
 
     # Variable name, attribute, the unit the wrapper actually returns, and how
     # often it is worth asking.
@@ -2113,10 +2113,11 @@ class SimConnectSource:
             return self._send(hz_event, encode_hz(value))
         if known == "bcd":
             if not bcdable:
-                if standby and self._wasm_bridge is not None and getattr(self._wasm_bridge, "available", False):
-                    if self._wasm_bridge.set_com_standby_hz(encode_hz(value), radio=int(radio)):
-                        return True
-                return False
+                return bool(
+                    standby and self._wasm_bridge is not None
+                    and getattr(self._wasm_bridge, "available", False)
+                    and self._wasm_bridge.set_com_standby_hz(
+                        encode_hz(value), radio=int(radio)))
             packed = encode_bcd16(value)
             return bool(packed) and self._send(bcd_event, packed)
 
@@ -2141,10 +2142,12 @@ class SimConnectSource:
                     and self._took(key, value):
                 self._freq_event_style[key] = "bcd"
                 return True
-        if standby and self._wasm_bridge is not None and getattr(self._wasm_bridge, "available", False):
-            if self._wasm_bridge.set_com_standby_hz(encode_hz(value), radio=int(radio)) and self._took(key, value):
-                return True
-        return False
+        return bool(
+            standby and self._wasm_bridge is not None
+            and getattr(self._wasm_bridge, "available", False)
+            and self._wasm_bridge.set_com_standby_hz(
+                encode_hz(value), radio=int(radio))
+            and self._took(key, value))
 
     def _reads(self, key: tuple[int, bool], wanted: float) -> bool:
         """Whether a radio is already showing a frequency."""
@@ -2381,9 +2384,9 @@ class SimConnectSource:
             return self.execute_rpn(target[4:])
         if target.startswith(("B:", "b:")):
             ie = getattr(self, "_input_event_bridge", None)
-            if ie is not None and getattr(ie, "available", False):
-                if ie.write(target, float(value)):
-                    return True
+            if (ie is not None and getattr(ie, "available", False)
+                    and ie.write(target, float(value))):
+                return True
             if self.execute_rpn(f"{float(value)} (>{target})"):
                 return True
         if self._sim is None:

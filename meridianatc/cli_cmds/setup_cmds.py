@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-import sys
 import time
-from pathlib import Path
-import yaml
-
-from .sim_cmds import _controllers_why
 
 from .common import (
-    CONFIG_PATH, Config, Console, NavDB, Panel, STYLES, Table,
-    __version__, _apply_overrides, _coerce, _port, _print_event,
-    _resolve, _set_fields, _set_flight, command_hint, channel_name,
-    console, log_dir, logs, POSITION_SUFFIX, VoicesMissing,
+    Config,
+    NavDB,
+    Panel,
+    Table,
+    VoicesMissing,
+    _resolve,
+    command_hint,
+    console,
 )
+from .sim_cmds import _controllers_why
 
 
 def _cli():
@@ -372,7 +372,6 @@ def cmd_sound_test(args) -> int:
 
 def _cabin_test(config) -> bool:
     """Play one crew line through the crew's own output. True if it played."""
-    import time
 
     from ..audio.io import CabinPlayer
     from ..audio.radio_fx import PROFILE_INTERCOM

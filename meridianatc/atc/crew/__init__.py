@@ -87,17 +87,37 @@ from __future__ import annotations
 
 from ._shared import *  # noqa: F403
 from ._shared import (
-    _about_how_long, _airline_code, _airline_from, _after_dark,
-    _cabin_names, _clock_now, _duration, _flight_number, _join,
-    _level, _manner, _ORIG_BOARDING_BED, _peak, _Pending, _place,
-    _PLURALS, _say, _service, _speaker_for, _spoken_name,
-    _stable_number, _thousands, _TWELVE_HOUR, _WORDS,
-    _cached_boarding_bed, _warm_boarding_bed,
+    _ORIG_BOARDING_BED,
+    _PLURALS,
+    _TWELVE_HOUR,
+    _WORDS,
+    _about_how_long,
+    _after_dark,
+    _airline_code,
+    _airline_from,
+    _cabin_names,
+    _cached_boarding_bed,
+    _clock_now,
+    _duration,
+    _flight_number,
+    _join,
+    _level,
+    _manner,
+    _peak,
+    _Pending,
+    _place,
+    _say,
+    _service,
+    _speaker_for,
+    _spoken_name,
+    _stable_number,
+    _thousands,
+    _warm_boarding_bed,
 )
 from .cabin import CabinMixin
-from .render import RenderMixin
 from .callouts import CalloutsMixin
 from .checklists import ChecklistsMixin
+from .render import RenderMixin
 
 
 class CrewDirector(CabinMixin, RenderMixin, CalloutsMixin, ChecklistsMixin):

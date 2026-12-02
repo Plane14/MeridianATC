@@ -1,13 +1,11 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     AutonomousPhase,
     Phase,
-    _nws_fade,
-    approach_flight,
-    auto_nav,
     capabilities,
-    fly,
     random,
     real_adapter,
 )
@@ -667,10 +665,8 @@ class PhasesGroundMixin:
         if sub == "secure":
             adapter = real_adapter(d)
             if adapter is not None:
-                try:
+                with contextlib.suppress(Exception):
                     adapter.shutdown_engines(state)
-                except Exception:
-                    pass
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
             # comes off too -- a parked aeroplane has no flight director.

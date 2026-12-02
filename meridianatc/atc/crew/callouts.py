@@ -2,12 +2,7 @@ from __future__ import annotations
 
 from ._shared import *
 from ._shared import (
-    _about_how_long, _airline_code, _airline_from, _after_dark,
-    _cabin_names, _clock_now, _duration, _flight_number, _join,
-    _level, _manner, _ORIG_BOARDING_BED, _peak, _Pending, _place,
-    _PLURALS, _say, _service, _speaker_for, _spoken_name,
-    _stable_number, _thousands, _TWELVE_HOUR, _WORDS,
-    _cached_boarding_bed, _warm_boarding_bed,
+    _Pending,
 )
 
 

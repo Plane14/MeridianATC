@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     AutonomousPhase,
     FlightSession,
@@ -112,10 +114,8 @@ class PushbackHelpersMixin:
         d = getattr(self, "_dir", None)
         adapter = real_adapter(d) if d is not None else None
         if adapter is not None:
-            try:
+            with contextlib.suppress(Exception):
                 adapter.on_phase(new_phase.value, state=getattr(self, "_last_state", None))
-            except Exception:
-                pass
         self._emit("info", f"Autonomous: {new_phase.value}", f"autonomous.phase.{new_phase.value}")
 
     def _set_error(self, message: str) -> None:

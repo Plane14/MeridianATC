@@ -121,7 +121,8 @@ def pitch_target(flight, surface_ft: float, light: bool,
     except in the flare, where the nose is simply held up.
     """
     phase = getattr(flight, "phase", "") or ""
-    speed = getattr(flight, "ground_speed_kt", 0.0) or 0.0
+    speed = (getattr(flight, "air_speed_kt", 0.0)
+             or getattr(flight, "ground_speed_kt", 0.0) or 0.0)
     vs_fpm = getattr(flight, "vertical_rate_fpm", 0.0) or 0.0
     if getattr(flight, "on_ground", True):
         # The takeoff roll is level until rotate_at; then the nose comes
@@ -164,8 +165,9 @@ def roll_target(flight, now: float, cap_deg: float) -> tuple:
     flight._att_prev_t = now
     if getattr(flight, "on_ground", True):
         return 0.0, rate
-    return bank_demand(rate, getattr(flight, "ground_speed_kt", 0.0) or 0.0,
-                       cap_deg), rate
+    speed = (getattr(flight, "air_speed_kt", 0.0)
+             or getattr(flight, "ground_speed_kt", 0.0) or 0.0)
+    return bank_demand(rate, speed, cap_deg), rate
 
 
 def step(flight, surface_ft: float, now: float, light: bool,

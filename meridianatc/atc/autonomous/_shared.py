@@ -327,6 +327,11 @@ class AutonomousState:
     ap_speed_mode: bool = False
     # Checklist tracking
     checklists_completed: set[str] = field(default_factory=set)
+    # Cards proven complete by the challenge-and-response runner, and
+    # cards the aircraft/rules book does not contain. The legacy completed
+    # set means only "already started"; these are the gates.
+    checklists_finished: set[str] = field(default_factory=set)
+    checklists_missing: set[str] = field(default_factory=set)
     # Checklists the runner was still busy for: owed in phase order,
     # each started on a later pass rather than abandoned mid-item.
     checklist_deferred: list[str] = field(default_factory=list)
