@@ -8,8 +8,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+import pytest
+
+_fastapi = pytest.importorskip("fastapi")
+_fastapi_testclient = pytest.importorskip("fastapi.testclient")
+FastAPI = _fastapi.FastAPI
+TestClient = _fastapi_testclient.TestClient
 
 from meridianatc.atc import checklist_files
 from meridianatc.atc.crew import CrewDirector

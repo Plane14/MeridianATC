@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
+import pytest
+
+_fastapi_testclient = pytest.importorskip("fastapi.testclient")
+TestClient = _fastapi_testclient.TestClient
 
 from meridianatc import config as cfg
 from meridianatc.web import server
