@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..sim.source import SimConnectSource
 from ..sim.state import combustion
@@ -584,6 +584,7 @@ class RotorcraftFlight:
         self._adapt = getattr(owner, "_adapt", None)
         self._tq_warned = False
         self._nr_warned = ""
+        self._weather_track = None
         self._governor = None
         self._governor_at = 0.0
         self._governor_fault = ""
@@ -756,11 +757,36 @@ class RotorcraftFlight:
             # acf/_max_atc_alt_ft applies to rotorcraft too, and MSFS's
             # DESIGN CRUISE ALT is the operational altitude its own ATC
             # plans against where no certified-ceiling SimVar exists.
-            model_ceiling = (
-                float(getattr(state_now, "service_ceiling_ft", 0.0) or 0.0)
-                or float(getattr(state_now, "design_cruise_alt_ft", 0.0) or 0.0))
+            # The owner's shared ceiling logic also applies the oxygen /
+            # pressurisation cap; a helicopter's published service ceiling
+            # is not permission to plan an unpressurised cabin into the
+            # hypoxia heights.
+            model_ceiling = 0.0
+            ceiling_for = getattr(self.owner, "_model_ceiling", None)
+            if callable(ceiling_for):
+                try:
+                    model_ceiling = float(ceiling_for(state_now) or 0.0)
+                except Exception:
+                    model_ceiling = 0.0
+            if not model_ceiling:
+                model_ceiling = (
+                    float(getattr(state_now, "service_ceiling_ft", 0.0) or 0.0)
+                    or float(getattr(state_now, "design_cruise_alt_ft", 0.0)
+                             or 0.0))
             if model_ceiling > 0.0:
                 ceiling = model_ceiling
+            # A model that declares its own barber pole or design Vc
+            # narrows the type table's never-exceed speed. The table is
+            # generic; the loaded model's red line is the airframe being
+            # flown, on either simulator.
+            model_vne = min((v for v in (
+                float(getattr(state_now, "barber_pole_kt", 0.0) or 0.0),
+                float(getattr(state_now, "design_vc_kt", 0.0) or 0.0),
+            ) if v > 0.0), default=0.0)
+            if model_vne > 0.0:
+                self._profile = replace(
+                    self._profile,
+                    max_ias_kt=min(self._profile.max_ias_kt, model_vne))
         self.state.cruise_alt_ft = min(cruise, ceiling)
         self.state.pattern_alt_ft = min(
             max(self.state.dest_elev_ft + PATTERN_AGL_FT, 1500.0),
@@ -814,6 +840,7 @@ class RotorcraftFlight:
             self._done(state)
             return
         stage = self.state.stage
+        self._weather_track = self._weather_deviation_track(state)
         # An engine that stops in flight is an autorotation, whatever the
         # stage was: the rotor's stored energy is spent getting down under
         # control, not holding the plan.
@@ -1582,6 +1609,7 @@ class RotorcraftFlight:
                               round(self.state.coll_trim_cruise, 2))
         else:
             coll = self.state.coll_trim
+        self._collective_demand_pct = coll
         self._collective(coll)
 
         # -- cyclic longitudinal: airspeed ----------------------------------
@@ -1723,6 +1751,7 @@ class RotorcraftFlight:
 
     def _collective(self, pct: float) -> None:
         pct = _clamp(pct, 0.0, 100.0)
+        self._collective_last_pct = pct
         # The collective axis is signed like a joystick's: -16383 is the
         # floor. A bare 0..16384 put zero collective at mid-stick.
         self._send(COLLECTIVE_SET, int(-16383.0 + pct / 100.0 * 32766.0))
@@ -1862,6 +1891,32 @@ class RotorcraftFlight:
         else:
             self._settled_at = None
 
+        # Turbine temperature, gas-producer and crankshaft limits are not
+        # torque and do not have a lever of their own here: in a helicopter
+        # the collective is what asks the engine for that power. When the
+        # shared engine watch has walked the power ceiling down, the
+        # collective demand is reduced by the same fraction. The reduction
+        # is applied to this tick's demand rather than to a fixed trim, so
+        # an already-low approach lever is never raised by the protection.
+        if not autorotating and self.state.stage not in ("shutdown", "done"):
+            cap_for = getattr(self.owner, "_engine_limit_cap", None)
+            if callable(cap_for):
+                try:
+                    rating_for = getattr(self.owner,
+                                         "_takeoff_rating_active", None)
+                    takeoff = (bool(rating_for(state))
+                               if callable(rating_for)
+                               else self.state.stage in ("hover", "departure"))
+                    cap = float(cap_for(state, takeoff=takeoff))
+                except Exception:
+                    cap = 1.0
+                if 0.0 < cap < 1.0:
+                    demand = getattr(self, "_collective_demand_pct",
+                                     self.state.coll_trim)
+                    allowed = demand * cap
+                    if getattr(self, "_collective_last_pct", 0.0) > allowed:
+                        self._collective(allowed)
+
         # The rotor's load. High G is offloaded on the collective the
         # way the torque is; low G -- the mast-bump edge on a teetering
         # rotor -- is reloaded with a gentle aft cyclic, which is the
@@ -1942,6 +1997,104 @@ class RotorcraftFlight:
             return gs
         return gs * math.cos(math.radians(float(track) - hdg))
 
+    def _weather_deviation_track(self, state) -> float | None:
+        """The approved weather-deviation heading, degrees true, or None.
+
+        The shared FO weather watch owns detection, the ATC request and the
+        urgent decision. The rotorcraft machine owns the controls, so the
+        clearance is flown here through the pedal loop rather than through
+        the fixed-wing autopilot's heading bug. Completion and rejoin use
+        the owner's same route/weather scan: a helicopter does not get a
+        different clearance merely because its controls are different.
+        """
+        session = self.session
+        if session is None or not getattr(session, "weather_deviation_at", 0.0):
+            return None
+        owner = self.owner
+        clear_weather = getattr(owner, "_clear_weather_deviation", None)
+        if not getattr(owner, "_weather_reactions", True):
+            if callable(clear_weather):
+                clear_weather(session)
+            return None
+        if getattr(state, "on_ground", True) \
+                or self.state.stage not in (
+                    "departure", "climb", "cruise", "descent"):
+            return None
+        if getattr(session, "assigned_heading", None) is not None:
+            if callable(clear_weather):
+                clear_weather(session)
+            self._emit("info",
+                       "Weather deviation ended: ATC assigned a new heading",
+                       "autonomous.weather.deviation_amended")
+            return None
+
+        elapsed = time.monotonic() - float(session.weather_deviation_at)
+        scan_after = 60.0
+        clear = True
+        rejoin_valid = False
+        if elapsed >= scan_after:
+            scan = getattr(owner, "_weather_rejoin_clear", None)
+            if callable(scan):
+                try:
+                    clear, rejoin_valid = scan(state, session)
+                except Exception:
+                    clear = False
+            else:
+                clear = False
+        if elapsed >= scan_after and clear:
+            rejoin = getattr(session, "weather_deviation_rejoin", "") or ""
+            if rejoin and rejoin_valid:
+                session.route_direct = rejoin
+            if callable(clear_weather):
+                clear_weather(session)
+            say = getattr(owner, "_fo_say", None)
+            if callable(say):
+                say("clear_of_weather")
+            self._emit("info",
+                       "Clear of the weather deviation: resuming the route",
+                       "autonomous.weather.deviation_complete")
+            return None
+        if elapsed >= scan_after and not clear:
+            last = float(getattr(self, "_weather_reclearance_at", 0.0) or 0.0)
+            say = getattr(owner, "_fo_say", None)
+            if elapsed >= 300.0 and time.monotonic() - last >= 90.0 \
+                    and callable(say) and say("weather_deviation"):
+                self._weather_reclearance_at = time.monotonic()
+
+        degrees = int(getattr(session, "weather_deviation_degrees", 0) or 30)
+        side = (getattr(session, "weather_deviation_side", "") or "left").lower()
+        sign = -1.0 if side.startswith("l") else 1.0
+        course = float(getattr(session, "weather_deviation_course", -1.0) or -1.0)
+        if course < 0.0:
+            course = float(getattr(state, "track_true", 0.0)
+                           or getattr(state, "heading_true", 0.0) or 0.0)
+        if elapsed >= scan_after and not clear:
+            # Probe progressively smaller offsets back toward the rejoin
+            # leg and fly the tightest one still clear, rather than hold a
+            # parallel heading forever. The helpers are the owner's shared
+            # scan; where a reduced harness lacks them the approved offset
+            # simply stands.
+            try:
+                from ...weather.enroute import scan_route
+                route_scan = owner._weather_route_scan_course
+                cells_for = owner._enroute_weather_cells
+                rejoin_course, ahead_nm = route_scan(state, session)
+                cells = cells_for(state)
+                for fraction in (0.25, 0.5, 0.75, 1.0):
+                    candidate = int(round(degrees * fraction))
+                    probe = (rejoin_course + sign * candidate + 360.0) % 360.0
+                    hits, _coverage = scan_route(
+                        cells, state.latitude, state.longitude, probe,
+                        getattr(state, "altitude_ft", 0.0),
+                        ahead_nm=ahead_nm, width_nm=10.0)
+                    if not hits:
+                        degrees = candidate
+                        course = rejoin_course
+                        break
+            except Exception:
+                pass
+        return (course + sign * degrees + 360.0) % 360.0
+
     def _desired_track(self, state) -> float:
         """Where to point, in degrees true: the controller's heading, else
         the destination. An assigned heading is spoken magnetic, and the
@@ -1966,6 +2119,9 @@ class RotorcraftFlight:
                 return to_true(float(assigned),
                                variation(state.latitude, state.longitude))
             return float(assigned)
+        weather = getattr(self, "_weather_track", None)
+        if weather is not None:
+            return weather
         # IFR or VFR, the cleared route is the lateral plan where the
         # owner's router can resolve one: active fix, route progress and
         # direct-index bookkeeping are shared rather than duplicated here.

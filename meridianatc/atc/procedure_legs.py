@@ -896,12 +896,14 @@ class ProcedureNavigator:
                 vs = 0.0
             else:
                 vs = 0.0
-        target_speed = speed or self.fallback_speed_kt
-        # A procedure's speed limit is a limit, not a target: only slow to
-        # it when the assigned speed is above it.
-        if speed and self.fallback_speed_kt and \
-                self.fallback_speed_kt > speed:
-            target_speed = speed
+        # A procedure's speed limit is a ceiling, not a target speed.
+        # The clearance or aircraft schedule wins where it is already
+        # slower; the procedure only pulls the command down when the
+        # schedule would break the published limit.
+        target_speed = self.fallback_speed_kt
+        if speed:
+            target_speed = (min(self.fallback_speed_kt, speed)
+                            if self.fallback_speed_kt else speed)
         altitude_distance_nm = (haversine_nm(lat, lon, _lat, _lon)
                                 if alt else 0.0)
         vpa_per_nm = 0.0

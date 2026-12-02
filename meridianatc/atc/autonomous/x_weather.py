@@ -108,10 +108,9 @@ class _Weather:
         a convective cell, as an IFR crew should. If penetration is imminent
         and no answer has come, safety outranks the clearance and the crew
         deviates while telling ATC."""
-        if self._is_helicopter or self._heli is not None \
-                or self.state.phase not in (AutonomousPhase.CLIMB,
-                                            AutonomousPhase.CRUISE,
-                                            AutonomousPhase.DESCENT) \
+        if self.state.phase not in (AutonomousPhase.CLIMB,
+                                    AutonomousPhase.CRUISE,
+                                    AutonomousPhase.DESCENT) \
                 or getattr(state, "on_ground", True):
             return
         session = self.session

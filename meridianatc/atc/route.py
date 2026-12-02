@@ -724,6 +724,18 @@ def latlon_token(lat: float, lon: float) -> str:
     lon_deg = int(alon)
     lat_min = (alat - lat_deg) * 60.0
     lon_min = (alon - lon_deg) * 60.0
+    # Two decimal places can round 59.999 minutes up to the impossible
+    # "60.00". Carry it into the degree before writing the token; the
+    # route string must remain a valid ICAO position, not merely parse
+    # back to the right number inside this process.
+    if lat_min >= 59.995:
+        lat_deg += 1
+        lat_min = 0.0
+    if lon_min >= 59.995:
+        lon_deg += 1
+        lon_min = 0.0
+    lat_deg = min(90, lat_deg)
+    lon_deg = min(180, lon_deg)
     return (f"{lat_deg:02d}{lat_min:05.2f}{ns}"
             f"{lon_deg:03d}{lon_min:05.2f}{ew}")
 
@@ -875,8 +887,18 @@ def _lla(lat: float, lon: float, alt_ft: float) -> str:
         deg = int(value)
         minutes = (value - deg) * 60.0
         whole = int(minutes)
+        seconds = round((minutes - whole) * 60.0, 2)
+        # Hundredths of a second can round up to 60.00; a .pln coordinate
+        # must carry that into the minute (and a minute into the degree),
+        # not write a DMS field no parser can read.
+        if seconds >= 60.0:
+            seconds -= 60.0
+            whole += 1
+        if whole >= 60:
+            whole -= 60
+            deg += 1
         return (f"{hemi}{deg:0{digits}d}\u00b0 {whole:02d}' "
-                f"{(minutes - whole) * 60.0:05.2f}\"")
+                f"{seconds:05.2f}\"")
     return f"{dms(lat, 'N', 'S', 2)},{dms(lon, 'E', 'W', 3)},{alt_ft:+010.2f}"
 
 

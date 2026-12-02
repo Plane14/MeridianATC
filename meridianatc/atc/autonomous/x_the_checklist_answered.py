@@ -1017,11 +1017,19 @@ class _The_checklist_answered:
         itself stays under the engine watch's ceiling: the takeoff
         rating is a limit, not a target."""
         d = self.director
+        # The rating clock starts when takeoff/go-around power is first
+        # applied, not when the wheels eventually leave. A fresh go-around
+        # starts its own clock; repeated servo ticks in the same roll do
+        # not restart either one.
+        if not self.state.takeoff_power_at \
+                or self.state.go_around_at > self.state.takeoff_power_at:
+            self.state.takeoff_power_at = time.monotonic()
         # Takeoff power on a prop aeroplane is props forward first --
         # full forward is where the lever can actually give it.
         self._prop_levers(mixture=self._takeoff_mixture(state))
-        cap = (self._engine_limit_cap(state, takeoff=True)
-               if state is not None else 1.0)
+        cap = (self._engine_limit_cap(
+            state, takeoff=self._takeoff_rating_active(state))
+            if state is not None else 1.0)
         from .. import aircraft_class as ac
         rate = (0.18 if getattr(self, "_aircraft_class", "") in (
                     ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN) else 0.45)

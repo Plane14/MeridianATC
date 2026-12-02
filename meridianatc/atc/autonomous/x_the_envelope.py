@@ -203,8 +203,20 @@ class _The_envelope:
         value = float(kt or 0.0)
         if value <= 0.0:
             return 0.0
+        ceiling = lim["max_ias_kt"]
+        # Configuration limits are airspeed limits too, not merely gates
+        # on moving the lever. Flap already out is flown under the flap
+        # speed even if the schedule asks for more; the same is true of a
+        # retractable gear that is down. A fixed-gear aeroplane is not
+        # penalised for wheels it cannot retract.
+        if int(getattr(state, "flaps_index", 0) or 0) > 0:
+            ceiling = min(ceiling, lim["flap_max_kt"])
+        from ..notices import RETRACTABLE
+        if getattr(state, "gear_down", False) \
+                and getattr(self, "_aircraft_class", "") in RETRACTABLE:
+            ceiling = min(ceiling, lim["gear_max_kt"])
         floor = max(45.0, (lim["stall_kt"] or 0.0) * 1.3)
-        return min(max(value, floor), lim["max_ias_kt"])
+        return min(max(value, floor), ceiling)
 
     def _safe_altitude(self, state, ft: float, lim: dict | None = None) -> float:
         """An altitude command under the ceiling, where one is known."""

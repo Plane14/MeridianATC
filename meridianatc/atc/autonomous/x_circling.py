@@ -618,7 +618,11 @@ class _Circling:
                 self.state.missed_nav = None
         assigned = float(getattr(self.session, "assigned_altitude_ft", 0.0)
                          or 0.0)
-        target = max(self.state.missed_alt_ft or 0.0, assigned)
+        # An altitude ATC assigns after the missed approach begins is the
+        # clearance, even when it is lower than the published missed-
+        # approach altitude. Only absent such an instruction does the
+        # procedure's own altitude own the climb.
+        target = assigned or (self.state.missed_alt_ft or 0.0)
         if guidance is not None and not guidance.done:
             target = max(target, float(guidance.altitude_ft or 0.0))
             remaining = target - (state.altitude_ft or 0.0)

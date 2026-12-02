@@ -165,8 +165,9 @@ class AutonomousState:
     runway_length_ft: float = 0.0
     runway_width_ft: float = 0.0
     aligned: bool = False
-    # Takeoff: when rotation began, whether the wheels are up, and the
-    # rejected-takeoff watch on the roll.
+    # Takeoff: when takeoff power was first applied, when rotation began,
+    # whether the wheels are up, and the rejected-takeoff watch on the roll.
+    takeoff_power_at: float = 0.0
     rotate_at: float = 0.0
     airborne_at: float = 0.0
     rotate_speed_kt: float = 0.0

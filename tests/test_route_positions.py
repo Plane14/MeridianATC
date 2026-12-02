@@ -22,3 +22,11 @@ def test_present_position_can_start_a_route():
     assert route.fixes[0].lat == pytest.approx(40.4, abs=0.0001)
     assert route.fixes[0].lon == pytest.approx(-3.5, abs=0.0001)
     assert route.fixes[-1].ident == "LEMD"
+
+
+def test_minute_rounding_carries_into_the_degree():
+    token = latlon_token(50.999999, 4.999999)
+    assert "60.00" not in token
+    lat, lon = _latlon(token)
+    assert lat == pytest.approx(51.0, abs=0.0001)
+    assert lon == pytest.approx(5.0, abs=0.0001)

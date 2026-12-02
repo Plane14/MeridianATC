@@ -11,7 +11,15 @@ from __future__ import annotations
 import time
 from types import SimpleNamespace
 
-from meridianatc.atc.route import Route, RouteFix, from_pln, parse_pln, to_fms, to_pln
+from meridianatc.atc.route import (
+    Route,
+    RouteFix,
+    _lla,
+    from_pln,
+    parse_pln,
+    to_fms,
+    to_pln,
+)
 from meridianatc.sim.source import SimConnectSource
 from meridianatc.sim.xplane import XPlaneSource
 
@@ -75,6 +83,12 @@ def test_empty_routes_write_no_plan():
     assert to_pln(None) == "" and to_pln(Route()) == ""
 
 
+def test_pln_dms_rounding_carries_seconds_into_minutes():
+    text = _lla(0.9999997, 0.9999997, 100.0)
+    assert " 60.00\"" not in text
+    assert text.startswith("N01\u00b0 00' 00.00\",E001\u00b0 00' 00.00\"")
+
+
 def test_the_declared_cycle_is_the_airac_in_force():
     """The 2026-11-17 case: X-Plane's navdata was cycle 2611 while the
     plan it was handed declared 2612, because the day-of-year count is
@@ -114,8 +128,10 @@ def test_xplane_load_fms_plan_sends_an_fpln_datagram():
     assert len(sent) == 1
     wire = sent[0]
     assert wire[:5] == b"FPLN\x00"
-    # The reference client's 1400-byte pad, and the whole plan inside.
+    # The reference client's 1400-byte NUL pad, and the whole plan inside.
     assert len(wire) == 5 + 1400
+    assert wire.endswith(b"\x00")
+    assert not wire.endswith(b" ")
     plan = wire[5:].decode().split("\n")
     assert "CYCLE 2611" in plan
     assert "ADEP LPPR" in plan and "ADES LPPT" in plan

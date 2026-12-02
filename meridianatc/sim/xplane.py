@@ -1671,7 +1671,8 @@ class XPlaneSource:
         # The reference client pads the plan to 1400 bytes; a longer one
         # is sent whole and its own datagram length ends it.
         try:
-            self._packet(b"FPLN\0" + payload.ljust(max(1400, len(payload))))
+            self._packet(b"FPLN\0" + payload.ljust(
+                max(1400, len(payload)), b"\x00"))
             return True
         except OSError:
             return False

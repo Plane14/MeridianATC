@@ -915,6 +915,16 @@ def test_heli_protects_a_severe_overtorque_that_is_still_a_percent():
                for c in sent)
 
 
+def test_rotorcraft_engine_limit_cap_reduces_the_collective_demand():
+    heli = _heli(type_code="B407")
+    heli.owner._engine_limit_cap = lambda state, takeoff=False: 0.8
+    heli._collective(60.0)
+    heli._collective_demand_pct = 60.0
+    heli._protect(AircraftState(on_ground=False), vs=0.0, ias=80.0,
+                  agl=1000.0)
+    assert heli._collective_last_pct == pytest.approx(48.0)
+
+
 def test_rotor_droop_unloads_and_overspeed_loads():
     from meridianatc.atc.autonomous_heli import COLLECTIVE_SET
     # S-76 drooping to 95%: under its 100% power-on floor.
@@ -1154,3 +1164,36 @@ def test_cowl_flaps_close_for_an_airborne_all_engine_glide():
     fo2._manage_cooling(ground)
     fo2._dir.cowl_flaps.assert_not_called()
     assert fo2.state.cowl_set == 1.0
+
+
+def test_takeoff_rating_expires_five_minutes_after_liftoff():
+    """The takeoff EGT ceiling is a five-minute rating. A figure legal in
+    the first climb is an exceedance once that clock has run, even though
+    the aeroplane is still climbing."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo()
+    fo._OVER_PERSIST_S = 0.0
+    fo.state.phase = AutonomousPhase.CLIMB
+    fo.state.airborne_at = 700.0
+    warm = AircraftState(on_ground=False, engines_running=True,
+                         eng_itt_c=940.0)
+
+    fo._watch_engines(warm, 999.0)
+    assert "autonomous.engines.overlimit" not in _emit_keys(fo)
+    fo.on_event.reset_mock()
+    fo._watch_engines(warm, 1001.0)
+    assert "autonomous.engines.overlimit" in _emit_keys(fo)
+
+
+def test_rotorcraft_takeoff_rating_expires_after_five_minutes():
+    """A helicopter may hold takeoff power through the departure, but the
+    same five-minute rating still ends even while the stage is departure."""
+    fo = _fo(_aircraft_class="helicopter", _is_helicopter=True)
+    fo.session.aircraft = SimpleNamespace(type_code="H125", title="")
+    fo._heli = SimpleNamespace(state=SimpleNamespace(stage="departure"))
+    fo._rotor_takeoff_power_at = 700.0
+    warm = AircraftState(on_ground=False, engines_running=True,
+                         eng_itt_c=800.0)
+
+    assert fo._takeoff_rating_active(warm, 999.0)
+    assert not fo._takeoff_rating_active(warm, 1001.0)

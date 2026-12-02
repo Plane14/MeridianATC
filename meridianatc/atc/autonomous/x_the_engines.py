@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import time
 
 from ...sim.state import engine_vars
@@ -65,6 +66,11 @@ class _The_engines:
     # Clean seconds the gauges must hold before the ceiling is let back
     # out: a dip between reads is not the needle inside.
     _LIMIT_CLEAR_S = 10.0
+
+    # Takeoff power is a time-limited rating, not another continuous
+    # ceiling: five minutes is the transport/turboprop and light-turbine
+    # helicopter figure the tables in ``powerplant`` are written against.
+    _TAKEOFF_RATING_S = 300.0
 
     # The CHT the flaps open at: this far under the red line. Closing
     # again is allowed a further 20C of hysteresis so a wandering needle
@@ -232,6 +238,64 @@ class _The_engines:
         published = float(getattr(state, "eng_cht_limit_c", 0.0) or 0.0)
         return published or self._cooling().cht_max_c
 
+    def _takeoff_rating_active(self, state, now: float | None = None) -> bool:
+        """Whether the time-limited takeoff rating is still legal.
+
+        The roll and rotation are always takeoff power. After liftoff the
+        rating has five minutes, not the whole climb; a go-around starts
+        its own clock. Rotorcraft takeoff power begins with the hover and
+        continues through the departure, so the stage clock is started at
+        the first hover/departure sighting rather than restarted when the
+        departure stage replaces the hover.
+        """
+        if now is None:
+            now = time.monotonic()
+        sub = getattr(getattr(self, "state", None), "sub", "")
+        if sub in ("roll", "rotate"):
+            return True
+        go_at = float(getattr(getattr(self, "state", None),
+                              "go_around_at", 0.0) or 0.0)
+        if go_at and now - go_at < self._TAKEOFF_RATING_S:
+            return True
+        phase = getattr(getattr(self, "state", None), "phase", None)
+        power_at = float(getattr(getattr(self, "state", None),
+                                 "takeoff_power_at", 0.0) or 0.0)
+        airborne_at = float(getattr(getattr(self, "state", None),
+                                    "airborne_at", 0.0) or 0.0)
+        rating_started = power_at or airborne_at
+        if phase == AutonomousPhase.CLIMB and rating_started \
+                and now - rating_started < self._TAKEOFF_RATING_S:
+            return True
+        heli = getattr(self, "_heli", None)
+        stage = getattr(getattr(heli, "state", None), "stage", "")
+        if heli is not None and stage in ("hover", "departure"):
+            started = float(getattr(self, "_rotor_takeoff_power_at", 0.0)
+                            or 0.0)
+            if not started:
+                started = now
+                self._rotor_takeoff_power_at = now
+            return now - started < self._TAKEOFF_RATING_S
+        if heli is not None:
+            self._rotor_takeoff_power_at = 0.0
+        return False
+
+    def _current_engine_limit_cap(self, state) -> float:
+        """The engine cap at the rating legally in force right now.
+
+        Tests and reduced harnesses often replace the cap with a simple
+        one-argument probe. Inspect rather than blanket-catch TypeError,
+        so a genuine failure inside the real limit check is never hidden.
+        """
+        cap_for = self._engine_limit_cap
+        try:
+            takes_rating = "takeoff" in inspect.signature(cap_for).parameters
+        except (TypeError, ValueError):
+            takes_rating = True
+        if takes_rating:
+            return cap_for(
+                state, takeoff=self._takeoff_rating_active(state))
+        return cap_for(state)
+
     def _engine_limit_cap(self, state, *, takeoff: bool = False) -> float:
         """The highest lever the engines may take right now, 0..1.
 
@@ -279,15 +343,7 @@ class _The_engines:
             self.state.eng_warned = False
             self._over_since = {}
             return
-        takeoff = self.state.sub in ("roll", "rotate")
-        heli = getattr(self, "_heli", None)
-        if heli is not None:
-            # The rotorcraft's takeoff rating lives in its own stage
-            # machine -- the hover and the departure are the legs the
-            # five-minute figure was written for, not the fixed-wing
-            # sub-phases, which a helicopter never visits.
-            takeoff = getattr(getattr(heli, "state", None), "stage", "") \
-                in ("hover", "departure")
+        takeoff = self._takeoff_rating_active(state, now)
         over = self._over_limits(state, now, takeoff=takeoff)
         if over and not self.state.eng_warned:
             self.state.eng_warned = True

@@ -451,6 +451,36 @@ def test_go_around_stops_commanding_climb_at_the_cleared_altitude():
     assert kwargs["vs_fpm"] == 0.0
 
 
+def test_lower_atc_altitude_overrides_the_published_missed_altitude():
+    """A missed-approach altitude is the procedure's clearance only until
+    ATC amends it. A lower assigned level is not climbed through merely
+    because the published missed approach says three thousand."""
+    import time
+
+    flight = _flight()
+    flight.sim = Mock()
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._apply_flight_director = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._magnetic = Mock(return_value=32.0)
+    flight._perf = SimpleNamespace(climb_fpm=1500.0, goaround_kt=90.0)
+    flight.session = SimpleNamespace(assigned_altitude_ft=2000.0,
+                                     assigned_heading=32.0)
+    flight.state.sub = "go_around"
+    flight.state.go_around_at = time.monotonic() - 20.0
+    flight.state.missed_alt_ft = 3000.0
+    flight.state.missed_nav = None
+    flight.state.runway_heading = 210.0
+    state = SimpleNamespace(altitude_ft=1800.0, vertical_speed_fpm=1000.0,
+                            gear_down=False, has_position=False)
+
+    flight._fly_go_around(state, time.monotonic())
+
+    kwargs = flight._apply_flight_director.call_args.kwargs
+    assert kwargs["altitude"] == 2000.0
+
+
 def test_powered_lift_chain_planning_uses_vertical_aircraft_rules():
     """BETA's ALIA is not an airliner on the chain planner: it uses small
     fields and a powered-lift level rather than the FL390 ladder."""

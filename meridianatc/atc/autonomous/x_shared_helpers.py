@@ -915,7 +915,7 @@ class _Shared_helpers:
                 lever -= min(0.06, 0.02 + err * 0.003)
             elif err < -15.0:
                 lever += min(0.06, 0.02 + (-err) * 0.003)
-            elif self._engine_limit_cap(state) >= 1.0 \
+            elif self._current_engine_limit_cap(state) >= 1.0 \
                     and (not descent_cap or lever <= descent_cap) \
                     and (not climb_power_cap or lever <= climb_power_cap):
                 # On target and no gauge over its red line: nothing to
@@ -946,7 +946,7 @@ class _Shared_helpers:
             lever = max(0.05, min(0.97, lever))
         # The engine watch's ceiling: a gauge past its published red line
         # gets power off, whatever the speed loop wanted.
-        lever = min(lever, self._engine_limit_cap(state))
+        lever = min(lever, self._current_engine_limit_cap(state))
         if climb_power_cap:
             lever = min(lever, climb_power_cap)
         if descent_cap:

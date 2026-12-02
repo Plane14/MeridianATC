@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
+from ..flying import heading_on_course, wind_triangle
 from ._shared import (
     bearing_deg,
     haversine_nm,
@@ -63,10 +64,11 @@ class _Transit:
     alt_ft: float
     hdg: float               # demanded track, degrees
     gs_kt: float
-    cruise_ft: float         # level-off height (climb, enroute)
+    cruise_ft: float              # level-off height (climb, enroute)
     dest_lat: float
     dest_lon: float
     dest_ele_ft: float
+    tas_kt: float = 0.0
     vs_fpm: float = 0.0
     age_s: float = 0.0
 
@@ -277,7 +279,8 @@ class _The_passing_ones:
             callsign=callsign, type_code=type_code, operator=operator,
             ifr=True, state="enroute", lat=lat, lon=lon, alt_ft=cruise_ft,
             hdg=bearing_deg(lat, lon, dest[0], dest[1]),
-            gs_kt=max(80.0, tas * speed), cruise_ft=cruise_ft,
+            gs_kt=max(80.0, tas * speed),
+            tas_kt=max(80.0, tas * speed), cruise_ft=cruise_ft,
             dest_lat=dest[0], dest_lon=dest[1], dest_ele_ft=dest[2])
 
     def _transit_climb(self, callsign, type_code, operator, perf,
@@ -294,7 +297,7 @@ class _The_passing_ones:
             callsign=callsign, type_code=type_code, operator=operator,
             ifr=True, state="climb", lat=lat, lon=lon, alt_ft=alt,
             hdg=hdg, gs_kt=max(80.0, tas * 0.7),
-            cruise_ft=cruise_ft,
+            tas_kt=max(80.0, tas * 0.7), cruise_ft=cruise_ft,
             dest_lat=dest[0], dest_lon=dest[1], dest_ele_ft=dest[2])
 
     def _transit_descend(self, callsign, type_code, operator, perf,
@@ -319,18 +322,40 @@ class _The_passing_ones:
             ifr=True, state="descend", lat=lat, lon=lon, alt_ft=alt,
             hdg=bearing_deg(lat, lon, dest[0], dest[1]),
             gs_kt=max(80.0, tas * (0.85 if jet else 1.0)),
+            tas_kt=max(80.0, tas * (0.85 if jet else 1.0)),
             cruise_ft=alt,
             dest_lat=dest[0], dest_lon=dest[1], dest_ele_ft=dest[2])
 
     # ---- flying --------------------------------------------------------
 
+    def _transit_motion(self, transit: _Transit) -> tuple[float, float, float]:
+        """(heading, track, groundspeed) for one ambient leg in the wind.
+
+        ``transit.hdg`` is the course the leg is trying to make good. The
+        aeroplane itself heads into the crosswind, and a headwind or
+        tailwind changes how fast the ground goes by -- a high-altitude
+        jet does not cover the sky at its true airspeed regardless of
+        weather.
+        """
+        tas = float(transit.tas_kt or transit.gs_kt or 0.0)
+        weather = getattr(self.field, "weather", None)
+        wind_kt = float(getattr(weather, "wind_kt", 0.0) or 0.0)
+        if tas <= 0.0 or wind_kt <= 0.1:
+            return transit.hdg, transit.hdg, tas
+        wind_deg = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+        heading = heading_on_course(transit.hdg, tas, wind_deg, wind_kt)
+        track, groundspeed = wind_triangle(heading, tas, wind_deg, wind_kt)
+        return heading, track, groundspeed
+
     def _fly_transit(self, transit: _Transit, dt: float) -> None:
         if dt <= 0.0:
             return
         transit.age_s += dt
+        _heading, track, groundspeed = self._transit_motion(transit)
+        transit.gs_kt = groundspeed
         transit.lat, transit.lon = project(
-            transit.lat, transit.lon, transit.hdg,
-            transit.gs_kt * dt / 3600.0)
+            transit.lat, transit.lon, track,
+            groundspeed * dt / 3600.0)
         transit.hdg = bearing_deg(transit.lat, transit.lon,
                                   transit.dest_lat, transit.dest_lon)
         left = haversine_nm(transit.lat, transit.lon,
@@ -354,8 +379,9 @@ class _The_passing_ones:
     def _transit_snapshot(self, transit: _Transit) -> dict:
         # The point a little way ahead is what the slot's pilot steers
         # to, so position recovery always pulls forward along the leg.
+        heading, track, groundspeed = self._transit_motion(transit)
         ahead_lat, ahead_lon = project(transit.lat, transit.lon,
-                                       transit.hdg, 1.5)
+                                       track, 1.5)
         demand_alt = (transit.dest_ele_ft + 1200.0
                       + haversine_nm(transit.lat, transit.lon,
                                      transit.dest_lat, transit.dest_lon)
@@ -369,8 +395,8 @@ class _The_passing_ones:
             "lat": transit.lat,
             "lon": transit.lon,
             "altitude_ft": transit.alt_ft,
-            "heading": transit.hdg,
-            "ground_speed_kt": transit.gs_kt,
+            "heading": heading,
+            "ground_speed_kt": groundspeed,
             "vertical_rate_fpm": transit.vs_fpm,
             "on_ground": False,
             "static": False,
@@ -381,8 +407,8 @@ class _The_passing_ones:
                 "lat": ahead_lat,
                 "lon": ahead_lon,
                 "alt": demand_alt,
-                "heading": transit.hdg,
-                "gs": transit.gs_kt,
+                "heading": heading,
+                "gs": groundspeed,
                 "vs": transit.vs_fpm,
                 "on_ground": False,
             },
