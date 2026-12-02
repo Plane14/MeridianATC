@@ -24,12 +24,17 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from meridianatc.atc import flows as flowmod
 from meridianatc.atc.controller import ControllerBrain
 from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
 from meridianatc.atc.session import FlightSession
 from meridianatc.atc.speech import parse_callsign
-from meridianatc.navdata.db import NavDB
+from meridianatc.navdata.db import DB_PATH, NavDB
+
+pytestmark = pytest.mark.skipif(not DB_PATH.exists(),
+                                reason="nav database is not built")
 
 
 def _kmvy_flows() -> list:
