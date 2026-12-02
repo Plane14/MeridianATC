@@ -524,7 +524,9 @@ class _The_live_ones:
             flight.heading = one.heading
         flight.ground_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm
+        flight.track = getattr(one, "track", flight.heading)
         flight.on_ground = one.on_ground
+        self._blend_readback(flight, now)
 
         to_run = self._final_distance(one)
         flight.distance_nm = to_run if to_run is not None else haversine_nm(
@@ -1406,12 +1408,54 @@ class _The_live_ones:
                  why="traffic.live.managed")
         return True
 
+    # Seconds taken to ease a managed aeroplane back onto the feed's
+    # position. Long enough not to teleport, short enough that a live
+    # aeroplane is not flown on a stale compromise for the rest of the
+    # circuit.
+    FEED_BLEND_S = 5.0
+
+    def _blend_readback(self, flight: Flight, now: float) -> None:
+        """Ease the pose just read onto the one the model last flew.
+
+        Handing control back must transfer the *control*, not snap the
+        picture. The first read after a handback is mostly the managed pose;
+        subsequent reads are increasingly the feed's moving pose, until the
+        feed owns it completely again. Applied after the feed heading has
+        been corrected to true, so the blend never mixes reference frames.
+        """
+        start = getattr(flight, "_feed_blend_at", 0.0)
+        end = getattr(flight, "_feed_blend_until", 0.0)
+        origin = getattr(flight, "_feed_blend_from", None)
+        if origin is None:
+            return
+        if now >= end or end <= start:
+            flight._feed_blend_from = None
+            return
+        share = max(0.0, min(1.0, (now - start) / (end - start)))
+        # Smoothstep: continuous position without a sudden change of pace
+        # at either end of the handback.
+        share = share * share * (3.0 - 2.0 * share)
+        lat0, lon0, alt0, hdg0, gs0, vs0, track0 = origin
+        keep = 1.0 - share
+        flight.latitude = lat0 * keep + flight.latitude * share
+        flight.longitude = lon0 * keep + flight.longitude * share
+        flight.altitude_ft = alt0 * keep + flight.altitude_ft * share
+        turn = (flight.heading - hdg0 + 540.0) % 360.0 - 180.0
+        flight.heading = (hdg0 + turn * share) % 360.0
+        swing = (flight.track - track0 + 540.0) % 360.0 - 180.0
+        flight.track = (track0 + swing * share) % 360.0
+        flight.ground_speed_kt = (gs0 * keep
+                                  + flight.ground_speed_kt * share)
+        flight.vertical_rate_fpm = (vs0 * keep
+                                    + flight.vertical_rate_fpm * share)
+
     def _unadopt(self, flight: Flight, now: float,
                  why: str = "traffic.live.managed off") -> None:
         """Hand an adopted live aeroplane back to the feed: the managed
         switch gone off, or ours flown out of sight, it is read rather
-        than flown again, and drawn wherever the real one now is -- the
-        same snap a fed one takes when it first appears."""
+        than flown again. The position is not snapped across: the pose it
+        was just flying is kept for a few seconds and eased onto the
+        feed's moving pose by _blend_readback."""
         object_id = flight.observed_id
         self._taken_over.discard(object_id)
         self._flown_for.pop(object_id, None)
@@ -1419,6 +1463,13 @@ class _The_live_ones:
         self._live_stands.pop(object_id, None)
         self._release_all(flight)
         flight.observed = True
+        flight._feed_blend_at = now
+        flight._feed_blend_until = now + self.FEED_BLEND_S
+        flight._feed_blend_from = (
+            flight.latitude, flight.longitude, flight.altitude_ft,
+            flight.heading, flight.ground_speed_kt,
+            flight.vertical_rate_fpm,
+            getattr(flight, "track", flight.heading))
         flight.airborne_model = False
         flight.on_layout = False
         flight.taxi = None
