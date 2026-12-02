@@ -309,6 +309,9 @@ class AdaptivePid(Pid):
         self._assist = 1.0
         self._err_ref = 0.0
         self._learn_err = None
+        self._vtime = 0.0
+        self._last_err: float | None = None
+        self._osc_samples: list[tuple[float, float]] = []
         if terms.ki:
             self.reset()
 
@@ -322,19 +325,32 @@ class AdaptivePid(Pid):
     def update(self, error: float, dt: float | None = None,
                measurement: float | None = None,
                rate: float | None = None,
-               effort: float | None = None) -> float:
-        now = self._clock()
-        if dt is None:
+               effort: float | None = None,
+               learn: bool = True) -> float:
+        explicit_dt = dt is not None
+        if explicit_dt:
+            dt = float(dt)
+            if 0.0 < dt <= self.DT_MAX:
+                self._vtime += dt
+            now = self._vtime
+        else:
+            now = self._clock()
             dt = 0.0 if self._prev_t is None else now - self._prev_t
         if effort is None:
             effort = (self._assist_for(error, dt)
-                      if self._adapt.enabled and 0.0 < dt <= self.DT_MAX
+                      if learn and self._adapt.enabled and 0.0 < dt <= self.DT_MAX
                       else 1.0)
         out = super().update(error, dt=dt, measurement=measurement,
                              rate=rate, effort=effort)
+        # Keep PID timestamp consistent with single clock source when explicit dt used.
+        self._prev_t = now if not explicit_dt else self._prev_t
+        self._last_err = error
         if not self._adapt.enabled or not (0.0 < dt <= self.DT_MAX):
             return out
-        self._learn(error, out, dt, now)
+        if learn:
+            self._learn(error, out, dt, now)
+        else:
+            self._sat_t = max(0.0, self._sat_t - 2.0 * dt)
         return out
 
     __call__ = update
@@ -401,13 +417,24 @@ class AdaptivePid(Pid):
             self._sat_t = max(0.0, self._sat_t - 2.0 * dt)
         self._learn_err = err
 
-        # An error that keeps crossing zero while the lever works
-        # past half travel is the loop chasing itself: too much
-        # gain for this model, not too little.
+        # An error that keeps crossing zero while the lever swings across
+        # meaningful amplitude is the loop chasing itself (not steady unipolar
+        # cruise/taxi holding near an edge).
+        self._osc_samples = [
+            (ts, val) for ts, val in self._osc_samples if now - ts < OSC_WINDOW_S
+        ]
+        self._osc_samples.append((now, out))
         sign = (err > t.deadband) - (err < -t.deadband)
         if sign and self._last_sign and sign != self._last_sign:
             span = t.high - t.low
-            if abs(out - (t.high + t.low) / 2.0) > 0.25 * span:
+            vals = [val for _, val in self._osc_samples]
+            swing = (max(vals) - min(vals)) if vals else 0.0
+            symmetric = t.low < 0.0 < t.high
+            working = (
+                swing > 0.25 * span
+                or (symmetric and abs(out - (t.high + t.low) / 2.0) > 0.25 * span)
+            )
+            if working:
                 self._flips = [f for f in self._flips
                                if now - f < OSC_WINDOW_S]
                 self._flips.append(now)
@@ -447,19 +474,34 @@ class AdaptivePid(Pid):
         return True
 
     def reset(self, output: float | None = None) -> None:
-        # What the loop converged to is learned before it is forgotten.
-        if self._adapt.enabled and self._base_terms.ki \
-                and self._out is not None:
+        # Only persist converged output into learned trim on an open phase reset
+        # (not when overriding with an explicit output like 0.0 after overspeed,
+        # and not while saturated or mid-error transient).
+        t = self._base_terms
+        settled = (
+            self._last_err is not None
+            and abs(self._last_err) <= max(t.deadband, 0.5)
+        )
+        if (
+            output is None
+            and self._adapt.enabled
+            and t.ki
+            and self._out is not None
+            and not self._saturated
+            and settled
+        ):
             self._adapt.learn_trim(self.channel, self._out, blend=0.5)
         super().reset(output)
         # A phase boundary is not evidence of anything: the saturation
         # and oscillation tallies belong to the phase that made them.
         self._sat_t = 0.0
         self._flips.clear()
+        self._osc_samples.clear()
         self._last_sign = 0
         self._assist = 1.0
         self._err_ref = 0.0
         self._learn_err = None
+        self._last_err = None
         # The learned trim preloads the integrator only: ``_out`` stays
         # cleared so a caller's bumpless transfer still wins, and the
         # loop's first real update opens near the trim the model wants

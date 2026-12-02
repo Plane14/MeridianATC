@@ -333,14 +333,18 @@ def _cyclic_check(self, demand: int, pitch_deg: float) -> None:
     streak = getattr(self, "_cyc_streak", 0)
     streak = streak + 1 if prev and (demand > 0) == (prev > 0) else 0
     self._cyc_streak = streak
-    self._cyc_demand = demand
-    self._cyc_pitch = pitch_deg
-    self._cyc_at = now
     if prev is None or prev_pitch is None or not prev_at:
+        self._cyc_demand = demand
+        self._cyc_pitch = pitch_deg
+        self._cyc_at = now
         return
     dt = now - prev_at
     if dt <= 0.5:
+        self._cyc_demand = demand
         return
+    self._cyc_demand = demand
+    self._cyc_pitch = pitch_deg
+    self._cyc_at = now
     rate = (pitch_deg - prev_pitch) / dt
     if abs(prev) < CYCLIC_MAX * 0.3 or abs(rate) < 1.5 or streak < 3:
         return
@@ -412,14 +416,18 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     streak = getattr(self, "_demand_streak", 0)
     streak = streak + 1 if prev and (demand > 0) == (prev > 0) else 0
     self._demand_streak = streak
-    self._pedal_demand = demand
-    self._pedal_hdg = hdg
-    self._pedal_at = now
     if prev is None or prev_hdg is None or not prev_at:
+        self._pedal_demand = demand
+        self._pedal_hdg = hdg
+        self._pedal_at = now
         return
     dt = now - prev_at
     if dt <= 0.5:
+        self._pedal_demand = demand
         return
+    self._pedal_demand = demand
+    self._pedal_hdg = hdg
+    self._pedal_at = now
     rate = _heading_error(hdg, prev_hdg) / dt
     # Gain autoadjust, the way the fixed-wing steering learns it: the
     # yaw a full pedal buys on this model, kept per speed band -- the
@@ -602,25 +610,32 @@ class RotorcraftFlight:
         return bool(getattr(self.owner, "_use_pids", True))
 
     def _pid(self, channel: str):
-        """The loop on one axis, made on first use, gains the type's."""
+        """The loop on one axis, made on first use, gains the type's (or autofly handling override)."""
         pids = getattr(self, "_pids", None)
         if pids is None:
             pids = self._pids = {}
         pid = pids.get(channel)
         if pid is None:
+            base_chan = "collective" if channel == "collective_cruise" else channel
             if getattr(self, "_gains", None) is None:
                 from .control_gains import rotor_gains
+                from . import autofly
                 code = getattr(getattr(self.session, "aircraft", None),
                                "type_code", "") or ""
-                self._gains = rotor_gains(code)
+                title = getattr(getattr(self.session, "aircraft", None),
+                                "title", "") or ""
+                gains = rotor_gains(code)
+                self._gains = autofly.handling(
+                    code, title, gains, aircraft_class=HELICOPTER
+                )
+            terms = getattr(self._gains, base_chan)
             adapt = getattr(self, "_adapt", None)
             if adapt is not None:
                 from .adaptation import AdaptivePid
-                pid = AdaptivePid(channel, adapt,
-                                  getattr(self._gains, channel))
+                pid = AdaptivePid(channel, adapt, terms)
             else:
                 from .control import Pid
-                pid = Pid(getattr(self._gains, channel))
+                pid = Pid(terms)
             pids[channel] = pid
         return pid
 
@@ -806,6 +821,15 @@ class RotorcraftFlight:
     def tick(self, state) -> None:
         """One pass of the flight, at whatever rate the situation loop runs."""
         if state is None or not getattr(state, "connected", False):
+            return
+        if getattr(state, "paused", False) or getattr(state, "stalled", False):
+            return
+        if getattr(state, "relocated", False):
+            self._pedal_at = 0.0
+            self._cyc_at = 0.0
+            self._att_at = 0.0
+            for pid in getattr(self, "_pids", {}).values():
+                pid.reset(pid.output)
             return
         # The owner gave up (a timeout, an exception): hands off, whatever
         # stage this was in.
@@ -1304,7 +1328,7 @@ class RotorcraftFlight:
                     err_h, getattr(self, "_turn_commit", 0))
                 gs_h = float(getattr(state, "ground_speed_kt", 0.0)
                              or 0.0)
-                demand = int(_clamp(-PEDAL_DEG_PER_AXIS * err_h
+                demand = int(_clamp(PEDAL_DEG_PER_AXIS * err_h
                                     * _clamp(PEDAL_AUTH_NOMINAL
                                              / _pedal_authority_at(
                                                  self, gs_h), 0.5, 2.0),
@@ -1401,69 +1425,67 @@ class RotorcraftFlight:
                        * (0.7 if self._demeanor(state) == "gentle" else 1.0))
         pedal_max = int(PEDAL_MAX * (axis_max / CYCLIC_MAX))
 
+        # When AFCS is actively flying an IFR/AFCS-capable twin, yield raw cyclic/pedal writes.
+        afcs_owning = bool(
+            getattr(self.state, "afcs_engaged", False)
+            and getattr(state, "autopilot", False)
+            and getattr(self._cat_profile, "afcs_capable", False)
+        )
+
         # -- collective: height, or rate of climb --------------------------
+        prev_coll = float(getattr(self, "_prev_coll", self.state.coll_trim))
         if agl_target is not None:
             err = agl_target - agl
             if self._use_pids:
-                # Hover/landing: feet above the ground, damped towards the
-                # wanted vertical speed rather than towards none.
-                coll = self.state.coll_trim + self._pid("collective") \
-                    .update(err, rate=(vs_target or 0.0) - vs)
+                pid = self._pid("collective")
+                try:
+                    corr = pid.update(err, rate=(vs_target or 0.0) - vs, learn=False)
+                except TypeError:
+                    corr = pid.update(err, rate=(vs_target or 0.0) - vs)
+                coll = self.state.coll_trim + corr
             else:
                 coll = self.state.coll_trim + COLL_KP_PER_FT * err \
                     + COLL_KD_PER_FPM * ((vs_target or 0.0) - vs)
-            # Learn the trim only in a steady hover, so a climb does not
-            # teach the collective the wrong number -- and only off a
-            # lever that is reporting: a model that does not publish the
-            # collective reads 0.0, which would bleed the trim to nothing
-            # and leave the next flight holding a fistful of air.
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             if airborne and abs(vs) < 150.0 and abs(err) < 40.0 \
-                    and pos > 5.0:
+                    and pos > 5.0 and self.state.stage == "hover":
                 self.state.coll_trim += COLL_ADAPT * (
-                    pos - self.state.coll_trim) * 0.1
+                    pos - self.state.coll_trim) * 0.25
                 adapt = getattr(self, "_adapt", None)
                 if adapt is not None:
-                    adapt.set("coll_trim",
-                              round(self.state.coll_trim, 2))
+                    adapt.set("coll_trim", round(self.state.coll_trim, 2))
         elif alt_target is not None:
-            # Cruise/climb/descent: feet to the level, rate of climb damped.
-            # The caller's target vertical speed bounds the ask where it
-            # gives one -- a climb at eight hundred feet a minute is not
-            # the envelope's twelve hundred. The base is the *cruise*
-            # trim, not the hover's: translational lift carries some of
-            # the weight the rotor was holding alone, so the hover's
-            # lever is too much at speed and the loop paid that
-            # transient on every leg it was not learned for.
             err = alt_target - alt
             limit = (min(self._profile.max_vs_fpm, abs(vs_target))
                      if vs_target else self._profile.max_vs_fpm)
             want_vs = _clamp(err * 2.0, -limit, limit)
             if self._use_pids:
-                coll = self.state.coll_trim_cruise \
-                    + self._pid("collective") \
-                        .update(err * 0.1, rate=(want_vs - vs) * 0.1)
+                pid = self._pid("collective_cruise")
+                try:
+                    corr = pid.update(err * 0.1, rate=(want_vs - vs) * 0.1, learn=False)
+                except TypeError:
+                    corr = pid.update(err * 0.1, rate=(want_vs - vs) * 0.1)
+                coll = self.state.coll_trim_cruise + corr
             else:
                 coll = self.state.coll_trim_cruise \
                     + COLL_KP_PER_FT * err / 10.0 \
                     + COLL_KD_PER_FPM * (want_vs - vs) / 10.0
-            # Learned only in a level cruise -- a climb or a descent
-            # would teach the lever the wrong regime -- and only off a
-            # lever that is reporting, the way the hover's guard reads
-            # it: an unpublished collective would pull the trim to zero.
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             if airborne and abs(vs) < 150.0 and abs(err) < 40.0 \
                     and abs(ias - self.state.ias_cruise_kt) < 10.0 \
                     and pos > 5.0:
                 self.state.coll_trim_cruise += COLL_ADAPT * (
-                    pos - self.state.coll_trim_cruise) * 0.1
+                    pos - self.state.coll_trim_cruise) * 0.25
                 adapt = getattr(self, "_adapt", None)
                 if adapt is not None:
                     adapt.set("coll.trim.cruise",
                               round(self.state.coll_trim_cruise, 2))
         else:
             coll = self.state.coll_trim
-        self._collective(coll)
+        self._prev_coll = coll
+        coll_delta = coll - prev_coll
+        if not afcs_owning:
+            self._collective(coll)
 
         # Attitude rates for inner-loop pitch/roll damping.
         now_att = time.monotonic()
@@ -1486,96 +1508,99 @@ class RotorcraftFlight:
         hdg_err = _heading_error(want_hdg, hdg) if want_hdg else 0.0
 
         # -- cyclic longitudinal: airspeed ----------------------------------
-        if ias_target is not None and airborne:
-            ias_target = min(float(ias_target),
-                             self._profile.max_ias_kt * 0.95)
-            slow = ias_target < 30.0
-            measured = self._forward_kt(state) if slow else ias
-            base = self.state.cyclic_trim
-            arriving = self.state.stage in ("approach", "landing")
-            fade_kt = max(30.0, self.state.ias_approach_kt) if arriving else 30.0
-            if slow or (arriving and ias_target < fade_kt):
-                base = CYCLIC_TRIM_HOVER + (base - CYCLIC_TRIM_HOVER) \
-                    * ias_target / fade_kt
-            err = ias_target - measured
-            if arriving and err < -4.0:
-                err = -4.0 + (err + 4.0) * 3.0
-            if self._use_pids:
-                axis = base - self._pid("cyclic") \
-                    .update(err, measurement=measured)
-            else:
-                axis = base - CYCLIC_KT_PER_AXIS * err
-            # Pitch attitude rate damper softens phugoid/ballooning.
-            axis += pitch_rate * 45.0
-            if ias < 45.0 and agl > 200.0 and not slow:
-                axis -= 1500
-            if abs(err) < 3.0 and abs(vs) < 200.0 and not slow \
-                    and not (ias < 45.0 and agl > 200.0):
-                self.state.cyclic_trim += (axis - self.state.cyclic_trim) * 0.05
-                adapt = getattr(self, "_adapt", None)
-                if adapt is not None:
-                    adapt.set("cyclic.trim", round(self.state.cyclic_trim, 1))
-            elif not self._use_pids and not slow and abs(err) >= 3.0 \
-                    and abs(ias - self.state.last_ias_kt) < 0.15:
-                self.state.cyclic_trim = _clamp(
-                    self.state.cyclic_trim - _clamp(err, -20.0, 20.0) * 1.5,
-                    -CYCLIC_MAX * 0.8, CYCLIC_MAX * 0.8)
-            demand = int(_clamp(axis, -axis_max, axis_max))
-            _cyclic_check(self, demand, pitch_now)
-            self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
-        elif not airborne:
-            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+        if not afcs_owning:
+            if ias_target is not None and airborne:
+                ias_target = min(float(ias_target),
+                                 self._profile.max_ias_kt * 0.95)
+                slow = ias_target < 30.0
+                measured = self._forward_kt(state) if slow else ias
+                base = self.state.cyclic_trim
+                arriving = self.state.stage in ("approach", "landing")
+                fade_kt = max(30.0, self.state.ias_approach_kt) if arriving else 30.0
+                if slow or (arriving and ias_target < fade_kt):
+                    base = CYCLIC_TRIM_HOVER + (base - CYCLIC_TRIM_HOVER) \
+                        * ias_target / fade_kt
+                err = ias_target - measured
+                if arriving and err < -4.0:
+                    err = -4.0 + (err + 4.0) * 3.0
+                if self._use_pids:
+                    axis = base - self._pid("cyclic") \
+                        .update(err, measurement=measured)
+                else:
+                    axis = base - CYCLIC_KT_PER_AXIS * err
+                # Pitch attitude rate damper softens phugoid/ballooning.
+                axis += pitch_rate * 45.0
+                if ias < 45.0 and agl > 200.0 and not slow:
+                    axis -= 1500
+                if abs(err) < 3.0 and abs(vs) < 200.0 and not slow \
+                        and not (ias < 45.0 and agl > 200.0):
+                    self.state.cyclic_trim += (axis - self.state.cyclic_trim) * 0.05
+                    adapt = getattr(self, "_adapt", None)
+                    if adapt is not None:
+                        adapt.set("cyclic.trim", round(self.state.cyclic_trim, 1))
+                elif not self._use_pids and not slow and abs(err) >= 3.0 \
+                        and abs(ias - self.state.last_ias_kt) < 0.15:
+                    self.state.cyclic_trim = _clamp(
+                        self.state.cyclic_trim - _clamp(err, -20.0, 20.0) * 1.5,
+                        -CYCLIC_MAX * 0.8, CYCLIC_MAX * 0.8)
+                demand = int(_clamp(axis, -axis_max, axis_max))
+                _cyclic_check(self, demand, pitch_now)
+                self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
+            elif not airborne:
+                self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
 
-        # -- cyclic lateral: bank-to-turn in cruise + drift/roll damping ----
-        lat = self._lateral_trim_axis(state)
-        if airborne and ias >= 25.0 and self.state.stage in (
-                "departure", "climb", "cruise", "descent"):
-            # Coordinated bank-to-turn on turns > 5 deg, damped on roll rate.
-            bank_want = _clamp(hdg_err * 0.7, -20.0, 20.0) if abs(hdg_err) > 5.0 else 0.0
-            drift = _heading_error(
-                float(getattr(state, "heading_true", 0.0) or 0.0),
-                float(getattr(state, "track_true", 0.0) or 0.0))
-            lat += int(_clamp((bank_want - bank_now) * 140.0 - bank_rate * 35.0
-                              + _clamp(drift * 80.0, -1000.0, 1000.0),
-                              -2500.0, 2500.0))
-        elif airborne and ias >= 15.0:
-            drift = _heading_error(
-                float(getattr(state, "heading_true", 0.0) or 0.0),
-                float(getattr(state, "track_true", 0.0) or 0.0))
-            lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
-        elif airborne and self.state.stage in ("approach", "landing"):
-            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-            track = getattr(state, "track_true", None)
-            if track is not None and gs >= 1.0:
-                sideways = gs * math.sin(math.radians(float(track) - hdg))
-            else:
-                sideways = 0.0
-            sideways -= getattr(self, "_side_want_kt", 0.0)
-            lat -= int(_clamp(sideways * 200.0 + bank_rate * 30.0, -2000.0, 2000.0))
-        self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
+            # -- cyclic lateral: bank-to-turn in cruise + drift/roll damping ----
+            lat = self._lateral_trim_axis(state)
+            if airborne and ias >= 25.0 and self.state.stage in (
+                    "departure", "climb", "cruise", "descent"):
+                # Coordinated bank-to-turn on turns > 5 deg, damped on roll rate.
+                bank_want = _clamp(hdg_err * 0.7, -20.0, 20.0) if abs(hdg_err) > 5.0 else 0.0
+                drift = _heading_error(
+                    float(getattr(state, "heading_true", 0.0) or 0.0),
+                    float(getattr(state, "track_true", 0.0) or 0.0))
+                lat += int(_clamp((bank_want - bank_now) * 140.0 - bank_rate * 35.0
+                                  + _clamp(drift * 80.0, -1000.0, 1000.0),
+                                  -2500.0, 2500.0))
+            elif airborne and ias >= 15.0:
+                drift = _heading_error(
+                    float(getattr(state, "heading_true", 0.0) or 0.0),
+                    float(getattr(state, "track_true", 0.0) or 0.0))
+                lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
+            elif airborne and self.state.stage in ("approach", "landing"):
+                gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                track = getattr(state, "track_true", None)
+                if track is not None and gs >= 1.0:
+                    sideways = gs * math.sin(math.radians(float(track) - hdg))
+                else:
+                    sideways = 0.0
+                sideways -= getattr(self, "_side_want_kt", 0.0)
+                lat -= int(_clamp(sideways * 200.0 + bank_rate * 30.0, -2000.0, 2000.0))
+            self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
 
-        # -- pedals: heading -------------------------------------------------
-        if want_hdg:
-            err = heading_error_deg(want_hdg, hdg)
-            err, self._turn_commit = committed_error(
-                err, getattr(self, "_turn_commit", 0))
-            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-            auth_scale = _clamp(PEDAL_AUTH_NOMINAL
-                                / _pedal_authority_at(self, gs), 0.5, 2.0)
-            if self._use_pids:
-                demand = int(_clamp(-self._pid("pedals").update(err),
-                                    -pedal_max, pedal_max))
-            else:
-                demand = int(_clamp(-PEDAL_DEG_PER_AXIS * err, -pedal_max,
-                                    pedal_max))
-            demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
-            _pedal_check(self, demand, hdg, gs)
-            pedal = demand * _pedal_dir(self)
-            self._send_tail_rotor(pedal)
-            if not airborne or not self._is_wheeled():
-                self._send(STEERING_SET, 0)
-            else:
-                self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
+            # -- pedals: heading (+ right yaw) + collective torque feedforward ----
+            if want_hdg:
+                err = heading_error_deg(want_hdg, hdg)
+                err, self._turn_commit = committed_error(
+                    err, getattr(self, "_turn_commit", 0))
+                gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                auth_scale = _clamp(PEDAL_AUTH_NOMINAL
+                                    / _pedal_authority_at(self, gs), 0.5, 2.0)
+                ff_pedal = _clamp(coll_delta * 25.0, -400.0, 400.0) if airborne else 0.0
+                if self._use_pids:
+                    demand = int(_clamp(
+                        self._pid("pedals").update(err, measurement=hdg) + ff_pedal,
+                        -pedal_max, pedal_max))
+                else:
+                    demand = int(_clamp(
+                        PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
+                demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
+                _pedal_check(self, demand, hdg, gs)
+                pedal = demand * _pedal_dir(self)
+                self._send_tail_rotor(pedal)
+                if not airborne and self._is_wheeled():
+                    self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
+                else:
+                    self._send(STEERING_SET, 0)
 
         # -- throttle ---------------------------------------------------------
         if throttle is not None:
@@ -1656,27 +1681,25 @@ class RotorcraftFlight:
         model reports it."""
         max_vs = self._profile.max_vs_fpm
         autorotating = self.state.stage == "autorotate"
+        coll_overrode = False
         if vs > max_vs:
             self._collective(max(0.0, self.state.coll_trim - 10.0))
+            coll_overrode = True
         elif vs < -max_vs and not autorotating:
             # A sink past the envelope is met with collective -- except in
             # the autorotation, where the steep descent is the design and
             # the rotor's stored speed is spent at the flare, not here.
             self._collective(min(100.0, self.state.coll_trim + 15.0))
+            coll_overrode = True
         if ias > self._profile.max_ias_kt and not autorotating:
             # Aft cyclic, nose up: the speed comes off.
             self._send(CYCLIC_LONG_SET, CYCLIC_MAX * _cyclic_dir(self))
         torque = float(getattr(state, "eng_torque_pct", 0.0) or 0.0)
-        # The variable is documented as a percent but some models publish
-        # torque in foot-pounds on the same scale; a figure far past the
-        # red line is not a percent, and limiting on it would hold the
-        # collective down all flight. The line itself is the type's own:
-        # the published takeoff figure (atc.powerplant), not a generic
-        # 95 -- an EC135's 75% is a different red line from an S-76's.
         tq_red = self._limits.tq_takeoff_pct or 100.0
         if tq_red * 0.97 <= torque <= tq_red * 1.30:
             # At red line the collective comes off, whatever else wants.
             self._collective(max(0.0, self.state.coll_trim - 8.0))
+            coll_overrode = True
             if not self._tq_warned:
                 self._tq_warned = True
                 self._emit("info",
@@ -1686,16 +1709,12 @@ class RotorcraftFlight:
         elif torque < tq_red * 0.90:
             self._tq_warned = False
 
-        # Rotor speed, where the model publishes it: droop unloads the
-        # blades so the governor recovers (collective down), an overspeed
-        # loads the rotor to bring it back (collective up). The floors
-        # are the type's power-on figures; in an autorotation the
-        # rotor-PID above owns this job and the watch stands down.
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         nr_min = self._limits.nr_min_pct or 90.0
         nr_max = self._limits.nr_max_pct or 104.0
         if self.state.stage != "autorotate" and 40.0 < rpm < nr_min:
             self._collective(max(0.0, self.state.coll_trim - 12.0))
+            coll_overrode = True
             if self._nr_warned != "droop":
                 self._nr_warned = "droop"
                 self._emit("info",
@@ -1704,6 +1723,7 @@ class RotorcraftFlight:
                            "autonomous.rotorcraft.droop")
         elif self.state.stage != "autorotate" and rpm > nr_max:
             self._collective(min(100.0, self.state.coll_trim + 10.0))
+            coll_overrode = True
             if self._nr_warned != "overspeed":
                 self._nr_warned = "overspeed"
                 self._emit("info",
@@ -1713,26 +1733,16 @@ class RotorcraftFlight:
         elif nr_min <= rpm <= nr_max:
             self._nr_warned = ""
         if self.state.stage == "landing" and agl < 10.0 and abs(vs) < 40.0:
-            # Effectively landed but not flagged -- a model whose height
-            # is read at the mast sits on its skids at a few feet. Known
-            # by having stopped coming down, not by the height: the old
-            # cut at fifteen feet took the lift off a helicopter leaving
-            # the ground and dropped an arriving one the rest of the way.
             now = time.monotonic()
             since = getattr(self, "_settled_at", None)
             if since is None:
                 self._settled_at = now
             elif now - since > 4.0:
                 self._collective(min(self.state.coll_trim, 30.0))
+                coll_overrode = True
         else:
             self._settled_at = None
 
-        # The rotor's load. High G is offloaded on the collective the
-        # way the torque is; low G -- the mast-bump edge on a teetering
-        # rotor -- is reloaded with a gentle aft cyclic, which is the
-        # recovery the Robinson POH teaches (UNVERIFIED sign, like the
-        # cyclic axis it writes). An autorotation wants the rotor
-        # unloaded on purpose, so the watch stands down for it.
         g = float(getattr(state, "g_force", 1.0) or 0.0)
         if getattr(self.owner, "_envelope_protection", True) \
                 and self.state.stage != "autorotate" \
@@ -1740,6 +1750,7 @@ class RotorcraftFlight:
                 and "g_force" not in getattr(state, "unavailable", ()):
             if g > self._profile.pos_g * 0.85:
                 self._collective(max(0.0, self.state.coll_trim - 8.0))
+                coll_overrode = True
                 if not getattr(self, "_g_warned", False):
                     self._g_warned = True
                     self._emit("info",
@@ -1757,6 +1768,11 @@ class RotorcraftFlight:
                     and g > self._profile.low_g + 0.1:
                 self._g_warned = False
                 self._low_g_warned = False
+        if coll_overrode:
+            for ch in ("collective", "collective_cruise"):
+                pid = getattr(self, "_pids", {}).get(ch)
+                if pid is not None:
+                    pid.reset()
 
     def _lateral_trim_axis(self, state=None) -> int:
         """The model's own lateral cyclic trim as an axis value.
@@ -1825,7 +1841,7 @@ class RotorcraftFlight:
         route = getattr(brain, "route", None) if brain is not None else None
         if route is not None and getattr(state, "has_position", False) \
                 and self.state.stage in ("departure", "climb", "cruise", "descent"):
-            waypoints = getattr(route, "waypoints", None) or ()
+            waypoints = getattr(route, "fixes", None) or getattr(route, "waypoints", None) or ()
             if waypoints:
                 for wp in waypoints:
                     wlat = float(getattr(wp, "lat", 0.0) or 0.0)
@@ -1840,8 +1856,12 @@ class RotorcraftFlight:
         return (state.bearing_to(lat, lon) + avoid_deg) % 360.0
 
     def _hold_hover(self, state) -> None:
-        """Feet on the ground, rotor turning: centred controls."""
-        self._collective(self.state.coll_trim)
+        """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
+        if not getattr(state, "on_ground", True):
+            self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
+                      throttle=AXIS_MAX)
+            return
+        self._collective(max(self.state.coll_trim, 58.0))
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
         self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._send(STEERING_SET, 0)

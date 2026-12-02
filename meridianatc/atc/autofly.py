@@ -53,6 +53,11 @@ _G_MAP = {
     "positiveGLimit": ("pos_g", 1.0, 12.0),
     "negativeGLimit": ("neg_g", -8.0, 0.0),
 }
+_OPTIONAL_POS_FLOATS = {
+    "vfeKnots", "vloKnots", "vleKnots", "vneKnots", "vmoKnots", "mmo",
+    "vyseKnots", "bestGlideKnots", "ceilingFt",
+}
+_OPTIONAL_BOOLS = {"hasReversers", "hasSpoilers", "pressurized"}
 
 # The handling block's channels and terms: the control-law gains the class
 # table seeds and a profile may retune. Unknown channels and terms are
@@ -100,6 +105,12 @@ def _load() -> None:
                 for key in _FIELD_MAP:
                     if key in perf and (isinstance(perf[key], bool) or not isinstance(perf[key], (int, float)) or not math.isfinite(perf[key]) or perf[key] <= 0):
                         raise ValueError(f"performance.{key} must be a positive finite number")
+                for key in _OPTIONAL_POS_FLOATS:
+                    if key in perf and (isinstance(perf[key], bool) or not isinstance(perf[key], (int, float)) or not math.isfinite(perf[key]) or perf[key] <= 0):
+                        raise ValueError(f"performance.{key} must be a positive finite number")
+                for key in _OPTIONAL_BOOLS:
+                    if key in perf and not isinstance(perf[key], bool):
+                        raise ValueError(f"performance.{key} must be a boolean")
                 for key in _FLAP_MAP:
                     if key in perf and (isinstance(perf[key], bool) or not isinstance(perf[key], (int, float)) or not math.isfinite(perf[key]) or not 0 <= perf[key] <= 8):
                         raise ValueError(f"performance.{key} must be a detent number 0..8")

@@ -167,11 +167,8 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
         ifr_capable = True
         afcs_capable = True
 
-    pressurized = bool(getattr(state, "pressurization_capable", False)) if state is not None else False
-    if not pressurized and ac_class in (
-        ac.BUSINESS_JET, ac.AIRLINER, ac.TURBOPROP_TWIN, ac.TURBOPROP_SINGLE,
-    ):
-        pressurized = code not in ("C208", "KODI", "PC6T", "DHC6")
+    from .envelope_model import is_pressurized_type
+    pressurized = is_pressurized_type(code, ac_class, state=state)
 
     return AircraftProfile(
         icao=code,

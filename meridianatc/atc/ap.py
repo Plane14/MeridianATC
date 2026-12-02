@@ -54,7 +54,8 @@ AXIS_MAX = 16384
 
 def _axis(position: float) -> int:
     """A -1..1 control position in the simulator's axis units."""
-    return int(round(max(-1.0, min(1.0, position)) * AXIS_MAX))
+    raw = int(round(max(-1.0, min(1.0, position)) * AXIS_MAX))
+    return max(AXIS_MIN, min(-AXIS_MIN, raw))
 
 
 class FlightDirector:
@@ -121,11 +122,12 @@ class FlightDirector:
     # travel at every cadence.
     _AXIS_SLEW_PER_S = 0.8
 
-    def _slewing(self, axis: bytes, position: float) -> float:
+    def _slewing(self, axis: bytes, position: float,
+                 immediate: bool = False) -> float:
         """The demand walked toward, at most the elapsed time allows."""
         now = time.monotonic()
         prev = self._axis_pos.get(axis)
-        if prev is None:
+        if immediate or prev is None:
             pos = position
         else:
             elapsed = max(0.0, now - self._axis_at.get(axis, now))
@@ -395,6 +397,10 @@ class FlightDirector:
             res = adapter.airspeed_hold(on)
             if res is not None:
                 return bool(res)
+        if on:
+            controls = getattr(self.sim, "_controls", None)
+            if controls is not None and hasattr(controls, "release_override"):
+                controls.release_override("override_throttles")
         return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
@@ -584,21 +590,34 @@ class FlightDirector:
 
     # -- flight controls, for the moments the AP cannot fly -----------------
 
-    def aileron(self, position: float) -> bool:
+    def aileron(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right."""
         return self.send(b"AILERON_SET",
-                         _axis(self._slewing(b"AILERON", position)))
+                         _axis(self._slewing(b"AILERON", position,
+                                             immediate=immediate)))
 
-    def elevator(self, position: float) -> bool:
+    def elevator(self, position: float, immediate: bool = False) -> bool:
         """-1 full down .. +1 full up (a pull is positive)."""
         return self.send(b"ELEVATOR_SET",
-                         _axis(self._slewing(b"ELEVATOR", position)))
+                         _axis(self._slewing(b"ELEVATOR", position,
+                                             immediate=immediate)))
 
-    def rudder(self, position: float) -> bool:
+    def rudder(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right; ignored where gyro controls
         are enabled, which is the pilot's own business then."""
         return self.send(b"AXIS_RUDDER_SET",
-                         _axis(self._slewing(b"RUDDER", position)))
+                         _axis(self._slewing(b"RUDDER", position,
+                                             immediate=immediate)))
+
+    def offload_elevator_trim(self, elevator_cmd: float,
+                              trim_now: float | None = None,
+                              step_scale: float = 0.15) -> bool:
+        """Gradually transfer sustained elevator stick force to pitch trim."""
+        if abs(elevator_cmd) < 0.06:
+            return False
+        base = float(trim_now) if trim_now is not None else 0.0
+        target = max(-1.0, min(1.0, base + elevator_cmd * step_scale))
+        return self.trim_elevator(target)
 
     def trim_elevator(self, position: float) -> bool:
         """-1 full nose-down .. +1 full nose-up.
@@ -648,10 +667,14 @@ class FlightDirector:
         """
         position = self._slewing(b"STEERING", position)
         value = int(round(max(-1.0, min(1.0, position)) * 16383.0))
-        ok = self.send(b"STEERING_SET", value)
-        return self.send(b"AXIS_STEERING_SET", _axis(position)) or ok
+        return (self.send(b"STEERING_SET", value)
+                or self.send(b"AXIS_STEERING_SET", _axis(position)))
 
     def center_controls(self) -> bool:
+        now = time.monotonic()
+        for axis in (b"ELEVATOR", b"AILERON", b"RUDDER", b"STEERING"):
+            self._axis_pos[axis] = 0.0
+            self._axis_at[axis] = now
         ok = self.send(b"CENTER_AILER_RUDDER", 0)
         self.send(b"ELEVATOR_SET", 0)
         return ok

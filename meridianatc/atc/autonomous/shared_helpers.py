@@ -897,25 +897,37 @@ class SharedHelpersMixin:
         mach = float(getattr(state, "airspeed_mach", 0.0) or 0.0)
         overspeed = (barber > 0.0 and ias >= barber * 0.97) \
             or (max_mach > 0.0 and mach >= max_mach - 0.005)
+        limit_cap = self._engine_limit_cap(state)
         if overspeed:
             # At the red line -- knots low down, mach high up -- the lever
             # comes down, whatever the target.
+            if self._use_pids and getattr(self, "_pids", None):
+                pid = self._pids.get("throttle")
+                if pid is not None:
+                    pid.reset()
             lever = min(lever - 0.10, 0.40)
         elif self._use_pids:
-            # The closed loop owns the lever: a speed error moved against,
-            # the trim the model needs learned by the integrator, and the
-            # deadband inside it so the last knot is not chased forever.
+            # The closed loop owns the lever: disable adaptation while an external
+            # descent/climb/engine cap overrides the commanded throttle so saturation
+            # doesn't inflate gain scale toward 2.5.
+            ext_clamp = bool(
+                limit_cap < 0.99 or climb_power_cap or descent_cap or climb_floor
+            )
             pid = self._pid("throttle")
             if pid.output is None:
                 pid.reset(output=lever)
-            lever = pid.update(target_kt - ias, measurement=ias)
+            try:
+                lever = pid.update(target_kt - ias, measurement=ias,
+                                   learn=not ext_clamp)
+            except TypeError:
+                lever = pid.update(target_kt - ias, measurement=ias)
         else:
             err = ias - target_kt
             if err > 8.0:
                 lever -= min(0.06, 0.02 + err * 0.003)
             elif err < -15.0:
                 lever += min(0.06, 0.02 + (-err) * 0.003)
-            elif self._engine_limit_cap(state) >= 1.0 \
+            elif limit_cap >= 1.0 \
                     and (not descent_cap or lever <= descent_cap) \
                     and (not climb_power_cap or lever <= climb_power_cap):
                 # On target and no gauge over its red line: nothing to
@@ -923,12 +935,6 @@ class SharedHelpersMixin:
                 # deadband return left riding at climb power forever.
                 return
         lever = max(0.05, min(0.97, lever))
-        # Total-energy coordination: height owed and speed owed both cost
-        # energy, so the lever sees a small bounded share of the combined
-        # deficit instead of treating airspeed as the whole aeroplane. The
-        # phase floors/caps and the engine-limit ceiling below still own the
-        # final lever; this is a deterministic TECS-like bias, not an AI or
-        # autopilot replacement.
         try:
             target_alt = float(self._altitude_target(state) or 0.0)
         except (TypeError, ValueError, AttributeError):
@@ -944,19 +950,15 @@ class SharedHelpersMixin:
             if energy.priority == "speed":
                 lever += 0.05
             lever = max(0.05, min(0.97, lever))
-        # The engine watch's ceiling: a gauge past its published red line
-        # gets power off, whatever the speed loop wanted.
-        lever = min(lever, self._engine_limit_cap(state))
         if climb_power_cap:
             lever = min(lever, climb_power_cap)
         if descent_cap:
             lever = min(lever, descent_cap)
         if not overspeed:
             lever = max(lever, climb_floor)
-        # The servo moves the lever at a hand's speed like the takeoff
-        # ramp does: a step to where the speed wants it is a slammed
-        # fuel unit, and a turbine answers the slam with the EGT spike
-        # the limit watch reads straight back as an exceedance.
+        # Engine-limit ceiling MUST run after climb_floor so an over-temp/over-torque
+        # reduction during climb is never pinned back up to 0.85/0.90.
+        lever = min(lever, limit_cap)
         self.director.throttle(self._slew_lever(lever, up_per_s=0.30))
 
     def _surface_position(self, positions: tuple[str, ...]):

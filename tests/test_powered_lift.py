@@ -98,7 +98,7 @@ def test_powered_lift_midair_engage_tiltrotor():
         type_code="V22",
         title="Bell Boeing V-22 Osprey",
         is_vtol=True,
-        thrust_vector_ratio=1.0,
+        thrust_vector_ratio=0.0,
         on_ground=False,
         altitude_ft=5000.0,
         altitude_agl_ft=4500.0,

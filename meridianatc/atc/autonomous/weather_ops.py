@@ -306,18 +306,15 @@ class WeatherOpsMixin:
             "autonomous.weather.density")
 
     def _density_altitude(self, state):
-        """The field's density altitude in feet, or None unsolved.
-
-        Pressure altitude corrected for temperature: the altitude the
-        airframe performs at rather than the one it sits at -- a five-
-        thousand-foot runway on a thirty-degree day flies like eight.
-        """
-        elev = self._field_elevation(state)
-        if elev <= 0.0:
+        """Density altitude in feet (including sea-level and below-sea-level fields)."""
+        if state is None:
             return None
+        from ..atmosphere import density_altitude_ft
+        da = density_altitude_ft(state)
+        if da is not None:
+            return da
+        elev = self._field_elevation(state)
         oat_raw = getattr(state, "ambient_temperature_c", None)
-        # Zero Celsius is a reading, not a missing one -- ``or 15`` would
-        # warm a freezing day into a standard one.
         oat = 15.0 if oat_raw is None else float(oat_raw)
         isa = 15.0 - 2.0 * (elev / 1000.0)
         return elev + 120.0 * (oat - isa)

@@ -226,14 +226,16 @@ class ChainMixin:
             level = min(level, int(ceiling))
 
         if ifr and level > 3000:
-            # An IFR filing reads in whole thousands, and the level
-            # stands the course's way -- odd thousands eastbound, even
-            # westbound. Off-parity files a thousand lower, never higher:
-            # the ceiling stays the aeroplane's, not the paperwork's.
-            level = (level // 1000) * 1000
-            eastbound = self._leg_track(origin, destination) < 180.0
-            if (level // 1000) % 2 == (0 if eastbound else 1):
-                level = max(3000, level - 1000)
+            from ..atmosphere import valid_ifr_level
+            from ...navdata.magvar import to_magnetic, variation
+
+            track_t = self._leg_track(origin, destination)
+            mag_track = to_magnetic(track_t, variation(origin.lat, origin.lon))
+            rvsm = self._is_pressurized_type(code) if hasattr(self, "_is_pressurized_type") else True
+            if code in ("C208", "KODI", "PC6", "PC6T", "DHC6", "BE99", "D228"):
+                rvsm = False
+            v = int(valid_ifr_level(level, mag_track=mag_track, ta_ft=18000.0, rvsm_capable=rvsm, upward=False))
+            level = max(3000, v)
         return int(level)
 
     def _create_flight_plan(self, origin: Airport, destination: Airport) -> dict:

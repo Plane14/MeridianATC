@@ -53,7 +53,7 @@ class PoweredLiftState:
     dest_lon: float = 0.0
     dest_elev_ft: float = 0.0
     dest_ident: str = ""
-    vector_ratio: float = 0.0   # 0.0 = vertical lift, 1.0 = forward wingborne flight
+    vector_ratio: float = 1.0   # 0.0 = forward wingborne cruise, 1.0 = vertical lift
     ap_engaged: bool = False
     systems_sent: bool = False
     start_sent: bool = False
@@ -77,6 +77,7 @@ class PoweredLiftFlight:
         self.state = PoweredLiftState()
         self._last_tick = 0.0
         self._vector_at = 0.0
+        self._hover_hdg: float | None = None
         self._land_hdg: float | None = None
         self._profile = None
 
@@ -91,6 +92,8 @@ class PoweredLiftFlight:
         self.state.stage = stage
         self.state.stage_entered_at = time.monotonic()
         self._land_hdg = None
+        if stage != "hover":
+            self._hover_hdg = None
         shown = _STAGE_PHASE.get(stage)
         if shown is not None and shown != self.owner.state.phase:
             self.owner._transition(shown)
@@ -178,9 +181,10 @@ class PoweredLiftFlight:
             ias = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0)
             alt = float(getattr(state_now, "altitude_ft", 0.0) or 0.0)
             s_phase = str(getattr(getattr(session, "phase", None), "value", "") or "").lower()
+            # 0.0 = forward wingborne cruise, 1.0 = vertical hover lift
             vec = float(getattr(state_now, "thrust_vector_ratio", 0.0) or 0.0)
-            if ias >= self.state.transition_kt * 0.85 or vec > 0.7:
-                self.state.vector_ratio = 1.0
+            if ias >= self.state.transition_kt * 0.85 or vec <= 0.3:
+                self.state.vector_ratio = 0.0
                 if s_phase in ("approach", "landing"):
                     self._goto("transition_inbound")
                 elif s_phase == "descent" or alt > self.state.cruise_alt_ft + 400.0:
@@ -222,6 +226,13 @@ class PoweredLiftFlight:
     def tick(self, state: AircraftState) -> None:
         """Execute one control pass."""
         if state is None or not getattr(state, "connected", False):
+            return
+        if getattr(state, "paused", False) or getattr(state, "stalled", False):
+            return
+        if getattr(state, "relocated", False):
+            self._vector_at = 0.0
+            self._hover_hdg = None
+            self._land_hdg = None
             return
         if self.owner.state.phase == AutonomousPhase.ERROR:
             return
@@ -286,7 +297,8 @@ class PoweredLiftFlight:
     def _preflight(self, state) -> None:
         self._checklist("preflight")
         self._checklist("before_start")
-        self._set_vector(0.0, rate_per_s=1.0)
+        # Vertical hover configuration: 1.0 = vertical lift, 0.0 = forward wingborne.
+        self._set_vector(1.0, rate_per_s=1.0)
         self._goto("start")
 
     def _start(self, state) -> None:
@@ -321,14 +333,16 @@ class PoweredLiftFlight:
         d = self._director
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        self._set_vector(0.0, rate_per_s=0.4)
+        self._set_vector(1.0, rate_per_s=0.4)
         want_vs = max(-200.0, min(500.0, (45.0 - agl) * 15.0))
         coll = max(0.25, min(0.95, 0.55 + (want_vs - vs) * 0.0005))
         d.throttle(coll)
-        d.collective(coll)
+        d.collective(coll * 100.0)
         d.elevator(0.0)
         d.aileron(0.0)
-        self._steer_heading_hover(state, float(getattr(state, "heading_true", 0.0) or 0.0))
+        if self._hover_hdg is None:
+            self._hover_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        self._steer_heading_hover(state, self._hover_hdg)
         if agl >= 30.0 or (self._elapsed() > 15.0 and not getattr(state, "on_ground", True)):
             self._checklist("before_takeoff")
             self._goto("transition_outbound")
@@ -338,22 +352,23 @@ class PoweredLiftFlight:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        ratio = self._set_vector(1.0, rate_per_s=0.15)
+        ratio = self._set_vector(0.0, rate_per_s=0.15)
         d.throttle(0.90)
         if getattr(self._profile, "retractable_gear", False) and agl > 150.0 and vs > 0.0:
             d.gear(False)
-        # Level acceleration to safe wingborne speed, slight nose-up once wing carries lift.
+        # Level acceleration to safe wingborne speed, slight nose-up once wing carries lift (1 - ratio).
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-        pitch_want = 4.0 * ratio
+        pitch_want = 4.0 * (1.0 - ratio)
         d.elevator(max(-0.3, min(0.3, (pitch_want - pitch) * 0.04)))
         d.aileron(max(-0.3, min(0.3, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
-        if (ias >= self.state.transition_kt and ratio >= 0.95) or self._elapsed() > 90.0:
+        if (ias >= self.state.transition_kt and ratio <= 0.05) or self._elapsed() > 90.0:
             self._checklist("after_takeoff")
             self._goto("climb")
 
     def _engage_wingborne_ap(self, state, alt_ft: float, speed_kt: float, vs_fpm: float) -> None:
         d = self._director
         if not self.state.ap_engaged:
+            d.center_controls()
             d.autopilot(True)
             self.state.ap_engaged = True
         d.altitude(alt_ft)
@@ -362,7 +377,7 @@ class PoweredLiftFlight:
         d.vs_hold(True)
         d.speed(speed_kt)
         d.airspeed_hold(True)
-        self._set_vector(1.0, rate_per_s=0.25)
+        self._set_vector(0.0, rate_per_s=0.25)
 
     def _climb(self, state) -> None:
         target = float(getattr(self.session, "assigned_altitude_ft", 0.0) or self.state.cruise_alt_ft)
@@ -399,14 +414,15 @@ class PoweredLiftFlight:
             d.autopilot(False)
             d.vs_hold(False)
             d.airspeed_hold(False)
+            d.center_controls()
             self.state.ap_engaged = False
         if getattr(self._profile, "retractable_gear", False) and not getattr(state, "gear_down", True):
             d.gear(True)
-        ratio = self._set_vector(0.0, rate_per_s=0.15)
+        ratio = self._set_vector(1.0, rate_per_s=0.15)
         d.throttle(0.45 if ias > 40.0 else 0.52)
         d.elevator(max(-0.25, min(0.25, (ias - 45.0) * 0.005)))
         d.aileron(max(-0.25, min(0.25, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
-        if (ias <= 45.0 and ratio <= 0.1) or agl <= 80.0 or self._elapsed() > 75.0:
+        if (ias <= 45.0 and ratio >= 0.90) or agl <= 80.0 or self._elapsed() > 75.0:
             self._checklist("before_landing")
             self._goto("landing")
 
@@ -421,13 +437,13 @@ class PoweredLiftFlight:
             self._checklist("after_landing")
             self._goto("shutdown")
             return
-        self._set_vector(0.0, rate_per_s=0.4)
+        self._set_vector(1.0, rate_per_s=0.4)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         want_vs = -300.0 if agl > 25.0 else -100.0
         coll = max(0.15, min(0.85, 0.52 + (want_vs - vs) * 0.0006))
         d.throttle(coll)
-        d.collective(coll)
+        d.collective(coll * 100.0)
         d.elevator(0.0)
         d.aileron(0.0)
         if self._land_hdg is None:

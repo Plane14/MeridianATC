@@ -75,9 +75,12 @@ class RotorSpeedGovernor:
         proportional = self.proportional * feedback_error
         feedforward = (self.feedforward
                        * clamp((collective_pct - 50.0) / 10.0, -2.0, 2.0))
+        prev_trim = self.trim
+        integrated = False
         if feedback_error and rpm < self.max_pct and rpm > self.min_pct:
             self.trim = clamp(self.trim + feedback_error * self.trim_rate * dt,
                               -self.max_corr, self.max_corr)
+            integrated = self.trim != prev_trim
         correction = clamp(proportional + feedforward + self.trim,
                            -self.max_corr, self.max_corr)
 
@@ -99,16 +102,13 @@ class RotorSpeedGovernor:
             correction = min(correction, -self.max_corr * 0.75)
 
         throttle = clamp(base + correction, 0.0, 1.0)
-        # Anti-windup: pinned output does not continue learning in the same
-        # direction. The increment is small by design; this simply prevents a
-        # long saturation from becoming a delayed throttle jump.
-        if throttle in (0.0, 1.0) and feedback_error:
+        # Anti-windup: only roll back trim added on this tick if throttle hit
+        # the rail pushing further into saturation (never unwind on droop/overspeed).
+        if integrated and throttle in (0.0, 1.0) and feedback_error:
             pushing_up = throttle == 1.0 and feedback_error > 0.0
             pushing_down = throttle == 0.0 and feedback_error < 0.0
             if pushing_up or pushing_down:
-                self.trim = clamp(
-                    self.trim - feedback_error * self.trim_rate * dt,
-                    -self.max_corr, self.max_corr)
+                self.trim = prev_trim
         return RotorGovernorOutput(throttle=throttle,
                                    correction=correction,
                                    trim=self.trim,

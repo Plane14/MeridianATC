@@ -31,6 +31,23 @@ class LoopMixin:
         state = self.get_state()
         if state is None or not state.connected:
             return
+        if getattr(state, "paused", False) or getattr(state, "stalled", False):
+            # Simulator is paused or stalled on a scenery frame: freeze all PIDs,
+            # learning, and timers until live frames resume.
+            return
+        if getattr(state, "relocated", False):
+            for pid in getattr(self, "_pids", {}).values():
+                pid.reset(pid.output)
+            self._steer_last_hdg = None
+            self._steer_hdg_at = 0.0
+            self._stall_last_hdg = None
+            self._stall_last_hdg_at = 0.0
+            self._last_hdg = None
+            if getattr(self, "_heli", None) is not None:
+                self._heli._pedal_at = 0.0
+                self._heli._cyc_at = 0.0
+                self._heli._att_at = 0.0
+            return
         reason = autofly_limit(state)
         if reason:
             if self._waiting_for_simulator(state):

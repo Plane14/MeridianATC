@@ -1098,6 +1098,17 @@ class XPlaneSource:
                 state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
             elif "n2_0" in values:
                 state.rotor_rpm_pct = values["n2_0"]
+            if "rotor_lateral_trim_pct" in values:
+                # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
+                # to MSFS's 0..100 (50 centered) contract.
+                state.rotor_lateral_trim_pct = 50.0 + float(state.rotor_lateral_trim_pct) * 0.5
+            controls = getattr(self, "_controls", None)
+            if controls is not None and "override_prop_pitch" in getattr(
+                controls, "_latched_overrides", ()
+            ):
+                last_coll = getattr(controls, "_last_collective_ratio", None)
+                if last_coll is not None:
+                    state.collective_position = float(last_coll) * 100.0
             if "gov_0" in values:
                 state.rotor_governor_on = bool(values["gov_0"])
                 # XP publishes the switch but not the beep trim's target:

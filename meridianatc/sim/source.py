@@ -2005,7 +2005,7 @@ class SimConnectSource:
         b"RUDDER_SET", b"AXIS_RUDDER_SET",
         b"STEERING_SET", b"AXIS_STEERING_SET",
         b"AXIS_CYCLIC_LATERAL_SET", b"AXIS_CYCLIC_LONGITUDINAL_SET",
-        b"ROTOR_AXIS_TAIL_ROTOR_SET", b"AXIS_TAIL_ROTOR_SET",
+        b"ROTOR_AXIS_TAIL_ROTOR_SET",
     ))
 
     def _send(self, name: bytes, value: int) -> bool:

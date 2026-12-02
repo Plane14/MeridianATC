@@ -182,6 +182,9 @@ class XPlaneControls:
         # is latched.
         self._prop_lever = {}
         self._prop_deg = {}
+        self._govern_at: float = 0.0
+        self._latched_overrides: set[str] = set()
+        self._last_collective_ratio: float | None = None
         # Active sustained starter holds keyed by 0-based engine index -> release deadline.
         self._starter_until: dict[int, float] = {}
 
@@ -190,6 +193,18 @@ class XPlaneControls:
         self.autothrottle = None
         self._release_starters()
         self._release_overrides()
+
+    def release_override(self, flag: str) -> None:
+        """Release one specific override only if this controller latched it."""
+        if flag in self._latched_overrides:
+            self.source._dref(OVR + flag, 0)
+            self._latched_overrides.discard(flag)
+            if flag == "override_prop_pitch":
+                self._last_collective_ratio = None
+
+    def _latch_override(self, flag: str) -> None:
+        self._latched_overrides.add(flag)
+        self.source._dref(OVR + flag, 1)
 
     def _release_starters(self):
         for index in list(self._starter_until):
@@ -202,6 +217,8 @@ class XPlaneControls:
         """Hand every overridden channel back to the pilot's hardware."""
         for flag in OVERRIDES:
             self.source._dref(OVR + flag, 0)
+        self._latched_overrides.clear()
+        self._last_collective_ratio = None
         self._prop_lever.clear()
         self._prop_deg.clear()
 
@@ -215,6 +232,7 @@ class XPlaneControls:
         """
         for flag in STICK_OVERRIDES:
             self.source._dref(OVR + flag, 0)
+            self._latched_overrides.discard(flag)
 
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where
@@ -286,6 +304,10 @@ class XPlaneControls:
         """
         if not self._prop_lever:
             return
+        now = time.monotonic()
+        dt_raw = now - self._govern_at if self._govern_at else 0.25
+        self._govern_at = now
+        scale_dt = 1.0 if dt_raw < 0.01 else max(0.02, min(0.5, dt_raw)) / 0.25
         with self.source._lock:
             values = dict(self.source._values)
         for index, ratio in list(self._prop_lever.items()):
@@ -305,8 +327,10 @@ class XPlaneControls:
             if abs(err) <= self._GOV_DEADBAND:
                 continue
             lo, hi = self._pitch_range(index)
-            step = max(-self._GOV_STEP, min(self._GOV_STEP,
-                                          err * self._GOV_GAIN))
+            step = max(
+                -self._GOV_STEP * scale_dt,
+                min(self._GOV_STEP * scale_dt, err * self._GOV_GAIN * scale_dt),
+            )
             # Under speed the angle fines, over speed it coarsens.
             deg = max(lo, min(hi, deg - step))
             if deg != self._prop_deg[index]:
@@ -412,7 +436,7 @@ class XPlaneControls:
                 return False
             if not (0 <= index < 16 and 0 <= value <= 100):
                 return False
-            self.source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ok = self.source._dref(f"{THROTTLE}[{index}]", value / 100)
             # The override moves the engine's input from the lever to
             # ENGN_thro_use: write both or the handle moves and the
@@ -452,7 +476,7 @@ class XPlaneControls:
                 if not (0 <= index < 16 and 0 <= value <= 100):
                     return False
                 if flag:
-                    self.source._dref(OVR + flag, 1)
+                    self._latch_override(flag)
                 ok = self.source._dref(f"{path}[{index}]", value / 100)
                 # Under each flag the engine's ear is the family's
                 # "use" dataref, the way ENGN_thro_use is the
@@ -592,7 +616,7 @@ class XPlaneControls:
             ratio = max(-1.0, min(1.0, value / 16383.0))
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
-            source._dref(OVR + flag, 1)
+            self._latch_override(flag)
             return source._dref(JSTICK + axis, ratio)
         if name in TRIMS:
             # No override latch: the cockpit2 trim actuators are the
@@ -604,12 +628,12 @@ class XPlaneControls:
         if name in BRAKES:
             if not -16384 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_toe_brakes", 1)
+            self._latch_override("override_toe_brakes")
             return source._dref(BRAKES[name],
-                                min(1.0, (value + 16383.0) / 32766.0))
+                                max(0.0, min(1.0, (value + 16383.0) / 32766.0)))
         if name == "BRAKES":
             # The plain event presses both pedals together.
-            source._dref(OVR + "override_toe_brakes", 1)
+            self._latch_override("override_toe_brakes")
             ok = source._dref(BRAKES["AXIS_LEFT_BRAKE_SET"], 1.0)
             return source._dref(BRAKES["AXIS_RIGHT_BRAKE_SET"], 1.0) and ok
         if name in ("STEERING_SET", "AXIS_STEERING_SET"):
@@ -617,8 +641,8 @@ class XPlaneControls:
                 return False
             with source._lock:
                 limit = source._values.get("steer_deg") or 60.0
-            degrees = value / 16383.0 * max(0.0, min(75.0, limit))
-            source._dref(OVR + "override_wheel_steer", 1)
+            degrees = max(-1.0, min(1.0, value / 16383.0)) * max(0.0, min(75.0, limit))
+            self._latch_override("override_wheel_steer")
             source._dref("sim/cockpit2/controls/nosewheel_steer_on", 1)
             ok = False
             for path in STEER_DREFS:
@@ -650,8 +674,9 @@ class XPlaneControls:
                 return False
             # X-Plane carries the collective on the prop lever. The axis
             # is signed like a joystick's; -16383 is the floor.
-            source._dref(OVR + "override_prop_pitch", 1)
-            ratio = min(1.0, (value + 16383.0) / 32766.0)
+            self._latch_override("override_prop_pitch")
+            ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
+            self._last_collective_ratio = ratio
             if self._has_tail_rotor():
                 ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
                          for i in self._main_rotor_indices())
@@ -664,8 +689,9 @@ class XPlaneControls:
             # The named forms are unipolar, 0..16384.
             if not 0 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_prop_pitch", 1)
-            ratio = value / 16383.0
+            self._latch_override("override_prop_pitch")
+            ratio = max(0.0, min(1.0, value / 16383.0))
+            self._last_collective_ratio = ratio
             if self._has_tail_rotor():
                 ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
                          for i in self._main_rotor_indices())
@@ -676,28 +702,28 @@ class XPlaneControls:
             if name == "AXIS_THRUST_VECTOR_SET":
                 if not 0 <= value <= 16384:
                     return False
-                ratio = value / 16383.0
+                ratio = max(0.0, min(1.0, value / 16383.0))
             else:
                 if not 0.0 <= value <= 100.0:
                     return False
-                ratio = value / 100.0 if value > 1.0 else float(value)
+                ratio = float(value) / 100.0
             return source._dref("sim/cockpit2/controls/thrust_vector_ratio", ratio)
         if name == "AXIS_HELICOPTER_THROTTLE_SET":
             if not -16384 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_throttles", 1)
-            ratio = min(1.0, (value + 16383.0) / 32766.0)
+            self._latch_override("override_throttles")
+            ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
             ok = source._dref(THROTTLE + "_all", ratio)
             return self._throttle_use(ratio) and ok
         if name == "HELICOPTER_THROTTLE_SET":
             if not 0 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_throttles", 1)
-            ratio = value / 16383.0
+            self._latch_override("override_throttles")
+            ratio = max(0.0, min(1.0, value / 16383.0))
             ok = source._dref(THROTTLE + "_all", ratio)
             return self._throttle_use(ratio) and ok
         if name in ("HELICOPTER_THROTTLE_FULL", "HELICOPTER_THROTTLE_CUT"):
-            source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ratio = float(name.endswith("FULL"))
             ok = source._dref(THROTTLE + "_all", ratio)
             return self._throttle_use(ratio) and ok
@@ -730,7 +756,7 @@ class XPlaneControls:
         if name == "ROTOR_BRAKE_SET":
             if not 0.0 <= value <= 100.0:
                 return False
-            ratio = value / 100.0 if value > 1.0 else float(value)
+            ratio = float(value) / 100.0
             ok = source._dref("sim/cockpit2/switches/rotor_brake_ratio", ratio)
             return source._dref("sim/cockpit2/switches/rotor_brake", 1 if ratio > 0.05 else 0) and ok
         if name in ("PACK_LEFT_SET", "PACK_RIGHT_SET"):

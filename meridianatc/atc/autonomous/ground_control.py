@@ -204,8 +204,11 @@ class GroundControlMixin:
         if abs(err) < 0.8 and abs(rate) < 1.0:
             pedal = 0.0
         prev_pedal = getattr(self, "_roll_pedal_out", 0.0)
-        pedal = prev_pedal + 0.35 * (pedal - prev_pedal)
-        step = max(-self._PEDAL_SLEW, min(self._PEDAL_SLEW, pedal - prev_pedal))
+        dt = max(0.04, min(1.0, float(getattr(self, "_steer_dt", 0.25) or 0.25)))
+        alpha = dt / (0.18 + dt)
+        pedal = prev_pedal + alpha * (pedal - prev_pedal)
+        max_step = self._PEDAL_SLEW * (dt / 0.25)
+        step = max(-max_step, min(max_step, pedal - prev_pedal))
         pedal = self._roll_pedal_out = prev_pedal + step
         if allow_learn and getattr(state, "on_ground", True):
             self._pedal_check(pedal, rate, gs, vote=False)
@@ -295,9 +298,10 @@ class GroundControlMixin:
                     ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN) else 0.45)
         lever = self._slew_lever(min(1.0, cap), up_per_s=rate)
         d.throttle(lever)
-        if lever >= 1.0:
+        if lever >= 1.0 and cap >= 0.99:
             d.takeoff_power()
-        d.toga(True)
+        if cap >= 0.99:
+            d.toga(True)
         adapter = real_adapter(d)
         if adapter is not None:
             with contextlib.suppress(Exception):
@@ -413,7 +417,8 @@ class GroundControlMixin:
             rudder = 0.0
         prev_pedal = getattr(self, "_pedal_out", 0.0)
         step = rudder - prev_pedal
-        slew = self._PEDAL_SLEW
+        dt_steer = max(0.25, min(2.0, float(getattr(self, "_steer_dt", 0.25) or 0.25) / 0.25))
+        slew = self._PEDAL_SLEW * dt_steer
         if rudder * prev_pedal < 0.0 or (rudder and abs(rudder) < abs(prev_pedal)):
             slew *= 3.0
         step = max(-slew, min(slew, step))
@@ -427,8 +432,29 @@ class GroundControlMixin:
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
         now = time.monotonic()
-        pedal_rate = 0.0 if castor and gs < 25.0 else rate
-        self._pedal_check(rudder, pedal_rate, gs, vote=not (castor and gs < 25.0))
+        add_left, add_right = (0.0, 0.0)
+        signed_brake = 0.0
+        using_diff_brake = bool(
+            state.on_ground and gs >= 1.0 and (tail or castor or self._turn_commit or brake_turn)
+        )
+        if using_diff_brake:
+            if castor:
+                brake_rate = max(-rate_cap, min(rate_cap, rate_need))
+                brake_amount = (0.0 if abs(brake_rate) < 0.75 else
+                                min(0.25, abs(brake_rate) / self._brake_authority_at(gs)))
+                add_left, add_right = ((0.0, brake_amount)
+                                       if brake_rate > 0.0 else
+                                       (brake_amount, 0.0))
+                signed_brake = brake_amount if brake_rate > 0.0 else -brake_amount
+            else:
+                add_left, add_right = tailwheel.brake_assist(rudder, gs)
+                signed_brake = add_right if add_right > 0.0 else -add_left
+        # Pause rudder authority/polarity learning while differential brakes or
+        # tailwheel S-turns inject unmodeled yaw moments.
+        diff_braking = (add_left > 0.0 or add_right > 0.0)
+        if not diff_braking and not (tail and gs < 15.0):
+            pedal_rate = 0.0 if castor and gs < 25.0 else rate
+            self._pedal_check(rudder, pedal_rate, gs, vote=not (castor and gs < 25.0))
         d.rudder(sent)
         if not castor:
             d.steering(sent * _nws_fade(gs))
@@ -441,7 +467,14 @@ class GroundControlMixin:
             d.aileron(aileron)
         probe = self._stuck_probe(state, now)
         if self._use_pids:
-            want = self._pid("taxi").update(target_kt - gs, measurement=gs)
+            try:
+                want = self._pid("taxi").update(
+                    target_kt - gs,
+                    measurement=gs,
+                    learn=not (bool(probe) or target_kt <= 0.0),
+                )
+            except TypeError:
+                want = self._pid("taxi").update(target_kt - gs, measurement=gs)
             if gs > target_kt + 4.0 and state.on_ground:
                 want = 0.0
                 self._pid("taxi").reset(0.0)
@@ -470,18 +503,7 @@ class GroundControlMixin:
         if state.on_ground:
             brake = (min(0.5, 0.08 + (gs - target_kt) * 0.03)
                      if gs > target_kt + brake_margin_kt else 0.0)
-            if gs >= 1.0 and (tail or castor or self._turn_commit or brake_turn):
-                if castor:
-                    brake_rate = max(-rate_cap, min(rate_cap, rate_need))
-                    brake_amount = (0.0 if abs(brake_rate) < 0.75 else
-                                    min(0.25, abs(brake_rate) / self._brake_authority_at(gs)))
-                    add_left, add_right = ((0.0, brake_amount)
-                                           if brake_rate > 0.0 else
-                                           (brake_amount, 0.0))
-                    signed_brake = brake_amount if brake_rate > 0.0 else -brake_amount
-                else:
-                    add_left, add_right = tailwheel.brake_assist(rudder, gs)
-                    signed_brake = add_right if add_right > 0.0 else -add_left
+            if using_diff_brake:
                 self._brake_check(signed_brake, rate, gs)
                 d.brakes_split(max(brake, add_left), max(brake, add_right))
             else:

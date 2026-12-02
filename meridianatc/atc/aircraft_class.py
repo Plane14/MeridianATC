@@ -125,6 +125,7 @@ DOC_8643: dict[str, str] = {
     "V22": "T2T", "A609": "T2T", "AW69": "T2T",
     "HAR": "L1J", "AV8B": "L1J",
     "ALIA": "T5E", "A250": "T5E", "JBY4": "T6E", "AMID": "T6E",
+    "JAS4": "T6E", "MDNT": "T6E",
     # helicopters
     "R22": "H1P", "R44": "H1P", "R66": "H1T", "CBRI": "H1P",
     "B47J": "H1P", "SCOU": "H1T", "WASP": "H1T", "UH1": "H1T",

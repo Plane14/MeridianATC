@@ -190,10 +190,7 @@ def _type_speed_caps_kt(aircraft) -> list[float]:
     if not code:
         return caps
     from . import autofly
-    prof, _how = autofly.nearest(code,
-                                 getattr(aircraft, "callsign", None)
-                                 and getattr(aircraft.callsign, "written", "")
-                                 or "")
+    prof, _how = autofly.nearest(code, getattr(aircraft, "title", "") or "")
     if prof is not None:
         cruise = (prof.get("performance") or {}).get("cruiseSpeedKnots")
         if isinstance(cruise, (int, float)) and cruise > 0:

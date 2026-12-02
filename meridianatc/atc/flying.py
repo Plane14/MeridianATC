@@ -181,7 +181,8 @@ _TURBOPROP_TYPES = frozenset(
      # King Air C90B and the Lancair Evolution: X-Plane 12's turboprops.
      "BE9L", "EVOT"})
 _POWERED_LIFT_TYPES = frozenset({
-    "V22", "A609", "AW69", "HAR", "AV8B", "ALIA", "A250", "JBY4", "AMID",
+    "V22", "A609", "AW69", "HAR", "AV8B", "ALIA", "A250",
+    "JBY4", "AMID", "JAS4", "MDNT",
 })
 
 

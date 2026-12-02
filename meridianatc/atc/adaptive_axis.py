@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .autonomous._shared import _gs_band
-
 
 def heading_error_deg(want: float, have: float) -> float:
     """Shortest signed angular error in degrees (-180..180)."""
@@ -45,6 +43,8 @@ def authority_for_band(bands: dict[int, float] | None, fallback: float,
                        gs: float, default: float,
                        floor: float = 5.0) -> float:
     """Resolve learned axis authority for the current groundspeed band."""
+    from .autonomous._shared import _gs_band
+
     band_map = bands or {}
     band = _gs_band(gs)
     got = band_map.get(band)

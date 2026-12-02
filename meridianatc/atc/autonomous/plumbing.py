@@ -213,6 +213,18 @@ class PlumbingMixin:
         if sub == "roll":
             self._roll_pedal_out = 0.0
             self._roll_bug_sent = False
+        if sub in ("taxi", "roll", "rollout", "align"):
+            self._pedal_out = 0.0
+            self._roll_pedal_out = 0.0
+            self._steer_want = None
+            self._turn_commit = 0
+            self._turn_rate_dps = 0.0
+            self._steer_last_hdg = None
+            self._steer_hdg_at = 0.0
+            self._pedal_demand = 0.0
+            self._demand_streak = 0
+            self._weak_streak = 0
+            self._brake_demand = 0.0
 
     def _sub_age(self) -> float:
         return time.monotonic() - self.state.sub_entered_at

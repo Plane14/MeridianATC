@@ -60,6 +60,19 @@ class EngineLimits:
     nr_auto_max_pct: float = 0.0
     rpm_max: float = 0.0
     top_max_ias_kt: float = 0.0
+    n2_max_pct: float = 0.0
+    np_max_rpm: float = 0.0
+    map_max_inhg: float = 0.0
+    egt_max_c: float = 0.0
+    oil_temp_max_c: float = 0.0
+    oil_press_min_psi: float = 0.0
+    oil_press_max_psi: float = 0.0
+    top_time_limit_s: float = 0.0
+    oei_time_limit_s: float = 0.0
+    tmo_c: float = 0.0
+    has_afterburner: bool = False
+    battery_min_soc_pct: float = 0.0
+    battery_reserve_soc_pct: float = 0.0
     source: str = ""
     unverified: bool = False
 

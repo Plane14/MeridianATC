@@ -221,3 +221,18 @@ def test_heli_spoolup_midair_engage_and_handoff_release(monkeypatch):
     assert s76.state.stage == "cruise"
     assert s76._cat_profile.ifr_capable is True
     assert owner2.session.ifr is True
+
+
+@pytest.mark.parametrize("pids", [False, True])
+def test_pedal_turns_toward_heading_target(monkeypatch, pids):
+    """Non-zero heading error drives pedals toward the target, not away."""
+    from meridianatc.atc.autonomous_heli import PATTERN_AGL_FT
+    plant = _inbound(5.0, PATTERN_AGL_FT, 80.0, bearing_from=270.0)
+    # Point north (0 deg) when destination spot is due east (90 deg).
+    plant.hdg = 0.0
+    heli, owner, clock = _heli(plant, "cruise", monkeypatch, pids)
+    heli.state.cruise_alt_ft = PATTERN_AGL_FT
+    _run(plant, heli, clock, 45.0)
+    want = plant.state().bearing_to(SPOT_LAT, SPOT_LON)
+    err = abs(((plant.hdg - want + 180.0) % 360.0) - 180.0)
+    assert err < 25.0, f"expected convergence toward {want:.1f} deg, got {plant.hdg:.1f}"

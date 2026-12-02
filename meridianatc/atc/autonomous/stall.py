@@ -55,6 +55,11 @@ class StallMixin:
         """
         if getattr(self, "_heli", None) is not None:
             return
+        pl = getattr(self, "_powered_lift", None)
+        if pl is not None and float(getattr(state, "thrust_vector_ratio", pl.state.vector_ratio) or 0.0) > 0.2:
+            self.state.stall_since = 0.0
+            self.state.stall_clear_since = 0.0
+            return
         if bool(getattr(state, "on_ground", True)):
             self.state.stall_since = 0.0
             self.state.stall_clear_since = 0.0
@@ -167,20 +172,37 @@ class StallMixin:
                    "autonomous.stall.recovered")
 
     def _yaw_rate(self, state, now: float) -> float:
-        """Heading change per second, kept between ticks.
+        """Heading change per second, kept between changed telemetry samples.
 
         No model on either sim publishes yaw rate on the requests the
-        batch already makes, so the rate is the heading's own delta --
-        good enough to tell a rotation from a heading change.
+        batch already makes, so the rate is the heading's own delta across
+        distinct heading samples (preventing 20 Hz ticks over 4 Hz telemetry
+        from inflating yaw rate by 4-5x).
         """
         hdg = getattr(state, "heading_true", None)
         last = getattr(self, "_stall_last_hdg", None)
         last_at = getattr(self, "_stall_last_hdg_at", 0.0)
-        self._stall_last_hdg, self._stall_last_hdg_at = hdg, now
-        if hdg is None or last is None or now <= last_at:
+        if hdg is None:
             return 0.0
-        delta = (float(hdg) - float(last) + 540.0) % 360.0 - 180.0
-        return delta / (now - last_at)
+        hdg_f = float(hdg)
+        if last is None or now <= last_at:
+            self._stall_last_hdg, self._stall_last_hdg_at = hdg_f, now
+            self._stall_last_yaw_rate = 0.0
+            return 0.0
+        dt = now - last_at
+        if abs(hdg_f - float(last)) < 1e-4:
+            if dt < 0.6:
+                return float(getattr(self, "_stall_last_yaw_rate", 0.0) or 0.0)
+            self._stall_last_hdg, self._stall_last_hdg_at = hdg_f, now
+            self._stall_last_yaw_rate = 0.0
+            return 0.0
+        if dt < 0.15:
+            return float(getattr(self, "_stall_last_yaw_rate", 0.0) or 0.0)
+        delta = (hdg_f - float(last) + 540.0) % 360.0 - 180.0
+        rate = delta / dt
+        self._stall_last_hdg, self._stall_last_hdg_at = hdg_f, now
+        self._stall_last_yaw_rate = rate
+        return rate
 
     def _fly_stall_recovery(self, state, now: float) -> None:
         """The recovery itself, every fast tick while it stands: full

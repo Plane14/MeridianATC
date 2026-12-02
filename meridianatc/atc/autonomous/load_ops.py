@@ -64,8 +64,14 @@ class LoadOpsMixin:
         if prev_ground is False and on_ground and g > 0.0:
             self._note_touchdown(state, g)
 
+        pl = getattr(self, "_powered_lift", None)
+        pl_hover = (
+            pl is not None
+            and float(getattr(state, "thrust_vector_ratio", pl.state.vector_ratio) or 0.0) > 0.2
+        )
         if (not self._envelope_protection
                 or getattr(self, "_heli", None) is not None
+                or pl_hover
                 or on_ground
                 or "g_force" in getattr(state, "unavailable", ())):
             return

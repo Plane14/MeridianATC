@@ -601,31 +601,29 @@ class PhasesAirMixin:
                                    "autonomous.rejected_distance")
                         self._goto_sub("abort")
                         return
-            keep = self._ground_directional(
+            from .. import tailwheel
+            keep_pre = self._ground_directional(
                 state, keep_hdg, gs, rate_cap=5.0, pedal_max=0.8,
-                # The measured rate answers two beats late on the roll:
-                # subtracting it whole pumped the ~eight-second weave
-                # every rejected roll logged, and the troughs were the
-                # ground the left veer was gained on. A quarter of it
-                # is enough of the brake; the error's own share carries
-                # the standing correction a weak rudder keeps owing. It
-                # arrives at half the rollout's proportional gain: a roll
-                # corrects smoothly, where the larger share made each
-                # centreline correction the next swerve's push.
-                rate_damp=0.25, err_share=0.5, err_gain=0.03)
-            # The foot a prop takeoff is flown with: torque, slipstream
-            # and P-factor are the roll's standing load, led before the
-            # heading can leave. Its side follows the propeller rotation;
-            # opposite-rotating twins cancel and jets have no such foot.
-            keep = max(-1.0, min(1.0, keep + self._right_foot(state)
+                rate_damp=0.25, err_share=0.5, err_gain=0.03,
+                allow_learn=False) * self._pedal_dir()
+            # Keep propeller P-factor/torque feedforward separate from _pedal_check.
+            keep = max(-1.0, min(1.0, (keep_pre + self._right_foot(state))
                                  * self._pedal_dir()))
             self._roll_demand = keep
             d.rudder(keep)
-            d.steering(keep * _nws_fade(gs))
-            # The yoke into the wind, eased off as the speed builds --
-            # the roll's crosswind aileron the AFH teaches, and on a
-            # gusty day as lively as the gusts themselves.
-            d.aileron(self._roll_aileron(state, gs, takeoff=True))
+            if not tailwheel.is_castoring(state):
+                d.steering(keep * _nws_fade(gs))
+            # Wind correction + tailwheel stick-back below tail-liftoff speed.
+            ail = self._roll_aileron(state, gs, takeoff=True)
+            if tailwheel.is_tailwheel(state) and gs < rotate_at * 0.6:
+                tw_elev, tw_ail = tailwheel.taxi_controls(
+                    getattr(state, "ambient_wind_direction", 0.0) or 0.0,
+                    getattr(state, "ambient_wind_velocity", 0.0) or 0.0,
+                    state.heading_true or 0.0, True)
+                d.elevator(tw_elev)
+                d.aileron(tw_ail)
+            else:
+                d.aileron(ail)
             self._roll_note(state, ias, rotate_at, "roll")
             if ias < v1 and self._runway_blocked():
                 # Somebody on the strip below V1 is a stop, not a
@@ -812,16 +810,20 @@ class PhasesAirMixin:
                     self.state.stopping_call = self._fo_say("stopping")
                 d.parking_brake(False)
                 d.spoilers(1.0)
-                rudder = 0.0
+                from .. import tailwheel
+                tail = tailwheel.is_tailwheel(state)
+                castor = tailwheel.is_castoring(state)
+                rudder_pre = 0.0
                 if self.state.runway_heading > 0:
                     rudder = self._ground_directional(
                         state, self._centreline_heading(state, 6.0), gs,
                         rate_cap=4.0)
+                    rudder_pre = rudder * self._pedal_dir()
                     d.rudder(rudder)
-                    d.steering(rudder * _nws_fade(gs))
-                if (self.performance.cruise_kt >= 180.0
-                        and capabilities(
-                            getattr(state, "source", "")).flight_axes):
+                    if not castor:
+                        d.steering(rudder * _nws_fade(gs))
+                caps = capabilities(getattr(state, "source", ""))
+                if self.performance.cruise_kt >= 180.0 and caps.flight_axes:
                     # The event is a toggle: the flag only moves when the
                     # send is accepted, or a refused one leaves the flag
                     # and the buckets a stroke apart for the rest of the
@@ -832,20 +834,22 @@ class PhasesAirMixin:
                     elif gs <= 60.0 and self.state.reversers_out:
                         self.state.reversers_out = not bool(
                             d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                    if self.state.reversers_out and caps.reverse_needs_throttle:
+                        d.throttle(0.75 if gs > 70.0 else 0.45)
+                    elif not self.state.reversers_out and caps.reverse_needs_throttle:
+                        d.throttle(0.0)
+                        d.throttle_idle()
                 # Maximum braking until the aeroplane is stopped on the
                 # runway; above sixty the reverse does the work, so the
                 # wheels are eased while it is in.
                 brake = 0.7 if gs > 60.0 else 1.0
-                from .. import tailwheel
-                tail = tailwheel.is_tailwheel(state)
-                castor = tailwheel.is_castoring(state)
                 if not tail and not castor:
                     d.brakes(brake)
                 else:
                     # The ground loop's invitation is a stomp on a
                     # taildragger: capped the way the rollout caps it.
                     brake = min(brake, 0.45) if tail else brake
-                    add_left, add_right = tailwheel.brake_assist(rudder, gs)
+                    add_left, add_right = tailwheel.brake_assist(rudder_pre, gs)
                     d.brakes_split(min(1.0, brake + add_left),
                                    min(1.0, brake + add_right))
                 return
@@ -999,6 +1003,7 @@ class PhasesAirMixin:
             # rotation fights the climb it is being asked to fly.
             if agl > 400.0 or elapsed > 25.0:
                 d.elevator(0.0)
+                d.center_controls()
                 self._run_checklist_for_phase("after_takeoff")
                 self._engage_climb(state)
                 self._transition(AutonomousPhase.CLIMB)
@@ -1559,32 +1564,22 @@ class PhasesAirMixin:
                         pass
             if state.on_ground:
                 self.state.touchdown_at = now
-                # What this flare earned is this model's next flare:
-                # the sink the last airborne read showed, turned into
-                # the bias the schedule's floor is trimmed by. A hard
-                # arrival asks for less sink next time, a floater for
-                # more -- the way a pilot adjusts the flare for the
-                # aeroplane he has just put down.
+                # Target ~100 fpm at touchdown to align with the 100 + bias
+                # flare floor rather than pulling bias toward 250 fpm.
                 adapt = getattr(self, "_adapt", None)
                 sink_td = getattr(self, "_flare_sink", 0.0)
                 if adapt is not None and sink_td > 0.0:
-                    needed = max(-150.0, min(150.0, 250.0 - sink_td))
+                    needed = max(-50.0, min(150.0, 100.0 - sink_td))
                     adapt.learn("flare.bias", needed, blend=0.4)
                 self._flare_sink = 0.0
-                # The flare's clock belongs to this landing: a
-                # touch-and-go would read it as a fifteen-second float
-                # the moment the next pass sank under sixty feet.
                 self.state.flare_at = 0.0
                 self._flare_lever = None
                 d.throttle_idle()
                 d.throttle(0.0)
                 self._last_lever = 0.0
-                # The surfaces the flare held go neutral with the wheels
-                # down: a pull left latched on the stick is a nosewheel
-                # held light through the whole rollout, and the
-                # into-wind wing frozen at its last answer.
                 d.elevator(0.0)
                 d.aileron(0.0)
+                d.center_controls()
                 self._goto_sub("rollout")
                 return
             agl = state.altitude_agl_ft or 0.0
@@ -1601,11 +1596,7 @@ class PhasesAirMixin:
                         d.approach(False)
                         d.autopilot(False)
                         self.state.ap_master = False
-                # The power comes off through the flare, closed by the
-                # height a pilot of this class has it closed -- chopped
-                # at sixty feet it is a light single dropping the last
-                # of its speed onto the runway.
-                idle_ft = 30.0 if self.performance.cruise_kt >= 230.0                     else 20.0
+                idle_ft = 30.0 if self.performance.cruise_kt >= 230.0 else 20.0
                 if agl <= idle_ft:
                     lever = 0.0
                 else:
@@ -1618,33 +1609,29 @@ class PhasesAirMixin:
                     d.throttle_idle()
                 d.throttle(lever)
                 self._last_lever = lever
-                sink = abs(state.vertical_speed_fpm or 0.0)
-                self._flare_sink = sink
+                vs_now = float(state.vertical_speed_fpm or 0.0)
+                # Signed sink: positive when descending, negative when ballooning!
+                sink = -vs_now
+                if sink > 0.0:
+                    self._flare_sink = sink
                 if self._use_pids:
-                    # A real flare is a decaying sink target, not one
-                    # pull: from the approach's descent rate at the flare
-                    # height down to a hundred-odd feet a minute at the
-                    # numbers -- trimmed by what this model's last
-                    # touchdowns earned, so a model that keeps arriving
-                    # hard is asked for less sink and a floater for
-                    # more. The loop chases that schedule against the
-                    # sink the model reports.
                     adapt = getattr(self, "_adapt", None)
                     bias = adapt.value("flare.bias", 0.0) \
                         if adapt is not None else 0.0
-                    floor = max(50.0, min(250.0, 100.0 + bias))
+                    floor = max(50.0, min(200.0, 100.0 + bias))
                     want = max(floor, min(750.0, agl * 13.0))
-                    pull = 0.05 + self._pid("flare").update(
+                    # Signed pitch demand: if ballooning (vs_now > 0), release nose
+                    # smoothly rather than adding a positive pull floor.
+                    pid_pull = self._pid("flare").update(
                         sink - want,
-                        measurement=float(
-                            state.vertical_speed_fpm or 0.0))
+                        measurement=vs_now)
+                    pull = (max(-0.20, pid_pull)
+                            if vs_now > 20.0 else 0.05 + pid_pull)
                 else:
-                    # A pilot flares against the sink he has: enough back
-                    # pressure to trade the approach's descent rate for a
-                    # hundred-odd feet a minute at the numbers -- not one
-                    # fixed pull that floats one model and sinks another.
-                    pull = 0.05 + max(0.0, min((sink - 150.0) / 1800.0,
-                                               0.45))
+                    if vs_now > 20.0:
+                        pull = max(-0.15, -vs_now / 1500.0)
+                    else:
+                        pull = 0.05 + max(0.0, min((sink - 150.0) / 1800.0, 0.45))
                 d.elevator(self._g_pull_cap(state, pull))
                 # Still aligned with the runway: the de-crab kick of
                 # rudder, and the wing held a touch into the wind so the
@@ -1745,13 +1732,15 @@ class PhasesAirMixin:
             # computed before the brakes are pressed: on a taildragger
             # the same demand steers the inside brake, so it has to
             # exist first.
-            rudder = 0.0
+            rudder_pre = 0.0
             if self.state.runway_heading > 0:
                 rudder = self._ground_directional(
                     state, self._centreline_heading(state, 6.0), gs,
                     rate_cap=4.0)
+                rudder_pre = rudder * self._pedal_dir()
                 d.rudder(rudder)
-                d.steering(rudder * _nws_fade(gs))
+                if not castor:
+                    d.steering(rudder * _nws_fade(gs))
             # The yoke into the wind the other way round: a touch at
             # rollout speed growing to full as the aeroplane slows and
             # the rudder's authority fades with it -- and gusts move it
@@ -1831,7 +1820,7 @@ class PhasesAirMixin:
                     # and a wheel that never steered -- cannot.
                     brake = min(brake, 0.45) if tail else brake
                     add_left, add_right = tailwheel.brake_assist(
-                        rudder, gs)
+                        rudder_pre, gs)
                     d.brakes_split(min(1.0, brake + add_left),
                                    min(1.0, brake + add_right))
             else:

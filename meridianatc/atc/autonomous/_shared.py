@@ -430,9 +430,9 @@ _SUB_RESETS = {
     "roll": ("steer",),
     "rollout": ("steer", "taxi"),
     "align": ("steer", "taxi"),
-    # A go-around leaves the vertical-path loop behind: whatever it had
-    # wound belongs to the approach it abandoned, not the next one.
-    "go_around": ("vertical",),
+    # A go-around leaves the vertical-path and flare loops behind: whatever
+    # they had wound belongs to the approach it abandoned, not the next one.
+    "go_around": ("vertical", "flare"),
 }
 
 # The groundspeed edges the learned yaw authorities are kept against, in

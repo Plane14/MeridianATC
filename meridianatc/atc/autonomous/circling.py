@@ -589,6 +589,7 @@ class CirclingMixin:
             # fight each other.
             return
         d.elevator(0.0)
+        d.center_controls()
         if state.gear_down and (state.vertical_speed_fpm or 0.0) > 0.0:
             d.gear(False)
         # Flap comes up a stage at a time, behind the speed -- the
