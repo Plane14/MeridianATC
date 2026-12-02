@@ -534,7 +534,8 @@ class _Circling:
         # still touch, and come up once the climb is established.
         # Flaps one stage up, not all the way: the go-around flap setting.
         self._flaps_up_one_detent(state, d)
-        if getattr(state, "gear_down", False) and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0:
+        if (getattr(state, "gear_down", False)
+                and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         self.state.stabilized = False
         self.state.configured = ""
@@ -569,7 +570,8 @@ class _Circling:
     def _fly_go_around(self, state, now: float) -> None:
         """Climb away on the missed approach, then set up again."""
         d = self.director
-        if getattr(state, "gear_down", False)                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0:
+        if (getattr(state, "gear_down", False)
+                and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         elapsed = now - self.state.go_around_at
         # Initial: pitch and power; after positive rate, clean up. The
@@ -624,7 +626,11 @@ class _Circling:
         # procedure's own altitude own the climb.
         target = assigned or (self.state.missed_alt_ft or 0.0)
         if guidance is not None and not guidance.done:
-            target = max(target, float(guidance.altitude_ft or 0.0))
+            if not assigned:
+                # Procedure constraints own the climb only absent an ATC
+                # clearance; a lower assigned level-off is a clearance to
+                # stop below the published climb, never a suggestion.
+                target = max(target, float(guidance.altitude_ft or 0.0))
             remaining = target - (state.altitude_ft or 0.0)
             self._apply_flight_director(
                 state,

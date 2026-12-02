@@ -91,10 +91,16 @@ class _Emergencies:
         # flare would read a MAYDAY out of thin air, the same way the
         # fuel watch waits for a nonzero figure before it counts.
         ref = getattr(self, "_bus_volts_ref", 0.0) or 0.0
-        collapsed = ref > 0.0 and volts_now is not None             and volts_now >= 0.0 and volts_now < 0.65 * ref
-        low = ref > 0.0 and volts_now is not None             and volts_now >= 0.0 and volts_now < 0.88 * ref
-        self._electrical_since =             (getattr(self, "_electrical_since", 0.0) or now)             if collapsed else 0.0
-        self._low_volts_since =             (getattr(self, "_low_volts_since", 0.0) or now) if low else 0.0
+        collapsed = (ref > 0.0 and volts_now is not None
+                     and volts_now >= 0.0 and volts_now < 0.65 * ref)
+        low = (ref > 0.0 and volts_now is not None
+               and volts_now >= 0.0 and volts_now < 0.88 * ref)
+        self._electrical_since = (
+            (getattr(self, "_electrical_since", 0.0) or now)
+            if collapsed else 0.0)
+        self._low_volts_since = (
+            (getattr(self, "_low_volts_since", 0.0) or now)
+            if low else 0.0)
         if not low:
             self._low_volts_said = False
         if (low and not collapsed and not getattr(self, "_low_volts_said", False)
@@ -154,11 +160,11 @@ class _Emergencies:
         if fuel_lb <= 0.0 and fuel_gal <= 0.0:
             self._declare_emergency("fuel", state, mayday=True)
             return
-        # Tanks at or near full cannot be a fuel emergency -- nothing
-        # was left behind, so a projection past them is the leg's
-        # planning figure, not a distress.
-        if capacity > 0.0 and fuel_gal >= capacity * 0.9:
-            return
+        # A full tank is not proof of a legal leg: a small aeroplane
+        # tanked for two hours can still be airborne toward a four-hour
+        # destination. What protects a healthy tank here is persistence
+        # and the takeoff/climb exclusion below, not the fuel gauge's
+        # starting height.
         # Nor is the roll or the climb the place to project it: takeoff
         # and climb burn are not what the rest of the leg burns, and a
         # projection priced at them cries emergency over healthy tanks.
@@ -176,8 +182,16 @@ class _Emergencies:
             if 0.0 < fuel_gal < max(1.0, fallback):
                 self._declare_emergency("fuel", state, mayday=True)
             return
-        leg_short = fuel_gal < needed["leg_gal"] + needed["reserve_gal"]
-        total_short = fuel_gal < needed["total_gal"]
+        # In flight the accounting changes: taxi, climb and contingency
+        # fuel are dispatch/turnaround figures and are already behind
+        # the aeroplane. What matters now is whether the destination can
+        # be reached with final reserve intact. MAYDAY is that reserve
+        # being eaten into; minimum fuel is the narrower margin where
+        # the alternate and reserve are no longer both affordable.
+        reserve_need = needed["leg_gal"] + needed["reserve_gal"]
+        alternate_need = reserve_need + needed["divert_gal"]
+        leg_short = fuel_gal < reserve_need
+        total_short = fuel_gal < alternate_need
         self._fuel_leg_since = \
             (getattr(self, "_fuel_leg_since", 0.0) or now) \
             if leg_short else 0.0

@@ -9,6 +9,7 @@ written; the packages belong to the simulator and their authors.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -199,6 +200,122 @@ def parse_rotation(engines_cfg: str, count: int) -> tuple[float, ...]:
     while len(signs) < count:
         signs.append(1.0)
     return tuple(signs[:max(1, count)])
+
+
+@dataclass(frozen=True)
+class AircraftConfig:
+    """Static limits read from the loaded MSFS aircraft's own CFG files.
+
+    Zeros mean the package did not declare the figure. ``flap`` and
+    ``gear`` are the published extension speed ceilings, ``max_indicated``
+    the reference-speed indicated red line, and ``max_rated_rpm`` the
+    piston engine's certified crankshaft ceiling.
+    """
+
+    certified_ceiling_ft: float = 0.0
+    cruise_alt_ft: float = 0.0
+    max_indicated_kt: float = 0.0
+    flap_max_kt: float = 0.0
+    gear_max_kt: float = 0.0
+    max_mach: float = 0.0
+    max_rated_rpm: float = 0.0
+
+
+def _number(section: str, name: str) -> float:
+    value = _parameter(section, name)
+    if not value:
+        return 0.0
+    try:
+        return float(value.split()[0].strip('"'))
+    except (ValueError, IndexError):
+        return 0.0
+
+
+def _cfg_candidates(cfg: Path, filename: str) -> list[Path]:
+    """A modular preset's file followed by its Common/config parent."""
+    candidates = [cfg.parent / filename]
+    for ancestor in cfg.parents:
+        if ancestor.name.casefold() == "presets":
+            candidates.append(ancestor.parent / "Common" / "config" / filename)
+            break
+    return candidates
+
+
+def _read_candidates(cfg: Path, filename: str) -> list[str]:
+    texts = []
+    for path in _cfg_candidates(cfg, filename):
+        try:
+            texts.append(path.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    return texts
+
+
+def _title_section(text: str, title_key: str) -> str:
+    """The [FLTSIM.n] section whose title matches, else the file."""
+    starts = list(_SECTION.finditer(text))
+    for index, match in enumerate(starts):
+        name = match.group(1).strip().casefold()
+        if not name.startswith("fltsim."):
+            continue
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+        section = text[match.end():end]
+        titles = {_normal_title(m.group(1)) for m in _TITLE.finditer(section)}
+        if title_key in titles:
+            return section
+    return text
+
+
+def aircraft_config(title: str,
+                    folders: list[Path] | tuple[Path, ...] | None = None,
+                    ) -> AircraftConfig:
+    """The loaded aircraft's declared envelope, or zeros where unknown.
+
+    SimConnect exposes only part of this as design variables. The rest is
+    static configuration the simulator itself uses: aircraft.cfg's
+    ``ui_certified_ceiling``, flight_model.cfg's ``[REFERENCE SPEEDS]``
+    flap/gear/indicated-speed ceilings, and engines.cfg's rated piston
+    RPM. Modular MSFS 2024 presets are overlaid on their Common config,
+    with the preset winning where both declare a figure.
+    """
+    title_key = _normal_title(title)
+    if not title_key:
+        return AircraftConfig()
+    if folders is None:
+        folders = packages_folders()
+    keys = tuple(str(folder) for folder in folders)
+    cfg = _title_index(keys).get(title_key)
+    if cfg is None:
+        return AircraftConfig()
+
+    ceiling = cruise = max_indicated = flap_max = gear_max = mach = rpm = 0.0
+    try:
+        aircraft_text = cfg.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        aircraft_text = ""
+    if aircraft_text:
+        section = _title_section(aircraft_text, title_key)
+        ceiling = _number(section, "ui_certified_ceiling")
+
+    # Common first and the preset second: a modular aircraft inherits what
+    # it does not override, and its own preset wins where it says otherwise.
+    # Preset first, then its inherited Common file: a missing preset
+    # figure falls through to the common file it is built on.
+    for text in _read_candidates(cfg, "flight_model.cfg"):
+        reference = _section(text, "REFERENCE SPEEDS")
+        cruise = cruise or _number(reference, "cruise_alt")
+        max_indicated = max_indicated or _number(reference, "max_indicated_speed")
+        flap_max = flap_max or _number(reference, "max_flaps_extended")
+        gear_max = gear_max or _number(reference, "max_gear_extended")
+        mach = mach or _number(reference, "max_mach")
+    for text in _read_candidates(cfg, "engines.cfg"):
+        piston = _section(text, "PISTON_ENGINE")
+        rpm = rpm or _number(piston, "max_rated_rpm")
+    return AircraftConfig(certified_ceiling_ft=ceiling,
+                          cruise_alt_ft=cruise,
+                          max_indicated_kt=max_indicated,
+                          flap_max_kt=flap_max, gear_max_kt=gear_max,
+                          max_mach=mach, max_rated_rpm=rpm)
 
 
 def propeller_rotation(title: str, count: int,

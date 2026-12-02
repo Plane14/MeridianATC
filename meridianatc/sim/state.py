@@ -224,6 +224,12 @@ class AircraftState(_ExtraEngines):
     barber_pole_kt: float = 0.0
     barber_pole_mach: float = 0.0
     mach_max_operate: float = 0.0
+    # Static configuration the package declares but the live variables
+    # may not expose: the reference-speed indicated red line and the
+    # flap/gear extension ceilings, knots. Zeros mean undeclared.
+    max_indicated_kt: float = 0.0
+    flap_max_kt: float = 0.0
+    gear_max_kt: float = 0.0
     # The airframe's own altitude figures, feet. ``service_ceiling_ft``
     # is the certified/ATC ceiling where the simulator publishes one
     # (X-Plane 12.1+'s acf/_max_atc_alt_ft); ``design_cruise_alt_ft`` is
@@ -260,6 +266,9 @@ class AircraftState(_ExtraEngines):
     eng_n2_pct: float = 0.0
     eng_itt_c: float = 0.0
     eng_rpm: float = 0.0
+    # The piston engine's rated RPM ceiling from its static configuration,
+    # where SimConnect does not expose engines.cfg's max_rated_rpm.
+    max_rated_rpm: float = 0.0
     # The cooling watch's instruments: the hottest cylinder-head
     # temperature the engines report (Celsius -- the SimConnect gauge
     # reads engine one's; X-Plane's is the max over the running set),

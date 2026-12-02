@@ -328,10 +328,9 @@ def throttles(director, position: float) -> bool:
         ok = _write_value(
             director, f"con_throttle{engine}",
             f"Colimata/CON_CC_THRO_position_eng{engine}_pct_f", pct) and ok
-    ok = _write_value(
+    return _write_value(
         director, "con_throttle",
         "Colimata/CON_CC_THRO_position_pct_f", pct) and ok
-    return ok
 
 
 def start_engines(director, state=None) -> bool:
@@ -675,7 +674,7 @@ def transponder(director, mode: int | None = None, code: str | None = None) -> b
         ok = _write_many(director, tuple(
             (f"con_transponder_code_{wheel}",
              f"Colimata/CON_CC_TRANS_code_{wheel}_i", int(digit))
-            for wheel, digit in zip(wheels, code)
+            for wheel, digit in zip(wheels, code, strict=False)
         )) and ok
     return ok
 

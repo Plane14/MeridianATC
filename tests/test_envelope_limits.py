@@ -43,3 +43,27 @@ def test_retractable_gear_down_caps_a_commanded_speed_but_fixed_gear_does_not():
     light = _fo("piston_single")
     assert airliner._safe_speed(_state(gear_down=True), 300.0) == pytest.approx(265.0)
     assert light._safe_speed(_state(gear_down=True), 180.0) == pytest.approx(180.0)
+
+
+def test_the_airframes_own_flap_and_gear_speeds_beat_the_class_fallbacks():
+    fo = _fo("airliner")
+    state = _state(flaps_index=2, gear_down=True,
+                   flap_max_kt=230.0, gear_max_kt=270.0)
+    lim = fo._limits(state)
+    assert lim["flap_max_kt"] == pytest.approx(230.0)
+    assert lim["gear_max_kt"] == pytest.approx(270.0)
+    assert fo._safe_speed(state, 280.0) == pytest.approx(230.0)
+
+
+def test_the_reference_speed_red_line_caps_the_command_below_the_barber_pole():
+    fo = _fo("airliner")
+    state = _state(max_indicated_kt=320.0)
+    assert fo._limits(state)["max_ias_kt"] == pytest.approx(320.0)
+    assert fo._safe_speed(state, 340.0) == pytest.approx(320.0)
+
+
+def test_msfs_cruise_alt_is_the_operational_ceiling_under_the_certified_one():
+    fo = _fo("airliner")
+    state = _state(service_ceiling_ft=43000.0, design_cruise_alt_ft=37000.0)
+    assert fo._limits(state)["ceiling_ft"] == pytest.approx(37000.0)
+    assert fo._safe_altitude(state, 39000.0) == pytest.approx(37000.0)
