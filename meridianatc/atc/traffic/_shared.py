@@ -226,11 +226,16 @@ class Flight:
     longitude: float = 0.0
     heading: float = 0.0
     ground_speed_kt: float = 0.0
+    # Speed through the air. The energy model carries this separately from
+    # the rate over the ground: a headwind is the difference between the
+    # two, and controls, turn radius and acceleration all belong to the
+    # airframe's airspeed rather than to the wind-aided groundspeed.
+    air_speed_kt: float = 0.0
     vertical_rate_fpm: float = 0.0
     on_ground: bool = True
     # The track the wind makes of the heading, and the wind doing it --
     # seeded from the field's weather at spawn, and what the energy model
-    # writes back each step. Zero is "no wind reported".
+    # writes back each step. Zero wind means track and heading agree.
     track: float = 0.0
     wind_deg: float = 0.0
     wind_kt: float = 0.0

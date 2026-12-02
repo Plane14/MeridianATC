@@ -1331,6 +1331,19 @@ class _The_live_ones:
         flight.heading = one.heading
         flight.altitude_ft = one.altitude_ft
         flight.ground_speed_kt = one.ground_speed_kt
+        weather = getattr(self.field, "weather", None)
+        wind_deg = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+        wind_kt = float(getattr(weather, "wind_kt", 0.0) or 0.0)
+        flight.wind_deg = wind_deg
+        flight.wind_kt = wind_kt
+        if not one.on_ground:
+            from ..flying import airspeed_from_ground
+            flight.air_speed_kt = airspeed_from_ground(
+                one.ground_speed_kt,
+                float(getattr(one, "track", 0.0) or one.heading or 0.0),
+                wind_deg, wind_kt)
+        else:
+            flight.air_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm
         flight.arriving = arriving
         final = self._final_for(one) if arriving and not one.on_ground \

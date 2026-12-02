@@ -209,6 +209,11 @@ class Target:
     heading: float | None = None
     altitude_ft: float | None = None
     speed_kt: float | None = None
+    # The desired track over the ground where navigation means a course --
+    # a procedure leg, final approach or circuit leg. Distinct from an ATC
+    # heading, which is the direction the nose points and therefore drifts
+    # with the wind.
+    course: float | None = None
     # Which way round to a commanded heading. Empty turns the short way, which
     # is what an aeroplane does when the direction is not specified.
     turn: str = ""
@@ -227,7 +232,7 @@ class Target:
     intent: str = ""
 
     def clear(self) -> None:
-        self.heading = self.altitude_ft = self.speed_kt = None
+        self.heading = self.course = self.altitude_ft = self.speed_kt = None
         self.turn = ""
         self.hold = False
         self.accel_kt_s = None
@@ -368,6 +373,82 @@ def ias_to_tas(ias_kt: float, altitude_ft: float) -> float:
     return ias_kt / math.sqrt(sigma)
 
 
+def wind_triangle(heading: float, airspeed_kt: float, wind_deg: float,
+                  wind_kt: float) -> tuple[float, float]:
+    """Track and groundspeed for a heading through a wind.
+
+    ``wind_deg`` is the meteorological direction the wind comes from. The
+    answer is the vector sum of the aeroplane through the air and the air
+    over the ground.
+    """
+    hdg = math.radians(heading)
+    wdir = math.radians(wind_deg + 180.0)
+    east = airspeed_kt * math.sin(hdg) + wind_kt * math.sin(wdir)
+    north = airspeed_kt * math.cos(hdg) + wind_kt * math.cos(wdir)
+    return (math.degrees(math.atan2(east, north)) % 360.0,
+            math.hypot(east, north))
+
+
+def airspeed_from_ground(groundspeed_kt: float, track: float,
+                         wind_deg: float, wind_kt: float) -> float:
+    """The airspeed implied by an observed ground track in this wind.
+
+    Live traffic reports motion over the ground. Subtracting the wind vector
+    gives the velocity through the air the flight model must adopt, so a
+    headwind arrival does not suddenly slow when control passes from the
+    feed to the model.
+    """
+    if wind_kt <= 0.1 or groundspeed_kt <= 0.0:
+        return max(0.0, groundspeed_kt)
+    trk = math.radians(track)
+    wdir = math.radians(wind_deg + 180.0)
+    east = (groundspeed_kt * math.sin(trk)
+            - wind_kt * math.sin(wdir))
+    north = (groundspeed_kt * math.cos(trk)
+             - wind_kt * math.cos(wdir))
+    return math.hypot(east, north)
+
+
+def heading_on_course(course: float, airspeed_kt: float, wind_deg: float,
+                      wind_kt: float) -> float:
+    """The heading that makes the ground track ``course`` in this wind.
+
+    A few fixed-point iterations are enough at ordinary crosswinds and stay
+    well behaved as the crosswind approaches the aeroplane's whole airspeed,
+    where no exact correction exists.
+    """
+    if wind_kt <= 0.1 or airspeed_kt <= 1.0:
+        return course % 360.0
+    heading = course % 360.0
+    for _ in range(5):
+        track, _groundspeed = wind_triangle(
+            heading, airspeed_kt, wind_deg, wind_kt)
+        error = (course - track + 540.0) % 360.0 - 180.0
+        if abs(error) < 0.01:
+            break
+        heading = (heading + max(-45.0, min(45.0, error))) % 360.0
+    return heading
+
+
+def _airspeed_of(flight) -> float:
+    """The speed through the air a flight state is carrying.
+
+    Older callers and the live-traffic adapters only ever set
+    ``ground_speed_kt``. With no wind, or on the ground, the two are the
+    same number, so adopting that value keeps those callers exact while
+    letting the airborne energy model preserve the distinction once wind
+    has separated them.
+    """
+    ground = max(0.0, float(getattr(flight, "ground_speed_kt", 0.0) or 0.0))
+    air = max(0.0, float(getattr(flight, "air_speed_kt", 0.0) or 0.0))
+    wind = float(getattr(flight, "wind_kt", 0.0) or 0.0)
+    if air <= 0.0 and ground > 0.0:
+        return ground
+    if flight.on_ground or wind <= 0.1:
+        return ground
+    return air
+
+
 def step(flight, target: Target, performance: Performance, dt: float,
          ground_elevation_ft: float = 0.0, energy: bool = True) -> None:
     """Fly one slice of time.
@@ -380,21 +461,22 @@ def step(flight, target: Target, performance: Performance, dt: float,
     With ``energy`` the numbers are coupled the way an airframe couples
     them: a climb spends the acceleration, a descent lends it, a dirty
     wing drags the speed to the approach figure, turns cost what the bank
-    allows, and a wind blows the track off the heading. ``ground_speed_kt``
-    is the speed through the air in that case; the track and the rate over
-    the ground are what the wind makes of it. ``energy=False`` is the old
-    integrator, kept for a model or a test that wants it.
+    allows, and a wind blows the track off the heading. ``air_speed_kt`` is
+    the airframe's speed through the air; ``ground_speed_kt`` and ``track``
+    are what the wind makes of it over the ground. ``energy=False`` is the
+    old integrator, kept for a model or a test that wants it.
     """
     if dt <= 0.0:
         return
 
+    airspeed = _airspeed_of(flight)
     if target.hold:
         # Told to stop, and stopping takes a moment: an aeroplane rolling to
         # a holding point does not become stationary the instant the word is
         # said.
-        flight.ground_speed_kt = max(
-            0.0, flight.ground_speed_kt - performance.braking_kt_s * dt)
-        if flight.ground_speed_kt <= STOPPED_KT:
+        airspeed = max(0.0, airspeed - performance.braking_kt_s * dt)
+        if airspeed <= STOPPED_KT:
+            flight.air_speed_kt = 0.0
             flight.ground_speed_kt = 0.0
             flight.vertical_rate_fpm = 0.0
             return
@@ -408,7 +490,7 @@ def step(flight, target: Target, performance: Performance, dt: float,
             # speed, and a descent feeds the deceleration a clean wing
             # otherwise cannot find.
             vs_kt = flight.vertical_rate_fpm * 0.00987
-            trade = _G_KT_S * vs_kt / max(flight.ground_speed_kt, 30.0)
+            trade = _G_KT_S * vs_kt / max(airspeed, 30.0)
             up = max(0.2, up - trade)
             down = max(0.2, down + trade)
             # Configured for the arrival: drag is brake below the
@@ -418,18 +500,22 @@ def step(flight, target: Target, performance: Performance, dt: float,
                 down *= _DIRTY_DECEL
         if target.accel_kt_s is not None:
             up = target.accel_kt_s
-        flight.ground_speed_kt = _towards(
-            flight.ground_speed_kt, max(0.0, target.speed_kt),
-            up, down, dt)
+        airspeed = _towards(airspeed, max(0.0, target.speed_kt),
+                            up, down, dt)
 
-    if target.heading is not None:
-        rate = (_turn_rate(performance, flight.ground_speed_kt,
-                           flight.on_ground)
+    wanted_heading = target.heading
+    if target.course is not None and energy and not flight.on_ground:
+        wanted_heading = heading_on_course(
+            target.course, airspeed,
+            float(getattr(flight, "wind_deg", 0.0) or 0.0),
+            float(getattr(flight, "wind_kt", 0.0) or 0.0))
+    if wanted_heading is not None:
+        rate = (_turn_rate(performance, airspeed, flight.on_ground)
                 if energy else
                 (performance.turn_rate * 3.0
-                 if flight.on_ground and flight.ground_speed_kt < 40.0
+                 if flight.on_ground and airspeed < 40.0
                  else performance.turn_rate))
-        flight.heading = turn_towards(flight.heading, target.heading, rate, dt,
+        flight.heading = turn_towards(flight.heading, wanted_heading, rate, dt,
                                       target.turn)
 
     if target.altitude_ft is not None:
@@ -443,7 +529,7 @@ def step(flight, target: Target, performance: Performance, dt: float,
         if energy:
             # Accelerating is spent height: an aeroplane speeding up to
             # its climb speed has less left over to climb with.
-            gap = ((target.speed_kt or 0.0) - flight.ground_speed_kt
+            gap = ((target.speed_kt or 0.0) - airspeed
                    if target.speed_kt is not None else 0.0)
             if gap > 10.0:
                 climb *= max(0.3, 1.0 - gap / 150.0)
@@ -456,27 +542,25 @@ def step(flight, target: Target, performance: Performance, dt: float,
     else:
         flight.vertical_rate_fpm = 0.0
 
-    if flight.ground_speed_kt > 0.0:
-        track = flight.heading
-        speed = flight.ground_speed_kt
-        if energy and not flight.on_ground:
-            # The wind triangle: the aeroplane points at its heading and
-            # travels its track, and the difference is the drift the wind
-            # makes of it. The crew corrects for it -- the model does not
-            # need to be told the crab exists for the crab to be there.
-            wind_kt = float(getattr(flight, "wind_kt", 0.0) or 0.0)
-            if wind_kt > 0.1:
-                wind_deg = float(getattr(flight, "wind_deg", 0.0) or 0.0)
-                hdg = math.radians(flight.heading)
-                wdir = math.radians(wind_deg + 180.0)
-                east = speed * math.sin(hdg) + wind_kt * math.sin(wdir)
-                north = speed * math.cos(hdg) + wind_kt * math.cos(wdir)
-                track = math.degrees(math.atan2(east, north)) % 360.0
-                speed = math.hypot(east, north)
-        track_attr = getattr(flight, "track", None)
-        if track_attr is not None:
-            flight.track = track
-        distance = speed * (dt / 3600.0)
+    track = flight.heading
+    groundspeed = airspeed
+    if energy and not flight.on_ground:
+        # The wind triangle: the aeroplane points at its heading and
+        # travels its track, and the difference is the drift the wind
+        # makes of it. The commanded speed accelerates the airframe; only
+        # the displacement over the ground is wind-aided.
+        wind_kt = float(getattr(flight, "wind_kt", 0.0) or 0.0)
+        if wind_kt > 0.1:
+            wind_deg = float(getattr(flight, "wind_deg", 0.0) or 0.0)
+            track, groundspeed = wind_triangle(
+                flight.heading, airspeed, wind_deg, wind_kt)
+    flight.air_speed_kt = airspeed
+    flight.ground_speed_kt = groundspeed
+    track_attr = getattr(flight, "track", None)
+    if track_attr is not None:
+        flight.track = track
+    if groundspeed > 0.0:
+        distance = groundspeed * (dt / 3600.0)
         flight.latitude, flight.longitude = project(
             flight.latitude, flight.longitude, track, distance)
 
@@ -507,6 +591,7 @@ def offset_from_track(lat: float, lon: float, from_lat: float, from_lon: float,
 __all__ = [
     "Performance", "Target", "Command", "ORDERS", "OWN_DECISIONS",
     "AIRLINER", "TURBOPROP", "LIGHT",
-    "performance_for", "step", "turn_towards", "glide_altitude",
+    "performance_for", "step", "turn_towards", "wind_triangle",
+    "airspeed_from_ground", "heading_on_course", "glide_altitude",
     "offset_from_track", "RATE_ONE", "RATE_LIGHT",
 ]
