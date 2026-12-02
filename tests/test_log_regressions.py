@@ -3401,6 +3401,32 @@ def test_full_tanks_are_never_a_fuel_emergency():
     flight._declare_emergency.assert_not_called()
 
 
+def test_emergency_diversion_may_use_the_airport_directly_below():
+    """The nearest suitable field counts even when the aircraft is overhead it.
+
+    An airborne emergency has no reason to skip the departure or nearest
+    aerodrome merely because it is the airport the position lookup names.
+    """
+    flight = _flier()
+    here = SimpleNamespace(ident="LEMD", elev_ft=2000.0, lat=40.4, lon=-3.5)
+    farther = SimpleNamespace(ident="LETO", elev_ft=1800.0)
+    flight._is_helicopter = False
+    flight._get_current_airport = lambda: here
+    flight.navdb = SimpleNamespace(nearest_airports=lambda *args, **kwargs:
+                                   [(here, 0.4), (farther, 9.0)])
+    flight._airport_suitable = lambda airport: True
+    flight.session.aircraft = SimpleNamespace(
+        callsign=SimpleNamespace(written="TEST1"))
+    flight.sim = SimpleNamespace(set_squawk=Mock())
+    flight._execute_diversion = Mock()
+    state = SimpleNamespace(altitude_agl_ft=1200.0)
+
+    flight._declare_emergency("engine", state, mayday=True)
+
+    assert flight.state.emergency_destination is here
+    flight._execute_diversion.assert_called_once_with(state)
+
+
 def test_an_empty_tank_still_is_a_fuel_emergency():
     """Nothing aboard is the MAYDAY it always was, full capacity or not."""
     from meridianatc.atc.autonomous import AutonomousPhase

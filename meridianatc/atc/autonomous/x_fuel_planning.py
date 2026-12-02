@@ -220,8 +220,7 @@ class _Fuel_planning:
                     max_nm=max(120.0,
                                float(self.state.aircraft_range_nm or 0.0)),
                     require_runway=not self._is_helicopter):
-                if airport.ident != current.ident \
-                        and self._airport_suitable(airport):
+                if self._airport_suitable(airport):
                     self.state.emergency_destination = airport
                     break
         dest = self.state.emergency_destination

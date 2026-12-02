@@ -905,6 +905,16 @@ def test_heli_ignores_a_torque_reading_that_is_not_a_percent():
     assert not any(c.args[0] == COLLECTIVE_SET for c in sent)
 
 
+def test_heli_protects_a_severe_overtorque_that_is_still_a_percent():
+    from meridianatc.atc.autonomous_heli import COLLECTIVE_SET
+    heli = _heli(type_code="B407")
+    heli._protect(AircraftState(on_ground=False, eng_torque_pct=160.0),
+                  vs=0.0, ias=80.0, agl=1000.0)
+    sent = _sent(heli)
+    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 8192
+               for c in sent)
+
+
 def test_rotor_droop_unloads_and_overspeed_loads():
     from meridianatc.atc.autonomous_heli import COLLECTIVE_SET
     # S-76 drooping to 95%: under its 100% power-on floor.

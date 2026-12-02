@@ -594,7 +594,9 @@ def _with_ends(fixes: list[RouteFix], origin: str, destination: str,
             continue
         if out and (out[0] if at_start else out[-1]).ident == ident:
             continue
-        where = resolve(ident, "", "apt")
+        where = _latlon(ident)
+        if where is None:
+            where = resolve(ident, "", "apt")
         if where is None:
             continue
         end = RouteFix(ident=ident, lat=where[0], lon=where[1], kind="apt")
@@ -660,7 +662,8 @@ def _dms(text: str) -> float:
 _AIRWAY = re.compile(r"^[A-Z]{1,2}\d{1,4}[A-Z]?$")
 _PROCEDURE = re.compile(r"^[A-Z]{2,6}\d[A-Z]?$")
 _SPEED_LEVEL = re.compile(r"^[NMK]\d{3,4}[FASM]\d{3,4}$")
-_LATLON = re.compile(r"^(\d{2})(\d{2})?([NS])(\d{3})(\d{2})?([EW])$")
+_LATLON = re.compile(
+    r"^(\d{2})(\d{2}(?:\.\d+)?)?([NS])(\d{3})(\d{2}(?:\.\d+)?)?([EW])$")
 
 
 def from_string(text: str, origin: str, destination: str,
@@ -708,13 +711,30 @@ def from_string(text: str, origin: str, destination: str,
                  cruise_ft=cruise_ft, source="string", notes=tuple(notes))
 
 
+def latlon_token(lat: float, lon: float) -> str:
+    """The ICAO route-string form of a present position.
+
+    Decimal minutes keep the fix within a few metres of the aircraft rather
+    than up to a mile away; ``_latlon`` reads the same form back.
+    """
+    ns = "N" if lat >= 0.0 else "S"
+    ew = "E" if lon >= 0.0 else "W"
+    alat, alon = abs(float(lat)), abs(float(lon))
+    lat_deg = int(alat)
+    lon_deg = int(alon)
+    lat_min = (alat - lat_deg) * 60.0
+    lon_min = (alon - lon_deg) * 60.0
+    return (f"{lat_deg:02d}{lat_min:05.2f}{ns}"
+            f"{lon_deg:03d}{lon_min:05.2f}{ew}")
+
+
 def _latlon(token: str) -> tuple[float, float] | None:
     """``4620N00805E`` or ``46N008E``, the ICAO forms of a position."""
     m = _LATLON.match(token)
     if not m:
         return None
-    lat = int(m.group(1)) + int(m.group(2) or 0) / 60.0
-    lon = int(m.group(4)) + int(m.group(5) or 0) / 60.0
+    lat = int(m.group(1)) + float(m.group(2) or 0.0) / 60.0
+    lon = int(m.group(4)) + float(m.group(5) or 0.0) / 60.0
     return (-lat if m.group(3) == "S" else lat,
             -lon if m.group(6) == "W" else lon)
 

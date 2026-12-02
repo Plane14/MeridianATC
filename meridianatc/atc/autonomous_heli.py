@@ -1803,13 +1803,13 @@ class RotorcraftFlight:
             self._send(CYCLIC_LONG_SET, CYCLIC_MAX)
         torque = float(getattr(state, "eng_torque_pct", 0.0) or 0.0)
         # The variable is documented as a percent but some models publish
-        # torque in foot-pounds on the same scale; a figure far past the
-        # red line is not a percent, and limiting on it would hold the
-        # collective down all flight. The line itself is the type's own:
-        # the published takeoff figure (atc.powerplant), not a generic
-        # 95 -- an EC135's 75% is a different red line from an S-76's.
+        # torque in foot-pounds on the same scale; a figure far past what
+        # any percent gauge can read is not a percent, and limiting on it
+        # would hold the collective down all flight. A severe genuine
+        # overtorque still counts: the cutoff is only for unit garbage,
+        # not for a needle merely well past the red line.
         tq_red = self._limits.tq_takeoff_pct or 100.0
-        if tq_red * 0.97 <= torque <= tq_red * 1.30:
+        if tq_red * 0.97 <= torque <= tq_red * 1.80:
             # At red line the collective comes off, whatever else wants.
             self._collective(max(0.0, self.state.coll_trim - 8.0))
             if not self._tq_warned:
