@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._shared import time
+from ._shared import capabilities, time
 
 
 class OxygenMixin:
@@ -42,6 +42,14 @@ class OxygenMixin:
         if now - getattr(self, "_oxygen_action_at", 0.0) < 5.0:
             return
         self._oxygen_action_at = now
+        caps = capabilities(getattr(state, "source", ""))
+        if caps.live and not caps.supports_cabin_oxygen:
+            if not getattr(self, "_oxygen_on_said", False):
+                self._oxygen_on_said = True
+                self._emit("info",
+                           f"Cabin altitude {cabin:.0f} ft; monitor crew oxygen manually",
+                           "autonomous.oxygen.manual")
+            return
         plugged = int(getattr(state, "oxygen_plugged_in", 0) or 0)
         if plugged < 1:
             self.director.write("OXYGEN PLUGGED IN", 2.0)

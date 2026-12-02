@@ -62,6 +62,7 @@ class CabinMixin:
         # were last looked at (they are read again when they change).
         self._class: aircraft_class.AircraftClass | None = None
         self._book_read_at = 0.0
+        self.profile_question = ""
         # The simulator's title for the model, which a study-level add-on's
         # checklist file is matched on.
         self._title = ""
@@ -490,10 +491,19 @@ class CabinMixin:
             return
         self._session = session
         if not self.enabled:
-            # Anything already queued when the switch went off is dropped
-            # rather than played out over the next four minutes, and the
-            # music with it.
-            if self.state.queue or self.state.music_on:
+            if self.state.music_on:
+                self.stop()
+            if state.paused:
+                self.hold()
+                return
+            self._resume()
+            # Always keep aircraft class and checklist book synced even when cabin announcements are off.
+            self._know_the_aeroplane(state, session)
+            if self._fo_flies() or getattr(self.checklists, "has_work", False):
+                self._drain()
+                self._send_the_call()
+                self._run_checklists(state, session)
+            elif self.state.queue:
                 self.stop()
             return
 

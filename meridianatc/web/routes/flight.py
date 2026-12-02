@@ -776,18 +776,97 @@ def register(app: FastAPI, engine: Engine) -> None:
         }
 
 
+    def _ensure_checklists_loaded() -> None:
+        state = getattr(engine, "state", None)
+        session = getattr(engine, "session", None)
+        crew = getattr(engine, "crew", None)
+        if crew is None:
+            return
+        if session is not None and hasattr(crew, "ensure_book"):
+            crew.ensure_book(state, session)
+            return
+        if crew.checklists.book is None and state is not None:
+            from ...atc import aircraft_class as ac_mod
+            from ...atc import checklist_files
+            code = getattr(state, "type_code", "") or ""
+            title = getattr(state, "title", "") or ""
+            sim = getattr(state, "source", "") or ""
+            if sim in ("", "none", "manual", "replay"):
+                sim = getattr(getattr(getattr(engine, "config", None), "sim", None), "simulator", "") or ""
+            cls = ac_mod.of_state(state) if code or title else ac_mod.classify(code, title=title)
+            if cls.checklists:
+                book = checklist_files.load(cls.name, code, title=title, simulator=sim)
+                crew.checklists.use(book, rules="vfr")
+
+    @app.get("/api/checklists")
+    async def get_checklists() -> dict:
+        """Return loaded checklist book, active checklist run, and live check verification."""
+        await asyncio.to_thread(_ensure_checklists_loaded)
+        state = getattr(engine, "state", None)
+        crew = getattr(engine, "crew", None)
+        if crew is None or getattr(crew, "checklists", None) is None:
+            return {"checklists": [], "active": None, "done": []}
+        snap = crew.checklists.snapshot(state)
+        sim = getattr(state, "source", "") if state is not None else ""
+        if sim in ("", "none", "manual", "replay"):
+            sim = getattr(getattr(getattr(engine, "config", None), "sim", None), "simulator", "") or ""
+        snap.update({
+            "aircraft_class": snap.get("book_class") or (
+                getattr(crew._class, "name", "") if getattr(crew, "_class", None) else ""
+            ),
+            "type_code": getattr(state, "type_code", "") if state is not None else "",
+            "title": getattr(state, "title", "") if state is not None else "",
+            "simulator": sim,
+            "autonomous_flight": bool(getattr(getattr(getattr(engine, "config", None), "immersion", None), "autonomous_flight", False)),
+        })
+        return snap
+
     @app.post("/api/checklist")
     async def checklist(payload: dict) -> dict:
         """Start a named checklist with the first officer."""
         name = str((payload or {}).get("name") or "").strip()
         if not name:
             return {"ok": False}
+        await asyncio.to_thread(_ensure_checklists_loaded)
         titles = engine.crew.checklist_titles()
         if name not in titles:
             return {"ok": False,
                     "error": f"no checklist called {name!r}"}
-        await asyncio.to_thread(engine.crew.checklists.start, name)
-        return {"ok": True, "checklist": name}
+
+        def _start_and_tick() -> dict:
+            engine.crew.checklists.start(name, manual=True)
+            engine.crew.checklists.tick(engine.state, session=getattr(engine, "session", None))
+            return engine.crew.checklists.snapshot(engine.state)
+
+        snap = await asyncio.to_thread(_start_and_tick)
+        return {"ok": True, "checklist": name, "state": snap}
+
+    @app.post("/api/checklist/action")
+    async def checklist_action(payload: dict) -> dict:
+        """Control an active checklist run (confirm, skip, stop, reset)."""
+        action = str((payload or {}).get("action") or "").strip().lower()
+        runner = getattr(getattr(engine, "crew", None), "checklists", None)
+        if runner is None:
+            return {"ok": False, "error": "checklists unavailable"}
+        if action not in ("confirm", "skip", "stop", "reset"):
+            return {"ok": False, "error": f"unknown action {action!r}"}
+
+        def _do() -> tuple[bool, dict]:
+            ok = False
+            if action == "confirm":
+                ok = runner.confirm()
+            elif action == "skip":
+                ok = runner.skip()
+            elif action == "stop":
+                ok = runner.cancel()
+            elif action == "reset":
+                runner.reset()
+                ok = True
+            runner.tick(engine.state, session=getattr(engine, "session", None))
+            return ok, runner.snapshot(engine.state)
+
+        ok, snap = await asyncio.to_thread(_do)
+        return {"ok": ok, "action": action, "state": snap}
 
 
     @app.post("/api/mission")

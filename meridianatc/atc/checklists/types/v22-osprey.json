@@ -1,0 +1,43 @@
+{
+  "_comment": "Bell Boeing V-22 Osprey / AW609 tiltrotor powered-lift checklists.",
+  "source": "Tiltrotor NATOPS / Flight Manual conversion procedures",
+  "simulator": "msfs",
+  "match": ["v22", "v-22", "osprey", "mv-22", "aw609"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Nacelles", "response": "90 degrees VTOL", "accept": ["set", "check"], "check": { "var": "thrust_vector_ratio", "op": "max", "value": 0.1 } },
+        { "challenge": "Battery and beacon", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Proprotors / engines", "response": "100 percent, balanced", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Transponder and lights", "response": "alt / on", "accept": ["on", "set"], "check": [
+          { "var": "transponder_state", "op": "in", "value": [3, 4] },
+          { "var": "strobe_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "after_takeoff": {
+      "title": { "en": "after takeoff", "fr": "après décollage" },
+      "items": [
+        { "challenge": "Landing gear", "response": "up", "accept": ["up"], "check": { "var": "gear_down", "op": "eq", "value": false } },
+        { "challenge": "Nacelles", "response": "0 degrees airplane mode", "accept": ["complete", "set"], "check": { "var": "thrust_vector_ratio", "op": "min", "value": 0.9 } }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Nacelles", "response": "85 to 90 degrees VTOL", "accept": ["set", "check"], "check": { "var": "thrust_vector_ratio", "op": "max", "value": 0.25 } },
+        { "challenge": "Landing gear", "response": "down, three green", "accept": ["down", "green"], "check": { "var": "gear_down", "op": "eq", "value": true } }
+      ]
+    }
+  }
+}

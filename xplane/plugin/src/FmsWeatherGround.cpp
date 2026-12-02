@@ -170,27 +170,38 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
     bool ok = false;
     std::string via = "none";
 
+    auto nativePushbackCmd = [&]() -> const char* {
+        if (op.direction == "nose_left") return "sim/ground_ops/pushback_left";
+        if (op.direction == "nose_right") return "sim/ground_ops/pushback_right";
+        return "sim/ground_ops/pushback_straight";
+    };
+
     if (op.op == "pushback_plan") {
         if (TryCommand("BetterPushback/start_planner")) {
             ok = true; via = "betterpushback";
-        } else if (TryCommand("sim/ground_ops/pushback_straight")) {
+        } else if (TryCommand(nativePushbackCmd())) {
             ok = true; via = "xplane";
         }
     } else if (op.op == "pushback_start") {
         XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
-        const bool bpReady = bpConnected && XPLMGetDatai(bpConnected) != 0;
-        if (bpReady && TryCommand("BetterPushback/cab_camera")) {
+        const bool bpPresent = bpConnected != nullptr;
+        const bool bpReady = bpPresent && XPLMGetDatai(bpConnected) != 0;
+        if (bpReady && TryCommand("BetterPushback/connect_first")) {
             ok = true; via = "betterpushback";
-        } else if (TryCommand("BetterPushback/connect_first")) {
-            ok = true; via = "betterpushback";
-        } else if (TryCommand("sim/ground_ops/pushback_straight")) {
+        } else if (TryCommand(nativePushbackCmd())) {
             ok = true; via = "xplane";
+        } else if (bpPresent && TryCommand("BetterPushback/connect_first")) {
+            ok = true; via = "betterpushback";
         }
     } else if (op.op == "pushback_stop") {
-        if (TryCommand("BetterPushback/stop_planner")) {
+        XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
+        const bool bpReady = bpConnected && XPLMGetDatai(bpConnected) != 0;
+        if (bpReady && TryCommand("BetterPushback/stop_planner")) {
             ok = true; via = "betterpushback";
         } else if (TryCommand("sim/ground_ops/pushback_stop")) {
             ok = true; via = "xplane";
+        } else if (TryCommand("BetterPushback/stop_planner")) {
+            ok = true; via = "betterpushback";
         }
     } else if (op.op == "jetway_toggle") {
         if (TryCommand("opensam/jetway_toggle")) {
@@ -207,6 +218,7 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         {"ok", ok},
         {"via", via}
     };
+    if (!op.direction.empty()) reply["direction"] = op.direction;
     udp.Send(reply.dump(), to);
 }
 

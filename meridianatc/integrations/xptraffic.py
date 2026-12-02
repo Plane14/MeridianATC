@@ -758,12 +758,25 @@ class XPlaneTraffic:
             self._ground_op_reply = None
             self._overlay_actions.clear()
 
-    def send_dref(self, path: str, value, *, kind: str = "", index: int = 0) -> bool:
+    def send_dref(self, path: str, value, *, kind: str = "", index: int | None = None) -> bool:
         """Write an X-Plane dataref through the v0.3.0+ plugin bridge."""
         with self._lock:
             if not self.supports_v2 or not path:
                 return False
-            msg: dict = {"v": 2, "t": "set_dref", "path": str(path)[:256], "index": int(index)}
+            raw_path = str(path).strip()
+            parsed_index = 0
+            if raw_path.endswith("]") and "[" in raw_path:
+                base, tail = raw_path[:-1].rsplit("[", 1)
+                if base and tail.isdigit():
+                    raw_path = base
+                    parsed_index = int(tail)
+            effective_index = parsed_index if index is None else int(index)
+            msg: dict = {
+                "v": 2,
+                "t": "set_dref",
+                "path": raw_path[:256],
+                "index": max(0, effective_index),
+            }
             if kind:
                 msg["kind"] = str(kind)[:16]
             if isinstance(value, (list, tuple)):
@@ -811,13 +824,17 @@ class XPlaneTraffic:
             pair = self._weather_replies.get(int(query_id))
             return dict(pair[1]) if pair else None
 
-    def send_ground_op(self, op: str) -> bool:
+    def send_ground_op(self, op: str, direction: str = "") -> bool:
         """Invoke BetterPushback / openSAM / X-Plane jetway ground op in v0.3.0+."""
         with self._lock:
             if not self.supports_v2 or op not in (
                     "pushback_plan", "pushback_start", "pushback_stop", "jetway_toggle"):
                 return False
-            return self._send({"v": 2, "t": "ground_op", "op": op})
+            msg: dict = {"v": 2, "t": "ground_op", "op": op}
+            clean_dir = str(direction or "").strip().lower()
+            if clean_dir in ("straight", "nose_left", "nose_right"):
+                msg["direction"] = clean_dir
+            return self._send(msg)
 
     def send_overlay(self, *, show: bool | None = None, title: str = "", freq: str = "",
                      station: str = "", status: str = "", lines=(), actions=()) -> bool:

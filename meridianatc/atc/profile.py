@@ -41,11 +41,11 @@ REGIONS: tuple[str, ...] = (AUTO, "faa", "icao", "uk", "fr", "de", "metric")
 # The classes each profile can be. A turboprop twin is in both: an ATR is an
 # airliner and a King Air is not, and the simulator reports both alike.
 _FAMILY: dict[str, frozenset[str]] = {
-    AIRLINER: frozenset({ac.AIRLINER, ac.TURBOPROP_TWIN}),
+    AIRLINER: frozenset({ac.AIRLINER, ac.TURBOPROP_TWIN, ac.POWERED_LIFT}),
     GENERAL_AVIATION: frozenset({ac.PISTON_SINGLE, ac.PISTON_TWIN,
                                  ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN,
                                  ac.BUSINESS_JET, ac.POWERED_LIFT}),
-    HELICOPTER: frozenset({ac.HELICOPTER}),
+    HELICOPTER: frozenset({ac.HELICOPTER, ac.POWERED_LIFT}),
 }
 # What a profile is while the simulator reports something outside it, until
 # the pilot answers the question.

@@ -1,0 +1,33 @@
+{
+  "_comment": "MSFS 2024 eVTOL (Joby S4, Archer Midnight, VoloCity, Jetson One) checklists.",
+  "source": "eVTOL electric vertical flight operating flows",
+  "simulator": "msfs",
+  "match": ["jas4", "mdnt", "joby", "archer midnight", "volocity", "jetson one"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "HV battery bus", "response": "on, balanced", "accept": ["on", "check"], "check": { "var": "battery_master", "op": "eq", "value": true } },
+        { "challenge": "Avionics and displays", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
+        { "challenge": "Anti-collision beacon", "response": "on", "accept": ["on"], "check": { "var": "beacon_light", "op": "eq", "value": true } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Lift rotors", "response": "vertical hover mode", "accept": ["set", "check"] },
+        { "challenge": "Strobe and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "HV bus", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

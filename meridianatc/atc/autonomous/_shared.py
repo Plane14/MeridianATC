@@ -40,6 +40,7 @@ from enum import StrEnum
 from ...config import Config
 from ...navdata.build import haversine_nm, project
 from ...navdata.db import Airport, NavDB
+from ...sim.adapters.base import AircraftAdapter
 from ...sim.capabilities import autofly_limit, capabilities
 from ...sim.source import SimConnectSource
 from .. import approach_flight, auto_nav, procedure_legs, vspeeds
@@ -52,6 +53,12 @@ from ..crew import CrewDirector
 from ..session import FlightSession, Phase, station_key
 
 log = logging.getLogger(__name__)
+
+
+def real_adapter(director):
+    """Return ``director._adapter`` only when it is a real AircraftAdapter (not a Mock)."""
+    adapter = getattr(director, "_adapter", None)
+    return adapter if isinstance(adapter, AircraftAdapter) else None
 
 
 class AutonomousPhase(StrEnum):
@@ -257,7 +264,13 @@ class AutonomousState:
     star_nav: object = None
     sid_key: tuple = ()
     star_key: tuple = ()
+    sid_done_key: tuple = ()
+    star_done_key: tuple = ()
     procedure_suspended: str = ""
+    transponder_alt_written_at: float = 0.0
+    phase_reason: str = ""
+    fallback_action: str = ""
+    wrong_pavement_said: bool = False
     # Landing: the flare's clock and the rollout's.
     flare_at: float = 0.0
     touchdown_at: float = 0.0
@@ -308,6 +321,8 @@ class AutonomousState:
     ap_alt_mode: bool = False
     ap_apr_mode: bool = False
     ap_nav_mode: bool = False
+    ap_speed_mode: bool = False
+    ap_vs_mode: bool = False
     ap_vs_mode: bool = False
     ap_speed_mode: bool = False
     # Checklist tracking

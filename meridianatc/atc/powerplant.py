@@ -97,6 +97,17 @@ class IceKit:
 # ---------------------------------------------------------------------------
 
 _HELI_LIMITS: dict[str, EngineLimits] = {
+    # Robinson R22 Beta II (Lycoming O-320/O-360, carburetted): power-on
+    # rotor 101-104%, power-off 90-110%, engine max 2652-2700 RPM.
+    "R22": EngineLimits(nr_min_pct=101.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=90.0, nr_auto_max_pct=110.0,
+                        rpm_max=2700.0,
+                        source="R22 Beta II POH section 2"),
+    # Bell 47 / Sioux (VO-435/O-540, carburetted): teetering two-blade.
+    "B47J": EngineLimits(nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=88.0, nr_auto_max_pct=110.0,
+                         rpm_max=3200.0,
+                         source="Bell 47 / O-540 pattern figures", unverified=True),
     # Robinson R44 (Lycoming O-540, carburetted): engine max continuous
     # 102% / 2718 RPM, transient 105% / 2800; power-on rotor 101-102%,
     # power-off 90-108%.
@@ -256,6 +267,42 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
                          nr_auto_min_pct=84.9, nr_auto_max_pct=115.1,
                          rpm_max=2700.0,
                          source="Cabri G2 flight manual issue 08"),
+    "AS55": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=85.0,
+                         ng_max_pct=105.0, itt_takeoff_c=810.0,
+                         itt_max_c=738.0, itt_start_c=927.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                         source="kin: 250-C20F twin limits (AS355)", unverified=True),
+    "EC25": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=103.0, itt_takeoff_c=900.0,
+                         itt_max_c=850.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
+                         source="pattern (H225/AS332 heavy twin)", unverified=True),
+    "S64": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                        ng_max_pct=104.0, itt_takeoff_c=850.0,
+                        itt_max_c=810.0,
+                        nr_min_pct=95.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
+                        source="pattern (S-64 / JFTD12 heavy twin)", unverified=True),
+    "H47": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                        ng_max_pct=104.0, itt_takeoff_c=860.0,
+                        itt_max_c=820.0,
+                        nr_min_pct=96.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
+                        source="pattern (CH-47 tandem twin)", unverified=True),
+    "SCOU": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=88.0,
+                         ng_max_pct=103.0, itt_takeoff_c=820.0,
+                         itt_max_c=760.0,
+                         nr_min_pct=94.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                         source="pattern (Westland Scout/Nimbus)", unverified=True),
+    "WASP": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=88.0,
+                         ng_max_pct=103.0, itt_takeoff_c=820.0,
+                         itt_max_c=760.0,
+                         nr_min_pct=94.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                         source="pattern (Westland Wasp/Nimbus)", unverified=True),
 }
 
 
@@ -361,6 +408,12 @@ _CLASS_LIMITS: dict[str, EngineLimits] = {
                                nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
                                source="class pattern (turbine rotorcraft)",
                                unverified=True),
+    "powered_lift": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                                 ng_max_pct=105.0,
+                                 nr_min_pct=90.0, nr_max_pct=105.0,
+                                 nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
+                                 source="class pattern (powered-lift / tiltrotor / eVTOL)",
+                                 unverified=True),
     "": EngineLimits(unverified=True),
 }
 
@@ -380,14 +433,16 @@ def limits_for(type_code: str, aircraft_class: str = "") -> EngineLimits:
 # ---------------------------------------------------------------------------
 
 _HELI_KITS: dict[str, IceKit] = {
-    # Robinsons are not certified for known or suspected icing; the R44's
+    # Robinsons are not certified for known or suspected icing; the R22/R44
     # carb heat is used OAT -4..30 C and under 18 in MAP regardless.
+    "R22": IceKit(carb_heat=True, source="R22 POH section 4"),
+    "B47J": IceKit(carb_heat=True, source="Bell 47 carburetted piston"),
     "R44": IceKit(carb_heat=True, source="R44 POH section 4"),
     "R66": IceKit(engine_inlet=True,
                   source="R66 POH: anti-ice on in visible moisture <=4C"),
     "H125": IceKit(engine_inlet=True, source="AS350 RFM: no icing flight"),
-    "AS50": IceKit(engine_inlet=True, source="class: turbine rotorcraft",
-                   ),
+    "AS50": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "AS55": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "EC30": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "B06": IceKit(engine_inlet=True,
                   source="206B3 RFM: anti-ice ON <4.4C in moisture"),
@@ -398,6 +453,13 @@ _HELI_KITS: dict[str, IceKit] = {
     "H145": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "H160": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "AS32": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "EC25": IceKit(engine_inlet=True, prop_deice=True, windshield=True,
+                   known_ice=True, source="H225/EC225 full icing clearance"),
+    "S64": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "H47": IceKit(engine_inlet=True, prop_deice=True, windshield=True,
+                  source="CH-47 rotor/engine anti-ice"),
+    "SCOU": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "WASP": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "S76": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "A109": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "A139": IceKit(engine_inlet=True, source="AW139 RFM: no icing flight"),
@@ -472,6 +534,8 @@ _CLASS_KITS: dict[str, IceKit] = {
                        windshield=True, known_ice=True,
                        source="class: airliner"),
     "helicopter": IceKit(source="class: rotorcraft"),
+    "powered_lift": IceKit(prop_deice=True, windshield=True,
+                           source="class: powered-lift"),
     "": IceKit(),
 }
 
@@ -574,6 +638,8 @@ _FW_COOLING: dict[str, CoolingKit] = {
 # turbines cool through oil, so no rotorcraft entry opens flaps. The
 # piston helis' CHT ceilings are still worth the warning.
 _HELI_COOLING: dict[str, CoolingKit] = {
+    "R22": CoolingKit(cht_max_c=260.0, source="R22 POH (O-320/O-360): 500 F CHT red line"),
+    "B47J": CoolingKit(cht_max_c=246.0, source="Bell 47 (VO-435/O-540) CHT limit"),
     "R44": CoolingKit(cht_max_c=260.0, source="R44 POH (O-540): "
                       "500 F CHT red line"),
     "CBRI": CoolingKit(cht_max_c=260.0, source="Cabri G2 FM: "

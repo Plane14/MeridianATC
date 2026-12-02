@@ -252,7 +252,7 @@ def test_fo_checklist_switches_cover_the_named_levers():
     assert fo._switch_for(None, "ap_altitude_ft", 4000)
     fo._dir.altitude.assert_called_once_with(4000.0)
     assert fo._switch_for(None, "ap_heading_deg", 210)
-    fo._dir.heading.assert_called_once_with(210.0)
+    fo._dir.heading_bug.assert_called_once_with(210.0)
     # Gauges have no switch behind them: a "positive climb" check
     # verifies the climb, it cannot fly one.
     assert not fo._switch_for(None, "vertical_speed_fpm", 300)

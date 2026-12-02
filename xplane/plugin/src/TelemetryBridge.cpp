@@ -87,13 +87,14 @@ void TelemetryBridge::Tick(double now, bool connected, Udp& udp, const sockaddr_
 }
 
 bool TelemetryBridge::SetDataRef(const DrefWrite& write) {
-    XPLMDataRef ref = XPLMFindDataRef(write.path.c_str());
+    auto [basePath, idx] = SplitDrefIndex(write.path, write.index);
+    XPLMDataRef ref = XPLMFindDataRef(basePath.c_str());
     if (!ref || !XPLMCanWriteDataRef(ref)) return false;
     const XPLMDataTypeID types = XPLMGetDataRefTypes(ref);
     if (!write.bytes.empty() || write.kind == "data" || write.kind == "bytes") {
         if ((types & xplmType_Data) == 0) return false;
         XPLMSetDatab(ref, const_cast<char*>(write.bytes.data()),
-                     write.index, static_cast<int>(write.bytes.size()));
+                     idx, static_cast<int>(write.bytes.size()));
         return true;
     }
     if (!write.values.empty()) {
@@ -101,14 +102,14 @@ bool TelemetryBridge::SetDataRef(const DrefWrite& write) {
             std::vector<float> vals;
             vals.reserve(write.values.size());
             for (double v : write.values) vals.push_back(static_cast<float>(v));
-            XPLMSetDatavf(ref, vals.data(), write.index, static_cast<int>(vals.size()));
+            XPLMSetDatavf(ref, vals.data(), idx, static_cast<int>(vals.size()));
             return true;
         }
         if (types & xplmType_IntArray) {
             std::vector<int> vals;
             vals.reserve(write.values.size());
             for (double v : write.values) vals.push_back(static_cast<int>(std::llround(v)));
-            XPLMSetDatavi(ref, vals.data(), write.index, static_cast<int>(vals.size()));
+            XPLMSetDatavi(ref, vals.data(), idx, static_cast<int>(vals.size()));
             return true;
         }
         return false;
@@ -127,12 +128,12 @@ bool TelemetryBridge::SetDataRef(const DrefWrite& write) {
     if (types & xplmType_Int) { XPLMSetDatai(ref, static_cast<int>(std::llround(write.value))); return true; }
     if (types & xplmType_FloatArray) {
         float fv = static_cast<float>(write.value);
-        XPLMSetDatavf(ref, &fv, write.index, 1);
+        XPLMSetDatavf(ref, &fv, idx, 1);
         return true;
     }
     if (types & xplmType_IntArray) {
         int iv = static_cast<int>(std::llround(write.value));
-        XPLMSetDatavi(ref, &iv, write.index, 1);
+        XPLMSetDatavi(ref, &iv, idx, 1);
         return true;
     }
     return false;

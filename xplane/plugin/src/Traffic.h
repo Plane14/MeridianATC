@@ -138,8 +138,36 @@ struct WeatherQuery {
 };
 
 struct GroundOp {
-    std::string op; // pushback_plan, pushback_start, pushback_stop, jetway_toggle
+    std::string op;        // pushback_plan, pushback_start, pushback_stop, jetway_toggle
+    std::string direction; // "", straight, nose_left, nose_right
 };
+
+inline std::pair<std::string, int> SplitDrefIndex(const std::string& raw, int explicitIndex = 0) {
+    if (raw.size() >= 4 && raw.back() == ']') {
+        const auto pos = raw.rfind('[');
+        if (pos != std::string::npos && pos > 0 && pos + 1 < raw.size() - 1) {
+            const std::string digits = raw.substr(pos + 1, raw.size() - pos - 2);
+            bool allDigits = !digits.empty();
+            for (unsigned char c : digits) {
+                if (!std::isdigit(c)) {
+                    allDigits = false;
+                    break;
+                }
+            }
+            if (allDigits) {
+                int parsed = 0;
+                try {
+                    parsed = std::stoi(digits);
+                } catch (...) {
+                    parsed = explicitIndex;
+                }
+                const int effective = explicitIndex > 0 ? explicitIndex : std::max(0, parsed);
+                return {raw.substr(0, pos), effective};
+            }
+        }
+    }
+    return {raw, std::max(0, explicitIndex)};
+}
 
 struct OverlayState {
     bool hasShow = false;
@@ -331,6 +359,14 @@ inline Packet Parse(const std::string& wire) {
         if (p.groundOp.op != "pushback_plan" && p.groundOp.op != "pushback_start"
             && p.groundOp.op != "pushback_stop" && p.groundOp.op != "jetway_toggle")
             throw std::invalid_argument("ground op");
+        if (j.contains("direction")) {
+            p.groundOp.direction = Text(j, "direction", 16);
+            if (!p.groundOp.direction.empty()
+                && p.groundOp.direction != "straight"
+                && p.groundOp.direction != "nose_left"
+                && p.groundOp.direction != "nose_right")
+                throw std::invalid_argument("ground op direction");
+        }
         return p;
     }
     if (p.kind == "overlay") {

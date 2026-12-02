@@ -15,32 +15,31 @@ from ._shared import (
 class EntryMixin:
     # -- entry -------------------------------------------------------------
 
-    def _detect_helicopter(self, session: FlightSession) -> bool:
-        """Whether the aeroplane in the sim is a helicopter.
-
-        The simulator's own classification first (CATEGORY / ENGINE TYPE /
-        the Doc 8643 designator); the pilot's helicopter profile as the
-        fallback for a session begun before the state has answered.
-        """
-        from .. import aircraft_class as ac
+    def _detect_flight_mode(self, session: FlightSession) -> str:
+        """Resolve ``fixed_wing``, ``rotorcraft``, or ``powered_lift`` via aircraft catalog."""
+        from .. import aircraft_catalog
 
         try:
             state = self.get_state()
         except Exception:
             state = None
+        icao = getattr(getattr(session, "aircraft", None), "type_code", "") or ""
+        title = getattr(getattr(session, "aircraft", None), "title", "") or ""
         if state is not None and getattr(state, "connected", False):
-            found = ac.of_state(state)
-            self._aircraft_class = found.name
-            return found.name == ac.HELICOPTER
-        if getattr(session.profile, "kind", "") == "helicopter":
+            profile = aircraft_catalog.profile_for(icao, title, state=state)
+            self._aircraft_class = profile.aircraft_class
+            return profile.flight_mode
+        if getattr(getattr(session, "profile", None), "kind", "") == "helicopter":
+            from .. import aircraft_class as ac
             self._aircraft_class = ac.HELICOPTER
-            return True
-        found = ac.classify(
-            getattr(session.aircraft, "type_code", ""),
-            airline=getattr(session.profile, "airliner", False)
-        )
-        self._aircraft_class = found.name
-        return found.name == ac.HELICOPTER
+            return "rotorcraft"
+        profile = aircraft_catalog.profile_for(icao, title, state=None)
+        self._aircraft_class = profile.aircraft_class
+        return profile.flight_mode
+
+    def _detect_helicopter(self, session: FlightSession) -> bool:
+        """Whether the aeroplane in the sim is a helicopter."""
+        return self._detect_flight_mode(session) == "rotorcraft"
 
     @property
     def enabled(self) -> bool:
@@ -122,6 +121,12 @@ class EntryMixin:
                 heli.handoff()
             except Exception:
                 log.debug("rotorcraft handoff raised", exc_info=True)
+        pl = getattr(self, "_powered_lift", None)
+        if pl is not None and hasattr(pl, "handoff"):
+            try:
+                pl.handoff()
+            except Exception:
+                log.debug("powered-lift handoff raised", exc_info=True)
         # A leg the sim's own pilot was flying comes back with the rest:
         # handing off with the AI still engaged leaves an aeroplane
         # nobody is managing.
@@ -154,11 +159,11 @@ class EntryMixin:
                 d.throttle(0.0)
                 d.throttle_idle()
                 d.brakes(0.0)
-            # The levers' latches release last: a lever write re-latches
-            # its override, so the handback has to come after them or
-            # the quadrant stays the machine's after the FO has let go.
-            # Overrides are X-Plane's -- SimConnect has no such event.
-            if getattr(state, "source", "") == "xplane":
+            # Release sim-side overrides via the source API (falling back to event)
+            # after surface centering so no override remains latched after disengage.
+            if self.sim is not None and hasattr(self.sim, "release_overrides"):
+                self.sim.release_overrides()
+            elif getattr(state, "source", "") == "xplane":
                 d.send(b"RELEASE_OVERRIDES", 0)
             d.reset()
         except Exception:
@@ -170,6 +175,8 @@ class EntryMixin:
         self._steer_want = None
         self._turn_commit = 0
         self._turn_rate_dps = 0.0
+        self._steer_last_hdg = None
+        self._stall_last_hdg = None
         self._last_hdg = None
         self.state.ap_master = False
         self.state.ap_hdg_mode = False
@@ -191,6 +198,7 @@ class EntryMixin:
             "enabled": self._enabled,
             "disabled_reason": self._disabled_reason,
             "helicopter": self._is_helicopter,
+            "flight_mode": getattr(self, "_flight_mode", "fixed_wing"),
             "phase": self.state.phase.value,
             "sub": self.state.sub or "",
             "pushback_direction": self.state.push_direction,
@@ -311,6 +319,42 @@ class EntryMixin:
         self._limit_step = 0.0
         self._engines_live = set()
         self._backtrack_blocked = False
+        self._flc_refused = False
+        self._flc_vs = 0.0
+        self._flc_asked_at = 0.0
+        self._at_distrusted = False
+        self._at_bad_since = 0.0
+        self._bus_volts_ref = 0.0
+        self._low_volts_since = 0.0
+        self._low_volts_said = False
+        self._mixture_leaned = False
+        self._mixture_setting = 1.0
+        self._condition_at = 0.0
+        self._fuel_switch_at = 0.0
+        self._no_oxygen_warned = False
+        self._oxygen_on_said = False
+        self._oxygen_action_at = 0.0
+        self._flaps_owed = False
+        self._off_ground_since = 0.0
+        self._lineup_done = False
+        self._lineup_on = None
+        self._lineup_progress = 0.0
+        self._taxi_route = None
+        self._taxi_progress = 0.0
+        self._ready_asked_on = ""
+        self._ready_asked_at = 0.0
+        self._departure_deviation_said = False
+        self._weather_deviation_requested_at = 0.0
+        self._step_climb_at = 0.0
+        self._step_climb_target = 0.0
+        self._touchdown_since = 0.0
+        self._last_ga_flap_at = 0.0
+        self._short_final_ap_at = 0.0
+        self._steer_last_hdg = None
+        self._steer_hdg_at = 0.0
+        self._stall_last_hdg = None
+        self._stall_last_hdg_at = 0.0
+        self._last_hdg = None
         self._seed_control_learning()
 
     def _seed_control_learning(self) -> None:
@@ -388,17 +432,25 @@ class EntryMixin:
         self._perf = None
         self._speeds = None
         self._heli = None
+        self._powered_lift = None
         self._reset_scratch()
         # Compute aircraft performance for chain planning
         self._compute_aircraft_performance(session)
         if aircraft is not None:
             self._cap_cruise_for_physiology(session, aircraft)
-        self._is_helicopter = self._detect_helicopter(session)
-        if self._is_helicopter:
+        flight_mode = self._detect_flight_mode(session)
+        self._flight_mode = flight_mode
+        self._is_helicopter = (flight_mode == "rotorcraft")
+        if flight_mode == "rotorcraft":
             from ..autonomous_heli import RotorcraftFlight
 
             self._heli = RotorcraftFlight(self)
             self._heli.begin(session)
+        elif flight_mode == "powered_lift":
+            from .powered_lift import PoweredLiftFlight
+
+            self._powered_lift = PoweredLiftFlight(self)
+            self._powered_lift.begin(session)
         # A leg handed to the sim's own pilot on the last flight is taken
         # back before this one starts: the delegation flag belongs to a
         # leg, never to the aeroplane.

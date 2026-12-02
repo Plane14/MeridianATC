@@ -3320,3 +3320,29 @@ optgroup option { color: var(--ink); font-weight: 500; }
 }
 .perf-text { font-size: 12px; line-height: 1.45; color: var(--muted); }
 @media (max-width: 520px) { .perf-cards { grid-template-columns: 1fr; } }
+
+/* ----------------------------------------------------------- checklists -- */
+.cl-grid { display: grid; grid-template-columns: 280px 1fr; gap: 16px; }
+@media (max-width: 780px) { .cl-grid { grid-template-columns: 1fr; } }
+.cl-list { display: flex; flex-direction: column; gap: 6px; }
+.cl-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--wash); color: var(--ink); font: inherit; cursor: pointer;
+  text-align: left;
+}
+.cl-btn:hover { border-color: var(--accent); }
+.cl-btn[aria-current="true"] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 16%, var(--wash)); }
+.cl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--wash-2, rgba(255,255,255,0.08)); color: var(--muted); }
+.cl-badge.done { color: #67e8a9; }
+.cl-badge.run { color: var(--accent); font-weight: 700; }
+.cl-items { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.cl-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 12px; border-radius: 10px; background: var(--wash); border: 1px solid var(--line-2);
+}
+.cl-item.current { border-color: var(--accent); }
+.cl-item-status { font-size: 11.5px; font-weight: 700; min-width: 54px; text-align: right; }
+.cl-item-status.ok { color: #67e8a9; }
+.cl-item-status.bad { color: #f87171; }
+.cl-actions { display: flex; gap: 8px; flex-wrap: wrap; }

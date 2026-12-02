@@ -40,6 +40,12 @@ class TurnaroundMixin:
                 and now - self.state.service_started_at < 90.0):
             return False
 
+        if hasattr(self, "_is_electric") and self._is_electric(state):
+            self._emit("info",
+                       "Turnaround: electric/non-fuelled airframe ready",
+                       "autonomous.service.enough")
+            return True
+
         plan = self.state.plan_flight or {}
         dest = (self.navdb.airport(plan.get("destination", "") or "")
                 or self.session.destination)

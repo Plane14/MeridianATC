@@ -1,0 +1,76 @@
+{
+  "_comment": "X-Plane 12 Sikorsky S-76C+ twin-turbine IFR rotorcraft checklists.",
+  "source": "Sikorsky S-76C+ Rotorcraft Flight Manual operating flows",
+  "simulator": "xplane",
+  "match": ["s76", "s-76", "sikorsky s-76", "s76c"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Battery", "response": "on", "accept": ["on"], "check": { "var": "battery_master", "op": "eq", "value": true } }
+      ]
+    },
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Beacon", "response": "on", "accept": ["on"], "check": { "var": "beacon_light", "op": "eq", "value": true } },
+        { "challenge": "Boost pumps", "response": "on", "accept": ["on"], "check": [
+          { "var": "fuel_pump_on", "op": "eq", "value": true },
+          { "var": "eng2_fuel_pump_on", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Engines and Nr", "response": "107 percent flight idle", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Generators", "response": "on", "accept": ["on"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "eng2_generator_on", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Avionics and EFIS", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+      ]
+    },
+    "taxi": {
+      "title": { "en": "taxi", "fr": "roulage" },
+      "items": [
+        { "challenge": "Parking brake", "response": "released", "accept": ["off", "check"], "check": { "var": "parking_brake", "op": "eq", "value": false } },
+        { "challenge": "Taxi light", "response": "on", "accept": ["on"], "check": { "var": "taxi_light", "op": "eq", "value": true } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Pitot heat", "response": "on", "accept": ["on"], "check": { "var": "pitot_heat", "op": "eq", "value": true } },
+        { "challenge": "Strobe and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Transponder", "response": "alt", "accept": ["set", "on"], "check": { "var": "transponder_state", "op": "in", "value": [3, 4] } }
+      ]
+    },
+    "after_takeoff": {
+      "title": { "en": "after takeoff", "fr": "après décollage" },
+      "items": [
+        { "challenge": "Landing gear", "response": "up", "accept": ["up"], "check": { "var": "gear_down", "op": "eq", "value": false } }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Landing gear", "response": "down, three green", "accept": ["down", "green"], "check": { "var": "gear_down", "op": "eq", "value": true } },
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Engine levers", "response": "off after 2 minute cool-down", "accept": ["off", "set"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

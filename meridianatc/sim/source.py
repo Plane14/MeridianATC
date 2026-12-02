@@ -28,6 +28,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Protocol
 
+from .capabilities import capabilities as sim_capabilities
 from .models import MSFS_ALIASES, msfs_model_key
 from .serial import serialize
 from .state import AircraftState, floats_said, normalize_angle
@@ -565,10 +566,27 @@ class SimConnectSource:
     # by hand still take the stock path; __init__ keeps the same value.
     _model = ""
     _wasm_bridge = None
+    _input_event_bridge = None
+    capabilities = sim_capabilities("simconnect")
 
     def set_wasm_bridge(self, bridge) -> None:
-        """Attach optional MeridianWasmBridge for 8.33 kHz standby fallback."""
+        """Attach optional MeridianWasmBridge for 8.33 kHz standby and L:/RPN fallback."""
         self._wasm_bridge = bridge
+
+    def set_input_event_bridge(self, bridge) -> None:
+        """Attach optional InputEventBridge for MSFS 2024 B: input events."""
+        self._input_event_bridge = bridge
+
+    def execute_rpn(self, code: str) -> bool:
+        """Execute MSFS RPN calculator code through the WASM bridge if connected."""
+        wasm = getattr(self, "_wasm_bridge", None)
+        if wasm is not None and getattr(wasm, "available", False):
+            return bool(wasm.execute_rpn(code))
+        return False
+
+    def release_overrides(self) -> None:
+        """No persistent joystick override flags on SimConnect."""
+        return None
 
     # Variable name, attribute, the unit the wrapper actually returns, and how
     # often it is worth asking.
@@ -648,6 +666,8 @@ class SimConnectSource:
         ("ENGINE_TYPE", "engine_type", "int", "slow"),
         ("NUMBER_OF_ENGINES", "engine_count", "int", "slow"),
         ("CATEGORY", "category", "text", "slow"),
+        ("IS_VTOL", "is_vtol", "bool", "slow"),
+        ("THRUST_VECTOR_RATIO", "thrust_vector_ratio", "raw", "slow"),
         # What the first officer checks a checklist answer against. Slow:
         # with these the rotation is about three seconds round, which is
         # why a value is read again on its own (read_now) before the first
@@ -1429,6 +1449,12 @@ class SimConnectSource:
         "ROTOR_GOV_ACTIVE:index": [
             "Whether the rotor governor is active",
             b"ROTOR GOV ACTIVE:index", b"Bool", "N"],
+        "IS_VTOL": [
+            "Whether the aircraft is VTOL / powered-lift",
+            b"IS VTOL", b"Bool", "N"],
+        "THRUST_VECTOR_RATIO": [
+            "Thrust vector or nacelle tilt ratio (0 forward .. 1 vertical)",
+            b"NOZZLE RATIO:1", b"Percent over 100", "Y"],
         # Fuel beyond the legacy [FUEL]-section names: what of the
         # capacity can never be burned, whether the model is a 2024
         # [FUEL_SYSTEM] one, and the fuel-system tank variables the
@@ -1683,6 +1709,8 @@ class SimConnectSource:
         state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
         state.true_airspeed_kt = max(0.0, state.true_airspeed_kt)
         state.ground_speed_kt = max(0.0, state.ground_speed_kt)
+        if state.engine_type == 6:
+            state.is_electric = True
         state.paused = self._is_paused()
         # A menu move or a slew is a position the aeroplane could not have
         # flown to -- further than its groundspeed could carry it since
@@ -2340,31 +2368,41 @@ class SimConnectSource:
 
     def set_variable(self, name: str, value: float,
                      unit: str = "Number") -> bool:
-        """Write a simulation variable on the user's aircraft.
-
-        For what no event reaches: the throttle lever's position, a fuel
-        selector, a trim. Each name gets one data definition, made on first
-        use; a name the simulator refuses is remembered in ``_unwritable``
-        so the caller's fallback is tried instead of asking every tick.
-        ``unit`` is what the value is in -- the definition is the write's
-        unit too, so gallons ask for "Gallons", not a bare "Number".
-        Returns False when there is no answer, which is never an error --
-        the First Officer flies by events where this cannot write.
-        """
-        if not self._connected or self._sim is None or name in self._unwritable:
+        """Write a simulation variable, local variable, input event, or RPN expression."""
+        if not self._connected:
+            return False
+        raw_name = str(name or "")
+        # Resolve add-on alias BEFORE checking/recording _unwritable so repeated
+        # writes using the original wire name hit the cache accurately.
+        target = MSFS_ALIASES.get(self._model, {}).get(raw_name, raw_name)
+        if raw_name in self._unwritable or target in self._unwritable:
+            return False
+        if target.startswith(("RPN:", "rpn:")):
+            return self.execute_rpn(target[4:])
+        if target.startswith(("B:", "b:")):
+            ie = getattr(self, "_input_event_bridge", None)
+            if ie is not None and getattr(ie, "available", False):
+                if ie.write(target, float(value)):
+                    return True
+            if self.execute_rpn(f"{float(value)} (>{target})"):
+                return True
+        if self._sim is None:
+            if target.startswith(("L:", "l:", "H:", "h:")):
+                wasm = getattr(self, "_wasm_bridge", None)
+                if wasm is not None and getattr(wasm, "available", False):
+                    if target.startswith(("H:", "h:")):
+                        return bool(wasm.execute_rpn(f"(>{target})"))
+                    return bool(wasm.write(target[2:], float(value)))
             return False
         try:
             from SimConnect import Request
         except ImportError:
             return False
-        # The same alias the read side uses, so the stock wire name
-        # reaches the L: variable the add-on's system logic watches.
-        name = MSFS_ALIASES.get(self._model, {}).get(name, name)
-        writer = self._writers.get(name)
+        writer = self._writers.get(target)
         if writer is None:
-            writer = Request((name.encode(), unit.encode()), self._sim,
-                             _dec=name, _settable=True)
-            self._writers[name] = writer
+            writer = Request((target.encode(), unit.encode()), self._sim,
+                             _dec=target, _settable=True)
+            self._writers[target] = writer
         try:
             writer.value = float(value)
             try:
@@ -2372,21 +2410,39 @@ class SimConnectSource:
                 self._sim.dll.GetLastSentPacketID(
                     self._sim.hSimConnect, ctypes.byref(send_id))
                 if send_id.value:
-                    self._write_send_names[int(send_id.value)] = name
+                    self._write_send_names[int(send_id.value)] = target
             except Exception:
                 pass
-            # The setter swallows a refused definition, so the flag is the
-            # only answer there is: False until AddToDataDefinition has
-            # been accepted, which is the write's first failure point.
             if getattr(writer, "defined", False):
                 return True
-            self._unwritable.add(name)
-            self._writers.pop(name, None)
+            # Fallback to WASM bridge for L:/H: variables when SimConnect refuses definition
+            if target.startswith(("L:", "l:", "H:", "h:")):
+                wasm = getattr(self, "_wasm_bridge", None)
+                if wasm is not None and getattr(wasm, "available", False):
+                    ok = (wasm.execute_rpn(f"(>{target})")
+                          if target.startswith(("H:", "h:"))
+                          else wasm.write(target[2:], float(value)))
+                    if ok:
+                        return True
+            self._unwritable.add(target)
+            if target != raw_name:
+                self._unwritable.add(raw_name)
+            self._writers.pop(target, None)
             return False
         except Exception as exc:
-            log.debug("simvar write %s failed: %s", name, exc)
-            self._unwritable.add(name)
-            self._writers.pop(name, None)
+            log.debug("simvar write %s failed: %s", target, exc)
+            if target.startswith(("L:", "l:", "H:", "h:")):
+                wasm = getattr(self, "_wasm_bridge", None)
+                if wasm is not None and getattr(wasm, "available", False):
+                    ok = (wasm.execute_rpn(f"(>{target})")
+                          if target.startswith(("H:", "h:"))
+                          else wasm.write(target[2:], float(value)))
+                    if ok:
+                        return True
+            self._unwritable.add(target)
+            if target != raw_name:
+                self._unwritable.add(raw_name)
+            self._writers.pop(target, None)
             return False
 
     # ------------------------------------------------------------------
@@ -2655,6 +2711,12 @@ class SimConnectSource:
         self._unwritable.clear()
         with self._system_state_lock:
             self._system_state.clear()
+        for bridge_attr in ("_wasm_bridge", "_input_event_bridge"):
+            bridge = getattr(self, bridge_attr, None)
+            if bridge is not None:
+                with contextlib.suppress(Exception):
+                    bridge.close()
+                setattr(self, bridge_attr, None)
         if self._sim is not None:
             with contextlib.suppress(Exception):
                 self._sim.exit()

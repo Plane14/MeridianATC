@@ -4,6 +4,7 @@ from ._shared import (
     AutonomousPhase,
     FlightSession,
     log,
+    real_adapter,
     time,
 )
 
@@ -108,12 +109,13 @@ class PushbackHelpersMixin:
         self.state.phase_entered_at = time.monotonic()
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
-        try:
-            from .. import colimata
-            if colimata.is_colimata(self.director):
-                colimata.trim_for_phase(self.director, new_phase.value)
-        except Exception:
-            pass
+        d = getattr(self, "_dir", None)
+        adapter = real_adapter(d) if d is not None else None
+        if adapter is not None:
+            try:
+                adapter.on_phase(new_phase.value, state=getattr(self, "_last_state", None))
+            except Exception:
+                pass
         self._emit("info", f"Autonomous: {new_phase.value}", f"autonomous.phase.{new_phase.value}")
 
     def _set_error(self, message: str) -> None:
@@ -160,16 +162,9 @@ class PushbackHelpersMixin:
 
     def _ensure_systems_on(self, state) -> None:
         """Ensure battery, avionics, and essential systems are on."""
-        from .. import colimata
-        if colimata.is_colimata(self.director):
-            # The VFE runs the cold-and-dark power-up in the correct
-            # order — batteries, generators, hydraulics, fuel pumps —
-            # faster and more reliably than the FO can click individual
-            # switches. The INS quickalign follows so the AP's INS mode
-            # is alive before the taxi clearance.
-            if not getattr(state, "battery_master", False):
-                colimata.startup(self.director)
-            colimata.align_ins(self.director)
+        adapter = real_adapter(self.director)
+        if adapter is not None and adapter.ensure_systems(
+                state, powered=bool(getattr(state, "battery_master", False))):
             return
         if not getattr(state, "battery_master", False):
             self._send_event(b"MASTER_BATTERY_SET", 1)
@@ -177,32 +172,50 @@ class PushbackHelpersMixin:
         self.director.avionics(True)
 
     def _start_engines(self, state) -> None:
-        """Start engines using starter events."""
+        """Start engines using fuel, ignition, and starter controls."""
         out, seen = self._engines_out(state)
         if seen and not out:
             return
-        try:
-            from .. import colimata
-            if colimata.is_colimata(self.director):
-                # The manual sequence in the documented order: feed
-                # pumps, start air, crank, HP cock, ignition. The
-                # switches latch and the plugin's own start logic spools
-                # each engine once air, fuel and ignition are present.
-                colimata.start_engines(self.director, state)
-                return
-        except Exception:
-            pass
-        # Props forward and mixture rich before the crank -- the
-        # levers a prop start is primed with, and the ones a low
-        # quadrant position would leave the start without.
-        self._prop_levers()
+        adapter = real_adapter(self.director)
+        if adapter is not None and adapter.start_engines(state):
+            return
+        from .. import aircraft_class as ac
+
+        cls = getattr(self, "_aircraft_class", "")
+        count = max(1, int(getattr(state, "engine_count", 0) or 1))
+        d = self.director
+        # Ensure fuel pumps and magnetos/ignition are energized directly rather than
+        # relying exclusively on async checklists when immersion is disabled.
+        for idx in range(1, min(count, 4) + 1):
+            d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
+        if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
+            self._prop_levers()
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"IGNITION_KEY:{idx}", 3.0)
+                d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 1.0)
+                d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 1.0)
+        elif cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
+            # Keep condition at low idle/cutoff while cranking rather than slamming HIGH IDLE pre-light.
+            d.prop(1.0)
+            d.condition(1.0)
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
+        else:
+            self._prop_levers()
         if out >= seen:
-            # The all-engines autostart runs the model's own sequence
-            # where it honours it -- but sent again with one engine
-            # already lit it can cut the sequence short, so a retry
-            # that owes only the rest is starter events alone.
             self._send_event(b"ENGINE_AUTO_START", 1)
-        self.director.all_starters(True)
+            d.all_starters(True)
+        else:
+            # Start any remaining unlit engine individually via write + starters
+            # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
+            for idx in range(1, count + 1):
+                running = (
+                    getattr(state, "engines_running", None)
+                    if idx == 1 else getattr(state, f"eng{idx}_combustion", None)
+                )
+                if running is False:
+                    d.write(f"STARTER:{idx}", 1.0)
+            d.all_starters(True)
 
     def _release_parking_brake(self) -> None:
         self._send_event(b"PARKING_BRAKE_SET", 0)
@@ -480,10 +493,28 @@ class PushbackHelpersMixin:
         self.state.ap_speed_mode = True
 
     def _shutdown_engines(self) -> None:
-        """Shutdown engines."""
+        """Shutdown engines cleanly across piston, turboprop, jet, and custom models."""
+        d = self.director
+        state = getattr(self, "_last_state", None)
+        adapter = real_adapter(d)
+        if adapter is not None:
+            try:
+                if adapter.shutdown_engines(state):
+                    return
+            except Exception:
+                pass
+        count = max(1, int(getattr(state, "engine_count", 0) or 1)) if state is not None else 2
+        d.throttle_cut()
+        d.throttle_idle()
+        d.mixture(0.0)
+        d.condition(0.0)
+        for idx in range(1, min(count, 4) + 1):
+            d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 0.0)
+            d.write(f"IGNITION_KEY:{idx}", 0.0)
+            d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 0.0)
+            d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 0.0)
+            d.write(f"TURB ENG IGNITION SWITCH:{idx}", 0.0)
         self._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
-        self.director.throttle_cut()
-        self.director.throttle_idle()
 
     def _send_event(self, event_name: bytes, value: int) -> bool:
         """Send a SimConnect event."""

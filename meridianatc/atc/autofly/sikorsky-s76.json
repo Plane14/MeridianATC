@@ -1,0 +1,20 @@
+{
+  "name": "Sikorsky S-76C",
+  "titleMatches": [ "sikorsky s-76", "sikorsky s76", "s-76c", "s76c" ],
+  "icao": [ "S76" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "climbSpeedKnots": 75,
+    "cruiseSpeedKnots": 145,
+    "approachSpeedKnots": 80,
+    "goAroundSpeedKnots": 75,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 1600,
+    "descentRateFpm": 1000,
+    "positiveGLimit": 2.5,
+    "negativeGLimit": -0.5
+  },
+  "_source": "X-Plane 12 Sikorsky S-76C manual: Vy 75 KIAS, cruise 145-155 KTAS, ROC ~1600 fpm."
+}

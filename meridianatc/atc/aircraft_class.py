@@ -79,6 +79,7 @@ DOC_8643: dict[str, str] = {
     # X-Plane 12's light natives the type table otherwise guesses at.
     "A103": "L1P", "L5": "L1P", "CC19": "L1P", "C400": "L1P",
     "PTS1": "L1P", "DHC2": "L1P", "P51": "L1P", "T6": "L1P",
+    "ASK21": "L0-", "GLID": "L0-",
     # piston twins
     "DA42": "L2P", "DA62": "L2P", "PA34": "L2P", "PA44": "L2P",
     "BE58": "L2P", "BE55": "L2P", "C310": "L2P", "C340": "L2P",
@@ -116,19 +117,20 @@ DOC_8643: dict[str, str] = {
     # the F-14 is a fighter, which the class table has no word for; a
     # twin-jet with no airline lands as a business jet, the closest fit
     "F14": "L2J", "F4": "L2J", "F18S": "L2J", "A10": "L2J",
-    "L39": "L1J",
+    "L39": "L1J", "F35": "L1J",
     # Powered lift. ICAO Doc 8643 uses the T aircraft kind for a
     # tiltrotor; the STOVL jets keep their landplane descriptions, so
     # they are marked explicitly below rather than discovered from the
     # description alone.
-    "V22": "T2T", "A609": "T2T",
+    "V22": "T2T", "A609": "T2T", "AW69": "T2T",
     "HAR": "L1J", "AV8B": "L1J",
+    "ALIA": "T5E", "A250": "T5E", "JBY4": "T6E", "AMID": "T6E",
     # helicopters
     "R22": "H1P", "R44": "H1P", "R66": "H1T", "CBRI": "H1P",
-    "B47J": "H1P", "SCOU": "H1T", "WASP": "H1T",
-    "AS50": "H1T", "EC30": "H1T", "B06": "H1T", "B407": "H1T",
+    "B47J": "H1P", "SCOU": "H1T", "WASP": "H1T", "UH1": "H1T",
+    "AS50": "H1T", "AS55": "H2T", "EC30": "H1T", "B06": "H1T", "B407": "H1T",
     "EC35": "H2T", "EC45": "H2T", "H145": "H2T", "H160": "H2T",
-    "S76": "H2T", "S64": "H2T", "EC25": "H2T", "H47": "H2T",
+    "S76": "H2T", "S64": "H2T", "EC25": "H2T", "H47": "H2T", "AS32": "H2T",
     "A109": "H2T", "A139": "H2T", "B412": "H2T",
     "H125": "H1T",
 }
@@ -174,10 +176,10 @@ def _from_description(description: str) -> str:
         return HELICOPTER
     if kind == "T":
         return POWERED_LIFT
-    if power == "P":
-        return PISTON_SINGLE if engines == 1 else PISTON_TWIN
+    if power in ("P", "-", "E"):
+        return PISTON_SINGLE if engines <= 1 else PISTON_TWIN
     if power == "T":
-        return TURBOPROP_SINGLE if engines == 1 else TURBOPROP_TWIN
+        return TURBOPROP_SINGLE if engines <= 1 else TURBOPROP_TWIN
     return ""                      # a jet: business or airliner, decided below
 
 
@@ -262,11 +264,13 @@ def classify(type_code: str = "", *, engine_type: int | None = None,
 def of_state(state) -> AircraftClass:
     """The class from an :class:`~meridianatc.sim.state.AircraftState`."""
     engine_type = getattr(state, "engine_type", -1)
-    return classify(state.type_code,
+    if engine_type is None:
+        engine_type = -1
+    return classify(getattr(state, "type_code", "") or "",
                     engine_type=None if engine_type < 0 else engine_type,
-                    engines=getattr(state, "engine_count", 0),
-                    category=getattr(state, "category", ""),
-                    title=getattr(state, "title", ""),
+                    engines=getattr(state, "engine_count", 0) or 0,
+                    category=getattr(state, "category", "") or "",
+                    title=getattr(state, "title", "") or "",
                     airline=bool(getattr(state, "airline", "")))
 
 
@@ -324,6 +328,10 @@ def min_runway_ft(type_code: str) -> int:
         return 1500
     if code in ("HAR", "AV8B"):
         return 1200
+    if code in ("ALIA", "A250", "JAS4", "MDNT", "A609", "AW69") \
+            or DOC_8643.get(code, "")[:1] == "T":
+        # Vertical takeoff / landing capable powered-lift (ALIA-250 / eVTOL / AW609).
+        return 500
     if code == "F35":
         # The designator covers the CTOL A and carrier C as well as the
         # STOVL B, so the conservative conventional figure remains the plan.
@@ -344,12 +352,13 @@ def min_runway_ft(type_code: str) -> int:
     if code in ("CRJ7", "CRJ9", "E170", "E175", "E190", "E195",
                 "F2TH", "H25B", "LJ45", "LJ60", "C680", "C750", "G280"):
         return 5500
-    if code.startswith(("A3", "B73", "B38", "B39", "B75", "MD8")):
-        return 7000
+    # Widebodies MUST precede the generic A3*/B7* narrowbody prefix check.
     if code in ("A332", "A333", "A339", "A343", "A346", "A359", "A35K",
                 "A388", "B763", "B764", "B772", "B77W", "B77L", "B77X",
-                "B788", "B789", "B78X", "B744", "B748"):
+                "B788", "B789", "B78X", "B744", "B748", "MD11", "DC10"):
         return 9000
+    if code.startswith(("A3", "B73", "B38", "B39", "B75", "MD8")):
+        return 7000
     return 6000
 
 
@@ -386,7 +395,8 @@ def runway_usable(runway, type_code: str = "",
 
 
 def airport_usable(airport, runways, type_code: str = "",
-                   helicopter: bool = False, on_floats: bool = False) -> bool:
+                   helicopter: bool = False, on_floats: bool = False,
+                   title: str = "") -> bool:
     """Whether the field can take the aircraft: a kind of airport it can
     land at, with at least one runway it can use.
 
@@ -397,15 +407,20 @@ def airport_usable(airport, runways, type_code: str = "",
     a single one with room to spare.
     """
     kind = (getattr(airport, "type", "") or "")
-    if helicopter or classify(type_code).name == HELICOPTER:
+    classified = classify(type_code, title=title)
+    if helicopter or classified.name == HELICOPTER:
         return kind in ("heliport", "small_airport", "medium_airport",
                         "large_airport")
-    if classify(type_code).name == POWERED_LIFT and \
+    if classified.name == POWERED_LIFT and \
             (type_code or "").strip().upper() != "F35":
         # A powered-lift aircraft may use a runway conventionally or a pad
         # vertically. The F-35 exception is deliberate: the shared F35 code
         # includes CTOL/CV variants, so the code alone is not evidence of
-        # STOVL capability.
+        # STOVL capability unless title identifies F-35B/STOVL.
+        return kind in ("heliport", "small_airport", "medium_airport",
+                        "large_airport")
+    if classified.name == POWERED_LIFT and \
+            "f35b" in (title or "").lower().replace("-", "").replace("_", " "):
         return kind in ("heliport", "small_airport", "medium_airport",
                         "large_airport")
     allowed = ["large_airport", "medium_airport", "small_airport"]

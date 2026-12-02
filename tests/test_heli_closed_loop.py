@@ -169,3 +169,55 @@ def test_an_engine_failure_is_flown_to_the_ground_not_abandoned(monkeypatch):
     assert plant.touchdown["vs"] > 0.4 * min(steady)
     assert any(name == COLLECTIVE_SET and value > 8000
                for name, value in plant.sent[-40:])
+
+
+def test_heli_spoolup_midair_engage_and_handoff_release(monkeypatch):
+    from meridianatc.atc import autonomous_heli as mod
+    from meridianatc.atc.autonomous import AutonomousState
+
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 35.0
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.sim = SimpleNamespace(release_overrides=Mock(return_value=True))
+    heli._checklist_seen_running = False
+    heli.tick(plant.state())
+    # Flat-pitch collective (~5%) while rotor is still spooling below ROTOR_MIN_PCT
+    assert plant.coll < 10.0
+
+    # Handoff calls sim.release_overrides
+    heli.handoff()
+    owner.sim.release_overrides.assert_called_once()
+
+    # Mid-air engage enters cruise directly rather than preflight
+    air = HeliPlant(SPOT_LAT, SPOT_LON, 1500.0, 90.0, 95.0)
+    owner2 = SimpleNamespace(
+        config=SimpleNamespace(immersion=SimpleNamespace(autonomous_pid=False)),
+        session=SimpleNamespace(
+            aircraft=SimpleNamespace(type_code="S76", title="Sikorsky S-76C"),
+            destination=SimpleNamespace(lat=SPOT_LAT, lon=SPOT_LON, elev_ft=0.0, ident="LFXX"),
+            cruise_altitude_ft=1500.0,
+            assigned_altitude_ft=None,
+            assigned_heading=None,
+            assigned_speed_kt=None,
+            phase=SimpleNamespace(value="enroute"),
+            ifr=True,
+        ),
+        sim=None,
+        get_state=air.state,
+        crew=Mock(),
+        on_event=Mock(),
+        state=AutonomousState(),
+        _send_event=air.send,
+        _emit=Mock(),
+        _engines_out=lambda s: (0, 1),
+        _use_pids=False,
+        _envelope_protection=True,
+        _declare_emergency=Mock(),
+        _set_error=Mock(),
+        _transition=Mock(),
+    )
+    s76 = mod.RotorcraftFlight(owner2)
+    s76.begin(owner2.session)
+    assert s76.state.stage == "cruise"
+    assert s76._cat_profile.ifr_capable is True
+    assert owner2.session.ifr is True

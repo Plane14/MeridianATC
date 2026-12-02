@@ -160,25 +160,37 @@ LIGHT = Performance(
     approach_kt=70.0, braking_kt_s=3.5, pattern_agl_ft=1000.0,
     pos_g=3.8, neg_g=-1.5)
 
+POWERED_LIFT = Performance(
+    turn_rate=RATE_LIGHT, climb_fpm=1200.0, descend_fpm=1100.0,
+    accelerate_kt_s=2.8, decelerate_kt_s=2.4, takeoff_kt_s=3.0,
+    taxi_kt=10.0, rotate_kt=65.0, climb_kt=110.0, cruise_kt=160.0,
+    approach_kt=70.0, braking_kt_s=4.0, pattern_agl_ft=1000.0,
+    pos_g=2.5, neg_g=-0.5)
+
 # Which types fly like what. Anything unlisted is judged by the company it
 # keeps: a flight with an operator is an airliner, a registration is not.
 _LIGHT_TYPES = frozenset({
     "C152", "C172", "C182", "PA28", "P28A", "PA34", "DA40", "DA42", "DA62",
-    "SR22", "BE36", "TB20", "AT3", "R44", "C25A",
+    "SR22", "BE36", "TB20", "AT3", "R44", "R22", "CBRI", "B47J", "C25A",
     # X-Plane 12's piston natives: the Baron is the twin in a table that
     # judges by cabin rather than engines, the Cub and RV-10 its singles.
-    "BE58", "PA18", "RV10",
+    "BE58", "PA18", "RV10", "L5", "A103", "ASK21",
 })
 _TURBOPROP_TYPES = frozenset(
     {"AT76", "DH8D", "TBM9", "PC12",
      # King Air C90B and the Lancair Evolution: X-Plane 12's turboprops.
      "BE9L", "EVOT"})
+_POWERED_LIFT_TYPES = frozenset({
+    "V22", "A609", "AW69", "HAR", "AV8B", "ALIA", "A250", "JBY4", "AMID",
+})
 
 
 def performance_for(type_code: str, light: bool = False) -> Performance:
     """How this type flies."""
     code = (type_code or "").upper()
-    if code in _LIGHT_TYPES:
+    if code in _POWERED_LIFT_TYPES:
+        base = POWERED_LIFT
+    elif code in _LIGHT_TYPES:
         base = LIGHT
     elif code in _TURBOPROP_TYPES:
         base = TURBOPROP

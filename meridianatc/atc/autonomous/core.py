@@ -28,6 +28,7 @@ from .shared_helpers import SharedHelpersMixin
 from .taxi import TaxiMixin
 from .approach_nav import ApproachNavMixin
 from .checklists import ChecklistsMixin
+from .ground_control import GroundControlMixin
 from .approach_exec import ApproachExecMixin
 from .engines import EnginesMixin
 from .envelope import EnvelopeMixin
@@ -42,7 +43,7 @@ from .turnaround import TurnaroundMixin
 from .weather_ops import WeatherOpsMixin
 
 
-class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin, EnvelopeMixin, LoadOpsMixin, StallMixin, EnginesMixin, RadiosMixin, ChecklistsMixin, OxygenMixin, PhasesGroundMixin, PhasesAirMixin, TurnaroundMixin, TaxiMixin, SidOpsMixin, ApproachNavMixin, ApproachExecMixin, CirclingMixin, AutonomousEmergenciesMixin, FuelMixin, WeatherOpsMixin, ChainMixin, PushbackHelpersMixin):
+class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin, EnvelopeMixin, LoadOpsMixin, StallMixin, EnginesMixin, RadiosMixin, ChecklistsMixin, GroundControlMixin, OxygenMixin, PhasesGroundMixin, PhasesAirMixin, TurnaroundMixin, TaxiMixin, SidOpsMixin, ApproachNavMixin, ApproachExecMixin, CirclingMixin, AutonomousEmergenciesMixin, FuelMixin, WeatherOpsMixin, ChainMixin, PushbackHelpersMixin):
     """Manages autonomous flight from startup to shutdown."""
 
     def __init__(
@@ -83,6 +84,8 @@ class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin,
         # delegates (meridianatc.atc.autonomous_heli).
         self._heli = None
         self._is_helicopter = False
+        self._powered_lift = None
+        self._flight_mode = "fixed_wing"
         self._chained = config.immersion.autonomous_chained_flights
         self._ap_mode = config.immersion.autonomous_ap_mode
         self._chain_delay = config.immersion.autonomous_chain_delay_s

@@ -3,118 +3,11 @@
 from __future__ import annotations
 
 from ..models import XP_READ_ALIASES
+from .base import AircraftAdapter
 
 
-class ConcordeAdapter:
-    """Base protocol for model-specific autopilot/system overrides."""
-
-    def __init__(self, director) -> None:
-        self.director = director
-
-    def write_system(self, variable: str, value: float) -> bool | None:
-        return None
-
-    def autopilot(self, on: bool) -> bool | None:
-        return None
-
-    def flight_director(self, on: bool) -> bool | None:
-        return None
-
-    def heading(self, degrees: float) -> None:
-        return None
-
-    def nav(self, on: bool) -> None:
-        return None
-
-    def altitude(self, feet: float) -> None:
-        return None
-
-    def alt_hold(self, on: bool) -> None:
-        return None
-
-    def vertical_speed(self, fpm: float) -> None:
-        return None
-
-    def vs_hold(self, on: bool) -> None:
-        return None
-
-    def level_change(self, on: bool) -> None:
-        return None
-
-    def pitch_leveler(self, on: bool) -> None:
-        return None
-
-    def speed(self, knots: float) -> None:
-        return None
-
-    def airspeed_hold(self, on: bool) -> None:
-        return None
-
-    def mach_hold(self, on: bool) -> None:
-        return None
-
-    def localizer(self, on: bool) -> None:
-        return None
-
-    def approach(self, on: bool) -> None:
-        return None
-
-    def autothrottle_arm(self) -> bool | None:
-        return None
-
-    def autothrottle_disconnect(self) -> bool | None:
-        return None
-
-    def go_around(self) -> bool | None:
-        return None
-
-    def throttle(self, position: float) -> None:
-        return None
-
-    def flaps(self, position: float) -> bool | None:
-        return None
-
-    def gear(self, down: bool) -> bool | None:
-        return None
-
-    def panel_control(self, selector: str, position: float) -> bool:
-        return False
-
-    def parking_brake(self, on: bool) -> bool | None:
-        return None
-
-    def batteries(self, on: bool) -> bool | None:
-        return None
-
-    def pitot_heat(self, on: bool) -> bool | None:
-        return None
-
-    def seatbelts(self, on: bool) -> bool | None:
-        return None
-
-    def exterior_light(self, kind: str, on: bool) -> bool | None:
-        return None
-
-    def transponder(self, code: str) -> bool | None:
-        return None
-
-    def transponder_mode(self, mode: int) -> bool | None:
-        return None
-
-    def anti_ice(self, on: bool) -> bool | None:
-        return None
-
-    def window_heat(self, on: bool) -> bool | None:
-        return None
-
-    def wipers(self, mode: int, side: str) -> bool | None:
-        return None
-
-    def oxygen(self, on: bool) -> bool | None:
-        return None
-
-    def brake_fans(self, on: bool) -> bool | None:
-        return None
+class ConcordeAdapter(AircraftAdapter):
+    """Base protocol for Concorde-specific autopilot/system overrides."""
 
 
 class DcdConcordeAdapter(ConcordeAdapter):
@@ -185,6 +78,49 @@ class DcdConcordeAdapter(ConcordeAdapter):
 
 class ColimataConcordeAdapter(ConcordeAdapter):
     """X-Plane Colimata Concorde FXP dataref/command translation."""
+
+    continuous_start: bool = True
+
+    def on_phase(self, phase_name: str, state=None) -> None:
+        from ...atc import colimata
+        colimata.trim_for_phase(self.director, phase_name.lower())
+        if phase_name.lower() == "climb":
+            colimata.wheelbrakes(self.director, "HALF")
+
+    def ensure_systems(self, state=None, *, powered: bool = False) -> bool | None:
+        from ...atc import colimata
+        if not powered:
+            colimata.startup(self.director)
+        colimata.align_ins(self.director)
+        return True
+
+    def start_engines(self, state=None) -> bool | None:
+        from ...atc import colimata
+        colimata.start_engines(self.director, state)
+        return True
+
+    def shutdown_engines(self, state=None) -> bool | None:
+        from ...atc import colimata
+        colimata.shutdown(self.director)
+        colimata.reversers(self.director, False)
+        return True
+
+    def on_takeoff_power(self, state=None) -> bool | None:
+        from ...atc import colimata
+        colimata.reheat(self.director, True)
+        colimata.wheelbrakes(self.director, "FULL")
+        return True
+
+    def on_approach(self, state=None) -> None:
+        from ...atc import colimata
+        colimata.wheelbrakes(self.director, "HALF")
+
+    def on_rollout(self, state=None, *, reverse_on: bool = True) -> bool | None:
+        from ...atc import colimata
+        ok = colimata.reversers(self.director, reverse_on)
+        if reverse_on:
+            colimata.wheelbrakes(self.director, "HALF")
+        return bool(ok)
 
     def _xp_alias(self, attr: str):
         values = getattr(self.director.sim, "_values", None)

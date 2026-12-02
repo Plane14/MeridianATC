@@ -186,6 +186,7 @@ const SCREENS = {
   comms: { key: "comms.title", title: "Communications" },
   airspace: { key: "airspace.title", title: "Airspace" },
   frequencies: { key: "frequencies.title", title: "Frequencies" },
+  checklists: { key: "checklists.title", title: "Checklists" },
   settings: { key: "settings.title", title: "Settings" },
 };
 
@@ -211,6 +212,7 @@ function show(name) {
 
   if (name === "frequencies") loadFrequencies();
   if (name === "airspace") loadAirspace();
+  if (name === "checklists") loadChecklists();
   if (name === "settings") { loadSettings(); loadSetup(); }
   pollSticks(name === "settings");
 }
@@ -5031,7 +5033,8 @@ loadSetup();
 loadAirspace(true);
 setInterval(() => {
   if (app.screen === "airspace") loadAirspace();
-}, 5000);
+  if (app.screen === "checklists") loadChecklists();
+}, 2500);
 // The 3D model moves every frame and is told where everybody is every
 // second; between the two it carries each aeroplane along on its own speed.
 try { app.show3d = localStorage.getItem("wilco.map3d") !== "0"; } catch (error) { app.show3d = true; }
@@ -5041,4 +5044,111 @@ setInterval(loadLive, 1000);
 // The clock turns over on the minute whether or not the engine says anything.
 paintClock();
 setInterval(paintClock, 5000);
+wireChecklists();
+}
+
+function renderChecklists(snap) {
+  if (!snap) return;
+  app.checklistsSnap = snap;
+  const info = $("cl-book-info");
+  const head = [snap.type_code, snap.title, snap.aircraft_class, snap.simulator].filter(Boolean).join(" · ");
+  text(info, head || "No aircraft book loaded");
+
+  const banner = $("cl-active-banner");
+  const bannerText = $("cl-active-text");
+  if (snap.active) {
+    banner.hidden = false;
+    text(bannerText, `Running ${snap.active.title} [${snap.active.state}]: ${snap.active.challenge} — ${snap.active.response}`);
+  } else {
+    banner.hidden = true;
+    text(bannerText, "");
+  }
+
+  const cardsEl = $("cl-cards");
+  if (!cardsEl) return;
+  const cards = snap.checklists || [];
+  if (!app.clSelected && cards.length) {
+    app.clSelected = (snap.active && snap.active.name) || cards[0].name;
+  } else if (snap.active && !app.clManualPick) {
+    app.clSelected = snap.active.name;
+  }
+  cardsEl.replaceChildren();
+  for (const card of cards) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cl-btn";
+    if (card.name === app.clSelected) btn.setAttribute("aria-current", "page");
+    const lbl = document.createElement("span");
+    lbl.textContent = card.title || card.name;
+    btn.appendChild(lbl);
+    if (card.active || card.done) {
+      const badge = document.createElement("span");
+      badge.className = "cl-badge " + (card.active ? "run" : "done");
+      badge.textContent = card.active ? "ACTIVE" : "DONE";
+      btn.appendChild(badge);
+    }
+    btn.addEventListener("click", () => {
+      app.clSelected = card.name;
+      app.clManualPick = true;
+      renderChecklists(app.checklistsSnap);
+    });
+    cardsEl.appendChild(btn);
+  }
+
+  const itemsEl = $("cl-items");
+  const itemsTitle = $("cl-items-title");
+  if (!itemsEl) return;
+  itemsEl.replaceChildren();
+  const sel = cards.find((c) => c.name === app.clSelected) || cards[0];
+  text(itemsTitle, sel ? `${sel.title || sel.name} (${(sel.items || []).length})` : "Items");
+  if (!sel) return;
+  for (const item of sel.items || []) {
+    const row = document.createElement("div");
+    row.className = "cl-item";
+    const isCurrent = Boolean(snap.active && snap.active.name === sel.name && snap.active.challenge === item.challenge);
+    if (isCurrent) row.classList.add("current");
+    const left = document.createElement("div");
+    const ch = document.createElement("div");
+    ch.textContent = item.challenge;
+    const rs = document.createElement("div");
+    rs.className = "why";
+    rs.textContent = item.response;
+    left.appendChild(ch);
+    left.appendChild(rs);
+    const st = document.createElement("div");
+    st.className = "cl-item-status";
+    if (item.verified === true) { st.classList.add("ok"); st.textContent = "OK"; }
+    else if (item.verified === false) { st.classList.add("bad"); st.textContent = "OPEN"; }
+    else { st.textContent = "MANUAL"; }
+    row.appendChild(left);
+    row.appendChild(st);
+    itemsEl.appendChild(row);
+  }
+}
+
+async function loadChecklists() {
+  const snap = await get("/api/checklists");
+  if (snap) renderChecklists(snap);
+}
+
+async function sendChecklistAction(action) {
+  const res = await post("/api/checklist/action", { action });
+  if (res && res.state) renderChecklists(res.state);
+  else await loadChecklists();
+}
+
+function wireChecklists() {
+  on($("cl-run-btn"), "click", async () => {
+    const name = app.clSelected;
+    if (!name) return;
+    app.clManualPick = false;
+    const res = await post("/api/checklist", { name });
+    if (res && res.state) renderChecklists(res.state);
+    else await loadChecklists();
+  });
+  on($("cl-confirm-btn"), "click", () => sendChecklistAction("confirm"));
+  on($("cl-skip-btn"), "click", () => sendChecklistAction("skip"));
+  on($("cl-stop-btn"), "click", () => sendChecklistAction("stop"));
+  on($("cl-reset-btn"), "click", () => sendChecklistAction("reset"));
+  on($("cl-refresh-btn"), "click", () => loadChecklists());
 }

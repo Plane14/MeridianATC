@@ -1,0 +1,22 @@
+{
+  "name": "BETA Technologies ALIA-250",
+  "titleMatches": [ "alia-250", "alia 250", "beta alia" ],
+  "icao": [ "ALIA", "A250" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 75,
+    "climbSpeedKnots": 100,
+    "cruiseSpeedKnots": 120,
+    "approachSpeedKnots": 75,
+    "touchdownSpeedKnots": 65,
+    "goAroundSpeedKnots": 90,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 1000,
+    "descentRateFpm": 800,
+    "positiveGLimit": 2.5,
+    "negativeGLimit": -0.5
+  },
+  "_source": "X-Plane 12 BETA ALIA-250 electric eVTOL: vertical hover/liftoff transitioning ~75 KIAS, cruise 110-130 KTAS."
+}

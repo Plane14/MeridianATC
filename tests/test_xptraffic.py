@@ -556,3 +556,20 @@ def test_gps_class_probe_rejects_the_absent_fpta_sentinel():
 
     assert not link.fms_cruise_ft
     assert link._cruise_probe_key is None
+
+
+def test_send_dref_parses_trailing_array_index_and_ground_op_direction(monkeypatch):
+    link = XPlaneTraffic(enabled=True)
+    sent: list[dict] = []
+    monkeypatch.setattr(type(link), "supports_v2", property(lambda _s: True))
+    link._send = lambda msg, **_k: sent.append(msg) or True
+
+    assert link.send_dref("sim/cockpit2/switches/door_open_ratio[2]", 1.0) is True
+    assert sent[-1]["path"] == "sim/cockpit2/switches/door_open_ratio"
+    assert sent[-1]["index"] == 2
+    assert sent[-1]["value"] == 1.0
+
+    assert link.send_ground_op("pushback_start", direction="nose_left") is True
+    assert sent[-1]["t"] == "ground_op"
+    assert sent[-1]["op"] == "pushback_start"
+    assert sent[-1]["direction"] == "nose_left"

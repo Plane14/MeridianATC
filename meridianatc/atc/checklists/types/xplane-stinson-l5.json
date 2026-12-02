@@ -1,0 +1,49 @@
+{
+  "_comment": "X-Plane 12 Stinson L-5 Sentinel tailwheel liaison aircraft checklists.",
+  "source": "AAF Stinson L-5 Pilot Training Manual normal procedures",
+  "simulator": "xplane",
+  "match": ["stinson l-5", "stinson l5", "l-5 sentinel"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Tailwheel and rudder springs", "response": "secure", "accept": ["check"] },
+        { "challenge": "Fuel shutoff and strainer", "response": "on, no water", "accept": ["check"] }
+      ]
+    },
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Mixture", "response": "full rich", "accept": ["set", "check"], "check": { "var": "mixture_pct", "op": "min", "value": 95 } },
+        { "challenge": "Battery and beacon", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Engine running, oil pressure", "response": "green", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Avionics", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Magnetos", "response": "both", "accept": ["set", "check"], "check": { "var": "magneto_pos", "op": "eq", "value": 3 } },
+        { "challenge": "Flaps", "response": "up or takeoff notch", "accept": ["set", "check"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Mixture", "response": "idle cutoff", "accept": ["off", "set"], "check": { "var": "mixture_pct", "op": "max", "value": 5 } },
+        { "challenge": "Magnetos", "response": "off", "accept": ["off"], "check": { "var": "magneto_pos", "op": "eq", "value": 0 } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

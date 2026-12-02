@@ -60,6 +60,7 @@ _G_MAP = {
 # in a gain file is a misbehaving aeroplane, not a harmless omission.
 _GAIN_CHANNELS = {
     "throttle", "steer", "taxi", "rotation", "flare", "vertical",
+    "collective", "cyclic", "pedals", "rotor", "thrust_vector",
 }
 _GAIN_TERMS = {
     "kp", "ki", "kd", "deadband", "integral_cap", "low", "high", "slew",
@@ -129,17 +130,20 @@ def _load() -> None:
             log.info("autofly: %d profile(s) loaded", len(_profiles))
 
 
-def _performance_patch(prof: dict) -> dict:
+def _performance_patch(prof: dict, flaps_detents: int = 0) -> dict:
     """A profile's performance block as a ``Performance`` field patch."""
     perf = prof.get("performance") or {}
     patch = {v: float(perf[k]) for k, v in _FIELD_MAP.items()
              if isinstance(perf.get(k), (int, float))}
+    # Scale flap detent against the aircraft's real detent count (flaps_detents - 1),
+    # defaulting to 4 intervals (5 positions) when unpublished.
+    denom = float(max(1, int(flaps_detents) - 1)) if flaps_detents and flaps_detents > 1 else 4.0
     for k, v in _FLAP_MAP.items():
         detent = perf.get(k)
         if isinstance(detent, (int, float)) and detent >= 0:
             # Detent zero is a real answer too -- the flaps-up takeoff
             # a King Air's POH wants -- not a missing one.
-            patch[v] = min(1.0, float(detent) / 4.0)
+            patch[v] = min(1.0, float(detent) / denom)
     for k, (v, lo, hi) in _G_MAP.items():
         limit = perf.get(k)
         if isinstance(limit, (int, float)) and lo <= limit <= hi:
@@ -245,7 +249,8 @@ def _adapted(patch: dict, prof: dict, base: Performance,
 
 def override(type_code: str, title: str, base: Performance,
              *, aircraft_class: str = "",
-             declared: dict | None = None) -> Performance:
+             declared: dict | None = None,
+             flaps_detents: int = 0) -> Performance:
     """Refine ``base`` when a shipped profile matches this aircraft --
     its title, its type code, or the class of aeroplane it is.
 
@@ -257,7 +262,8 @@ def override(type_code: str, title: str, base: Performance,
     prof, how = nearest(type_code, title, aircraft_class, base)
     if prof is None:
         return base
-    patch = _performance_patch(prof)
+    detents = flaps_detents or int((declared or {}).get("flaps_detents", 0) or 0)
+    patch = _performance_patch(prof, flaps_detents=detents)
     if not patch:
         return base
     if how != "title":

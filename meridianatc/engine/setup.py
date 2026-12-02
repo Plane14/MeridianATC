@@ -316,6 +316,7 @@ class SetupMixin:
         simconnect = getattr(self.source, "_sim", None)
         if simconnect is None:
             return False
+        self.attach_msfs_bridges()
         # Reading is attached whichever way the writing goes: a pilot who has
         # switched the injected traffic off still has FSLTL running.
         watching = self.simwatch.attach(simconnect)
@@ -522,6 +523,28 @@ class SetupMixin:
             except Exception:
                 log.debug("re-tuning after the import raised", exc_info=True)
 
+    def attach_msfs_bridges(self) -> None:
+        """Attach optional MeridianWasmBridge and InputEventBridge to SimConnectSource."""
+        if not capabilities(self.state.source).lvars:
+            return
+        from ..integrations.lvars import open_input_event_bridge, open_wasm_bridge
+
+        dll_path = self.config.sim.simconnect_dll
+        wasm = getattr(self.source, "_wasm_bridge", None)
+        if (wasm is None or not getattr(wasm, "available", False)) \
+                and hasattr(self.source, "set_wasm_bridge"):
+            opened = open_wasm_bridge(dll_path=dll_path)
+            if opened is not None:
+                self.source.set_wasm_bridge(opened)
+                log.info("attached MeridianWasmBridge for RPN/L:/8.33kHz writes")
+        ie = getattr(self.source, "_input_event_bridge", None)
+        if (ie is None or not getattr(ie, "available", False)) \
+                and hasattr(self.source, "set_input_event_bridge"):
+            opened_ie = open_input_event_bridge(dll_path=dll_path)
+            if opened_ie is not None:
+                self.source.set_input_event_bridge(opened_ie)
+                log.info("attached InputEventBridge for MSFS 2024 B: input events")
+
     def attach_lvar_bridge(self) -> str:
         """Give the ground handling a way to read the simulator's variables.
 
@@ -531,6 +554,7 @@ class SetupMixin:
         handling exactly where it was -- watching the aeroplane's own
         movement, which needs nothing installed.
         """
+        self.attach_msfs_bridges()
         if not capabilities(self.state.source).lvars or not self.config.gsx.enabled:
             return ""
         existing = self.gsx.bridge

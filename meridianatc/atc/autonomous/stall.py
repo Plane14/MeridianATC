@@ -88,8 +88,8 @@ class StallMixin:
         self.state.stall_count += 1
         self.state.stall_clear_since = 0.0
         self._recovery_at = now
-        self._last_hdg = getattr(state, "heading_true", None)
-        self._last_hdg_at = now
+        self._stall_last_hdg = getattr(state, "heading_true", None)
+        self._stall_last_hdg_at = now
         # The autopilot is part of how it got here -- the altitude or
         # vertical speed it was holding into the stall is what the bug
         # was set to. The recovery flies the aeroplane itself.
@@ -174,9 +174,9 @@ class StallMixin:
         good enough to tell a rotation from a heading change.
         """
         hdg = getattr(state, "heading_true", None)
-        last = getattr(self, "_last_hdg", None)
-        last_at = getattr(self, "_last_hdg_at", 0.0)
-        self._last_hdg, self._last_hdg_at = hdg, now
+        last = getattr(self, "_stall_last_hdg", None)
+        last_at = getattr(self, "_stall_last_hdg_at", 0.0)
+        self._stall_last_hdg, self._stall_last_hdg_at = hdg, now
         if hdg is None or last is None or now <= last_at:
             return 0.0
         delta = (float(hdg) - float(last) + 540.0) % 360.0 - 180.0

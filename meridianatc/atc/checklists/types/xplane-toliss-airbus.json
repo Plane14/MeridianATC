@@ -1,0 +1,35 @@
+{
+  "_comment": "ToLiss Airbus family (A319/A320/A321/A339/A346) for X-Plane 12.",
+  "source": "Airbus A320/A330/A340 FCOM normal flows (ToLiss)",
+  "simulator": "xplane",
+  "match": ["toliss", "toliss a319", "toliss a320", "toliss a321", "toliss a339", "toliss a346"],
+  "no_check": ["pack_left_on", "pack_right_on", "apu_bleed_on", "speedbrake_pct"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Beacon", "response": "on", "accept": ["on"], "check": { "var": "beacon_light", "op": "eq", "value": true } },
+        { "challenge": "Fuel pumps", "response": "on", "accept": ["on"], "check": { "var": "fuel_pump_on", "op": "eq", "value": true } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Engine anti-ice", "response": "as required", "accept": ["set", "check"] },
+        { "challenge": "Flaps", "response": "takeoff setting", "accept": ["set", "check"] }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Spoilers", "response": "armed", "accept": ["set", "check"], "check": { "var": "spoilers_armed", "op": "eq", "value": true } },
+        { "challenge": "T.O config", "response": "normal", "accept": ["check"] },
+        { "challenge": "Strobes and landing lights", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] }
+      ]
+    }
+  }
+}

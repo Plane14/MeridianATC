@@ -276,6 +276,13 @@ void ProtocolV2AndChunking() {
     Check(wx.weatherAt.id == 9 && std::abs(wx.weatherAt.lat - 48.35) < .001, "v2 weather_at");
     auto go = Parse(R"({"v":2,"t":"ground_op","op":"pushback_plan"})");
     Check(go.groundOp.op == "pushback_plan", "v2 ground_op");
+    auto goDir = Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","direction":"nose_left"})");
+    Check(goDir.groundOp.op == "pushback_start" && goDir.groundOp.direction == "nose_left", "v2 ground_op direction");
+    Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","direction":"sideways"})"); });
+    auto split1 = SplitDrefIndex("sim/flightmodel/engine/ENGN_thro_use[2]", 0);
+    Check(split1.first == "sim/flightmodel/engine/ENGN_thro_use" && split1.second == 2, "split [2]");
+    auto split2 = SplitDrefIndex("sim/cockpit2/switches/beacon_on", 0);
+    Check(split2.first == "sim/cockpit2/switches/beacon_on" && split2.second == 0, "scalar unsplit");
     auto ov = Parse(R"({"v":2,"t":"overlay","show":true,"freq":"118.100","station":"Munich Tower","lines":["Cleared for takeoff"],"actions":["Ready"]})");
     Check(ov.overlay.hasShow && ov.overlay.show && ov.overlay.lines.size() == 1 && ov.overlay.actions.size() == 1, "v2 overlay");
     Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"bogus"})"); });

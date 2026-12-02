@@ -593,8 +593,18 @@ class CirclingMixin:
             d.gear(False)
         # Flap comes up a stage at a time, behind the speed -- the
         # all-at-once pull to zero at a few hundred feet used to run
-        # here.
-        self._flaps_up_one_detent(state, d, managed=True)
+        # here. Require at least safe climb/rotation speed and a minimum
+        # interval between flap retractions so the wing keeps lift.
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        min_retract_kt = max(
+            float(getattr(self.state, "v2_kt", 0.0) or 0.0),
+            float(getattr(self.state, "vr_kt", 0.0) or 0.0),
+            float(getattr(self.performance, "approach_kt", 0.0) or 0.0) * 0.9,
+        )
+        last_ga_flap = getattr(self, "_last_ga_flap_at", 0.0)
+        if (not min_retract_kt or ias >= min_retract_kt) and (now - last_ga_flap >= 4.0):
+            self._flaps_up_one_detent(state, d, managed=True)
+            self._last_ga_flap_at = now
         # Wings-level climb on the runway heading or the assigned heading.
         # The heading bug is magnetic: the runway's is degrees true off
         # the threshold's coordinates, so it is converted like every
@@ -619,7 +629,7 @@ class CirclingMixin:
                 vs_fpm=((guidance.vs_fpm
                          if guidance.vs_fpm else self.performance.climb_fpm)
                         if remaining > 150.0 else 0.0),
-                heading=guidance.heading if guidance.heading is not None else -1.0,
+                heading=self._magnetic(guidance.heading, state) if guidance.heading is not None else -1.0,
                 speed_kt=(guidance.speed_kt or self.performance.goaround_kt
                           or self.state.climb_kt or 180.0))
         else:

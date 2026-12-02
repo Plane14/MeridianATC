@@ -133,6 +133,9 @@ class LoopMixin:
         if self._heli is not None:
             self._heli.tick(state)
             return
+        if getattr(self, "_powered_lift", None) is not None:
+            self._powered_lift.tick(state)
+            return
 
         # The phases that are flown by hand -- rotation, the flare, the
         # go-around's pitch, the taxi -- want a faster hand than the 1 Hz

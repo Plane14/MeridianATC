@@ -9,6 +9,7 @@ from ._shared import (
     capabilities,
     fly,
     random,
+    real_adapter,
 )
 
 
@@ -1018,17 +1019,12 @@ class PhasesAirMixin:
         if state.flaps_index and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
             self.director.flaps(0.0)
-        try:
-            from .. import colimata
-            if colimata.is_colimata(self.director):
-                # The carbon brakes go back to HALF for the landing. The
-                # reheat itself stays under the Concorde systems watch:
-                # it is owed until both safe height and 250 kt, and again
-                # for the transonic acceleration rather than being cut at
-                # the climb-phase boundary.
-                colimata.wheelbrakes(self.director, "HALF")
-        except Exception:
-            pass
+        adapter = real_adapter(self.director)
+        if adapter is not None:
+            try:
+                adapter.on_phase("CLIMB", state=state)
+            except Exception:
+                pass
         if not target:
             # Engaged in the air with no level anywhere: a crew levels
             # where it is, it does not climb at a zero bug for an hour.
@@ -1443,6 +1439,12 @@ class PhasesAirMixin:
             return
 
         self._configure_final(state)
+        adapter = real_adapter(self.director)
+        if adapter is not None:
+            try:
+                adapter.on_approach(state)
+            except Exception:
+                pass
 
         # Below ten thousand the landing light is on -- the checklist
         # may have named a switch for it, and where it did not the rule
@@ -1549,6 +1551,12 @@ class PhasesAirMixin:
             # to have reached.
             if not getattr(state, "on_ground", False):
                 self._configure_final(state)
+                adapter = real_adapter(self.director)
+                if adapter is not None:
+                    try:
+                        adapter.on_approach(state)
+                    except Exception:
+                        pass
             if state.on_ground:
                 self.state.touchdown_at = now
                 # What this flare earned is this model's next flare:
@@ -1588,9 +1596,11 @@ class PhasesAirMixin:
                 if not self.state.flare_at:
                     self.state.flare_at = now
                     self._flare_lever = None
-                    d.approach(False)
-                    d.autopilot(False)
-                    self.state.ap_master = False
+                    if now - getattr(self, "_short_final_ap_at", 0.0) >= 2.0:
+                        self._short_final_ap_at = now
+                        d.approach(False)
+                        d.autopilot(False)
+                        self.state.ap_master = False
                 # The power comes off through the flare, closed by the
                 # height a pilot of this class has it closed -- chopped
                 # at sixty feet it is a light single dropping the last
@@ -1654,7 +1664,8 @@ class PhasesAirMixin:
                         state, want,
                         state.ground_speed_kt
                         or (state.indicated_airspeed_kt or 0.0),
-                        rate_cap=4.0))
+                        rate_cap=4.0,
+                        allow_learn=False))
                 # The into-wind wing from the crab the approach is
                 # wearing: nose-left-of-track is the wind from the left,
                 # which names the bank's side without trusting the sim's
@@ -1763,26 +1774,37 @@ class PhasesAirMixin:
                 # brakes to, so the exit is taken briskly rather than
                 # the strip walked down at the book's taxi speed.
                 d.parking_brake(False)
-                if (self.performance.cruise_kt >= 180.0
-                        and capabilities(state.source).flight_axes):
-                    try:
-                        from .. import colimata
-                        _colimata = colimata.is_colimata(d)
-                    except Exception:
-                        _colimata = False
-                    if gs > 60.0 and not self.state.reversers_out:
-                        if _colimata:
-                            self.state.reversers_out = colimata.reversers(d, True)
-                            colimata.wheelbrakes(d, "HALF")
-                        else:
+                caps = capabilities(state.source)
+                if (self.performance.cruise_kt >= 180.0 and caps.flight_axes):
+                    adapter = real_adapter(d)
+                    adapter_handled = False
+                    if adapter is not None:
+                        try:
+                            if gs > 60.0 and not self.state.reversers_out:
+                                res = adapter.on_rollout(state, reverse_on=True)
+                                if res is not None:
+                                    self.state.reversers_out = bool(res)
+                                    adapter_handled = True
+                            elif gs <= 60.0 and self.state.reversers_out:
+                                res = adapter.on_rollout(state, reverse_on=False)
+                                if res is not None:
+                                    self.state.reversers_out = not bool(res)
+                                    adapter_handled = True
+                        except Exception:
+                            adapter_handled = False
+                    if not adapter_handled:
+                        if gs > 60.0 and not self.state.reversers_out:
                             self.state.reversers_out = bool(
                                 d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
-                    elif gs <= 60.0 and self.state.reversers_out:
-                        if _colimata:
-                            self.state.reversers_out = not colimata.reversers(d, False)
-                        else:
+                        elif gs <= 60.0 and self.state.reversers_out:
                             self.state.reversers_out = not bool(
                                 d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                        # MSFS reverse toggle arms the buckets; throttle still needs reverse power.
+                        if self.state.reversers_out and caps.reverse_needs_throttle:
+                            d.throttle(0.75 if gs > 70.0 else 0.45)
+                        elif not self.state.reversers_out and caps.reverse_needs_throttle:
+                            d.throttle(0.0)
+                            d.throttle_idle()
                 # Reverse does the work above sixty; the wheel brakes
                 # are eased while it is in and do the stopping as it
                 # comes out -- graduated with speed the way the

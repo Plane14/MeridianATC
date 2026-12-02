@@ -201,6 +201,14 @@ SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED = 1
 _RECV_EXCEPTION = 1
 _RECV_QUIT = 3
 _RECV_CLIENT_DATA = 16
+_RECV_ENUMERATE_INPUT_EVENTS = 34
+_RECV_GET_INPUT_EVENT = 35
+_RECV_SUBSCRIBE_INPUT_EVENT = 36
+_IE_DESCRIPTOR_STRUCT = struct.Struct("<64sQI")
+_IE_LIST_HDR_STRUCT = struct.Struct("<IIII")  # req_id, array_size, entry_number, out_of
+_IE_GET_HDR_STRUCT = struct.Struct("<II")       # req_id, eType
+_IE_SUB_HDR_STRUCT = struct.Struct("<QI")       # hash, eType
+_WASM_TEXT_SIZE = MESSAGE_SIZE - 4
 
 # Where a SimConnect library is usually found. The one bundled with the Python
 # wrapper is enough for this -- client data has been in SimConnect since FSX,
@@ -991,8 +999,13 @@ class InputEventBridge(Bridge):
         self._stop = threading.Event()
         self._pump: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._enum_done = threading.Event()
         self._hashes: dict[str, int] = {}
+        self._hash_to_name: dict[int, str] = {}
+        self._types: dict[str, int] = {}
         self._values: dict[str, float] = {}
+        self._pending_gets: dict[int, str] = {}
+        self._next_get_id = 100
 
     @property
     def available(self) -> bool:
@@ -1026,12 +1039,19 @@ class InputEventBridge(Bridge):
                     ctypes.POINTER(w.HANDLE), ctypes.c_char_p, w.HWND,
                     w.DWORD, w.HANDLE, w.DWORD]
                 dll.SimConnect_Close.argtypes = [w.HANDLE]
+                dll.SimConnect_GetNextDispatch.argtypes = [
+                    w.HANDLE, ctypes.POINTER(ctypes.POINTER(_Recv)),
+                    ctypes.POINTER(w.DWORD)]
                 handle = w.HANDLE()
                 if dll.SimConnect_Open(ctypes.byref(handle), b"MeridianATC InputEvents",
                                        None, 0, None, 0) != 0:
                     self.trouble = "SimConnect_Open failed"
                     return False
                 self._handle = handle
+            else:
+                dll.SimConnect_GetNextDispatch.argtypes = [
+                    w.HANDLE, ctypes.POINTER(ctypes.POINTER(_Recv)),
+                    ctypes.POINTER(w.DWORD)]
             self._dll = dll
             self._dll.SimConnect_EnumerateInputEvents.argtypes = [w.HANDLE, w.DWORD]
             self._dll.SimConnect_GetInputEvent.argtypes = [w.HANDLE, w.DWORD, ctypes.c_uint64]
@@ -1040,23 +1060,133 @@ class InputEventBridge(Bridge):
             if getattr(self._dll, "SimConnect_SubscribeInputEvent", None) is not None:
                 self._dll.SimConnect_SubscribeInputEvent.argtypes = [w.HANDLE, ctypes.c_uint64]
             self._ready = True
+            self._start_pump()
+            self.enumerate()
             return True
         except Exception as exc:
             self.trouble = str(exc)
             self._failed = True
             return False
 
-    def enumerate(self, request_id: int = 1) -> bool:
+    def _start_pump(self) -> None:
+        if self._pump is not None:
+            return
+        self._stop.clear()
+        self._pump = threading.Thread(target=self._run, name="msfs-input-events", daemon=True)
+        self._pump.start()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                while self.pump_once():
+                    pass
+            except Exception:
+                log.debug("input event pump raised", exc_info=True)
+            self._stop.wait(self.PUMP_S)
+
+    def pump_once(self) -> bool:
+        if self._dll is None or self._handle is None:
+            return False
+        data = ctypes.POINTER(_Recv)()
+        size = w.DWORD()
+        if self._dll.SimConnect_GetNextDispatch(
+                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+            return False
+        if not data:
+            return False
+        which = data.contents.dwID
+        total_size = int(size.value or data.contents.dwSize)
+        raw_bytes = ctypes.string_at(data, total_size)
+        if which == _RECV_ENUMERATE_INPUT_EVENTS:
+            self._handle_enum(raw_bytes[12:])
+        elif which == _RECV_GET_INPUT_EVENT:
+            self._handle_get(raw_bytes[12:])
+        elif which == _RECV_SUBSCRIBE_INPUT_EVENT:
+            self._handle_subscribe(raw_bytes[12:])
+        elif which == _RECV_QUIT:
+            self._ready = False
+        return True
+
+    def _handle_enum(self, body: bytes) -> None:
+        if len(body) < _IE_LIST_HDR_STRUCT.size:
+            return
+        _req_id, count, entry_no, out_of = _IE_LIST_HDR_STRUCT.unpack_from(body, 0)
+        offset = _IE_LIST_HDR_STRUCT.size
+        with self._lock:
+            for _ in range(count):
+                if offset + _IE_DESCRIPTOR_STRUCT.size > len(body):
+                    break
+                raw_name, hash_id, etype = _IE_DESCRIPTOR_STRUCT.unpack_from(body, offset)
+                offset += _IE_DESCRIPTOR_STRUCT.size
+                clean = raw_name.split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+                if clean:
+                    self._hashes[clean] = int(hash_id)
+                    self._hash_to_name[int(hash_id)] = clean
+                    self._types[clean] = int(etype)
+        if out_of == 0 or entry_no + 1 >= out_of:
+            self._enum_done.set()
+
+    def _handle_get(self, body: bytes) -> None:
+        if len(body) < _IE_GET_HDR_STRUCT.size:
+            return
+        req_id, etype = _IE_GET_HDR_STRUCT.unpack_from(body, 0)
+        val_bytes = body[_IE_GET_HDR_STRUCT.size:]
+        if etype == 0 and len(val_bytes) >= 8:
+            value = struct.unpack("<d", val_bytes[:8])[0]
+            with self._lock:
+                name = self._pending_gets.pop(int(req_id), "")
+                if name:
+                    self._values[name] = float(value)
+
+    def _handle_subscribe(self, body: bytes) -> None:
+        if len(body) < _IE_SUB_HDR_STRUCT.size:
+            return
+        hash_id, etype = _IE_SUB_HDR_STRUCT.unpack_from(body, 0)
+        val_bytes = body[_IE_SUB_HDR_STRUCT.size:]
+        if etype == 0 and len(val_bytes) >= 8:
+            value = struct.unpack("<d", val_bytes[:8])[0]
+            with self._lock:
+                name = self._hash_to_name.get(int(hash_id), "")
+                if name:
+                    self._values[name] = float(value)
+
+    def enumerate(self, request_id: int = 1, wait_s: float = 0.0) -> bool:
         if not self.available:
             return False
+        self._enum_done.clear()
         try:
-            return self._dll.SimConnect_EnumerateInputEvents(self._handle, int(request_id)) == 0
+            ok = self._dll.SimConnect_EnumerateInputEvents(self._handle, int(request_id)) == 0
         except Exception:
             return False
+        if ok and wait_s > 0.0:
+            self._enum_done.wait(wait_s)
+        return ok
 
     def register_hash(self, name: str, hash_id: int) -> None:
         with self._lock:
             self._hashes[name] = int(hash_id)
+            self._hash_to_name[int(hash_id)] = name
+
+    def has(self, name: str) -> bool:
+        clean = name[2:] if name.startswith(("B:", "b:")) else name
+        with self._lock:
+            return clean in self._hashes or name in self._hashes
+
+    def request(self, name: str) -> bool:
+        if not self.available:
+            return False
+        clean = name[2:] if name.startswith(("B:", "b:")) else name
+        with self._lock:
+            hash_id = self._hashes.get(clean) or self._hashes.get(name)
+            if hash_id is None:
+                return False
+            self._next_get_id += 1
+            req_id = self._next_get_id
+            self._pending_gets[req_id] = clean
+        try:
+            return self._dll.SimConnect_GetInputEvent(self._handle, req_id, hash_id) == 0
+        except Exception:
+            return False
 
     def read(self, names) -> dict[str, float]:
         with self._lock:
@@ -1065,8 +1195,11 @@ class InputEventBridge(Bridge):
     def write(self, name: str, value: float) -> bool:
         if not self.available:
             return False
+        clean = name[2:] if name.startswith(("B:", "b:")) else name
         with self._lock:
-            hash_id = self._hashes.get(name)
+            hash_id = self._hashes.get(clean)
+            if hash_id is None:
+                hash_id = self._hashes.get(name)
         if hash_id is None:
             return False
         payload = ctypes.c_double(float(value))
@@ -1080,8 +1213,10 @@ class InputEventBridge(Bridge):
     def close(self) -> None:
         self._ready = False
         self._stop.set()
+        pump, self._pump = self._pump, None
+        if pump is not None and pump.is_alive():
+            pump.join(timeout=1.0)
         if self._own_connection and self._dll is not None and self._handle:
-            import contextlib
             with contextlib.suppress(Exception):
                 self._dll.SimConnect_Close(self._handle)
         self._handle = None
@@ -1099,12 +1234,12 @@ _REQ_WASM_RESP = 2102
 class MeridianWasmBridge(Bridge):
     """Bridge to MeridianATC's standalone MSFS WASM module (``MeridianATC.wasm``).
 
-    Provides RPN calculator-code execution, L:/H:/B: variable writes, and exact
-    8.33 kHz COM standby frequency tuning via ``COM_STBY_RADIO_SET_HZ`` when
-    external SimConnect rejects 8.33 kHz standby events.
+    Provides sequenced RPN calculator-code execution, L:/H:/B: variable writes,
+    dispatch response verification, and exact 8.33 kHz COM standby frequency tuning.
     """
 
     name = "meridian_wasm"
+    PUMP_S = 0.05
 
     def __init__(self, dll_path: str = "", dll=None, handle=None):
         self.dll_path = dll_path
@@ -1115,6 +1250,11 @@ class MeridianWasmBridge(Bridge):
         self._failed = False
         self.trouble = ""
         self._lock = threading.Lock()
+        self._cv = threading.Condition(self._lock)
+        self._stop = threading.Event()
+        self._pump: threading.Thread | None = None
+        self._seq = 0
+        self._responses: dict[int, str] = {}
         self._last_response = ""
 
     @property
@@ -1127,12 +1267,31 @@ class MeridianWasmBridge(Bridge):
 
     @staticmethod
     def format_rpn_command(code: str) -> bytes:
-        return f"RPN:{str(code).strip()}".encode("utf-8")[:MESSAGE_SIZE - 1]
+        return f"RPN:{str(code).strip()}".encode("utf-8")[:_WASM_TEXT_SIZE - 1]
 
     @staticmethod
     def format_standby_hz_command(hz: int, radio: int = 1) -> bytes:
         prefix = "COM1_STBY_HZ" if int(radio) == 1 else "COM2_STBY_HZ"
-        return f"{prefix}:{int(hz)}".encode("utf-8")[:MESSAGE_SIZE - 1]
+        return f"{prefix}:{int(hz)}".encode("utf-8")[:_WASM_TEXT_SIZE - 1]
+
+    @staticmethod
+    def pack_command(seq: int, payload: bytes) -> bytes:
+        """Pack a little-endian uint32 sequence header + NUL-padded ASCII command."""
+        text = payload[:_WASM_TEXT_SIZE - 1]
+        return struct.pack(f"<I{_WASM_TEXT_SIZE}s", int(seq) & 0xFFFFFFFF, text)
+
+    @staticmethod
+    def unpack_response(raw: bytes) -> tuple[int, str]:
+        """Unpack ``(seq, text)`` from a MeridianATC.Response buffer."""
+        if len(raw) < 4:
+            return 0, ""
+        # Fallback for legacy plain-ASCII responses lacking a 4-byte header
+        if raw[:5] in (b"PONG:", b"READ:", b"OK:CO", b"ERR:r") or raw[:3] == b"OK:":
+            text = raw.split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            return 0, text
+        seq = struct.unpack_from("<I", raw, 0)[0]
+        text = raw[4:].split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+        return int(seq), text
 
     def open(self) -> bool:
         if self._ready:
@@ -1167,39 +1326,121 @@ class MeridianWasmBridge(Bridge):
                     raise OSError(f"cannot map {area_name.decode('ascii')}")
                 self._dll.SimConnect_AddToClientDataDefinition(
                     self._handle, def_id, 0, MESSAGE_SIZE, 0.0, 0)
+            # Flag 0 (not FLAG_CHANGED) ensures identical repeated responses still arrive.
             self._dll.SimConnect_RequestClientData(
                 self._handle, _AREA_WASM_RESP, _REQ_WASM_RESP, _DEF_WASM_RESP,
-                SIMCONNECT_CLIENTDATA_PERIOD_ON_SET,
-                SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED, 0, 0, 0)
+                SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0)
             self._ready = True
-            return self.ping()
+            self._start_pump()
+            if not self.ping(timeout=1.5):
+                self.trouble = "MeridianATC WASM module did not answer PING"
+                self.close()
+                self._failed = True
+                return False
+            return True
         except Exception as exc:
             self.trouble = str(exc)
             self._failed = True
             return False
 
-    def _send_raw(self, payload: bytes) -> bool:
-        if not self.available or not payload:
+    def _start_pump(self) -> None:
+        if self._pump is not None:
+            return
+        self._stop.clear()
+        self._pump = threading.Thread(target=self._run, name="meridian-wasm", daemon=True)
+        self._pump.start()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                while self.pump_once():
+                    pass
+            except Exception:
+                log.debug("meridian wasm pump raised", exc_info=True)
+            self._stop.wait(self.PUMP_S)
+
+    def pump_once(self) -> bool:
+        if self._dll is None or self._handle is None:
             return False
-        buf = (ctypes.c_ubyte * MESSAGE_SIZE)()
-        clipped = payload[:MESSAGE_SIZE - 1]
-        for idx, b in enumerate(clipped):
-            buf[idx] = b
+        data = ctypes.POINTER(_Recv)()
+        size = w.DWORD()
+        if self._dll.SimConnect_GetNextDispatch(
+                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+            return False
+        if not data:
+            return False
+        which = data.contents.dwID
+        if which == _RECV_CLIENT_DATA:
+            msg = ctypes.cast(data, ctypes.POINTER(_ClientData)).contents
+            if int(msg.dwRequestID) == _REQ_WASM_RESP:
+                seq, text = self.unpack_response(bytes(msg.data[:MESSAGE_SIZE]))
+                with self._cv:
+                    self._last_response = text
+                    self._responses[seq] = text
+                    if len(self._responses) > 256:
+                        oldest = next(iter(self._responses))
+                        self._responses.pop(oldest, None)
+                    self._cv.notify_all()
+        elif which == _RECV_QUIT:
+            self._ready = False
+        return True
+
+    def _send_packet(self, payload: bytes) -> tuple[bool, int]:
+        if not self.available or not payload:
+            return False, 0
+        with self._lock:
+            self._seq = (self._seq + 1) & 0xFFFFFFFF
+            if self._seq == 0:
+                self._seq = 1
+            seq = self._seq
+            self._responses.pop(seq, None)
+        packed = self.pack_command(seq, payload)
+        buf = (ctypes.c_ubyte * MESSAGE_SIZE).from_buffer_copy(packed)
         try:
             with self._lock:
-                return self._dll.SimConnect_SetClientData(
+                ok = self._dll.SimConnect_SetClientData(
                     self._handle, _AREA_WASM_CMD, _DEF_WASM_CMD,
                     0, 0, MESSAGE_SIZE, ctypes.cast(buf, ctypes.c_void_p)) == 0
+            return ok, seq
         except Exception:
+            return False, 0
+
+    def _send_raw(self, payload: bytes) -> bool:
+        ok, _seq = self._send_packet(payload)
+        return ok
+
+    def _await_response(self, seq: int, timeout: float = 1.0) -> str:
+        deadline = time.monotonic() + timeout
+        with self._cv:
+            while time.monotonic() < deadline:
+                if seq in self._responses:
+                    return self._responses.pop(seq)
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._cv.wait(timeout=remaining)
+            return ""
+
+    def ping(self, timeout: float = 1.5) -> bool:
+        ok, seq = self._send_packet(b"PING")
+        if not ok:
             return False
+        reply = self._await_response(seq, timeout=timeout)
+        if not reply and timeout > 0 and self._last_response.startswith("PONG:"):
+            # Fallback if a legacy WASM without seq header responded PONG with seq=0
+            return True
+        return reply.startswith("PONG:")
 
-    def ping(self) -> bool:
-        return self._send_raw(b"PING")
-
-    def execute_rpn(self, code: str) -> bool:
+    def execute_rpn(self, code: str, *, wait_reply: bool = False, timeout: float = 1.0) -> bool:
         if not str(code or "").strip():
             return False
-        return self._send_raw(self.format_rpn_command(code))
+        ok, seq = self._send_packet(self.format_rpn_command(code))
+        if not ok:
+            return False
+        if wait_reply:
+            reply = self._await_response(seq, timeout=timeout)
+            return reply.startswith("OK:")
+        return True
 
     def set_com_standby_hz(self, hz: int, radio: int = 1) -> bool:
         if radio not in (1, 2) or not (118_000_000 <= int(hz) <= 136_999_999):
@@ -1207,10 +1448,17 @@ class MeridianWasmBridge(Bridge):
         return self._send_raw(self.format_standby_hz_command(int(hz), radio=radio))
 
     def write(self, name: str, value: float) -> bool:
-        return self.execute_rpn(f"{float(value)} (>L:{name})")
+        var = name if ":" in name else f"L:{name}"
+        return self.execute_rpn(f"{float(value)} (>{var})")
 
     def close(self) -> None:
         self._ready = False
+        self._stop.set()
+        with self._cv:
+            self._cv.notify_all()
+        pump, self._pump = self._pump, None
+        if pump is not None and pump.is_alive():
+            pump.join(timeout=1.0)
         if self._own_connection and self._dll is not None and self._handle:
             with contextlib.suppress(Exception):
                 self._dll.SimConnect_Close(self._handle)
@@ -1262,11 +1510,37 @@ def open_bridge(kind: str = "auto", path: str = "", simconnect=None,
         nothing.trouble = bridge.trouble or nothing.trouble
         bridge.close()
 
+    if kind == "input_events":
+        bridge = InputEventBridge(dll_path=dll_path)
+        if bridge.open():
+            return bridge
+        nothing.trouble = bridge.trouble or nothing.trouble
+        bridge.close()
+
     return nothing
 
 
+def open_wasm_bridge(dll_path: str = "") -> MeridianWasmBridge | None:
+    """Open the MeridianATC MSFS WASM bridge if installed and responding."""
+    bridge = MeridianWasmBridge(dll_path=dll_path)
+    if bridge.open():
+        return bridge
+    bridge.close()
+    return None
+
+
+def open_input_event_bridge(dll_path: str = "") -> InputEventBridge | None:
+    """Open the MSFS 2024 InputEvent bridge if supported by SimConnect."""
+    bridge = InputEventBridge(dll_path=dll_path)
+    if bridge.open():
+        return bridge
+    bridge.close()
+    return None
+
+
 __all__ = ["Bridge", "FileBridge", "DirectBridge", "MobiFlightBridge",
-           "InputEventBridge", "MeridianWasmBridge", "open_bridge", "find_simconnect",
+           "InputEventBridge", "MeridianWasmBridge", "open_bridge",
+           "open_wasm_bridge", "open_input_event_bridge", "find_simconnect",
            "MF_COMMAND", "MF_RESPONSE", "MF_LVARS",
            "MERIDIAN_WASM_COMMAND", "MERIDIAN_WASM_RESPONSE",
            "MESSAGE_SIZE", "MAX_VARS", "VALUE_SIZE"]

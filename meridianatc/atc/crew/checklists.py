@@ -35,47 +35,50 @@ class ChecklistsMixin:
         return bool(getattr(self.config.immersion, "autonomous_flight",
                             False))
 
-    def _checklists_refused(self) -> str:
+    def _checklists_refused(self, manual: bool = False) -> str:
         """What stops the first officer running checklists, or ""."""
-        settings = self.config.immersion
-        for name in ("enabled", "copilot", "checklists"):
-            if not getattr(settings, name):
-                return f"immersion.{name}"
+        if (not self._fo_flies() and not manual
+                and not getattr(self.checklists, "_manual_run", False)):
+            settings = self.config.immersion
+            for name in ("enabled", "copilot", "checklists"):
+                if not getattr(settings, name):
+                    return f"immersion.{name}"
         if self._class is not None and not self._class.checklists:
             return f"no checklists for a {self._class.name.replace('_', ' ')}"
         return ""
+
+    def ensure_book(self, state, session) -> None:
+        """Load or refresh the aircraft's checklist book on demand."""
+        if session is None:
+            return
+        self._session = session
+        self._know_the_aeroplane(state, session)
 
     def _profile(self) -> flight_profile.FlightProfile:
         return getattr(self._session, "profile", None) or flight_profile.DEFAULT
 
     def _know_the_aeroplane(self, state, session) -> None:
-        """The class, inside the pilot's profile, and its checklist files.
-
-        The simulator decides which aeroplane of the profile's kind this is
-        -- a piston single or a business jet, a jet or a turboprop airliner.
-        What it reports outside the kind is a question for the pilot, asked
-        once, and the profile stands meanwhile: an A320 under the general
-        aviation profile is flown with a light aeroplane's first officer
-        until the pilot says otherwise.
-        """
+        """The class, inside the pilot's profile, and its checklist files."""
         aircraft = getattr(session, "aircraft", None)
         type_code = (getattr(state, "type_code", "") or
                      getattr(aircraft, "type_code", "") or self._type)
+        title = (getattr(state, "title", "")
+                 or getattr(aircraft, "title", "") or "")
         engine_type = getattr(state, "engine_type", -1)
         profile = getattr(session, "profile", None) or flight_profile.DEFAULT
         reported = aircraft_class.classify(
             type_code, engine_type=None if engine_type < 0 else engine_type,
             engines=getattr(state, "engine_count", 0),
             category=getattr(state, "category", ""),
+            title=title,
             airline=profile.airliner)
         found = profile.within(reported)
         question = profile.questioned(reported)
-        if question and not self.profile_question:
+        if question and not getattr(self, "profile_question", ""):
             self.profile_question = question
             CREW.write("profile_questioned", profile=profile.kind,
                        suggested=question, type=type_code,
                        aircraft_class=reported.name, why=reported.why)
-        title = getattr(state, "title", "") or ""
         now = time.monotonic()
         changed = (self._class is None or found.name != self._class.name
                    or title != self._title)

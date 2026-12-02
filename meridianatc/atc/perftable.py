@@ -71,9 +71,9 @@ class TypePerf:
 # The rotorcraft codes: their "landing Vat" is a hover-ish figure, not a
 # threshold speed, so the approach speed is read from the approach IAS.
 HELI_TYPES: frozenset[str] = frozenset({
-    "R22", "R44", "R66", "H125", "AS50", "EC30", "B06", "B407", "EC35",
-    "EC45",
-    "H145", "H160", "AS32", "S76", "A109", "A139", "B412", "UH1",
+    "R22", "R44", "R66", "CBRI", "B47J", "H125", "AS50", "AS55", "EC30",
+    "B06", "B407", "EC35", "EC45", "H145", "H160", "AS32", "EC25", "S76",
+    "S64", "H47", "A109", "A139", "B412", "UH1", "SCOU", "WASP",
 })
 
 # The figures, keyed by the type code the traffic flies. ``db`` names the
@@ -126,6 +126,15 @@ TABLE: dict[str, TypePerf] = {
     "CONC": TypePerf(db="CONC", v2_kt=197, takeoff_m=2900, climb_ias_kt=400, climb_roc_fpm=5000, climb150_ias_kt=400, cruise_tas_kt=1170, cruise_ft=51000, ceiling_ft=60000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=162, wtc="H", recat="Upper Heavy"),
     "B2707": TypePerf(db="B2707", v2_kt=180, takeoff_m=3000, climb_ias_kt=420, climb_roc_fpm=4500, climb150_ias_kt=420, cruise_tas_kt=1560, cruise_ft=64000, ceiling_ft=73000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=170, wtc="H", recat="Upper Heavy"),
     "TBM9": TypePerf(db="TBM8", v2_kt=110, takeoff_m=870, climb_ias_kt=160, climb_roc_fpm=2400, climb150_ias_kt=180, cruise_tas_kt=300, cruise_ft=28000, ceiling_ft=31000, range_nm=1520, descent_rod_fpm=1500, approach_ias_kt=160, vat_kt=95, wtc="L", recat="Light"),
+    "R22": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=96, cruise_ft=2500, ceiling_ft=14000, range_nm=200, descent_rod_fpm=800, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "CBRI": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=90, cruise_ft=2500, ceiling_ft=13000, range_nm=380, descent_rod_fpm=800, approach_ias_kt=60, vat_kt=15, wtc="L", recat="Light"),
+    "B47J": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=860, climb150_ias_kt=0, cruise_tas_kt=80, cruise_ft=2500, ceiling_ft=11000, range_nm=210, descent_rod_fpm=800, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "AS55": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=70, climb_roc_fpm=1300, climb150_ias_kt=0, cruise_tas_kt=120, cruise_ft=4000, ceiling_ft=13500, range_nm=380, descent_rod_fpm=1200, approach_ias_kt=65, vat_kt=15, wtc="L", recat="Light"),
+    "EC25": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=110, climb_roc_fpm=1600, climb150_ias_kt=110, cruise_tas_kt=150, cruise_ft=5000, ceiling_ft=20000, range_nm=460, descent_rod_fpm=1500, approach_ias_kt=85, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "S64": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=80, climb_roc_fpm=1300, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=4000, ceiling_ft=9000, range_nm=200, descent_rod_fpm=1000, approach_ias_kt=70, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "H47": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=100, climb_roc_fpm=1500, climb150_ias_kt=100, cruise_tas_kt=155, cruise_ft=6000, ceiling_ft=20000, range_nm=400, descent_rod_fpm=1400, approach_ias_kt=80, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "SCOU": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1400, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=3500, ceiling_ft=13000, range_nm=275, descent_rod_fpm=1000, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "WASP": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1400, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=3500, ceiling_ft=13000, range_nm=260, descent_rod_fpm=1000, approach_ias_kt=60, vat_kt=15, wtc="L", recat="Light"),
     "R44": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=110, cruise_ft=3000, ceiling_ft=14000, range_nm=300, descent_rod_fpm=1000, approach_ias_kt=80, vat_kt=15, wtc="L", recat="Light"),
     # The database's H25A and H25C entries are fixed-wing figures -- a
     # "helicopter" that climbs at 3,700 fpm to FL410 is the aeroplane bug

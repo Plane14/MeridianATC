@@ -3,6 +3,7 @@
 #include <MSFS/Legacy/gauges.h>
 #include <SimConnect.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,26 +16,32 @@ constexpr DWORD DEF_COMMAND = 1;
 constexpr DWORD DEF_RESPONSE = 2;
 constexpr DWORD REQ_COMMAND = 1;
 constexpr size_t MSG_SIZE = 1024;
+constexpr size_t TEXT_SIZE = MSG_SIZE - sizeof(uint32_t);
 
+#pragma pack(push, 1)
 struct WireBuffer {
-    char data[MSG_SIZE];
+    uint32_t seq;
+    char data[TEXT_SIZE];
 };
+#pragma pack(pop)
+static_assert(sizeof(WireBuffer) == MSG_SIZE, "WireBuffer must equal MSG_SIZE");
 
 HANDLE gSimConnect = 0;
 
-void SendResponse(const char* text) {
+void SendResponse(uint32_t seq, const char* text) {
     if (!gSimConnect || !text) return;
     WireBuffer out{};
+    out.seq = seq;
     std::snprintf(out.data, sizeof(out.data), "%s", text);
     SimConnect_SetClientData(
         gSimConnect, AREA_RESPONSE, DEF_RESPONSE,
         SIMCONNECT_CLIENT_DATA_SET_FLAG_DEFAULT, 0, sizeof(out), &out);
 }
 
-void HandleCommand(const char* raw) {
+void HandleCommand(uint32_t seq, const char* raw) {
     if (!raw || !raw[0]) return;
     if (std::strncmp(raw, "PING", 4) == 0) {
-        SendResponse("PONG:0.3.0");
+        SendResponse(seq, "PONG:0.4.0");
         return;
     }
     if (std::strncmp(raw, "RPN:", 4) == 0) {
@@ -45,7 +52,7 @@ void HandleCommand(const char* raw) {
         BOOL ok = execute_calculator_code(code, &fval, &ival, &sval);
         char reply[256];
         std::snprintf(reply, sizeof(reply), ok ? "OK:%.6f" : "ERR:rpn", fval);
-        SendResponse(reply);
+        SendResponse(seq, reply);
         return;
     }
     if (std::strncmp(raw, "COM1_STBY_HZ:", 13) == 0) {
@@ -55,9 +62,9 @@ void HandleCommand(const char* raw) {
             std::snprintf(code, sizeof(code), "%ld (>K:COM_STBY_RADIO_SET_HZ)", hz);
             FLOAT64 fval = 0.0;
             execute_calculator_code(code, &fval, nullptr, nullptr);
-            SendResponse("OK:COM1_STBY");
+            SendResponse(seq, "OK:COM1_STBY");
         } else {
-            SendResponse("ERR:range");
+            SendResponse(seq, "ERR:range");
         }
         return;
     }
@@ -68,13 +75,13 @@ void HandleCommand(const char* raw) {
             std::snprintf(code, sizeof(code), "%ld (>K:COM2_STBY_RADIO_SET_HZ)", hz);
             FLOAT64 fval = 0.0;
             execute_calculator_code(code, &fval, nullptr, nullptr);
-            SendResponse("OK:COM2_STBY");
+            SendResponse(seq, "OK:COM2_STBY");
         } else {
-            SendResponse("ERR:range");
+            SendResponse(seq, "ERR:range");
         }
         return;
     }
-    SendResponse("ERR:unknown");
+    SendResponse(seq, "ERR:unknown");
 }
 
 void CALLBACK Dispatch(SIMCONNECT_RECV* pData, DWORD, void*) {
@@ -82,11 +89,11 @@ void CALLBACK Dispatch(SIMCONNECT_RECV* pData, DWORD, void*) {
     if (pData->dwID == SIMCONNECT_RECV_ID_CLIENT_DATA) {
         auto* msg = reinterpret_cast<SIMCONNECT_RECV_CLIENT_DATA*>(pData);
         if (msg->dwRequestID == REQ_COMMAND) {
-            auto* buf = reinterpret_cast<const char*>(&msg->dwData);
-            char copy[MSG_SIZE]{};
-            std::memcpy(copy, buf, MSG_SIZE - 1);
-            copy[MSG_SIZE - 1] = '\0';
-            HandleCommand(copy);
+            const auto* pkt = reinterpret_cast<const WireBuffer*>(&msg->dwData);
+            char copy[TEXT_SIZE]{};
+            std::memcpy(copy, pkt->data, TEXT_SIZE - 1);
+            copy[TEXT_SIZE - 1] = '\0';
+            HandleCommand(pkt->seq, copy);
         }
     }
 }
@@ -105,12 +112,13 @@ extern "C" MSFS_CALLBACK void module_init(void) {
             SIMCONNECT_CREATE_CLIENT_DATA_FLAG_DEFAULT);
         SimConnect_AddToClientDataDefinition(gSimConnect, DEF_RESPONSE, 0, MSG_SIZE);
 
+        // PERIOD_ON_SET without FLAG_CHANGED + monotonic seq ensures identical repeated commands never drop.
         SimConnect_RequestClientData(
             gSimConnect, AREA_COMMAND, REQ_COMMAND, DEF_COMMAND,
             SIMCONNECT_CLIENT_DATA_PERIOD_ON_SET,
-            SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED, 0, 0, 0);
+            0, 0, 0, 0);
         SimConnect_CallDispatch(gSimConnect, Dispatch, nullptr);
-        SendResponse("READY:0.3.0");
+        SendResponse(0, "READY:0.4.0");
     }
 }
 

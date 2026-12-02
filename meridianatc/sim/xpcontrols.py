@@ -182,11 +182,21 @@ class XPlaneControls:
         # is latched.
         self._prop_lever = {}
         self._prop_deg = {}
+        # Active sustained starter holds keyed by 0-based engine index -> release deadline.
+        self._starter_until: dict[int, float] = {}
 
     def clear(self):
         self.pending.clear()
         self.autothrottle = None
+        self._release_starters()
         self._release_overrides()
+
+    def _release_starters(self):
+        for index in list(self._starter_until):
+            if index < 8:
+                self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
+            self.source._dref(f"{ACT}ignition_key[{index}]", 3)
+        self._starter_until.clear()
 
     def _release_overrides(self):
         """Hand every overridden channel back to the pilot's hardware."""
@@ -303,8 +313,40 @@ class XPlaneControls:
                 self._prop_deg[index] = deg
                 self.source._dref(f"{PITCH_USE}[{index}]", deg)
 
+    def _main_rotor_indices(self) -> list[int]:
+        if hasattr(self.source, "main_rotor_indices"):
+            indices = self.source.main_rotor_indices()
+            if indices:
+                return list(indices)
+        return [0]
+
+    def _has_tail_rotor(self) -> bool:
+        with self.source._lock:
+            return any(
+                int(round(val)) == 4
+                for i in range(16)
+                if (val := self.source._values.get(f"prop_type{i}")) is not None
+            )
+
+    def tick_starters(self) -> None:
+        """Maintain active sustained starter cranks and release when running or expired."""
+        if not self._starter_until:
+            return
+        now = time.monotonic()
+        with self.source._lock:
+            values = dict(self.source._values)
+        for index, until in list(self._starter_until.items()):
+            running = bool(values.get(f"running{index}", 0))
+            if running or now >= until:
+                if index < 8:
+                    self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
+                self.source._dref(f"{ACT}ignition_key[{index}]", 3)
+                self._starter_until.pop(index, None)
+            else:
+                self.source._dref(f"{ACT}ignition_key[{index}]", 4)
+
     def _pitch_use_all(self, ratio, lever=False):
-        return all(self._pitch_use(i, ratio, lever) for i in range(16))
+        return all(self._pitch_use(i, ratio, lever) for i in self._main_rotor_indices())
 
     def _clear_axis_pending(self, axis, keep=None):
         for other, _engage, _disengage, other_axis, _threshold in MODES.values():
@@ -354,7 +396,8 @@ class XPlaneControls:
         return True if mode >= 0 else self._autothrottle(0)
 
     def set_variable(self, name, value, unit=None):
-        if unit is not None:
+        if unit is not None and str(unit).strip().lower() not in (
+                "", "percent", "number", "bool", "boolean", "position", "ratio"):
             return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
@@ -609,7 +652,11 @@ class XPlaneControls:
             # is signed like a joystick's; -16383 is the floor.
             source._dref(OVR + "override_prop_pitch", 1)
             ratio = min(1.0, (value + 16383.0) / 32766.0)
-            ok = source._dref(ACT + "prop_ratio_all", ratio)
+            if self._has_tail_rotor():
+                ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
+                         for i in self._main_rotor_indices())
+            else:
+                ok = source._dref(ACT + "prop_ratio_all", ratio)
             # Up on a collective is more blade angle, the prop lever's
             # other way round -- lo..hi of the rotor's own range.
             return self._pitch_use_all(ratio, lever=False) and ok
@@ -619,8 +666,22 @@ class XPlaneControls:
                 return False
             source._dref(OVR + "override_prop_pitch", 1)
             ratio = value / 16383.0
-            ok = source._dref(ACT + "prop_ratio_all", ratio)
+            if self._has_tail_rotor():
+                ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
+                         for i in self._main_rotor_indices())
+            else:
+                ok = source._dref(ACT + "prop_ratio_all", ratio)
             return self._pitch_use_all(ratio, lever=False) and ok
+        if name in ("THRUST_VECTOR_SET", "NACELLE_TILT_SET", "AXIS_THRUST_VECTOR_SET"):
+            if name == "AXIS_THRUST_VECTOR_SET":
+                if not 0 <= value <= 16384:
+                    return False
+                ratio = value / 16383.0
+            else:
+                if not 0.0 <= value <= 100.0:
+                    return False
+                ratio = value / 100.0 if value > 1.0 else float(value)
+            return source._dref("sim/cockpit2/controls/thrust_vector_ratio", ratio)
         if name == "AXIS_HELICOPTER_THROTTLE_SET":
             if not -16384 <= value <= 16384:
                 return False
@@ -652,10 +713,31 @@ class XPlaneControls:
         if name == "ROTOR_CLUTCH_SWITCH_SET":
             return value in (0, 1) and source._dref(
                 "sim/cockpit2/switches/clutch_engage", int(value))
-        if name in ("ROTOR_BRAKE", "ROTOR_BRAKE_ON", "ROTOR_BRAKE_OFF"):
-            on = value if name == "ROTOR_BRAKE" else int(name.endswith("_ON"))
-            return source._dref("sim/cockpit2/switches/rotor_brake",
-                                1 if on else 0)
+        if name == "ROTOR_CLUTCH_SWITCH_TOGGLE":
+            with source._lock:
+                cur = bool(source._values.get("rotor_clutch_active", 0))
+            return source._dref("sim/cockpit2/switches/clutch_engage", 0 if cur else 1)
+        if name in ("ROTOR_BRAKE", "ROTOR_BRAKE_ON", "ROTOR_BRAKE_OFF", "ROTOR_BRAKE_TOGGLE"):
+            if name == "ROTOR_BRAKE":
+                on = int(bool(value))
+            elif name == "ROTOR_BRAKE_TOGGLE":
+                with source._lock:
+                    cur = bool(source._values.get("rotor_brake_active", 0))
+                on = 0 if cur else 1
+            else:
+                on = int(name.endswith("_ON"))
+            return source._dref("sim/cockpit2/switches/rotor_brake", on)
+        if name == "ROTOR_BRAKE_SET":
+            if not 0.0 <= value <= 100.0:
+                return False
+            ratio = value / 100.0 if value > 1.0 else float(value)
+            ok = source._dref("sim/cockpit2/switches/rotor_brake_ratio", ratio)
+            return source._dref("sim/cockpit2/switches/rotor_brake", 1 if ratio > 0.05 else 0) and ok
+        if name in ("PACK_LEFT_SET", "PACK_RIGHT_SET"):
+            if value not in (0, 1):
+                return False
+            side = "pack_left" if name == "PACK_LEFT_SET" else "pack_right"
+            return source._dref(f"sim/cockpit2/bleedair/actuators/{side}", int(value))
         # -- engine start -----------------------------------------------------
         if name in ("STARTER_SET", "TOGGLE_ALL_STARTERS"):
             if name == "TOGGLE_ALL_STARTERS" or value:
@@ -678,10 +760,17 @@ class XPlaneControls:
             if value:
                 # Commands.txt numbers starters one through eight only;
                 # engines nine up start on the spring-loaded key write.
-                ok = (index >= 8
-                      or source._command(
-                          f"sim/starters/engage_starter_{index + 1}"))
+                # Hold begin + deadline so multi-engine airframes don't
+                # stall on single-frame starter pulses.
+                self._starter_until[index] = time.monotonic() + 2.5
+                ok = True
+                if index < 8:
+                    source._command(f"sim/starters/engage_starter_{index + 1}_begin")
+                    ok = source._command(f"sim/starters/engage_starter_{index + 1}")
                 return source._dref(f"{ACT}ignition_key[{index}]", 4) and ok
+            self._starter_until.pop(index, None)
+            if index < 8:
+                source._command(f"sim/starters/engage_starter_{index + 1}_end")
             return source._dref(f"{ACT}ignition_key[{index}]", 3)
         # -- the rest ----------------------------------------------------------
         if name == "AP_MAX_BANK_ANGLE_SET":

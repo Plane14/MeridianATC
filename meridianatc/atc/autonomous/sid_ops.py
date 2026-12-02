@@ -79,6 +79,8 @@ class SidOpsMixin:
         if trans is None:
             return None
         key = (ident, proc.name, trans.name, trans.runway, runway)
+        if getattr(self.state, "sid_done_key", ()) == key:
+            return None
         if self.state.sid_key != key or self.state.sid_nav is None:
             start = self._runway_start(ident, runway or trans.runway, procs)
             self.state.sid_nav = procedure_legs.ProcedureNavigator(
@@ -98,6 +100,7 @@ class SidOpsMixin:
         if guidance.done:
             self.state.sid_nav = None
             self.state.sid_key = ()
+            self.state.sid_done_key = key
             return None
         return guidance
 
@@ -131,6 +134,8 @@ class SidOpsMixin:
         if trans is None:
             return None
         key = (ident, proc.name, trans.name, trans.runway, runway)
+        if getattr(self.state, "star_done_key", ()) == key:
+            return None
         if self.state.star_key != key or self.state.star_nav is None:
             self.state.star_nav = procedure_legs.ProcedureNavigator(
                 proc, trans,
@@ -160,6 +165,7 @@ class SidOpsMixin:
         if guidance.done:
             self.state.star_nav = None
             self.state.star_key = ()
+            self.state.star_done_key = key
             return None
         return guidance
 

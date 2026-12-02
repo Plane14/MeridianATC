@@ -9,6 +9,7 @@ from ._shared import (
     capabilities,
     fly,
     random,
+    real_adapter,
 )
 
 
@@ -175,18 +176,10 @@ class PhasesGroundMixin:
             d.parking_brake(True)
             out, seen = self._engines_out(state)
             if out or not seen:
-                colimata_model = False
-                try:
-                    from .. import colimata
-                    colimata_model = colimata.is_colimata(d)
-                except Exception:
-                    colimata_model = False
-                if colimata_model:
-                    # The Colimata sequence is state-aware and idempotent:
-                    # crank valves stay open while N2 rises, HP opens at the
-                    # vendor threshold, and already-open pumps are never
-                    # toggled off. It therefore belongs on every tick rather
-                    # than in another thirty-second burst.
+                adapter = real_adapter(d)
+                adapter_handles_start = bool(
+                    adapter is not None and getattr(adapter, "continuous_start", False))
+                if adapter_handles_start:
                     self._start_engines(state)
                     if self.state.engines_started_at == 0.0:
                         self.state.engines_started_at = now
@@ -672,18 +665,12 @@ class PhasesGroundMixin:
         sub = self.state.sub or "secure"
 
         if sub == "secure":
-            try:
-                from .. import colimata
-                if colimata.is_colimata(d):
-                    # The VFE owns the power-down: pumps, bleeds,
-                    # generators, batteries in the order the systems
-                    # need. The FO still turns the lights and the
-                    # autopilot off below; the electrics-off item the
-                    # shutdown card carries is the VFE's job here.
-                    colimata.shutdown(d)
-                    colimata.reversers(d, False)
-            except Exception:
-                pass
+            adapter = real_adapter(d)
+            if adapter is not None:
+                try:
+                    adapter.shutdown_engines(state)
+                except Exception:
+                    pass
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
             # comes off too -- a parked aeroplane has no flight director.

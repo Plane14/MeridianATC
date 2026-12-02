@@ -42,7 +42,6 @@ import logging
 import time
 
 from ..sim.adapters import adapter_for
-from ..sim.models import XP_READ_ALIASES
 
 log = logging.getLogger(__name__)
 
@@ -101,8 +100,19 @@ class FlightDirector:
         return values.get("alias:" + attr)
 
     def _colimata_path(self, attr: str) -> str:
+        from ..sim.models import XP_READ_ALIASES
         entry = XP_READ_ALIASES.get("colimata_concorde", {}).get(attr)
         return entry[0] if entry else ""
+
+    def _engine_slots(self) -> range:
+        """1-based engine slots: at least 4 (legacy multi-engine), up to max_engines."""
+        cap = getattr(getattr(self.sim, "capabilities", None), "max_engines", 16) or 16
+        state_count = int(getattr(getattr(self.sim, "_state", None), "engine_count", 0) or 0)
+        if not state_count:
+            with_lock = getattr(self.sim, "_values", None)
+            if isinstance(with_lock, dict):
+                state_count = int(with_lock.get("engine_count", 0) or 0)
+        return range(1, max(4, min(int(cap), state_count or 4)) + 1)
 
     # The most a continuous axis may move per second. The original loop
     # ran four times a second and walked 0.2 a call; the control lane now
@@ -131,6 +141,12 @@ class FlightDirector:
     def reset(self) -> None:
         """A new leg: nothing is assumed engaged until it is asked for."""
         self._sent.clear()
+        self._axis_pos.clear()
+        self._axis_at.clear()
+        self._colimata_sent.clear()
+        adapter = self._adapter
+        if adapter is not None:
+            adapter.reset()
 
     def send(self, name: bytes, value: int = 0) -> bool:
         """One event, through the source's map-once-and-probe path."""
@@ -228,24 +244,29 @@ class FlightDirector:
 
     # -- lateral -----------------------------------------------------------
 
-    def heading(self, degrees: float) -> bool:
-        """Command a heading through the heading bug and HDG hold.
-
-        ``AP_HEADING_BUG_SET_EX1`` is the MSFS 2024 setter: the parameter
-        is the heading scaled by 16384/360 with the slot index in [1],
-        which this single-DWORD send leaves at its default. The older
-        ``AP_HDG_VAR_SET`` name is tried after it for sims that still map
-        it, and ``HEADING_BUG_SET`` last of all.
-        """
+    def heading_bug(self, degrees: float) -> bool:
+        """Set the heading bug WITHOUT engaging HDG hold mode."""
         adapter = self._adapter
         if adapter is not None:
-            adapter.heading(degrees)
+            res = adapter.heading_bug(degrees)
+            if res is not None:
+                return bool(res)
         bug = int(round((degrees % 360.0) * AXIS_MAX / 360.0))
         ok = self.send(b"AP_HEADING_BUG_SET_EX1", bug)
         if not ok:
             ok = self.send(b"AP_HDG_VAR_SET", int(round(degrees)) % 360)
         if not ok:
             ok = self.send(b"HEADING_BUG_SET", int(round(degrees)) % 360)
+        return ok
+
+    def heading(self, degrees: float) -> bool:
+        """Command a heading through the heading bug and HDG hold."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.heading(degrees)
+            if res is not None:
+                return bool(res)
+        ok = self.heading_bug(degrees)
         self.send(b"AP_HDG_HOLD_ON", 0)
         return ok
 
@@ -258,7 +279,9 @@ class FlightDirector:
             self.write("GPS DRIVES NAV1", 1.0)
         adapter = self._adapter
         if adapter is not None:
-            adapter.nav(on)
+            res = adapter.nav(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
@@ -286,35 +309,45 @@ class FlightDirector:
         """The altitude bug, in feet (``AP_ALT_VAR_SET_ENGLISH``)."""
         adapter = self._adapter
         if adapter is not None:
-            adapter.altitude(feet)
+            res = adapter.altitude(feet)
+            if res is not None:
+                return bool(res)
         self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
         return True
 
     def alt_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            adapter.alt_hold(on)
+            res = adapter.alt_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
         """A vertical-speed command, feet a minute."""
         adapter = self._adapter
         if adapter is not None:
-            adapter.vertical_speed(fpm)
+            res = adapter.vertical_speed(fpm)
+            if res is not None:
+                return bool(res)
         self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
         return True
 
     def vs_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            adapter.vs_hold(on)
+            res = adapter.vs_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
         """The managed climb/descent: power for the profile, airspeed held."""
         adapter = self._adapter
         if adapter is not None:
-            adapter.level_change(on)
+            res = adapter.level_change(on)
+            if res is not None:
+                return bool(res)
         name = (b"FLIGHT_LEVEL_CHANGE_ON" if on
                 else b"FLIGHT_LEVEL_CHANGE_OFF")
         return self.send(name, 0)
@@ -329,7 +362,9 @@ class FlightDirector:
     def pitch_leveler(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            adapter.pitch_leveler(on)
+            res = adapter.pitch_leveler(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_PITCH_LEVELER_ON" if on else b"AP_PITCH_LEVELER_OFF", 0)
 
     def radio_altitude(self, on: bool = True) -> bool:
@@ -338,31 +373,36 @@ class FlightDirector:
     # -- speed -------------------------------------------------------------
 
     def speed(self, knots: float) -> bool:
-        """Indicated airspeed bug.
-
-        The SDK documents ``AP_SPD_VAR_SET``'s value in whole knots and
-        ``AP_SPD_VAR_SET_EX1``'s in hundredths of a knot -- the EX1
-        variant keeps the decimal part the plain event would round
-        away. Both are tried, the precise one first, because a sim
-        without it should still get its 140 rather than 1.4.
-        """
+        """Indicated airspeed bug."""
         adapter = self._adapter
         if adapter is not None:
-            adapter.speed(knots)
-        self.send(b"AP_SPD_VAR_SET", int(round(knots)))
-        self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
+            res = adapter.speed(knots)
+            if res is not None:
+                return bool(res)
+        if abs(knots - round(knots)) > 0.05:
+            ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
+            if not ok:
+                ok = self.send(b"AP_SPD_VAR_SET", int(round(knots)))
+            return ok
+        ok = self.send(b"AP_SPD_VAR_SET", int(round(knots)))
+        if not ok:
+            ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
         return True
 
     def airspeed_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            adapter.airspeed_hold(on)
+            res = adapter.airspeed_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            adapter.mach_hold(on)
+            res = adapter.mach_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_MACH_ON" if on else b"AP_MACH_OFF", 0)
 
     # -- approach ----------------------------------------------------------
@@ -374,7 +414,9 @@ class FlightDirector:
             self.write("GPS DRIVES NAV1", 0.0)
         adapter = self._adapter
         if adapter is not None:
-            adapter.localizer(on)
+            res = adapter.localizer(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
 
     def approach(self, on: bool = True) -> bool:
@@ -385,7 +427,9 @@ class FlightDirector:
             self.write("GPS DRIVES NAV1", 0.0)
         adapter = self._adapter
         if adapter is not None:
-            adapter.approach(on)
+            res = adapter.approach(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------
@@ -445,61 +489,41 @@ class FlightDirector:
         position = max(0.0, min(1.0, position))
         adapter = self._adapter
         if adapter is not None:
-            adapter.throttle(position)
+            res = adapter.throttle(position)
+            if res is not None:
+                return bool(res)
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
-            # The simulator's lever variable is "Percent over 100" --
-            # the same fraction this method takes, so that unit is asked
-            # for first. A source without named units (X-Plane's table
-            # takes the 0..100 it always did) answers False and gets the
-            # percent value it expects. Guessing the scale got a 0.57
-            # lever read back as 5700% and the engine pinned to the
-            # stop on every taxi call.
+        for engine in slots:
             name = f"GENERAL ENG THROTTLE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # ``AXIS_THROTTLE_SET`` puts the engine index in parameter [0],
-        # which a one-DWORD send cannot reach -- the value would land in
-        # the index slot. ``THROTTLE_SET``'s single value is the right
-        # shape here; the numbered axes cover a model that takes only
-        # per-engine commands -- and those axes are signed like a
-        # joystick's, where the unipolar value asks 50% for idle.
         value = int(round(position * 16383.0))
         ok = self.send(b"THROTTLE_SET", value)
         axis = int(round(-16383.0 + position * 32766.0))
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"AXIS_THROTTLE{engine}_SET".encode(), axis):
                 ok = True
         return ok
 
     def prop(self, position: float) -> bool:
-        """The propeller levers, 0..1 of travel: 0 feathered, 1 full
-        forward. Written the way the throttles are -- every engine's
-        lever variable, so a twin whose second prop was left at low
-        pitch follows the first instead of governing that engine to a
-        propeller that cannot make power. A model that takes no lever
-        variable gets the events, like the throttles' fallback: without
-        them the prop levers stay wherever the pilot's quadrant is
-        parked and the engines make no thrust anyone can taxi on."""
+        """The propeller levers, 0..1 of travel: 0 feathered, 1 full forward."""
         position = max(0.0, min(1.0, position))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"GENERAL ENG PROPELLER LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # The prop events are signed like the stick's axes: -16383 the
-        # floor, +16383 full forward. At full forward -- the only place
-        # a prop lever is ever asked to go -- either scale ends at the
-        # same stop.
         axis = int(round(-16383.0 + position * 32766.0))
         ok = self.send(b"PROP_PITCH_SET", axis)
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"PROP_PITCH{engine}_SET".encode(), axis):
                 ok = True
         if self.send(b"AXIS_PROPELLER_SET", axis):
@@ -507,45 +531,30 @@ class FlightDirector:
         return ok
 
     def mixture(self, position: float) -> bool:
-        """The mixture levers, 0..1 of travel: 0 cut-off, 1 full rich.
-        Every engine -- writing only the first leaves a twin's second
-        engine on whatever the pilot's quadrant last said. The events
-        stand under the variables for the same reason the throttle's
-        do: a lever the variable cannot reach still has to move."""
+        """The mixture levers, 0..1 of travel: 0 cut-off, 1 full rich."""
         position = max(0.0, min(1.0, position))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"GENERAL ENG MIXTURE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # ``MIXTURE_SET`` and its numbered forms take 0..16383.
         value = int(round(position * 16383.0))
         ok = self.send(b"MIXTURE_SET", value)
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"MIXTURE{engine}_SET".encode(), value):
                 ok = True
         return ok
 
     def condition(self, detent: float) -> bool:
-        """The condition levers, as stops: 0 cut-off, 1 low idle, 2
-        high idle -- the turboprop's third lever, fuel cock and idle
-        speed select in one handle.
-
-        Every engine, the way the throttles and mixtures do it: a twin
-        whose second lever was left at cut-off starves the engine the
-        first lever just started. The variable is an enum on the sims
-        that publish it; where it does not reach the lever -- add-ons
-        that drive it through their own variables, or models whose
-        mixture channel doubles as the condition lever -- the fallbacks
-        do the work the stop itself does: the fuel valve carries the
-        cut-off edge, and a full-rich mixture write is high idle on the
-        models where the red knob is the lever."""
+        """The condition levers, as stops: 0 cut-off, 1 low idle, 2 high idle."""
         detent = max(0.0, min(2.0, float(detent)))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"TURB ENG CONDITION LEVER POSITION:{engine}"
             if self.write(name, detent, unit="Enum") \
                     or self.write(name, detent):
@@ -553,7 +562,7 @@ class FlightDirector:
         if ok:
             return True
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"SET_FUEL_VALVE_ENG{engine}".encode(),
                          1 if detent > 0 else 0):
                 ok = True
@@ -691,35 +700,55 @@ class FlightDirector:
         return self.send(b"SPOILERS_SET", int(round(position * 16383.0)))
 
     def cowl_flaps(self, position: float, engine: int | None = None) -> bool:
-        """The cowl-flap levers, 0 closed .. 1 full open.
-
-        Per-engine ``RECIP ENG COWL FLAP POSITION:n`` percent first --
-        the variable exists only on air-cooled piston models that carry
-        the levers, which is exactly the set the caller wants to reach --
-        then the ``COWLFLAPn_SET`` axis events (0..16383) for a model
-        that maps only those. ``engine=None`` writes all four lever
-        slots; a model with fewer engines ignores the rest.
-        """
+        """The cowl-flap levers, 0 closed .. 1 full open."""
         position = max(0.0, min(1.0, position))
         ok = False
         engines = range(engine, engine + 1) if engine is not None \
-            else range(1, 5)
+            else self._engine_slots()
         for index in engines:
             name = f"RECIP ENG COWL FLAP POSITION:{index}"
-            # MSFS publishes this one in Percent -- unlike the throttle
-            # levers' Percent over 100 -- so half-open is 50, not 0.5.
             if self.write(name, position * 100.0, unit="Percent") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
         value = int(round(position * 16383.0))
-        engines = range(engine, engine + 1) if engine is not None \
-            else range(1, 5)
         for index in engines:
             if self.send(f"COWLFLAP{index}_SET".encode(), value):
                 ok = True
         return ok
+
+    def collective(self, position_pct: float) -> bool:
+        """Rotorcraft collective, 0..100%."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.collective(position_pct)
+            if res is not None:
+                return bool(res)
+        pct = max(0.0, min(100.0, float(position_pct)))
+        signed = int(round((pct / 50.0 - 1.0) * 16383.0))
+        return (self.send(b"AXIS_COLLECTIVE_SET", signed)
+                or self.send(b"HELICOPTER_COLLECTIVE_SET", int(round(pct * 163.83))))
+
+    def thrust_vector(self, ratio: float) -> bool:
+        """Powered-lift nacelle tilt / thrust vector, 0.0 (cruise) .. 1.0 (vertical)."""
+        ratio = max(0.0, min(1.0, float(ratio)))
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.thrust_vector(ratio)
+            if res is not None:
+                return bool(res)
+        return (self.write("THRUST VECTOR RATIO", ratio)
+                or self.send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0)))
+                or self.send(b"NACELLE_TILT_SET", int(round(ratio * 100.0))))
+
+    def rotor_clutch(self, on: bool = True) -> bool:
+        return (self.send(b"ROTOR_CLUTCH_SWITCH_SET", 1 if on else 0)
+                or self.write("ROTOR CLUTCH SWITCH", 1.0 if on else 0.0))
+
+    def rotor_brake(self, on: bool = True) -> bool:
+        return (self.send(b"ROTOR_BRAKE_SET", 100 if on else 0)
+                or self.send(b"ROTOR_BRAKE", 1 if on else 0))
 
     def spoilers_arm(self, on: bool = True) -> bool:
         return self.send(b"SPOILERS_ARM_ON" if on else b"SPOILERS_ARM_OFF", 0)
@@ -836,12 +865,20 @@ class FlightDirector:
         ok = self.write("PITOT HEAT SWITCH", value) or ok
         return self.send(b"PITOT_HEAT_ON" if on else b"PITOT_HEAT_OFF", 0) or ok
 
-    def seatbelts(self, on: bool = True) -> bool:
+    def seatbelts(self, on: bool = True, current_on: bool | None = None) -> bool:
         adapter = self._adapter
         if adapter is not None:
             res = adapter.seatbelts(on)
             if res is not None:
                 return res
+        if current_on is None:
+            state = getattr(self.sim, "_state", None)
+            if state is not None and hasattr(state, "seatbelt_sign"):
+                current_on = bool(state.seatbelt_sign)
+        if self.write("CABIN SEATBELTS ALERT SWITCH", 1.0 if on else 0.0):
+            return True
+        if current_on is not None and bool(current_on) == bool(on):
+            return True
         return self.send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
 
     def _light(self, variable: str, root: bytes, on: bool) -> bool:
@@ -881,7 +918,7 @@ class FlightDirector:
     def strobes(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:
-            res = adapter.exterior_light("beacon", on)
+            res = adapter.exterior_light("strobe", on)
             if res is not None:
                 return res
         return self._light("LIGHT STROBE", b"STROBES", on)
@@ -982,15 +1019,9 @@ class FlightDirector:
         return self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
 
     def all_starters(self, on: bool = True) -> bool:
-        """Every engine's starter, the explicit ``SET`` forms only:
-        ``TOGGLE_ALL_STARTERS`` would flip a starter already cranking
-        back off as readily as it turns stopped ones on -- never a
-        fallback for a start that has to hold. The per-engine names
-        carry the ask because ``STARTER_SET``, the old all-engines
-        name, is not on every simulator; it stays as the last resort
-        for a sim that has only the generic."""
+        """Every engine's starter, explicit per-engine SET forms across all slots."""
         ok = False
-        for engine in range(1, 5):
+        for engine in self._engine_slots():
             ok = self.starter(on, engine) or ok
         return ok or self.send(b"STARTER_SET", 1 if on else 0)
 

@@ -32,8 +32,10 @@ class PlumbingMixin:
         The engine swaps ``self.sim`` when the simulator reconnects, so a
         director holding the old source is remade rather than kept.
         """
-        if self._dir is None or self._dir.sim is not self.sim:
-            self._dir = FlightDirector(self.sim, self._ap_mode)
+        cur = getattr(self, "_dir", None)
+        sim = getattr(self, "sim", None)
+        if cur is None or cur.sim is not sim:
+            self._dir = FlightDirector(sim, getattr(self, "_ap_mode", "managed"))
         return self._dir
 
     @property

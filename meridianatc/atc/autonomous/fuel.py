@@ -13,6 +13,18 @@ from ._shared import (
 class FuelMixin:
     # -- fuel planning -------------------------------------------------------
 
+    def _is_electric(self, state) -> bool:
+        """Whether the aircraft is electrically propelled or unpowered (glider)."""
+        if state is not None and bool(getattr(state, "is_electric", False)):
+            return True
+        from ..aircraft_catalog import profile_for
+        code = (getattr(state, "type_code", "") or "").strip().upper() if state is not None else ""
+        if not code:
+            code = (getattr(getattr(getattr(self, "session", None), "aircraft", None),
+                            "type_code", "") or "").strip().upper()
+        title = (getattr(state, "title", "") or "") if state is not None else ""
+        return profile_for(code, title, state).propulsion in ("electric", "glider")
+
     def _is_turbine(self, state) -> bool:
         """Whether the aeroplane burns Jet-A: a jet, a turboprop or a
         turbine helicopter does; a piston -- including a piston
@@ -67,6 +79,8 @@ class FuelMixin:
         order, where erring costs a fuller tank rather than a distress,
         the engine type's rough figure stands in.
         """
+        if self._is_electric(state):
+            return 0.0
         flow = float(getattr(state, "est_fuel_flow_pph", 0.0) or 0.0)
         if flow > 0.0 or not estimate:
             return flow
