@@ -50,6 +50,20 @@ def test_trim_learned_then_preloaded():
         adapt.trim("throttle"), abs=0.05)
 
 
+def test_reset_does_not_learn_an_unsettled_lever_as_trim():
+    """A phase boundary is not a trimmed state: the lever may still be
+    correcting a large error, and writing that transient down as trim
+    makes the next phase open at the wrong power."""
+    adapt = Adaptation()
+    pid = AdaptivePid("throttle", adapt,
+                      PidTerms(kp=0.1, ki=0.5, deadband=0.5,
+                               low=0.0, high=1.0),
+                      clock=Clock())
+    pid.update(10.0, dt=0.25)
+    pid.reset()
+    assert adapt.trim("throttle") == pytest.approx(0.0)
+
+
 def test_gain_grows_when_saturated_and_unanswered():
     adapt = Adaptation()
     pid = AdaptivePid("collective", adapt,

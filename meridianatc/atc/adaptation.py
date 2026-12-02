@@ -448,8 +448,12 @@ class AdaptivePid(Pid):
 
     def reset(self, output: float | None = None) -> None:
         # What the loop converged to is learned before it is forgotten.
-        if self._adapt.enabled and self._base_terms.ki \
-                and self._out is not None:
+        # A phase change is not itself convergence: only an output holding
+        # the last error inside the deadband is trim. Learning any lever
+        # position at the boundary would write the climb's transient power
+        # down as the next phase's resting trim.
+        settled = self._prev_error is not None             and abs(self._prev_error) < self._base_terms.deadband
+        if self._adapt.enabled and self._base_terms.ki                 and self._out is not None and settled:
             self._adapt.learn_trim(self.channel, self._out, blend=0.5)
         super().reset(output)
         # A phase boundary is not evidence of anything: the saturation
