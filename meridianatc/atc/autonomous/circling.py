@@ -315,6 +315,15 @@ class CirclingMixin:
                     and off_course <= 45.0):
                 return True
 
+        # A before-landing card still being worked below a thousand feet
+        # is an unstable approach in the procedural sense, even when the
+        # flight path itself is inside every number. Missing cards are not
+        # debts; genuinely unfinished ones are.
+        if 0.0 < agl < 1000.0 \
+                and self.state.configured == "flaps_final" \
+                and not self._checklist_ready("before_landing"):
+            return True
+
         # Unstable low down: sink rate, bank, or speed far off.
         if 0 < agl < 500.0:
             vs = state.vertical_speed_fpm or 0.0
@@ -525,7 +534,8 @@ class CirclingMixin:
         # still touch, and come up once the climb is established.
         # Flaps one stage up, not all the way: the go-around flap setting.
         self._flaps_up_one_detent(state, d)
-        if getattr(state, "gear_down", False) and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0:
+        if (getattr(state, "gear_down", False)
+                and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         self.state.stabilized = False
         self.state.configured = ""
@@ -560,7 +570,8 @@ class CirclingMixin:
     def _fly_go_around(self, state, now: float) -> None:
         """Climb away on the missed approach, then set up again."""
         d = self.director
-        if getattr(state, "gear_down", False)                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0:
+        if (getattr(state, "gear_down", False)
+                and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         elapsed = now - self.state.go_around_at
         # Initial: pitch and power; after positive rate, clean up. The
@@ -620,9 +631,17 @@ class CirclingMixin:
                 self.state.missed_nav = None
         assigned = float(getattr(self.session, "assigned_altitude_ft", 0.0)
                          or 0.0)
-        target = max(self.state.missed_alt_ft or 0.0, assigned)
+        # An altitude ATC assigns after the missed approach begins is the
+        # clearance, even when it is lower than the published missed-
+        # approach altitude. Only absent such an instruction does the
+        # procedure's own altitude own the climb.
+        target = assigned or (self.state.missed_alt_ft or 0.0)
         if guidance is not None and not guidance.done:
-            target = max(target, float(guidance.altitude_ft or 0.0))
+            if not assigned:
+                # Procedure constraints own the climb only absent an ATC
+                # clearance; a lower assigned level-off is a clearance to
+                # stop below the published climb, never a suggestion.
+                target = max(target, float(guidance.altitude_ft or 0.0))
             remaining = target - (state.altitude_ft or 0.0)
             self._apply_flight_director(
                 state,

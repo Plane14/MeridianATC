@@ -108,10 +108,9 @@ class WeatherOpsMixin:
         a convective cell, as an IFR crew should. If penetration is imminent
         and no answer has come, safety outranks the clearance and the crew
         deviates while telling ATC."""
-        if self._is_helicopter or self._heli is not None \
-                or self.state.phase not in (AutonomousPhase.CLIMB,
-                                            AutonomousPhase.CRUISE,
-                                            AutonomousPhase.DESCENT) \
+        if self.state.phase not in (AutonomousPhase.CLIMB,
+                                    AutonomousPhase.CRUISE,
+                                    AutonomousPhase.DESCENT) \
                 or getattr(state, "on_ground", True):
             return
         session = self.session
@@ -1097,8 +1096,6 @@ class WeatherOpsMixin:
         # as much a plan as a wing's is.
         if getattr(self.session, "ifr", False):
             return True
-        if self._is_helicopter:
-            return False
         from .. import aircraft_class as ac
         cls = getattr(self, "_aircraft_class", "") or ac.AIRLINER
         if cls in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN):

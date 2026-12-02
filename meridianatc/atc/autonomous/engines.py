@@ -181,11 +181,13 @@ class EnginesMixin:
             if itt is not None and itt_ceiling \
                     and float(itt) > itt_ceiling + self._MARGIN_ITT:
                 over.append(f"itt{tag}")
+        rpm_ceiling = float(getattr(state, "max_rated_rpm", 0.0) or 0.0) \
+            or lim.rpm_max
         for name in engine_vars("eng_rpm"):
             rpm = getattr(state, name, None)
             tag = "" if name == "eng_rpm" else " #" + name[3:].split("_", 1)[0]
-            if rpm is not None and lim.rpm_max \
-                    and float(rpm) > lim.rpm_max + self._MARGIN_RPM:
+            if rpm is not None and rpm_ceiling \
+                    and float(rpm) > rpm_ceiling + self._MARGIN_RPM:
                 over.append(f"rpm{tag}")
         for name in engine_vars("eng_torque_pct"):
             tq = getattr(state, name, None)

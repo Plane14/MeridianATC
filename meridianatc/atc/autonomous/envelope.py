@@ -94,8 +94,9 @@ class EnvelopeMixin:
         through SimConnect; its documented operational stand-in is
         DESIGN CRUISE ALT, the value its own ATC/flight planner uses.
         """
-        declared = (float(getattr(state, "service_ceiling_ft", 0.0) or 0.0)
-                    or float(getattr(state, "design_cruise_alt_ft", 0.0) or 0.0))
+        service = float(getattr(state, "service_ceiling_ft", 0.0) or 0.0)
+        cruise = float(getattr(state, "design_cruise_alt_ft", 0.0) or 0.0)
+        declared = min(service, cruise) if service and cruise else service or cruise
         physiological = self._physiological_ceiling(state)
         if declared and physiological:
             return min(declared, physiological)
@@ -153,6 +154,9 @@ class EnvelopeMixin:
         max_ias = env.vmo_kt or env.vne_kt or perf.cruise_kt * 1.35
         if design_vc > 0.0:
             max_ias = min(max_ias, design_vc)
+        max_indicated = float(getattr(state, "max_indicated_kt", 0.0) or 0.0)
+        if max_indicated > 0.0:
+            max_ias = min(max_ias, max_indicated)
         if barber > 0.0:
             max_ias = min(max_ias, barber * 0.95)
         vs1 = env.vs1_kt
@@ -168,11 +172,11 @@ class EnvelopeMixin:
             stall = vs1 + (vs0 - vs1) * flap_fraction
         else:
             stall = vs0 or vs1 or 0.0
-        flap_max = env.vfe_kt or self._config_limits()[0]
+        flap_max = env.vfe_kt or self._config_limits(state)[0]
         # Vlo is the speed at which the gear may be operated; Vle is the
         # speed at which it may remain down. The extension gate uses the
         # former; speed commands in configuration must respect the latter.
-        gear_operate = env.vlo_kt or self._config_limits()[1]
+        gear_operate = env.vlo_kt or self._config_limits(state)[1]
         gear_extended = env.vle_kt or gear_operate
         max_mach = env.mmo or float(getattr(state, "mach_max_operate", 0.0)
                                     or getattr(state, "barber_pole_mach", 0.0) or 0.0)
@@ -211,7 +215,7 @@ class EnvelopeMixin:
             return 2.5, -1.0
         return 3.8, -1.5
 
-    def _config_limits(self) -> tuple[float, float]:
+    def _config_limits(self, state=None) -> tuple[float, float]:
         """(max speed for any flap, for the gear down), by class.
 
         An airliner works to roughly 250/265; a light aeroplane's manual
@@ -219,11 +223,17 @@ class EnvelopeMixin:
         cruise figure is the proxy: it is the class's idea of how big the
         aeroplane is.
         """
+        flap = float(getattr(state, "flap_max_kt", 0.0) or 0.0)
+        gear = float(getattr(state, "gear_max_kt", 0.0) or 0.0)
+        if flap > 0.0 and gear > 0.0:
+            return flap, gear
         if self.performance.cruise_kt >= 230.0:
-            return 250.0, 265.0
-        if self.performance.cruise_kt >= 140.0:
-            return 200.0, 200.0
-        return 110.0, 130.0
+            fallback = (250.0, 265.0)
+        elif self.performance.cruise_kt >= 140.0:
+            fallback = (200.0, 200.0)
+        else:
+            fallback = (110.0, 130.0)
+        return flap or fallback[0], gear or fallback[1]
 
     def _safe_speed(self, state, kt: float, lim: dict | None = None) -> float:
         """An indicated-airspeed command inside the envelope.

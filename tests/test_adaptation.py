@@ -294,3 +294,33 @@ def test_assist_leaves_a_dead_tick_alone():
     before = pid._assist
     pid.update(8.0, dt=60.0)               # a resumed tick, not a held one
     assert pid._assist == before
+
+
+def test_a_malformed_entry_does_not_discard_the_rest_of_the_store():
+    got = adaptation.Adaptation.from_dict({
+        "schema": adaptation.STORE_SCHEMA,
+        "trims": {"throttle": 0.42, "bad": "not-a-number"},
+        "scales": {"steer": 1.4, "bad": None},
+        "signs": {"steer": -3, "bad": "x"},
+        "values": {"steer.authority": 2.0, "bad": float("nan")},
+    })
+    assert got.trim("throttle") == pytest.approx(0.42)
+    assert got.scale("steer") == pytest.approx(1.4)
+    assert got.sign("steer") == -1
+    assert got.value("steer.authority") == pytest.approx(2.0)
+    assert "bad" not in got.trims
+    assert "bad" not in got.scales
+    assert "bad" not in got.signs
+    assert "bad" not in got.values
+
+
+def test_learned_trim_preload_never_pre_winds_past_the_output_clamp():
+    store = adaptation.Adaptation()
+    store.learn_trim("throttle", 3.0)
+    pid = adaptation.AdaptivePid(
+        "throttle", store,
+        adaptation.PidTerms(kp=0.01, ki=0.02, low=0.0, high=1.0),
+        clock=Clock())
+    pid.reset()
+    assert pid._i <= 1.0 / 0.02
+

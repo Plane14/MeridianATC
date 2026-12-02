@@ -458,3 +458,21 @@ def test_close_weather_waits_out_a_busy_frequency_before_emergency_deviation():
 
     assert not fo.session.deviating
     assert not fo.session.weather_deviation_at
+
+
+def test_rotorcraft_also_requests_enroute_weather_deviations():
+    """Rotorcraft use the same convective-weather scan as fixed-wing
+    traffic; the rotorcraft-specific part is only which control loop
+    flies the approved deviation."""
+    from meridianatc.weather.enroute import AvoidancePlan
+
+    fo = _fo_weather_fixture()
+    fo._is_helicopter = True
+    fo._heli = object()
+    plan = AvoidancePlan(True, "left", 20, 25, 300.0, "cell", "xplane-radar", 30.0)
+    fo._enroute_weather_plan = lambda state: plan
+    state = AircraftState(on_ground=False)
+    now = time.monotonic()
+    fo._watch_enroute_convection(state, now)
+    fo._fo_say.assert_called_once_with("weather_deviation")
+    assert fo._weather_deviation_requested_at == now

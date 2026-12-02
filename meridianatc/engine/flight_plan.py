@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 from ._shared import (
     decision,
@@ -190,10 +191,18 @@ class FlightPlanMixin:
         # ident the navdata knows as a field is one, whatever the box
         # called it; unchecked, the route's destination stays the last
         # flight's and a leg to LEVX is announced as a leg to LECO.
-        for f in (fixes[0], fixes[-1]):
-            if f.ident not in airports \
-                    and self.navdb.airport(f.ident) is not None:
+        navdb = getattr(self, "navdb", None)
+        for index in (0, len(fixes) - 1):
+            f = fixes[index]
+            if f.ident not in airports and navdb is not None                     and navdb.airport(f.ident) is not None:
                 airports.append(f.ident)
+            if f.ident in airports and f.kind != "apt":
+                # The box typed an endpoint as a waypoint; the navdata's
+                # ICAO ident is stronger evidence. Kept as a waypoint it
+                # is neither skipped as a leg target nor excluded from
+                # cruise inference, and its threshold elevation can be
+                # read as the flight level.
+                fixes[index] = replace(f, kind="apt")
         # The FMS carries no filed cruise field -- only each leg's
         # altitude. The highest en-route one is the flight's level,
         # which is how the cruise reaches the session instead of the
@@ -205,7 +214,6 @@ class FlightPlanMixin:
         # or under it simply files nothing.
         origin_ft = 0.0
         if airports:
-            navdb = getattr(self, "navdb", None)
             airport = navdb.airport(airports[0]) if navdb is not None \
                 else None
             origin_ft = float(getattr(airport, "elev_ft", 0.0) or 0.0) \

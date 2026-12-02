@@ -220,6 +220,11 @@ DATAREFS = {
     "design_vc_kt": ("sim/aircraft/view/acf_Vno", 1),
     "barber_pole_kt": ("sim/aircraft/view/acf_Vne", 1),
     "mach_max_operate": ("sim/aircraft/view/acf_Mmo", 1),
+    # Plane Maker's published flap and gear ceilings. Vfe is the full-flap
+    # ceiling (the first-detent value is not exposed as a dataref); Vle
+    # lives in the overflow block on X-Plane 12.
+    "flap_max_kt": ("sim/aircraft/view/acf_Vfe", 1),
+    "gear_max_kt": ("sim/aircraft/overflow/acf_Vle", 1),
     "nav1_cdi": ("sim/cockpit2/radios/indicators/nav1_hdef_dots_pilot", 127 / 2.5),
     "nav1_gsi": ("sim/cockpit2/radios/indicators/nav1_vdef_dots_pilot", 119 / 2.5),
     "nav1_has_glideslope": ("sim/cockpit2/radios/indicators/nav1_display_vertical", 1),
@@ -1774,7 +1779,8 @@ class XPlaneSource:
         # The reference client pads the plan to 1400 bytes; a longer one
         # is sent whole and its own datagram length ends it.
         try:
-            self._packet(b"FPLN\0" + payload.ljust(max(1400, len(payload))))
+            self._packet(b"FPLN\0" + payload.ljust(
+                max(1400, len(payload)), b"\x00"))
             return True
         except OSError:
             return False

@@ -972,6 +972,10 @@ class SimConnectSource:
         # telemetry loop would be absurd.
         self._prop_rotation_title = ""
         self._prop_rotation_dirs: tuple[float, ...] = ()
+        # The rest of the package's static envelope, cached with the same
+        # title: certified ceiling, reference speeds and rated piston RPM.
+        self._aircraft_config_title = ""
+        self._aircraft_config = None
         # How often each variable that has never answered has been asked.
         self._silent: dict[str, int] = {}
         self._state = AircraftState()
@@ -1697,6 +1701,31 @@ class SimConnectSource:
                     self._prop_rotation_dirs = ()
                 self._prop_rotation_title = state.title
             state.prop_rotation_dirs = self._prop_rotation_dirs
+        if state.title and state.title != self._aircraft_config_title:
+            from .msfsconfig import aircraft_config
+            try:
+                self._aircraft_config = aircraft_config(state.title)
+            except Exception:
+                log.info("could not read aircraft configuration for %s",
+                         state.title, exc_info=True)
+                self._aircraft_config = None
+            self._aircraft_config_title = state.title
+        cfg = self._aircraft_config
+        if cfg is not None:
+            if cfg.certified_ceiling_ft > 0.0:
+                state.service_ceiling_ft = cfg.certified_ceiling_ft
+            if cfg.cruise_alt_ft > 0.0:
+                state.design_cruise_alt_ft = cfg.cruise_alt_ft
+            if cfg.max_indicated_kt > 0.0:
+                state.max_indicated_kt = cfg.max_indicated_kt
+            if cfg.flap_max_kt > 0.0:
+                state.flap_max_kt = cfg.flap_max_kt
+            if cfg.gear_max_kt > 0.0:
+                state.gear_max_kt = cfg.gear_max_kt
+            if cfg.max_mach > 0.0 and not state.mach_max_operate:
+                state.mach_max_operate = cfg.max_mach
+            if cfg.max_rated_rpm > 0.0:
+                state.max_rated_rpm = cfg.max_rated_rpm
         model = msfs_model_key(state.title)
         if model != self._model:
             # A new aeroplane, or the title just answered. Rebuild the

@@ -260,17 +260,31 @@ class Adaptation:
     def from_dict(cls, data: dict) -> Adaptation:
         found = cls()
         try:
-            found.trims = {str(k): float(v)
-                           for k, v in data.get("trims", {}).items()
-                           if math.isfinite(float(v))}
-            found.scales = {str(k): max(SCALE_LO, min(SCALE_HI, float(v)))
-                            for k, v in data.get("scales", {}).items()
-                            if math.isfinite(float(v))}
-            found.signs = {str(k): max(-5, min(5, int(v)))
-                           for k, v in data.get("signs", {}).items()}
-            found.values = {str(k): float(v)
-                            for k, v in data.get("values", {}).items()
-                            if math.isfinite(float(v))}
+            def numbers(section):
+                out = {}
+                raw = data.get(section, {})
+                if not isinstance(raw, dict):
+                    return out
+                for key, value in raw.items():
+                    try:
+                        number = float(value)
+                    except (TypeError, ValueError):
+                        continue
+                    if math.isfinite(number):
+                        out[str(key)] = number
+                return out
+
+            found.trims = numbers("trims")
+            found.scales = {k: max(SCALE_LO, min(SCALE_HI, v))
+                            for k, v in numbers("scales").items()}
+            signs = data.get("signs", {})
+            if isinstance(signs, dict):
+                for key, value in signs.items():
+                    try:
+                        found.signs[str(key)] = max(-5, min(5, int(value)))
+                    except (TypeError, ValueError):
+                        continue
+            found.values = numbers("values")
             if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
                 found.scales = {}
                 found.values = {
@@ -514,6 +528,7 @@ class AdaptivePid(Pid):
             trim = self._adapt.trim(self.channel, default=0.0)
             if trim:
                 t = self.terms
+                trim = max(t.low, min(t.high, trim))
                 cap = t.integral_cap / t.ki
                 self._i = max(-cap, min(cap, trim / t.ki))
 

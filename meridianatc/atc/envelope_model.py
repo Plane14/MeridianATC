@@ -162,7 +162,8 @@ def resolve_envelope(
     # Config speeds: sim/autofly/type spec before cruise-speed proxy.
     def_vfe, def_gear = (250.0, 265.0) if cruise_kt >= 230.0 else ((200.0, 200.0) if cruise_kt >= 140.0 else (110.0, 130.0))
     vfe = float(
-        (getattr(state, "design_vfe_kt", 0.0) if state is not None else 0.0)
+        (getattr(state, "flap_max_kt", 0.0) if state is not None else 0.0)
+        or (getattr(state, "design_vfe_kt", 0.0) if state is not None else 0.0)
         or af_perf.get("vfeKnots", 0.0)
         or spec.get("vfe", 0.0)
         or def_vfe
@@ -174,7 +175,8 @@ def resolve_envelope(
         or def_gear
     )
     vle = float(
-        (getattr(state, "design_vle_kt", 0.0) if state is not None else 0.0)
+        (getattr(state, "gear_max_kt", 0.0) if state is not None else 0.0)
+        or (getattr(state, "design_vle_kt", 0.0) if state is not None else 0.0)
         or af_perf.get("vleKnots", 0.0)
         or spec.get("vle", 0.0)
         or vlo
@@ -188,7 +190,8 @@ def resolve_envelope(
         or 0.0
     )
     vmo = float(
-        (getattr(state, "barber_pole_kt", 0.0) if state is not None else 0.0)
+        (getattr(state, "max_indicated_kt", 0.0) if state is not None else 0.0)
+        or (getattr(state, "barber_pole_kt", 0.0) if state is not None else 0.0)
         or af_perf.get("vmoKnots", 0.0)
         or spec.get("vmo", 0.0)
         or spec.get("vne", 0.0)
@@ -222,9 +225,15 @@ def resolve_envelope(
         else (ac_class in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN) or vlo > 0.0 and code not in ("C172", "PA18", "ASK21", "A103"))
     )
 
+    service_ceiling = float(
+        getattr(state, "service_ceiling_ft", 0.0) if state is not None else 0.0)
+    cruise_ceiling = float(
+        getattr(state, "design_cruise_alt_ft", 0.0) if state is not None else 0.0)
+    declared_ceiling = (min(service_ceiling, cruise_ceiling)
+                        if service_ceiling and cruise_ceiling
+                        else service_ceiling or cruise_ceiling)
     ceiling_ft = float(
-        (getattr(state, "service_ceiling_ft", 0.0) if state is not None else 0.0)
-        or (getattr(state, "design_cruise_alt_ft", 0.0) if state is not None else 0.0)
+        declared_ceiling
         or af_perf.get("ceilingFt", 0.0)
         or spec.get("ceiling_ft", 0.0)
         or getattr(performance, "ceiling_ft", 0.0)

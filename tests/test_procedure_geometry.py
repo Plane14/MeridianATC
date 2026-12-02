@@ -271,3 +271,24 @@ def test_an_approach_navigator_carries_the_published_vpa_angle():
     assert guide.altitude_ft == pytest.approx(69.0)
     assert guide.altitude_distance_nm == pytest.approx(3.0, abs=0.15)
     assert guide.vpa_ft_per_nm == pytest.approx(585.0, rel=0.03)
+
+
+def test_procedure_speed_limit_is_a_ceiling_not_a_target():
+    from meridianatc.atc.procedure_legs import ProcedureNavigator, TerminalProcedure
+    legs = [
+        _leg("IF", fix_ident="AAA", lat=50.0, lon=0.0),
+        _leg("TF", fix_ident="BBB", lat=50.05, lon=0.0,
+             speed_limit_kt=180.0, index=1),
+    ]
+    transition = ProcedureTransition(name="STAR", legs=tuple(legs))
+    procedure = TerminalProcedure(name="STAR", kind="star",
+                                  transitions={"": transition})
+    state = SimpleNamespace(latitude=50.01, longitude=0.0,
+                            altitude_ft=5000.0)
+
+    slower = ProcedureNavigator(procedure, transition,
+                                start=(50.0, 0.0), fallback_speed_kt=160.0)
+    faster = ProcedureNavigator(procedure, transition,
+                                start=(50.0, 0.0), fallback_speed_kt=200.0)
+    assert slower.guidance(state).speed_kt == pytest.approx(160.0)
+    assert faster.guidance(state).speed_kt == pytest.approx(180.0)

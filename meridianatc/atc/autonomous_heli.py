@@ -190,7 +190,8 @@ class HeliProfile:
 def _heli_profile(cruise_tas: float, approach_ias: float, roc_fpm: float,
                   ceiling_ft: float, low_g: float = 0.2,
                   auto_kt: float = 0.0,
-                  auto_flare_ft: float = 40.0) -> HeliProfile:
+                  auto_flare_ft: float = 40.0,
+                  vne_kt: float = 0.0) -> HeliProfile:
     """Derive a profile from the database's raw figures, clamped to what
     a light helicopter envelope looks like.
 
@@ -208,7 +209,7 @@ def _heli_profile(cruise_tas: float, approach_ias: float, roc_fpm: float,
         ias_approach_kt=approach,
         climb_vs_fpm=climb,
         max_vs_fpm=min(climb * 1.5, 2000.0),
-        max_ias_kt=min(cruise + 30.0, 160.0),
+        max_ias_kt=(vne_kt or min(cruise + 30.0, 160.0)),
         ceiling_ft=ceiling_ft,
         transition_kt=clamp(cruise * 0.4, 30.0, 60.0),
         landing_vs_fpm=-clamp(roc_fpm * 0.3, 200.0, 400.0),
@@ -228,43 +229,43 @@ _HELI_PROFILES: dict[str, HeliProfile] = {
     # Robinson R44: piston, 110 kt, 1,000 fpm. Teetering rotor. The POH's
     # autorotation speed is ~65 KIAS with the flare at about 40 ft.
     "R44": _heli_profile(110, 80, 1000, 14000, low_g=0.4,
-                         auto_kt=65.0, auto_flare_ft=40.0),
+                         auto_kt=65.0, auto_flare_ft=40.0, vne_kt=130.0),
     # Robinson R22 Beta II: X-Plane 12's native rotorcraft. ~96 KIAS
     # cruise, VNE 102 KIAS, ~1,000 fpm, teetering rotor; the RFM's
     # autorotation window centres on ~70 KIAS with the flare at 40 ft.
     "R22": _heli_profile(96, 55, 1000, 14000, low_g=0.4,
-                         auto_kt=70.0, auto_flare_ft=40.0),
+                         auto_kt=70.0, auto_flare_ft=40.0, vne_kt=102.0),
     # Airbus H125 / Leonardo H125 and the AS350 family via Bell 430.
-    "H125": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0),
-    "B407": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0),
-    "R66": _heli_profile(130, 60, 1400, 14600, low_g=0.4, auto_kt=65.0),
+    "H125": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=155.0),
+    "B407": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=140.0),
+    "R66": _heli_profile(130, 60, 1400, 14600, low_g=0.4, auto_kt=65.0, vne_kt=140.0),
     # Leonardo H145 / EC145 via the EC135 row.
-    "H145": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0),
+    "H145": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
     # Airbus H160 has no database row; EC35 is its closest published kin.
-    "H160": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0),
+    "H160": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=150.0),
     # Eurocopter EC130/135/145 family.
-    "EC30": _heli_profile(135, 90, 1500, 20000),
-    "EC35": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0),
-    "EC45": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0),
+    "EC30": _heli_profile(135, 90, 1500, 20000, vne_kt=145.0),
+    "EC35": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
+    "EC45": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
     # Airbus AS365 Dauphin via the medium-twin row.
-    "AS50": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0),
+    "AS50": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0, vne_kt=145.0),
     # Bell 206 light single. Teetering rotor; the auto speed is inside
     # the 52-75 KIAS window the RFM draws.
-    "B06": _heli_profile(120, 80, 1350, 13500, low_g=0.4, auto_kt=60.0),
+    "B06": _heli_profile(120, 80, 1350, 13500, low_g=0.4, auto_kt=60.0, vne_kt=130.0),
     # Bell 412 / Agusta A139 medium twin. The 412 is also teetering.
-    "A139": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0),
+    "A139": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0, vne_kt=140.0),
     "B412": _heli_profile(125, 60, 1300, 20000, low_g=0.4,
-                          auto_flare_ft=75.0),
+                          auto_flare_ft=75.0, vne_kt=140.0),
     # Sikorsky S-76 medium-lift twin.
-    "S76": _heli_profile(150, 60, 1800, 13800, auto_flare_ft=75.0),
+    "S76": _heli_profile(150, 60, 1800, 13800, auto_flare_ft=75.0, vne_kt=155.0),
     # Leonardo AW109 light-medium twin.
-    "A109": _heli_profile(140, 100, 1900, 19600),
+    "A109": _heli_profile(140, 100, 1900, 19600, vne_kt=168.0),
     # Airbus AS332 Super Puma heavy twin.
-    "AS32": _heli_profile(140, 90, 1500, 17000, auto_flare_ft=75.0),
+    "AS32": _heli_profile(140, 90, 1500, 17000, auto_flare_ft=75.0, vne_kt=150.0),
     # Bell UH-1 utility single. Teetering rotor; the book's auto entry
     # is 75-90 KIAS.
     "UH1": _heli_profile(110, 60, 1755, 19000, low_g=0.4,
-                         auto_kt=75.0, auto_flare_ft=60.0),
+                         auto_kt=75.0, auto_flare_ft=60.0, vne_kt=124.0),
 }
 
 

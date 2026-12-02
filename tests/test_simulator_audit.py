@@ -730,3 +730,30 @@ def test_nav_frequency_decoding_distinguishes_khz_from_hz():
     assert sources.decode_nav_frequency(350_000) == pytest.approx(0.350)
     assert sources.decode_nav_frequency(110_300) == pytest.approx(110.300)
     assert sources.decode_nav_frequency(110_300_000) == pytest.approx(110.300)
+
+
+def test_fms_airport_endpoints_mistyped_as_waypoints_are_still_airports():
+    """Some FMS read-backs type the endpoints as waypoints. The navdata's
+    ICAO ident retypes them: they are not en-route legs, and a threshold
+    elevation is never the cruise level."""
+    pytest.importorskip("scipy")
+    from meridianatc.engine.flight_plan import FlightPlanMixin
+
+    planner = FlightPlanMixin()
+    known = {"LECO": SimpleNamespace(elev_ft=327.0),
+             "LECU": SimpleNamespace(elev_ft=2000.0)}
+    planner.navdb = SimpleNamespace(airport=known.get)
+    route = planner._route_from_fms([
+        {"i": 0, "t": 512, "id": "LECO", "alt": 327,
+         "lat": 43.30, "lon": -8.38, "active": False},
+        {"i": 1, "t": 512, "id": "FORNO", "alt": 8000,
+         "lat": 43.70, "lon": -8.10, "active": False},
+        {"i": 2, "t": 512, "id": "LECU", "alt": 2000,
+         "lat": 40.37, "lon": -3.78, "active": False},
+    ])
+
+    assert route is not None
+    assert route.origin == "LECO" and route.destination == "LECU"
+    assert route.fixes[0].kind == "apt"
+    assert route.fixes[-1].kind == "apt"
+    assert route.cruise_ft == 8000
