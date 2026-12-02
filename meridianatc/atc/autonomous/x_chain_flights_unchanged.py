@@ -240,7 +240,11 @@ class _Chain_flights_unchanged:
         """Create a flight plan dictionary for the leg."""
         distance = haversine_nm(origin.lat, origin.lon,
                                 destination.lat, destination.lon)
-        ifr = not self._is_helicopter
+        # Rotorcraft file IFR as themselves: the controller's clearances,
+        # vectors and altitude assignments are aircraft-type independent,
+        # and the rotorcraft automation now honours them. Only the low
+        # cruise levels remain helicopter-specific.
+        ifr = True
         cruise_ft = self._cruise_altitude(origin, destination, distance, ifr)
 
         return {
@@ -250,7 +254,7 @@ class _Chain_flights_unchanged:
             "destination_name": destination.name,
             "distance_nm": round(distance),
             "cruise_altitude_ft": cruise_ft,
-            "ifr": not self._is_helicopter,
+            "ifr": ifr,
             "aircraft_type": self.state.aircraft_type,
         }
 

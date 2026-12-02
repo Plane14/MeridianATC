@@ -60,6 +60,12 @@ class _The_checklist_answered:
                     return
                 if active in done or getattr(
                         self, "_checklist_seen_running", False):
+                    # ``seen_running`` without a ``done`` entry means the
+                    # run was abandoned or replaced, not completed; only a
+                    # runner completion is evidence a gate may trust.
+                    if active in done:
+                        self.state.checklists_finished.add(active)
+                        self.state.checklists_missing.discard(active)
                     self._checklist_active = ""
                     self._checklist_seen_running = False
                 elif now - getattr(self, "_checklist_active_since", 0.0) \
@@ -72,6 +78,7 @@ class _The_checklist_answered:
                     # A card removed by the aircraft's files is answered
                     # "there is none" and never enters ``done``; that is
                     # not a reason to block every later phase.
+                    self.state.checklists_missing.add(active)
                     self._checklist_active = ""
                     self._checklist_seen_running = False
             deferred = list(getattr(self.state, "checklist_deferred", []))
@@ -378,6 +385,47 @@ class _The_checklist_answered:
         return (not getattr(runner, "waiting", False)
                 and not getattr(self, "_checklist_active", "")
                 and not getattr(self.state, "checklist_deferred", []))
+
+    def _checklist_ready(self, name: str) -> bool:
+        """Whether a gate may treat the named card as complete.
+
+        A card is ready only after the challenge-and-response runner has
+        completed it (open items included -- they are reported, not hidden)
+        or after the aircraft/rules book has been shown not to contain it.
+        Merely having requested the card is deliberately not enough: the
+        legacy ``checklists_completed`` set records the request so the card
+        is not started twice, not completion of its last item.
+        """
+        if name in getattr(self.state, "checklists_finished", set()) \
+                or name in getattr(self.state, "checklists_missing", set()):
+            return True
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None:
+            return True
+        done = getattr(runner, "done", set())
+        if isinstance(done, (set, frozenset, list, tuple)) and name in done:
+            self.state.checklists_finished.add(name)
+            return True
+        book = getattr(runner, "book", None)
+        try:
+            cards = book.for_rules(getattr(runner, "rules", "vfr")) \
+                if book is not None else {}
+        except Exception:
+            cards = {}
+        if isinstance(cards, dict):
+            if name not in cards:
+                self.state.checklists_missing.add(name)
+                return True
+            return False
+        # Unit harnesses and degraded crew setups sometimes expose a mock
+        # or no usable book. They are not evidence of an unfinished real
+        # card, and a simulator flight must not be immobilised by the test
+        # double. The real ChecklistRunner always has both sets above.
+        return True
+
+    def _checklists_ready(self, *names: str) -> bool:
+        """Whether every named checklist has genuinely finished."""
+        return all(self._checklist_ready(name) for name in names if name)
 
     def _engines_for_checklist(self, want_on: bool) -> bool:
         """The engine-running state a shutdown/start item verifies."""

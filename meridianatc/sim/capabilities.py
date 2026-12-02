@@ -21,6 +21,28 @@ class SimulatorCapabilities:
     pushback_open_ended: bool = False
 
 
+@dataclass(frozen=True)
+class AutomationEnvelope:
+    """What autonomous flight means for one aircraft on one simulator.
+
+    The simulator capability alone used to decide this. That confused the
+    provider with the aeroplane: the same axis support means a complete
+    fixed-wing machine, while a rotorcraft still needs collective, cyclic
+    and pedal control plus rotor-specific procedures. The envelope is the
+    single place that combines the two.
+    """
+
+    simulator: SimulatorCapabilities
+    aircraft_class: str
+    fixed_wing: bool
+    rotorcraft: bool
+    powered_lift: bool
+    axes: bool
+    full_control: bool
+    airborne_autopilot_only: bool
+    ifr_capable: bool
+
+
 _MANUAL = SimulatorCapabilities("Manual / replay")
 _PROVIDERS = {
     "simconnect": SimulatorCapabilities("Microsoft Flight Simulator", True, True, True, True,
@@ -34,11 +56,47 @@ def capabilities(source: str) -> SimulatorCapabilities:
     return _PROVIDERS.get(source, _MANUAL)
 
 
-def autofly_limit(state: AircraftState) -> str:
+def automation_envelope(state: AircraftState) -> AutomationEnvelope:
+    """Combine simulator control support with the aircraft being flown."""
     cap = capabilities(state.source)
-    if not cap.autofly:
+    try:
+        # Local import: the classifier is an ATC concern, while this module
+        # is the low-level simulator capability surface other ATC code reads.
+        from ..atc.aircraft_class import HELICOPTER, POWERED_LIFT, of_state
+        cls = of_state(state).name
+    except Exception:
+        # A partially populated state during connection is still an
+        # aeroplane-shaped aircraft: the conservative fallback below is
+        # fixed-wing airborne assistance, never a pretend helicopter.
+        HELICOPTER, POWERED_LIFT = "helicopter", "powered_lift"
+        cls = ""
+    rotorcraft = cls == HELICOPTER
+    powered_lift = cls == POWERED_LIFT
+    axes = bool(cap.flight_axes)
+    full = bool(cap.autofly and axes)
+    airborne_only = bool(cap.autofly and not axes
+                         and not rotorcraft and not powered_lift)
+    return AutomationEnvelope(
+        simulator=cap,
+        aircraft_class=cls,
+        fixed_wing=not rotorcraft and not powered_lift,
+        rotorcraft=rotorcraft,
+        powered_lift=powered_lift,
+        axes=axes,
+        full_control=full,
+        airborne_autopilot_only=airborne_only,
+        # IFR is a procedure contract, not a fixed-wing feature. Rotorcraft
+        # fly vectors, level/speed assignments and controller clearances;
+        # what they do not borrow is the runway/ILS phase machine.
+        ifr_capable=bool(cap.autofly),
+    )
+
+
+def autofly_limit(state: AircraftState) -> str:
+    env = automation_envelope(state)
+    if not env.simulator.autofly:
         return "Autonomous aircraft control is not available for this source."
-    if not cap.flight_axes and (state.on_ground or state.category == "Helicopter"):
+    if not env.full_control and (state.on_ground or env.rotorcraft):
         return ("Full aircraft control is not available on this simulator. "
                 "Use airborne fixed-wing autopilot assistance; taxi, takeoff, "
                 "landing, go-around and rotorcraft controls remain manual.")

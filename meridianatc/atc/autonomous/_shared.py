@@ -309,8 +309,16 @@ class AutonomousState:
     ap_nav_mode: bool = False
     ap_vs_mode: bool = False
     ap_speed_mode: bool = False
-    # Checklist tracking
+    # Checklist tracking. ``checklists_completed`` is the legacy set of
+    # cards the phase machine has requested; ``checklists_finished`` is
+    # the smaller set whose last item the runner actually completed.
+    # Gates must read the second: a challenge-and-response card is not
+    # done because it was started.
     checklists_completed: set[str] = field(default_factory=set)
+    checklists_finished: set[str] = field(default_factory=set)
+    # Cards requested but absent from this aircraft/rules book. They are
+    # not debts a phase may wait on for ever.
+    checklists_missing: set[str] = field(default_factory=set)
     # Checklists the runner was still busy for: owed in phase order,
     # each started on a later pass rather than abandoned mid-item.
     checklist_deferred: list[str] = field(default_factory=list)

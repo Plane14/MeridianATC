@@ -315,6 +315,15 @@ class _Circling:
                     and off_course <= 45.0):
                 return True
 
+        # A before-landing card still being worked below a thousand feet
+        # is an unstable approach in the procedural sense, even when the
+        # flight path itself is inside every number. Missing cards are not
+        # debts; genuinely unfinished ones are.
+        if 0.0 < agl < 1000.0 \
+                and self.state.configured == "flaps_final" \
+                and not self._checklist_ready("before_landing"):
+            return True
+
         # Unstable low down: sink rate, bank, or speed far off.
         if 0 < agl < 500.0:
             vs = state.vertical_speed_fpm or 0.0

@@ -1089,8 +1089,6 @@ class _Weather:
         # as much a plan as a wing's is.
         if getattr(self.session, "ifr", False):
             return True
-        if self._is_helicopter:
-            return False
         from .. import aircraft_class as ac
         cls = getattr(self, "_aircraft_class", "") or ac.AIRLINER
         if cls in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN):

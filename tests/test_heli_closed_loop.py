@@ -169,3 +169,97 @@ def test_an_engine_failure_is_flown_to_the_ground_not_abandoned(monkeypatch):
     assert plant.touchdown["vs"] > 0.4 * min(steady)
     assert any(name == COLLECTIVE_SET and value > 8000
                for name, value in plant.sent[-40:])
+
+
+def test_an_ifr_rotorcraft_session_is_not_downgraded(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "preflight", monkeypatch)
+    owner.session.ifr = True
+    heli._preflight(plant.state())
+    assert owner.session.ifr is True
+    assert not getattr(owner.state, "ifr_downgraded", False)
+
+
+def test_a_controlled_departure_waits_for_takeoff_clearance(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.brain = SimpleNamespace(issues_clearances=lambda station: True)
+    owner.session.current_station = SimpleNamespace(position="TWR")
+    owner.session.cleared_takeoff = False
+    owner.state.phase_entered_at = clock[0]
+    owner.state.last_radio_at = clock[0]
+    _run(plant, heli, clock, 40.0)
+    assert heli.state.stage == "hover"
+    assert plant.on_ground
+
+
+def test_a_controlled_departure_lifts_after_takeoff_clearance(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.brain = SimpleNamespace(issues_clearances=lambda station: True)
+    owner.session.current_station = SimpleNamespace(position="TWR")
+    owner.session.cleared_takeoff = True
+    _run(plant, heli, clock, 35.0,
+         until=lambda: heli.state.stage == "departure")
+    assert heli.state.stage == "departure"
+
+
+def test_assigned_altitude_and_speed_are_flown_in_climb_and_descent(
+        monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 1200.0, 90.0, 80.0)
+    heli, owner, clock = _heli(plant, "climb", monkeypatch)
+    owner.session.assigned_altitude_ft = 2500.0
+    owner.session.assigned_speed_kt = 70.0
+    calls = []
+    heli._fly = lambda *a, **kw: calls.append(kw)
+    heli._climb(plant.state())
+    heli.state.stage = "descent"
+    heli._descent(plant.state())
+    assert calls[0]["alt_target"] == 2500.0
+    assert calls[0]["ias_target"] == 70.0
+    assert calls[1]["alt_target"] == 2500.0
+    assert calls[1]["ias_target"] == 70.0
+
+
+def test_an_ifr_rotorcraft_collects_its_clearance_before_start(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "clearance", monkeypatch)
+    owner.session.destination = object()
+    owner.session.ifr = True
+    owner.session.clearance_read_back = False
+    owner._ifr_required = lambda state: True
+    owner._clearance_position = lambda: object()
+    owner._clearance_done = lambda: bool(owner.session.clearance_read_back)
+    owner._ensure_systems_on = lambda state: None
+    owner._radio_quiet = lambda: True
+    asked = []
+    owner._request_clearance_via_fo = lambda: asked.append(1) or True
+    owner.CLEARANCE_TIMEOUT = 240.0
+    owner._transition = lambda phase: setattr(owner.state, "phase", phase)
+
+    heli._clearance(plant.state())
+    assert asked
+    assert heli.state.stage == "clearance"
+    owner.session.clearance_read_back = True
+    heli._clearance(plant.state())
+    assert heli.state.stage == "start"
+
+
+def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "clearance", monkeypatch)
+    owner.session.destination = object()
+    owner.session.ifr = True
+    owner._ifr_required = lambda state: True
+    owner._clearance_position = lambda: None
+    owner._clearance_done = lambda: False
+    owner._ensure_systems_on = lambda state: None
+    owner._radio_quiet = lambda: True
+    owner._request_clearance_via_fo = lambda: True
+    owner.CLEARANCE_TIMEOUT = 240.0
+    owner._transition = lambda phase: setattr(owner.state, "phase", phase)
+    owner.state.phase_entered_at = clock[0]
+    owner.state.last_radio_at = clock[0]
+    clock[0] += 13.0
+    heli._clearance(plant.state())
+    assert heli.state.stage == "start"

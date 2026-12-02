@@ -172,7 +172,12 @@ class _The_phase_machine:
         if sub == "engines":
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
+            # It also happens after the before-start card has actually
+            # been completed -- starting one because the card was merely
+            # started is how the FO used to crank through the first item.
             d.parking_brake(True)
+            if not self._checklist_ready("before_start"):
+                return
             out, seen = self._engines_out(state)
             if out or not seen:
                 colimata_model = False
@@ -215,6 +220,10 @@ class _The_phase_machine:
         elif sub == "after_start":
             self._run_checklist_for_phase("after_start")
             d.parking_brake(True)  # set for the push
+            if not self._checklist_ready("after_start"):
+                # The tug does not move the aeroplane through the after-start
+                # items; a started card is still being worked, not complete.
+                return
             self._goto_sub("request")
 
         elif sub == "request":
@@ -456,6 +465,10 @@ class _The_phase_machine:
                 # clearance has been acknowledged, not while that
                 # readback is still owed to the tower.
                 return
+            if not self._checklist_ready("before_takeoff"):
+                # Holding at the bars is exactly where the card is meant
+                # to be finished; the runway is not entered with it open.
+                return
             if not self._departure_possible(state):
                 return
             self._backtrack_turned = False
@@ -473,6 +486,8 @@ class _The_phase_machine:
                 "CTAF", "UNICOM", "INFO", "AFIS", "RDO") \
                 and self.state.last_radio_at >= self.state.phase_entered_at \
                 and now - self.state.phase_entered_at > 20.0:
+            if not self._checklist_ready("before_takeoff"):
+                return
             if not self._departure_possible(state):
                 return
             self.session.cleared_takeoff = True
@@ -1982,6 +1997,12 @@ class _The_phase_machine:
             return
 
         self._configure_final(state)
+        if self.state.configured == "flaps_final":
+            # The before-landing card belongs to the approach, not to the
+            # ten-second flare it used to be started in. It is called as
+            # soon as final configuration is selected so an unfinished
+            # item is still a go-around decision, not a touchdown fact.
+            self._run_checklist_for_phase("before_landing")
 
         # Below ten thousand the landing light is on -- the checklist
         # may have named a switch for it, and where it did not the rule

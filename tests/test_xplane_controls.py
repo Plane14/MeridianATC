@@ -8,7 +8,11 @@ import pytest
 from test_xplane import FakeXPlane, eventually
 
 from meridianatc.atc.ap import FlightDirector
-from meridianatc.sim.capabilities import autofly_limit, capabilities
+from meridianatc.sim.capabilities import (
+    autofly_limit,
+    automation_envelope,
+    capabilities,
+)
 from meridianatc.sim.state import AircraftState
 from meridianatc.sim.xpcontrols import AP, FLAPS, HSI, READS, THROTTLE
 from meridianatc.sim.xplane import EXTRA, XPlaneSource
@@ -231,6 +235,17 @@ def test_capabilities_cover_full_gate_to_gate_control():
     assert not autofly_limit(state)
     state.category = "Helicopter"
     assert not autofly_limit(state)
+    envelope = automation_envelope(state)
+    assert envelope.rotorcraft and envelope.full_control
+    assert envelope.ifr_capable
+    for source in ("xplane", "simconnect"):
+        rotor = automation_envelope(AircraftState(
+            source=source, connected=True, category="Helicopter"))
+        fixed = automation_envelope(AircraftState(
+            source=source, connected=True, category="Airplane",
+            type_code="C172"))
+        assert rotor.full_control and rotor.ifr_capable
+        assert fixed.fixed_wing and fixed.full_control
     assert capabilities("simconnect").flight_axes
     assert autofly_limit(AircraftState(source="manual", connected=True))
 
