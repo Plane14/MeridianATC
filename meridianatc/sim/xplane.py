@@ -1099,10 +1099,14 @@ class XPlaneSource:
         if state.category == "Helicopter":
             prop_rpm = values.get("prop_rpm0")
             des_rpm = values.get("acf_des_rpm0")
-            if prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
-                state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
-            elif "n2_0" in values:
+            if "n2_0" in values:
+                # The free-turbine gauge is the helicopter's Nr. The
+                # prop-speed/design-speed ratio is not: on the stock S76
+                # the design RPM row belongs to a different shaft and
+                # reads a healthy rotor as a 188% overspeed.
                 state.rotor_rpm_pct = values["n2_0"]
+            elif prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
+                state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
             if "rotor_lateral_trim_pct" in values:
                 # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
                 # to MSFS's 0..100 (50 centered) contract.
@@ -1217,8 +1221,15 @@ class XPlaneSource:
             trq_red = 0.0
         if trq is not None and trq_red > 0.0:
             # N-m against the book's ft-lbs red line, the per cent of
-            # rated the collective limit reads.
-            state.eng_torque_pct = trq / (trq_red * 1.35582) * 100.0
+            # rated the collective limit reads. A helicopter's little
+            # piston-style red_hi_TRQ paint is not its transmission
+            # limit: Plane Maker's maximum engine torque is the meaningful
+            # reference there (the stock S76 reads 110 ft-lb against a
+            # 20,557 N-m engine ceiling).
+            reference_nm = trq_red * 1.35582
+            if state.category == "Helicopter" and values.get("acf_max_trq_nm", 0.0) >= 100.0:
+                reference_nm = values["acf_max_trq_nm"]
+            state.eng_torque_pct = trq / reference_nm * 100.0
         if trq is not None:
             state.eng_torque_nm = trq
         # The model's own red lines, where it publishes them as numbers:
