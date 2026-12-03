@@ -3566,3 +3566,26 @@ def test_emergency_checklists_are_in_every_book():
         assert not missing, f"{book}: {missing}"
         for card in wanted:
             assert data["checklists"][card]["items"], f"{book}:{card} empty"
+
+
+def test_a_slow_wrong_way_taxi_answer_still_flips_the_steering_polarity():
+    """LOWS live/C172: a nineteen-per-cent pedal creeping the nose the wrong
+    way at one degree a second never met the old full-pedal, fast-swing gate,
+    so the polarity learner watched the grass approach without acting."""
+    flight = _steerable()
+    flight._adapt = SimpleNamespace(
+        learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
+        set=lambda *a, **k: None)
+    for _ in range(10):
+        flight._pedal_check(0.2, -1.5, gs=1.0)
+    assert flight._pedal_flip is True
+
+
+def test_a_slow_correct_taxi_answer_does_not_flip_the_steering_polarity():
+    flight = _steerable()
+    flight._adapt = SimpleNamespace(
+        learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
+        set=lambda *a, **k: None)
+    for _ in range(10):
+        flight._pedal_check(0.2, 1.5, gs=1.0)
+    assert flight._pedal_flip is False

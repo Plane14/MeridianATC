@@ -330,3 +330,13 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     clock[0] += 13.0
     heli._clearance(plant.state())
     assert heli.state.stage == "start"
+
+
+def test_the_start_opens_the_override_throttle_as_well_as_the_cockpit_lever(monkeypatch):
+    """LOWS live/S76: both turbines lit, but X-Plane's effective throttle
+    stayed zero under the latched override and Nr stalled below the start gate."""
+    from meridianatc.atc.autonomous_heli import HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "start", monkeypatch)
+    heli._start(plant.state())
+    assert (HELI_THROTTLE_SET, 16383) in plant.sent

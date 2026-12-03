@@ -1017,6 +1017,10 @@ class RotorcraftFlight:
             self.state.gov_sent = True
             self._send(ROTOR_CLUTCH_SET, 1)
             self.state.clutch_sent = True
+            # The override throttle is written as well as the cockpit lever:
+            # X-Plane otherwise leaves ENGN_thro_use at zero under the latched
+            # throttle override and a lit turbine spools no higher than idle.
+            self._throttle(AXIS_MAX)
             self._send(ENGINE_START, 1)
             self.state.start_asked_at = time.monotonic()
             self._emit("info", "Engine start requested (best effort)",

@@ -127,12 +127,20 @@ class GroundControlMixin:
             if adapt is not None:
                 adapt.learn(f"steer.authority.{band}", learned, blend=0.5)
                 adapt.learn("steer.authority", learned, blend=0.5)
-        if not vote or abs(prev) < 0.3 or abs(rate) < 3.0 \
-                or gs < 1.0 or streak < 3:
+        # Polarity evidence is not reserved for full pedal and a fast swing.
+        # At taxi-in the demand may be only a couple of tenths and the answer
+        # a slow creep; held the wrong way, that is still the axis answering
+        # backwards, and waiting for a large rate leaves the aeroplane driving
+        # itself onto the grass before the flip is even considered.
+        if not vote or abs(prev) < 0.1 or abs(rate) < 1.0 \
+                or gs < 0.5 or streak < 3:
             return
         adapt = getattr(self, "_adapt", None)
         votes = getattr(self, "_pedal_votes", 0)
-        votes += 1 if (rate > 0.0) == (prev > 0.0) else -1
+        same_way = (rate > 0.0) == (prev > 0.0)
+        if same_way and (abs(prev) < 0.3 or abs(rate) < 3.0):
+            return
+        votes += 1 if same_way else -1
         if votes <= -5:
             self._pedal_flip = not getattr(self, "_pedal_flip", False)
             votes = 3
@@ -404,8 +412,10 @@ class GroundControlMixin:
         if rudder * err > 0.0:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
+        sharp_low_speed_turn = gs < 4.0 and abs(err) >= 25.0
         if state.on_ground and not castor \
-                and not (brake_turn or commit or abs(err) >= 45.0):
+                and not (brake_turn or commit or abs(err) >= 45.0
+                         or sharp_low_speed_turn):
             tracking_cap = max(0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
             if gs > 8.0:
                 tracking_cap = min(tracking_cap, max(0.09, 0.24 - (gs - 8.0) * 0.008))
