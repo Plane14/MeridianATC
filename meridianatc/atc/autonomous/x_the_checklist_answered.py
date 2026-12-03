@@ -1406,7 +1406,17 @@ class _The_checklist_answered:
             # the takeoff roll's high-speed steering law untouched.
             turning = bool(commit) or brake_turn or abs(err) > 8.0 \
                 or abs(rate) > 2.0
-            target_kt = min(target_kt, 2.0 if turning else 4.0)
+            # A genuinely tight castering turn must keep rolling: at a
+            # two-knot target the pull-away power lurches the airframe
+            # straight past it, the overspeed cut then parks the lever at
+            # idle, and the nosewheel simply casters back to straight on
+            # every power-off -- the live SR22 crept forward for minutes
+            # off the LOWS join without the nose ever coming round. A
+            # little more speed is what keeps the inside brake steering
+            # continuously; small corrections stay at walking pace.
+            big_turn = bool(commit) or brake_turn or abs(err) > 30.0
+            target_kt = min(target_kt, 4.0 if big_turn else
+                            (2.5 if turning else 5.0))
         else:
             turning = False
         tight_turn = state.on_ground and (
@@ -1563,7 +1573,22 @@ class _The_checklist_answered:
                         # a held quarter-pedal: more than this at walking
                         # pace stops the inside tyre and pivots the airframe
                         # around it, which is the donut rather than a turn.
-                        brake_amount = min(brake_amount, 0.08)
+                        # But the squeeze scales with the turn being asked:
+                        # a firmer press against a full-rate demand is how
+                        # the corner is made at all -- the flat eight
+                        # percent cap measured out barely four percent on
+                        # the live SR22's learned authority, and its nose
+                        # never came onto the runway heading in minutes of
+                        # creeping.
+                        cap = 0.08 + 0.12 * min(
+                            1.0, abs(brake_rate) / max(1.0, rate_cap))
+                        brake_amount = min(brake_amount, cap)
+                        # And a demand worth answering at all is worth a
+                        # press the tyre can feel: single-digit braking is
+                        # noise against a rolling airframe in either sim,
+                        # whatever the learned authority divides out to.
+                        if brake_amount > 0.0:
+                            brake_amount = max(brake_amount, 0.08)
                     add_left, add_right = ((0.0, brake_amount)
                                            if brake_rate > 0.0 else
                                            (brake_amount, 0.0))
