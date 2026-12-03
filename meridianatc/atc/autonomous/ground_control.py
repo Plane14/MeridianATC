@@ -441,12 +441,13 @@ class GroundControlMixin:
         probe = self._stuck_probe(state, now)
         add_left, add_right = (0.0, 0.0)
         signed_brake = 0.0
-        sharp_stopped_turn = bool(
-            state.on_ground and brake_turn and gs < 1.0 and abs(err) >= 70.0
-            and probe > 0)
+        # Brakes cannot create the breakaway motion a stopped turn needs;
+        # held on the inside wheel they are a chock, exactly as the LOWS
+        # grass recovery showed at full power. Differential braking is
+        # therefore only a rolling-turn aid.
         using_diff_brake = bool(
             state.on_ground and (tail or castor or self._turn_commit or brake_turn)
-            and (gs >= 1.0 or sharp_stopped_turn)
+            and gs >= 1.0
         )
         if using_diff_brake:
             if castor:
@@ -459,14 +460,6 @@ class GroundControlMixin:
                 signed_brake = brake_amount if brake_rate > 0.0 else -brake_amount
             else:
                 add_left, add_right = tailwheel.brake_assist(rudder, gs)
-                if sharp_stopped_turn:
-                    # A ninety-degree apron turn is not a straight-line brake
-                    # application: limited inside-wheel pressure is the way a
-                    # light nosewheel aeroplane breaks the turn loose. Ordinary
-                    # stopped turns still get no brake, so it cannot act as a chock.
-                    inside = max(0.25, add_left, add_right)
-                    add_left, add_right = ((0.0, inside) if rudder > 0.0
-                                           else (inside, 0.0))
                 signed_brake = add_right if add_right > 0.0 else -add_left
         # Pause rudder authority/polarity learning while differential brakes or
         # tailwheel S-turns inject unmodeled yaw moments.

@@ -1198,10 +1198,10 @@ class RotorcraftFlight:
         # is flown instead; airborne evidence remains the loop's business.
         pedal = demand * _pedal_dir(self)
         self._send_tail_rotor(pedal)
-        if self._is_wheeled():
-            self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
-        else:
-            self._send(STEERING_SET, 0)
+        # The pedals are anti-torque on the deck. Feeding the same demand
+        # to nosewheel steering adds a tyre/scrub moment the tail-rotor
+        # loop cannot separate from torque, and in the S76 it swamped it.
+        self._send(STEERING_SET, 0)
 
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""

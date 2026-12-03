@@ -444,7 +444,7 @@ class TakeoffLandingMixin:
         session.note_clearance_wind(weather)
         instruction = session.remember(
             Instruction("takeoff_clearance", station_key(station), text,
-                        {"runway": runway,
+                        {"runway": clearance_runway,
                          "intersection": (say_words(
                              station.ident,
                              [session.departure_intersection])[0]

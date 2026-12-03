@@ -918,9 +918,10 @@ class GroundLayout:
 
     def to_stand(self, x: float, z: float, stand: Stand,
                  avoid: set[object] | None = None,
-                 closed: set[tuple[object, object]] | None = None
+                 closed: set[tuple[object, object]] | None = None,
+                 start_node: object | None = None
                  ) -> Taxiing | None:
-        start = self.nearest_node(x, z)
+        start = start_node if start_node is not None else self.nearest_node(x, z)
         if start is None or (avoid and start in avoid):
             # The nearest node is on ground that is being kept out of:
             # the route begins on the next nearest that is not.

@@ -6519,6 +6519,7 @@ def test_crossing_the_threshold_still_high_is_a_goaround():
     flight.state.runway_heading = 250.0
     flight.state.runway_length_ft = 9800.0
     flight.state.minima_ft = 200.0
+    flight.state.sub = "final"
     from meridianatc.navdata.build import project
     lat, lon = project(50.9, 4.5, 250.0, 0.3)
     state = SimpleNamespace(
@@ -6889,10 +6890,10 @@ def test_a_staffed_tower_hears_the_circuit_report_it_asked_for():
     assert not flight.session.cleared_landing
 
 
-def test_a_sharp_stopped_turn_uses_limited_inside_brake():
-    """LOWS live/C172: full nosewheel at a standstill only scrubbed; the
-    aeroplane needed the light aircraft's limited inside-brake technique
-    to break a near-reversing taxi turn loose."""
+def test_a_sharp_stopped_turn_does_not_use_inside_brake():
+    """LOWS live/C172: limited inside brake at a standstill acted as a
+    chock -- the aeroplane sat in the grass at full power without turning.
+    Brakes cannot create breakaway motion, so a stopped turn releases them."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     state = SimpleNamespace(
@@ -6900,24 +6901,19 @@ def test_a_sharp_stopped_turn_uses_limited_inside_brake():
     flight._stuck_probe = Mock(return_value=1)
     for _ in range(5):
         flight._steer(state, 60.0, 3.0, brake_turn=True)
-    assert flight.director.brakes_split.called
-    left, right = flight.director.brakes_split.call_args[0]
-    assert 0.0 < max(left, right) <= 0.45
+    assert not flight.director.brakes_split.called
 
 
-def test_an_ordinary_stopped_turn_gets_inside_brake_only_after_breakaway_fails():
-    """The smaller LOWS taxi turn is not braked immediately: the crew first
-    tries to roll it. Only once the stuck probe says power and nosewheel are
-    not breaking it loose does limited inside brake join."""
+def test_a_rolling_sharp_turn_uses_differential_brake():
+    """Once the aeroplane is rolling, limited differential braking remains
+    the light-aircraft technique for a sharp taxi turn."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     state = SimpleNamespace(
-        on_ground=True, ground_speed_kt=0.0, heading_true=220.0)
+        on_ground=True, ground_speed_kt=2.0, heading_true=180.0)
     flight._stuck_probe = Mock(return_value=0)
-    for _ in range(4):
-        flight._steer(state, 258.0, 3.0, brake_turn=True)
-    assert not flight.director.brakes_split.called
-    flight._stuck_probe = Mock(return_value=1)
-    for _ in range(4):
-        flight._steer(state, 258.0, 3.0, brake_turn=True)
+    for _ in range(5):
+        flight._steer(state, 60.0, 3.0, brake_turn=True)
     assert flight.director.brakes_split.called
+    left, right = flight.director.brakes_split.call_args[0]
+    assert 0.0 <= max(left, right) <= 0.45
