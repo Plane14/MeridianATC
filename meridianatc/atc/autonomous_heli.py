@@ -1814,6 +1814,15 @@ class RotorcraftFlight:
                               round(self.state.coll_trim_cruise, 2))
         else:
             coll = self.state.coll_trim
+        if self.state.stage == "hover" and agl_target is not None \
+                and airborne and agl < agl_target:
+            # Going light is not a reason to dump the lever. The vertical-
+            # speed damper sees the skids unloading as a large positive rate;
+            # on the live S76 it cut collective back to flat within one pass,
+            # unloading Nr into an overspeed and dropping the helicopter.
+            # Until the hover height is established, never ask for less than
+            # the hover trim that made it light.
+            coll = max(coll, max(COLL_TRIM_PCT, self.state.coll_trim))
         self._prev_coll = coll
         coll_delta = coll - prev_coll
         self._collective_demand_pct = coll

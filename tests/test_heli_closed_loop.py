@@ -454,3 +454,16 @@ def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
     clock[0] += 1.0
     heli._hold_hover(plant.state())
     assert plant.coll < 32.0
+
+
+def test_going_light_does_not_dump_collective_below_hover_trim(monkeypatch):
+    """LOWS live/S76: the first weight-off-wheels vertical rate made the
+    height loop cut collective to flat, unloading Nr into overspeed and
+    dropping the helicopter back onto the skids."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    plant.coll = 42.0
+    plant.vs = 1000.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.coll >= 54.9
