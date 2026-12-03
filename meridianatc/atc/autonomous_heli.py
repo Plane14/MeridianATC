@@ -2474,7 +2474,7 @@ class RotorcraftFlight:
             forward = gs * math.cos(angle) if gs > 0.5 else 0.0
             sideways = gs * math.sin(angle) if gs > 0.5 else 0.0
             pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            roll = float(getattr(state, "roll_deg", 0.0) or 0.0)
+            roll = float(getattr(state, "bank_deg", 0.0) or 0.0)
             long_axis = int(_clamp(-pitch * 80.0 + forward * 100.0,
                                    -2000.0, 2000.0))
             lat_axis = self._lateral_trim_axis(state) + int(_clamp(
