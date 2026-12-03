@@ -500,3 +500,18 @@ def test_the_lift_collective_waits_for_rotor_speed(monkeypatch):
     heli._lift_coll_at = clock[0] - 1.0
     heli._hold_hover(plant.state())
     assert plant.coll < 30.0
+
+
+def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
+    """X-Plane meters turbine fuel behind the condition lever; Meridian
+    must not reimplement that governor through the override channel."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        pass
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    owner.sim = NativeXPlane()
+    assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX

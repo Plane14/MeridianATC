@@ -646,3 +646,25 @@ def test_collective_does_not_flatten_a_tail_rotors_pitch(xp):
     assert writes[act + "prop_ratio[0]"] == pytest.approx(1.0)
     assert act + "prop_ratio[1]" not in writes
     assert act + "prop_ratio_all" not in writes
+    # A helicopter collective is the native input handle. Overriding prop
+    # pitch bypasses both X-Plane's rotor governor and the model's
+    # collective-to-tail-rotor mixing.
+    assert "sim/operation/override/override_prop_pitch" not in writes
+    assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
+                   for path in writes)
+
+
+def test_helicopter_throttle_is_the_native_condition_lever(xp):
+    """The live S76 held Nr through a collective ramp only when the lever
+    fed X-Plane's own rotor governor; override/ENGN_thro_use bypasses it."""
+    peer, source = xp
+    peer.writes.clear()
+    assert source._send(b"HELICOPTER_THROTTLE_SET", 8192)
+    act = "sim/cockpit2/engine/actuators/"
+    eventually(lambda: any(path == act + "throttle_ratio_all"
+                           for path, _ in peer.writes))
+    writes = dict(peer.writes)
+    assert writes[act + "throttle_ratio_all"] == pytest.approx(8192 / 16383.0)
+    assert "sim/operation/override/override_throttles" not in writes
+    assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
+                   for path in writes)

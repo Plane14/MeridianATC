@@ -704,14 +704,19 @@ class XPlaneControls:
                 return False
             # X-Plane carries the collective on the prop lever. The axis
             # is signed like a joystick's; -16383 is the floor.
-            self._latch_override("override_prop_pitch")
             ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
             self._last_collective_ratio = ratio
             if self._has_tail_rotor():
-                ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
-                         for i in self._main_rotor_indices())
-            else:
-                ok = source._dref(ACT + "prop_ratio_all", ratio)
+                # A helicopter collective is an input, not a direct blade
+                # angle. Overriding prop pitch bypasses both the model's
+                # rotor governor and its collective-to-tail-rotor mixing;
+                # the live S76 then had full correct pedal and still lost
+                # the liftoff torque. Move only the main-rotor handle and
+                # let X-Plane propagate it through the powertrain.
+                return all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
+                           for i in self._main_rotor_indices())
+            self._latch_override("override_prop_pitch")
+            ok = source._dref(ACT + "prop_ratio_all", ratio)
             # Up on a collective is more blade angle, the prop lever's
             # other way round -- lo..hi of the rotor's own range.
             return self._pitch_use_all(ratio, lever=False) and ok
@@ -719,14 +724,13 @@ class XPlaneControls:
             # The named forms are unipolar, 0..16384.
             if not 0 <= value <= 16384:
                 return False
-            self._latch_override("override_prop_pitch")
             ratio = max(0.0, min(1.0, value / 16383.0))
             self._last_collective_ratio = ratio
             if self._has_tail_rotor():
-                ok = all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
-                         for i in self._main_rotor_indices())
-            else:
-                ok = source._dref(ACT + "prop_ratio_all", ratio)
+                return all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
+                           for i in self._main_rotor_indices())
+            self._latch_override("override_prop_pitch")
+            ok = source._dref(ACT + "prop_ratio_all", ratio)
             return self._pitch_use_all(ratio, lever=False) and ok
         if name in ("THRUST_VECTOR_SET", "NACELLE_TILT_SET", "AXIS_THRUST_VECTOR_SET"):
             if name == "AXIS_THRUST_VECTOR_SET":
@@ -741,22 +745,22 @@ class XPlaneControls:
         if name == "AXIS_HELICOPTER_THROTTLE_SET":
             if not -16384 <= value <= 16384:
                 return False
-            self._latch_override("override_throttles")
+            # Helicopter throttles are condition levers into the model's
+            # own rotor governor. Latching the override and writing
+            # ENGN_thro_use bypasses that governor, which is why the live
+            # S76 needed a fragile software fuel meter at all. Native input
+            # is the correct integration here; fixed-wing throttles below
+            # still use the override because they have no such governor.
             ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            return source._dref(THROTTLE + "_all", ratio)
         if name == "HELICOPTER_THROTTLE_SET":
             if not 0 <= value <= 16384:
                 return False
-            self._latch_override("override_throttles")
             ratio = max(0.0, min(1.0, value / 16383.0))
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            return source._dref(THROTTLE + "_all", ratio)
         if name in ("HELICOPTER_THROTTLE_FULL", "HELICOPTER_THROTTLE_CUT"):
-            self._latch_override("override_throttles")
             ratio = float(name.endswith("FULL"))
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            return source._dref(THROTTLE + "_all", ratio)
         if name in ("ROTOR_GOV_SWITCH_SET", "ROTOR_GOV_SWITCH_ON",
                     "ROTOR_GOV_SWITCH_OFF"):
             if name == "ROTOR_GOV_SWITCH_SET":
