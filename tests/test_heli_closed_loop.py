@@ -445,7 +445,6 @@ def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._lift_at = clock[0] - 100.0
     heli._lift_coll = 5.0
-    heli._lift_coll_at = clock[0]
     heli._hold_hover(plant.state())
     assert plant.coll < 5.01
     clock[0] += 1.0
@@ -467,3 +466,19 @@ def test_going_light_does_not_dump_collective_below_hover_trim(monkeypatch):
     heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
     assert plant.coll >= 54.9
+
+
+def test_departure_release_latches_after_the_readback(monkeypatch):
+    """A takeoff clearance is not a one-tick permission: the live S76's
+    first lever motion was cut when the phase/readback bookkeeping flapped
+    back through the flat-pitch wait."""
+    from meridianatc.atc.autonomous import Phase
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    owner.session = SimpleNamespace(phase=Phase.TAKEOFF, cleared_takeoff=False)
+    heli.session = owner.session
+    heli._readback_pending = lambda: False
+    assert heli._departure_authorized(plant.state())
+    owner.session = SimpleNamespace(phase=None, cleared_takeoff=False)
+    heli.session = owner.session
+    assert heli._departure_authorized(plant.state())

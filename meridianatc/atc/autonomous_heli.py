@@ -669,6 +669,7 @@ class RotorcraftFlight:
         self.state.stage = stage
         if stage in ("start", "hover"):
             self._lift_at = 0.0
+            self._departure_release = False
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
             # flight-init teleport made the LOWS S76 chase heading 000
@@ -1202,11 +1203,23 @@ class RotorcraftFlight:
 
     def _departure_authorized(self, state) -> bool:
         """Whether the rotorcraft may lift."""
+        if getattr(self, "_departure_release", False):
+            return True
         if getattr(self.session, "cleared_takeoff", False) \
                 or getattr(self.session, "phase", None) in (
                     Phase.LINED_UP, Phase.TAKEOFF):
-            return not self._readback_pending()
-        return self._broadcast_release("departure")
+            if not self._readback_pending():
+                # A takeoff release is a clearance, not a one-tick state.
+                # Readback/phase bookkeeping can flap while the first lever
+                # motion is still spooling the rotor; re-entering the flat-
+                # pitch wait then cuts the lift it had just begun.
+                self._departure_release = True
+                return True
+            return False
+        if self._broadcast_release("departure"):
+            self._departure_release = True
+            return True
+        return False
 
     def _landing_authorized(self, state) -> bool:
         """Whether the rotorcraft may land at this field."""
@@ -2375,7 +2388,8 @@ class RotorcraftFlight:
         last_coll = getattr(self, "_lift_coll", None)
         if last_coll is None:
             last_coll = float(getattr(state, "collective_position", 5.0) or 5.0)
-        dt = max(0.0, now - float(getattr(self, "_lift_coll_at", 0.0) or 0.0))
+        last_coll_at = float(getattr(self, "_lift_coll_at", 0.0) or 0.0)
+        dt = max(0.0, now - last_coll_at) if last_coll_at else 0.0
         # Blade pitch, like metered fuel, is not a step input: the live
         # S76's time-based ramp reached 83% in one frame after a bounce
         # and slapped the skids back onto the deck. Open no faster than
