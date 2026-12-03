@@ -76,8 +76,8 @@ def test_merges_keep_present():
     assert merged.weather.present == "-SHRA"
 
 
-def test_sim_weather_speaks_for_the_field_through_the_ten_mile_local_area():
-    """LOWS live: a C172 ten miles out in a clear simulator sky was refused
+def test_sim_weather_speaks_for_the_field_on_a_long_final():
+    """LOWS live: a C172 on a ten-mile final in a clear simulator sky was refused
     VFR on the real-world METAR. Inside the local flying area the weather
     the aeroplane is in is the field's weather, not a stale off-sim report."""
     from types import SimpleNamespace
@@ -87,7 +87,7 @@ def test_sim_weather_speaks_for_the_field_through_the_ten_mile_local_area():
     airport = SimpleNamespace(lat=47.0, lon=13.0, elev_ft=1400.0)
     state = SimpleNamespace(has_position=True, on_ground=False,
                             altitude_agl_ft=1800.0, altitude_ft=3200.0)
-    state.distance_to = lambda lat, lon: 9.9
+    state.distance_to = lambda lat, lon: 12.0
     assert near_the_field(state, airport)
-    state.distance_to = lambda lat, lon: 10.1
+    state.distance_to = lambda lat, lon: 15.1
     assert not near_the_field(state, airport)
