@@ -711,10 +711,12 @@ class XPlaneControls:
                 # angle. Overriding prop pitch bypasses both the model's
                 # rotor governor and its collective-to-tail-rotor mixing;
                 # the live S76 then had full correct pedal and still lost
-                # the liftoff torque. Move only the main-rotor handle and
-                # let X-Plane propagate it through the powertrain.
-                return all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
-                           for i in self._main_rotor_indices())
+                # the liftoff torque. X-Plane's documented helicopter
+                # collective input is the all-engines prop handle: writing
+                # only the main-rotor index moved the cockpit indication
+                # without engaging the native collective path, so the live
+                # S76 reached high lever/pitch indications and never lifted.
+                return source._dref(ACT + "prop_ratio_all", ratio)
             self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
             # Up on a collective is more blade angle, the prop lever's
@@ -727,8 +729,7 @@ class XPlaneControls:
             ratio = max(0.0, min(1.0, value / 16383.0))
             self._last_collective_ratio = ratio
             if self._has_tail_rotor():
-                return all(source._dref(f"{ACT}prop_ratio[{i}]", ratio)
-                           for i in self._main_rotor_indices())
+                return source._dref(ACT + "prop_ratio_all", ratio)
             self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
             return self._pitch_use_all(ratio, lever=False) and ok

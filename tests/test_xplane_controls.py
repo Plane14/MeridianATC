@@ -629,23 +629,25 @@ def test_close_hands_the_stick_back_before_the_socket_goes():
         peer.close()
 
 
-def test_collective_does_not_flatten_a_tail_rotors_pitch(xp):
-    """LOWS live/S76: Plane Maker marks the tail rotor prop type 5, not 4.
-    Missing that made the collective write prop_ratio_all, putting the tail
-    rotor at flat collective pitch as well and leaving the pedals unable to
-    counter torque."""
+def test_helicopter_collective_uses_the_native_all_engines_handle(xp):
+    """LOWS live/S76: writing only prop_ratio[0] moved indications without
+    engaging X-Plane's native collective path; prop_ratio_all is the
+    documented helicopter collective input and lets the model do tail mixing."""
     peer, source = xp
     source._values["prop_type0"] = 3
     source._values["prop_type1"] = 5
     peer.writes.clear()
     assert source._send(b"AXIS_COLLECTIVE_SET", 16384)
     act = "sim/cockpit2/engine/actuators/"
-    eventually(lambda: any(path == act + "prop_ratio[0]"
+    eventually(lambda: any(path == act + "prop_ratio_all"
                            for path, _ in peer.writes))
     writes = dict(peer.writes)
-    assert writes[act + "prop_ratio[0]"] == pytest.approx(1.0)
+    # Native helicopter collective is the all-engines prop handle, per
+    # X-Plane's own dataref documentation. It is not a direct tail-rotor
+    # blade-angle write: the model applies its collective/tail mixing.
+    assert writes[act + "prop_ratio_all"] == pytest.approx(1.0)
+    assert act + "prop_ratio[0]" not in writes
     assert act + "prop_ratio[1]" not in writes
-    assert act + "prop_ratio_all" not in writes
     # A helicopter collective is the native input handle. Overriding prop
     # pitch bypasses both X-Plane's rotor governor and the model's
     # collective-to-tail-rotor mixing.
