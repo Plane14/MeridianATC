@@ -336,6 +336,9 @@ EXTRA = {
     # watches: shaft torque in N-m against the book's red line in ft-lbs.
     "trq_nm": "sim/flightmodel/engine/ENGN_TRQ[0]",
     "trq_red_hi_ftpds": "sim/aircraft/limits/red_hi_TRQ",
+    # Degrees of tail-rotor pitch the model expects to be mixed in with
+    # collective. Direct blade-angle collective writes bypass that mix.
+    "tail_with_coll": "sim/aircraft/vtolcontrols/acf_tail_with_coll",
     "trq_grn_hi_ftpds": "sim/aircraft/limits/green_hi_TRQ",
     "acf_max_trq_nm": "sim/aircraft/controls/acf_trq_max_eng",
     "itt_red_hi_c": "sim/aircraft/limits/red_hi_ITT",

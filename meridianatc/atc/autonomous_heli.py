@@ -320,6 +320,30 @@ def _heading_error(want: float, have: float) -> float:
     return ((want - have + 540.0) % 360.0) - 180.0
 
 
+def _tail_collective_ff(self) -> float:
+    """Pedal units replacing X-Plane's bypassed collective/tail-rotor mix.
+
+    Helicopter .acf files carry the torque-compensating tail-rotor pitch
+    mixed in with the collective in ``acf_tail_with_coll``. Meridian's
+    direct blade-angle writes bypass the input path that would apply it,
+    leaving full pedal short once liftoff torque arrives. Positive mix is
+    nose-right torque compensation through left pedal on the stock S76;
+    a negative-sign model flips with it. Approximate full pedal travel as
+    twenty degrees of tail-rotor pitch.
+    """
+    sim = getattr(self.owner, "sim", None)
+    if not isinstance(sim, XPlaneSource):
+        return 0.0
+    try:
+        mix = float(sim._values.get("tail_with_coll", 0.0) or 0.0)
+    except Exception:
+        return 0.0
+    if abs(mix) < 0.5:
+        return 0.0
+    direction = -1.0 if mix > 0.0 else 1.0
+    return direction * abs(mix) / 20.0 * PEDAL_MAX
+
+
 def _pedal_dir(self) -> int:
     """The sign this model's pedal axis actually answers in."""
     return -1 if getattr(self, "_pedal_flip", False) else 1
@@ -1272,8 +1296,10 @@ class RotorcraftFlight:
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
         authority = DECK_PEDAL_AUTHORITY
+        coll = float(getattr(state, "collective_position", 0.0) or 0.0) / 100.0
+        ff = _tail_collective_ff(self) * _clamp(coll, 0.0, 1.0)
         demand = int(_clamp((want_rate - rate) / authority * PEDAL_MAX
-                            * 0.9,
+                            * 0.9 + ff,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -1778,7 +1804,6 @@ class RotorcraftFlight:
         )
 
         # -- collective: height, or rate of climb --------------------------
-        prev_coll = float(getattr(self, "_prev_coll", self.state.coll_trim))
         if agl_target is not None:
             err = agl_target - agl
             if self._use_pids:
@@ -1837,7 +1862,6 @@ class RotorcraftFlight:
             # the hover trim that made it light.
             coll = max(coll, max(COLL_TRIM_PCT, self.state.coll_trim))
         self._prev_coll = coll
-        coll_delta = coll - prev_coll
         self._collective_demand_pct = coll
         if not afcs_owning:
             self._collective(coll)
@@ -1943,7 +1967,9 @@ class RotorcraftFlight:
                 err, self._turn_commit = committed_error(
                     err, getattr(self, "_turn_commit", 0))
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                ff_pedal = _clamp(coll_delta * 25.0, -400.0, 400.0) if airborne else 0.0
+                coll = float(getattr(state, "collective_position", 0.0) or 0.0) / 100.0
+                ff_pedal = (_tail_collective_ff(self) * _clamp(coll, 0.0, 1.0)
+                            if airborne else 0.0)
                 if airborne and self.state.stage in ("hover", "approach", "landing"):
                     last_yaw_hdg = getattr(self, "_air_yaw_hdg", None)
                     last_yaw_at = float(getattr(self, "_air_yaw_at", 0.0) or 0.0)
