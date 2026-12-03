@@ -1292,6 +1292,14 @@ class RotorcraftFlight:
             self._hold_deck_heading(state)
             return
         self._checklist("taxi")
+        if on_ground:
+            # The hover stage's readiness, checklist and clearance gates can
+            # all return before the lift logic. Anti-torque is not part of
+            # those gates: the live S76 began yawing in the eight seconds
+            # they held the controller silent, and the later pedal law was
+            # chasing angular momentum rather than preventing it.
+            self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
         ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
         if not ready:

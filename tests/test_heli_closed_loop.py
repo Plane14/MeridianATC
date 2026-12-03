@@ -368,6 +368,17 @@ def test_a_cold_start_still_opens_the_throttle(monkeypatch):
     assert (ENGINE_START, 1) in plant.sent
 
 
+def test_hover_readiness_gates_do_not_silence_deck_antitorque(monkeypatch):
+    """LOWS live/S76: the eight-second hover readiness wait let torque yaw
+    build before the first pedal write; the wait is for lifting, not yaw."""
+    from meridianatc.atc.autonomous_heli import PEDAL_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._hover(plant.state())
+    assert any(name == PEDAL_SET for name, _value in plant.sent)
+    assert getattr(heli, "_deck_hdg", None) is not None
+
+
 def test_the_metered_throttle_slews_open_but_closes_immediately(monkeypatch):
     """LOWS live/S76: liftoff jumped the use throttle 43->100% in one frame
     and torque tripled before the rotor governor could answer."""
