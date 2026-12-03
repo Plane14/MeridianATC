@@ -1059,12 +1059,17 @@ class RotorcraftFlight:
             # live S76 ran away to 189% Nr before the software governor
             # could ever catch it.
             rpm_now = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-            if _engines_turning(state) or rpm_now > 1.0:
+            already_turning = _engines_turning(state) or rpm_now > 1.0
+            if already_turning:
                 self._throttle(self._governed_throttle(
                     state, THROTTLE_DECK, 5.0))
             else:
                 self._throttle(AXIS_MAX)
-            self._send(ENGINE_START, 1)
+            if not already_turning:
+                # X-Plane's auto-start sequence drives the throttle itself;
+                # on an engines-running spawn that sequence is a full-throttle
+                # command, not a harmless no-op.
+                self._send(ENGINE_START, 1)
             self.state.start_asked_at = time.monotonic()
             self._emit("info", "Engine start requested (best effort)",
                        "autonomous.rotorcraft.start")

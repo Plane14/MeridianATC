@@ -347,23 +347,25 @@ def test_the_start_opens_the_override_throttle_as_well_as_the_cockpit_lever(monk
     stayed zero under the latched override and Nr stalled below the start gate.
     The deck-governed value must open the metered throttle without the full-
     use write that made the real S76 overspeed to 189% Nr."""
-    from meridianatc.atc.autonomous_heli import HELI_THROTTLE_SET
+    from meridianatc.atc.autonomous_heli import ENGINE_START, HELI_THROTTLE_SET
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, _owner, _clock = _heli(plant, "start", monkeypatch)
     heli._start(plant.state())
     asks = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
     assert asks and max(asks) < 0
     assert 16383 not in asks
+    assert not any(name == ENGINE_START for name, _value in plant.sent)
 
 
 def test_a_cold_start_still_opens_the_throttle(monkeypatch):
     """No combustion and no rotor speed is the start that needs fuel opened."""
-    from meridianatc.atc.autonomous_heli import HELI_THROTTLE_SET
+    from meridianatc.atc.autonomous_heli import ENGINE_START, HELI_THROTTLE_SET
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0, engine=False)
     plant.rpm = 0.0
     heli, _owner, _clock = _heli(plant, "start", monkeypatch)
     heli._start(plant.state())
     assert (HELI_THROTTLE_SET, 16383) in plant.sent
+    assert (ENGINE_START, 1) in plant.sent
 
 
 def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
