@@ -972,6 +972,13 @@ def test_landing_clearance_alone_does_not_end_the_approach_miles_out():
                    for call in flight._transition.call_args_list)
     state.altitude_agl_ft = 450.0
     flight._phase_approach(state, 20.0)
+    assert not any(call.args[0] == AutonomousPhase.LANDING
+                   for call in flight._transition.call_args_list)
+    # The live Grabenstätt final was handed over unstabilised at this
+    # height and the landing phase then went around at fifty feet. The
+    # radio phase does not lower the stabilized gate; stability does.
+    flight.state.stabilized = True
+    flight._phase_approach(state, 30.0)
     assert any(call.args[0] == AutonomousPhase.LANDING
                for call in flight._transition.call_args_list)
 

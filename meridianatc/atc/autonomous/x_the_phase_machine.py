@@ -2259,12 +2259,13 @@ class _The_phase_machine:
         if self.session.phase == Phase.LANDING or self.session.phase == Phase.LANDED:
             # The tower marks the session LANDING when the clearance is
             # issued, miles before the flare. That radio phase is not
-            # itself a handoff: taken literally it abandons the approach
-            # configuration gates early, the live six-mile final that
-            # reached the runway with the flaps up. Only the aeroplane's
-            # own height -- or the ground itself -- completes the handoff.
-            agl = state.altitude_agl_ft or 0.0
-            if getattr(state, "on_ground", False) or 0.0 < agl < 500.0:
+            # itself a handoff, and five hundred feet is not a substitute
+            # for the stabilized gate above: the live Grabenstätt final
+            # was handed to the flare while still a wingspan off the
+            # centreline, then the landing phase quite correctly refused
+            # it as unstable at fifty feet. Only the ground itself is a
+            # handoff here; an airborne landing is the gate above.
+            if getattr(state, "on_ground", False):
                 self._transition(AutonomousPhase.LANDING)
                 self._goto_sub("flare")
             return
