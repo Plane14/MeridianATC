@@ -347,7 +347,7 @@ class XPlaneControls:
     def _has_tail_rotor(self) -> bool:
         with self.source._lock:
             return any(
-                int(round(val)) == 4
+                int(round(val)) == 5
                 for i in range(16)
                 if (val := self.source._values.get(f"prop_type{i}")) is not None
             )

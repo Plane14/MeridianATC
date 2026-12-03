@@ -627,3 +627,22 @@ def test_close_hands_the_stick_back_before_the_socket_goes():
     finally:
         source.close()
         peer.close()
+
+
+def test_collective_does_not_flatten_a_tail_rotors_pitch(xp):
+    """LOWS live/S76: Plane Maker marks the tail rotor prop type 5, not 4.
+    Missing that made the collective write prop_ratio_all, putting the tail
+    rotor at flat collective pitch as well and leaving the pedals unable to
+    counter torque."""
+    peer, source = xp
+    source._values["prop_type0"] = 3
+    source._values["prop_type1"] = 5
+    peer.writes.clear()
+    assert source._send(b"AXIS_COLLECTIVE_SET", 16384)
+    act = "sim/cockpit2/engine/actuators/"
+    eventually(lambda: any(path == act + "prop_ratio[0]"
+                           for path, _ in peer.writes))
+    writes = dict(peer.writes)
+    assert writes[act + "prop_ratio[0]"] == pytest.approx(1.0)
+    assert act + "prop_ratio[1]" not in writes
+    assert act + "prop_ratio_all" not in writes

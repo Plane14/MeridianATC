@@ -463,7 +463,7 @@ for _engine in range(16):
     # websocket already batches the static reads.
     EXTRA[f"propdir{_engine}"] = (
         f"sim/aircraft/prop/acf_prop_dir[{_engine}]")
-    # Prop type: 3 = main rotor, 4 = tail rotor (keeps collective out of
+    # Prop type: 3 = main rotor, 5 = tail rotor (keeps collective out of
     # the tail rotor channel).
     EXTRA[f"prop_type{_engine}"] = (
         f"sim/aircraft/prop/acf_prop_type[{_engine}]")
@@ -597,15 +597,15 @@ class XPlaneSource:
     capabilities = sim_capabilities("xplane")
 
     def main_rotor_indices(self) -> list[int]:
-        """Return indices of main rotors (acf_prop_type == 3), never tail rotors (== 4)."""
+        """Return indices of main rotors (acf_prop_type == 3), never tail rotors (== 5)."""
         with self._lock:
             types = {i: self._values.get(f"prop_type{i}") for i in range(16)}
         main = [i for i, kind in types.items() if kind is not None and int(round(kind)) == 3]
         if main:
             return main
-        # Fallback if prop types aren't loaded yet, but skip any slot explicitly marked as tail rotor (4).
-        if types.get(0) is not None and int(round(types[0])) == 4:
-            non_tail = [i for i, kind in types.items() if kind is not None and int(round(kind)) != 4]
+        # Fallback if prop types aren't loaded yet, but skip any slot explicitly marked as tail rotor (5).
+        if types.get(0) is not None and int(round(types[0])) == 5:
+            non_tail = [i for i, kind in types.items() if kind is not None and int(round(kind)) != 5]
             return non_tail or [0]
         return [0]
 
