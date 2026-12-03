@@ -350,4 +350,4 @@ def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     heli._deck_hdg = 90.0
     plant.hdg = 80.0
     heli._hold_deck_heading(plant.state())
-    assert plant.pedal > 0
+    assert plant.pedal > 500

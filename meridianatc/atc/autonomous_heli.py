@@ -1171,7 +1171,11 @@ class RotorcraftFlight:
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         auth_scale = _clamp(PEDAL_AUTH_NOMINAL
                             / _pedal_authority_at(self, gs), 0.5, 2.0)
-        demand = int(_clamp(PEDAL_DEG_PER_AXIS * err * auth_scale,
+        # On the deck there is no weathercock stability and the gear's
+        # friction resists the first correction, so the airborne pedal gain
+        # is far too small: ten degrees of yaw must be a real pedal input,
+        # not a few percent of travel while torque is already winding round.
+        demand = int(_clamp(10.0 * PEDAL_DEG_PER_AXIS * err * auth_scale,
                             -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
         _pedal_check(self, demand, hdg, gs)
         pedal = demand * _pedal_dir(self)

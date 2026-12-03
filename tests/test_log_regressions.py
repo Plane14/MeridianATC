@@ -6897,8 +6897,27 @@ def test_a_sharp_stopped_turn_uses_limited_inside_brake():
     flight._ground_still = lambda s, n: False
     state = SimpleNamespace(
         on_ground=True, ground_speed_kt=0.0, heading_true=180.0)
+    flight._stuck_probe = Mock(return_value=1)
     for _ in range(5):
         flight._steer(state, 60.0, 3.0, brake_turn=True)
     assert flight.director.brakes_split.called
     left, right = flight.director.brakes_split.call_args[0]
     assert 0.0 < max(left, right) <= 0.45
+
+
+def test_an_ordinary_stopped_turn_gets_inside_brake_only_after_breakaway_fails():
+    """The smaller LOWS taxi turn is not braked immediately: the crew first
+    tries to roll it. Only once the stuck probe says power and nosewheel are
+    not breaking it loose does limited inside brake join."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0, heading_true=220.0)
+    flight._stuck_probe = Mock(return_value=0)
+    for _ in range(4):
+        flight._steer(state, 258.0, 3.0, brake_turn=True)
+    assert not flight.director.brakes_split.called
+    flight._stuck_probe = Mock(return_value=1)
+    for _ in range(4):
+        flight._steer(state, 258.0, 3.0, brake_turn=True)
+    assert flight.director.brakes_split.called
