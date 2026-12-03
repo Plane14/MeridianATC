@@ -467,12 +467,21 @@ class CirclingMixin:
         # height -- but never below the aeroplane. A stale low
         # assignment would end the missed approach on its first tick.
         recipe = self.state.approach_recipe
-        floor = max(self._field_elevation(state) + 2000.0,
-                    (state.altitude_ft or 0.0) + 500.0)
+        if getattr(self.session, "ifr", True):
+            floor = max(self._field_elevation(state) + 2000.0,
+                        (state.altitude_ft or 0.0) + 500.0)
+        else:
+            # A visual go-around joins the circuit, not the instrument
+            # missed approach: its level is pattern height, not another
+            # thousand feet above it. Adding a climb margin to the
+            # present altitude sent a visual missed miles out on the
+            # upwind at full power instead of back around the circuit.
+            floor = self._field_elevation(state) + 1000.0
         self.state.missed_alt_ft = max(
             floor,
             self.session.assigned_altitude_ft or 0.0,
-            (getattr(recipe, "missed_alt_ft", 0.0) or 0.0))
+            (getattr(recipe, "missed_alt_ft", 0.0) or 0.0)
+            if getattr(self.session, "ifr", True) else 0.0)
         # "Maintain until established" and the intercept vector died with
         # the approach. Kept on the session they are read back as the
         # missed approach's own clearance and steer the climb back toward
@@ -671,7 +680,8 @@ class CirclingMixin:
         # which case the destination is out and the alternate gets it.
         alt = state.altitude_ft or 0.0
         if alt >= target - 150.0 \
-                and abs(state.vertical_speed_fpm or 0.0) < 300:
+                and (abs(state.vertical_speed_fpm or 0.0) < 300
+                     or alt >= target + 150.0):
             self.state.stabilized = False
             self.state.configured = ""
             # The missed is flown: the next approach's throttle is its

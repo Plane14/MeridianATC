@@ -571,3 +571,68 @@ def test_stock_light_and_turboprop_chain_levels_are_class_based():
         assert flight._cruise_altitude(origin, destination, 120.0, True) <= 6000
     flight.state.aircraft_type = "BE9L"
     assert flight._cruise_altitude(origin, destination, 450.0, True) <= 25000
+
+
+def test_a_visual_go_around_levels_at_pattern_height_not_the_instrument_missed():
+    """LOWS live: a VFR missed approach climbed toward the instrument-style
+    field+2000/published figure and never rejoined the visual circuit."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+
+    flight = _flight()
+    flight.sim = Mock()
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.approach_recipe = SimpleNamespace(missed_alt_ft=4000.0)
+    flight._field_elevation = Mock(return_value=1000.0)
+    flight.session = SimpleNamespace(assigned_altitude_ft=None,
+                                     assigned_heading=None, ifr=False)
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._perf = SimpleNamespace(goaround_kt=0.0)
+    flight._vapp = Mock(return_value=65.0)
+    flight._manage_radio = False
+    flight.on_event = Mock()
+    state = SimpleNamespace(altitude_ft=1500.0, flaps_index=2,
+                            source="simconnect", gear_down=False,
+                            vertical_speed_fpm=0.0, has_position=False)
+
+    flight._start_go_around(state)
+
+    assert flight.state.missed_alt_ft == 2000.0
+
+
+def test_an_overshot_go_around_exits_to_the_rejoin_instead_of_climbing_forever():
+    """Once above the cleared/pattern level the next hold can descend back;
+    waiting for a near-zero climb rate first left the C172 on upwind for minutes."""
+    import time
+
+    flight = _flight()
+    flight.sim = Mock()
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._apply_flight_director = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._magnetic = Mock(return_value=32.0)
+    flight._goto_sub = Mock()
+    flight._divert_after_go_arounds = Mock()
+    flight._divert_for_weather = Mock()
+    flight._perf = SimpleNamespace(climb_fpm=1500.0, goaround_kt=90.0)
+    flight.session = SimpleNamespace(assigned_altitude_ft=2000.0,
+                                     assigned_heading=32.0)
+    flight.state.sub = "go_around"
+    flight.state.go_around_at = time.monotonic() - 20.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.state.missed_nav = None
+    flight.state.runway_heading = 210.0
+    flight.state.divert_after_missed = False
+    flight.state.weather_gas = 0
+    flight._weather_reactions = False
+    flight.on_event = Mock()
+    state = SimpleNamespace(altitude_ft=2300.0, vertical_speed_fpm=1400.0,
+                            gear_down=False, has_position=False)
+
+    flight._fly_go_around(state, time.monotonic())
+
+    flight._goto_sub.assert_called_with("intercept")
