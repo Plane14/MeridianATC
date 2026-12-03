@@ -6664,6 +6664,52 @@ def test_a_vector_step_down_is_not_a_departure_climb_step():
     assert watch.look(session, station, state, 100.0) is None
 
 
+def test_an_engine_that_quits_during_taxi_in_is_restarted():
+    """LOWS live: the C172 touched down cleanly, then the engine stopped
+    on the runway and every added throttle only wound the lever against a
+    dead engine. Taxi-in is still the movement area: the FO restarts it
+    and vacates; only PARKED is allowed to become a shutdown."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+
+    flight = _flier()
+    flight.session.phase = Phase.TAXI_IN
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.sub = "taxi"
+    flight.state.vacated_call = True
+    flight._manage_radio = False
+    flight._engines_out = Mock(return_value=(1, 1))
+    flight._start_engines = Mock()
+    flight._taxi_along_path = Mock()
+    state = SimpleNamespace(flaps_index=0, ground_speed_kt=0.0)
+
+    flight._phase_taxi_in(state, 10.0)
+    flight._start_engines.assert_called_once_with(state)
+    assert any(call.args[:2] == ("warning", "Engine out during taxi-in; restarting")
+               for call in flight._emit.call_args_list)
+
+
+def test_a_twin_taxiing_on_one_engine_is_not_restarted_as_dead():
+    """One lit engine is still a taxiing twin; the dead-engine restart is
+    for the aeroplane with nothing combusting at all."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+
+    flight = _flier()
+    flight.session.phase = Phase.TAXI_IN
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.sub = "taxi"
+    flight.state.vacated_call = True
+    flight._manage_radio = False
+    flight._engines_out = Mock(return_value=(1, 2))
+    flight._start_engines = Mock()
+    flight._taxi_along_path = Mock()
+    state = SimpleNamespace(flaps_index=0, ground_speed_kt=4.0)
+
+    flight._phase_taxi_in(state, 10.0)
+    flight._start_engines.assert_not_called()
+
+
 def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
     """LECO live: no usable stand route came after the landing, so the
     ninety-second fallback called the runway parking and the chained leg

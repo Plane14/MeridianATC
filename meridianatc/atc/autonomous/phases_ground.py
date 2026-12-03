@@ -564,6 +564,19 @@ class PhasesGroundMixin:
     def _phase_taxi_in(self, state, now: float) -> None:
         """Taxi to the stand after landing."""
         self._run_checklist_for_phase("after_landing")
+        out, seen = self._engines_out(state)
+        if seen and out >= seen:
+            # A taxi-in is not over because the engine quit at the end of
+            # the rollout. A crew whose aeroplane is still on the movement
+            # area restarts it and vacates; only PARKED begins the shutdown.
+            asked = getattr(self, "_taxi_engine_restart_at", None)
+            if asked is None or now - asked > 30.0:
+                self._taxi_engine_restart_at = now
+                self._emit("warning", "Engine out during taxi-in; restarting",
+                           "autonomous.taxi_in.engine_restart")
+                self._start_engines(state)
+        else:
+            self._taxi_engine_restart_at = 0.0
         if self.session.phase == Phase.LANDED and (
                 getattr(self.session, "taxi_path", None)
                 or getattr(self.session, "taxi_route", None)):
