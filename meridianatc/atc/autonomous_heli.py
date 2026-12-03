@@ -2055,7 +2055,8 @@ class RotorcraftFlight:
                 # beyond any tail rotor. Keep the correction bounded in the
                 # band where a real governor is progressive.
                 proportional=0.006, trim_rate=0.001,
-                feedforward=0.010, max_corr=0.25)
+                feedforward=0.010, max_corr=0.25,
+                correction_rate=0.03)
         return self._governor
 
     def _governed_throttle(self, state, base_axis: int,
