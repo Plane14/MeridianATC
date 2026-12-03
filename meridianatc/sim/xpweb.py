@@ -478,10 +478,11 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         """
         if not self._api:
             return
+        # Unconditional on purpose: a restarted backend inherits latches its
+        # fresh cache never saw, and releasing only cached flags strands a
+        # stale stick or lever into the next flight.
         for flag in OVERRIDES:
             path = OVR + flag
-            if not self._override_state.get(path, False):
-                continue
             ident = self._verified_dataref_id(path)
             if ident is None:
                 continue
