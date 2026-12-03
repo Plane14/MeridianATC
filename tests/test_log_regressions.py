@@ -5099,6 +5099,187 @@ def test_a_re_engage_at_the_hold_resumes_where_the_leg_was():
     assert phase == AutonomousPhase.PREFLIGHT
 
 
+def test_a_stationary_runway_quick_start_enters_at_the_hold_not_pushback():
+    """A simulator runway spawn is already at the runway: airport geometry
+    joins the machine there instead of inventing a stand and a tug."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.get_state = lambda: SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=47.0, longitude=13.0, heading_true=150.0,
+        ground_speed_kt=0.0)
+    session = SimpleNamespace(
+        phase="preflight", cleared_takeoff=False, lined_up=False,
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    phase, sub = flight._entry_phase(session)
+    assert (phase, sub) == (AutonomousPhase.PREFLIGHT, "clearance")
+    assert session.departure_runway == "15"
+
+
+def test_a_rolling_runway_quick_start_joins_the_roll():
+    """Movement down the same strip is a takeoff roll already in progress,
+    not something the FO may brake back into a holding-short entry."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.get_state = lambda: SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=47.0, longitude=13.0, heading_true=151.0,
+        ground_speed_kt=35.0)
+    session = SimpleNamespace(
+        phase="preflight", cleared_takeoff=False, lined_up=False,
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    phase, sub = flight._entry_phase(session)
+    assert (phase, sub) == (AutonomousPhase.TAKEOFF, "roll")
+
+
+def test_a_stand_spawn_still_leaves_clearance_for_pushback():
+    """The geometry gate is narrow: beside the runway on the apron, the
+    normal stand workflow keeps its pushback rather than skipping it."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    side_lat, side_lon = project(47.0, 13.0, 240.0, 100.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    moved = []
+    flight._transition = lambda phase: moved.append(phase)
+    flight.session = SimpleNamespace(
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    state = SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=side_lat, longitude=side_lon, heading_true=150.0,
+        ground_speed_kt=0.0)
+    flight._continue_departure_from_clearance(state)
+    assert moved == [AutonomousPhase.PUSHBACK]
+
+
+def test_first_live_telemetry_joins_runway_preflight_at_clearance():
+    """A manual-source start has not run any checklist yet, so its first
+    live runway read joins the same abbreviated clearance step as a live
+    start rather than redoing cold-and-dark work on a ready aeroplane."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.state.phase = AutonomousPhase.PREFLIGHT
+    flight.state.sub = "systems"
+    flight._spawn_reconciled = False
+    flight.session = SimpleNamespace(
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    state = SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=47.0, longitude=13.0, heading_true=150.0,
+        ground_speed_kt=0.0)
+    flight._reconcile_first_live_spawn(state)
+    assert flight.state.phase == AutonomousPhase.PREFLIGHT
+    assert flight.state.sub == "clearance"
+
+
+def test_first_live_telemetry_replaces_a_manual_pushback_entry():
+    """The entry made while the source was still manual is provisional: the
+    first X-Plane/MSFS read showing a runway quick-start corrects it once."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.state.phase = AutonomousPhase.PUSHBACK
+    flight._spawn_reconciled = False
+    moved = []
+    flight._transition = lambda phase: (
+        moved.append(phase), setattr(flight.state, "phase", phase))
+    session = SimpleNamespace(
+        phase="pushback", cleared_takeoff=False, lined_up=False,
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    flight.session = session
+    state = SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=47.0, longitude=13.0, heading_true=150.0,
+        ground_speed_kt=0.0)
+    flight._reconcile_first_live_spawn(state)
+    assert moved == [AutonomousPhase.HOLDING_SHORT]
+    assert session.departure_runway == "15"
+    # Once reconciled, later ordinary taxi or crossing positions are not
+    # reclassified by the one-time spawn correction.
+    flight._reconcile_first_live_spawn(state)
+    assert moved == [AutonomousPhase.HOLDING_SHORT]
+
+
+def test_near_the_runway_is_not_a_runway_spawn():
+    """A parallel taxiway inside the airport is still a ground start: only
+    the paved rectangle itself may skip pushback and taxi."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    side_lat, side_lon = project(47.0, 13.0, 240.0, 100.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.get_state = lambda: SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=side_lat, longitude=side_lon, heading_true=150.0,
+        ground_speed_kt=0.0)
+    session = SimpleNamespace(
+        phase="preflight", cleared_takeoff=False, lined_up=False,
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    phase, _sub = flight._entry_phase(session)
+    assert phase == AutonomousPhase.PREFLIGHT
+
+
 def _junction_layout():
     """The apt.dat junction shape: the taxiway meets the runway at the
     holding bars, off the pavement, so the junction is an ordinary taxi

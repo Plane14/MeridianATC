@@ -75,7 +75,7 @@ class _The_phase_machine:
                 not self._is_helicopter
                 and random.random() < self.INTERSECTION_ASK)
             if not self.session.destination:
-                self._transition(AutonomousPhase.PUSHBACK)
+                self._continue_departure_from_clearance(state)
                 return
             # What the flight is flown under is decided here, the way a
             # crew files it: the aircraft's operation and the weather
@@ -94,7 +94,7 @@ class _The_phase_machine:
                 # collect before the push.
                 self._transition(AutonomousPhase.REQUEST_CLEARANCE)
             else:
-                self._transition(AutonomousPhase.PUSHBACK)
+                self._continue_departure_from_clearance(state)
 
     def _phase_request_clearance(self, state, now: float) -> None:
         """Request the clearance or the release the rules need, and hold
@@ -108,7 +108,7 @@ class _The_phase_machine:
         # remembered as the session's last instruction and its read_back
         # is the acceptance.
         if self._clearance_done():
-            self._transition(AutonomousPhase.PUSHBACK)
+            self._continue_departure_from_clearance(state)
             return
         # A VFR release refused below minima is the weather changing the
         # flight's mind for it: it re-files IFR, exactly what a pilot
@@ -149,7 +149,7 @@ class _The_phase_machine:
                            "No clearance delivery on this field; "
                            "departing after the announcement",
                            "autonomous.clearance.broadcast")
-                self._transition(AutonomousPhase.PUSHBACK)
+                self._continue_departure_from_clearance(state)
             return
         if self.state.clearance_asked_at \
                 and now - self.state.clearance_asked_at > self.CLEARANCE_TIMEOUT:
