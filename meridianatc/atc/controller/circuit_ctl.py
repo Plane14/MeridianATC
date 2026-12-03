@@ -708,6 +708,15 @@ class CircuitControlMixin:
             )
 
         distance = self._distance_to(state, airport)
+        # Judge the clearance range from the threshold, not the airport
+        # reference point: LOWS measured a 9.5 NM final as more than ten
+        # miles from the airport centre and repeated "continue approach".
+        final = final_for(self.navdb, airport.ident, runway)
+        if final is not None and state is not None \
+                and getattr(state, "has_position", False):
+            threshold_nm = final.distance(state)
+            if math.isfinite(threshold_nm):
+                distance = threshold_nm
         if distance > self.LANDING_CLEARANCE_NM or (
                 state is not None and not self.re_established(session, airport, state)):
             text = p.continue_approach(session.aircraft)
@@ -724,12 +733,6 @@ class CircuitControlMixin:
         # and on the same ruler: the traffic's distance_nm is to the
         # threshold, so the user's is measured there too, not to the
         # field's centre a mile off it.
-        final = final_for(self.navdb, airport.ident, runway)
-        if final is not None and state is not None \
-                and getattr(state, "has_position", False):
-            threshold_nm = final.distance(state)
-            if math.isfinite(threshold_nm):
-                distance = threshold_nm
         sequence = ""
         ahead_by_name = {}
         for flight in self._traffic_ahead(True):

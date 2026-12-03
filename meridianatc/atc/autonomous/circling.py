@@ -306,6 +306,14 @@ class CirclingMixin:
         if (agl < (self.state.minima_ft or 200.0) and agl > 0
                 and not self.session.cleared_landing and self.session.ifr):
             return True
+
+        # Intercepting is not yet an approach to stabilize: the aeroplane
+        # may be level, clean, turning, or still climbing out of a missed
+        # approach over the runway. The final's gates arm once the final
+        # is being flown; before then only the tower's and weather's calls
+        # above can send it round.
+        if self.state.sub == "intercept":
+            return False
         # Over the threshold still hundreds of feet up is not a landing
         # at all: the glideslope puts the wheels at about fifty feet
         # there. The no-sim Brussels run crossed the runway at 1,600 ft
@@ -313,7 +321,7 @@ class CirclingMixin:
         # approach gate below waited for the aeroplane to get low first.
         # Only a final-aligned aeroplane trips this; crossing the field
         # downwind or on a base is not a missed approach by itself.
-        if agl > 250.0 and self.state.runway_heading > 0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
+        if self.state.sub == "final" and agl > 250.0 and self.state.runway_heading > 0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
