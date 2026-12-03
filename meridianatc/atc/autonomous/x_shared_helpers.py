@@ -371,11 +371,15 @@ class _Shared_helpers:
         route = getattr(getattr(self, "brain", None), "route", None)
         filed = float(getattr(route, "cruise_ft", 0.0) or 0.0)
         if self.session.assigned_altitude_ft:
-            return self.session.assigned_altitude_ft
-        return self._under_vfr_ceiling(
-            self.session.cruise_altitude_ft
-            or filed
-            or self.session.initial_altitude_ft or 0.0, state)
+            target = self.session.assigned_altitude_ft
+        else:
+            target = self._under_vfr_ceiling(
+                self.session.cruise_altitude_ft
+                or filed
+                or self.session.initial_altitude_ft or 0.0, state)
+        terrain_floor = self._terrain_floor_altitude(state)
+        return max(float(target or 0.0), terrain_floor) if terrain_floor \
+            else target
 
     # How far from the field its "not above" still binds: the reach of
     # the widest shelf a tower's ceiling is drawn under.
@@ -548,6 +552,53 @@ class _Shared_helpers:
                        or self.performance.climb_kt)
         return target
 
+    # The en-route aeroplane's lowest reasonable clearance over the
+    # ground under it. This is not a substitute for terrain-aware route
+    # planning; it is the last pilot-in-the-loop floor that keeps an
+    # early descent or a bad filed level from becoming controlled flight
+    # into terrain. Inside the terminal gate the approach's own protected
+    # path is trusted instead.
+    TERRAIN_CLEARANCE_FT = 1500.0
+    TERRAIN_TERMINAL_NM = 8.0
+    TERRAIN_TERMINAL_HEIGHT_FT = 2500.0
+
+    def _terrain_floor_altitude(self, state) -> float:
+        """The altitude needed to restore en-route terrain clearance.
+
+        X-Plane and MSFS both publish the present height above the ground.
+        Neither gives this layer a terrain probe ahead, so this is a floor
+        under the current position rather than a predictive escape: when a
+        descent or cruise drifts below the clearance plane, the level is
+        raised enough to re-open it and rising terrain then keeps the
+        aeroplane climbing instead of porpoising along into the hillside.
+        """
+        if getattr(state, "on_ground", True) or self.state.phase not in (
+                AutonomousPhase.CRUISE, AutonomousPhase.DESCENT,
+                AutonomousPhase.APPROACH):
+            return 0.0
+        alt = float(self._flown_altitude_ft(state) or 0.0)
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        if alt <= 0.0 or agl <= 0.0:
+            return 0.0
+        dest = getattr(getattr(self, "session", None), "destination", None)
+        if dest is not None and getattr(state, "has_position", False):
+            try:
+                distance = state.distance_to(dest.lat, dest.lon)
+                height_above_field = alt - float(
+                    getattr(dest, "elev_ft", 0.0) or 0.0)
+                if distance < self.TERRAIN_TERMINAL_NM \
+                        and height_above_field \
+                        < self.TERRAIN_TERMINAL_HEIGHT_FT:
+                    return 0.0
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if agl >= self.TERRAIN_CLEARANCE_FT:
+            return 0.0
+        # Terrain elevation is what the present height and height above
+        # it say it is. The extra hundred feet is the floor's hysteresis:
+        # re-open the clearance rather than hover exactly on its edge.
+        return alt - agl + self.TERRAIN_CLEARANCE_FT + 100.0
+
     def _apply_flight_director(self, state, altitude: float = 0.0,
                              vs_fpm: float = 0.0, heading: float = -1.0,
                              speed_kt: float = 0.0,
@@ -576,6 +627,25 @@ class _Shared_helpers:
         # system answers nothing to the event and flies as it did.
         d.yaw_damper(True)
         lim = self._limits(state)
+        terrain_floor = self._terrain_floor_altitude(state)
+        if terrain_floor:
+            if not altitude or terrain_floor > altitude:
+                altitude = terrain_floor
+            current = self._flown_altitude_ft(state)
+            if current < terrain_floor - 50.0:
+                climb = float(getattr(self.performance, "climb_fpm", 0.0)
+                              or 800.0)
+                vs_fpm = max(float(vs_fpm or 0.0),
+                             max(500.0, min(climb, 1500.0)))
+            if not getattr(self, "_terrain_floor_active", False):
+                self._emit(
+                    "info",
+                    "Terrain clearance tightening: climbing to keep at "
+                    "least 1,500 ft above the ground",
+                    "autonomous.terrain.floor")
+            self._terrain_floor_active = True
+        else:
+            self._terrain_floor_active = False
         if altitude:
             d.altitude(self._safe_altitude(state, altitude, lim))
         avoid = self._avoid_heading_bug(state)

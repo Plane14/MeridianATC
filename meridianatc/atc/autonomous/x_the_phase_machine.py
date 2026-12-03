@@ -2108,10 +2108,10 @@ class _The_phase_machine:
                 vs = -descent_fpm
             elif err < -250.0:
                 # Below the level itself is the breach; below only the
-                # path's line is a gentle drift back up to it, not a
-                # climb at the book's rate.
+                # path's line is held level while the path comes down
+                # to it, exactly as the continuous descent is meant to.
                 vs = (self.performance.climb_fpm
-                      if alt < target - 250.0 else 300.0)
+                      if alt < target - 250.0 else 0.0)
             elif required > target:
                 # On the path: the rate that follows it down -- the
                 # groundspeed's own three-degree figure, the way the
