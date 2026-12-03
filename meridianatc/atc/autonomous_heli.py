@@ -2029,7 +2029,13 @@ class RotorcraftFlight:
         if not getattr(state, "on_ground", True)                 or not (_engines_turning(state) or rpm > 1.0):
             return
         collective = float(getattr(self, "_collective_last_pct", 5.0) or 5.0)
-        self._throttle(self._governed_throttle(state, THROTTLE_DECK, collective))
+        # Scheduled feedforward: power must arrive with blade pitch, not
+        # only after Nr has already drooped. Between flat pitch and the
+        # hover figure, blend the deck base toward the hover base; the
+        # feedback governor still trims around that schedule.
+        load = _clamp((collective - 5.0) / 50.0, 0.0, 1.0)
+        base = int(THROTTLE_DECK + (THROTTLE_HOVER - THROTTLE_DECK) * load)
+        self._throttle(self._governed_throttle(state, base, collective))
 
     def _collective(self, pct: float) -> None:
         pct = _clamp(pct, 0.0, 100.0)
@@ -2453,6 +2459,18 @@ class RotorcraftFlight:
         # a pilot can raise the lever smoothly; closing stays immediate.
         opening = min(target, last_coll + 12.0 * dt)
         coll = opening if target > last_coll else target
+        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        if rpm > 1.0:
+            if rpm < 95.0:
+                # Rotor speed is the lift budget. If the lever outruns the
+                # engines, back the pitch off rather than drilling Nr into
+                # the band where tail-rotor authority disappears.
+                coll = min(coll, max(5.0, last_coll - 18.0 * dt))
+            elif rpm < 98.0:
+                # Transient pull-in droop is normal; hold pitch there and
+                # let the scheduled throttle/governor catch up instead of
+                # continuing to load a slowing rotor.
+                coll = min(coll, last_coll)
         self._lift_coll = coll
         self._lift_coll_at = now
         self._collective(coll)

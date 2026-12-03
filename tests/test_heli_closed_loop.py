@@ -482,3 +482,21 @@ def test_departure_release_latches_after_the_readback(monkeypatch):
     owner.session = SimpleNamespace(phase=None, cleared_takeoff=False)
     heli.session = owner.session
     assert heli._departure_authorized(plant.state())
+
+
+def test_the_lift_collective_waits_for_rotor_speed(monkeypatch):
+    """LOWS live/S76: a smooth but slow power increase still let collective
+    drive Nr into the mid-80s, where tail-rotor authority collapsed."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    plant.rpm = 97.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 40.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll == pytest.approx(40.0, abs=0.05)
+    plant.rpm = 90.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 30.0
