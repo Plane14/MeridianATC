@@ -747,16 +747,16 @@ class _The_phase_machine:
                 # junction it just made -- the wild heading demands a
                 # finished path still answered with.
                 if not getattr(self, "_lineup_done", False):
-                    # Pure pursuit's lookahead is a time horizon, not a
-                    # fixed number of metres. Thirty metres is a few
-                    # seconds at taxi speed; at the two-knot castering
-                    # turn it is half a minute away, so the target walks
-                    # around a pivoting aeroplane and the SR22 donuts at
-                    # the numbers. Scale it with the speed actually being
-                    # made, with a small floor for the connector's width.
+                    # Pure pursuit's lookahead is a time horizon, but not
+                    # a six-metre one: the connector's points are a hundred
+                    # metres apart, and at walking pace a target only two
+                    # aeroplane lengths ahead spins around the nearly
+                    # stationary SR22, which is the line-up churn seen live.
+                    # Twenty metres still turns the corner while keeping the
+                    # target on the paved connector rather than behind it.
                     gs_now = float(getattr(state, "ground_speed_kt", 0.0)
                                      or 0.0)
-                    lookahead = max(6.0, min(30.0, gs_now * 3.0))
+                    lookahead = max(20.0, min(30.0, gs_now * 3.0))
                     paved = auto_nav.path_steering(
                         state.latitude, state.longitude, lineup[at:],
                         lookahead_m=lookahead)
@@ -775,11 +775,30 @@ class _The_phase_machine:
                     leg_err = abs((path_hdg - float(
                         getattr(state, "heading_true", 0.0) or 0.0)
                         + 540.0) % 360.0 - 180.0)
-                    if gs_now >= 1.0 or leg_err <= 30.0:
+                    if abs(paved.get("cross_track_m") or 999.0) <= 15.0 \
+                            and (gs_now >= 1.0 or leg_err <= 30.0):
                         self._lineup_progress = max(
                             getattr(self, "_lineup_progress", 0),
                             at + paved["nearest"])
-                    steer_hdg = paved["heading"]
+                    # The heading itself is line tracking, not the pure
+                    # pursuit point. On a sparse connector a twenty-metre
+                    # target can sit beside or behind an aeroplane that
+                    # is wide of the line: the live SR22's demanded
+                    # heading then rotated around the first taxiway
+                    # point and it orbited instead of joining. Tracking
+                    # the current leg with a bounded intercept keeps the
+                    # recovery pointed up the connector; the pursuit
+                    # answer above still owns progress and remaining
+                    # distance.
+                    leg_hdg = auto_nav.bearing_deg(
+                        lineup[at][0], lineup[at][1],
+                        lineup[at + 1][0], lineup[at + 1][1])
+                    line = auto_nav.align(
+                        state.latitude, state.longitude,
+                        lineup[at][0], lineup[at][1], leg_hdg,
+                        lookahead_m=60.0)
+                    steer_hdg = (leg_hdg
+                                 + line["correction_deg"]) % 360.0
                     on_path = True
                     # The path ends on the numbers: roll up to that end
                     # at the pace a stop wants, not still at taxi
@@ -795,7 +814,11 @@ class _The_phase_machine:
             # the bars: the paved way there is the taxi path, not the
             # diagonal over the infield to the connector -- steering at
             # a lineup leg a field away is how the grass gets crossed.
-            if not on_path and abs(err["offset_m"]) > 40.0:
+            close_to_the_join = bool(lineup) and auto_nav.haversine_nm(
+                state.latitude, state.longitude,
+                lineup[-1][0], lineup[-1][1]) * 1852.0 < 100.0
+            if not on_path and abs(err["offset_m"]) > 40.0 \
+                    and not close_to_the_join:
                 taxi = list(getattr(self.session, "taxi_path", None) or [])
                 if len(taxi) >= 2:
                     # A route to the bars ends beside the runway, never
