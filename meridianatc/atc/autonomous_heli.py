@@ -966,6 +966,7 @@ class RotorcraftFlight:
             # An engines-running spawn is already making torque while the
             # paperwork stages run; anti-torque cannot wait for "start".
             self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
         if self.session.destination is None:
             self.owner._set_error("no destination for the rotorcraft leg")
             return
@@ -982,6 +983,7 @@ class RotorcraftFlight:
         """
         if getattr(state, "on_ground", True) and _engines_turning(state):
             self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
         now = time.monotonic()
         owner = self.owner
         if self.session.destination is None:
@@ -1064,6 +1066,7 @@ class RotorcraftFlight:
             # Torque arrives during the start, before the hover stage is
             # entered; the anti-torque hold belongs to the start itself.
             self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
         running = _engines_lit(state)
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and running)
@@ -1270,6 +1273,7 @@ class RotorcraftFlight:
                 self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
                 self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
                 self._hold_deck_heading(state)
+                self._govern_deck_throttle(state)
             return
         self._hold_hover(state)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
@@ -1895,6 +1899,20 @@ class RotorcraftFlight:
         self.state.last_agl_ft = agl
         self.state.last_ias_kt = ias
 
+    def _govern_deck_throttle(self, state) -> None:
+        """Hold Nr with the software governor while the rotor turns on deck.
+
+        X-Plane's throttle override bypasses the model's turbine governor:
+        a latched full-throttle use value with flat collective ran the live
+        S76's free turbine to 189% Nr. That overspeed torque, not pedal
+        sign or authority, was what spun the airframe. Until the collective
+        is loaded, the throttle itself is the governor.
+        """
+        if not getattr(state, "on_ground", True) or not _engines_turning(state):
+            return
+        collective = float(getattr(self, "_collective_last_pct", 5.0) or 5.0)
+        self._throttle(self._governed_throttle(state, AXIS_MAX, collective))
+
     def _collective(self, pct: float) -> None:
         pct = _clamp(pct, 0.0, 100.0)
         self._collective_last_pct = pct
@@ -1912,7 +1930,7 @@ class RotorcraftFlight:
             self._governor = RotorSpeedGovernor(
                 target_pct=target, min_pct=nr_min, max_pct=nr_max,
                 deadband_pct=max(0.3, (nr_max - nr_min) * 0.08),
-                proportional=0.006, trim_rate=0.002, max_corr=0.45)
+                proportional=0.015, trim_rate=0.002, max_corr=0.7)
         return self._governor
 
     def _governed_throttle(self, state, base_axis: int,
@@ -2288,6 +2306,7 @@ class RotorcraftFlight:
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
         self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._hold_deck_heading(state)
+        self._govern_deck_throttle(state)
 
 
 __all__ = ["RotorcraftFlight", "HELI_THROTTLE_SET", "STAGES"]
