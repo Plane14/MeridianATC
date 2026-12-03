@@ -820,3 +820,18 @@ def test_an_airborne_adoptee_gets_out_of_sight_on_its_own_course():
                      altitude_ft=8000.0)
     injector._after_flying(flight)
     assert flight.distance_nm == pytest.approx(15.0, abs=0.5)
+
+
+def test_live_ground_service_emitters_are_not_flights():
+    """Salzburg's ADS-B service vehicles report type/registration GND and
+    emitter category C2. They are ground equipment, not aircraft: no strip,
+    no radio exchange, and nothing for the user's taxi route to yield to."""
+    injector = _injector()
+    vehicle = _seen(on_ground=True, ground_speed_kt=12.0,
+                    vertical_speed_fpm=0.0, callsign="GND",
+                    type_code="GND", adsb_category="C2")
+    vehicle.positioned = True
+    assert not injector._works_here(vehicle)
+    # The raw emitter category is enough on a feed that leaves the type out.
+    vehicle.type_code = ""
+    assert not injector._works_here(vehicle)

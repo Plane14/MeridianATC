@@ -653,6 +653,9 @@ class _Shared_helpers:
                        or now < getattr(self.state, "turbulence_until",
                                         0.0)) \
             else _BANK_CAP_DEG.get(demeanor, 20.0)
+        if self.state.phase == AutonomousPhase.CLIMB \
+                and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) < 1500.0:
+            cap = min(cap, 15.0)
         own = float(getattr(self.performance, "max_bank_deg", 0.0) or 0.0)
         if own > 0.0:
             cap = min(cap, own)

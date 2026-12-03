@@ -250,8 +250,7 @@ class _Helpers_kept_from:
         runway = getattr(self.session, "departure_runway", "") or ""
         brain = getattr(self, "brain", None)
         ask = getattr(brain, "ground_layout", None)
-        if airport is None or not runway or self.navdb is None \
-                or not callable(ask):
+        if airport is None or self.navdb is None or not callable(ask):
             return False
         try:
             from ...navdata.build import bearing_deg
@@ -263,18 +262,46 @@ class _Helpers_kept_from:
             stand = taxiplan.stand_under(layout, x, z)
             if stand is None or stand.gate:
                 return False
-            lines = taxiplan.runway_lines(
-                layout, self.navdb.runways(airport.ident))
-            plan, why = taxiplan.plan_departure(
-                layout, float(lat), float(lon), runway, lines)
-            points = list(getattr(plan, "points", ()) or ())
-            if plan is None or len(points) < 2:
-                return False
+            points = []
+            if runway:
+                lines = taxiplan.runway_lines(
+                    layout, self.navdb.runways(airport.ident))
+                plan, why = taxiplan.plan_departure(
+                    layout, float(lat), float(lon), runway, lines)
+                points = list(getattr(plan, "points", ()) or ())
+                if plan is None or len(points) < 2:
+                    return False
+            else:
+                # A VFR departure has often not been told its runway when
+                # the engines come on: the clearance is a departure out of
+                # the zone, not "runway 15". Power-out is a property of the
+                # stand, not of that runway, so use the stand's own first
+                # taxi link.
+                edges = layout.edges.get(("k", stand.index), ())
+                for node, _length, is_runway, _name in edges:
+                    if is_runway or node not in layout.xy:
+                        continue
+                    nlat, nlon = layout.to_latlon(*layout.xy[node])
+                    points = [(float(lat), float(lon)), (nlat, nlon)]
+                    break
+                if len(points) < 2:
+                    return False
             bearing = bearing_deg(float(lat), float(lon),
                                   points[1][0], points[1][1])
             turn = abs(((bearing - float(heading) + 540.0) % 360.0)
                        - 180.0)
-            return turn <= 75.0
+            # A free-castering light aeroplane can power out through a
+            # much tighter turn than a steerable gear can make without
+            # dragging the nosewheel: the inside brake pivots it in its
+            # own length. Salzburg's ramp 1 puts the first taxi node
+            # about 135 degrees off the SR22's nose, and that is still
+            # an ordinary GA power-out on an open apron, not an airliner
+            # tug job. A steerable aeroplane keeps the forward-quarter
+            # rule: without the castering pivot a turn that large is as
+            # likely to be a nose-in mark as a way out.
+            from .. import tailwheel
+            limit = 150.0 if tailwheel.is_castoring(state) else 75.0
+            return turn <= limit
         except Exception:
             log.debug("could not decide a power-out departure", exc_info=True)
             return False

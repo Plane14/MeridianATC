@@ -414,6 +414,7 @@ def test_fo_backtracks_without_a_paved_lineup_path():
     """Same geometry with no connector route to offer: the far-along
     entry onto an eastbound strip is a backtrack, as before."""
     fo = _fo_for_lineup()
+    fo.state.runway_length_ft = 4000.0
     fo._runway_blocked = Mock(return_value=False)
     fo.session = _fo_session(_path())
     fo.state.sub_entered_at = time.monotonic()
@@ -837,6 +838,16 @@ def test_takeoff_power_puts_props_forward_first():
     fo._dir.prop.assert_called_with(1.0)
     fo._dir.mixture.assert_called_with(1.0)
     fo._dir.throttle.assert_called()
+    # A piston aeroplane has no TO/GA autothrottle mode to press: in
+    # X-Plane that command arms autopilot modes instead.
+    fo._dir.toga.assert_not_called()
+
+
+def test_takeoff_power_presses_toga_where_a_jet_has_one():
+    fo = _fo()
+    from meridianatc.atc import aircraft_class as ac
+    fo._aircraft_class = ac.AIRLINER
+    fo._set_takeoff_power()
     fo._dir.toga.assert_called_with(True)
 
 
@@ -1189,7 +1200,7 @@ def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     throttle = [c.args[0] for c in fo._dir.throttle.call_args_list]
     assert throttle and all(w > 0.5 for w in throttle)
     fo._dir.throttle_idle.assert_not_called()
-    fo._dir.toga.assert_called_with(True)
+    fo._dir.toga.assert_not_called()
     # The roll's steering demands are the runway's: released at liftoff
     # rather than left pulling.
     fo._dir.rudder.assert_called_with(0.0)
@@ -1233,7 +1244,7 @@ def test_fo_initial_climb_lowers_the_nose_below_the_safe_speed():
     fo._dir.throttle_idle.assert_not_called()
 
 
-def test_fo_initial_climb_engages_the_ap_after_the_wait():
+def test_fo_initial_climb_engages_the_ap_only_once_stable():
     fo, state = _fo_in_initial_climb(altitude_agl_ft=300.0,
                                      indicated_airspeed_kt=95.0,
                                      vertical_speed_fpm=800.0,
@@ -1241,9 +1252,14 @@ def test_fo_initial_climb_engages_the_ap_after_the_wait():
     fo.state.airborne_at = time.monotonic() - 30.0
     fo._engage_climb = Mock()
     fo._phase_takeoff(state, time.monotonic())
-    # The yoke is centred for the handoff: an AP handed a stick still
-    # pulled from the rotation fights the climb it is asked to fly.
-    assert fo._dir.elevator.call_args.args[0] == 0.0
+    # Low and still hand-flown, even past the old twenty-five second
+    # fallback: the clock is not a stable aircraft handover.
+    fo._engage_climb.assert_not_called()
+    state.altitude_agl_ft = 500.0
+    fo._phase_takeoff(state, time.monotonic())
+    # Stable and high enough, the yoke is centred for the handoff: an AP
+    # handed a stick still pulled from the rotation fights the climb.
+    fo._dir.center_controls.assert_called()
     fo._engage_climb.assert_called_once()
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.CLIMB
@@ -1503,25 +1519,21 @@ def test_fo_lines_up_with_the_light_on():
     fo._dir.taxi_light.assert_called_once_with(True)
 
 
-def test_fo_initial_climb_pid_chases_a_positive_rate_before_the_ap():
-    """2026-11-28 LEVX: a fixed residual pull let the Baron sag to
-    almost zero fpm through the first four hundred feet."""
+def test_fo_initial_climb_flies_attitude_before_the_ap():
+    """The first climb is an attitude hold, not a vertical-rate PID still
+    wound up by the rotation: the live SR22's integrator pushed it
+    nose-down at two hundred feet after the zoom."""
     fo, state = _fo_in_initial_climb(
         indicated_airspeed_kt=105.0, vertical_speed_fpm=150.0,
         pitch_deg=5.0)
     fo.config = SimpleNamespace(
         immersion=SimpleNamespace(autonomous_pid=True))
-    fo._perf.climb_fpm = 1000.0
-    pid = Mock()
-    pid.update.return_value = 0.45
-    fo._pid = Mock(return_value=pid)
 
     fo._phase_takeoff(state, time.monotonic())
 
-    pid.update.assert_called_once()
-    assert pid.update.call_args.args[0] == pytest.approx(450.0)
-    assert pid.update.call_args.kwargs["measurement"] == pytest.approx(150.0)
-    assert fo._dir.elevator.call_args.args[0] == pytest.approx(0.45)
+    pull = fo._dir.elevator.call_args.args[0]
+    assert pull > 0.0
+    assert pull <= 0.25
 
 
 # -- same-runway departure separation (JO 7110.65 3-9-6) -----------------

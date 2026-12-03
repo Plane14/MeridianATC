@@ -247,6 +247,10 @@ def test_health_udp():
     config = Config()
     config.sim.simulator = "xplane"
     config.sim.xplane_port = peer.port
+    # The UDP-down half must not be rescued by a real X-Plane Web API on
+    # the developer's machine: point the fallback at the same closed test
+    # port so the check is only measuring the fake peer.
+    config.sim.xplane_web_port = peer.port
     try:
         row = health._xplane_udp(config)
         assert row.status == "ok" and "RREF answered" in row.detail

@@ -1037,7 +1037,14 @@ class _The_checklist_answered:
         d.throttle(lever)
         if lever >= 1.0:
             d.takeoff_power()
-        d.toga(True)
+        if getattr(self, "_aircraft_class", "") in (
+                ac.BUSINESS_JET, ac.AIRLINER):
+            # TO/GA is a jet autothrottle mode, not a universal
+            # full-power button. In a piston single the same X-Plane
+            # command arms the autopilot's go-around modes: the live
+            # SR22 lifted off with a second hand on the pitch channel
+            # because this press had no business being made at all.
+            d.toga(True)
         try:
             from .. import colimata
             if colimata.is_colimata(d):
@@ -1115,17 +1122,16 @@ class _The_checklist_answered:
         than rhythmically abandoning the pull-away, and ``_steer`` already
         releases the parking brake on every pass before this power is made.
         """
-        if (state.ground_speed_kt or 0.0) > 1.0:
+        if (state.ground_speed_kt or 0.0) > 2.0:
             self._ground_still_since = 0.0
             return 0
-        if abs(getattr(self, "_turn_rate_dps", 0.0) or 0.0) > 2.0:
-            # A pivoting aeroplane is not mired: more throttle through a
-            # differential-brake turn only makes the rotation faster.
-            # Treat the yaw itself as movement and keep the probe out of
-            # the corner; genuinely bogged means neither rolling nor
-            # turning.
-            self._ground_still_since = 0.0
-            return 0
+        # Yaw alone is deliberately not movement here. A castoring
+        # aeroplane powering out of a stand can pivot for seconds without
+        # the wheels breaking free of grass or an apron lip; treating that
+        # rotation as motion resets the escalation forever, which is what
+        # the live SR22 did at Salzburg's Ramp 1. The speed target owns
+        # the power again once the tyres translate, and the swing law
+        # still cuts a genuinely runaway pivot.
         if not getattr(self, "_ground_still_since", 0.0):
             self._ground_still_since = now
             return 0
@@ -1441,7 +1447,7 @@ class _The_checklist_answered:
                 # the whole charged lever and starts the next swing.
                 self._pid("taxi").reset(0.0)
         elif tight_turn:
-            want = min(want, 0.15 if castor else 0.50)
+            want = min(want, 0.25 if castor else 0.50)
         # Breakaway: from a standstill the lever gets the momentary push
         # that starts a loaded aeroplane rolling -- removed again by the
         # law once it is moving, the way the power comes back to idle as
@@ -1454,7 +1460,12 @@ class _The_checklist_answered:
                 # much power while the inside brake is already turning
                 # the airframe. In the corner the lever is only there to
                 # keep the wheels creeping; the brakes do the turning.
-                breakaway = min(breakaway, 0.15 if castor else 0.40)
+                # Fifteen percent is not that figure on the Cirrus: the
+                # live SR22 held the brakes and the grass edge at 1,300
+                # RPM without moving at all. The quarter lever is still
+                # a squeeze rather than a pull-away slam, but it is the
+                # breakaway power the type actually asks for.
+                breakaway = min(breakaway, 0.25 if castor else 0.40)
             want = max(want, breakaway)
         if probe:
             # A lever that already failed to move the aeroplane is not
@@ -1465,9 +1476,17 @@ class _The_checklist_answered:
             # the pavement's edge the ask climbs to the stop itself --
             # a probe that never reaches full travel is a mired
             # aeroplane kept for ever.
-            probe_want = self._breakaway_lever() + 0.20 * (probe - 1)
+            probe_want = self._breakaway_lever() + 0.15 * probe
             if tight_turn:
-                probe_want = min(probe_want, 0.15 if castor else 0.50)
+                # The tight-turn ceiling is the first ask, not the answer
+                # to a probe that has already failed. Grass and soft
+                # apron edges hold a Cirrus beyond quarter power -- the
+                # live Ramp 1 start sat at 1,560 RPM with the wheels
+                # static -- so each unanswered probe is allowed further
+                # up the lever while the speed law still owns what
+                # happens once the tyres begin to roll.
+                caster_cap = min(0.60, 0.25 + 0.15 * probe)
+                probe_want = min(probe_want, caster_cap if castor else 0.50)
             want = max(want, probe_want)
             lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
                                      down_per_s=0.15)

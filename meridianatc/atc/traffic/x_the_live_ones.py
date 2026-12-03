@@ -444,6 +444,17 @@ class _The_live_ones:
         """
         if not getattr(one, "positioned", False):
             return False
+        if getattr(one, "source", "") == "live":
+            emitter = str(getattr(one, "adsb_category", "") or "").upper()
+            type_code = str(getattr(one, "type_code", "") or "").upper()
+            if emitter.startswith("C") or type_code == "GND":
+                # ADS-B surface emitters are airport vehicles and fixed
+                # ground equipment, not aircraft: Salzburg's service
+                # trucks squawk type GND with registration GND and were
+                # being given strips, spoken to, and treated as taxiing
+                # aeroplanes in the user's way. They may matter as ground
+                # clutter one day, but they are never flights.
+                return False
         if not self.field.latitude and not self.field.longitude:
             return False
         distance = haversine_nm(self.field.latitude, self.field.longitude,

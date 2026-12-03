@@ -1981,6 +1981,23 @@ def test_a_powerout_stand_goes_straight_to_taxi_not_pushback_radio():
     flight._request_pushback.assert_not_called()
 
 
+def test_a_late_loaded_powerout_stand_still_leaves_the_tug_wait():
+    """The airport layout can finish loading after the first pushback
+    decision. Once it proves the tie-down drives out ahead, the wait for
+    a tug that nobody ever needed is corrected rather than permanent."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight(stations=[_gnd()])
+    flight.state.phase = AutonomousPhase.PUSHBACK
+    flight.state.sub = "wait"
+    flight.state.sub_entered_at = 0.0
+    flight.state.moved_since_push = False
+    flight._powerout_possible = Mock(return_value=True)
+    state = SimpleNamespace(
+        pushback_attached=False, pushback_wait=False, ground_speed_kt=0.0)
+    flight._phase_pushback(state, 5.0)
+    flight._transition.assert_called_once_with(AutonomousPhase.TAXI_OUT)
+
+
 def test_powerout_needs_a_light_type_a_ramp_and_a_way_out_ahead():
     """The live SR22 at Salzburg's G21 tie-down faced its first apron
     node forty degrees off the nose and waited forever for X-Plane's
@@ -2006,6 +2023,12 @@ def test_powerout_needs_a_light_type_a_ramp_and_a_way_out_ahead():
     assert flight._powerout_possible(state)
     state.heading_true = 90.0
     assert not flight._powerout_possible(state)
+    # A castering Cirrus can pivot out through the same much larger
+    # apron turn on differential brake; the steerable aeroplane cannot.
+    state.heading_true = 45.0
+    assert not flight._powerout_possible(state)
+    state.type_code = "SR22"
+    assert flight._powerout_possible(state)
     state.heading_true = 180.0
     flight._aircraft_class = "airliner"
     assert not flight._powerout_possible(state)
@@ -2125,16 +2148,17 @@ def test_a_castoring_swing_on_heading_is_still_power_off():
     assert left > right
 
 
-def test_a_turning_aeroplane_is_not_a_stuck_throttle_probe():
-    """A pivot is movement even when the datum's groundspeed is nearly
-    zero. Treating it as a stuck pull-away is exactly how the live SR22
-    ended up at half throttle against its own inside brake."""
+def test_a_turning_aeroplane_is_not_free_rolling_movement():
+    """Yaw without translation is not a successful pull-away. The live
+    SR22 pivoted for minutes on grass because each brief swing reset the
+    stuck clock before the tyres ever broke free; the probe must keep
+    escalating until the aeroplane actually rolls."""
     flight = _flier()
     state = SimpleNamespace(ground_speed_kt=0.0)
     flight._ground_still_since = 100.0
     flight._turn_rate_dps = 8.0
-    assert flight._stuck_probe(state, 200.0) == 0
-    assert flight._ground_still_since == 0.0
+    assert flight._stuck_probe(state, 200.0) == 4
+    assert flight._ground_still_since == 100.0
 
 
 def test_castoring_brake_steering_adapts_to_measured_surface_authority():
@@ -2174,9 +2198,9 @@ def test_a_taxi_weave_slows_the_aeroplane_instead_of_powering_it():
     assert flight.director.throttle.call_args[0][0] == 0.0
 
 
-def _lineup_flight():
+def _lineup_flight(performance=None):
     """A flier held in the lineup geometry the phase machine reads."""
-    flight = _flier()
+    flight = _flier(performance)
     flight.state.sub = "align"
     flight.state.runway_heading = 193.0
     flight.state.runway_lat, flight.state.runway_lon = 42.0, -8.0
@@ -2308,6 +2332,37 @@ def test_reaching_the_paths_end_on_the_pavement_latches_done():
         heading_true=160.0, ground_speed_kt=4.0)
     flight._phase_line_up(state, 10.0)
     assert flight._lineup_done
+
+
+def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():
+    """A light single aligned a few hundred metres into a long strip has
+    more pavement than its conservative roll asks for: backtracking to
+    the numbers then is procedure invented by the geometry, not a need."""
+    from meridianatc.atc import flying
+    flight = _lineup_flight(flying.LIGHT)
+    flight.session.departure_remaining_m = 0.0
+    flight.state.runway_length_ft = 5000.0
+    lat, lon = _near_the_strip(along_m=300.0, across_m=0.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=193.0, ground_speed_kt=3.0)
+    flight._phase_line_up(state, 10.0)
+    assert flight.state.sub == "set"
+
+
+def test_short_remaining_runway_still_backtracks():
+    """The same geometry on a strip too short for the estimated roll
+    still turns back for the pavement the takeoff actually needs."""
+    from meridianatc.atc import flying
+    flight = _lineup_flight(flying.LIGHT)
+    flight.session.departure_remaining_m = 0.0
+    flight.state.runway_length_ft = 1000.0
+    lat, lon = _near_the_strip(along_m=300.0, across_m=0.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=193.0, ground_speed_kt=3.0)
+    flight._phase_line_up(state, 10.0)
+    assert flight.state.sub == "backtrack"
 
 
 def test_a_stuck_probe_climbs_the_lever_to_the_stop():
@@ -6835,7 +6890,7 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     assert flight._stuck_probe(state, now) == 2
     flight._ground_still_since = now - 200.0
     assert flight._stuck_probe(state, now) == 4
-    state.ground_speed_kt = 2.0
+    state.ground_speed_kt = 2.5
     assert flight._stuck_probe(state, now) == 0
     assert flight._ground_still_since == 0.0
 
@@ -6895,3 +6950,25 @@ def test_lahso_readback_must_include_the_hold_short_runway():
     assert reply is None or not reply.speak
     assert session.pending is None
     assert session.lahso_runway == "18"
+
+
+def test_powerout_does_not_wait_for_a_vfr_runway_assignment():
+    """At Salzburg a VFR clearance says how to leave the zone, not which
+    runway the tower will later use. The stand's own first taxi link is
+    enough to know a tie-down powers out; requiring a runway here made the
+    SR22 wait for an airliner tug."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+
+    layout = _junction_layout()
+    lat, lon = layout.to_latlon(-80, 170)
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight._aircraft_class = "piston_single"
+    flight.session = SimpleNamespace(
+        departure=SimpleNamespace(ident="TEST"), departure_runway="")
+    flight.brain = SimpleNamespace(ground_layout=lambda ident: layout)
+    flight.navdb = SimpleNamespace(runways=lambda ident: [])
+    flight._get_current_airport = lambda: flight.session.departure
+    state = SimpleNamespace(latitude=lat, longitude=lon, heading_true=180.0)
+    assert flight._powerout_possible(state)
+    state.heading_true = 90.0
+    assert not flight._powerout_possible(state)
