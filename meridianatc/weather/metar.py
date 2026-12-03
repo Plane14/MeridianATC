@@ -518,9 +518,10 @@ def weather_from_sim(state) -> Weather | None:
 
 
 # How close the aeroplane has to be for the simulator's ambient values to be
-# the field's: a few miles, and about a circuit's height. Beyond either, the
-# sim is reporting the wind somewhere the field's windsock is not.
-NEAR_FIELD_NM = 5.0
+# the field's: the local flying area, and about a circuit's height. Ten miles
+# is still the sky the arriving aeroplane is actually flying in; beyond either
+# limit the sim is reporting the wind somewhere the field's windsock is not.
+NEAR_FIELD_NM = 10.0
 NEAR_FIELD_AGL_FT = 2500.0
 # The ambient wind is the wind at the aeroplane, and on a short final that is
 # not the surface wind: below this, or on the ground, it is close enough.
