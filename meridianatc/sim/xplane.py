@@ -1093,21 +1093,23 @@ class XPlaneSource:
         if wing:
             state.wing_deice_on = any(wing)
         # The helicopter's rotor instruments XP publishes no dedicated
-        # names for: the free-turbine percent is its Nr, the governor's
-        # switch is its target's presence, and the yaw channel is the
-        # anti-torque pedals.
+        # names for: the main rotor's prop-speed/design-speed ratio is Nr,
+        # the governor's switch is its target's presence, and the yaw
+        # channel is the anti-torque pedals.
         if state.category == "Helicopter":
-            prop_rpm = values.get("prop_rpm0")
-            des_rpm = values.get("acf_des_rpm0")
+            rotor_index = (self.main_rotor_indices() or [0])[0]
+            prop_rpm = values.get(f"prop_rpm{rotor_index}")
+            des_rpm = values.get(f"acf_des_rpm{rotor_index}")
             n2 = values.get("n2_0", values.get("eng_n2_pct"))
-            if n2 is not None:
-                # The free-turbine gauge is the helicopter's Nr. The
-                # prop-speed/design-speed ratio is not: on the stock S76
-                # the design RPM row belongs to a different shaft and
-                # reads a healthy rotor as a 188% overspeed.
-                state.rotor_rpm_pct = n2
-            elif prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
+            if prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
+                # Do not substitute N2 for Nr: the free turbine surges and
+                # droops with fuel metering while the rotor's inertia keeps
+                # turning. On the stock S76 the main rotor is prop index 0
+                # (313/313 = 100% in a healthy governed deck); the tail
+                # rotor's thousand-RPM shaft is explicitly excluded above.
                 state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
+            elif n2 is not None:
+                state.rotor_rpm_pct = n2
             if "rotor_lateral_trim_pct" in values:
                 # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
                 # to MSFS's 0..100 (50 centered) contract.

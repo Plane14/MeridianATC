@@ -943,16 +943,20 @@ def test_xplane_acf_castoring_checkbox_outranks_steering_travel(tmp_path):
     assert values["castoring_wheel"] is False
 
 
-def test_helicopter_nr_uses_the_free_turbine_not_the_wrong_shaft_ratio(xp):
-    """Stock S76 live: prop/design RPM reads 188% on a healthy rotor,
-    tripping the overspeed governor and starving the liftoff. N2 is the
-    free-turbine Nr the helicopter governor is actually holding."""
+def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
+    """Stock S76 live: prop/design RPM is 313/313 on a healthy rotor.
+    N2 is the free turbine, surging and drooping with fuel metering while
+    rotor inertia keeps Nr stable; governing Nr to N2 oscillated power."""
     server, link = xp
     server.values.update({
         EXTRA["helicopter"]: 1.0,
-        EXTRA["prop_rpm0"]: 590.0,
+        EXTRA["prop_type0"]: 3.0,
+        EXTRA["prop_type1"]: 5.0,
+        EXTRA["prop_rpm0"]: 322.5,
         EXTRA["acf_des_rpm0"]: 313.0,
-        EXTRA["n2_0"]: 102.0,
+        EXTRA["prop_rpm1"]: 1897.0,
+        EXTRA["acf_des_rpm1"]: 100.0,
+        EXTRA["n2_0"]: 91.0,
         EXTRA["trq_nm"]: 6200.0,
         EXTRA["trq_red_hi_ftpds"]: 110.0,
         EXTRA["acf_max_trq_nm"]: 20557.0,
@@ -960,5 +964,5 @@ def test_helicopter_nr_uses_the_free_turbine_not_the_wrong_shaft_ratio(xp):
     assert link.connect()
     eventually(lambda: "n2_0" in link._values)
     state = link.read()
-    assert state.rotor_rpm_pct == pytest.approx(102.0)
+    assert state.rotor_rpm_pct == pytest.approx(322.5 / 313.0 * 100.0)
     assert state.eng_torque_pct == pytest.approx(6200.0 / 20557.0 * 100.0)
