@@ -655,6 +655,10 @@ class RotorcraftFlight:
 
     def _goto(self, stage: str) -> None:
         self.state.stage = stage
+        if stage == "hover":
+            self._lift_at = 0.0
+            self._deck_rate_hdg = None
+            self._deck_yaw_rate = 0.0
         self._land_hdg = None
         self._spot_best_m = 1e9
         self._side_want_kt = 0.0
@@ -1187,9 +1191,25 @@ class RotorcraftFlight:
                             / _pedal_authority_at(self, gs), 0.5, 2.0)
         # On the deck there is no weathercock stability and the gear's
         # friction resists the first correction, so the airborne pedal gain
-        # is far too small: ten degrees of yaw must be a real pedal input,
-        # not a few percent of travel while torque is already winding round.
-        demand = int(_clamp(25.0 * PEDAL_DEG_PER_AXIS * err * auth_scale,
+        # is far too small. The bare proportional law that followed from
+        # that was undamped: the live S76 wound through full circles while
+        # never leaving the pad. Fly a yaw-rate demand instead, with the
+        # measured rate opposing the correction.
+        now = time.monotonic()
+        last_hdg = getattr(self, "_deck_rate_hdg", None)
+        last_at = float(getattr(self, "_deck_rate_at", 0.0) or 0.0)
+        rate = 0.0
+        if last_hdg is not None and now > last_at:
+            raw = _heading_error(hdg, float(last_hdg)) / max(0.05, now - last_at)
+            rate = 0.65 * float(getattr(self, "_deck_yaw_rate", 0.0) or 0.0) \
+                + 0.35 * _clamp(raw, -90.0, 90.0)
+        self._deck_rate_hdg = hdg
+        self._deck_rate_at = now
+        self._deck_yaw_rate = rate
+        want_rate = _clamp(err * 0.7, -12.0, 12.0)
+        authority = max(8.0, _pedal_authority_at(self, gs))
+        demand = int(_clamp((want_rate - rate) / authority * PEDAL_MAX
+                            * 0.75 * auth_scale,
                             -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -2240,7 +2260,18 @@ class RotorcraftFlight:
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=AXIS_MAX)
             return
-        self._collective(max(self.state.coll_trim, 58.0))
+        # A helicopter that has not gone light at the first hover figure
+        # needs the lever kept coming, the way a pilot raises it smoothly
+        # until the skids unload. The live S76 sat at the trimmed figure
+        # with full rotor speed and never left the ground; without this
+        # feedback the hover stage could wait forever at an insufficient
+        # blade angle.
+        now = time.monotonic()
+        if not getattr(self, "_lift_at", 0.0):
+            self._lift_at = now
+        base = max(self.state.coll_trim, 58.0)
+        extra = min(25.0, max(0.0, now - self._lift_at - 4.0) * 0.8)
+        self._collective(min(85.0, base + extra))
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
         self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._hold_deck_heading(state)

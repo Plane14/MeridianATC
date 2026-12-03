@@ -396,8 +396,14 @@ class CirclingMixin:
                     and abs(where["offset_m"]) < 300.0):
                 return True
         # Never stabilized by the flare's gate is a go-around however
-        # the numbers looked on the way down.
-        if 0.0 < agl < 200.0 and not self.state.stabilized:
+        # the numbers looked on the way down -- until the flare height
+        # itself commits the aeroplane. The landing handoff explicitly
+        # accepts an imperfect final below sixty feet; reversing that
+        # commitment for the same stability flag at twenty feet put the
+        # LOWS C172 back into the ground with go-around power. Sink,
+        # bank, runway occupancy and the other hard gates above still
+        # send it round.
+        if 60.0 < agl < 200.0 and not self.state.stabilized:
             return True
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the

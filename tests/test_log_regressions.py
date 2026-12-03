@@ -6960,3 +6960,25 @@ def test_first_live_airborne_read_leaves_the_ground_entry_machine():
 
     assert moved == [AutonomousPhase.APPROACH]
     assert flight.state.sub == "intercept"
+
+
+def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag():
+    """LOWS live/b04f62b5: the landing handoff accepts a final below sixty
+    feet even when the stabilized flag never set. The go-around gate then
+    rejected the same flag at twenty feet, and the C172 hit the ground
+    carrying go-around power. Hard gates still apply; the mere flag does
+    not reopen the decision inside the flare."""
+    flight = _flier()
+    flight.state.stabilized = False
+    flight.session.ifr = False
+    flight.session.cleared_landing = True
+    flight.state.configured = ""
+    flight._weather_reactions = False
+    flight._runway_blocked = lambda *a, **k: False
+    state = SimpleNamespace(
+        altitude_agl_ft=120.0, gear_down=True, on_ground=False,
+        vertical_speed_fpm=-500.0, indicated_airspeed_kt=140.0,
+        bank_deg=0.0, heading_true=150.0, has_position=False)
+    assert flight._should_go_around(state) is True
+    state.altitude_agl_ft = 30.0
+    assert flight._should_go_around(state) is False
