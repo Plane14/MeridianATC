@@ -628,6 +628,17 @@ class XPlaneControls:
         if name in COMMANDS:
             return source._command(COMMANDS[name])
         # -- the hand-flown channels ----------------------------------------
+        if name in ("ROTOR_AXIS_TAIL_ROTOR_SET", "AXIS_TAIL_ROTOR_SET"):
+            # The helicopter tail rotor needs the flight model's own yaw
+            # channel, not merely the joystick axis: the stock S76 clips
+            # joystick-derived total yaw to about 0.81 while this channel
+            # accepts the full travel. The pedal writes are continuous, so
+            # the hardware input never gets a frame to add its own swing.
+            if not -16384 <= value <= 16384:
+                return False
+            ratio = max(-1.0, min(1.0, value / 16383.0))
+            self._latch_override("override_joystick_heading")
+            return source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
         if name in AXES:
             axis, flag = AXES[name]
             ratio = max(-1.0, min(1.0, value / 16383.0))
