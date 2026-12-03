@@ -491,11 +491,17 @@ class CirclingMixin:
             # present altitude sent a visual missed miles out on the
             # upwind at full power instead of back around the circuit.
             floor = self._field_elevation(state) + 1000.0
-        self.state.missed_alt_ft = max(
-            floor,
-            self.session.assigned_altitude_ft or 0.0,
-            (getattr(recipe, "missed_alt_ft", 0.0) or 0.0)
-            if getattr(self.session, "ifr", True) else 0.0)
+        if getattr(self.session, "ifr", True):
+            self.state.missed_alt_ft = max(
+                floor,
+                self.session.assigned_altitude_ft or 0.0,
+                getattr(recipe, "missed_alt_ft", 0.0) or 0.0)
+        else:
+            # A VFR release's "not above 4,000" is a ceiling, not an
+            # instruction to climb there after a missed approach. The
+            # visual missed joins the circuit at pattern height unless a
+            # later tower instruction says otherwise.
+            self.state.missed_alt_ft = floor
         # "Maintain until established" and the intercept vector died with
         # the approach. Kept on the session they are read back as the
         # missed approach's own clearance and steer the climb back toward

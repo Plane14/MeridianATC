@@ -3144,6 +3144,35 @@ def test_an_fo_initiated_go_around_cannot_echo_back_as_a_new_one():
     assert flight.state.go_arounds == 1
 
 
+def test_a_visual_go_around_ignores_the_vfr_ceiling_as_a_climb_target():
+    """LOWS live/C172: the release's "not above 4,000" was treated as the
+    missed-approach level-off, so a visual go-around climbed miles away
+    instead of rejoining the circuit at pattern height."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        ifr=False, assigned_altitude_ft=4000.0, assigned_heading=None)
+    flight._dir = Mock()
+    flight._dir.sim = None
+    flight.sim = None
+    flight._ga_flag_seen = False
+    flight._field_elevation = Mock(return_value=1400.0)
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._goto_sub = Mock()
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._manage_radio = False
+    flight._emit = Mock()
+    state = SimpleNamespace(
+        source="xplane", altitude_ft=1800.0, gear_down=True,
+        vertical_speed_fpm=0.0)
+
+    flight._start_go_around(state)
+
+    assert flight.state.missed_alt_ft == pytest.approx(2400.0)
+
+
 def test_a_vector_hold_positively_leaves_nav_mode():
     """HDG and NAV cannot both own the roll axis after a missed approach."""
     flight = _flight()
