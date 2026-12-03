@@ -414,8 +414,16 @@ class TakeoffLandingMixin:
             intersection = (say_words(
                 station.ident, [session.departure_intersection])[0]
                 if session.departure_intersection else "")
+            clearance_runway = runway
+            if rotorcraft and not session.lined_up                     and not session.departure_intersection:
+                # A helicopter lifting from its pad or present position is
+                # not departing "runway 15" merely because that is the
+                # field's runway in use. The runway still drives separation
+                # and traffic flow internally, but it is not named as the
+                # rotorcraft's takeoff surface.
+                clearance_runway = ""
             text = p.cleared_for_takeoff(
-                session.aircraft, runway, weather,
+                session.aircraft, clearance_runway, weather,
                 caution=self._caution(session, weather, p,
                                       self._departing_airliner(airport),
                                       "departing"),

@@ -655,6 +655,8 @@ class Phraseology:
         the taxiway is named in the line-up and the takeoff clearance
         alike, because a pilot rolling from the wrong entry is the
         incident the rule was written against)."""
+        if not runway:
+            return ""
         if not intersection:
             return f"runway {self.rwy(runway)}"
         return (f"runway {self.rwy(runway)} at taxiway "

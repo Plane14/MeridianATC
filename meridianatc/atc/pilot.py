@@ -708,7 +708,11 @@ class PilotSpeech:
         the runway off an intersection says where the aeroplane is,
         because the tower cannot always see the point it is standing at
         (AIM 4-3-10)."""
-        body = self.book.ready_for_departure.format(runway=self.p.rwy(runway))
+        if runway:
+            body = self.book.ready_for_departure.format(
+                runway=self.p.rwy(runway))
+        else:
+            body = self.book.ready_for_departure_plain
         if intersection:
             body += ", " + self.book.at_intersection.format(
                 taxiway=self._say_taxiway(intersection))
