@@ -6980,5 +6980,15 @@ def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag
         vertical_speed_fpm=-500.0, indicated_airspeed_kt=140.0,
         bank_deg=0.0, heading_true=150.0, has_position=False)
     assert flight._should_go_around(state) is True
-    state.altitude_agl_ft = 30.0
+    state.altitude_agl_ft = 61.0
     assert flight._should_go_around(state) is False
+
+
+def test_a_runwayless_takeoff_clearance_readback_is_an_acknowledgement():
+    """LOWS live/S76: the rotorcraft correctly said only "cleared for
+    takeoff" from its pad, but the intent parser did not know that form
+    and the tower chased a readback whose owed item list was empty."""
+    from meridianatc.atc.intents import Intent, IntentParser
+    parsed = IntentParser(["S76AB", "Sikorsky seven six alpha bravo"]).parse(
+        "Cleared for takeoff, Sikorsky seven six alpha bravo")
+    assert parsed.intent is Intent.ACKNOWLEDGE

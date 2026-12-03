@@ -990,7 +990,8 @@ _RULES: list[tuple[Intent, str]] = [
     # land", "push and start approved". They were not understood, and got
     # the list of calls the controller was "expecting".
     (Intent.ACKNOWLEDGE, r"\b(roger|wilco|copy that|copied|understood|"
-                         r"cleared to land|push(back)?( and start)? approved|"
+                         r"cleared to land|cleared for takeoff|line up and wait|"
+                         r"push(back)?( and start)? approved|"
                          r"start ?up approved)\b"),
 ]
 

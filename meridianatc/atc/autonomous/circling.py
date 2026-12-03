@@ -398,12 +398,12 @@ class CirclingMixin:
         # Never stabilized by the flare's gate is a go-around however
         # the numbers looked on the way down -- until the flare height
         # itself commits the aeroplane. The landing handoff explicitly
-        # accepts an imperfect final below sixty feet; reversing that
+        # accepts an imperfect final once the flare is being flown; reversing that
         # commitment for the same stability flag at twenty feet put the
         # LOWS C172 back into the ground with go-around power. Sink,
         # bank, runway occupancy and the other hard gates above still
         # send it round.
-        if 60.0 < agl < 200.0 and not self.state.stabilized:
+        if 100.0 < agl < 200.0 and not self.state.stabilized:
             return True
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the
