@@ -1068,6 +1068,33 @@ class _Shared_helpers:
                 return station
         return None
 
+    def _landing_clearance_needed(self) -> bool:
+        """Whether the destination has anyone who can clear the landing.
+
+        A tower issues it; an AFIS/FIS, a CTAF and a field with no
+        frequency at all do not. The current frequency is not the test:
+        the live SR22 was still with Salzburg Approach on final at
+        Grabenstätt, whose only stations are information services, and
+        the missing tower clearance nobody could issue was treated as a
+        reason to go around at the flare.
+        """
+        dest = getattr(getattr(self, "session", None), "destination", None)
+        ident = getattr(dest, "ident", "") or ""
+        if not ident:
+            return True
+        try:
+            stations = self.navdb.stations(ident)
+        except (AttributeError, TypeError, RuntimeError):
+            return True
+        issues = getattr(getattr(self, "brain", None),
+                         "issues_clearances", None)
+        for station in stations or ():
+            if getattr(station, "position", "") != "TWR":
+                continue
+            if issues is None or issues(station):
+                return True
+        return False
+
     def _clearance_done(self) -> bool:
         """Whether the paper the stand was waiting for is read back.
 

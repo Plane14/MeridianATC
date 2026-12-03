@@ -2247,7 +2247,9 @@ class _The_phase_machine:
         # the flare. In the circle or still manoeuvring for the final is
         # neither: the flare is handed the aeroplane that is on it.
         agl = state.altitude_agl_ft or 0.0
-        if self.session.cleared_landing and 0.0 < agl < 500.0 \
+        landing_authorized = self.session.cleared_landing \
+            or not self._landing_clearance_needed()
+        if landing_authorized and 0.0 < agl < 500.0 \
                 and not self.state.circling \
                 and (self.state.stabilized or agl < 60.0):
             self._transition(AutonomousPhase.LANDING)

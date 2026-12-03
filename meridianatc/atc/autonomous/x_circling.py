@@ -380,7 +380,9 @@ class _Circling:
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the
         # ground never get the power-and-pitch treatment.
-        return bool(0.0 < agl < 30.0 and not self.session.cleared_landing
+        clearance_needed = self._landing_clearance_needed()
+        return bool(0.0 < agl < 30.0 and clearance_needed
+                    and not self.session.cleared_landing
                     and state.on_ground is not True)
 
     def _flaps_up_one_detent(self, state, director, managed=False) -> None:

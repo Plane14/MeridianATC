@@ -2562,7 +2562,7 @@ def snapshot(engine: Engine) -> dict[str, Any]:
             "progress": _progress(engine, session),
             "phase": session.phase.value if session else "",
             "cruise_altitude_ft": engine.config.flight.cruise_altitude_ft,
-            "assigned_altitude_ft": round(session.assigned_altitude_ft) if session else 0,
+            "assigned_altitude_ft": round(session.assigned_altitude_ft or 0) if session else 0,
             "runway": (
                 session.departure_runway or session.arrival_runway if session else ""
             ),
