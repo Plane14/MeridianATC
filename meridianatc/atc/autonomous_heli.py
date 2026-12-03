@@ -1226,7 +1226,21 @@ class RotorcraftFlight:
                 self._hold_deck_heading(state)
             return
         self._hold_hover(state)
-        self._goto("departure")
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        hovering = not on_ground \
+            and agl >= HOVER_AGL_FT * 0.5 \
+            and abs(vs) <= 500.0 and gs <= 20.0
+        now = time.monotonic()
+        if not hovering:
+            self._hover_stable_at = 0.0
+            return
+        if not getattr(self, "_hover_stable_at", 0.0):
+            self._hover_stable_at = now
+            return
+        if now - self._hover_stable_at >= 2.0:
+            self._goto("departure")
 
     def _departure(self, state) -> None:
         """Accelerate cleanly past H-V floor, retract wheeled gear if fitted, and climb."""
@@ -1852,7 +1866,7 @@ class RotorcraftFlight:
             self._governor = RotorSpeedGovernor(
                 target_pct=target, min_pct=nr_min, max_pct=nr_max,
                 deadband_pct=max(0.3, (nr_max - nr_min) * 0.08),
-                proportional=0.006, trim_rate=0.002, max_corr=0.12)
+                proportional=0.006, trim_rate=0.002, max_corr=0.45)
         return self._governor
 
     def _governed_throttle(self, state, base_axis: int,
