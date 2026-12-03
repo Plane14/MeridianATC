@@ -247,6 +247,16 @@ def test_an_ifr_rotorcraft_session_is_not_downgraded(monkeypatch):
     assert not getattr(owner.state, "ifr_downgraded", False)
 
 
+def test_preflight_does_not_leave_the_checklists_behind(monkeypatch):
+    """LOWS live/S76: the stage machine reached engine start with the
+    preflight checklists incomplete and then sat there for five minutes."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "preflight", monkeypatch)
+    owner._checklist_ready = lambda name: False
+    heli._preflight(plant.state())
+    assert heli.state.stage == "preflight"
+
+
 def test_a_controlled_departure_waits_for_takeoff_clearance(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "hover", monkeypatch)

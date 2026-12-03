@@ -947,7 +947,8 @@ class RotorcraftFlight:
             return
         self._checklist("preflight")
         self._checklist("before_start")
-        self._goto("clearance")
+        if self._checklist_ready("preflight")                 and self._checklist_ready("before_start"):
+            self._goto("clearance")
 
     def _clearance(self, state) -> None:
         """Collect the IFR clearance or controlled-field VFR release.
