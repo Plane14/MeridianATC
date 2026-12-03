@@ -2080,9 +2080,9 @@ def test_taxi_tracking_corrections_use_small_nosewheel_angles():
 
 def test_a_castoring_nosewheel_keeps_the_steering_demand_it_turns_with():
     """Cirrus/Grumman-style free-castering nosewheels have no steering
-    angle to ration: they turn on rudder and differential brake, so the
-    small-angle nosewheel cap must not take away the demand the brake
-    assist reads."""
+    angle to ration on the ground loop's own wires: the demand is flown
+    through the simulator's steering override, so the small-angle
+    nosewheel cap must not take away the demand that wire carries."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     state = SimpleNamespace(
@@ -2092,17 +2092,22 @@ def test_a_castoring_nosewheel_keeps_the_steering_demand_it_turns_with():
         flight._steer(state, 30.0, 10.0)
     pedal = flight.director.rudder.call_args[0][0]
     assert pedal > 0.20
-    flight.director.steering.assert_not_called()
+    # The steering override is the turn now: the nosewheel is flown
+    # directly, and the inside-brake pivot is retired to zero.
+    assert flight.director.steering.call_args[0][0] > 0.0
     left, right = flight.director.brakes_split.call_args[0]
-    assert max(left, right) > 0.0
+    # Braking, where the overspeed calls for it, is symmetric -- the
+    # speed brake only, never the one-sided steering drag.
+    assert left == right
 
 
 def test_a_castoring_corner_damps_the_inside_brake_instead_of_pivoting():
     """The live SR22 at LOWS turned a seventy-degree apron join into a
     powered donut: feed-forward brake demand kept winding the castered
-    nosewheel after the nose was already swinging. The castered gear's
-    law is damped, so the first brake ask is a squeeze and power stays
-    out of the turn."""
+    nosewheel after the nose was already swinging. The castered gear is
+    steered through the steering override now -- damped like the old law
+    but without the dragging inside tyre -- and power stays out of the
+    turn."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     flight._breakaway_lever = lambda: 0.49
@@ -2111,9 +2116,11 @@ def test_a_castoring_corner_damps_the_inside_brake_instead_of_pivoting():
         on_ground=True, ground_speed_kt=2.0, heading_true=0.0,
         type_code="SR22", latitude=47.796, longitude=12.999)
     flight._steer(state, 90.0, 2.5, brake_turn=True)
+    # The turn demand reaches the nosewheel directly and nothing drags
+    # the inside tyre: the pivot that powered the donut is gone.
+    assert flight.director.steering.call_args[0][0] > 0.0
     left, right = flight.director.brakes_split.call_args[0]
-    assert left == 0.0
-    assert 0.0 < right <= 0.12
+    assert left == 0.0 and right == 0.0
     assert flight.director.throttle.call_args[0][0] <= 0.30
 
 
@@ -2139,8 +2146,8 @@ def test_a_fast_castoring_corner_cuts_power_before_the_generic_margin():
 
 def test_a_castoring_overswing_counterbrakes_with_power_off():
     """Once the castered nose is already swinging faster than the asked
-    rate, the same inside pedal is not held on: the other brake answers
-    the overswing and throttle is cut rather than walked down slowly."""
+    rate, the wheel is not held into the swing: the nosewheel is steered
+    against it and throttle is cut rather than walked down slowly."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     flight._turn_rate = Mock(return_value=12.0)
@@ -2150,8 +2157,9 @@ def test_a_castoring_overswing_counterbrakes_with_power_off():
         on_ground=True, ground_speed_kt=2.0, heading_true=0.0,
         type_code="SR22", latitude=47.796, longitude=12.999)
     flight._steer(state, 90.0, 2.5, brake_turn=True)
+    assert flight.director.steering.call_args[0][0] < 0.0
     left, right = flight.director.brakes_split.call_args[0]
-    assert left > right
+    assert left == right == 0.0
     assert flight.director.throttle.call_args[0][0] < 0.2
 
 
@@ -2172,7 +2180,7 @@ def test_a_castoring_swing_on_heading_is_still_power_off():
     flight._steer(state, 0.0, 4.0)
     assert flight.director.throttle.call_args[0][0] < 0.2
     left, right = flight.director.brakes_split.call_args[0]
-    assert left > right
+    assert left == right == 0.0
 
 
 def test_a_turning_aeroplane_is_not_free_rolling_movement():
@@ -2186,28 +2194,6 @@ def test_a_turning_aeroplane_is_not_free_rolling_movement():
     flight._turn_rate_dps = 8.0
     assert flight._stuck_probe(state, 200.0) == 4
     assert flight._ground_still_since == 100.0
-
-
-def test_castoring_brake_steering_adapts_to_measured_surface_authority():
-    """The inside brake is a measured control effect, not a fixed gain:
-    wet/grass/high-speed braking that yields less yaw per brake ratio is
-    met with more brake, while grippier conditions are met with less."""
-    flight = _flier()
-    flight._ground_still = lambda s, n: False
-    flight._brake_authority_at = lambda gs: 40.0
-    state = SimpleNamespace(
-        on_ground=True, ground_speed_kt=10.0, heading_true=0.0,
-        type_code="SF50")
-    for _ in range(4):
-        flight._steer(state, 30.0, 16.0)
-    soft_surface = max(flight.director.brakes_split.call_args[0])
-    flight._brake_authority_at = lambda gs: 120.0
-    flight._pedal_out = 0.0
-    flight._steer_want = None
-    for _ in range(4):
-        flight._steer(state, 30.0, 16.0)
-    firm_surface = max(flight.director.brakes_split.call_args[0])
-    assert firm_surface < soft_surface
 
 
 def test_a_taxi_weave_slows_the_aeroplane_instead_of_powering_it():

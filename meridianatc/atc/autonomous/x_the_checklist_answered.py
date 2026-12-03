@@ -1324,7 +1324,7 @@ class _The_checklist_answered:
             # rudder plus the minimum differential braking, not full
             # pedal against a braked wheel: keep its share small while
             # the brake does the low-speed turning.
-            rudder = max(-0.10, min(0.10, rudder))
+            rudder = max(-0.30, min(0.30, rudder))
         quiet_err = 3.0 if castor and gs < 8.0 else 1.5
         quiet_rate = 1.5 if castor and gs < 8.0 else 1.0
         if abs(err) < quiet_err and abs(rate) < quiet_rate:
@@ -1369,10 +1369,16 @@ class _The_checklist_answered:
         # is, so a full ask at forty knots reaches the tiller as a
         # fraction of itself while the rudder keeps the whole demand. A
         # taildragger on rudder alone and a tricycle gear on STEERING_SET
-        # both get their turn. A free-castering nosewheel gets neither:
-        # forcing its steer command is a steerable gear the airframe does
-        # not have, and takes away the castering the brakes steer through.
-        if not castor:
+        # both get their turn. The free-castering nosewheel gets it most
+        # of all: with the simulator's steering override latched the
+        # command *is* the nosewheel angle, the castering physics and
+        # its deadband lag out of the loop -- the braking pivot it
+        # replaces dragged the live SR22 off the taxiway twice. The
+        # pedals in the real airframe never steered it either; what
+        # changes is only which wire the FO's hand arrives on.
+        if castor and state.on_ground and gs < 25.0:
+            d.steering(sent)
+        elif not castor:
             d.steering(sent * _nws_fade(gs))
         # Stick position for the wind, the way the AFH has it held on
         # the ground: aileron up on the windward wing in a quartering
@@ -1580,7 +1586,14 @@ class _The_checklist_answered:
                 # it is a chock -- the aeroplane sat on the runway's
                 # edge for over a minute holding exactly the brake that
                 # kept the nosewheel's turn from being made.
-                if castor:
+                if castor and gs < 25.0:
+                    # The steering override flies the nosewheel directly
+                    # now; the inside brake that used to pivot the turn
+                    # is retired -- dragging it was the weave, the stalls
+                    # and the grass. Speed braking alone remains.
+                    add_left, add_right = 0.0, 0.0
+                    signed_brake = 0.0
+                elif castor:
                     brake_rate = max(-rate_cap, min(rate_cap, rate_need))
                     brake_amount = (0.0 if abs(brake_rate) < 0.75 else
                                     min(0.25, abs(brake_rate)
