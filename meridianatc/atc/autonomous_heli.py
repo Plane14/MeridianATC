@@ -2048,8 +2048,14 @@ class RotorcraftFlight:
             self._governor = RotorSpeedGovernor(
                 target_pct=target, min_pct=nr_min, max_pct=nr_max,
                 deadband_pct=max(0.3, (nr_max - nr_min) * 0.08),
-                proportional=0.015, trim_rate=0.002,
-                feedforward=0.025, max_corr=0.7)
+                # Corrected Nr is a slow rotor measurement, not the free
+                # turbine. The first live gains treated a few per cent of
+                # droop as a near-full-throttle emergency; torque reached
+                # five times the flat-pitch figure before the skids unloaded,
+                # beyond any tail rotor. Keep the correction bounded in the
+                # band where a real governor is progressive.
+                proportional=0.006, trim_rate=0.001,
+                feedforward=0.010, max_corr=0.25)
         return self._governor
 
     def _governed_throttle(self, state, base_axis: int,
