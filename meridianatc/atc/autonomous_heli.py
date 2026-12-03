@@ -383,6 +383,10 @@ def _cyclic_check(self, demand: int, pitch_deg: float) -> None:
 #: learns the real one per speed band, and the demand is scaled against
 #: it -- a model answering at half the assumed bite gets twice the ask.
 PEDAL_AUTH_NOMINAL = 45.0
+# Torque/gear friction make the deck's measured yaw authority meaningless;
+# use a deliberately low fixed figure so the rate loop can actually arrest
+# a swing instead of metering out a fraction of pedal learned during a spin.
+DECK_PEDAL_AUTHORITY = 15.0
 
 
 def _pedal_authority_at(self, gs: float) -> float:
@@ -1236,9 +1240,6 @@ class RotorcraftFlight:
             self._deck_hdg = hdg
             log.info("rotorcraft deck heading target: %.0f", hdg)
         err = _heading_error(float(self._deck_hdg), hdg)
-        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-        auth_scale = _clamp(PEDAL_AUTH_NOMINAL
-                            / _pedal_authority_at(self, gs), 0.5, 2.0)
         # On the deck there is no weathercock stability and the gear's
         # friction resists the first correction, so the airborne pedal gain
         # is far too small. The bare proportional law that followed from
@@ -1257,9 +1258,9 @@ class RotorcraftFlight:
         self._deck_rate_at = now
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
-        authority = max(8.0, _pedal_authority_at(self, gs))
+        authority = DECK_PEDAL_AUTHORITY
         demand = int(_clamp((want_rate - rate) / authority * PEDAL_MAX
-                            * 0.9 * auth_scale,
+                            * 0.9,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -1287,6 +1288,7 @@ class RotorcraftFlight:
         # Flat-pitch spool-up on the deck until Nr stabilizes at flight RPM.
         if on_ground and (not _engines_lit(state) or (1.0 < rpm < ROTOR_MIN_PCT)):
             self._collective(5.0)
+            self._lift_coll = 5.0
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
             self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
             self._hold_deck_heading(state)
@@ -1312,6 +1314,7 @@ class RotorcraftFlight:
             # the deck at flat pitch until the release exists.
             if on_ground:
                 self._collective(5.0)
+                self._lift_coll = 5.0
                 self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
                 self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
                 self._hold_deck_heading(state)
@@ -2359,7 +2362,20 @@ class RotorcraftFlight:
             self._lift_at = now
         base = max(self.state.coll_trim, 58.0)
         extra = min(25.0, max(0.0, now - self._lift_at - 4.0) * 0.8)
-        self._collective(min(85.0, base + extra))
+        target = min(85.0, base + extra)
+        last_coll = getattr(self, "_lift_coll", None)
+        if last_coll is None:
+            last_coll = float(getattr(state, "collective_position", 5.0) or 5.0)
+        dt = max(0.0, now - float(getattr(self, "_lift_coll_at", 0.0) or 0.0))
+        # Blade pitch, like metered fuel, is not a step input: the live
+        # S76's time-based ramp reached 83% in one frame after a bounce
+        # and slapped the skids back onto the deck. Open no faster than
+        # a pilot can raise the lever smoothly; closing stays immediate.
+        opening = min(target, last_coll + 12.0 * dt)
+        coll = opening if target > last_coll else target
+        self._lift_coll = coll
+        self._lift_coll_at = now
+        self._collective(coll)
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
         self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._hold_deck_heading(state)

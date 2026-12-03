@@ -422,3 +422,35 @@ def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     plant.hdg = 80.0
     heli._hold_deck_heading(plant.state())
     assert plant.pedal > 500
+
+
+def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
+    """LOWS live/S76: yaw rates learned during an uncontrolled torque spin
+    flattered pedal authority so much that the hold metered out a third of
+    pedal while the helicopter kept winding around the pad."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    heli._pedal_authority_b = {0: 300.0}
+    plant.hdg = 80.0
+    heli._hold_deck_heading(plant.state())
+    assert plant.pedal > 4000
+
+
+def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
+    """LOWS live/S76: after a bounce the elapsed-time ramp reapplied 83%
+    blade pitch in one frame. The lever must come up smoothly again."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 5.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 5.0
+    heli._lift_coll_at = clock[0]
+    heli._hold_hover(plant.state())
+    assert plant.coll < 5.01
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 20.0
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 32.0
