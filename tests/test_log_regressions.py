@@ -2118,20 +2118,20 @@ def test_a_castoring_corner_damps_the_inside_brake_instead_of_pivoting():
 
 
 def test_a_fast_castoring_corner_cuts_power_before_the_generic_margin():
-    """The live SR22 entered the runway join five knots with the lever
-    still near quarter power: the generic four-knot taxi overspeed margin
-    is the whole corner speed on a castering aeroplane. A tight braked
-    corner cuts the lever as soon as it is meaningfully fast."""
+    """A castering corner is flown at a sustained walking pace -- fast
+    enough that the tyres keep rolling and the inside brake can steer,
+    slow enough that the join is not overrun. Well past that band the
+    lever is cut outright rather than walked down."""
     flight = _flier()
     flight._ground_still = lambda s, n: False
     flight._last_lever = 0.25
     flight._lever_at = time.monotonic() - 1.0
     state = SimpleNamespace(
-        on_ground=True, ground_speed_kt=5.0, heading_true=0.0,
+        on_ground=True, ground_speed_kt=7.5, heading_true=0.0,
         type_code="SR22", latitude=47.796, longitude=12.999)
     flight._steer(state, 90.0, 2.5, brake_turn=True)
     first = flight.director.throttle.call_args[0][0]
-    assert first < 0.25
+    assert first < 0.40
     for _ in range(3):
         flight._steer(state, 90.0, 2.5, brake_turn=True)
     assert flight.director.throttle.call_args[0][0] == 0.0

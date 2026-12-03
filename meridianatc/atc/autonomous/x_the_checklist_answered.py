@@ -1415,8 +1415,20 @@ class _The_checklist_answered:
             # little more speed is what keeps the inside brake steering
             # continuously; small corrections stay at walking pace.
             big_turn = bool(commit) or brake_turn or abs(err) > 30.0
-            target_kt = min(target_kt, 4.0 if big_turn else
-                            (2.5 if turning else 5.0))
+            target_kt = min(target_kt, 5.0 if big_turn else
+                            (3.0 if turning else 7.0))
+            if big_turn:
+                # ...and just as important, never below it: the corner's
+                # own pricing walks the ask down toward two knots, where
+                # the pull-away lurch and the overspeed cut take turns
+                # parking the lever at idle. The simulator's low-speed
+                # ground friction is a deadband that only momentum
+                # carries the airframe through: a brisk walk, held
+                # through the swing, is what keeps the tyres rolling --
+                # and rolling is the only state the inside brake can
+                # steer from. The SR22 sat at the LOWS join for minutes
+                # either side of this floor, nose never coming round.
+                target_kt = max(target_kt, 5.0)
         else:
             turning = False
         tight_turn = state.on_ground and (
@@ -1443,7 +1455,7 @@ class _The_checklist_answered:
         # is already double the corner's speed, and power held there is
         # exactly what pushes the SR22 wide through the join. Cut the
         # lever and discharge the loop on a much narrower margin.
-        overspeed_margin = (0.8 if castering_taxi and tight_turn
+        overspeed_margin = (2.0 if castering_taxi and tight_turn
                             else 4.0)
         if self._use_pids:
             want = self._pid("taxi").update(target_kt - gs,
@@ -1470,7 +1482,12 @@ class _The_checklist_answered:
                 # the whole charged lever and starts the next swing.
                 self._pid("taxi").reset(0.0)
         elif tight_turn:
-            want = min(want, 0.25 if castor else 0.50)
+            # The inside brake the turn is steered with is also drag:
+            # a quarter of the lever against a fifth of the brake is a
+            # balance, not a turn -- the power has to beat the braking
+            # it is paying for, the way a pilot feeds the throttle
+            # against the pedal in the pivot.
+            want = min(want, 0.40 if castor else 0.50)
         # Breakaway: from a standstill the lever gets the momentary push
         # that starts a loaded aeroplane rolling -- removed again by the
         # law once it is moving, the way the power comes back to idle as
