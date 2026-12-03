@@ -515,3 +515,28 @@ def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
     monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
     owner.sim = NativeXPlane()
     assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX
+
+
+def test_light_skids_get_hover_cyclic_before_weight_off(monkeypatch):
+    """LOWS live/S76: with native power the first liftoff reached light-on-
+    skids and skated sideways because the deck logic still sent fixed trim."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 30.0
+    plant.v = 3.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0]
+    heli._lift_coll = 30.0
+    heli._lift_coll_at = clock[0]
+    heli._hold_hover(plant.state())
+    assert plant.cyc_lat < 0
+
+
+def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):
+    """The low-speed lateral drift law applied to approach and landing but
+    not to the hover stage itself."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    plant.u, plant.v = 0.0, 3.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.cyc_lat < 0

@@ -1919,7 +1919,7 @@ class RotorcraftFlight:
                     float(getattr(state, "heading_true", 0.0) or 0.0),
                     float(getattr(state, "track_true", 0.0) or 0.0))
                 lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
-            elif airborne and self.state.stage in ("approach", "landing"):
+            elif airborne and self.state.stage in ("hover", "approach", "landing"):
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 track = getattr(state, "track_true", None)
                 if track is not None and gs >= 1.0:
@@ -2424,7 +2424,11 @@ class RotorcraftFlight:
         if not getattr(self, "_lift_at", 0.0):
             self._lift_at = now
         base = max(self.state.coll_trim, 58.0)
-        extra = min(25.0, max(0.0, now - self._lift_at - 4.0) * 0.8)
+        # Keep the lever coming while the skids still carry weight. The
+        # first target is only the expected hover figure, not a stop: if
+        # the helicopter is merely light-on-skids, a pilot continues the
+        # smooth pull until it flies.
+        extra = min(30.0, max(0.0, now - self._lift_at - 2.0) * 3.0)
         target = min(85.0, base + extra)
         last_coll = getattr(self, "_lift_coll", None)
         if last_coll is None:
@@ -2435,7 +2439,11 @@ class RotorcraftFlight:
         # S76's time-based ramp reached 83% in one frame after a bounce
         # and slapped the skids back onto the deck. Open no faster than
         # a pilot can raise the lever smoothly; closing stays immediate.
-        opening = min(target, last_coll + 12.0 * dt)
+        # The successful native-powerplant probe lifted cleanly with the
+        # same lever travel spread over about ten seconds. Half that rate
+        # is the difference between flying off vertically and going light
+        # enough to skate sideways on the skids.
+        opening = min(target, last_coll + 6.0 * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         if rpm > 1.0:
@@ -2452,8 +2460,31 @@ class RotorcraftFlight:
         self._lift_coll = coll
         self._lift_coll_at = now
         self._collective(coll)
-        self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
-        self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
+        if coll > 20.0:
+            # Light-on-skids is already flight control, not parked-heading
+            # trim: level the disc and oppose whatever horizontal drift
+            # the skids are beginning to permit. Positive longitudinal
+            # cyclic is aft, so forward drift earns positive correction;
+            # positive lateral cyclic is right, so rightward drift and
+            # right roll earn negative correction.
+            hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+            track = float(getattr(state, "track_true", hdg) or hdg)
+            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            angle = math.radians(track - hdg)
+            forward = gs * math.cos(angle) if gs > 0.5 else 0.0
+            sideways = gs * math.sin(angle) if gs > 0.5 else 0.0
+            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+            roll = float(getattr(state, "roll_deg", 0.0) or 0.0)
+            long_axis = int(_clamp(-pitch * 80.0 + forward * 100.0,
+                                   -2000.0, 2000.0))
+            lat_axis = self._lateral_trim_axis(state) + int(_clamp(
+                -roll * 80.0 - sideways * 150.0, -2000.0, 2000.0))
+            self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
+            self._send(CYCLIC_LAT_SET,
+                       int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
+        else:
+            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+            self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 
