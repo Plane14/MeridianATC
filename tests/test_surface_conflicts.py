@@ -926,6 +926,29 @@ def test_fo_rotate_stamps_the_liftoff_clock():
     assert fo.state.airborne_at > 0.0
 
 
+def test_a_liftoff_zoom_is_not_learned_as_the_rotation_attitude():
+    """The SR22's liftoff sample was the overshoot itself: fifteen degrees
+    in the zoom was written back as the next target, which raised the next
+    pull again. Only an attitude plausibly at the class mark, at flying
+    speed and a modest rate, is adaptation evidence."""
+    from meridianatc.atc import adaptation
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = time.monotonic()
+    fo.state.rotate_speed_kt = 73.0
+    fo.session = _fo_session(_path())
+    fo._compute_speeds = Mock()
+    fo._adapt = adaptation.Adaptation()
+    fo._off_ground_since = time.monotonic() - 1.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=15.2,
+                   indicated_airspeed_kt=68.0, vertical_speed_fpm=120.0)
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo.state.sub == "initial_climb"
+    assert fo._adapt.value("rotate.pitch") == 0.0
+
+
 def test_airborne_needs_the_flag_held_not_a_flicker():
     """The C172's overrun: SIM ON GROUND blipped off for one read as
     the aeroplane ran off the end, and the roll walked itself into a
@@ -1112,14 +1135,14 @@ def test_rotate_past_the_end_committed_flies_the_pull():
     assert fo.state.rejected is False
     assert fo.state.sub == "rotate"
     pull = fo._dir.elevator.call_args.args[0]
-    assert pull > 0.5
+    assert pull > 0.4
 
 
 def test_rotate_pull_answers_the_attitude_gap():
     """The overrun's own picture: the fixed schedule fed the model a
     polite third of a yoke and the C172 crawled to 4.6 degrees at
     78 kt while the pavement ran out. The pull answers how far the
-    nose still has to come -- full early, tapering at the mark."""
+    nose still has to come -- firm early, tapering at the mark."""
     fo = _fo()
     from meridianatc.atc.autonomous import AutonomousPhase
     fo.state.phase = AutonomousPhase.TAKEOFF
@@ -1134,7 +1157,7 @@ def test_rotate_pull_answers_the_attitude_gap():
                    indicated_airspeed_kt=56.0)
     fo._phase_takeoff(state, time.monotonic())
     early = fo._dir.elevator.call_args.args[0]
-    assert early > 0.7
+    assert early > 0.4
     # Near the attitude it eases itself off, the way a hand does.
     state.pitch_deg = 8.0
     fo._phase_takeoff(state, time.monotonic())

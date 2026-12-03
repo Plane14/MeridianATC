@@ -1334,6 +1334,14 @@ class _The_phase_machine:
             # the roll's crosswind aileron the AFH teaches, and on a
             # gusty day as lively as the gusts themselves.
             d.aileron(self._roll_aileron(state, gs, takeoff=True))
+            # Before rotate speed the nose stays on the runway attitude:
+            # a nose-up trim or propwash pulling it early is not a rotation,
+            # and the live SR22 was already past ten degrees at forty knots.
+            pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+            hold_pitch = 0.0
+            if pitch_now > 3.0:
+                hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
+            d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
             if ias < v1 and self._runway_blocked():
                 # Somebody on the strip below V1 is a stop, not a
@@ -1398,7 +1406,14 @@ class _The_phase_machine:
                 # different numbers.
                 adapt = getattr(self, "_adapt", None)
                 pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-                if adapt is not None and pitch > 0.0:
+                target_pitch = self._pitch_target_deg()
+                ias_now = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                                or 0.0)
+                vs_now = float(getattr(state, "vertical_speed_fpm", 0.0)
+                               or 0.0)
+                rotate_now = float(getattr(self.state, "rotate_speed_kt", 0.0)
+                                   or 0.0)
+                if adapt is not None and pitch > 0.0                         and ias_now >= max(0.0, rotate_now - 5.0)                         and 0.0 < vs_now < 800.0                         and target_pitch - 2.0 <= pitch <= target_pitch + 2.0:
                     adapt.learn("rotate.pitch", pitch, blend=0.3)
                 # The liftoff clock the initial climb is timed from:
                 # the roll's own path already stamps it where it fired.
@@ -1442,35 +1457,28 @@ class _The_phase_machine:
             elapsed = now - self.state.rotate_at
             vs_now = float(state.vertical_speed_fpm or 0.0)
             pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            if self._use_pids:
-                # The loop closes on the rate coming alive -- the cue a
-                # pilot's hand works off -- asking for a positive rate and
-                # damping the answer against the one the model reports.
-                pull = self._pid("rotation").update(350.0 - vs_now,
-                                                    measurement=vs_now)
+            # Rotation is an attitude manoeuvre while the wheels are still
+            # on the pavement: there is no vertical speed for a rate loop
+            # to close on yet, and chasing three hundred feet a minute
+            # through an integrator wound the live SR22 into a zoom it
+            # never recovered. The yoke instead answers the attitude gap
+            # directly -- a firm initial pull that tapers to nearly nothing
+            # as the nose reaches the mark, and a small forward correction
+            # if inertia carries it past.
+            pull_scale = (1.0
+                          if self.performance.turn_rate < fly.RATE_LIGHT
+                          else 0.8)
+            target_pitch = self._pitch_target_deg()
+            err_deg = target_pitch - pitch
+            if err_deg >= 0.0:
+                pull = min(0.55, 0.05 * err_deg) * pull_scale
             else:
-                # Without the loop the pull is the attitude gap's: the
-                # yoke answers how far the nose still has to come, easing
-                # itself off as the attitude arrives the way a hand does.
-                # A fixed fraction guesses the model's elevator; this asks
-                # for what the nose actually needs -- a weak-elevator
-                # model gets a real pull, a touchy one gets the taper.
-                pull_scale = (1.0
-                              if self.performance.turn_rate < fly.RATE_LIGHT
-                              else 0.8)
-                err_deg = max(0.0, self._pitch_target_deg() - pitch)
-                pull = min(1.0, 0.10 * err_deg) * pull_scale
-                # A pilot stops pulling as the aeroplane comes unstuck: the
-                # vertical speed coming alive is the cue, the way a hand
-                # comes off the yoke once the nose stops needing help.
-                if vs_now > 300.0:
-                    pull = min(pull, 0.10 * pull_scale)
-            # The attitude, not just the rate: at the rotation attitude
-            # the pull stops, the way a pilot's hand comes off once the
-            # nose sits at the mark. A model that never publishes pitch
-            # answers zero and the rate cue above carries it.
-            if pitch >= self._pitch_target_deg():
-                pull = min(pull, 0.05)
+                pull = max(-0.12, 0.025 * err_deg) * pull_scale
+            # A pilot stops pulling as the aeroplane comes unstuck: the
+            # vertical speed coming alive is the cue, the way a hand
+            # comes off the yoke once the nose stops needing help.
+            if vs_now > 300.0 and err_deg > 0.0:
+                pull = min(pull, 0.08 * pull_scale)
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0

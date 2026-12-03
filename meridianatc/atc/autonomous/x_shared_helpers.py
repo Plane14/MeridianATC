@@ -331,8 +331,11 @@ class _Shared_helpers:
         the class's, no more: a tail-scraper is met halfway, not
         followed into the runway.
         """
+        cls = getattr(self, "_aircraft_class", "") or ""
         cruise = self.performance.cruise_kt
-        if cruise >= 230.0:
+        if cls in ("piston_single", "piston_twin"):
+            target = 10.0
+        elif cruise >= 230.0:
             target = 15.0
         elif cruise >= 140.0:
             target = 12.0

@@ -303,7 +303,8 @@ class Adaptation:
                 found.scales = {}
                 found.values = {
                     k: v for k, v in found.values.items()
-                    if not k.startswith("steer.authority")}
+                    if not k.startswith("steer.authority")
+                    and k != "rotate.pitch"}
         except (TypeError, ValueError):
             return cls()
         return found

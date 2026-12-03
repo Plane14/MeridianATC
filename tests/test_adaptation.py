@@ -186,7 +186,8 @@ def test_pre_fix_scale_and_authority_evidence_is_not_carried_forward():
         "scales": {"taxi": 2.5, "throttle": 2.5},
         "signs": {"steer": 4},
         "values": {"steer.flip": 0.0, "steer.authority": 14.0,
-                   "steer.authority.3": 5.0, "taxi.breakaway": 0.3},
+                   "steer.authority.3": 5.0, "taxi.breakaway": 0.3,
+                   "rotate.pitch": 16.3},
     })
     assert old.trim("throttle") == pytest.approx(0.0)
     assert old.signs["steer"] == 4
@@ -195,6 +196,7 @@ def test_pre_fix_scale_and_authority_evidence_is_not_carried_forward():
     assert old.value("steer.authority.3") == 0.0
     assert old.value("steer.flip") == 0.0
     assert old.value("taxi.breakaway") == pytest.approx(0.3)
+    assert old.value("rotate.pitch") == 0.0
 
 
 def test_same_type_different_titles_learn_apart():
