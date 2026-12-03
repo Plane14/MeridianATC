@@ -273,6 +273,14 @@ class FuelMixin:
                     except Exception:
                         log.debug("emergency checklist %s did not start",
                                   card, exc_info=True)
+        if dest is not None:
+            # The frequency hears the diversion before the maneuvering
+            # below is safe to begin. Make the session agree first: the
+            # controller answers this transmission synchronously, and an
+            # arrival runway kept from the old destination is not a runway
+            # at the field the crew just said it is diverting to.
+            self.session.destination = dest
+            self.session.arrival_runway = ""
         prefix = "Mayday mayday mayday" if mayday else "Pan pan pan pan"
         text = (f"{prefix}, {callsign} "
                 f"{kind} emergency, diverting to {dest_name}")

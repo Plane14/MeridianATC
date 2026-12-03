@@ -96,16 +96,26 @@ class RadarArrivalMixin:
         localizer, False for none or a VOR, None while that is not known
         (a navaid whose kind the approaches have not told yet) or when the
         runways are the database's, which does not say."""
-        if not ident or self.navdb.runway_source(ident) == "db":
+        if not ident:
             return None
         from ...navdata.db import normalize_runway
 
         key = normalize_runway(runway)
+        source = self.navdb.runway_source(ident)
         for rw in self.navdb.runways(ident):
             for end, navaid, kind in ((rw.le_ident, rw.le_ils, rw.le_ils_kind),
                                       (rw.he_ident, rw.he_ils, rw.he_ils_kind)):
                 if normalize_runway(end) != key:
                     continue
+                if not rw.is_hard:
+                    # A grass strip with no published localizer evidence is
+                    # not an ILS runway merely because the static runway table
+                    # does not inventory navaids. EDPC's grass 16/34 was
+                    # otherwise given an invented ILS by the unknown-data
+                    # fallback.
+                    return False
+                if source == "db":
+                    return None
                 if not navaid:
                     return False
                 return {"ILS": True, "VOR": False}.get(kind)

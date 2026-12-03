@@ -3429,6 +3429,39 @@ def test_emergency_diversion_may_use_the_airport_directly_below():
     flight._execute_diversion.assert_called_once_with(state)
 
 
+
+
+def test_the_diversion_replaces_the_old_runway_before_atc_answers():
+    """EDPC live: the MAYDAY said the diversion, but ATC answered with the
+    old field's runway because the session still carried it."""
+    flight = _flier()
+    old = SimpleNamespace(ident="LOWI", lat=47.26, lon=11.34)
+    edpc = SimpleNamespace(ident="EDPC", elev_ft=1690.0,
+                           lat=47.9269, lon=12.2872)
+    flight.session.destination = old
+    flight.session.arrival_runway = "08"
+    flight._is_helicopter = False
+    flight._get_current_airport = lambda: edpc
+    flight.navdb = SimpleNamespace(nearest_airports=lambda *args, **kwargs:
+                                   [(edpc, 1.0)])
+    flight._airport_suitable = lambda airport: True
+    flight.session.aircraft = SimpleNamespace(
+        callsign=SimpleNamespace(written="TEST1"))
+    flight.sim = SimpleNamespace(set_squawk=Mock())
+    flight._execute_diversion = Mock()
+    heard = []
+    flight.crew.transmit.side_effect = lambda text: heard.append(
+        (text, flight.session.destination, flight.session.arrival_runway))
+    state = SimpleNamespace(altitude_agl_ft=1200.0)
+
+    flight._declare_emergency("fuel", state, mayday=True)
+
+    assert heard
+    assert heard[0][1] is edpc
+    assert heard[0][2] == ""
+    assert "EDPC" in heard[0][0]
+
+
 def test_an_empty_tank_still_is_a_fuel_emergency():
     """Nothing aboard is the MAYDAY it always was, full capacity or not."""
     from meridianatc.atc.autonomous import AutonomousPhase

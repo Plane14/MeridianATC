@@ -67,6 +67,25 @@ def test_unusable_visibility_never_meets_approach_minima(visibility):
     assert choice.kind == "ILS"
 
 
+
+
+def test_a_grass_runway_without_ils_evidence_is_not_given_an_invented_ils():
+    """EDPC is grass 16/34 in the static data; unknown is not permission to
+    imagine a localizer there."""
+    from meridianatc.atc.controller import ControllerBrain
+
+    brain = ControllerBrain.__new__(ControllerBrain)
+    runway = SimpleNamespace(
+        le_ident="16", he_ident="34", le_ils="", he_ils="",
+        le_ils_kind="", he_ils_kind="", is_hard=False)
+    brain.navdb = SimpleNamespace(
+        runway_source=lambda ident: "db",
+        runways=lambda ident: [runway])
+    assert brain._sim_ils("EDPC", "16") is False
+    choice = approaches.plan(None, "16", None, ils=False)
+    assert choice.kind == "RNAV"
+
+
 def test_visibility_minima_boundaries_and_missing_weather():
     weather = SimpleNamespace(visibility_sm=10, clouds=[("BKN", 5000)])
     assert approaches._visual_weather(weather)
