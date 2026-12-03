@@ -638,7 +638,9 @@ class XPlaneControls:
                 return False
             ratio = max(-1.0, min(1.0, value / 16383.0))
             self._latch_override("override_joystick_heading")
-            return source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
+            direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            return stick and direct
         if name in AXES:
             axis, flag = AXES[name]
             ratio = max(-1.0, min(1.0, value / 16383.0))
