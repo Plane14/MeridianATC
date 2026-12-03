@@ -104,3 +104,6 @@ def test_a_rotorcraft_ready_at_its_spot_is_not_sent_to_taxi_to_a_runway():
 
     assert "taxi to the runway" not in reply.text.lower()
     assert session.cleared_takeoff
+    assert reply.instruction is not None
+    assert "runway" not in reply.instruction.values
+    assert "runway" not in reply.instruction.owed_items

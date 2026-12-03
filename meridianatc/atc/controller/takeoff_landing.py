@@ -376,6 +376,7 @@ class TakeoffLandingMixin:
             self._station_name(station, p)
             if not session.established_with(station) else ""
         )
+        clearance_runway = runway
         if session.pattern_work:
             # Staying in the circuit, and coming back to the runway it left
             # from. The circuit's landings were taken from the wind, so
@@ -414,7 +415,6 @@ class TakeoffLandingMixin:
             intersection = (say_words(
                 station.ident, [session.departure_intersection])[0]
                 if session.departure_intersection else "")
-            clearance_runway = runway
             if rotorcraft and not session.lined_up                     and not session.departure_intersection:
                 # A helicopter lifting from its pad or present position is
                 # not departing "runway 15" merely because that is the
@@ -442,13 +442,18 @@ class TakeoffLandingMixin:
         session.phase = Phase.TAKEOFF
         session.allow_runway(runway)
         session.note_clearance_wind(weather)
+        # An empty runway value is still a value if it is left in the
+        # instruction: the readback checker then owes a runway that the
+        # spoken clearance deliberately never assigned (the helicopter
+        # lifting from its pad). Omit the key instead.
+        values = {"intersection": (say_words(
+            station.ident, [session.departure_intersection])[0]
+            if session.departure_intersection else "")}
+        if clearance_runway:
+            values["runway"] = clearance_runway
         instruction = session.remember(
             Instruction("takeoff_clearance", station_key(station), text,
-                        {"runway": clearance_runway,
-                         "intersection": (say_words(
-                             station.ident,
-                             [session.departure_intersection])[0]
-                             if session.departure_intersection else "")})
+                        values)
         )
         return Reply(text, station, instruction=instruction)
 
