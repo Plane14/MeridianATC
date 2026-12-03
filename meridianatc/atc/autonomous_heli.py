@@ -1033,6 +1033,10 @@ class RotorcraftFlight:
             self._send(ENGINE_START, 1)
         if getattr(state, "rotor_clutch_active", None) is False and _engines_turning(state):
             self._send(ROTOR_CLUTCH_SET, 1)
+        if getattr(state, "on_ground", True):
+            # Torque arrives during the start, before the hover stage is
+            # entered; the anti-torque hold belongs to the start itself.
+            self._hold_deck_heading(state)
         running = _engines_lit(state)
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and running)
