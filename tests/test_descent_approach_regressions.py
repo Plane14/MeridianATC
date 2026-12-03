@@ -231,6 +231,20 @@ def test_a_vector_that_cannot_intercept_is_released():
     assert fo.session.assigned_heading is None
 
 
+def test_positioning_for_final_does_not_chase_a_sinking_altitude():
+    """The live EDJG visual circuit steadily descended because the level
+    target was recomputed from the aeroplane's own sinking altitude. The
+    circuit's level is the pattern or missed altitude, fixed."""
+    fo, state = _fo_for_join(assigned=None, out_nm=8.0, course=29.0,
+                             track=180.0, side_nm=1.5)
+    state.altitude_ft = 1200.0
+    state.distance_to = lambda lat, lon: 999.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+    assert fo._join_final(state, None) is True
+    assert fo._hold_level.call_args.args[1] == 1310.0
+
+
 def _engine_for_reports():
     """An engine answered the tower's verify calls: same bones as the
     check-in fixture, with the session carrying the flags "say your
