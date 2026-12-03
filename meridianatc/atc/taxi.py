@@ -970,7 +970,14 @@ def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
     span = dx * dx + dz * dz
     if not span:
         return []
+    # A touchdown beside the centreline is still on the strip, but it is
+    # not the exit the route leaves by. Whether or not the caller included
+    # the present position in ``points``, do not project that start point:
+    # doing so collapsed the vacate leg to the present position and turned
+    # the aeroplane straight off the runway.
     for point in points[:8]:
+        if math.dist(point, at) < 1.0:
+            continue
         if _point_to_segment(point, line.a, line.b) <= line.half_width_m:
             continue
         t = max(0.0, min(1.0, ((point[0] - line.a[0]) * dx

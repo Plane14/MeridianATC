@@ -423,12 +423,14 @@ def test_arrival_route_uses_a_runway_connector_not_the_nearest_parallel_taxiway(
     # so the off-pavement connector end remains a taxi node.
     layout.runway_nodes = {("p", 3)}
     line = RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)
-    lat, lon = layout.to_latlon(600.0, 0.0)
+    # A touchdown beside the centreline is still a runway start, but it
+    # must not itself be mistaken for the first off-runway exit vertex.
+    lat, lon = layout.to_latlon(600.0, 30.0)
     plan, why = plan_arrival(layout, lat, lon, [line],
                              airliner=False, key="N123AB", runway="09")
     assert plan is not None, why
     assert plan.nodes[0] == ("p", 0)
-    xy = [layout.to_latlon(*p) for p in [(600.0, 0.0), (900.0, 0.0),
+    xy = [layout.to_latlon(*p) for p in [(600.0, 30.0), (900.0, 0.0),
                                          (900.0, 300.0)]]
     for got, want in zip(plan.points[:3], xy, strict=True):
         assert got[0] == pytest.approx(want[0], abs=1e-7)
