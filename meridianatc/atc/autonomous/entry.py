@@ -207,6 +207,161 @@ class EntryMixin:
                       if self.state.phase == AutonomousPhase.ERROR else ""),
         }
 
+    def _runway_spawn(self, state, session: FlightSession):
+        """The runway end a ground spawn is physically lined up on.
+
+        A simulator quick start puts the aeroplane on the runway itself,
+        often aligned at the numbers. Airport geometry, not the session's
+        initial PREFLIGHT label, is the evidence: inside the runway
+        rectangle and pointing materially down it.
+        """
+        if state is None or not getattr(state, "connected", False) \
+                or not getattr(state, "on_ground", True) \
+                or not getattr(state, "has_position", True) \
+                or getattr(self, "navdb", None) is None:
+            return None
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        if lat is None or lon is None:
+            return None
+        try:
+            airport = self.navdb.home_airport(float(lat), float(lon))
+        except Exception:
+            airport = None
+        if airport is None:
+            airport = getattr(session, "departure", None)
+        if airport is None:
+            return None
+        try:
+            rows = list(self.navdb.runways(airport.ident) or [])
+        except Exception:
+            return None
+
+        from ...navdata.db import bearing_deg, haversine_nm, normalize_runway
+        from ..flying import offset_from_track
+
+        wanted = normalize_runway(
+            getattr(session, "departure_runway", "") or "")
+        heading_now = float(getattr(state, "heading_true", 0.0) or 0.0)
+        best = None
+        for row in rows:
+            coords = (getattr(row, "le_lat", None), getattr(row, "le_lon", None),
+                      getattr(row, "he_lat", None), getattr(row, "he_lon", None))
+            if None in coords:
+                continue
+            length_m = float(getattr(row, "length_ft", 0.0) or 0.0) * 0.3048
+            if length_m <= 0.0:
+                length_m = haversine_nm(
+                    coords[0], coords[1], coords[2], coords[3]) * 1852.0
+            width_m = max(
+                float(getattr(row, "width_ft", 0.0) or 0.0) * 0.3048, 15.0)
+            ends = (
+                (normalize_runway(getattr(row, "le_ident", "") or ""),
+                 coords[0], coords[1], coords[2], coords[3]),
+                (normalize_runway(getattr(row, "he_ident", "") or ""),
+                 coords[2], coords[3], coords[0], coords[1]),
+            )
+            for ident, end_lat, end_lon, other_lat, other_lon in ends:
+                if not ident:
+                    continue
+                runway_heading = bearing_deg(
+                    end_lat, end_lon, other_lat, other_lon)
+                along_nm, across_nm = offset_from_track(
+                    float(lat), float(lon), end_lat, end_lon, runway_heading)
+                along_m = along_nm * 1852.0
+                across_m = across_nm * 1852.0
+                if abs(across_m) > width_m / 2.0 + 2.0 \
+                        or along_m < -30.0 or along_m > length_m + 30.0:
+                    continue
+                hdg_err = abs((heading_now - runway_heading + 540.0)
+                              % 360.0 - 180.0)
+                if hdg_err > 35.0:
+                    continue
+                exact = bool(wanted and ident == wanted)
+                score = (not exact, abs(across_m), hdg_err)
+                if best is None or score < best[0]:
+                    best = (score, ident, airport)
+        if best is None:
+            return None
+        return {"airport": best[2], "runway": best[1]}
+
+    def _continue_departure_from_clearance(self, state) -> None:
+        """Leave the clearance phase for the surface the aeroplane is on.
+
+        A stand continues to pushback. A runway quick-start is already at
+        the runway, so the same completed clearance leads to the holding
+        point logic instead: the before-takeoff card, runway occupancy and
+        the tower's takeoff clearance still gate the roll.
+        """
+        session = getattr(self, "session", None)
+        spawn = (self._runway_spawn(state, session)
+                 if session is not None else None)
+        if spawn is None:
+            self._transition(AutonomousPhase.PUSHBACK)
+            return
+        if not getattr(session, "departure_runway", ""):
+            session.departure_runway = spawn["runway"]
+        self._find_runway(state)
+        speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        if speed > 10.0:
+            self._transition(AutonomousPhase.TAKEOFF)
+            self._goto_sub("roll")
+        else:
+            self._transition(AutonomousPhase.HOLDING_SHORT)
+        self._emit("info", "Runway spawn: pushback skipped",
+                   "autonomous.spawn.runway")
+
+    def _reconcile_first_live_spawn(self, state) -> None:
+        """Re-place an early ground phase when the first real telemetry
+        says the simulator spawned the aeroplane on a runway.
+
+        Flights often begin while the source is still the manual placeholder;
+        the entry decision then has no position to read. That placeholder is
+        not a verdict. The first connected read is the first honest chance to
+        tell a stand from the runway, so the correction happens once there --
+        before a pushback call can strand a runway quick-start waiting for a
+        tug that was never needed.
+        """
+        if getattr(self, "_spawn_reconciled", False):
+            return
+        session = getattr(self, "session", None)
+        if session is None:
+            self._spawn_reconciled = True
+            return
+        if not getattr(state, "on_ground", True):
+            self._spawn_reconciled = True
+            return
+        if not getattr(state, "has_position", True):
+            # A just-connected source can answer before its first real
+            # coordinates arrive. Do not spend the one correction on that
+            # placeholder; the next tick with a position is the first honest
+            # read.
+            return
+        self._spawn_reconciled = True
+        early = (AutonomousPhase.PREFLIGHT, AutonomousPhase.REQUEST_CLEARANCE,
+                 AutonomousPhase.PUSHBACK, AutonomousPhase.TAXI_OUT)
+        if self.state.phase not in early:
+            return
+        if self._runway_spawn(state, session) is None:
+            return
+        speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        if speed > 10.0:
+            # A roll already moving cannot wait for the clearance workflow
+            # to notice it. Join the takeoff the airframe is physically on.
+            self._continue_departure_from_clearance(state)
+        elif self.state.phase == AutonomousPhase.PREFLIGHT:
+            # The manual placeholder never ran the preflight it chose: the
+            # first live read is still before the first checklist action.
+            # A ready-on-the-runway spawn therefore joins at the clearance
+            # decision exactly as it does when the sim was already connected.
+            self._goto_sub("clearance")
+        elif self.state.phase in (AutonomousPhase.PUSHBACK,
+                                  AutonomousPhase.TAXI_OUT):
+            # These two are already the wrong answer to a runway spawn. The
+            # earlier two still have their clearance step ahead of them, and
+            # that step now leaves by surface geometry itself.
+            self._continue_departure_from_clearance(state)
+
     def _entry_phase(self, session: FlightSession):
         """Where an engage joins the flight, by where the aeroplane is.
 
@@ -221,6 +376,24 @@ class EntryMixin:
             state = None
         if state is None or not getattr(state, "connected", False) \
                 or getattr(state, "on_ground", True):
+            spawn = (self._runway_spawn(state, session)
+                     if session is not None else None)
+            if spawn is not None:
+                if not getattr(session, "departure_runway", ""):
+                    session.departure_runway = spawn["runway"]
+                speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                self._find_runway(state)
+                if speed > 10.0:
+                    # Already rolling down the strip: braking that back into
+                    # a hold because the session was born as PREFLIGHT would
+                    # be the unsafe answer. Join the roll the aeroplane is on.
+                    return AutonomousPhase.TAKEOFF, "roll"
+                # A runway quick-start begins with the aeroplane already
+                # prepared, but the flight still needs the clearance or
+                # release its rules require. Join preflight at that decision;
+                # its exit then follows surface geometry rather than always
+                # inventing a stand and a tug.
+                return AutonomousPhase.PREFLIGHT, "clearance"
             if session is not None and (
                     getattr(session, "cleared_takeoff", False)
                     or getattr(session, "lined_up", False)
@@ -319,6 +492,7 @@ class EntryMixin:
         self._limit_step = 0.0
         self._engines_live = set()
         self._backtrack_blocked = False
+        self._spawn_reconciled = False
         self._flc_refused = False
         self._flc_vs = 0.0
         self._flc_asked_at = 0.0

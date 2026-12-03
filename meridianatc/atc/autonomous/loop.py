@@ -61,6 +61,7 @@ class LoopMixin:
             self._emit("info", reason, "log.autofly_unavailable")
             return
         self._last_state = state
+        self._reconcile_first_live_spawn(state)
         # What the loops have learned about this model is written down
         # on a slow clock while the flight runs, not only when it ends.
         if getattr(self, "_adapt", None) is not None:
