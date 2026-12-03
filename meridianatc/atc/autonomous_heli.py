@@ -773,18 +773,14 @@ class RotorcraftFlight:
             # A flip stored by a SimConnect session predates the axis
             # values being turned round at the wire -- it is the wire's
             # old mistake, not this model's wiring.
-            if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
-                # X-Plane's helicopter pedal axis answers opposite the
-                # signed convention at the wire: in the live S76 a full
-                # negative pedal accompanied continuously increasing
-                # nose-right yaw through liftoff, the positive-feedback
-                # signature. Begin with the inversion rather than making
-                # every airframe relearn it beside the ground.
-                self._pedal_flip = True
-                adapt.set("pedals.flip", 1.0)
-            elif self._pedal_flip and isinstance(
-                    getattr(self.owner, "sim", None), SimConnectSource):
-                # SimConnect carries the documented signed yaw axis.
+            if self._pedal_flip and isinstance(
+                    getattr(self.owner, "sim", None),
+                    (SimConnectSource, XPlaneSource)):
+                # Both wire protocols carry a documented signed yaw axis.
+                # In X-Plane positive yoke_heading_ratio is full right
+                # pedal; a stored reversal here is almost always evidence
+                # gathered while engine torque, rather than the pedal,
+                # was yawing the airframe on the deck.
                 self._pedal_flip = False
                 adapt.set("pedals.flip", 0.0)
                 adapt.learn_votes("pedals", 0)
