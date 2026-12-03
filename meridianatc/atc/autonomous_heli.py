@@ -879,6 +879,8 @@ class RotorcraftFlight:
             self._pedal_at = 0.0
             self._cyc_at = 0.0
             self._att_at = 0.0
+            self._deck_hdg = None
+            self._deck_rate_hdg = None
             for pid in getattr(self, "_pids", {}).values():
                 pid.reset(pid.output)
             return
@@ -960,6 +962,10 @@ class RotorcraftFlight:
     # -- preflight and start ----------------------------------------------
 
     def _preflight(self, state) -> None:
+        if getattr(state, "on_ground", True) and _engines_turning(state):
+            # An engines-running spawn is already making torque while the
+            # paperwork stages run; anti-torque cannot wait for "start".
+            self._hold_deck_heading(state)
         if self.session.destination is None:
             self.owner._set_error("no destination for the rotorcraft leg")
             return
@@ -974,6 +980,8 @@ class RotorcraftFlight:
         This is the rotorcraft form of the fixed-wing REQUEST_CLEARANCE
         phase; the radio contract underneath it is identical.
         """
+        if getattr(state, "on_ground", True) and _engines_turning(state):
+            self._hold_deck_heading(state)
         now = time.monotonic()
         owner = self.owner
         if self.session.destination is None:
@@ -1214,8 +1222,8 @@ class RotorcraftFlight:
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
         authority = max(8.0, _pedal_authority_at(self, gs))
         demand = int(_clamp((want_rate - rate) / authority * PEDAL_MAX
-                            * 0.75 * auth_scale,
-                            -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
+                            * 0.9 * auth_scale,
+                            -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
         # S76 "learned" a reversal merely because its spool torque was
