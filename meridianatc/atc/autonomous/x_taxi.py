@@ -300,7 +300,7 @@ class _Taxi:
         # back is scenery the graph does not know, and the aeroplane
         # stops rather than find out what.
         off = abs(steer["cross_track_m"])
-        if off > self.OFF_PATH_STOP_M:
+        if off > self.OFF_PATH_STOP_M                 and not getattr(self, "_taxi_rejoin_override", False):
             self._stop(state)
             now = time.monotonic()
             if not getattr(self, "_off_path_since", 0.0):
@@ -317,6 +317,14 @@ class _Taxi:
                 self._taxi_reasks = getattr(self, "_taxi_reasks", 0) + 1
                 self._taxi_reask = True
                 self._off_path_since = now
+                # The fresh route is planned from the nearest taxiway
+                # node, not the tyres -- the hold that re-asked for it
+                # would re-trigger on its own first leg for ever. Once
+                # the chart has answered, the crew drives back to the
+                # line it was given at walking pace: an apron is a
+                # surface for taxiing on, and a pilot who strays off
+                # the paint does not shut down where he stands.
+                self._taxi_rejoin_override = True
             elif now - self._off_path_since > self.REASK_AFTER_S \
                     and outbound \
                     and self._taxi_issuing_position() is None \
@@ -327,6 +335,7 @@ class _Taxi:
                          "ask: replanned on the airport diagram",
                          now - self._off_path_since)
                 self._off_path_since = now
+                self._taxi_rejoin_override = True
             warned_at = getattr(self, "_off_path_warned_at", 0.0)
             if now - warned_at > 15.0:
                 self._off_path_warned_at = now
@@ -339,6 +348,7 @@ class _Taxi:
                     getattr(self, "_taxi_progress", 0), len(path) - 1)
             return
         self._off_path_since = 0.0
+        self._taxi_rejoin_override = False
         rejoining = off > self.REJOIN_M
         if rejoining:
             rejoin = auto_nav.path_steering(
