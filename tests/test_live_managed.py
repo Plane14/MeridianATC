@@ -857,3 +857,16 @@ def test_a_low_live_aeroplane_far_away_is_at_its_own_airport():
                      destination="EDDM")
     far_high.positioned = True
     assert injector._works_here(far_high)
+
+
+def test_a_known_live_aeroplane_landing_far_away_leaves():
+    """A strip earned over Munich is not Salzburg ground traffic after it
+    touches down there. Known stopped aircraft keep their strips only on
+    this field's ground; live positions fifty miles away belong to the
+    airport underneath them."""
+    injector = _injector(observed_nm=100.0)
+    far_ground = _seen(latitude=51.9, longitude=4.5, altitude_ft=184.0,
+                       on_ground=True, ground_speed_kt=0.0,
+                       destination="EBBR")
+    far_ground.positioned = True
+    assert not injector._works_here(far_ground, known=True)

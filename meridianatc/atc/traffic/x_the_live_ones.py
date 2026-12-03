@@ -476,10 +476,17 @@ class _The_live_ones:
                 # airport unless the route says it is really coming here.
                 return False
             return height <= OBSERVED_CEILING_FT
-        if not known and distance > PARKED_RANGE_NM:
+        if ((not known and distance > PARKED_RANGE_NM)
+                or (known and getattr(one, "source", "") == "live"
+                    and distance > 20.0)):
             # Moving on the ground this far out is taxiing at the next
             # airport, not on this one's taxiways: the feed hears much
-            # further than a field's own ground is its business.
+            # further than a field's own ground is its business. A known
+            # strip survives a stopped aircraft just outside the parking
+            # ring, but not a live position at another airport entirely --
+            # the Salzburg evening bank was picked up low over Munich and
+            # kept after landing there, still sixty miles away but now
+            # holding short on Salzburg's ground frequency.
             return False
         return (known or one.ground_speed_kt >= TAXIING_KT
                 or self._on_runway(one))
