@@ -2110,6 +2110,26 @@ def test_a_castoring_corner_damps_the_inside_brake_instead_of_pivoting():
     assert flight.director.throttle.call_args[0][0] <= 0.30
 
 
+def test_a_fast_castoring_corner_cuts_power_before_the_generic_margin():
+    """The live SR22 entered the runway join five knots with the lever
+    still near quarter power: the generic four-knot taxi overspeed margin
+    is the whole corner speed on a castering aeroplane. A tight braked
+    corner cuts the lever as soon as it is meaningfully fast."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._last_lever = 0.25
+    flight._lever_at = time.monotonic() - 1.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=5.0, heading_true=0.0,
+        type_code="SR22", latitude=47.796, longitude=12.999)
+    flight._steer(state, 90.0, 2.5, brake_turn=True)
+    first = flight.director.throttle.call_args[0][0]
+    assert first < 0.25
+    for _ in range(3):
+        flight._steer(state, 90.0, 2.5, brake_turn=True)
+    assert flight.director.throttle.call_args[0][0] == 0.0
+
+
 def test_a_castoring_overswing_counterbrakes_with_power_off():
     """Once the castered nose is already swinging faster than the asked
     rate, the same inside pedal is not held on: the other brake answers
@@ -2332,6 +2352,27 @@ def test_reaching_the_paths_end_on_the_pavement_latches_done():
         heading_true=160.0, ground_speed_kt=4.0)
     flight._phase_line_up(state, 10.0)
     assert flight._lineup_done
+
+
+def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
+    """The live SR22 missed the connector's end, ran ninety metres wide
+    and well past it, and pure pursuit kept steering back toward the
+    connector. Past the end, even wide, the recovery is the centreline
+    ahead -- never the path behind."""
+    flight = _lineup_flight()
+    entry = _near_the_strip(along_m=60.0, across_m=0.0)
+    lined = _near_the_strip(along_m=100.0, across_m=0.0)
+    connector = _near_the_strip(along_m=58.0, across_m=-40.0)
+    flight.session.lineup_path = [connector, entry, lined]
+    lat, lon = _near_the_strip(along_m=180.0, across_m=-90.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=205.0, ground_speed_kt=2.0)
+    flight._phase_line_up(state, 10.0)
+    assert flight._lineup_done
+    called = flight._steer.call_args
+    wanted = (called.args[1] - 205.0 + 540.0) % 360.0 - 180.0
+    assert abs(wanted) < 70.0
 
 
 def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():

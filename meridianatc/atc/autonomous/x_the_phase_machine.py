@@ -725,6 +725,19 @@ class _The_phase_machine:
                     self._lineup_progress = 0
                     self._lineup_on = lineup
                     self._lineup_done = False
+                # The path ends on the centreline. Once the aeroplane is
+                # already beyond that end down the runway, rejoining the
+                # path behind is backwards even when it is wide of the
+                # paint: the centreline intercept ahead is the way back.
+                # The live SR22 missed the join, drifted ninety metres
+                # right and a hundred and sixty past the end; pure
+                # pursuit then kept demanding the reciprocal connector.
+                end_along = auto_nav.align(
+                    lineup[-1][0], lineup[-1][1],
+                    self.state.runway_lat, self.state.runway_lon,
+                    self.state.runway_heading)["along_m"]
+                if err["along_m"] > end_along + 20.0:
+                    self._lineup_done = True
                 at = min(getattr(self, "_lineup_progress", 0),
                          len(lineup) - 2)
                 paved = None

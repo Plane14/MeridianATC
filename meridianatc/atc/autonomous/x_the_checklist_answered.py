@@ -1428,10 +1428,17 @@ class _The_checklist_answered:
             # again; the steering rate, not the speed target, owns power
             # here.
             target_kt = min(target_kt, 2.0)
+        # A braked castering corner cannot coast off excess speed the
+        # way a straight taxi leg can: two knots over a two-knot target
+        # is already double the corner's speed, and power held there is
+        # exactly what pushes the SR22 wide through the join. Cut the
+        # lever and discharge the loop on a much narrower margin.
+        overspeed_margin = (0.8 if castering_taxi and tight_turn
+                            else 4.0)
         if self._use_pids:
             want = self._pid("taxi").update(target_kt - gs,
                                             measurement=gs)
-            if gs > target_kt + 4.0 and state.on_ground:
+            if gs > target_kt + overspeed_margin and state.on_ground:
                 want = 0.0
                 # Over target the throttle is off: keeping the integral
                 # charged through it is how the speed-off swing starts.
@@ -1441,7 +1448,7 @@ class _The_checklist_answered:
         elif gs < target_kt - 2.0:
             want = max(0.05, min(0.6,
                                  0.10 + (target_kt - gs) * 0.01))
-        elif gs > target_kt + 4.0 and state.on_ground:
+        elif gs > target_kt + overspeed_margin and state.on_ground:
             want = 0.0
         else:
             want = self._last_lever
@@ -1497,9 +1504,11 @@ class _The_checklist_answered:
             lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
                                      down_per_s=0.15)
         else:
+            overspeed_cut = state.on_ground \
+                and gs > target_kt + overspeed_margin
             lever = self._slew_lever(
                 max(0.0, min(0.6, want)), up_per_s=0.05,
-                down_per_s=0.50 if swinging else 0.15)
+                down_per_s=0.60 if swinging or overspeed_cut else 0.15)
         # What a pull-away took is what the next one starts with: the
         # lever under way while the wheels were still stopped is noted,
         # and the first pass over two knots writes it down -- bounded,
