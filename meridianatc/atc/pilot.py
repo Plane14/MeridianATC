@@ -897,7 +897,13 @@ class PilotSpeech:
 
     def takeoff(self, aircraft: Aircraft, runway: str,
                 intersection: str = "") -> str:
-        body = self.book.takeoff.format(runway=self.p.rwy(runway))
+        if runway:
+            body = self.book.takeoff.format(runway=self.p.rwy(runway))
+        else:
+            # A helicopter lifting from where it stands was not cleared
+            # to use a runway; repeating the internal runway key invents
+            # one in the readback.
+            body = "cleared for takeoff"
         if intersection:
             body += ", " + self.book.at_intersection.format(
                 taxiway=self._say_taxiway(intersection))

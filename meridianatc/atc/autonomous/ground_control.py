@@ -442,7 +442,7 @@ class GroundControlMixin:
         add_left, add_right = (0.0, 0.0)
         signed_brake = 0.0
         sharp_stopped_turn = bool(
-            state.on_ground and brake_turn and gs < 1.0 and abs(err) >= 25.0
+            state.on_ground and brake_turn and gs < 1.0 and abs(err) >= 70.0
             and probe > 0)
         using_diff_brake = bool(
             state.on_ground and (tail or castor or self._turn_commit or brake_turn)

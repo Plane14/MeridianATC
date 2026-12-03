@@ -138,7 +138,7 @@ CYCLIC_KT_PER_AXIS = 30.0
 CYCLIC_MAX = 6000              # about a third of full deflection
 # Pedals/steering: axis units per degree of heading error.
 PEDAL_DEG_PER_AXIS = 8.0
-PEDAL_MAX = 5000
+PEDAL_MAX = 16383
 # The trim the cyclic starts from each regime, in axis units: a little
 # forward to fly, centred to hover.
 CYCLIC_TRIM_AIRBORNE = -1500
@@ -1189,7 +1189,7 @@ class RotorcraftFlight:
         # friction resists the first correction, so the airborne pedal gain
         # is far too small: ten degrees of yaw must be a real pedal input,
         # not a few percent of travel while torque is already winding round.
-        demand = int(_clamp(10.0 * PEDAL_DEG_PER_AXIS * err * auth_scale,
+        demand = int(_clamp(25.0 * PEDAL_DEG_PER_AXIS * err * auth_scale,
                             -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live

@@ -478,7 +478,8 @@ class CircuitControlMixin:
         instruction = session.remember(
             Instruction("pattern_entry", station_key(station), text,
                         {"runway": runway,
-                         "pattern_direction": session.pattern_direction}))
+                         "pattern_direction": session.pattern_direction,
+                         "pattern_join": spoken}))
         return Reply(text, station, instruction=instruction)
 
     def orbit_complete(self, session, station, p, circuit, here,

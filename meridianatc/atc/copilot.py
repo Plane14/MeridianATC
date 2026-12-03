@@ -112,6 +112,12 @@ def readback(instruction: Instruction, aircraft: Aircraft,
             return speech.contact(aircraft,
                                   station_name or values.get("station", ""),
                                   float(values["frequency"]))
+        if kind == "pattern_entry":
+            runway = str(values.get("runway", ""))
+            join = str(values.get("pattern_join", ""))
+            if join == "straight_in":
+                return speech.report(aircraft, f"straight-in approach runway {speech.p.rwy(runway)}")
+            return speech.pattern_entry(aircraft, runway)
         if kind == "taxi":
             return speech.taxi(aircraft, str(values.get("runway", "")),
                                _spoken_route(values.get("route"), language),

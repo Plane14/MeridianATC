@@ -290,8 +290,11 @@ class TaxiMixin:
         # stops rather than find out what.
         off = abs(steer["cross_track_m"])
         if off > self.OFF_PATH_STOP_M:
-            self._stop(state)
             now = time.monotonic()
+            since = getattr(self, "_off_path_since", 0.0)
+            stranded = bool(since) and now - since > 2.0 * self.REASK_AFTER_S
+            if not stranded:
+                self._stop(state)
             if not getattr(self, "_off_path_since", 0.0):
                 self._off_path_since = now
             elif now - self._off_path_since > self.REASK_AFTER_S \
@@ -326,7 +329,12 @@ class TaxiMixin:
                     off, state.heading_true or 0.0,
                     steer["heading"] or 0.0,
                     getattr(self, "_taxi_progress", 0), len(path) - 1)
-            return
+            if not stranded:
+                return
+            # No crew is abandoned in the runway safety area because a
+            # route refresh never arrives. Creep back to the taxiway at a
+            # walking pace; remaining stopped was the LOWS failure mode.
+            self._stranded_rejoin = True
         self._off_path_since = 0.0
         rejoining = off > self.REJOIN_M
         if rejoining:
@@ -411,6 +419,8 @@ class TaxiMixin:
         turn = abs((steer["heading"] - (state.heading_true or 0.0)
                     + 540.0) % 360.0 - 180.0)
         target_kt = self._expedite_kt(state, self.performance.taxi_kt)
+        if getattr(self, "_stranded_rejoin", False):
+            target_kt = min(target_kt, 2.5)
         if rejoining:
             # Back to the line at walking pace: crossing the apron is a
             # job for the slowest speed the aeroplane will hold.
