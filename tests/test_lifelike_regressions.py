@@ -3589,3 +3589,52 @@ def test_a_slow_correct_taxi_answer_does_not_flip_the_steering_polarity():
     for _ in range(10):
         flight._pedal_check(0.2, 1.5, gs=1.0)
     assert flight._pedal_flip is False
+
+
+def _visual_final_state(offset_m):
+    return SimpleNamespace(
+        altitude_agl_ft=180.0, vertical_speed_fpm=-400.0,
+        indicated_airspeed_kt=62.0, bank_deg=1.0,
+        track_true=147.0, heading_true=145.0, on_ground=False,
+        has_position=True, latitude=47.8117, longitude=12.99137,
+        altitude_ft=1586.0,
+        distance_to=lambda lat, lon: 0.41)
+
+
+def test_a_converging_visual_offset_is_not_an_instantaneous_localizer_goaround():
+    """LOWS live/C172: 56 m off at 0.4 NM while tracking back toward the
+    centreline met the frozen three-degree line test and was sent around
+    below 200 feet, even though the visual correction was working."""
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=False)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight.state.runway_heading = 156.0
+    flight.state.runway_lat = 47.80563
+    flight.state.runway_lon = 12.99619
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 56.0
+    flight._field_elevation = lambda state: 1400.0
+    flight._vapp = lambda state: 65.0
+    flight._emit = lambda *a, **k: None
+
+    flight._check_stabilized(_visual_final_state(56.0))
+    assert flight.state.stabilized is True
+
+
+def test_a_diverging_visual_offset_is_still_unstable():
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=False)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight.state.runway_heading = 156.0
+    flight.state.runway_lat = 47.80563
+    flight.state.runway_lon = 12.99619
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 56.0
+    flight._field_elevation = lambda state: 1400.0
+    flight._vapp = lambda state: 65.0
+    flight._emit = lambda *a, **k: None
+    state = _visual_final_state(56.0)
+    state.track_true = 165.0
+
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is False

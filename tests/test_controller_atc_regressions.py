@@ -69,3 +69,38 @@ def test_the_taxi_instruction_made_when_takeoff_is_asked_early_can_be_repeated()
     assert reply.instruction is not None
     assert reply.instruction.text == reply.text
     assert reply.instruction.text
+
+
+def test_a_rotorcraft_ready_at_its_spot_is_not_sent_to_taxi_to_a_runway():
+    """LOWS live/S76: a helicopter calling ready from its parking spot was
+    told to taxi to the runway, read back a hold short it could never use,
+    and deadlocked. Helicopter surface operations are not fixed-wing runway
+    positioning; the tower may clear the vertical departure from the spot."""
+    brain = _brain()
+    airport = SimpleNamespace(ident="TEST")
+    brain.navdb.airport.return_value = airport
+    brain.navdb.runway_at.return_value = ""
+    brain.navdb.at_the_runway.return_value = False
+    brain.navdb.runways.return_value = []
+    brain.landing_on_top = lambda *a, **k: None
+    brain._runway_blocked = lambda *a, **k: False
+    brain.departure_conflicts = lambda *a, **k: []
+    brain.arrivals_on_final = lambda *a, **k: []
+    brain.acknowledged_lahso_traffic = lambda *a, **k: ""
+    brain._intersecting_departure_traffic = lambda *a, **k: ""
+    session = FlightSession(Aircraft(parse_callsign("N123"), type_code="S76"))
+    session.departure_runway = "15"
+    session.phase = Phase.TAXI_OUT
+    session.ifr = True
+    station = Station("TEST", "TWR", 118.1, "Tower")
+    parsed = ParsedIntent(intent=Intent.REQUEST_TAKEOFF,
+                          normalized="ready for departure")
+    parsed.values["runway"] = None
+    state = SimpleNamespace(has_position=True, latitude=47.0,
+                            longitude=13.0, heading_true=90.0)
+
+    reply = brain._issue_takeoff(session, station, Weather(), Phraseology(),
+                                 parsed, state)
+
+    assert "taxi to the runway" not in reply.text.lower()
+    assert session.cleared_takeoff

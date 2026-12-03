@@ -246,7 +246,21 @@ class CirclingMixin:
             if offset is not None and getattr(state, "has_position", False):
                 to_go_m = state.distance_to(
                     self.state.runway_lat, self.state.runway_lon) * 1852.0
-                aligned = aligned and abs(offset) < max(25.0, to_go_m * 0.05)
+                line_limit = max(25.0, to_go_m * 0.05)
+                on_line = abs(offset) < line_limit
+                if not on_line and not getattr(self.session, "ifr", True):
+                    # A visual final is judged as a manoeuvre, not as a
+                    # frozen localizer sample: a modest offset that the
+                    # track is actively closing is still a stable visual
+                    # correction. The old instantaneous three-degree gate
+                    # sent a converging C172 around inside two hundred feet
+                    # even as its offset was collapsing toward the centreline.
+                    signed_course_err = ((self.state.runway_heading - path
+                                          + 540.0) % 360.0 - 180.0)
+                    closing = offset * signed_course_err > 0.0
+                    correction_limit = max(60.0, to_go_m * 0.10)
+                    on_line = closing and abs(offset) < correction_limit
+                aligned = aligned and on_line
                 # And near the path down to it: far above a three-degree
                 # slope this close in is a dive at the runway or a
                 # landing halfway along it, whatever the needles of the

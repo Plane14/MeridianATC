@@ -214,8 +214,12 @@ class TakeoffLandingMixin:
         # is not reported at all this cannot be told, so the ask is trusted
         # the way it always was. `lined_up` and the engine's own holding
         # point skip the check: the aeroplane's place is already known.
+        from ..aircraft_class import HELICOPTER, classify
+
+        rotorcraft = classify(getattr(session.aircraft, "type_code", "")).name == HELICOPTER
         if (state is not None and getattr(state, "has_position", False)
                 and airport is not None and not session.lined_up
+                and not rotorcraft
                 and session.phase is not Phase.HOLDING_SHORT):
             standing = self.navdb.runway_at(
                 airport.ident, state.latitude, state.longitude,
