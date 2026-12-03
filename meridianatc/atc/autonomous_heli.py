@@ -660,12 +660,14 @@ class RotorcraftFlight:
 
     def _goto(self, stage: str) -> None:
         self.state.stage = stage
-        if stage == "hover":
+        if stage in ("start", "hover"):
             self._lift_at = 0.0
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
             # flight-init teleport made the LOWS S76 chase heading 000
-            # from 067, winding full circles around the wrap.
+            # from 067, winding full circles around the wrap. Anti-torque
+            # now runs before hover, so the reset has to happen at the
+            # post-clearance start transition as well.
             self._deck_hdg = None
             self._deck_rate_hdg = None
             self._deck_yaw_rate = 0.0
@@ -1219,7 +1221,17 @@ class RotorcraftFlight:
         """Anti-torque/heading hold while the rotor is turning on the deck."""
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         if getattr(self, "_deck_hdg", None) is None:
+            # A combustion flag can survive the flight-init teleport while
+            # the rotor itself has not yet spooled. Do not freeze that stale
+            # heading as the target: wait for real rotor speed, then capture
+            # the heading of the scenario actually being flown.
+            rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+            if rpm < 30.0:
+                self._send_tail_rotor(0)
+                self._send(STEERING_SET, 0)
+                return
             self._deck_hdg = hdg
+            log.info("rotorcraft deck heading target: %.0f", hdg)
         err = _heading_error(float(self._deck_hdg), hdg)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         auth_scale = _clamp(PEDAL_AUTH_NOMINAL

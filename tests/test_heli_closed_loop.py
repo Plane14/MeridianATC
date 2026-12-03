@@ -368,6 +368,23 @@ def test_a_cold_start_still_opens_the_throttle(monkeypatch):
     assert (ENGINE_START, 1) in plant.sent
 
 
+def test_the_deck_heading_target_waits_for_real_rotor_speed(monkeypatch):
+    """LOWS live/S76: an engines-running flag can survive flight-init while
+    Nr is still zero. Freezing that stale pre-teleport heading made the deck
+    hold steer back to the previous scenario's heading."""
+    from meridianatc.atc.autonomous_heli import PEDAL_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 0.0
+    heli, _owner, _clock = _heli(plant, "preflight", monkeypatch)
+    heli._hold_deck_heading(plant.state())
+    assert getattr(heli, "_deck_hdg", None) is None
+    assert (PEDAL_SET, 0) in plant.sent
+    plant.rpm = 100.0
+    plant.hdg = 67.0
+    heli._hold_deck_heading(plant.state())
+    assert heli._deck_hdg == pytest.approx(67.0)
+
+
 def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     """LOWS live/S76: spooling with the tail rotor explicitly centred let
     torque yaw the helicopter across the pad before hover."""
