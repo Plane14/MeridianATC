@@ -1118,6 +1118,14 @@ class _The_checklist_answered:
         if (state.ground_speed_kt or 0.0) > 1.0:
             self._ground_still_since = 0.0
             return 0
+        if abs(getattr(self, "_turn_rate_dps", 0.0) or 0.0) > 2.0:
+            # A pivoting aeroplane is not mired: more throttle through a
+            # differential-brake turn only makes the rotation faster.
+            # Treat the yaw itself as movement and keep the probe out of
+            # the corner; genuinely bogged means neither rolling nor
+            # turning.
+            self._ground_still_since = 0.0
+            return 0
         if not getattr(self, "_ground_still_since", 0.0):
             self._ground_still_since = now
             return 0
@@ -1227,6 +1235,15 @@ class _The_checklist_answered:
         # is a brisk ramp turn, and the same rate at twenty-five knots
         # is the swerve a fast taxi is lost to.
         rate_cap = _yaw_rate_cap(gs)
+        if castor and gs < 10.0:
+            # A free-castering nosewheel is turned by dragging the inside
+            # brake, not by a steerable strut. The brisk ramp figure a
+            # steerable gear can answer becomes a pivot under brake and
+            # power at walking pace -- the SR22's apron donut -- and the
+            # simulator's steering reads can arrive seconds apart. Its
+            # low-speed ask is therefore a slow turning radius the loop
+            # can actually arrest, not a pivot.
+            rate_cap = min(rate_cap, 5.0)
         # The gain autoadjusts to the airframe *at this speed*: the
         # degrees a second one unit of pedal buys on this model, learned
         # in ``_pedal_check`` per groundspeed band -- authority grows
@@ -1261,7 +1278,15 @@ class _The_checklist_answered:
         # the sim, whose reads arrive a beat late: half that kick still
         # kills the droop and keeps the extra gain under what the lag
         # can ring.
-        rate_need = 1.5 * want_rate - 0.5 * rate
+        if castor and gs < 25.0:
+            # Differential braking is an acceleration input, not a steering
+            # angle to hold: once the measured swing is the asked rate the
+            # inside pedal must come off, or the pivot keeps winding past
+            # the heading. Steerable gears need feed-forward to hold the
+            # wheel; a castered gear needs damping.
+            rate_need = want_rate - rate
+        else:
+            rate_need = 1.5 * want_rate - 0.5 * rate
         rudder = max(-0.5, min(0.5, rate_need / authority))
         # The same droop the roll's law gets a share against: an error
         # held by an authority figure that flatters the model is never
@@ -1287,6 +1312,13 @@ class _The_checklist_answered:
                 tracking_cap = min(
                     tracking_cap, max(0.09, 0.24 - (gs - 8.0) * 0.008))
             rudder = max(-tracking_cap, min(tracking_cap, rudder))
+        elif state.on_ground and castor and gs < 8.0:
+            # Rudder in a powered low-speed turn is a second steering
+            # input on top of the inside brake. The Cirrus technique is
+            # rudder plus the minimum differential braking, not full
+            # pedal against a braked wheel: keep its share small while
+            # the brake does the low-speed turning.
+            rudder = max(-0.10, min(0.10, rudder))
         if abs(err) < 1.5 and abs(rate) < 1.0:
             # On the heading with no swing: a twitch of tiller is a
             # weave nobody feels, so nothing is written at all.
@@ -1349,6 +1381,41 @@ class _The_checklist_answered:
         # than put there. A lever write that jumps the travel is the
         # full-throttle departure from the stand this exists to prevent.
         probe = self._stuck_probe(state, now)
+        castering_taxi = state.on_ground and castor \
+            and 0.0 < target_kt <= 15.0
+        if castering_taxi:
+            # A Cirrus-type free-castering nosewheel is not traded
+            # against taxi speed the way a steerable strut is: the same
+            # inside brake that turns it also drags it, so power added
+            # while the nose is still moving is what makes the pivot.
+            # Taxi-speed work is therefore walking pace while any turn
+            # is being made, and only a slow taxi once the aeroplane is
+            # genuinely straight and settled. The speed ceiling leaves
+            # the takeoff roll's high-speed steering law untouched.
+            turning = bool(commit) or brake_turn or abs(err) > 8.0 \
+                or abs(rate) > 2.0
+            target_kt = min(target_kt, 2.0 if turning else 4.0)
+        else:
+            turning = False
+        tight_turn = state.on_ground and (
+            bool(commit) or brake_turn or abs(err) > 45.0 or turning)
+        if castor and gs < 10.0:
+            # A commanded castering turn is not itself a runaway: the
+            # emergency is yaw outrunning the rate the law just asked
+            # for, whatever the heading error happens to read on a stale
+            # sample. Power then stays out until the brake has caught it.
+            swinging = state.on_ground and abs(rate) > 4.0 \
+                and abs(rate - want_rate) > 2.0
+        else:
+            swinging = state.on_ground and abs(rate) > 10.0 \
+                and (abs(err) > 8.0 or commit or brake_turn)
+        if swinging:
+            # Power fed into an already fast yaw is the energy the next
+            # reversal uses. A pilot comes off the throttle and lets the
+            # brake arrest the swing before asking the aeroplane to roll
+            # again; the steering rate, not the speed target, owns power
+            # here.
+            target_kt = min(target_kt, 2.0)
         if self._use_pids:
             want = self._pid("taxi").update(target_kt - gs,
                                             measurement=gs)
@@ -1357,6 +1424,8 @@ class _The_checklist_answered:
                 # Over target the throttle is off: keeping the integral
                 # charged through it is how the speed-off swing starts.
                 self._pid("taxi").reset(0.0)
+        elif swinging:
+            want = 0.0
         elif gs < target_kt - 2.0:
             want = max(0.05, min(0.6,
                                  0.10 + (target_kt - gs) * 0.01))
@@ -1364,13 +1433,29 @@ class _The_checklist_answered:
             want = 0.0
         else:
             want = self._last_lever
+        if swinging:
+            want = 0.0
+            if self._use_pids:
+                # The swing's power-off interval is not a speed error to
+                # integrate through; otherwise the first calm tick reapplies
+                # the whole charged lever and starts the next swing.
+                self._pid("taxi").reset(0.0)
+        elif tight_turn:
+            want = min(want, 0.15 if castor else 0.50)
         # Breakaway: from a standstill the lever gets the momentary push
         # that starts a loaded aeroplane rolling -- removed again by the
         # law once it is moving, the way the power comes back to idle as
         # soon as the wheels are turning.
         if state.on_ground and target_kt > 0.0 and gs < 2.0 \
                 and want > 0.0:
-            want = max(want, self._breakaway_lever())
+            breakaway = self._breakaway_lever()
+            if tight_turn:
+                # A pull-away figure learned on the straight is far too
+                # much power while the inside brake is already turning
+                # the airframe. In the corner the lever is only there to
+                # keep the wheels creeping; the brakes do the turning.
+                breakaway = min(breakaway, 0.15 if castor else 0.40)
+            want = max(want, breakaway)
         if probe:
             # A lever that already failed to move the aeroplane is not
             # asked again: each probe wants more, walked up faster than
@@ -1380,24 +1465,33 @@ class _The_checklist_answered:
             # the pavement's edge the ask climbs to the stop itself --
             # a probe that never reaches full travel is a mired
             # aeroplane kept for ever.
-            want = max(want, self._breakaway_lever() + 0.20 * (probe - 1))
+            probe_want = self._breakaway_lever() + 0.20 * (probe - 1)
+            if tight_turn:
+                probe_want = min(probe_want, 0.15 if castor else 0.50)
+            want = max(want, probe_want)
             lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
                                      down_per_s=0.15)
         else:
-            lever = self._slew_lever(max(0.0, min(0.6, want)),
-                                     up_per_s=0.05, down_per_s=0.15)
+            lever = self._slew_lever(
+                max(0.0, min(0.6, want)), up_per_s=0.05,
+                down_per_s=0.50 if swinging else 0.15)
         # What a pull-away took is what the next one starts with: the
         # lever under way while the wheels were still stopped is noted,
         # and the first pass over two knots writes it down -- bounded,
         # so a pull-away measured against a chock does not poison it.
         if state.on_ground and gs < 2.0 and target_kt > 0.0 \
-                and lever > 0.05:
+                and lever > 0.05 and not (tight_turn or swinging):
             self._broke_lever = lever
         elif gs >= 2.0 and getattr(self, "_broke_lever", None) is not None:
             took = self._broke_lever
             self._broke_lever = None
             adapt = getattr(self, "_adapt", None)
-            if adapt is not None:
+            if adapt is not None and not (tight_turn or swinging):
+                # A lever that pulled the aeroplane through a braked
+                # corner is not a breakaway measurement: the inside
+                # wheel's drag, not free rolling resistance, is what it
+                # overcame. Learning it is how half throttle became the
+                # next pull-away's starting point.
                 adapt.learn("taxi.breakaway",
                             max(0.15, min(0.50, took)), blend=0.5)
         d.throttle(lever)
@@ -1430,6 +1524,12 @@ class _The_checklist_answered:
                     brake_amount = (0.0 if abs(brake_rate) < 0.75 else
                                     min(0.25, abs(brake_rate)
                                         / self._brake_authority_at(gs)))
+                    if gs < 10.0:
+                        # Minimum differential braking is a squeeze, not
+                        # a held quarter-pedal: more than this at walking
+                        # pace stops the inside tyre and pivots the airframe
+                        # around it, which is the donut rather than a turn.
+                        brake_amount = min(brake_amount, 0.08)
                     add_left, add_right = ((0.0, brake_amount)
                                            if brake_rate > 0.0 else
                                            (brake_amount, 0.0))

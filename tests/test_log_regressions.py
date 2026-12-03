@@ -1962,6 +1962,55 @@ def test_pushback_off_the_network_presses_the_tug_itself():
     flight._fo_say.assert_not_called()
 
 
+def test_a_powerout_stand_goes_straight_to_taxi_not_pushback_radio():
+    """A light aeroplane whose tie-down exits ahead does not ask ground
+    for an airliner tug; after the engine-start sequence it waits for the
+    taxi instruction in the taxi phase instead."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight(stations=[_gnd()])
+    flight.state.phase = AutonomousPhase.PUSHBACK
+    flight.state.sub = "request"
+    flight.state.sub_entered_at = 0.0
+    flight._powerout_possible = Mock(return_value=True)
+    flight._fo_say = Mock(return_value=True)
+    flight._request_pushback = Mock()
+    state = SimpleNamespace(pushback_available=True)
+    flight._phase_pushback(state, 5.0)
+    flight._transition.assert_called_once_with(AutonomousPhase.TAXI_OUT)
+    flight._fo_say.assert_not_called()
+    flight._request_pushback.assert_not_called()
+
+
+def test_powerout_needs_a_light_type_a_ramp_and_a_way_out_ahead():
+    """The live SR22 at Salzburg's G21 tie-down faced its first apron
+    node forty degrees off the nose and waited forever for X-Plane's
+    airliner pushback service. That geometry is a power-out; the same
+    node ninety degrees off, or an airliner at the same mark, is not."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+
+    layout = _junction_layout()
+    le = layout.to_latlon(0, 0)
+    he = layout.to_latlon(1200, 0)
+    row = SimpleNamespace(
+        le_ident="09", he_ident="27", le_lat=le[0], le_lon=le[1],
+        he_lat=he[0], he_lon=he[1], length_ft=3937, width_ft=98)
+    lat, lon = layout.to_latlon(-80, 170)
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight._aircraft_class = "piston_single"
+    flight.session = SimpleNamespace(
+        departure=SimpleNamespace(ident="TEST"), departure_runway="09")
+    flight.brain = SimpleNamespace(ground_layout=lambda ident: layout)
+    flight.navdb = SimpleNamespace(runways=lambda ident: [row])
+    flight._get_current_airport = lambda: flight.session.departure
+    state = SimpleNamespace(latitude=lat, longitude=lon, heading_true=180.0)
+    assert flight._powerout_possible(state)
+    state.heading_true = 90.0
+    assert not flight._powerout_possible(state)
+    state.heading_true = 180.0
+    flight._aircraft_class = "airliner"
+    assert not flight._powerout_possible(state)
+
+
 def test_ground_steering_shrinks_as_the_speed_builds():
     """Full nosewheel is a parking turn, not a taxi-speed one."""
     flight = _flier()
@@ -2018,6 +2067,76 @@ def test_a_castoring_nosewheel_keeps_the_steering_demand_it_turns_with():
     assert max(left, right) > 0.0
 
 
+def test_a_castoring_corner_damps_the_inside_brake_instead_of_pivoting():
+    """The live SR22 at LOWS turned a seventy-degree apron join into a
+    powered donut: feed-forward brake demand kept winding the castered
+    nosewheel after the nose was already swinging. The castered gear's
+    law is damped, so the first brake ask is a squeeze and power stays
+    out of the turn."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._breakaway_lever = lambda: 0.49
+    flight._lever_at = 0.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=2.0, heading_true=0.0,
+        type_code="SR22", latitude=47.796, longitude=12.999)
+    flight._steer(state, 90.0, 2.5, brake_turn=True)
+    left, right = flight.director.brakes_split.call_args[0]
+    assert left == 0.0
+    assert 0.0 < right <= 0.12
+    assert flight.director.throttle.call_args[0][0] <= 0.30
+
+
+def test_a_castoring_overswing_counterbrakes_with_power_off():
+    """Once the castered nose is already swinging faster than the asked
+    rate, the same inside pedal is not held on: the other brake answers
+    the overswing and throttle is cut rather than walked down slowly."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._turn_rate = Mock(return_value=12.0)
+    flight._last_lever = 0.4
+    flight._lever_at = time.monotonic() - 1.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=2.0, heading_true=0.0,
+        type_code="SR22", latitude=47.796, longitude=12.999)
+    flight._steer(state, 90.0, 2.5, brake_turn=True)
+    left, right = flight.director.brakes_split.call_args[0]
+    assert left > right
+    assert flight.director.throttle.call_args[0][0] < 0.2
+
+
+def test_a_castoring_swing_on_heading_is_still_power_off():
+    """The live control loop's reads arrive seconds apart: by the time
+    the SR22 was on the desired heading it still carried ten-plus
+    degrees a second of yaw, and treating the small error as calm fed
+    the power that became the next overswing. Castering yaw itself is
+    the emergency even when the heading error is already zero."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._turn_rate = Mock(return_value=5.0)
+    flight._last_lever = 0.4
+    flight._lever_at = time.monotonic() - 1.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=2.0, heading_true=0.0,
+        type_code="SR22", latitude=47.796, longitude=12.999)
+    flight._steer(state, 0.0, 4.0)
+    assert flight.director.throttle.call_args[0][0] < 0.2
+    left, right = flight.director.brakes_split.call_args[0]
+    assert left > right
+
+
+def test_a_turning_aeroplane_is_not_a_stuck_throttle_probe():
+    """A pivot is movement even when the datum's groundspeed is nearly
+    zero. Treating it as a stuck pull-away is exactly how the live SR22
+    ended up at half throttle against its own inside brake."""
+    flight = _flier()
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    flight._ground_still_since = 100.0
+    flight._turn_rate_dps = 8.0
+    assert flight._stuck_probe(state, 200.0) == 0
+    assert flight._ground_still_since == 0.0
+
+
 def test_castoring_brake_steering_adapts_to_measured_surface_authority():
     """The inside brake is a measured control effect, not a fixed gain:
     wet/grass/high-speed braking that yields less yaw per brake ratio is
@@ -2029,13 +2148,13 @@ def test_castoring_brake_steering_adapts_to_measured_surface_authority():
         on_ground=True, ground_speed_kt=10.0, heading_true=0.0,
         type_code="SF50")
     for _ in range(4):
-        flight._steer(state, 30.0, 10.0)
+        flight._steer(state, 30.0, 16.0)
     soft_surface = max(flight.director.brakes_split.call_args[0])
     flight._brake_authority_at = lambda gs: 120.0
     flight._pedal_out = 0.0
     flight._steer_want = None
     for _ in range(4):
-        flight._steer(state, 30.0, 10.0)
+        flight._steer(state, 30.0, 16.0)
     firm_surface = max(flight.director.brakes_split.call_args[0])
     assert firm_surface < soft_surface
 

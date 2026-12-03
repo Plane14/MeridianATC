@@ -240,6 +240,17 @@ class _The_phase_machine:
             # approval itself dispatches the tug, the ramp needs the same
             # plan whether or not this FO ever presses the simulator event.
             self._plan_pushback(state)
+            # A light aeroplane on a tie-down or ramp whose first taxiway
+            # is already ahead does not call a tug at all: power-out is the
+            # ordinary GA departure there, and X-Plane's tug commands are
+            # explicitly airliner pushbacks. Gates and nose-in marks still
+            # wait for pushback.
+            if self._powerout_possible(state):
+                self._emit("info", "Powering out of the stand",
+                           "autonomous.pushback.powerout")
+                self._goto_sub("taxi")
+                self._transition(AutonomousPhase.TAXI_OUT)
+                return
             # A stand the simulator says has no pushback will never send
             # a tug: rather than ask into silence, an aeroplane that can
             # drive out just does. ``pushback_available`` unread -- None

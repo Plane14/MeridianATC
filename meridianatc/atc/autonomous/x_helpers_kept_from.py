@@ -224,6 +224,61 @@ class _Helpers_kept_from:
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
             ac.HELICOPTER)
 
+    def _powerout_possible(self, state) -> bool:
+        """Whether a light aeroplane can drive forward out of this stand.
+
+        Most GA tie-downs and ramp marks are not airliner gates: nobody
+        calls a tug for a Cirrus whose first taxiway node is already in
+        front of it. X-Plane's own push commands are explicitly airliner
+        pushbacks, so waiting for that service at such a stand waits on
+        equipment the operation never had. The graph, not the mere
+        aircraft class, makes the decision: the stand must be a ramp or
+        tie-down, and its first taxi node must lie within the forward
+        quarter-sphere the pilot can turn into while rolling out. A
+        nose-in mark, a gate, or a missing layout still uses the tug
+        path.
+        """
+        if not self._pushback_skippable():
+            return False
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        heading = getattr(state, "heading_true", None)
+        if lat is None or lon is None or heading is None:
+            return False
+        airport = (getattr(self.session, "departure", None)
+                   or self._get_current_airport())
+        runway = getattr(self.session, "departure_runway", "") or ""
+        brain = getattr(self, "brain", None)
+        ask = getattr(brain, "ground_layout", None)
+        if airport is None or not runway or self.navdb is None \
+                or not callable(ask):
+            return False
+        try:
+            from ...navdata.build import bearing_deg
+            from .. import taxi as taxiplan
+            layout = ask(airport.ident)
+            if layout is None:
+                return False
+            x, z = layout.to_xy(float(lat), float(lon))
+            stand = taxiplan.stand_under(layout, x, z)
+            if stand is None or stand.gate:
+                return False
+            lines = taxiplan.runway_lines(
+                layout, self.navdb.runways(airport.ident))
+            plan, why = taxiplan.plan_departure(
+                layout, float(lat), float(lon), runway, lines)
+            points = list(getattr(plan, "points", ()) or ())
+            if plan is None or len(points) < 2:
+                return False
+            bearing = bearing_deg(float(lat), float(lon),
+                                  points[1][0], points[1][1])
+            turn = abs(((bearing - float(heading) + 540.0) % 360.0)
+                       - 180.0)
+            return turn <= 75.0
+        except Exception:
+            log.debug("could not decide a power-out departure", exc_info=True)
+            return False
+
     def _plan_pushback(self, state) -> None:
         """Brief the push from the taxiway geometry before the tug is called.
 

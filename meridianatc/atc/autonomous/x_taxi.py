@@ -247,7 +247,16 @@ class _Taxi:
         # slow aeroplane rejoins instead of cutting every junction the
         # way a fixed airliner lookahead does.
         gs = state.ground_speed_kt or 0.0
-        lookahead = max(30.0, min(auto_nav.TAXI_LOOKAHEAD_M,
+        from .. import tailwheel as _tw
+        castoring = _tw.is_castoring(state)
+        # Thirty metres of pursuit lead is an airliner apron habit. In a
+        # light aeroplane's tie-down rows the legs themselves are barely
+        # that long, so the fixed floor looks through the first two
+        # corners and the pursuit cuts across whatever stands between
+        # them. A castering nosewheel aeroplane uses the short lead its
+        # walking-speed turn can actually follow.
+        lookahead_floor = 10.0 if castoring else 30.0
+        lookahead = max(lookahead_floor, min(auto_nav.TAXI_LOOKAHEAD_M,
                                 gs * 1.852 * 8.0 / 3.6))
         # The corners the rest of the route turns at, nearest first:
         # they set the speed the vertex is arrived at, and a sharp one
@@ -266,6 +275,8 @@ class _Taxi:
             # started the swing -- while one held nearer the vertex is
             # answered so late the nose swings wide of the far leg.
             rate_dps = _yaw_rate_cap(gs)
+            if castoring and gs < 10.0:
+                rate_dps = min(rate_dps, 5.0)
             radius_m = ((gs * 1.852 / 3.6)
                         / max(0.05, math.radians(rate_dps))
                         if gs > 1.5 else 6.0)
@@ -422,6 +433,18 @@ class _Taxi:
             # pace. Driven faster the rotation outruns the stale ticks
             # and the aeroplane orbits the point instead of lining up.
             target_kt = min(target_kt, 2.5)
+        from .. import tailwheel as _tw
+        if _tw.is_castoring(state):
+            # A castered nosewheel has no tiller authority to trade
+            # against speed: the inside brake is both steering and drag,
+            # and adding taxi speed through a sharp turn is what pivots
+            # the SR22 around the braked wheel. Keep genuinely sharp
+            # corners at walking pace rather than merely below cruise
+            # taxi speed.
+            if turn > 45.0:
+                target_kt = min(target_kt, 2.0)
+            elif turn > 20.0:
+                target_kt = min(target_kt, 3.0)
         if turn > 20.0:
             target_kt = min(target_kt, max(
                 4.0, target_kt * (1.0 - (turn - 20.0) / 80.0)))
