@@ -322,6 +322,35 @@ def test_engine_picks_native_renderer(monkeypatch, plugin):
     assert type(engine.simtraffic) is XPlaneTraffic
 
 
+def test_csl_renderer_falls_back_to_native_when_no_csl_models(monkeypatch, plugin):
+    """A CSL preference is not a reason to draw nothing on an install with
+    no CSL pack: the live Salzburg feed otherwise became a string of XPMP2
+    match failures and every aircraft stayed radio-only. The plugin's
+    native-capable fleet carries the run instead."""
+    pytest.importorskip("scipy")
+    from meridianatc import engine as module
+
+    plugin.models = 0
+    monkeypatch.setattr(xp, "plugin_ports", lambda: [])
+    engine = module.Engine.__new__(module.Engine)
+    engine.config = Config()
+    engine.config.traffic.xplane_plugin_port = plugin.port
+    engine.config.traffic.xplane_renderer = "csl"
+    engine.state = AircraftState(source="xplane", connected=True)
+    engine.source = FakeSource()
+    engine.simtraffic = module.SimTraffic()
+    engine.traffic = Mock()
+    engine.emit = Mock()
+    engine.simwatch = Mock()
+    assert engine.attach_simulator_traffic()
+    assert isinstance(engine.simtraffic, XPNativeTraffic)
+    assert engine.simtraffic.native and not isinstance(
+        engine.simtraffic, XPHybridTraffic)
+    # The fallback is stable: the next attach does not flap back to CSL.
+    assert engine.attach_simulator_traffic()
+    assert isinstance(engine.simtraffic, XPNativeTraffic)
+
+
 def test_slot_feedback_uses_xplanes_real_elevation_dataref(plugin, link):
     link.sync([position()])
     eventually(lambda: rosters(plugin))

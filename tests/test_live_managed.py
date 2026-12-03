@@ -835,3 +835,25 @@ def test_live_ground_service_emitters_are_not_flights():
     # The raw emitter category is enough on a feed that leaves the type out.
     vehicle.type_code = ""
     assert not injector._works_here(vehicle)
+
+
+
+def test_a_low_live_aeroplane_far_away_is_at_its_own_airport():
+    """The Salzburg feed hears Munich. Aircraft a few hundred feet above
+    Munich's elevation sixty miles away were adopted as Salzburg traffic,
+    given taxi instructions, and then kept as ground strips when they
+    landed. Low and far away is not this field's traffic unless its route
+    really is here."""
+    injector = _injector(observed_nm=100.0)
+    far_low = _seen(latitude=51.9, longitude=4.5, altitude_ft=984.0,
+                    destination="EDDM")
+    far_low.positioned = True
+    assert not injector._works_here(far_low)
+    # The same energy is a real arrival when the route says this field.
+    far_low.destination = "EBBR"
+    assert injector._works_here(far_low)
+    # And height is what separates it from an overflight worth drawing.
+    far_high = _seen(latitude=51.9, longitude=4.5, altitude_ft=8000.0,
+                     destination="EDDM")
+    far_high.positioned = True
+    assert injector._works_here(far_high)

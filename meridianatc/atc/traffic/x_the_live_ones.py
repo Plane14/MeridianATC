@@ -462,8 +462,20 @@ class _The_live_ones:
         if distance > self.observed_nm:
             return False
         if not one.on_ground:
-            return (one.altitude_ft - self.field.elevation_ft
-                    ) <= OBSERVED_CEILING_FT
+            height = one.altitude_ft - self.field.elevation_ft
+            if getattr(one, "source", "") == "live" \
+                    and distance > 20.0 and height < 1500.0 \
+                    and str(getattr(one, "destination", "") or "").upper() \
+                    != self.field.ident:
+                # The feed hears the neighbouring fields as well as this
+                # one. Salzburg's evening bank had Munich departures and
+                # arrivals only hundreds of feet above their own elevation
+                # sixty miles away; adopted here, they were given Salzburg
+                # ground taxi instructions and then kept their strips when
+                # they landed. Low and far away is traffic at its own
+                # airport unless the route says it is really coming here.
+                return False
+            return height <= OBSERVED_CEILING_FT
         if not known and distance > PARKED_RANGE_NM:
             # Moving on the ground this far out is taxiing at the next
             # airport, not on this one's taxiways: the feed hears much
