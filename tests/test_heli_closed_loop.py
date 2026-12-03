@@ -368,6 +368,23 @@ def test_a_cold_start_still_opens_the_throttle(monkeypatch):
     assert (ENGINE_START, 1) in plant.sent
 
 
+def test_the_metered_throttle_slews_open_but_closes_immediately(monkeypatch):
+    """LOWS live/S76: liftoff jumped the use throttle 43->100% in one frame
+    and torque tripled before the rotor governor could answer."""
+    from meridianatc.atc.autonomous_heli import AXIS_MAX, HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._throttle(int(AXIS_MAX * 0.45))
+    clock[0] += 1.0
+    heli._throttle(AXIS_MAX)
+    opening = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
+    assert opening[-1] < int(-16383.0 + 0.70 * 32766.0)
+    clock[0] += 0.1
+    heli._throttle(0)
+    closing = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
+    assert closing[-1] == -16383
+
+
 def test_the_deck_heading_target_waits_for_real_rotor_speed(monkeypatch):
     """LOWS live/S76: an engines-running flag can survive flight-init while
     Nr is still zero. Freezing that stale pre-teleport heading made the deck

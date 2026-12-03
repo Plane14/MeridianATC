@@ -143,9 +143,12 @@ PEDAL_MAX = 16383
 # forward to fly, centred to hover.
 CYCLIC_TRIM_AIRBORNE = -1500
 CYCLIC_TRIM_HOVER = 0
-# How hard the engines are asked for in the air: the helicopter throttle
-# event, 0..16384, full for takeoff and climb, governed in cruise.
-THROTTLE_CLIMB = AXIS_MAX
+# How hard the engines are asked for in the air. X-Plane's override writes
+# the metered use value rather than the cockpit lever, so a nominal full
+# lever is a fuel-control runaway there; the software governor raises these
+# bases only as Nr actually droops.
+THROTTLE_HOVER = int(AXIS_MAX * 0.60)
+THROTTLE_CLIMB = int(AXIS_MAX * 0.85)
 THROTTLE_CRUISE = int(AXIS_MAX * 0.75)
 # What the free turbine actually needs to hold Nr on a flat-pitch deck
 # once it is turning. The cockpit lever can be full while the real FADEC
@@ -1962,7 +1965,8 @@ class RotorcraftFlight:
             self._governor = RotorSpeedGovernor(
                 target_pct=target, min_pct=nr_min, max_pct=nr_max,
                 deadband_pct=max(0.3, (nr_max - nr_min) * 0.08),
-                proportional=0.015, trim_rate=0.002, max_corr=0.7)
+                proportional=0.015, trim_rate=0.002,
+                feedforward=0.025, max_corr=0.7)
         return self._governor
 
     def _governed_throttle(self, state, base_axis: int,
@@ -2002,8 +2006,21 @@ class RotorcraftFlight:
         """The helicopter throttle events, best effort: the axis where the
         model has it, the named events where it does not. The axis is
         signed -- a unipolar value leaves the lowest throttle at half."""
+        value = int(_clamp(value, 0, AXIS_MAX))
+        now = time.monotonic()
+        last = getattr(self, "_throttle_last", None)
+        last_at = float(getattr(self, "_throttle_at", 0.0) or 0.0)
+        if last is not None and value > last:
+            # Metered fuel is not a lever slam: torque follows it almost
+            # immediately, while the rotor and the governor lag by seconds.
+            # Opening may therefore slew; closing stays immediate so an
+            # overspeed correction is never delayed.
+            dt = max(0.0, now - last_at)
+            value = min(value, int(last + AXIS_MAX * 0.20 * dt))
+        self._throttle_last = value
+        self._throttle_at = now
         axis = int(-16383.0
-                   + _clamp(value, 0, AXIS_MAX) / AXIS_MAX * 32766.0)
+                   + value / AXIS_MAX * 32766.0)
         if not self._send(HELI_THROTTLE_SET, axis):
             self._send(THROTTLE_ALL_SET, value)
         if value >= AXIS_MAX * 0.995:
@@ -2321,7 +2338,7 @@ class RotorcraftFlight:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
         if not getattr(state, "on_ground", True):
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
-                      throttle=AXIS_MAX)
+                      throttle=THROTTLE_HOVER)
             return
         # A helicopter that has not gone light at the first hover figure
         # needs the lever kept coming, the way a pilot raises it smoothly
