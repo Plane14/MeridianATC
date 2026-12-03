@@ -210,13 +210,18 @@ class XPlaneControls:
             with self.source._lock:
                 helicopter = bool(self.source._values.get("helicopter"))
             if helicopter:
-                # The stock helicopters' artificial stability is a second
-                # controller inside the pedal loop: the live S76 amplified
-                # a 50% pedal input to an 82% total yaw ratio and answered
-                # left/right asymmetrically. While the FO is flying the
-                # rotorcraft, the FO is the stability system.
-                self._latched_overrides.add("override_artstab")
-                self.source._dref(OVR + "override_artstab", 1)
+                # On the deck the stock artificial stability is a second
+                # controller inside the pedal loop. Once light, though,
+                # inhibiting it leaves the tail rotor alone against the
+                # liftoff torque: the live S76 spun with full pedal in the
+                # correct direction. Keep it out of the deck loop, but hand
+                # the airborne airframe its yaw damping back.
+                if self.source._values.get("on_ground"):
+                    self._latched_overrides.add("override_artstab")
+                    self.source._dref(OVR + "override_artstab", 1)
+                elif "override_artstab" in self._latched_overrides:
+                    self.source._dref(OVR + "override_artstab", 0)
+                    self._latched_overrides.discard("override_artstab")
 
     def _release_starters(self):
         for index in list(self._starter_until):
