@@ -1099,12 +1099,13 @@ class XPlaneSource:
         if state.category == "Helicopter":
             prop_rpm = values.get("prop_rpm0")
             des_rpm = values.get("acf_des_rpm0")
-            if "n2_0" in values:
+            n2 = values.get("n2_0", values.get("eng_n2_pct"))
+            if n2 is not None:
                 # The free-turbine gauge is the helicopter's Nr. The
                 # prop-speed/design-speed ratio is not: on the stock S76
                 # the design RPM row belongs to a different shaft and
                 # reads a healthy rotor as a 188% overspeed.
-                state.rotor_rpm_pct = values["n2_0"]
+                state.rotor_rpm_pct = n2
             elif prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
                 state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
             if "rotor_lateral_trim_pct" in values:

@@ -657,6 +657,11 @@ class RotorcraftFlight:
         self.state.stage = stage
         if stage == "hover":
             self._lift_at = 0.0
+            # Capture the deck-heading target after the valid scenario is
+            # really in place. Keeping a target first read before the
+            # flight-init teleport made the LOWS S76 chase heading 000
+            # from 067, winding full circles around the wrap.
+            self._deck_hdg = None
             self._deck_rate_hdg = None
             self._deck_yaw_rate = 0.0
         self._land_hdg = None

@@ -118,7 +118,7 @@ AXES = {
 # leave only on the handoff itself.
 STICK_OVERRIDES = ("override_joystick_pitch", "override_joystick_roll",
                    "override_joystick_heading", "override_wheel_steer",
-                   "override_toe_brakes")
+                   "override_toe_brakes", "override_artstab")
 LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
@@ -205,6 +205,18 @@ class XPlaneControls:
     def _latch_override(self, flag: str) -> None:
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
+        if flag in ("override_joystick_pitch", "override_joystick_roll",
+                    "override_joystick_heading"):
+            with self.source._lock:
+                helicopter = bool(self.source._values.get("helicopter"))
+            if helicopter:
+                # The stock helicopters' artificial stability is a second
+                # controller inside the pedal loop: the live S76 amplified
+                # a 50% pedal input to an 82% total yaw ratio and answered
+                # left/right asymmetrically. While the FO is flying the
+                # rotorcraft, the FO is the stability system.
+                self._latched_overrides.add("override_artstab")
+                self.source._dref(OVR + "override_artstab", 1)
 
     def _release_starters(self):
         for index in list(self._starter_until):
