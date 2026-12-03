@@ -39,6 +39,7 @@ from dataclasses import dataclass, replace
 
 from ..sim.source import SimConnectSource
 from ..sim.state import combustion
+from ..sim.xplane import XPlaneSource
 from .adaptive_axis import (
     committed_error,
     heading_error_deg,
@@ -749,8 +750,16 @@ class RotorcraftFlight:
             # values being turned round at the wire -- it is the wire's
             # old mistake, not this model's wiring.
             if self._pedal_flip and isinstance(
-                    getattr(self.owner, "sim", None), SimConnectSource):
+                    getattr(self.owner, "sim", None),
+                    (SimConnectSource, XPlaneSource)):
+                # Both wire protocols carry a documented signed yaw axis.
+                # In X-Plane positive yoke_heading_ratio is full right
+                # pedal; a stored reversal here is almost always evidence
+                # gathered while engine torque, rather than the pedal,
+                # was yawing the airframe on the deck.
                 self._pedal_flip = False
+                adapt.set("pedals.flip", 0.0)
+                adapt.learn_votes("pedals", 0)
             self._pedal_votes = int(adapt.signs.get("pedals", 0))
             self._cyclic_flip = adapt.value("cyclic.flip", 0.0) > 0.5
             self._cyclic_votes = int(adapt.signs.get("cyclic", 0))
@@ -1182,7 +1191,11 @@ class RotorcraftFlight:
         # not a few percent of travel while torque is already winding round.
         demand = int(_clamp(10.0 * PEDAL_DEG_PER_AXIS * err * auth_scale,
                             -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
-        _pedal_check(self, demand, hdg, gs)
+        # Polarity/gain evidence is not taken on the deck: engine torque
+        # and gear friction are unmodelled yaw moments there, and the live
+        # S76 "learned" a reversal merely because its spool torque was
+        # stronger than the first correction. The documented pedal sense
+        # is flown instead; airborne evidence remains the loop's business.
         pedal = demand * _pedal_dir(self)
         self._send_tail_rotor(pedal)
         if self._is_wheeled():
