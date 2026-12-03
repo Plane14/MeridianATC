@@ -412,6 +412,14 @@ class GroundControlMixin:
         if rudder * err > 0.0:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
+        if state.on_ground and target_kt > 0.0 and gs < 1.5:
+            # A nosewheel at full lock is a chock before the wheels are
+            # rolling: the LOWS grass recovery sat at high power without
+            # moving while the steering was held at the stop. Ease the
+            # castor enough to break away; once rolling, the turn can be
+            # tightened again.
+            breakaway_limit = 0.20 + 0.20 * max(0.0, gs) / 1.5
+            rudder = max(-breakaway_limit, min(breakaway_limit, rudder))
         sharp_low_speed_turn = gs < 4.0 and abs(err) >= 25.0
         if state.on_ground and not castor \
                 and not (brake_turn or commit or abs(err) >= 45.0

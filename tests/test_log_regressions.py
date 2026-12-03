@@ -6917,3 +6917,46 @@ def test_a_rolling_sharp_turn_uses_differential_brake():
     assert flight.director.brakes_split.called
     left, right = flight.director.brakes_split.call_args[0]
     assert 0.0 <= max(left, right) <= 0.45
+
+
+def test_a_stopped_breakaway_turn_eases_nosewheel_lock():
+    """A full-lock nosewheel at zero speed is a chock: the turn is eased
+    enough for the wheels to start rolling, then tightened once they are."""
+    flight = _flier()
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0, heading_true=180.0)
+    for _ in range(6):
+        flight._steer(state, 60.0, 3.0, brake_turn=True)
+    assert abs(flight.director.rudder.call_args[0][0]) <= 0.21
+    assert abs(flight.director.steering.call_args[0][0]) <= 0.21
+
+
+def test_first_live_airborne_read_leaves_the_ground_entry_machine():
+    """An air-start first read is an arrival near the field, not a ground
+    preflight continuation that asks the tower for a VFR departure."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+
+    flight = _autonomous()
+    flight.state.phase = AutonomousPhase.REQUEST_CLEARANCE
+    flight._spawn_reconciled = False
+    airport = SimpleNamespace(ident="LOWS", lat=47.7944, lon=13.0033)
+    flight.session = SimpleNamespace(
+        phase=Phase.ENROUTE, destination=airport, departure=None,
+        assigned_altitude_ft=0.0, cruise_altitude_ft=0.0,
+        initial_altitude_ft=0.0, vfr_ceiling_ft=0.0, ifr=False)
+    state = SimpleNamespace(
+        connected=True, on_ground=False, has_position=True,
+        latitude=47.94, longitude=12.89, altitude_ft=3200.0,
+        altitude_agl_ft=1800.0, vertical_speed_fpm=-500.0,
+        distance_to=lambda lat, lon: 8.0)
+    flight.get_state = lambda: state
+    moved = []
+    flight._transition = lambda phase: (
+        moved.append(phase), setattr(flight.state, "phase", phase))
+    flight._goto_sub = lambda sub: setattr(flight.state, "sub", sub)
+
+    flight._reconcile_first_live_spawn(state)
+
+    assert moved == [AutonomousPhase.APPROACH]
+    assert flight.state.sub == "intercept"

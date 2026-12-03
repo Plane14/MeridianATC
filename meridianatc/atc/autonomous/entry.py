@@ -7,6 +7,7 @@ from ._shared import (
     Phase,
     SimConnectSource,
     autofly_limit,
+    haversine_nm,
     log,
     time,
 )
@@ -328,9 +329,6 @@ class EntryMixin:
         if session is None:
             self._spawn_reconciled = True
             return
-        if not getattr(state, "on_ground", True):
-            self._spawn_reconciled = True
-            return
         if not getattr(state, "has_position", True):
             # A just-connected source can answer before its first real
             # coordinates arrive. Do not spend the one correction on that
@@ -340,6 +338,19 @@ class EntryMixin:
         self._spawn_reconciled = True
         early = (AutonomousPhase.PREFLIGHT, AutonomousPhase.REQUEST_CLEARANCE,
                  AutonomousPhase.PUSHBACK, AutonomousPhase.TAXI_OUT)
+        if not getattr(state, "on_ground", True):
+            if self.state.phase in early:
+                # The first live read can contradict the placeholder the
+                # entry decision was made from. An airborne quick-start must
+                # join the airborne machine, not continue into preflight's
+                # clearance call and ask the tower for a departure while
+                # already inbound.
+                phase, sub = self._entry_phase(session)
+                if self.state.phase != phase:
+                    self._transition(phase)
+                if sub:
+                    self._goto_sub(sub)
+            return
         if self.state.phase not in early:
             return
         if self._runway_spawn(state, session) is None:
@@ -413,6 +424,28 @@ class EntryMixin:
             return AutonomousPhase.APPROACH, "intercept"
         if session_phase == Phase.DESCENT:
             return AutonomousPhase.DESCENT, ""
+        if session_phase == Phase.ENROUTE and session is not None:
+            destination = getattr(session, "destination", None)
+            if destination is not None and getattr(state, "has_position", False):
+                try:
+                    distance = state.distance_to(
+                        getattr(destination, "lat", 0.0),
+                        getattr(destination, "lon", 0.0))
+                except Exception:
+                    distance = haversine_nm(
+                        getattr(state, "latitude", 0.0),
+                        getattr(state, "longitude", 0.0),
+                        getattr(destination, "lat", 0.0),
+                        getattr(destination, "lon", 0.0))
+                agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+                vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+                if distance <= 15.0 and agl <= 3000.0 and vs <= 500.0:
+                    # An airborne start already low inside the terminal
+                    # area is an arrival, not a departure to climb away
+                    # from. Joining the approach machine is also what makes
+                    # the first radio call an inbound check-in rather than
+                    # the preflight machine's impossible VFR departure ask.
+                    return AutonomousPhase.APPROACH, "intercept"
         target = self._altitude_target(state)
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         if target and altitude > target + 500.0:
