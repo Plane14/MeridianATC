@@ -1934,21 +1934,45 @@ class RotorcraftFlight:
 
             # -- pedals: heading (+ right yaw) + collective torque feedforward ----
             if want_hdg:
+                if self.state.stage == "hover"                         and getattr(self, "_deck_hdg", None) is not None:
+                    # A liftoff is a heading hold, not a turn toward the
+                    # destination: the live S76's proportional pursuit let
+                    # the torque swing become the shortest-way-round chase.
+                    want_hdg = float(self._deck_hdg)
                 err = heading_error_deg(want_hdg, hdg)
                 err, self._turn_commit = committed_error(
                     err, getattr(self, "_turn_commit", 0))
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                auth_scale = _clamp(PEDAL_AUTH_NOMINAL
-                                    / _pedal_authority_at(self, gs), 0.5, 2.0)
                 ff_pedal = _clamp(coll_delta * 25.0, -400.0, 400.0) if airborne else 0.0
-                if self._use_pids:
-                    demand = int(_clamp(
-                        self._pid("pedals").update(err, measurement=hdg) + ff_pedal,
-                        -pedal_max, pedal_max))
+                if airborne and self.state.stage in ("hover", "approach", "landing"):
+                    last_yaw_hdg = getattr(self, "_air_yaw_hdg", None)
+                    last_yaw_at = float(getattr(self, "_air_yaw_at", 0.0) or 0.0)
+                    yaw_rate = 0.0
+                    if last_yaw_hdg is not None and now_att > last_yaw_at:
+                        raw_rate = heading_error_deg(hdg, float(last_yaw_hdg))                             / max(0.05, now_att - last_yaw_at)
+                        yaw_rate = 0.65 * float(getattr(self, "_air_yaw_rate", 0.0) or 0.0)                             + 0.35 * _clamp(raw_rate, -120.0, 120.0)
+                    self._air_yaw_hdg = hdg
+                    self._air_yaw_at = now_att
+                    self._air_yaw_rate = yaw_rate
+                    # Precision flight is a rate-command heading hold. The
+                    # old proportional-only law only saturated after angular
+                    # momentum existed, then fell through the wrap to zero
+                    # while the live S76 continued round the circle.
+                    want_rate = _clamp(err * 0.8, -20.0, 20.0)
+                    demand = int(_clamp((want_rate - yaw_rate) / 20.0
+                                        * PEDAL_MAX * 0.9 + ff_pedal,
+                                        -pedal_max, pedal_max))
                 else:
-                    demand = int(_clamp(
-                        PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
-                demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
+                    auth_scale = _clamp(PEDAL_AUTH_NOMINAL
+                                        / _pedal_authority_at(self, gs), 0.5, 2.0)
+                    if self._use_pids:
+                        demand = int(_clamp(
+                            self._pid("pedals").update(err, measurement=hdg) + ff_pedal,
+                            -pedal_max, pedal_max))
+                    else:
+                        demand = int(_clamp(
+                            PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
+                    demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
                 _pedal_check(self, demand, hdg, gs)
                 pedal = demand * _pedal_dir(self)
                 self._send_tail_rotor(pedal)
