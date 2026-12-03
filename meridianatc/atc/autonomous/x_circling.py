@@ -374,9 +374,28 @@ class _Circling:
                     and abs(where["offset_m"]) < 300.0):
                 return True
         # Never stabilized by the flare's gate is a go-around however
-        # the numbers looked on the way down.
+        # the numbers looked on the way down. The verdict is re-judged
+        # every tick against check-airman tolerances, so a single
+        # marginal sample -- the speed brushing the top of its band for
+        # one sweep -- cannot unpick a final that was never actually
+        # flown unstable: unstable is a sustained fact, judged the way a
+        # pilot judges it, not one frame of it. Two seconds of
+        # continuous out-of-band below the gate is the call; anything
+        # shorter is the noise the band itself already prices in.
+        if 0.0 < agl < 1000.0:
+            if self.state.stabilized:
+                self._unstable_since = None
+            elif getattr(self, "_unstable_since", None) is None:
+                self._unstable_since = time.monotonic()
         if 0.0 < agl < 200.0 and not self.state.stabilized:
-            return True
+            since = getattr(self, "_unstable_since", None)
+            if since is not None and time.monotonic() - since >= 2.0:
+                return True
+            if agl < 80.0:
+                # There is no two seconds left this low: a final still
+                # out of band at eighty feet is not a landing however
+                # briefly it has been so.
+                return True
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the
         # ground never get the power-and-pitch treatment.
@@ -540,6 +559,7 @@ class _Circling:
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         self.state.stabilized = False
+        self._unstable_since = None
         self.state.configured = ""
         self.state.ap_apr_mode = False
         # The tower hears it: a missed approach is called, not just flown.
@@ -603,11 +623,25 @@ class _Circling:
             pull = self._go_around_pull(state, pull)
             d.rudder(0.0)
             d.steering(0.0)
-            d.aileron(0.0)
+            # The roll axis is flown, not parked: a centred stick is not
+            # wings-level, it is whatever bank the airframe already had
+            # plus torque and the turn it is in -- the live SR22's bank
+            # ran 9, 22, 35, 47 degrees in as many seconds while the
+            # ailerons sat at zero, and the spiral took it into the
+            # ground off the missed. The pilot's other hand is on the
+            # wheel the whole time, rolling wings level.
+            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+            d.aileron(max(-0.3, min(0.3, bank * -0.03)))
             d.elevator(self._g_pull_cap(state, pull))
             self._prop_levers()
-            d.throttle(1.0)
-            self._last_lever = 1.0
+            # Full power is the book's first move, not its twenty-second
+            # one: once the speed is past the climb figure the lever is
+            # a firewalled accelerant -- the approach trim, wound nose-
+            # down for the glide, takes the airframe past a hundred and
+            # thirty knots and the nose through the horizon with it.
+            lever = 1.0 if not ias or ias < go_kt else                 max(0.55, 1.0 - (ias - go_kt) * 0.02)
+            d.throttle(lever)
+            self._last_lever = lever
             # Hand-flown for the first seconds, the way the book flies
             # it: the autopilot stays out of it until the attitude and
             # the climb are there, or pitch mode and the elevator write

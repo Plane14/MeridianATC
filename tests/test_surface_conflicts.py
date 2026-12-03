@@ -1360,8 +1360,80 @@ def test_fo_go_around_does_not_hand_over_while_ballooning():
     now = time.monotonic()
     fo._fly_go_around(state, now)
     assert fo._dir.elevator.call_args.args[0] < 0.0
-    assert fo._dir.throttle.call_args.args[0] >= 1.0
+    assert 0.5 <= fo._dir.throttle.call_args.args[0] <= 1.0
     fo._apply_flight_director.assert_not_called()
+
+
+def test_fo_go_around_flies_the_roll_axis_wings_level():
+    """A centred stick is not wings-level: the live SR22's bank ran
+    9, 22, 35, 47 degrees while the go-around segment wrote zero
+    aileron, and the spiral put it in the ground. The hand-flown pass
+    rolls against the bank, the way a pilot's other hand is on the
+    wheel the whole time."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic()
+    fo._perf.goaround_kt = 90.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
+                   bank_deg=20.0, indicated_airspeed_kt=90.0,
+                   vertical_speed_fpm=300.0)
+    fo._fly_go_around(state, time.monotonic())
+    aileron = fo._dir.aileron.call_args.args[0]
+    assert aileron < 0.0
+
+
+def test_fo_go_around_eases_the_lever_once_past_climb_speed():
+    """Full power is the first move, not the twenty-second one: the
+    firewalled lever ran the live SR22 to a hundred and thirty-eight
+    knots on the approach trim, and the nose-down trim force took it
+    through the horizon at a hundred feet."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic()
+    fo._perf.goaround_kt = 90.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
+                   indicated_airspeed_kt=130.0, vertical_speed_fpm=300.0)
+    fo._fly_go_around(state, time.monotonic())
+    lever = fo._dir.throttle.call_args.args[0]
+    assert lever < 1.0
+    state.indicated_airspeed_kt = 80.0
+    fo._fly_go_around(state, time.monotonic())
+    assert fo._dir.throttle.call_args.args[0] >= 1.0
+
+
+def test_a_single_marginal_tick_is_not_a_go_around():
+    """The stabilized verdict is re-judged every tick against tight
+    tolerances, so one marginal sample below two hundred feet unmade
+    the live SR22's flown final. Unstable is a sustained fact: the
+    gate wants two continuous seconds of it, or eighty feet."""
+    fo = _fo()
+    fo.session = _fo_session(_path())
+    fo.session.going_around = False
+    fo.session.cleared_landing = True
+    fo.session.ifr = False
+    fo._weather_reactions = False
+    fo._checklist_ready = Mock(return_value=True)
+    fo._landing_clearance_needed = Mock(return_value=False)
+    fo._runway_blocked = Mock(return_value=False)
+    fo.state.minima_ft = 200.0
+    fo.state.configured = "flaps_final"
+    fo.state.runway_heading = 0.0
+    fo.state.stabilized = False
+    fo._unstable_since = time.monotonic()
+    fo._perf.max_bank_deg = 25.0
+    fo._vapp = Mock(return_value=95.0)
+    state = _state(51.15, -0.19, on_ground=False,
+                   altitude_agl_ft=150.0, vertical_speed_fpm=-600.0,
+                   indicated_airspeed_kt=95.0, gear_down=True)
+    # A tick ago is a flicker, not instability.
+    assert not fo._should_go_around(state)
+    # Sustained out-of-band is the call.
+    fo._unstable_since = time.monotonic() - 3.0
+    assert fo._should_go_around(state)
+    # And below eighty feet there is no two seconds left to wait for.
+    fo._unstable_since = time.monotonic()
+    state.altitude_agl_ft = 60.0
+    assert fo._should_go_around(state)
 
 
 def test_stop_centres_the_stick_while_still_rolling():
