@@ -147,6 +147,11 @@ CYCLIC_TRIM_HOVER = 0
 # event, 0..16384, full for takeoff and climb, governed in cruise.
 THROTTLE_CLIMB = AXIS_MAX
 THROTTLE_CRUISE = int(AXIS_MAX * 0.75)
+# What the free turbine actually needs to hold Nr on a flat-pitch deck
+# once it is turning. The cockpit lever can be full while the real FADEC
+# meters far less fuel; MeridianATC's override writes the metered use
+# value, so full there is a runaway, not a lever position.
+THROTTLE_DECK = int(AXIS_MAX * 0.45)
 
 # --- per-type envelopes ---------------------------------------------------
 # Each rotorcraft is not the same aeroplane: an R44 and an S-76 do not
@@ -1049,7 +1054,16 @@ class RotorcraftFlight:
             # The override throttle is written as well as the cockpit lever:
             # X-Plane otherwise leaves ENGN_thro_use at zero under the latched
             # throttle override and a lit turbine spools no higher than idle.
-            self._throttle(AXIS_MAX)
+            # An engines-running spawn is already governed, though: forcing
+            # its use value to full unloads the flat-pitch rotor and the
+            # live S76 ran away to 189% Nr before the software governor
+            # could ever catch it.
+            rpm_now = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+            if _engines_turning(state) or rpm_now > 1.0:
+                self._throttle(self._governed_throttle(
+                    state, THROTTLE_DECK, 5.0))
+            else:
+                self._throttle(AXIS_MAX)
             self._send(ENGINE_START, 1)
             self.state.start_asked_at = time.monotonic()
             self._emit("info", "Engine start requested (best effort)",
@@ -1908,10 +1922,11 @@ class RotorcraftFlight:
         sign or authority, was what spun the airframe. Until the collective
         is loaded, the throttle itself is the governor.
         """
-        if not getattr(state, "on_ground", True) or not _engines_turning(state):
+        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        if not getattr(state, "on_ground", True)                 or not (_engines_turning(state) or rpm > 1.0):
             return
         collective = float(getattr(self, "_collective_last_pct", 5.0) or 5.0)
-        self._throttle(self._governed_throttle(state, AXIS_MAX, collective))
+        self._throttle(self._governed_throttle(state, THROTTLE_DECK, collective))
 
     def _collective(self, pct: float) -> None:
         pct = _clamp(pct, 0.0, 100.0)
