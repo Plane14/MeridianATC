@@ -6887,3 +6887,18 @@ def test_a_staffed_tower_hears_the_circuit_report_it_asked_for():
 
     flight._fo_say.assert_called_once_with("final")
     assert not flight.session.cleared_landing
+
+
+def test_a_sharp_stopped_turn_uses_limited_inside_brake():
+    """LOWS live/C172: full nosewheel at a standstill only scrubbed; the
+    aeroplane needed the light aircraft's limited inside-brake technique
+    to break a near-reversing taxi turn loose."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0, heading_true=180.0)
+    for _ in range(5):
+        flight._steer(state, 60.0, 3.0, brake_turn=True)
+    assert flight.director.brakes_split.called
+    left, right = flight.director.brakes_split.call_args[0]
+    assert 0.0 < max(left, right) <= 0.45

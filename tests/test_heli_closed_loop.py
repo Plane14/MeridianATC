@@ -340,3 +340,14 @@ def test_the_start_opens_the_override_throttle_as_well_as_the_cockpit_lever(monk
     heli, _owner, _clock = _heli(plant, "start", monkeypatch)
     heli._start(plant.state())
     assert (HELI_THROTTLE_SET, 16383) in plant.sent
+
+
+def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
+    """LOWS live/S76: spooling with the tail rotor explicitly centred let
+    torque yaw the helicopter across the pad before hover."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    plant.hdg = 80.0
+    heli._hold_deck_heading(plant.state())
+    assert plant.pedal > 0

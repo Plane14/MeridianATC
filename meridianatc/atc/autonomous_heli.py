@@ -1162,6 +1162,25 @@ class RotorcraftFlight:
         return float(getattr(self.session, "assigned_speed_kt", 0.0)
                      or fallback)
 
+    def _hold_deck_heading(self, state) -> None:
+        """Anti-torque/heading hold while the rotor is turning on the deck."""
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        if getattr(self, "_deck_hdg", None) is None:
+            self._deck_hdg = hdg
+        err = _heading_error(float(self._deck_hdg), hdg)
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        auth_scale = _clamp(PEDAL_AUTH_NOMINAL
+                            / _pedal_authority_at(self, gs), 0.5, 2.0)
+        demand = int(_clamp(PEDAL_DEG_PER_AXIS * err * auth_scale,
+                            -PEDAL_MAX * 0.7, PEDAL_MAX * 0.7))
+        _pedal_check(self, demand, hdg, gs)
+        pedal = demand * _pedal_dir(self)
+        self._send_tail_rotor(pedal)
+        if self._is_wheeled():
+            self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
+        else:
+            self._send(STEERING_SET, 0)
+
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""
         self._send(b"PARKING_BRAKE_SET", 0)
@@ -1178,8 +1197,7 @@ class RotorcraftFlight:
             self._collective(5.0)
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
             self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
-            self._send_tail_rotor(0)
-            self._send(STEERING_SET, 0)
+            self._hold_deck_heading(state)
             return
         self._checklist("taxi")
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
@@ -1196,8 +1214,7 @@ class RotorcraftFlight:
                 self._collective(5.0)
                 self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
                 self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
-                self._send_tail_rotor(0)
-                self._send(STEERING_SET, 0)
+                self._hold_deck_heading(state)
             return
         self._hold_hover(state)
         self._goto("departure")
@@ -2190,8 +2207,7 @@ class RotorcraftFlight:
         self._collective(max(self.state.coll_trim, 58.0))
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
         self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
-        self._send(STEERING_SET, 0)
-        self._send_tail_rotor(0)
+        self._hold_deck_heading(state)
 
 
 __all__ = ["RotorcraftFlight", "HELI_THROTTLE_SET", "STAGES"]
