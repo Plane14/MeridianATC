@@ -1189,6 +1189,27 @@ def test_a_re_identified_aircraft_recomputes_its_speeds():
     assert fo.state.climb_kt == 80.0
 
 
+def test_vapp_floor_uses_landing_stall_not_clean_stall():
+    """The live SR22's handbook 80 kt final became 92.5 kt because the
+    floor was built on clean Vs1. Approach margin is over Vso, the
+    landing-configuration stall speed."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = SimpleNamespace(v1_kt=0.0, vr_kt=0.0, v2_kt=0.0,
+                               vapp_kt=0.0, climb_kt=0.0)
+    fo.session = SimpleNamespace(
+        aircraft=SimpleNamespace(type_code="SR22", title=""),
+        profile=SimpleNamespace(kind="piston_single"))
+    fo._perf = SimpleNamespace(climb_kt=101.0)
+    fo._perf_code = "SR22"
+    state = SimpleNamespace(min_rotation_kt=0.0, design_takeoff_kt=0.0,
+                            design_vs0_kt=60.0, design_vs1_kt=74.0)
+    fo.get_state = lambda: state
+    fo._aircraft_class = "piston_single"
+    fo._compute_speeds(state)
+    assert fo.state.vapp_kt == pytest.approx(80.0)
+
+
 def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     # The crash in the log: the sub issued nothing at all, so the
     # rotation's pull stayed latched on the stick and nothing held the
@@ -1299,6 +1320,25 @@ def test_fo_go_around_releases_the_ground_axes():
     # The hand-flown pass still flies pitch and power.
     assert fo._dir.elevator.call_args.args[0] > 0.0
     assert fo._dir.throttle.call_args.args[0] >= 1.0
+
+
+def test_fo_go_around_does_not_hand_over_while_ballooning():
+    """The live SR22 was still pitching up through thirteen degrees and
+    +1,379 fpm when the fixed eight-second handover cut the stick loose;
+    it nose-over into the runway. The autopilot gets the go-around only
+    once attitude, rate and speed have settled."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic() - 8.0
+    fo._perf.goaround_kt = 90.0
+    fo._apply_flight_director = Mock()
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=13.2,
+                   indicated_airspeed_kt=93.0, vertical_speed_fpm=1379.0)
+    now = time.monotonic()
+    fo._fly_go_around(state, now)
+    assert fo._dir.elevator.call_args.args[0] < 0.0
+    assert fo._dir.throttle.call_args.args[0] >= 1.0
+    fo._apply_flight_director.assert_not_called()
 
 
 def test_stop_centres_the_stick_while_still_rolling():

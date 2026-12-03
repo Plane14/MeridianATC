@@ -673,10 +673,21 @@ class _The_phase_machine:
             # aeroplane is and the heading that puts it back on; steering
             # at that heading is the FO's interception, then the runway
             # heading itself once the wings are level on the numbers.
+            # Centreline interception obeys the same speed-scaled
+            # lookahead as the connector pursuit. At a castering
+            # aeroplane's two knots a 120 m lookahead is a minute away:
+            # even fifteen metres off the paint it answers with less
+            # than two degrees, so the SR22 weaves down the runway
+            # without ever buying the offset back. Thirty metres at
+            # walking pace is still a smooth intercept; the full figure
+            # returns as taxi speed builds.
+            lineup_look_m = max(30.0, min(
+                120.0, float(getattr(state, "ground_speed_kt", 0.0)
+                             or 0.0) * 12.0))
             err = auto_nav.align(state.latitude, state.longitude,
                                  self.state.runway_lat, self.state.runway_lon,
                                  self.state.runway_heading,
-                                 lookahead_m=120.0)
+                                 lookahead_m=lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -854,14 +865,15 @@ class _The_phase_machine:
             ask = abs((steer_hdg - (state.heading_true or 0.0)
                        + 540.0) % 360.0 - 180.0)
             # The centreline intercept can already be shallow while the
-            # airframe is still far off the runway heading. That error
-            # prices the turn only once the aeroplane is actually at the
-            # strip; out on the connector the taxiway vertices already
-            # own the slowdown, and using the runway error there leaves
-            # the castering SR22 creeping at breakaway power for the
-            # whole connector.
+            # airframe is still far off the runway heading. Where the
+            # paved connector is being followed its vertices own the
+            # slowdown, so the runway error does not leave the castering
+            # SR22 creeping at breakaway power for the whole connector;
+            # without such a path the intercept itself is the corner and
+            # the whole swing prices it.
             turn_need = (max(ask, hdg_err)
                          if abs(err["offset_m"]) <= self._runway_half_m() + 10.0
+                         or not on_path
                          else ask)
             for need_deg, corner_kt in self.CORNER_SLOW:
                 if turn_need >= need_deg:

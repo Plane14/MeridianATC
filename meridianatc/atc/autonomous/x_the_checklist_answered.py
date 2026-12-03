@@ -1249,7 +1249,7 @@ class _The_checklist_answered:
             # simulator's steering reads can arrive seconds apart. Its
             # low-speed ask is therefore a slow turning radius the loop
             # can actually arrest, not a pivot.
-            rate_cap = min(rate_cap, 5.0)
+            rate_cap = min(rate_cap, 3.0)
         # The gain autoadjusts to the airframe *at this speed*: the
         # degrees a second one unit of pedal buys on this model, learned
         # in ``_pedal_check`` per groundspeed band -- authority grows
@@ -1325,10 +1325,16 @@ class _The_checklist_answered:
             # pedal against a braked wheel: keep its share small while
             # the brake does the low-speed turning.
             rudder = max(-0.10, min(0.10, rudder))
-        if abs(err) < 1.5 and abs(rate) < 1.0:
+        quiet_err = 3.0 if castor and gs < 8.0 else 1.5
+        quiet_rate = 1.5 if castor and gs < 8.0 else 1.0
+        if abs(err) < quiet_err and abs(rate) < quiet_rate:
             # On the heading with no swing: a twitch of tiller is a
-            # weave nobody feels, so nothing is written at all.
+            # weave nobody feels, so nothing is written at all. The
+            # castering aeroplane gets the wider band its lagged brake
+            # steering needs; the alternative is a pedal reversal for
+            # every degree of nosewheel wander.
             rudder = 0.0
+            rate_need = 0.0
         # The wheel is walked to the answer, not thrown: a demand that
         # teleports between ticks is a kick the nose answers with a
         # swing of its own, in whichever sim -- the slew is the

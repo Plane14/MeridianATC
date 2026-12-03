@@ -577,15 +577,27 @@ class _Circling:
         # Initial: pitch and power; after positive rate, clean up. The
         # pull eases as the climb establishes, the way a pilot relaxes
         # the back pressure once the VSI agrees.
-        if elapsed < 8.0:
-            pull = (0.25 if (state.vertical_speed_fpm or 0.0) < 500.0
-                    else 0.10)
-            # The go-around attitude bounds the pull, the way the
-            # rotation's does: at the mark the hand comes off, a dead
-            # stick, not a lingering pinch that keeps pitching past it.
-            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            if pitch >= self._pitch_target_deg():
-                pull = 0.0
+        vs_now = float(state.vertical_speed_fpm or 0.0)
+        pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        go_kt = (self.performance.goaround_kt or self.state.climb_kt
+                 or 180.0)
+        stable_handover = elapsed >= 5.0 and 250.0 <= vs_now <= 1200.0 \
+            and pitch <= 12.0 and (not ias or ias >= go_kt - 10.0)
+        if not stable_handover and elapsed < 20.0:
+            # Pitch attitude first, vertical rate second. The old fixed
+            # pull ballooned the SR22 through thirteen degrees; releasing
+            # it to a dead stick at the eight-second mark then nose-over
+            # into the runway. A pilot continuously eases the yoke toward
+            # the go-around attitude, trading excess height-rate for the
+            # climb speed before the autopilot is handed the aeroplane.
+            target_pitch = min(10.0, self._pitch_target_deg())
+            pull = max(-0.08, min(0.25,
+                                  (target_pitch - pitch) * 0.04))
+            if vs_now < 300.0 and pitch < target_pitch:
+                pull = max(pull, 0.18)
+            if ias and ias < go_kt - 5.0:
+                pull = min(pull, -0.04)
             pull = self._go_around_pull(state, pull)
             d.rudder(0.0)
             d.steering(0.0)
@@ -599,7 +611,7 @@ class _Circling:
             # the climb are there, or pitch mode and the elevator write
             # fight each other.
             return
-        d.elevator(0.0)
+        d.center_controls()
         if state.gear_down and (state.vertical_speed_fpm or 0.0) > 0.0:
             d.gear(False)
         # Flap comes up a stage at a time, behind the speed -- the
