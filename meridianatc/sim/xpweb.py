@@ -135,6 +135,11 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             self._ws_url = f"ws://{self.host}:{self.web_port}/api/{version}"
             if not self._load_datarefs():
                 return False
+            # A simulator process can outlive the backend that latched its
+            # controls. Start clean, or a stale pitch/lever override from the
+            # crashed experiment contaminates this flight before the FO ever
+            # writes a control.
+            self._release_overrides()
             self._prepare_web_paths()
             self._outbox = queue.Queue()
             self._ws_thread = threading.Thread(target=self._ws_run,
