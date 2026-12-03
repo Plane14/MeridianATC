@@ -897,7 +897,7 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
         line = next((one for one in lines
                      if normalize_runway(runway) in one.ends), None)
         on_strip = line is not None and _point_to_segment(
-            (x, z), line.a, line.b) <= line.half_width_m + 35.0
+            (x, z), line.a, line.b) <= line.half_width_m + 5.0
         if not on_strip:
             return None, "the aeroplane is not on the simulator's taxiways"
     candidates = layout.free_stands(airliner, list(occupied), set(taken),
@@ -949,7 +949,7 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
 
 def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
                 ) -> list[tuple[float, float]]:
-    """The leg an arrival route owes an aeroplane still on the strip.
+    """The leg an arrival route owes an aeroplane still on the runway pavement.
 
     The graph's path starts at the nearest node -- off the runway, the
     way a taxiway has to be -- and an aeroplane handed the route on the
@@ -964,13 +964,13 @@ def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
                  if normalize_runway(runway) in l.ends), None)
     if line is None or not points:
         return []
-    if _point_to_segment(at, line.a, line.b) > line.half_width_m + 35.0:
+    if _point_to_segment(at, line.a, line.b) > line.half_width_m + 5.0:
         return []
     dx, dz = line.b[0] - line.a[0], line.b[1] - line.a[1]
     span = dx * dx + dz * dz
     if not span:
         return []
-    # A touchdown beside the centreline is still on the strip, but it is
+    # A touchdown beside the centreline is still on the pavement, but it is
     # not the exit the route leaves by. Whether or not the caller included
     # the present position in ``points``, do not project that start point:
     # doing so collapsed the vacate leg to the present position and turned
