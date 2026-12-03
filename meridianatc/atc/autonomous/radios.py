@@ -471,8 +471,8 @@ class RadiosMixin:
         # IFR arrival either -- a pilot announces intentions and lands,
         # he does not go around for a clearance nobody gives.
         station = getattr(session, "current_station", None)
-        if station is not None and self.brain.issues_clearances(station):
-            return
+        controlled = bool(station is not None
+                          and self.brain.issues_clearances(station))
         try:
             circuit = getattr(self.crew, "circuit", None)
             where = circuit() if circuit else None
@@ -484,13 +484,20 @@ class RadiosMixin:
         if leg not in ("downwind", "base", "final") \
                 or leg == self.state.circuit_said:
             return
+        # A staffed tower does not hear the broadcast cadence, but a
+        # report it explicitly asked for is owed exactly once, on the
+        # leg it named. Without this the final call never came, the
+        # landing clearance waited for it, and the aeroplane went
+        # around inside the last few hundred feet.
+        if controlled and leg != getattr(session, "expected_report", ""):
+            return
         if now - self.state.last_radio_at < 6.0 \
                 or not self._radio_quiet() or not self._unkeyed():
             return
         if not self._fo_say(leg):
             return
         self.state.circuit_said = leg
-        if leg == "final" and not session.cleared_landing:
+        if not controlled and leg == "final" and not session.cleared_landing:
             # The broadcast nobody answers: the call is the clearance.
             session.cleared_landing = True
             self._emit("info", "No landing clearance on this frequency -- "

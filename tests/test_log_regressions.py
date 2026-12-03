@@ -6815,3 +6815,29 @@ def test_lahso_readback_must_include_the_hold_short_runway():
     assert reply is None or not reply.speak
     assert session.pending is None
     assert session.lahso_runway == "18"
+
+
+def test_a_staffed_tower_hears_the_circuit_report_it_asked_for():
+    """LOWS live: 'report final' was never made, so the landing clearance
+    arrived only after the go-around had already begun."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight()
+    flight.brain.issues_clearances = lambda s: True
+    flight._manage_radio = True
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.last_radio_at = 90.0
+    flight.session.ifr = False
+    flight.session.current_station = SimpleNamespace(
+        position="TWR", is_controller=True)
+    flight.session.expected_report = "final"
+    flight.session.cleared_landing = False
+    flight.crew = SimpleNamespace(
+        circuit=lambda: SimpleNamespace(in_circuit=True, leg="final"))
+    flight._radio_quiet = lambda: True
+    flight._unkeyed = lambda: True
+    flight._fo_say = Mock(return_value=True)
+
+    flight._work_the_circuit(SimpleNamespace(), flight.session, 100.0)
+
+    flight._fo_say.assert_called_once_with("final")
+    assert not flight.session.cleared_landing
