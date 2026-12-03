@@ -801,7 +801,7 @@ class TestFollowMeCar:
             def sendto(self, w, e):
                 sent.append(w)
         xp._socket = Sock()
-        xp._endpoint = ("127.0.0.1", 49010)
+        xp._endpoint = ("127.0.0.1", 49020)
         assert xp.followme(True, 48.0, 11.0, 270.0)
         msg = json.loads(sent[0])
         assert msg["t"] == "followme" and msg["on"] == 1

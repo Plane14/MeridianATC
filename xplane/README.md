@@ -4,7 +4,7 @@ A native, main-thread XPMP2 renderer for MeridianATC's invented traffic. This
 plugin does not generate traffic. MeridianATC's Python `XPlaneTraffic` sender
 automatically attaches when the aircraft-state source is X-Plane; XPlaneSource
 reads the user's aircraft independently. Configure the traffic plugin host/port
-under traffic settings (defaults `127.0.0.1:49010`). The source's UDP port 49000
+under traffic settings (defaults `127.0.0.1:49020`). The source's UDP port 49000
 is independent. Without a plugin response or usable CSL models, invented traffic
 is not confirmed into the controller's picture. Existing radio-only/refusal
 behavior is retained. The Python sender reports drawing only after status lists
@@ -213,7 +213,7 @@ Aircraft state needs **none of this**: built-in UDP RREF at port **49000**
 works on localhost with no Data Output checkboxes or destination settings.
 RREF subscriptions request their own replies; Data Output checkboxes concern
 unsolicited DATA packets instead. Leave the simulator's receive port at 49000
-or match `sim.xplane_port`. This is distinct from the plugin's **49010** port.
+or match `sim.xplane_port`. This is distinct from the plugin's **49020** port.
 See [the RREF subscription reference](https://xppython3.readthedocs.io/en/latest/development/udp/rref.html)
 and [RREF versus DATA setup](https://flyawaysimulation.com/ask/answers/x-plane-datarefs-network-access/).
 `meridianatc doctor` reports roots, installed version, RREF response, hello
@@ -256,7 +256,7 @@ Optional `MeridianATC/meridianatc-xp.ini` (read on enable; restart/re-enable aft
 editing; repeated `csl=` lines allowed; relative CSL paths are plugin-relative):
 
 ```ini
-port=49010
+port=49020
 labels=1
 tcas=1
 csl=D:/FlightModels/Bluebell

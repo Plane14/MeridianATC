@@ -47,7 +47,7 @@ int Preferences(const char*, const char* key, int fallback) {
     return std::string(key) == XPMP_CFG_ITM_SUPPORT_REMOTE ? -1 : fallback;
 }
 struct Config {
-    int port = 49010;
+    int port = 49020;
     bool labels = true, tcas = true;
     std::vector<fs::path> csl;
 } config;

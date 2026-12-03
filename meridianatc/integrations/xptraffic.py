@@ -128,7 +128,7 @@ class XPlaneTraffic:
     ANSWER_WITHIN_S = 10.0
 
     def __init__(self, enabled=True, limit=12, settle_s=3.0, smooth=True,
-                 host="127.0.0.1", port=49010, timeout_s=.4,
+                 host="127.0.0.1", port=49020, timeout_s=.4,
                  live_limit=300):
         self.enabled = enabled
         self.limit = max(0, min(512, int(limit)))

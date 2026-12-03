@@ -287,7 +287,7 @@ def test_api_snapshot_and_settings_validation(monkeypatch):
     assert result["source"] == "xplane" and result["simulator"] == "X-Plane 12"
     assert result["connected"] and not result["autonomous"]["available"]
     with pytest.raises(server.SettingsRefused):
-        server._check_all({"sim.simulator": "bad", "traffic.xplane_plugin_port": 49010})
+        server._check_all({"sim.simulator": "bad", "traffic.xplane_plugin_port": 49020})
 
 
 def test_a_check_holds_on_every_engine_not_just_the_first():
