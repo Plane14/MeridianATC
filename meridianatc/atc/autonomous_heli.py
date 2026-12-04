@@ -1336,7 +1336,7 @@ class RotorcraftFlight:
                 self._govern_deck_throttle(state)
             return
         self._hold_hover(state)
-        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        agl = self._height_agl(state)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         hovering = not on_ground \
@@ -1759,7 +1759,7 @@ class RotorcraftFlight:
              ias_target=None, vs_target=0.0, throttle=None) -> None:
         """One pass of the three axes, in the order a pilot thinks of them:
         collective for height, cyclic for speed, pedals for heading."""
-        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        agl = self._height_agl(state)
         alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
@@ -2254,6 +2254,25 @@ class RotorcraftFlight:
             return 0
         return int(_clamp((trim - 50.0) * 163.84, -3000, 3000))
 
+    def _height_agl(self, state) -> float:
+        """Height for low-level rotorcraft control.
+
+        X-Plane's y_agl is the aircraft origin above terrain. During the
+        liftoff rotation it can read tens of feet while the skids are still
+        in ground effect; the live S76 therefore entered the hover height
+        loop and unloaded collective before it had actually climbed. The
+        radio altimeter measures the airframe height the hover is flown on.
+        Use it whenever it is plausibly in range, with y_agl as the high-
+        altitude/fallback source.
+        """
+        y_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource) and (
+                radio > 0.0 or y_agl < 100.0
+                or bool(getattr(state, "on_ground", True))):
+            return radio
+        return y_agl
+
     # -- navigation ---------------------------------------------------------
 
     def _distance_nm(self, state) -> float | None:
@@ -2469,7 +2488,7 @@ class RotorcraftFlight:
 
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
-        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        agl = self._height_agl(state)
         airborne = not bool(getattr(state, "on_ground", True))
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)

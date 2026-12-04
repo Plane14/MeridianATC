@@ -146,6 +146,7 @@ DATAREFS = {
     "longitude": ("sim/flightmodel/position/longitude", 1),
     "altitude_ft": ("sim/flightmodel/position/elevation", FT),
     "altitude_agl_ft": ("sim/flightmodel/position/y_agl", FT),
+    "radio_altitude_ft": ("sim/cockpit2/gauges/indicators/radio_altimeter_height_ft_pilot", 1),
     "indicated_altitude_ft": ("sim/cockpit2/gauges/indicators/altitude_ft_pilot", 1),
     "heading_true": ("sim/flightmodel/position/true_psi", 1),
     "heading_magnetic": ("sim/flightmodel/position/mag_psi", 1),

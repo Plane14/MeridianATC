@@ -70,6 +70,7 @@ class AircraftState(_ExtraEngines):
     altitude_ft: float = 0.0            # true altitude, MSL
     indicated_altitude_ft: float = 0.0  # what the altimeter reads
     altitude_agl_ft: float = 0.0
+    radio_altitude_ft: float = 0.0
     heading_true: float = 0.0
     heading_magnetic: float = 0.0
     track_true: float = 0.0
