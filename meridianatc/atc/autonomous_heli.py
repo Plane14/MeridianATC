@@ -1843,8 +1843,11 @@ class RotorcraftFlight:
             # not from the lower value frozen at first weight-off.
             self._lift_coll = coll
             self._lift_coll_at = time.monotonic()
-        if not afcs_owning:
-            self._collective(coll)
+        # Even where the AFCS owns attitude, the stock X-Plane helicopter
+        # mode does not own the collective: the experiment kept climbing on
+        # the manual lever and descended into the ground when it was cut.
+        # Meridian therefore always keeps the vertical/guidance layer.
+        self._collective(coll)
 
         # Attitude rates for inner-loop pitch/roll damping.
         now_att = time.monotonic()
@@ -2414,8 +2417,41 @@ class RotorcraftFlight:
             return float(getattr(state, "heading_true", 0.0) or 0.0)
         return (state.bearing_to(lat, lon) + avoid_deg) % 360.0
 
+    def _engage_xplane_hover_afcs(self) -> bool:
+        """Engage the stock X-Plane helicopter attitude/hover AFCS once.
+
+        The live S76 showed why this division matters: X-Plane's own hover
+        mode held attitude and heading for minutes with a small steady
+        lateral bank, while every hand-built Meridian inner loop fought the
+        light-on-skids transition. The mode does not own the collective in
+        the stock model, so Meridian keeps the vertical/guidance layer and
+        the AFCS owns cyclic/pedal stabilization.
+        """
+        if getattr(self, "_xp_hover_afcs", False):
+            return True
+        sim = getattr(self.owner, "sim", None)
+        cat = getattr(self, "_cat_profile", None)
+        if not isinstance(sim, XPlaneSource)                 or not getattr(cat, "afcs_capable", False):
+            return False
+        try:
+            sim._dref("sim/cockpit2/autopilot/hover_height", 10.0)
+            sim._dref("sim/cockpit2/autopilot/hover_vector[0]", 0.0)
+            sim._dref("sim/cockpit2/autopilot/hover_vector[1]", 0.0)
+            sim._command("sim/autopilot/servos_on")
+            sim._command("sim/autopilot/fdir_on")
+            sim._command("sim/autopilot/hover")
+        except Exception as exc:
+            log.info("X-Plane hover AFCS engagement failed: %s", exc)
+            return False
+        self._xp_hover_afcs = True
+        self.state.afcs_engaged = True
+        self._emit("info", "X-Plane hover AFCS stabilizing attitude",
+                   "autonomous.rotorcraft.afcs")
+        return True
+
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
+        afcs_hover = self._engage_xplane_hover_afcs()
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if not getattr(state, "on_ground", True) and agl >= 5.0:
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
@@ -2486,10 +2522,11 @@ class RotorcraftFlight:
         if coll > 20.0:
             lat_axis += int(_clamp(-bank * 100.0 - sideways * 300.0,
                                    -4000.0, 4000.0))
-        self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
-        self._send(CYCLIC_LAT_SET,
-                   int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
-        self._hold_deck_heading(state)
+        if not afcs_hover:
+            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+            self._send(CYCLIC_LAT_SET,
+                       int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
+            self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 
 
