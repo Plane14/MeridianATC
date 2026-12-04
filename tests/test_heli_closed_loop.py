@@ -540,3 +540,16 @@ def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):
     heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
     assert plant.cyc_lat < 0
+
+
+def test_the_lift_ramp_continues_through_the_first_weight_off(monkeypatch):
+    """LOWS live/S76: switching to the height loop at the first airborne
+    sample froze the ramp at 43%; the helicopter bounced and skidded."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 43.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 43.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll > 43.0

@@ -1837,6 +1837,12 @@ class RotorcraftFlight:
             coll = max(coll, max(COLL_TRIM_PCT, self.state.coll_trim))
         self._prev_coll = coll
         self._collective_demand_pct = coll
+        if self.state.stage == "hover":
+            # Keep the ground-effect ramp continuous across a bounce: its
+            # next pass starts from what the airborne loop actually asked,
+            # not from the lower value frozen at first weight-off.
+            self._lift_coll = coll
+            self._lift_coll_at = time.monotonic()
         if not afcs_owning:
             self._collective(coll)
 
@@ -2410,16 +2416,18 @@ class RotorcraftFlight:
 
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
-        if not getattr(state, "on_ground", True):
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        if not getattr(state, "on_ground", True) and agl >= 5.0:
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=THROTTLE_HOVER)
             return
         # A helicopter that has not gone light at the first hover figure
         # needs the lever kept coming, the way a pilot raises it smoothly
-        # until the skids unload. The live S76 sat at the trimmed figure
-        # with full rotor speed and never left the ground; without this
-        # feedback the hover stage could wait forever at an insufficient
-        # blade angle.
+        # until the skids unload. The same is true for the first few feet:
+        # switching to the height loop at the first weight-off left the
+        # ground-ramp state behind, and the live S76 bounced back onto the
+        # skids with the lever frozen. Fly through ground effect before
+        # handing the collective to the hover loop.
         now = time.monotonic()
         if not getattr(self, "_lift_at", 0.0):
             self._lift_at = now
