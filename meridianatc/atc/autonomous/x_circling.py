@@ -696,6 +696,15 @@ class _Circling:
             bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
             d.aileron(max(-0.3, min(0.3, bank * -0.03)))
             d.elevator(self._g_pull_cap(state, pull))
+            # And the trim follows the pressure, the way the pilot's
+            # thumb works it: the glide trim is wound nose-down for the
+            # descent, and a pull held against it only rents the
+            # attitude a second at a time -- the live EDME missed held
+            # level for ten seconds at full power and then lost the
+            # height anyway. Trimming the pressure off is what makes
+            # the climb the aeroplane's own idea, and it is what the
+            # autopilot inherits at the handover.
+            d.trim_elevator(max(-0.1, min(0.5, pull * 2.2)))
             self._prop_levers()
             # Full power is the book's first move, not its twenty-second
             # one: once the speed is past the climb figure the lever is
