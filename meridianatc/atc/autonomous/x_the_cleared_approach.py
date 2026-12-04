@@ -736,8 +736,18 @@ class _The_cleared_approach:
         if not getattr(self, "_rejoin_path", None):
             width = 1.0 if light else 2.0 if not fast else 2.5
             # The base leg sits where the three-degree path passes
-            # through the circuit's height, so the final begins on it.
-            base = 3.0 if light else 5.0 if not fast else 6.0
+            # through the circuit's height, so the final begins on it --
+            # and never shorter than the final the width itself needs:
+            # the intercept caps at thirty degrees, which closes the
+            # width over width/tan30 of along-track, and the turn in
+            # round the base consumes a mile or two of it before the
+            # wings are even pointing down the final -- the live EDME
+            # join, rolled out five miles out with two of width, still
+            # closing when the threshold came. A final that cannot
+            # close is a go-around designed in.
+            geometry = width * 1.75 + 2.0 if light else                 width * 1.75 + 2.5 if not fast else width * 1.75 + 3.0
+            base = max(3.0 if light else 5.0 if not fast else 6.0,
+                       geometry)
             way = -1.0 if (self.session.pattern_direction
                            or "left") == "left" else 1.0
             if self.session.ifr or abs(side) > 0.3:
