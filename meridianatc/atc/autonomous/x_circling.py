@@ -404,7 +404,15 @@ class _Circling:
                 self._unstable_since = None
             elif getattr(self, "_unstable_since", None) is None:
                 self._unstable_since = time.monotonic()
-        if 0.0 < agl < 200.0 and not self.state.stabilized:
+        # The gate the verdict exists for is five hundred feet, not two:
+        # the check-airman standard is stabilised BY the gate or around,
+        # and a go-around first offered at two hundred feet is a landing
+        # in whatever lies beside the runway -- the live EDME final,
+        # converging but not yet lined up, sent round inside the flare
+        # zone and put down in the grass a hundred and eighty metres off
+        # the centreline it was about to reach. Fired at the gate, the
+        # same verdict is a circuit and another, converged, final.
+        if 0.0 < agl < 500.0 and not self.state.stabilized:
             since = getattr(self, "_unstable_since", None)
             if since is not None and time.monotonic() - since >= 2.0:
                 return True
