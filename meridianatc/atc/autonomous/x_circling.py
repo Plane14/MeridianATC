@@ -601,10 +601,18 @@ class _Circling:
         a stall, not a missed approach.
         """
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
-        floor = float(getattr(self.performance, "goaround_kt", 0.0)
-                      or 0.0) \
-            or float(getattr(self.state, "climb_kt", 0.0) or 0.0) \
-            or self._vapp(state)
+        # The gate is the stall margin, not the climb figure: pitched
+        # for the climb attitude at full power a light aeroplane climbs
+        # away from the approach speed it already has, while "no pull
+        # below the climb speed" holds the nose down through the very
+        # pull-up the manoeuvre exists for -- the live EDME missed,
+        # sent around at five hundred feet with ninety knots in hand,
+        # never climbed. The only speed that muzzles the pull is one
+        # near the stall itself, approximated by the approach figure.
+        floor = self._vapp(state) \
+            or float(getattr(self.performance, "goaround_kt", 0.0)
+                             or 0.0) \
+            or float(getattr(self.state, "climb_kt", 0.0) or 0.0)
         if not (ias and floor):
             return want
         if ias < floor - 10.0:
@@ -672,7 +680,8 @@ class _Circling:
                                   (target_pitch - pitch) * 0.04))
             if vs_now < 300.0 and pitch < target_pitch:
                 pull = max(pull, 0.18)
-            if ias and ias < go_kt - 5.0:
+            vapp = self._vapp(state)
+            if ias and vapp and ias < vapp - 5.0:
                 pull = min(pull, -0.04)
             pull = self._go_around_pull(state, pull)
             d.rudder(0.0)
