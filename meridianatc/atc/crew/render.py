@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from ._shared import *
 from ._shared import (
+    _SPEAKER_NAMES,
     _peak,
     _Pending,
     _spoken_name,
