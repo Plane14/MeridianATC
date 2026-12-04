@@ -517,9 +517,9 @@ def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
     assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX
 
 
-def test_light_skids_get_tail_rotor_drift_correction(monkeypatch):
-    """LOWS live/S76: tail-rotor translating tendency starts before weight-
-    off; zero lateral cyclic is not hover equilibrium."""
+def test_light_skids_do_not_write_deck_cyclic(monkeypatch):
+    """LOWS live/S76: the successful native capture never wrote cyclic on
+    the skids; even neutral writes latch overrides there."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 30.0
     plant.v = 3.0
@@ -528,7 +528,7 @@ def test_light_skids_get_tail_rotor_drift_correction(monkeypatch):
     heli._lift_coll = 30.0
     heli._lift_coll_at = clock[0]
     heli._hold_hover(plant.state())
-    assert plant.cyc_lat < 0
+    assert plant.cyc_lat == 0
 
 
 def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):
@@ -555,20 +555,20 @@ def test_the_lift_ramp_continues_through_the_first_weight_off(monkeypatch):
     assert plant.coll > 43.0
 
 
-def test_collective_ramp_continues_low_after_weight_off(monkeypatch):
-    """LOWS live/S76: the successful native run kept the collective ramp
-    moving through liftoff capture instead of freezing in ground effect."""
+def test_collective_holds_climb_power_after_weight_off(monkeypatch):
+    """LOWS live/S76: capture needs climb collective for a fixed airborne
+    window; hover-trim power wallowed in ground effect."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
-    plant.coll = 60.0
+    plant.coll = 54.0
     plant.vs = 700.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._hold_hover(plant.state())
+    assert plant.coll >= 59.9
     first = plant.coll
-    clock[0] += 3.0
+    clock[0] += 1.0
     plant.coll = 50.0
     heli._hold_hover(plant.state())
-    assert plant.coll > first
-    clock[0] += 9.0
-    plant.agl = 8.0
+    assert plant.coll == pytest.approx(first, abs=0.05)
+    clock[0] += 5.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)

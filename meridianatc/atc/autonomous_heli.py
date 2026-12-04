@@ -671,6 +671,7 @@ class RotorcraftFlight:
             self._lift_at = 0.0
             self._liftoff_freeze_until = 0.0
             self._liftoff_coll = 0.0
+            self._weightoff_at = 0.0
             self._departure_release = False
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
@@ -1774,10 +1775,10 @@ class RotorcraftFlight:
 
         # When AFCS is actively flying an IFR/AFCS-capable twin, yield raw cyclic/pedal writes.
         afcs_owning = bool(
-            getattr(self.state, "afcs_engaged", False)
-            and getattr(self._cat_profile, "afcs_capable", False)
-            and (getattr(state, "autopilot", False)
-                 or getattr(self, "_xp_hover_afcs", False))
+            getattr(self, "_xp_hover_afcs", False)
+            or (getattr(self.state, "afcs_engaged", False)
+                and getattr(self._cat_profile, "afcs_capable", False)
+                and getattr(state, "autopilot", False))
         )
 
         # -- collective: height, or rate of climb --------------------------
@@ -2499,15 +2500,27 @@ class RotorcraftFlight:
         afcs_ready = airborne and agl >= 1.0             and abs(pitch) < 15.0 and abs(bank) < 10.0
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
-        if airborne and agl >= HOVER_AGL_FT * 0.6:
+        if airborne:
+            now = time.monotonic()
+            if not getattr(self, "_weightoff_at", 0.0):
+                self._weightoff_at = now
+                pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+                # Climb collective, not hover trim: the successful capture
+                # used a lever near 60%; 55% only wallowed in ground effect.
+                self._liftoff_coll = min(65.0, max(
+                    60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+            if now - self._weightoff_at < 5.0:
+                self._collective(self._liftoff_coll)
+                self._govern_deck_throttle(state)
+                return
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=THROTTLE_HOVER)
             return
-        # Low airborne is still the liftoff, not yet the hover: keep the
-        # same smooth collective ramp running through capture. That is the
-        # one empirically successful sequence; freezing at the weight-off
-        # lever leaves the helicopter wallowing in partial ground effect,
-        # while a fast height loop turns the transient into a phugoid.
+        # Low airborne is still the liftoff, not yet the hover. Height-based
+        # handoff is unreliable in the rotation: y_agl measures the rising
+        # aircraft origin and the radio altimeter flares with antenna
+        # geometry, so both can read many feet while the skids are still in
+        # ground effect. The capture window is therefore time-based.
         # A helicopter that has not gone light at the first hover figure
         # needs the lever kept coming, the way a pilot raises it smoothly
         # until the skids unload. The same is true for the first few feet:
@@ -2574,9 +2587,10 @@ class RotorcraftFlight:
             lat_axis += int(_clamp(-bank * 100.0 - sideways * 300.0,
                                    -4000.0, 4000.0))
         if not afcs_hover:
-            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
-            self._send(CYCLIC_LAT_SET,
-                       int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
+            # No cyclic on the skids at all. Even neutral writes latch the
+            # joystick overrides and the successful native capture had the
+            # pitch/roll channels completely untouched; the AFCS can take
+            # lateral/drift stabilization once airborne.
             self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 
