@@ -764,8 +764,30 @@ class _The_cleared_approach:
         # half of it.
         path = self._rejoin_path
         reach = 0.3 if light else 0.6 if not fast else 1.0
-        while len(path) > 1 and state.distance_to(*path[0]) < reach:
-            path.pop(0)
+        while len(path) > 1:
+            near = state.distance_to(*path[0])
+            if near < reach:
+                path.pop(0)
+                log.info("circuit point reached, %d to go", len(path))
+                continue
+            # Passed abeam counts as reached, the same fly-by the
+            # enroute sequencing learned: a point that slips behind the
+            # wing inside a mile and a half is turned for from where
+            # the aeroplane is, not flown back to -- chasing it round
+            # pulls the aeroplane inside its own turn circle, and the
+            # base that never captured is the final that never
+            # converges.
+            if near < 1.5:
+                bearing = auto_nav.bearing_deg(
+                    state.latitude, state.longitude, *path[0])
+                track = getattr(state, "track_true", None)                     or state.heading_true or 0.0
+                off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+                if off > 100.0:
+                    path.pop(0)
+                    log.info("circuit point passed abeam, %d to go",
+                             len(path))
+                    continue
+            break
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
         self._hold_level(
