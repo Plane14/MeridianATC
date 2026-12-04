@@ -223,8 +223,15 @@ class CirclingMixin:
         # without this the line-up's threshold stands in for the field
         # ahead and no final is ever aligned, let alone stable.
         self._find_runway(state)
-        agl = state.altitude_agl_ft or 0.0
-        if agl > 1000.0 or agl <= 0.0:
+        # The stabilization gate is height above the landing field, not
+        # height above whatever ridge happens to be underneath a mountain
+        # approach. Using terrain AGL here either judges the final far too
+        # late in a valley or never judges it at all over high terrain.
+        height_above_field = (getattr(state, "altitude_ft", 0.0) or 0.0) \
+            - self._field_elevation(state)
+        if height_above_field <= 0.0:
+            height_above_field = state.altitude_agl_ft or 0.0
+        if height_above_field > 1500.0 or height_above_field <= 0.0:
             return
         vs = abs(state.vertical_speed_fpm or 0.0)
         ias = state.indicated_airspeed_kt or 0.0
@@ -265,14 +272,33 @@ class CirclingMixin:
                 # slope this close in is a dive at the runway or a
                 # landing halfway along it, whatever the needles of the
                 # moment read.
-                above = (state.altitude_ft or 0.0)                     - self._field_elevation(state)
+                above = (getattr(state, "altitude_ft", 0.0) or 0.0) \
+                    - self._field_elevation(state)
+                if above <= 0.0:
+                    above = state.altitude_agl_ft or 0.0
                 on_path = approach_flight.TCH_FT                     + to_go_m / 1852.0 * approach_flight.FT_PER_NM
-                aligned = aligned and above < on_path * 1.4 + 250.0
+                aligned = aligned \
+                    and on_path * 0.75 - 100.0 < above \
+                    < on_path * 1.4 + 250.0
         bank_max = self.performance.max_bank_deg or 25.0
         met = (vs < 1000.0 and target - 5.0 < ias < target + 10.0
                and bank < bank_max and aligned)
         # The band a check airman reads: Vapp +10/-5, sink under a
         # thousand, inside the bank limit, lined up and on the path.
+        # A momentary passage through those numbers is not stability:
+        # mountain-final porpoising crosses the band twice in every
+        # oscillation. The approach is stable only after the numbers
+        # have stayed inside the band for three seconds.
+        now = time.monotonic()
+        if met:
+            since = float(getattr(self.state, "stable_since", 0.0) or 0.0)
+            if since <= 0.0:
+                self.state.stable_since = now
+                met = False
+            elif now - since < 3.0 and not was:
+                met = False
+        else:
+            self.state.stable_since = 0.0
         self.state.stabilized = met
         if met and not was:
             self._emit("info", "Stabilized on final",
@@ -319,6 +345,27 @@ class CirclingMixin:
         # above can send it round.
         if self.state.sub == "intercept":
             return False
+        # The stabilized-approach gate a crew briefs is height above the
+        # landing field: a thousand feet on an instrument approach, five
+        # hundred on a visual one. Terrain AGL cannot carry that gate in
+        # a mountain valley -- the LOWI final can be close to rising
+        # ground while still properly high above the runway, or the
+        # reverse. Below the gate and still not continuously stable is a
+        # go-around while there is still height in hand, not a last-second
+        # pull at radio-altimeter height.
+        if self.state.sub == "final" and state.on_ground is False:
+            height_above_field = (getattr(state, "altitude_ft", 0.0) or 0.0) \
+                - self._field_elevation(state)
+            if height_above_field <= 0.0:
+                height_above_field = agl
+            gate = 1000.0 if getattr(self.session, "ifr", True) else 500.0
+            gear_up_committed = getattr(state, "gear_down", True) is False \
+                and self.state.gear_ga_done
+            if 200.0 < height_above_field < gate \
+                    and not self.state.stabilized \
+                    and not gear_up_committed:
+                return self._mark_go_around(
+                    "approach not stabilized by the gate")
         # Over the threshold still hundreds of feet up is not a landing
         # at all: the glideslope puts the wheels at about fifty feet
         # there. The no-sim Brussels run crossed the runway at 1,600 ft

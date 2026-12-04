@@ -3645,6 +3645,7 @@ def test_a_converging_visual_offset_is_not_an_instantaneous_localizer_goaround()
     flight._field_elevation = lambda state: 1400.0
     flight._vapp = lambda state: 65.0
     flight._emit = lambda *a, **k: None
+    flight.state.stable_since = time.monotonic() - 3.1
 
     flight._check_stabilized(_visual_final_state(56.0))
     assert flight.state.stabilized is True

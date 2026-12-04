@@ -697,3 +697,53 @@ def test_a_go_around_records_and_reports_why_it_was_flown():
 
     assert any("Going around: no landing clearance" in str(args[1])
                for args in emitted)
+
+
+def test_an_unstable_instrument_final_goes_around_at_the_gate_height():
+    """LOWI/C90 live: a porpoising RNAV final must be abandoned while the
+    aeroplane still has height above the field, not at radio height over
+    rising terrain."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="26", destination=SimpleNamespace(elev_ft=2000.0),
+        departure=None)
+    flight._weather_reactions = False
+    flight.state.sub = "final"
+    flight.state.stabilized = False
+    state = SimpleNamespace(
+        altitude_agl_ft=180.0, altitude_ft=2800.0, on_ground=False,
+        vertical_speed_fpm=-900.0, indicated_airspeed_kt=125.0,
+        bank_deg=2.0, has_position=False, heading_true=260.0,
+        track_true=260.0)
+
+    assert flight._should_go_around(state) is True
+    assert flight.state.go_around_reason == \
+        "approach not stabilized by the gate"
+
+
+def test_a_momentary_stable_sample_is_not_a_stabilized_approach():
+    """The stabilization verdict requires the numbers to remain inside
+    the band; porpoising crosses it momentarily twice per oscillation."""
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=True)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 0.0
+    flight._field_elevation = lambda state: 2000.0
+    flight._vapp = lambda state: 120.0
+    flight._emit = lambda *a, **k: None
+    state = SimpleNamespace(
+        altitude_agl_ft=800.0, altitude_ft=2800.0,
+        vertical_speed_fpm=-700.0, indicated_airspeed_kt=120.0,
+        bank_deg=2.0, track_true=260.0, heading_true=260.0,
+        on_ground=False, has_position=False)
+    flight.state.runway_heading = 0.0
+
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is False
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is False
+    flight.state.stable_since -= 3.1
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is True
