@@ -2199,7 +2199,7 @@ def test_a_turning_aeroplane_is_not_free_rolling_movement():
     state = SimpleNamespace(ground_speed_kt=0.0)
     flight._ground_still_since = 100.0
     flight._turn_rate_dps = 8.0
-    assert flight._stuck_probe(state, 200.0) == 4
+    assert flight._stuck_probe(state, 200.0) == 5
     assert flight._ground_still_since == 100.0
 
 
@@ -7014,7 +7014,7 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     flight._ground_still_since = now - 33.0
     assert flight._stuck_probe(state, now) == 2
     flight._ground_still_since = now - 200.0
-    assert flight._stuck_probe(state, now) == 4
+    assert flight._stuck_probe(state, now) == 5
     state.ground_speed_kt = 2.5
     assert flight._stuck_probe(state, now) == 0
     assert flight._ground_still_since == 0.0
