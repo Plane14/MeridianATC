@@ -895,6 +895,47 @@ def test_paros_three_and_a_half_degree_final_is_flown_at_its_own_rate():
     assert vs == pytest.approx(-870.0, rel=0.08)
 
 
+def test_a_transition_handoff_does_not_duplicate_the_finals_first_fix():
+    """A feeder route ends by flying into the final's initial fix; it is
+    not a second zero-length leg. LECO's RNAV-A otherwise builds CO05W
+    twice, shifting the profile and pursuit indices onto nothing."""
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.approaches import Approach
+    from meridianatc.atc.procedure_legs import ProcedureLeg, ProcedureTransition
+    from meridianatc.navdata.db import Runway
+
+    def leg(index, ident, lat, lon, alt):
+        return ProcedureLeg(index=index, path="TF" if index else "IF",
+                            fix_ident=ident, lat=lat, lon=lon,
+                            alt_desc=1, alt1_ft=alt)
+    transition = ProcedureTransition(name="IDOTU", legs=(
+        leg(0, "IDOTU", 43.33408, -8.67406, 5000.0),
+        leg(1, "CO05W", 43.29858, -8.54594, 2500.0)))
+    final = (
+        leg(0, "CO05W", 43.29858, -8.54594, 2500.0),
+        leg(1, "CO03W", 43.28672, -8.50328, 2500.0),
+        leg(2, "CO401", 43.26800, -8.43608, 1500.0))
+    approach = Approach("RNAV", "", suffix="A", lines=frozenset({"LNAV"}),
+                        legs=final, transitions=(transition,))
+    choice = SimpleNamespace(approach=approach, runway="03", circle_to="03",
+                             circle_side="", why="")
+    session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LECO"), arrival_runway="03",
+        approach_choice=choice, approach_key=("LECO",),
+        profile=SimpleNamespace(airliner=False))
+    rw = Runway("LECO", "03", "21", 7000.0, 148.0, "ASP", True, False,
+                le_lat=43.2917, le_lon=-8.3858, le_heading=34.0,
+                he_lat=43.3086, he_lon=-8.3719, he_heading=214.0,
+                le_elev_ft=327.0)
+    navdb = SimpleNamespace(runways=lambda ident: [rw])
+    state = SimpleNamespace(has_position=True, latitude=43.33408,
+                            longitude=-8.67406)
+    recipe = approach_flight.resolve(session, None, navdb, state)
+    fixes = [(round(lat, 5), round(lon, 5))
+             for lat, lon, _alt, _speed in recipe.leg_path]
+    assert fixes.count((43.29858, -8.54594)) == 1
+
+
 def test_leco_rnp03_descends_continuously_to_the_map_on_its_offset_final():
     """LECO RNP 03's instrument final ends at CO401, eighty degrees off
     the runway. Its 2500-to-1500-ft final is a continuous VPA to the
