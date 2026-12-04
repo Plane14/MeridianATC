@@ -202,6 +202,7 @@ class AutonomousState:
     stabilized: bool = False
     minima_ft: float = 200.0
     go_arounds: int = 0
+    go_around_reason: str = ""
     divert_after_missed: bool = False
     missed_nav: object = None
     go_around_at: float = 0.0

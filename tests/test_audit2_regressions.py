@@ -636,3 +636,64 @@ def test_an_overshot_go_around_exits_to_the_rejoin_instead_of_climbing_forever()
     flight._fly_go_around(state, time.monotonic())
 
     flight._goto_sub.assert_called_with("intercept")
+
+
+def test_the_initial_go_around_actively_levels_a_carried_bank():
+    """A centered yoke is not wings-level flight during the hand-flown
+    go-around: bank carried out of the flare must be opposed while the
+    autopilot is still out of the loop."""
+    import time
+
+    flight = _flight()
+    flight.sim = Mock()
+    director = SimpleNamespace(
+        rudder=Mock(), steering=Mock(), aileron=Mock(), elevator=Mock(),
+        throttle=Mock(), gear=Mock(), sim=flight.sim)
+    flight._dir = director
+    flight._prop_levers = Mock()
+    flight._g_pull_cap = Mock(return_value=0.25)
+    flight._go_around_pull = Mock(return_value=0.25)
+    flight._pitch_target_deg = lambda: 20.0
+    flight.state.go_around_at = time.monotonic()
+    state = SimpleNamespace(
+        bank_deg=5.0, pitch_deg=3.0, vertical_speed_fpm=0.0,
+        gear_down=False, indicated_airspeed_kt=95.0)
+
+    flight._fly_go_around(state, time.monotonic())
+
+    director.aileron.assert_called_with(pytest.approx(-0.15))
+
+
+def test_a_go_around_records_and_reports_why_it_was_flown():
+    """A low final without landing clearance is a real reason, not an
+    inexplicable mode change in the crew log."""
+    flight = _flight()
+    flight.state.go_around_reason = "no landing clearance"
+    flight.state.missed_alt_ft = 1000.0
+    flight.state.runway_heading = 0.0
+    flight.session = SimpleNamespace(ifr=False, going_around=False)
+    flight.sim = Mock()
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._field_elevation = Mock(return_value=0.0)
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._perf = SimpleNamespace(goaround_kt=90.0)
+    flight._vapp = Mock(return_value=90.0)
+    flight.on_event = Mock()
+    flight._goto_sub = Mock()
+    flight._g_pull_cap = Mock(return_value=0.25)
+    flight._go_around_pull = Mock(return_value=0.25)
+    flight._fo_say = Mock()
+    flight._manage_radio = False
+    emitted = []
+    flight._emit = lambda *args: emitted.append(args)
+    state = SimpleNamespace(
+        altitude_ft=100.0, altitude_agl_ft=100.0, indicated_airspeed_kt=90.0,
+        pitch_deg=2.0, bank_deg=0.0, source="simconnect", flaps_index=0)
+
+    flight._start_go_around(state)
+
+    assert any("Going around: no landing clearance" in str(args[1])
+               for args in emitted)

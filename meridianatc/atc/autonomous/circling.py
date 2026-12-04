@@ -278,6 +278,11 @@ class CirclingMixin:
             self._emit("info", "Stabilized on final",
                        "autonomous.stabilized")
 
+    def _mark_go_around(self, reason: str) -> bool:
+        """Record why the approach became unstable or unsafe."""
+        self.state.go_around_reason = reason
+        return True
+
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
         # The tower called it: a missed approach is the aeroplane's, not
@@ -287,7 +292,7 @@ class CirclingMixin:
         flag = bool(self.session.going_around)
         if flag and not self._ga_flag_seen:
             self._ga_flag_seen = True
-            return True
+            return self._mark_go_around("tower instruction")
         if not flag:
             self._ga_flag_seen = False
         agl = state.altitude_agl_ft or 0.0
@@ -301,11 +306,11 @@ class CirclingMixin:
                      or self._weather_below_minima(state))):
             self.state.weather_gas += 1
             self.state.weather_ga_active = True
-            return True
+            return self._mark_go_around("weather or wind minima")
         # Below minimums without the runway: a go-around, not a dive.
         if (agl < (self.state.minima_ft or 200.0) and agl > 0
                 and not self.session.cleared_landing and self.session.ifr):
-            return True
+            return self._mark_go_around("below minima without landing clearance")
 
         # Intercepting is not yet an approach to stabilize: the aeroplane
         # may be level, clean, turning, or still climbing out of a missed
@@ -335,7 +340,7 @@ class CirclingMixin:
             if (past_threshold and before_departure_end
                     and abs(where["offset_m"]) < 300.0
                     and off_course <= 45.0):
-                return True
+                return self._mark_go_around("too high over the runway")
 
         # A before-landing card still being worked below a thousand feet
         # is an unstable approach in the procedural sense, even when the
@@ -344,20 +349,20 @@ class CirclingMixin:
         if 0.0 < agl < 1000.0 \
                 and self.state.configured == "flaps_final" \
                 and not self._checklist_ready("before_landing"):
-            return True
+            return self._mark_go_around("before-landing checklist incomplete")
 
         # Unstable low down: sink rate, bank, or speed far off.
         if 0 < agl < 500.0:
             vs = state.vertical_speed_fpm or 0.0
             if vs < -1200.0:
-                return True
+                return self._mark_go_around("excessive sink rate")
             bank = abs(getattr(state, "bank_deg", 0.0) or 0.0)
             if bank > (self.performance.max_bank_deg or 25.0) + 10.0:
-                return True
+                return self._mark_go_around("excessive bank")
             ias = state.indicated_airspeed_kt or 0.0
             target = self._vapp(state)
             if target and abs(ias - target) > 20.0:
-                return True
+                return self._mark_go_around("airspeed outside tolerance")
         # Gear that never came down: once is a go-around to work the
         # handle and the checklist; the second time it is the belly
         # landing, announced -- a pilot does not circuit for ever on a
@@ -368,7 +373,7 @@ class CirclingMixin:
             self._emit("info",
                        "Gear not down on final: going around",
                        "autonomous.gear_up_goaround")
-            return True
+            return self._mark_go_around("gear not down")
         if 0.0 < agl < 500.0 and state.gear_down is False \
                 and self.state.gear_ga_done \
                 and not self.state.gear_up_said:
@@ -382,7 +387,7 @@ class CirclingMixin:
                 getattr(self.session, "arrival_runway", "") or "",
                 airport=getattr(self.session, "destination", None)
                 or getattr(self.session, "departure", None)):
-            return True
+            return self._mark_go_around("runway occupied")
         # Still in the air with the touchdown zone behind: the runway
         # left is not enough to land on. A third of it gone and the
         # wheels not yet in the flare is a go-around, not a long float
@@ -394,7 +399,7 @@ class CirclingMixin:
             length_m = self.state.runway_length_ft * 0.3048
             if (length_m / 3.0 < where["along_m"] < length_m
                     and abs(where["offset_m"]) < 300.0):
-                return True
+                return self._mark_go_around("touchdown zone missed")
         # Never stabilized by the flare's gate is a go-around however
         # the numbers looked on the way down -- until the flare height
         # itself commits the aeroplane. The landing handoff explicitly
@@ -404,12 +409,14 @@ class CirclingMixin:
         # bank, runway occupancy and the other hard gates above still
         # send it round.
         if 100.0 < agl < 200.0 and not self.state.stabilized:
-            return True
+            return self._mark_go_around("approach not stabilized")
         # Drifting toward the ground without a flare started. On the
         # runway itself is a landing, not a go-around: wheels on the
         # ground never get the power-and-pitch treatment.
-        return bool(0.0 < agl < 30.0 and not self.session.cleared_landing
-                    and state.on_ground is not True)
+        if (0.0 < agl < 30.0 and not self.session.cleared_landing
+                and state.on_ground is not True):
+            return self._mark_go_around("no landing clearance")
+        return False
 
     def _flaps_up_one_detent(self, state, director, managed=False) -> None:
         """Retract one real flap detent, using the airframe's detent count.
@@ -586,7 +593,8 @@ class CirclingMixin:
         # The tower hears it: a missed approach is called, not just flown.
         if self._manage_radio:
             self._fo_say("going_around")
-        self._emit("info", "Going around", "autonomous.go_around")
+        reason = getattr(self.state, "go_around_reason", "") or "safety criteria"
+        self._emit("info", f"Going around: {reason}", "autonomous.go_around")
 
     def _go_around_pull(self, state, want: float) -> float:
         """Bound a go-around pull by the airspeed's say in the matter.
@@ -632,7 +640,13 @@ class CirclingMixin:
             pull = self._go_around_pull(state, pull)
             d.rudder(0.0)
             d.steering(0.0)
-            d.aileron(0.0)
+            # Full power and pitch are only half of a low go-around. A
+            # centred yoke is not wings-level flight: any bank carried
+            # through the flare keeps diverging while the autopilot is
+            # deliberately kept out of the pull. Hold the wing with a
+            # small opposing aileron input until the mode handoff.
+            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+            d.aileron(max(-0.3, min(0.3, -bank * 0.03)))
             d.elevator(self._g_pull_cap(state, pull))
             self._prop_levers()
             d.throttle(1.0)
