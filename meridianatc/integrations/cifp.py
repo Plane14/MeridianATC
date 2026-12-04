@@ -77,11 +77,15 @@ RNAV_TYPES = {4, 5, 6}
 # The approach final segment's route type letter names the approach kind;
 # "A" is a transition feeding the final.
 _APPROACH_KIND = {
-    "B": "LOC BC", "D": "VOR/DME", "E": "VOR", "F": "NDB/DME",
-    "G": "NDB", "H": "RNP", "I": "ILS", "J": "GLS", "K": "LDA",
-    "L": "LOC", "N": "NDB", "P": "RNAV", "Q": "RNAV", "R": "RNAV",
-    "S": "RNAV", "T": "RNAV", "U": "SDF", "V": "VOR",
-    "W": "SDF", "X": "LOC", "Y": "SDF", "Z": "MLS",
+    # ARINC 424 5.7 / table 5-8. "A" is a transition and "Z" a missed
+    # approach segment, so neither appears here; X-Plane's files carry
+    # the missed legs inside the final's route type instead. GPS (P)
+    # is the older charting of what the controller now calls RNAV.
+    "B": "LOC BC", "D": "VOR/DME", "F": "FMS", "G": "IGS",
+    "H": "RNP", "I": "ILS", "J": "GLS", "L": "LOC", "M": "MLS",
+    "N": "NDB", "P": "RNAV", "Q": "NDB/DME", "R": "RNAV",
+    "S": "VOR/DME", "T": "TACAN", "U": "SDF", "V": "VOR",
+    "X": "LDA",
 }
 
 # Waypoint description code (4.1.9.1 cols 40-43): the fourth character is

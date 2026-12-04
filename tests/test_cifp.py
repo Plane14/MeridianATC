@@ -158,6 +158,15 @@ def test_approaches(tree):
     assert [leg.fix_ident for leg in rnav.transitions[0].legs] == ["T111A"]
 
 
+def test_approach_route_type_letters_are_the_arinc_ones():
+    """Q is NDB/DME and X is LDA; neither is another flavour of RNAV."""
+    from meridianatc.integrations.cifp import _APPROACH_KIND
+    assert _APPROACH_KIND["Q"] == "NDB/DME"
+    assert _APPROACH_KIND["R"] == "RNAV"
+    assert _APPROACH_KIND["X"] == "LDA"
+    assert _APPROACH_KIND["H"] == "RNP"
+
+
 def test_missing_airport(tree):
     source = CifpSource([tree])
     assert source.procedures("ZZZZ") is None
