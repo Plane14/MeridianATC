@@ -765,7 +765,7 @@ class _Weather:
                 or (self.performance.touchdown_kt + 5.0
                     if self.performance.touchdown_kt else 0.0)
                 or self.performance.approach_kt)
-        if not base or not self._weather_reactions:
+        if not base or not getattr(self, "_weather_reactions", False):
             return base
         wx = self._field_weather(self.session.destination)
         gust = float(getattr(wx, "gust_kt", 0.0) or 0.0)
