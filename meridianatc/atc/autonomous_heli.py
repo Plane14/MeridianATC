@@ -2442,6 +2442,14 @@ class RotorcraftFlight:
             sim._command("sim/autopilot/servos_on")
             sim._command("sim/autopilot/fdir_on")
             sim._command("sim/autopilot/hover")
+            # The deck pedal/cyclic loop latches joystick overrides. Leaving
+            # them latched after AFCS engagement is a silent veto of the
+            # very stabilization being engaged: the manual capture had no
+            # joystick overrides at all. Hand the stick axes back now that
+            # Meridian has stopped writing them.
+            controls = getattr(sim, "_controls", None)
+            if controls is not None:
+                controls._release_stick_overrides()
         except Exception as exc:
             log.info("X-Plane hover AFCS engagement failed: %s", exc)
             return False
