@@ -402,7 +402,7 @@ class GroundControlMixin:
 
     def _stuck_probe(self, state, now: float) -> int:
         """Escalate breakaway power gradually when wheels refuse to roll."""
-        if (state.ground_speed_kt or 0.0) > 1.0:
+        if (state.ground_speed_kt or 0.0) > 2.0:
             self._ground_still_since = 0.0
             return 0
         if not getattr(self, "_ground_still_since", 0.0):
