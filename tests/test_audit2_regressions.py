@@ -314,9 +314,11 @@ def test_a_go_around_drops_the_modes_the_approach_armed():
 
 def test_a_go_around_pull_yields_to_the_speed():
     """The 2026-11-22 LECO crash: the go-around's hand-flown pull took
-    the aeroplane to +15 degrees at 82 kt and the wing gave way. Below
-    the go-around figure the nose does not come up; well below it comes
-    down -- the speed flies first, the climb attitude second."""
+    the aeroplane to +15 degrees at 82 kt and the wing gave way. Near
+    the stall the nose does not come up; well into it comes down. But
+    the gate is the stall margin, not the climb figure -- the EDME
+    missed, held nose-down below the climb figure at five hundred feet
+    with ninety knots in hand, never climbed at all."""
     flight = _flight()
     flight._perf = SimpleNamespace(goaround_kt=80.0)
     flight.state.climb_kt = 0.0
@@ -325,11 +327,17 @@ def test_a_go_around_pull_yields_to_the_speed():
     # Room to climb in: the asked pull goes through.
     fast = SimpleNamespace(indicated_airspeed_kt=100.0)
     assert flight._go_around_pull(fast, 0.3) == 0.3
-    # Under the figure the nose stops rising.
-    slowing = SimpleNamespace(indicated_airspeed_kt=75.0)
+    # Between the approach figure and the climb figure the pull still
+    # goes through: pitched for the attitude at full power the aeroplane
+    # climbs away from the speed the approach already had -- holding the
+    # nose down there is the EDME missed that never climbed.
+    climbing = SimpleNamespace(indicated_airspeed_kt=75.0)
+    assert flight._go_around_pull(climbing, 0.25) == 0.25
+    # Under the approach figure the nose stops rising.
+    slowing = SimpleNamespace(indicated_airspeed_kt=64.0)
     assert flight._go_around_pull(slowing, 0.25) == 0.0
     # Badly decayed: the wing is unloaded, not pulled through the stall.
-    stalling = SimpleNamespace(indicated_airspeed_kt=65.0)
+    stalling = SimpleNamespace(indicated_airspeed_kt=54.0)
     assert flight._go_around_pull(stalling, 0.25) == -0.1
     # No speed read at all: no invented bound.
     deaf = SimpleNamespace(indicated_airspeed_kt=0.0)
