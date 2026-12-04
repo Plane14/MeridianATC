@@ -541,6 +541,18 @@ class _The_checklist_answered:
         self._turn_rate_dps = rate
         return rate
 
+    def _steer_override_live(self, state) -> bool:
+        """Whether the steering write reaches the nosewheel directly.
+
+        X-Plane's wheel-steer override makes the steer command the gear's
+        angle even on a free-castering strut, which is the whole reason
+        the castering fleet is driven through it. MSFS's own castering
+        behaviour on the same event is unproven; there the conservative
+        answer is the brake the design always had.
+        """
+        sim = getattr(self, "sim", None)
+        return bool(state.on_ground)             and "xplane" in str(getattr(sim, "kind", type(sim))).lower()
+
     def _steer_lead(self, err: float, rate: float) -> float:
         """The error a steering write will still be answering to when it
         lands, not the one a stale read reports: while the nose is
@@ -1241,14 +1253,14 @@ class _The_checklist_answered:
         # is a brisk ramp turn, and the same rate at twenty-five knots
         # is the swerve a fast taxi is lost to.
         rate_cap = _yaw_rate_cap(gs)
-        if castor and gs < 10.0:
-            # A free-castering nosewheel is turned by dragging the inside
-            # brake, not by a steerable strut. The brisk ramp figure a
-            # steerable gear can answer becomes a pivot under brake and
-            # power at walking pace -- the SR22's apron donut -- and the
-            # simulator's steering reads can arrive seconds apart. Its
-            # low-speed ask is therefore a slow turning radius the loop
-            # can actually arrest, not a pivot.
+        if castor and gs < 10.0 and not self._steer_override_live(state):
+            # Dragging the inside brake -- the steering of last resort,
+            # where the simulator has no override to write -- cannot
+            # answer the brisk ramp figure a steerable gear makes: it
+            # becomes a pivot under brake and power at walking pace,
+            # the SR22's apron donut. Its ask is a slow radius the loop
+            # can actually arrest. With the steering override latched the
+            # nosewheel is simply steered, and the cap is the common one.
             rate_cap = min(rate_cap, 3.0)
         # The gain autoadjusts to the airframe *at this speed*: the
         # degrees a second one unit of pedal buys on this model, learned
@@ -1360,9 +1372,12 @@ class _The_checklist_answered:
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
         now = time.monotonic()
-        pedal_rate = 0.0 if castor and gs < 25.0 else rate
+        override_live = castor and gs < 25.0             and self._steer_override_live(state)
+        pedal_rate = 0.0 if (castor and gs < 25.0
+                             and not override_live) else rate
         self._pedal_check(rudder, pedal_rate, gs,
-                          vote=not (castor and gs < 25.0))
+                          vote=not (castor and gs < 25.0)
+                          or override_live)
         d.rudder(sent)
         # The nosewheel follows the same demand where the model steers it
         # separately -- faded out with speed the way a real gear's tiller
@@ -1377,7 +1392,12 @@ class _The_checklist_answered:
         # pedals in the real airframe never steered it either; what
         # changes is only which wire the FO's hand arrives on.
         if castor and state.on_ground and gs < 25.0:
-            d.steering(sent)
+            # The override's polarity is pinned at the wire, so the
+            # pedal-direction verdict is noise on this channel -- its
+            # oscillating flips were the line-up's random reversals.
+            # Whatever a brake-steering past learned does not apply to
+            # a wire that is correct by construction.
+            d.steering(rudder)
         elif not castor:
             d.steering(sent * _nws_fade(gs))
         # Stick position for the wind, the way the AFH has it held on
@@ -1424,17 +1444,13 @@ class _The_checklist_answered:
             target_kt = min(target_kt, 5.0 if big_turn else
                             (3.0 if turning else 7.0))
             if big_turn:
-                # ...and just as important, never below it: the corner's
-                # own pricing walks the ask down toward two knots, where
-                # the pull-away lurch and the overspeed cut take turns
-                # parking the lever at idle. The simulator's low-speed
-                # ground friction is a deadband that only momentum
-                # carries the airframe through: a brisk walk, held
-                # through the swing, is what keeps the tyres rolling --
-                # and rolling is the only state the inside brake can
-                # steer from. The SR22 sat at the LOWS join for minutes
-                # either side of this floor, nose never coming round.
-                target_kt = max(target_kt, 5.0)
+                # The deadband is real even so: the simulator's low-speed
+                # ground friction stops a creeping airframe outright, and
+                # the pull-away lurch then parks the lever at idle in the
+                # overspeed cut's turn. A walk, not a brisk one: fast
+                # enough to keep the tyres rolling through the swing,
+                # slow enough that the swing fits inside the junction.
+                target_kt = max(target_kt, 3.0)
         else:
             turning = False
         tight_turn = state.on_ground and (

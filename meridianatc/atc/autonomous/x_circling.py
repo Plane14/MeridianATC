@@ -255,7 +255,14 @@ class _Circling:
                 on_path = approach_flight.TCH_FT                     + to_go_m / 1852.0 * approach_flight.FT_PER_NM
                 aligned = aligned and above < on_path * 1.4 + 250.0
         bank_max = self.performance.max_bank_deg or 25.0
-        met = (vs < 1000.0 and target - 5.0 < ias < target + 10.0
+        # The low side of the speed band loosens with the flare: below a
+        # hundred feet the speed is supposed to be bleeding through the
+        # approach figure toward the touchdown one, and judging that
+        # decay as instability sends the aeroplane around for landing
+        # exactly as it should. Twenty knots under target is the flare's
+        # normal end, not a deviation.
+        low_slack = 5.0 if agl >= 100.0 else 20.0
+        met = (vs < 1000.0 and target - low_slack < ias < target + 10.0
                and bank < bank_max and aligned)
         # The band a check airman reads: Vapp +10/-5, sink under a
         # thousand, inside the bank limit, lined up and on the path.
@@ -266,6 +273,16 @@ class _Circling:
 
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
+        # Wheels on the runway are the commitment: a go-around is an
+        # airborne decision, and once the tyres are spinning the only
+        # sane verb left is the rollout. Judged otherwise the flare's
+        # own speed bleed reads as instability inside the last hundred
+        # feet, the power-and-pitch answer arrives as the wheels touch,
+        # and the aeroplane veers off the pavement at full throttle --
+        # the live EDNK arrival, mired in the grass beside runway 04
+        # with the lever firewalled for minutes.
+        if getattr(state, "on_ground", False) is True:
+            return False
         # The tower called it: a missed approach is the aeroplane's, not
         # the controller's, to refuse. The flag stays up until the
         # controller sees the aeroplane back on a final, so it is honoured
@@ -592,6 +609,35 @@ class _Circling:
     def _fly_go_around(self, state, now: float) -> None:
         """Climb away on the missed approach, then set up again."""
         d = self.director
+        # A go-around that cannot happen is not one: slow or stopped on
+        # the ground -- a bounce that never bounced, or a touchdown the
+        # decision beat to the runway -- the aeroplane is landing
+        # whether the phase machine agrees or not. Holding the power in
+        # there only veers it off the pavement at full throttle.
+        if getattr(state, "on_ground", False) is True:
+            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            slow_since = getattr(self, "_ga_slow_since", None)
+            if gs < 35.0:
+                if slow_since is None:
+                    self._ga_slow_since = now
+                elif now - slow_since > 4.0:
+                    self._ga_slow_since = None
+                    self._emit(
+                        "info",
+                        "Touchdown during go-around -- committed to the "
+                        "landing",
+                        "autonomous.go_around_committed")
+                    self.state.go_arounds = max(
+                        0, self.state.go_arounds - 1)
+                    self._transition(AutonomousPhase.LANDING)
+                    self.state.touchdown_at = now
+                    self._goto_sub("rollout")
+                    self.director.throttle(0.0)
+                    self.director.throttle_idle()
+                    d.center_controls()
+                    return
+            else:
+                self._ga_slow_since = None
         if (getattr(state, "gear_down", False)
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
