@@ -661,7 +661,7 @@ def test_the_initial_go_around_actively_levels_a_carried_bank():
 
     flight._fly_go_around(state, time.monotonic())
 
-    director.aileron.assert_called_with(pytest.approx(-0.15))
+    director.aileron.assert_called_with(pytest.approx(-0.1333, abs=0.001))
 
 
 def test_a_go_around_records_and_reports_why_it_was_flown():

@@ -643,10 +643,20 @@ class CirclingMixin:
             # Full power and pitch are only half of a low go-around. A
             # centred yoke is not wings-level flight: any bank carried
             # through the flare keeps diverging while the autopilot is
-            # deliberately kept out of the pull. Hold the wing with a
-            # small opposing aileron input until the mode handoff.
+            # deliberately kept out of the pull. Fly the same wings-level
+            # runway-heading loop used after liftoff until the mode
+            # handoff.
             bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-            d.aileron(max(-0.3, min(0.3, -bank * 0.03)))
+            runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                               or 0.0)
+            hdg_err = (((runway_hdg
+                        - float(getattr(state, "heading_true", 0.0)
+                                or 0.0))
+                        + 180.0) % 360.0) - 180.0 \
+                if runway_hdg > 0.0 else 0.0
+            bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
+            d.aileron(max(-0.7, min(0.7,
+                                    (bank_want - bank) / 30.0 * 0.8)))
             d.elevator(self._g_pull_cap(state, pull))
             self._prop_levers()
             d.throttle(1.0)
