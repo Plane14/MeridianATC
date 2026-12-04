@@ -1794,7 +1794,7 @@ class RotorcraftFlight:
         # -- collective: height, or rate of climb --------------------------
         if agl_target is not None:
             err = agl_target - agl
-            if self.state.stage == "hover" and airborne:
+            if self.state.stage == "hover":
                 # The check-hover capture is a vertical-speed capture, not a
                 # step to level flight. Demanding zero rate at once made the
                 # adaptive loop slash collective below deck idle after the
@@ -1860,7 +1860,7 @@ class RotorcraftFlight:
         else:
             coll = self.state.coll_trim
         if self.state.stage == "hover" and agl_target is not None \
-                and airborne and agl < agl_target:
+                and agl < agl_target:
             # Going light is not a reason to dump the lever. The vertical-
             # speed damper sees the skids unloading as a large positive rate;
             # on the live S76 it cut collective back to flat within one pass,
@@ -2537,21 +2537,25 @@ class RotorcraftFlight:
         afcs_ready = airborne and agl >= 1.0             and abs(pitch) < 15.0 and abs(bank) < 10.0
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
-        if airborne:
+        if airborne and not getattr(self, "_weightoff_at", 0.0):
+            self._weightoff_at = time.monotonic()
+            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+            # Climb collective, not hover trim: the successful capture
+            # used a lever near 60%; 55% only wallowed in ground effect.
+            self._liftoff_coll = min(65.0, max(
+                60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+        if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
-            if not getattr(self, "_weightoff_at", 0.0):
-                self._weightoff_at = now
-                pos = float(getattr(state, "collective_position", 0.0) or 0.0)
-                # Climb collective, not hover trim: the successful capture
-                # used a lever near 60%; 55% only wallowed in ground effect.
-                self._liftoff_coll = min(65.0, max(
-                    60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
-            capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0 or agl < 3.0
-            if now - self._weightoff_at < 2.5 \
-                    or (capture_pending and now - self._weightoff_at < 12.0):
+            capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
+            if airborne and (now - self._weightoff_at < 2.5 \
+                    or (capture_pending and now - self._weightoff_at < 12.0)):
                 self._collective(self._liftoff_coll)
                 self._govern_deck_throttle(state)
                 return
+            # A momentary skid touch after weight-off is part of the same
+            # hover capture, not a new takeoff. If the deck ramp is allowed
+            # to resume it keeps opening toward 85%, which the live S76
+            # turned into a zoom climb followed by a cut-and-drop rollover.
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=THROTTLE_HOVER)
             return
