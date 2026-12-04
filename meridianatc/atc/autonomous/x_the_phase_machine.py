@@ -2097,9 +2097,31 @@ class _The_phase_machine:
             # emergency descent, and no position to draw the path on.
             alt = self._flown_altitude_ft(state)
             required = target
+            # The continuous-descent path is the descent's own geometry:
+            # it exists from the top of descent in. Outside the segment
+            # the same arithmetic is a ceiling the aeroplane can never
+            # reach -- at thirty miles the three-degree line to the
+            # threshold sits near ten thousand feet, and a 3,500-foot
+            # cruise read against it is "below the path" for ever: the
+            # descent levels or climbs into the overflight band instead
+            # of coming down -- the live EDME leg, orbiting inside the
+            # Salzburg departure corridor in the traffic it was meant to
+            # pass beneath.
             cda = distance is not None and hold is None \
                 and not self.session.assigned_altitude_ft \
-                and not self.state.emergency_descent
+                and not self.state.emergency_descent \
+                and (self.state.tod_nm or 0.0) > 0.0 \
+                and distance <= self.state.tod_nm + 1.5
+            if not cda and not self.session.assigned_altitude_ft \
+                    and not self.state.emergency_descent \
+                    and distance is not None \
+                    and (self.state.tod_nm or 0.0) > 0.0 \
+                    and distance > self.state.tod_nm + 1.5:
+                # Before the top of descent there is nothing to come
+                # down for yet: the level already flown is the correct
+                # one, not a dive at pattern height miles out nor the
+                # path-chase that cannot be reached.
+                required = max(required, alt)
             if cda:
                 required = max(
                     required,

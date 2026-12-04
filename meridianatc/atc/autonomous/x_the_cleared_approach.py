@@ -522,10 +522,17 @@ class _The_cleared_approach:
             # been on the pavement at all.
             offset = self._centreline_offset_m(state)
             if offset is not None:
-                to_go_m = state.distance_to(
-                    self.state.runway_lat, self.state.runway_lon) * 1852.0
-                close_m = max(500.0, to_go_m * 0.6)
-                corr = math.degrees(math.atan2(offset, close_m))
+                # The correction reference is a fixed few hundred
+                # metres, not a share of the distance still to run:
+                # scaled by the range it is the direct line to the
+                # threshold flown at a shallowing angle, and an offset
+                # final never actually gets onto the line -- the way
+                # the closed-loop circuit rejoin four hundred metres
+                # off still had seventy in hand a mile out. A pilot
+                # intercepts at a real angle and holds it until
+                # established; seven hundred and fifty metres of
+                # reference is that, capped at thirty degrees.
+                corr = math.degrees(math.atan2(offset, 750.0))
                 corr = max(-30.0, min(30.0, corr))
                 heading = self._magnetic(
                     self._into_wind(state, (rwy_hdg - corr) % 360.0),
