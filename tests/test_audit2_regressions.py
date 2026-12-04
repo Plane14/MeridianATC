@@ -747,3 +747,42 @@ def test_a_momentary_stable_sample_is_not_a_stabilized_approach():
     flight.state.stable_since -= 3.1
     flight._check_stabilized(state)
     assert flight.state.stabilized is True
+
+
+def test_terrain_closure_far_below_the_final_path_is_a_goaround():
+    """LOWI/C90 live: radio height can shrink faster than the descent
+    over a ridge while the aeroplane is still high above the airport
+    elevation. The terrain-closure gate must catch that before CFIT."""
+    from meridianatc.navdata.build import project
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="26", destination=SimpleNamespace(elev_ft=2000.0),
+        departure=None)
+    flight._weather_reactions = False
+    flight.state.sub = "final"
+    flight.state.stabilized = True
+    flight.state.runway_lat = 47.0
+    flight.state.runway_lon = 11.0
+    flight.state.runway_heading = 270.0
+    lat, lon = project(47.0, 11.0, 90.0, 3.0)
+    state = SimpleNamespace(
+        latitude=lat, longitude=lon, has_position=True, on_ground=False,
+        altitude_agl_ft=900.0, radio_altitude_ft=900.0,
+        altitude_ft=5000.0, vertical_speed_fpm=0.0,
+        indicated_airspeed_kt=120.0, bank_deg=0.0,
+        heading_true=270.0, track_true=270.0, gear_down=True,
+        distance_to=lambda a, b: 3.0)
+
+    assert flight._should_go_around(state) is False
+    state.radio_altitude_ft = 750.0
+    state.altitude_agl_ft = 750.0
+    flight.state.terrain_last_at -= 1.0
+    assert flight._should_go_around(state) is False
+    state.radio_altitude_ft = 650.0
+    state.altitude_agl_ft = 650.0
+    flight.state.terrain_low_since -= 1.1
+    flight.state.terrain_last_at -= 1.0
+    assert flight._should_go_around(state) is True
+    assert flight.state.go_around_reason == \
+        "terrain closing on the final"

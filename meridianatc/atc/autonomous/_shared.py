@@ -201,6 +201,9 @@ class AutonomousState:
     configured: str = ""
     stabilized: bool = False
     stable_since: float = 0.0
+    terrain_low_since: float = 0.0
+    terrain_last_ft: float = 0.0
+    terrain_last_at: float = 0.0
     minima_ft: float = 200.0
     go_arounds: int = 0
     go_around_reason: str = ""

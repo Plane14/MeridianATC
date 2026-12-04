@@ -345,6 +345,64 @@ class CirclingMixin:
         # above can send it round.
         if self.state.sub == "intercept":
             return False
+        # Height above the airport cannot protect a mountain final from
+        # terrain below the final itself: LOWI's runway can still be
+        # thousands of feet lower when the radio altimeter is already
+        # reading the valley wall under the aeroplane. Absolute radio
+        # height alone is not a path error there -- the valley floor is
+        # not the runway's elevation -- but radio height shrinking faster
+        # than the aeroplane is descending is unambiguous rising terrain.
+        # On a correct final over level ground the two rates match; in
+        # the live LOWI loss the radio height fell hundreds of feet per
+        # minute even while the aeroplane momentarily climbed.
+        if self.state.sub == "final" and state.on_ground is False \
+                and getattr(state, "has_position", False) \
+                and self.state.runway_heading > 0.0:
+            where = auto_nav.align(
+                state.latitude, state.longitude, self.state.runway_lat,
+                self.state.runway_lon, self.state.runway_heading)
+            distance = max(0.0, -where["along_m"] / 1852.0)
+            if distance <= 0.0 and hasattr(state, "distance_to"):
+                distance = state.distance_to(self.state.runway_lat,
+                                             self.state.runway_lon)
+            radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
+            terrain = radio if radio > 0.0 else agl
+            now = time.monotonic()
+            closing = False
+            last_ft = float(getattr(self.state, "terrain_last_ft", 0.0)
+                            or 0.0)
+            last_at = float(getattr(self.state, "terrain_last_at", 0.0)
+                            or 0.0)
+            if terrain > 0.0 and last_ft > 0.0 and last_at > 0.0:
+                dt = now - last_at
+                if 0.2 < dt < 5.0:
+                    drop_fpm = (last_ft - terrain) / dt * 60.0
+                    descent_fpm = max(
+                        0.0,
+                        -float(getattr(state, "vertical_speed_fpm", 0.0)
+                               or 0.0))
+                    closing = drop_fpm - descent_fpm > 300.0
+            if terrain > 0.0:
+                self.state.terrain_last_ft = terrain
+                self.state.terrain_last_at = now
+            else:
+                self.state.terrain_last_ft = 0.0
+                self.state.terrain_last_at = 0.0
+            aligned = abs(where["offset_m"]) < 1000.0
+            hard_low = 0.0 < terrain < 300.0 and distance > 1.0
+            risk = aligned and distance > 0.75 \
+                and (hard_low or (terrain < 900.0 and closing))
+            if risk:
+                since = float(getattr(self.state, "terrain_low_since", 0.0)
+                              or 0.0)
+                if since <= 0.0:
+                    self.state.terrain_low_since = now
+                elif now - since >= 1.0:
+                    self.state.terrain_low_since = 0.0
+                    return self._mark_go_around(
+                        "terrain closing on the final")
+            else:
+                self.state.terrain_low_since = 0.0
         # The stabilized-approach gate a crew briefs is height above the
         # landing field: a thousand feet on an instrument approach, five
         # hundred on a visual one. Terrain AGL cannot carry that gate in
