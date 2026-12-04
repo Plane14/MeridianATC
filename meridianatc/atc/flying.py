@@ -143,6 +143,10 @@ class Performance:
     # its own limits says them; one that does not gets these.
     pos_g: float = 0.0
     neg_g: float = 0.0
+    # Total-airframe cruise fuel flow in pounds per hour where a POH or
+    # usable class figure is known. Zero means the fuel planner falls
+    # back to propulsion-class estimates.
+    cruise_fuel_pph: float = 0.0
 
 
 AIRLINER = Performance(pos_g=2.5, neg_g=-1.0)

@@ -1,7 +1,18 @@
 {
   "name": "Van's RV-10",
-  "titleMatches": [ "rv10", "rv-10", "rv 10", "van's rv", "vans rv" ],
-  "icao": [ "RV10", "RV14", "RV7", "RV9" ],
+  "titleMatches": [
+    "rv10",
+    "rv-10",
+    "rv 10",
+    "van's rv",
+    "vans rv"
+  ],
+  "icao": [
+    "RV10",
+    "RV14",
+    "RV7",
+    "RV9"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -17,7 +28,8 @@
     "climbRateFpm": 1450,
     "descentRateFpm": 800,
     "positiveGLimit": 3.8,
-    "negativeGLimit": -1.5
+    "negativeGLimit": -1.5,
+    "cruiseFuelFlowPph": 80
   },
   "_source": "X-Plane RV-10 POH: Vr 65, Vso 56, Vmc 60, Vx 65, Vy 103, glide 85, Vfe 95, Vno 188, Vne 200."
 }

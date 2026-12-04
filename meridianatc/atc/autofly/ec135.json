@@ -1,7 +1,13 @@
 {
   "name": "Airbus EC135",
-  "titleMatches": [ "ec135", "ec-135", "h135" ],
-  "icao": [ "EC35" ],
+  "titleMatches": [
+    "ec135",
+    "ec-135",
+    "h135"
+  ],
+  "icao": [
+    "EC35"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -14,7 +20,8 @@
     "climbRateFpm": 1500,
     "descentRateFpm": 1000,
     "positiveGLimit": 2.5,
-    "negativeGLimit": -0.5
+    "negativeGLimit": -0.5,
+    "cruiseFuelFlowPph": 450
   },
   "_source": "EC135 T2/P2 RFM: Vy 75 KIAS, cruise 135 KTAS."
 }

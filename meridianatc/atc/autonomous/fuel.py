@@ -81,6 +81,7 @@ class FuelMixin:
         """
         if self._is_electric(state):
             return 0.0
+        from .. import aircraft_class as ac
         flow = float(getattr(state, "est_fuel_flow_pph", 0.0) or 0.0)
         if flow > 0.0 or not estimate:
             return flow
@@ -89,13 +90,39 @@ class FuelMixin:
         # figure: a Cessna held short for more fuel than its tanks hold.
         raw = getattr(state, "engine_type", -1)
         kind = -1 if raw is None else int(raw)
-        if self._is_helicopter or kind == 3:
-            return 300.0
-        # The figures are per engine: a twin's order is twice one's, and
-        # an estimate that forgets the second engine fuels it for half
-        # the leg.
+        # A type profile's POH figure is total-airframe flow, not per
+        # engine. It wins over the propulsion-class estimate: the King
+        # Air's two PT6s are not two airliner-sized 900 lb/hr turbines,
+        # which is what priced a 24-mile LEST-LECO leg as impossible.
+        try:
+            typed = float(getattr(self.performance, "cruise_fuel_pph", 0.0)
+                          or 0.0)
+        except Exception:
+            typed = 0.0
+        if typed > 0.0:
+            return typed
         count = int(getattr(state, "engine_count", 0) or 0) or 1
-        return {0: 80.0, 1: 4500.0, 5: 900.0}.get(kind, 1200.0) * count
+        if getattr(self, "_is_helicopter", False) or kind == 3:
+            return 300.0 * count
+        code = (getattr(getattr(getattr(self, "session", None), "aircraft", None),
+                        "type_code", "") or "").strip().upper()
+        name = getattr(self, "_aircraft_class", "") or ac.classify(code).name
+        if kind == ac.SIM_PISTON or name in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
+            return 80.0 * count
+        if kind == ac.SIM_TURBOPROP or name in (
+                ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
+            if name == ac.TURBOPROP_SINGLE:
+                return 380.0
+            # Light turboprop twins burn roughly 250-350 lb/hr a side in
+            # cruise; the large regional turboprops are about twice that.
+            per_engine = 800.0 if code in {"AT76", "DH8D"} else 300.0
+            return per_engine * count
+        if kind == ac.SIM_HELO_TURBINE or name == ac.HELICOPTER:
+            return 300.0 * count
+        if kind == ac.SIM_JET or name in (ac.BUSINESS_JET, ac.AIRLINER):
+            per_engine = 900.0 if name == ac.BUSINESS_JET else 2500.0
+            return per_engine * count
+        return 600.0 * count
 
     def _reserve_hours(self) -> float:
         """The reserve the legs are planned to, in hours.
@@ -127,7 +154,7 @@ class FuelMixin:
         # still wants the field a little further on that takes it.
         for airport, _dist in self.navdb.nearest_airports(
                 dest.lat, dest.lon, limit=30, max_nm=120.0,
-                require_runway=not self._is_helicopter):
+                require_runway=not getattr(self, "_is_helicopter", False)):
             if airport.ident == dest.ident:
                 continue
             if self._airport_suitable(airport):
@@ -233,7 +260,7 @@ class FuelMixin:
                     current.lat, current.lon, limit=60,
                     max_nm=max(120.0,
                                float(self.state.aircraft_range_nm or 0.0)),
-                    require_runway=not self._is_helicopter):
+                    require_runway=not getattr(self, "_is_helicopter", False)):
                 if self._airport_suitable(airport):
                     self.state.emergency_destination = airport
                     break

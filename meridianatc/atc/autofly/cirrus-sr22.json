@@ -1,7 +1,15 @@
 {
   "name": "Cirrus SR22",
-  "titleMatches": [ "sr22", "sr-22", "cirrus sr", "sr22t" ],
-  "icao": [ "SR22", "SR22T" ],
+  "titleMatches": [
+    "sr22",
+    "sr-22",
+    "cirrus sr",
+    "sr22t"
+  ],
+  "icao": [
+    "SR22",
+    "SR22T"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -17,7 +25,8 @@
     "climbRateFpm": 1200,
     "descentRateFpm": 900,
     "positiveGLimit": 3.8,
-    "negativeGLimit": -1.5
+    "negativeGLimit": -1.5,
+    "cruiseFuelFlowPph": 100
   },
   "_source": "X-Plane Cirrus SR22 POH: Vr ~73, Vy ~101, Vso ~60, best glide 88; class-typical approach/touchdown deltas."
 }

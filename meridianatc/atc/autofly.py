@@ -34,6 +34,7 @@ _FIELD_MAP = {
     "maxBankDegrees": "max_bank_deg",
     "climbRateFpm": "climb_fpm",
     "descentRateFpm": "descend_fpm",
+    "cruiseFuelFlowPph": "cruise_fuel_pph",
 }
 
 # Flap handles count detents; the lever event takes a fraction of travel.

@@ -6144,6 +6144,40 @@ def test_no_ground_control_still_answers_a_pushback_ask():
     assert "push" in reply.text.lower()
 
 
+def test_king_air_short_leg_is_not_priced_as_two_heavy_turboprops():
+    """LEST-LECO live: the King Air stopped at the hold because the
+    estimate burned 900 lb/hr per engine, putting a 24-mile leg beyond
+    183 gallons aboard. The C90 profile's own total cruise flow prices
+    the same legal IFR leg as fuel-available."""
+    flight = _flier()
+    flight.session.aircraft = SimpleNamespace(
+        type_code="BE9L", title="Beechcraft King Air C90B")
+    flight.session.profile = SimpleNamespace(kind="")
+    flight.session.ifr = True
+    flight.session.cruise_altitude_ft = 6000.0
+    flight.session.destination = SimpleNamespace(
+        ident="LECO", lat=43.3021, lon=-8.3773)
+    flight._reserve_min = 45.0
+    flight._perf = None
+    flight._perf_computed = False
+    state = SimpleNamespace(
+        has_position=True, engine_type=5, engine_count=2,
+        is_electric=False, est_fuel_flow_pph=0.0,
+        ground_speed_kt=0.0, fuel_total_gal=183.0,
+        fuel_total_lb=183.0 * 6.7, fuel_unusable_gal=0.0,
+        distance_to=lambda lat, lon: 24.4)
+    flight.get_state = lambda: state
+    alternate = SimpleNamespace(ident="LEST", lat=42.896, lon=-8.415)
+    flight.navdb = SimpleNamespace(
+        nearest_airports=lambda *a, **k: [(alternate, 24.4)])
+    flight._airport_suitable = lambda airport: True
+    assert flight._fuel_flow_pph(state, estimate=True) == 550.0
+    needed = flight._fuel_needed_gal(state, estimate=True)
+    assert needed["total_gal"] < 170.0
+    assert flight._departure_fuel_ok(state) is True
+    flight._set_error.assert_not_called()
+
+
 def test_the_late_acf_icao_rebuilds_the_session():
     """acf_ICAO answers a read after the session is built: a Baron
     announced as the saved King Air is rebuilt as soon as the string

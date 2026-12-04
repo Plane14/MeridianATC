@@ -1,7 +1,12 @@
 {
   "name": "Bell 407",
-  "titleMatches": [ "bell 407", "b407" ],
-  "icao": [ "B407" ],
+  "titleMatches": [
+    "bell 407",
+    "b407"
+  ],
+  "icao": [
+    "B407"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -14,7 +19,8 @@
     "climbRateFpm": 1400,
     "descentRateFpm": 1000,
     "positiveGLimit": 2.5,
-    "negativeGLimit": -0.5
+    "negativeGLimit": -0.5,
+    "cruiseFuelFlowPph": 300
   },
   "_source": "Bell 407 RFM (BHT-407-FM-1): Vy 60 KIAS, cruise 130 KTAS."
 }

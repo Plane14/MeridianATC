@@ -1,7 +1,14 @@
 {
   "name": "Airbus H125 / AS350",
-  "titleMatches": [ "h125", "as350", "airbus h125" ],
-  "icao": [ "H125", "AS50" ],
+  "titleMatches": [
+    "h125",
+    "as350",
+    "airbus h125"
+  ],
+  "icao": [
+    "H125",
+    "AS50"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -14,7 +21,8 @@
     "climbRateFpm": 1400,
     "descentRateFpm": 1000,
     "positiveGLimit": 2.5,
-    "negativeGLimit": -0.5
+    "negativeGLimit": -0.5,
+    "cruiseFuelFlowPph": 280
   },
   "_source": "AS350 B3 / H125 RFM: Vy 65 KIAS, cruise 130 KTAS."
 }

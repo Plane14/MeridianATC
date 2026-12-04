@@ -1,7 +1,13 @@
 {
   "name": "Diamond DA62",
-  "titleMatches": [ "da62", "da-62", "diamond da62" ],
-  "icao": [ "DA62" ],
+  "titleMatches": [
+    "da62",
+    "da-62",
+    "diamond da62"
+  ],
+  "icao": [
+    "DA62"
+  ],
   "flightTested": false,
   "borrowedProfile": true,
   "canAutofly": true,
@@ -21,7 +27,8 @@
     "maxPitchUpDegrees": 15,
     "maxBankDegrees": 30,
     "climbRateFpm": 1300,
-    "descentRateFpm": 700
+    "descentRateFpm": 700,
+    "cruiseFuelFlowPph": 120
   },
   "events": {
     "engage": "AUTOPILOT_ON",
@@ -48,8 +55,14 @@
     "beaconOff": "BEACON_LIGHTS_OFF"
   },
   "eventSequences": {
-    "enginesStart": [ "ENGINE_MASTER_SET", "SET_STARTER1_HELD", "SET_STARTER2_HELD" ],
-    "enginesStop": [ "ENGINE_MASTER_SET" ]
+    "enginesStart": [
+      "ENGINE_MASTER_SET",
+      "SET_STARTER1_HELD",
+      "SET_STARTER2_HELD"
+    ],
+    "enginesStop": [
+      "ENGINE_MASTER_SET"
+    ]
   },
   "throttleScale": 163.83,
   "flapEvents": {
