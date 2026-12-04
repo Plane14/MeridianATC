@@ -69,6 +69,26 @@ def test_unusable_visibility_never_meets_approach_minima(visibility):
 
 
 
+def test_a_circling_only_rnav_is_not_mistaken_for_nothing_published():
+    """LECO's RNP RWY 03/VPT is coded RNAV-A because its instrument final
+    is offset from the runway. Runway 03 therefore has no straight-in row,
+    but it is not a visual-only end: the circling-only RNAV is the
+    procedure the arrival is cleared for."""
+    weather = SimpleNamespace(visibility_sm=10, clouds=[("BKN", 5000)])
+    field = approaches.FieldApproaches("LECO")
+    field.add_procedure(approaches.Approach(
+        "RNAV", "", suffix="A", lines=frozenset({"LNAV"})))
+    choice = approaches.plan(field, "03", weather, region="icao",
+                             airliner=False)
+    assert choice.kind == "RNAV"
+    assert choice.circle_to == "03"
+    assert choice.line == "LNAV"
+    asked = approaches.plan(field, "03", weather, region="icao",
+                            airliner=False, requested="RNAV")
+    assert asked.kind == "RNAV"
+    assert asked.circle_to == "03"
+
+
 def test_a_grass_runway_without_ils_evidence_is_not_given_an_invented_ils():
     """EDPC is grass 16/34 in the static data; unknown is not permission to
     imagine a localizer there."""
