@@ -1351,7 +1351,7 @@ class RotorcraftFlight:
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         hovering = not on_ground \
             and agl >= HOVER_AGL_FT * 0.5 \
-            and abs(vs) <= 500.0 and gs <= 20.0 \
+            and abs(vs) <= 50.0 and gs <= 20.0 \
             and abs(pitch) <= 15.0 and abs(bank) <= 10.0
         now = time.monotonic()
         if not hovering:
