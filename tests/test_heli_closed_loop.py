@@ -569,6 +569,6 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     plant.coll = 50.0
     heli._hold_hover(plant.state())
     assert plant.coll == pytest.approx(first, abs=0.05)
-    clock[0] += 5.0
+    clock[0] += 12.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)

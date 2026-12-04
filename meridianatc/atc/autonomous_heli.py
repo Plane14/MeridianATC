@@ -1341,9 +1341,12 @@ class RotorcraftFlight:
         agl = self._height_agl(state)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         hovering = not on_ground \
             and agl >= HOVER_AGL_FT * 0.5 \
-            and abs(vs) <= 500.0 and gs <= 20.0
+            and abs(vs) <= 500.0 and gs <= 20.0 \
+            and abs(pitch) <= 15.0 and abs(bank) <= 10.0
         now = time.monotonic()
         if not hovering:
             self._hover_stable_at = 0.0
@@ -2272,7 +2275,7 @@ class RotorcraftFlight:
         if isinstance(getattr(self.owner, "sim", None), XPlaneSource) and (
                 radio > 0.0 or y_agl < 100.0
                 or bool(getattr(state, "on_ground", True))):
-            return radio
+            return min(y_agl, radio) if radio > 0.0 else radio
         return y_agl
 
     # -- navigation ---------------------------------------------------------
@@ -2518,7 +2521,9 @@ class RotorcraftFlight:
                 # used a lever near 60%; 55% only wallowed in ground effect.
                 self._liftoff_coll = min(65.0, max(
                     60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
-            if now - self._weightoff_at < 5.0:
+            capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0 or agl < 3.0
+            if now - self._weightoff_at < 5.0 \
+                    or (capture_pending and now - self._weightoff_at < 12.0):
                 self._collective(self._liftoff_coll)
                 self._govern_deck_throttle(state)
                 return
@@ -2560,7 +2565,7 @@ class RotorcraftFlight:
         # same lever travel spread over about ten seconds. Half that rate
         # is the difference between flying off vertically and going light
         # enough to skate sideways on the skids.
-        opening = min(target, last_coll + 6.0 * dt)
+        opening = min(target, last_coll + 10.0 * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         if rpm > 1.0:
