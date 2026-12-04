@@ -669,6 +669,8 @@ class RotorcraftFlight:
         self.state.stage = stage
         if stage in ("start", "hover"):
             self._lift_at = 0.0
+            self._liftoff_freeze_until = 0.0
+            self._liftoff_coll = 0.0
             self._departure_release = False
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
@@ -2462,7 +2464,21 @@ class RotorcraftFlight:
         afcs_ready = airborne and agl >= 1.0             and abs(pitch) < 15.0 and abs(bank) < 10.0
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
-        if not getattr(state, "on_ground", True) and agl >= 5.0:
+        if airborne:
+            now = time.monotonic()
+            if not getattr(self, "_liftoff_freeze_until", 0.0):
+                pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+                self._liftoff_coll = max(pos, getattr(self, "_lift_coll", 0.0) or 0.0)
+                # The successful native run was not a clever vertical loop:
+                # collective stayed fixed for the first seconds while the
+                # AFCS captured the liftoff attitude. A fast height loop
+                # reacts to that transient as a phugoid and unloads the
+                # rotor exactly when the helicopter is most vulnerable.
+                self._liftoff_freeze_until = now + 5.0
+            if now < self._liftoff_freeze_until:
+                self._collective(self._liftoff_coll)
+                self._govern_deck_throttle(state)
+                return
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=THROTTLE_HOVER)
             return
