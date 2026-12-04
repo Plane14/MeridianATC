@@ -327,9 +327,9 @@ class SharedHelpersMixin:
         with -- ten degrees for the light aeroplane, twelve for the
         turboprop, fifteen for the jet -- trimmed toward the attitude
         this model actually lifted off at last time, where the store
-        has measured one. The learned figure is let three degrees off
-        the class's, no more: a tail-scraper is met halfway, not
-        followed into the runway.
+        has measured one. The learned figure is let only a degree and
+        a half off the class's: a tail-scraper is met cautiously, not
+        followed into an increasingly steep transient every flight.
         """
         cruise = self.performance.cruise_kt
         if cruise >= 230.0:
@@ -342,7 +342,7 @@ class SharedHelpersMixin:
         learned = adapt.value("rotate.pitch", 0.0) \
             if adapt is not None else 0.0
         if learned > 0.0:
-            target = max(target - 3.0, min(target + 3.0,
+            target = max(target - 1.5, min(target + 1.5,
                                            0.5 * target + 0.5 * learned))
         return target
 

@@ -961,26 +961,21 @@ class PhasesAirMixin:
             floor = self.state.v2_kt or self.state.vr_kt or 0.0
             if floor and ias < floor - 5.0 or vs_now < -100.0:
                 pull = -0.10
-            elif self._use_pids:
-                # The rotation loop stays on the yoke through the first
-                # climb: a fixed residual pull relaxes the elevator just
-                # as the aeroplane comes unstuck, which is the near-level
-                # balloon seen before the AP takes over. Ask instead for
-                # a useful initial rate, still bounded by the attitude.
-                want_vs = max(400.0, min(
-                    800.0, 0.6 * float(getattr(self.performance,
-                                                "climb_fpm", 700.0)
-                                       or 700.0)))
-                pull = self._pid("rotation").update(
-                    want_vs - vs_now, measurement=vs_now)
-                if pitch >= self._pitch_target_deg():
-                    pull = min(pull, 0.05)
-            elif pitch >= self._pitch_target_deg():
-                pull = 0.05
-            elif vs_now < 400.0:
-                pull = 0.25
             else:
-                pull = 0.10
+                # Low in the first climb the elevator is an attitude
+                # control, not a vertical-speed chase. A PID wrapped
+                # directly around the lagged VSI bangs the yoke through
+                # the zero -- the live King Air loss cycled it from
+                # +0.24 to -0.27 in eight seconds and pitched into the
+                # ground at 138 ft. Fly a bounded proportional attitude
+                # demand, damped by the rate trend: high positive rate
+                # eases the pull, a weak rate adds a little, and the
+                # result never snaps end to end.
+                target = self._pitch_target_deg()
+                attitude = (target - pitch) * 0.028
+                damping = (500.0 - vs_now) * 0.00008
+                damping = max(-0.06, min(0.06, damping))
+                pull = max(-0.08, min(0.20, attitude + damping))
             d.elevator(self._g_pull_cap(state, pull))
             # Flaps up once safely airborne and fast -- except through a
             # windshear escape, where the book's rule is to hold the

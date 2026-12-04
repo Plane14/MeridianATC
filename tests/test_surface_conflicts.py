@@ -1523,25 +1523,23 @@ def test_fo_lines_up_with_the_light_on():
     fo._dir.taxi_light.assert_called_once_with(True)
 
 
-def test_fo_initial_climb_pid_chases_a_positive_rate_before_the_ap():
-    """2026-11-28 LEVX: a fixed residual pull let the Baron sag to
-    almost zero fpm through the first four hundred feet."""
+def test_fo_initial_climb_flies_bounded_attitude_not_a_vsi_chase():
+    """2026-12-04 LOWS/C90: closing the rotation PID directly on the
+    lagged VSI cycled the yoke end-to-end and pitched the King Air into
+    the ground. The first climb is a bounded attitude law instead."""
     fo, state = _fo_in_initial_climb(
         indicated_airspeed_kt=105.0, vertical_speed_fpm=150.0,
         pitch_deg=5.0)
     fo.config = SimpleNamespace(
         immersion=SimpleNamespace(autonomous_pid=True))
-    fo._perf.climb_fpm = 1000.0
-    pid = Mock()
-    pid.update.return_value = 0.45
-    fo._pid = Mock(return_value=pid)
+    fo._pitch_target_deg = Mock(return_value=12.0)
+    fo._pid = Mock()
 
     fo._phase_takeoff(state, time.monotonic())
 
-    pid.update.assert_called_once()
-    assert pid.update.call_args.args[0] == pytest.approx(450.0)
-    assert pid.update.call_args.kwargs["measurement"] == pytest.approx(150.0)
-    assert fo._dir.elevator.call_args.args[0] == pytest.approx(0.45)
+    fo._pid.assert_not_called()
+    pull = fo._dir.elevator.call_args.args[0]
+    assert 0.0 < pull <= 0.20
 
 
 # -- same-runway departure separation (JO 7110.65 3-9-6) -----------------
