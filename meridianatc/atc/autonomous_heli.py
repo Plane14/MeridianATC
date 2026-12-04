@@ -1813,6 +1813,18 @@ class RotorcraftFlight:
                                   or desired)
                 slew = 12.0 * dt_coll
                 coll = last_coll + _clamp(desired - last_coll, -slew, slew)
+                now_log = time.monotonic()
+                if now_log - float(getattr(self, "_hover_diag_at", 0.0) or 0.0) >= 1.0:
+                    self._hover_diag_at = now_log
+                    log.info(
+                        "hover vertical: agl %.1f y %.1f ra %.1f vs %.0f "
+                        "err %.1f want %.0f trim %.1f desired %.1f coll %.1f "
+                        "ground %s release %s",
+                        agl, float(getattr(state, "altitude_agl_ft", 0.0) or 0.0),
+                        float(getattr(state, "radio_altitude_ft", 0.0) or 0.0),
+                        vs, err, want_vs, self.state.coll_trim, desired, coll,
+                        bool(getattr(state, "on_ground", True)),
+                        bool(getattr(self, "_departure_release", False)))
             elif self._use_pids:
                 pid = self._pid("collective")
                 try:
