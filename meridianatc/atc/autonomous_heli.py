@@ -660,6 +660,12 @@ class RotorcraftFlight:
     # -- plumbing ---------------------------------------------------------
 
     def _send(self, name: bytes, value: int) -> bool:
+        if getattr(self, "_xp_hover_afcs", False) and name in (
+                CYCLIC_LONG_SET, CYCLIC_LAT_SET, PEDAL_SET, TAIL_ROTOR_SET):
+            # Once the native hover AFCS is engaged it owns all attitude
+            # axes, including yaw mixing. Bypasses elsewhere in the state
+            # machine must not silently re-latch those overrides.
+            return True
         return self.owner._send_event(name, value)
 
     def _emit(self, kind: str, text: str, key: str = "") -> None:
