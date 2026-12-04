@@ -555,19 +555,19 @@ def test_the_lift_ramp_continues_through_the_first_weight_off(monkeypatch):
     assert plant.coll > 43.0
 
 
-def test_collective_freezes_briefly_after_weight_off(monkeypatch):
-    """LOWS live/S76: the successful native run held collective fixed while
-    the AFCS captured liftoff attitude; a fast vertical loop oscillated it."""
+def test_collective_ramp_continues_low_after_weight_off(monkeypatch):
+    """LOWS live/S76: the successful native run kept the collective ramp
+    moving through liftoff capture instead of freezing in ground effect."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
     plant.coll = 60.0
     plant.vs = 700.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._hold_hover(plant.state())
     first = plant.coll
-    clock[0] += 1.0
+    clock[0] += 3.0
     plant.coll = 50.0
     heli._hold_hover(plant.state())
-    assert plant.coll == pytest.approx(first, abs=0.05)
+    assert plant.coll > first
     clock[0] += 9.0
     plant.agl = 8.0
     heli._hold_hover(plant.state())
