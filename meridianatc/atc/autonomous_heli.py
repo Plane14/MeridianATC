@@ -2451,8 +2451,17 @@ class RotorcraftFlight:
 
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
-        afcs_hover = self._engage_xplane_hover_afcs()
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        airborne = not bool(getattr(state, "on_ground", True))
+        pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        # The stock AFCS cannot be armed against the skids: engaged on the
+        # deck it captures contact-state error and threw the live S76 into
+        # a violent pitch-up/roll at weight-off. The successful engagement
+        # was airborne, low, and near level; wait for exactly that.
+        afcs_ready = airborne and agl >= 1.0             and abs(pitch) < 15.0 and abs(bank) < 10.0
+        afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
+                      else getattr(self, "_xp_hover_afcs", False))
         if not getattr(state, "on_ground", True) and agl >= 5.0:
             self._fly(state, agl_target=HOVER_AGL_FT, ias_target=0.0, vs_target=0.0,
                       throttle=THROTTLE_HOVER)
