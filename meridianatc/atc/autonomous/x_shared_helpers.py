@@ -71,7 +71,9 @@ class _Shared_helpers:
                 progress = None
         want = None
         if progress is not None:
-            fix = progress.to_fix
+            fix = self._flyby_target(
+                route, progress,
+                float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
             want = state.bearing_to(fix.lat, fix.lon)
         else:
             # The route cannot be placed -- the box's plan is the thing
@@ -103,6 +105,29 @@ class _Shared_helpers:
         # like the runway course the go-around converts the same way.
         return self._magnetic(want, state)
 
+    def _flyby_target(self, route, progress, groundspeed_kt: float):
+        """The fix the leg should really be steered at, fly-by sequenced.
+
+        Bearing-to-the-point steering has a stable failure the moment
+        the fix sits inside the aeroplane's own turn circle: the nose
+        is already as far round as the bank allows, the bearing never
+        comes down, and the aeroplane orbits the point it cannot quite
+        reach -- the live EDME descent circling the Salzburg corridor
+        for minutes at a time. A real crew flies the fix by, not over:
+        inside the turn's own radius of it the next leg is the aim,
+        and the circle has no centre left to hold. The last fix has no
+        next leg -- the destination is flown to, not sequenced past.
+        """
+        fixes = tuple(getattr(route, "fixes", ()) or ())
+        leg = getattr(progress, "leg", 0)
+        if not 0 < leg < len(fixes) - 1:
+            return progress.to_fix
+        gs = float(groundspeed_kt or 0.0)
+        capture = min(2.5, max(0.8, gs / 120.0))
+        if getattr(progress, "to_next_nm", 99.0) <= capture:
+            return fixes[leg + 1]
+        return progress.to_fix
+
     def _own_nav_heading(self, state) -> float:
         """The magnetic bearing to the fix the active leg runs to, -1 else.
 
@@ -125,7 +150,9 @@ class _Shared_helpers:
             except Exception:
                 progress = None
             if progress is not None:
-                fix = progress.to_fix
+                fix = self._flyby_target(
+                    route, progress,
+                    float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
                 want = state.bearing_to(fix.lat, fix.lon)
         if want is None:
             destination = getattr(session, "destination", None)
