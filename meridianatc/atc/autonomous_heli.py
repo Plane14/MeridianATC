@@ -1794,7 +1794,26 @@ class RotorcraftFlight:
         # -- collective: height, or rate of climb --------------------------
         if agl_target is not None:
             err = agl_target - agl
-            if self._use_pids:
+            if self.state.stage == "hover" and airborne:
+                # The check-hover capture is a vertical-speed capture, not a
+                # step to level flight. Demanding zero rate at once made the
+                # adaptive loop slash collective below deck idle after the
+                # liftoff climb; the live S76 then fell back into a ground-
+                # contact limit cycle. Shape a gentle rate from height error,
+                # correct that rate, and keep the lever inside the narrow
+                # band a pilot would use while capturing a hover.
+                want_vs = _clamp(err * 8.0, -150.0, 250.0)
+                base = max(self.state.coll_trim, COLL_TRIM_PCT)
+                desired = _clamp(base + 0.08 * (want_vs - vs), 45.0, 70.0)
+                now_coll = time.monotonic()
+                last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
+                dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
+                self._vertical_coll_at = now_coll
+                last_coll = float(getattr(self, "_collective_last_pct", desired)
+                                  or desired)
+                slew = 12.0 * dt_coll
+                coll = last_coll + _clamp(desired - last_coll, -slew, slew)
+            elif self._use_pids:
                 pid = self._pid("collective")
                 try:
                     corr = pid.update(err, rate=(vs_target or 0.0) - vs, learn=False)
