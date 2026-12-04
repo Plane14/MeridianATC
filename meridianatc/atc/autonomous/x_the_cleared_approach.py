@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     approach_flight,
     auto_nav,
@@ -508,18 +510,39 @@ class _The_cleared_approach:
         rwy_hdg = self.state.runway_heading
         heading = self._magnetic(rwy_hdg, state)
         if getattr(state, "has_position", False):
-            gate = project(self.state.runway_lat, self.state.runway_lon,
-                           (rwy_hdg + 180.0) % 360.0, 10.0)
-            far = project(
-                self.state.runway_lat, self.state.runway_lon, rwy_hdg,
-                max(approach_flight.PAST_THRESHOLD_NM,
-                    (self.state.runway_length_ft or 0.0) / 6076.0))
-            steer = auto_nav.path_steering(
-                state.latitude, state.longitude, [gate, far],
-                lookahead_m=self._final_lookahead_m(state))
-            if steer and steer.get("heading") is not None:
+            # The centreline is flown the way a localizer is flown:
+            # the correction is the angle that closes the cross-track
+            # error over the distance still to run, capped at a thirty-
+            # degree intercept. Pure pursuit never did the last mile:
+            # its lookahead stretches with the distance out, the intercept
+            # shallows the closer the runway gets, and the aeroplane
+            # arrives beside the centreline flying the right heading --
+            # the live EDNK final touched down twenty-nine metres right
+            # of it, off a runway fifteen metres wide, never having
+            # been on the pavement at all.
+            offset = self._centreline_offset_m(state)
+            if offset is not None:
+                to_go_m = state.distance_to(
+                    self.state.runway_lat, self.state.runway_lon) * 1852.0
+                close_m = max(500.0, to_go_m * 0.6)
+                corr = math.degrees(math.atan2(offset, close_m))
+                corr = max(-30.0, min(30.0, corr))
                 heading = self._magnetic(
-                    self._into_wind(state, steer["heading"]), state)
+                    self._into_wind(state, (rwy_hdg - corr) % 360.0),
+                    state)
+            else:
+                gate = project(self.state.runway_lat, self.state.runway_lon,
+                               (rwy_hdg + 180.0) % 360.0, 10.0)
+                far = project(
+                    self.state.runway_lat, self.state.runway_lon, rwy_hdg,
+                    max(approach_flight.PAST_THRESHOLD_NM,
+                        (self.state.runway_length_ft or 0.0) / 6076.0))
+                steer = auto_nav.path_steering(
+                    state.latitude, state.longitude, [gate, far],
+                    lookahead_m=self._final_lookahead_m(state))
+                if steer and steer.get("heading") is not None:
+                    heading = self._magnetic(
+                        self._into_wind(state, steer["heading"]), state)
         self._apply_flight_director(
             state,
             altitude=self._final_alt_bug(self._field_elevation(state)),
