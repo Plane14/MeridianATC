@@ -656,7 +656,7 @@ def test_the_initial_go_around_actively_levels_a_carried_bank():
     flight.sim = Mock()
     director = SimpleNamespace(
         rudder=Mock(), steering=Mock(), aileron=Mock(), elevator=Mock(),
-        throttle=Mock(), gear=Mock(), sim=flight.sim)
+        throttle=Mock(), gear=Mock(), trim_elevator=Mock(), sim=flight.sim)
     flight._dir = director
     flight._prop_levers = Mock()
     flight._g_pull_cap = Mock(return_value=0.25)

@@ -17,7 +17,7 @@
 namespace Meridian {
 
 struct Config {
-    int port = 49010;
+    int port = 49020;
     bool labels = true, tcas = true;
     std::vector<std::filesystem::path> csl;
 };
