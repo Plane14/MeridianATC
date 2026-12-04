@@ -252,6 +252,35 @@ def _published(brain, destination, runway: str, name: str, which: int
         return 0.0
 
 
+
+def _transition_legs(approach, state) -> tuple:
+    """The feeder route the aeroplane is actually entering from.
+
+    Procedure data carries every initial transition, while the clearance
+    in this interface names only the approach. The best available evidence
+    is where the aeroplane is when the recipe is frozen: use the transition
+    whose entry fix it is nearest, provided it is close enough to be the
+    segment being flown rather than an unrelated feeder on the far side of
+    the terminal area.
+    """
+    transitions = tuple(getattr(approach, "transitions", ()) or ())
+    if not transitions or not getattr(state, "has_position", False):
+        return ()
+    candidates = []
+    for transition in transitions:
+        first = next((leg for leg in getattr(transition, "legs", ())
+                      if getattr(leg, "lat", 0.0) or getattr(leg, "lon", 0.0)),
+                     None)
+        if first is None:
+            continue
+        distance = haversine_nm(state.latitude, state.longitude,
+                                first.lat, first.lon)
+        candidates.append((distance, transition))
+    if not candidates:
+        return ()
+    distance, transition = min(candidates, key=lambda item: item[0])
+    return tuple(transition.legs) if distance <= 60.0 else ()
+
 def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     """The cleared approach as a recipe, or None when there is no field.
 
@@ -347,7 +376,8 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     leg_barriers: tuple = ()
     map_lat = map_lon = map_course = 0.0
     offset_final = False
-    published = tuple(getattr(approach, "legs", ()) or ())
+    published = (_transition_legs(approach, state)
+                 + tuple(getattr(approach, "legs", ()) or ()))
     if published:
         from .procedure_legs import ProcedureTransition, build_path
         try:

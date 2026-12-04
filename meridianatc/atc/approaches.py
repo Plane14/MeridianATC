@@ -251,6 +251,10 @@ class Approach:
     # the old way: the runway's course, a computed fix, a three-degree
     # path.
     legs: tuple = ()
+    # Feeder routes from the procedure's initial approach fixes, as
+    # ProcedureTransitions where the feed decodes them. They are kept
+    # apart rather than concatenated because exactly one is cleared.
+    transitions: tuple = ()
 
     @property
     def circling_only(self) -> bool:

@@ -30,6 +30,28 @@ def _performance():
                            rotate_kt=80.0)
 
 
+def test_the_cleared_feeder_is_the_one_the_aircraft_is_entering():
+    """A CIFP/MSFS approach can publish several initial transitions. They
+    are alternatives, not a chain: the frozen recipe takes the feeder whose
+    entry fix the aeroplane is actually at, and none when it is already
+    inside the final far from every IAF."""
+    from meridianatc.atc.approach_flight import _transition_legs
+    from meridianatc.atc.approaches import Approach
+    from meridianatc.atc.procedure_legs import ProcedureLeg, ProcedureTransition
+
+    def leg(ident, lat, lon):
+        return ProcedureLeg(index=0, path="IF", fix_ident=ident,
+                            lat=lat, lon=lon)
+    west = ProcedureTransition(name="WEST", legs=(leg("WEST", 43.5, -8.6),))
+    east = ProcedureTransition(name="EAST", legs=(leg("EAST", 43.5, -8.1),))
+    approach = Approach("RNAV", "03", legs=(), transitions=(west, east))
+    state = SimpleNamespace(has_position=True, latitude=43.49,
+                            longitude=-8.59)
+    assert _transition_legs(approach, state) == west.legs
+    state = SimpleNamespace(has_position=True, latitude=42.0,
+                            longitude=-8.59)
+    assert _transition_legs(approach, state) == ()
+
 # An offset final the way LECO's RNP 03 is drawn: the last leg comes in
 # off the runway's axis toward a missed-approach point that is not the
 # threshold.
@@ -177,6 +199,13 @@ def _leg_raw(fix_icao: bytes, lat: float, lon: float, alt_m: float,
     return struct.pack(_LEG_SHAPE, *values)
 
 
+
+def _transition_raw(name: bytes = b"T111A") -> bytes:
+    from meridianatc.integrations.approaches import _TRANSITION_SHAPE
+    values = (10, b"CO418", b"LE", 87, 4000.0, b"TST", b"LE", 86,
+              114, 12.0 * 1852.0, name, 1)
+    return struct.pack(_TRANSITION_SHAPE, *values)
+
 def test_the_simulators_approach_read_decodes_the_legs():
     """What the simulator reports has the path in it now: the final's
     legs on the approach, the missed's after it, and the RNAV lines
@@ -195,6 +224,11 @@ def test_the_simulators_approach_read_decodes_the_legs():
                 parent_id=100, item_index=2),
         _record(9, _leg_raw(b"CO550", 43.350, -8.500, 900.0),
                 parent_id=100, item_index=0),
+        _record(6, _transition_raw(), unique_id=200, parent_id=100,
+                item_index=0),
+        _record(7, _leg_raw(b"CO418", 43.370, -8.300, 1200.0,
+                            path_type=15),
+                parent_id=200, item_index=0),
     ]
     found = decode(records, "LECO")
     assert found is not None
@@ -208,6 +242,9 @@ def test_the_simulators_approach_read_decodes_the_legs():
     assert approach.legs[1].alt1_ft == pytest.approx(600.0 * 3.28084)
     assert len(approach.missed_legs) == 1
     assert approach.missed_legs[0].fix_ident == "CO550"
+    assert len(approach.transitions) == 1
+    assert approach.transitions[0].name == "T111A"
+    assert [leg.fix_ident for leg in approach.transitions[0].legs] == ["CO418"]
 
 
 def test_a_leg_block_of_another_size_keeps_the_header():

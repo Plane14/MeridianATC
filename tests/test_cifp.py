@@ -153,6 +153,9 @@ def test_approaches(tree):
     assert ("RNAV", "09L", "Y") in kinds
     rnav = next(a for a in apps.procedures if a.kind == "RNAV")
     assert "LNAV/VNAV" in rnav.lines and "LNAV" in rnav.lines
+    assert rnav.transitions
+    assert rnav.transitions[0].name == "T111A"
+    assert [leg.fix_ident for leg in rnav.transitions[0].legs] == ["T111A"]
 
 
 def test_missing_airport(tree):

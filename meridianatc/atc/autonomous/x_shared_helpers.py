@@ -589,8 +589,12 @@ class _Shared_helpers:
                             self.performance.approach_kt)
             return self._safe_speed(state, glide, lim)
         if self.state.emergency == "engine-out":
-            return min(target, self.state.climb_kt
-                       or self.performance.climb_kt)
+            # A twin on one is flown at its drift-down / single-engine
+            # climb speed. A lower cruise or ATC figure is not merely
+            # slower here: below that speed the remaining engine cannot
+            # hold the performance the descent planning assumes.
+            drift = self.state.climb_kt or self.performance.climb_kt
+            return self._safe_speed(state, drift) if drift else target
         return target
 
     # The en-route aeroplane's lowest reasonable clearance over the

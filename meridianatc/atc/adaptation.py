@@ -120,6 +120,8 @@ ASSIST_LO, ASSIST_HI = 0.55, 1.8
 #: off once it has collapsed under its recent size, and drifts back to
 #: neutral between the two, per second of evidence.
 ASSIST_UP_S, ASSIST_DOWN_S, ASSIST_HOME_S = 0.45, 0.9, 1.5
+#: How long a sign reversal is protected before it may be pressed hard again.
+ASSIST_REVERSAL_S = 1.0
 
 #: The trailing figure the "is the error coming in" question is asked
 #: against: an exponential of |error| at this per-second blend -- slow
@@ -336,6 +338,8 @@ class AdaptivePid(Pid):
         # The instant assist and the error reference it is judged
         # against: neutral and unreferenced until the first pass.
         self._assist = 1.0
+        self._assist_sign = 0
+        self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
         self._settled_t = 0.0
@@ -388,9 +392,24 @@ class AdaptivePid(Pid):
         self._err_ref = (size if not ref
                          else ref + (size - ref)
                          * min(1.0, dt * ERR_REF_BLEND_S))
+        sign = (err > 0.0) - (err < 0.0)
+        reversed_sign = bool(sign and self._assist_sign
+                             and sign != self._assist_sign)
+        if sign:
+            self._assist_sign = sign
         if not err:
             # In the deadband: the hand is already neutral, no opinion.
             self._assist += (1.0 - self._assist) * min(1.0, dt * 2.0)
+        elif reversed_sign or self._assist_reversal_s > 0.0:
+            # The error has crossed onto the other side: the correction
+            # has already done its work. Do not press harder against the
+            # new sign -- that is the second half of a pilot-induced
+            # oscillation. Bring the hand back to neutral for the first
+            # second after the crossing; if the new error is a real step
+            # rather than overshoot it can earn a firmer press after that.
+            if reversed_sign:
+                self._assist_reversal_s = ASSIST_REVERSAL_S
+            self._assist += (1.0 - self._assist)                 * min(1.0, dt * ASSIST_HOME_S)
         elif ref > 0.0 and size <= ref * 0.45:
             # Collapsed to under half of where it was: arriving -- ease
             # off so it lands rather than drives through.
@@ -402,6 +421,7 @@ class AdaptivePid(Pid):
             # Coming in but not yet arrived: back toward a neutral hand.
             self._assist += (1.0 - self._assist) \
                 * min(1.0, dt * ASSIST_HOME_S)
+        self._assist_reversal_s = max(0.0, self._assist_reversal_s - dt)
         return self._assist
 
     def _learn(self, error: float, out: float, dt: float, now: float) -> None:
@@ -512,6 +532,8 @@ class AdaptivePid(Pid):
         self._flips.clear()
         self._last_sign = 0
         self._assist = 1.0
+        self._assist_sign = 0
+        self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
         self._settled_t = 0.0

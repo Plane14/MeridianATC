@@ -33,6 +33,7 @@ import logging
 import struct
 
 from ..atc.approaches import KINDS, Approach, FieldApproaches, runway_from
+from ..atc.procedure_legs import ProcedureTransition
 from ..logs import decision
 from .taxiways import ask_facility_records
 from .terminal_procedures import _LEG_REQUEST, _leg
@@ -40,6 +41,8 @@ from .terminal_procedures import _LEG_REQUEST, _leg
 log = logging.getLogger(__name__)
 
 _APPROACH = 5          # SIMCONNECT_FACILITY_DATA_TYPE
+_TRANSITION = 6
+_APPROACH_LEG = 7
 _FINAL_LEG = 8
 _MISSED_LEG = 9
 
@@ -59,12 +62,21 @@ _FIELDS = (
     b"HAS_LNAV", b"HAS_LNAVVNAV", b"HAS_LP", b"HAS_LPV",
     b"N_TRANSITIONS", b"N_FINAL_APPROACH_LEGS",
     b"N_MISSED_APPROACH_LEGS",
+    b"OPEN APPROACH_TRANSITION", b"TYPE", b"IAF_ICAO", b"IAF_REGION",
+    b"IAF_TYPE", b"IAF_ALTITUDE", b"DME_ARC_ICAO", b"DME_ARC_REGION",
+    b"DMC_ARC_TYPE", b"DME_ARC_RADIAL", b"DME_ARC_DISTANCE", b"NAME",
+    b"N_APPROACH_LEGS",
+    *_leg_group(b"APPROACH_LEG"),
+    b"CLOSE APPROACH_TRANSITION",
     *_leg_group(b"FINAL_APPROACH_LEG"),
     *_leg_group(b"MISSED_APPROACH_LEG"),
     b"CLOSE APPROACH",
     b"CLOSE AIRPORT",
 )
 _SHAPE = "<iiiiffiiiiiii"
+# TYPE, IAF ICAO/region/type/altitude, DME-arc ICAO/region/type/radial/
+# distance, NAME and N_APPROACH_LEGS, in the order the definition asks.
+_TRANSITION_SHAPE = "<i8s8sif8s8siif8si"
 FT_PER_M = 3.28084
 
 # The RNAV minima lines each HAS flag names, in the order the request asks
@@ -81,7 +93,7 @@ def decode(records, ident: str) -> FieldApproaches | None:
     size = struct.calcsize(_SHAPE)
     legs_by_owner: dict[tuple[int, int], list] = {}
     for record in records:
-        if record.type not in (_FINAL_LEG, _MISSED_LEG):
+        if record.type not in (_APPROACH_LEG, _FINAL_LEG, _MISSED_LEG):
             continue
         leg = _leg(record.item_index, record.raw)
         if leg is None:
@@ -123,6 +135,24 @@ def decode(records, ident: str) -> FieldApproaches | None:
             if flag)
         final = legs(_FINAL_LEG, record.unique_id)
         missed = legs(_MISSED_LEG, record.unique_id)
+        transitions = []
+        trans_size = struct.calcsize(_TRANSITION_SHAPE)
+        for trans in sorted(
+                (r for r in records
+                 if r.type == _TRANSITION and r.parent_id == record.unique_id),
+                key=lambda r: r.item_index):
+            if len(trans.raw) != trans_size:
+                log.info("%s: a %d-byte transition block where %d were "
+                         "expected; dropping that transition", ident,
+                         len(trans.raw), trans_size)
+                continue
+            unpacked = struct.unpack(_TRANSITION_SHAPE, trans.raw)
+            trans_name = unpacked[10].split(b"\0")[0].decode(
+                "ascii", "replace").strip()
+            trans_legs = legs(_APPROACH_LEG, trans.unique_id)
+            if trans_legs:
+                transitions.append(ProcedureTransition(
+                    name=trans_name, legs=trans_legs))
         decision("approach_data", airport=ident, runway=runway or None,
                  type=name or kind, suffix=letter or None,
                  faf_raw_m=round(faf_m, 1), missed_raw=round(missed_ft, 1),
@@ -135,7 +165,8 @@ def decode(records, ident: str) -> FieldApproaches | None:
                 name, runway, letter, lines,
                 faf_ft=max(0.0, faf_m) * FT_PER_M,
                 missed_ft=max(0.0, missed_ft),
-                missed_legs=missed, legs=final))
+                missed_legs=missed, legs=final,
+                transitions=tuple(transitions)))
     return found
 
 

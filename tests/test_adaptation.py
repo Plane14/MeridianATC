@@ -312,6 +312,20 @@ def test_assist_softens_as_the_error_collapses():
     assert outs[-1] < 0.1                  # softer than the plain pass
 
 
+def test_assist_softens_on_an_error_reversal():
+    adapt = Adaptation()
+    pid = AdaptivePid("throttle", adapt,
+                      PidTerms(kp=0.1, deadband=0.5, low=-2.0, high=2.0),
+                      clock=Clock())
+    for _ in range(12):
+        pid.update(8.0, dt=0.25)
+    before = pid._assist
+    for _ in range(4):
+        pid.update(-8.0, dt=0.25)
+    # The pass must not press harder into the overshoot merely because
+    # the new error is as large as the one just corrected.
+    assert pid._assist < before
+
 def test_assist_comes_home_when_there_is_nothing_to_press():
     adapt = Adaptation()
     pid = AdaptivePid("throttle", adapt,

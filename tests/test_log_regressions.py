@@ -1084,6 +1084,10 @@ def test_one_engine_out_flies_the_drift_down():
         design_vs0_kt=0.0, design_vs1_kt=0.0, design_vc_kt=0.0,
         barber_pole_mach=0.0, mach_max_operate=0.0)
     assert flight._speed_target(state) == 160.0
+    # Even a slower assignment is subordinate to the speed the remaining
+    # engine can actually hold the drift-down at.
+    flight.session.assigned_speed_kt = 120.0
+    assert flight._speed_target(state) == 160.0
 
 
 def test_cruise_speed_is_the_cruise_not_the_climb():

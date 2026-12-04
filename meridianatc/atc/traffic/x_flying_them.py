@@ -336,7 +336,11 @@ class _Flying_them:
             target.altitude_ft = flight.assigned_altitude_ft
         if (flight.assigned_speed_kt is not None and not target.hold
                 and not flight.on_ground):
-            target.speed_kt = flight.assigned_speed_kt
+            # ATC says indicated knots; the movement model's target is
+            # true airspeed. At flight level the difference is the
+            # aeroplane hanging forty-plus knots behind its clearance.
+            target.speed_kt = ias_to_tas(flight.assigned_speed_kt,
+                                         flight.altitude_ft)
         if getattr(flight, "expedite_until", 0.0):
             # "Expedite": a higher aim speed, and a firmer push into it,
             # until the moment passes or the runway is given back.
@@ -378,8 +382,7 @@ class _Flying_them:
             start=(flight.latitude, flight.longitude),
             fallback_altitude_ft=flight.target.altitude_ft
             or self.field.elevation_ft,
-            fallback_speed_kt=flight.target.speed_kt
-            or flight.performance.approach_kt)
+            fallback_speed_kt=flight.performance.approach_kt)
         if not nav.active:
             return False
         flight.approach_legs = ()
@@ -415,8 +418,9 @@ class _Flying_them:
                 proc, trans, start=(flight.latitude, flight.longitude),
                 fallback_altitude_ft=target.altitude_ft
                 or self.field.elevation_ft + CLIMB_TO_FT,
-                fallback_speed_kt=target.speed_kt
-                or flight.performance.cruise_kt)
+                fallback_speed_kt=(flight.performance.approach_kt
+                                   if proc.kind == "approach"
+                                   else flight.performance.cruise_kt))
             flight.procedure_nav = nav
         guide = nav.guidance(flight)
         if guide.done:
@@ -464,7 +468,10 @@ class _Flying_them:
                         + guide.altitude_distance_nm * glide_ft_per_nm
                     target.altitude_ft = min(path, flight.altitude_ft)
         if guide.speed_kt:
-            target.speed_kt = min(guide.speed_kt, flight.performance.cruise_kt)
+            # Procedure constraints and the navigator's fallback are
+            # indicated speeds; integrate their true-airframe figure.
+            speed_ias = min(guide.speed_kt, flight.performance.cruise_kt)
+            target.speed_kt = ias_to_tas(speed_ias, flight.altitude_ft)
         target.intent = (
             f"on the {flight.approach} approach"
             if nav.procedure.kind == "approach"
