@@ -577,6 +577,11 @@ class RadiosMixin:
                 return
             kind = "taxi"
         elif phase == AutonomousPhase.HOLDING_SHORT:
+            out, seen = self._engines_out(state)
+            if out or not seen:
+                # Cold engines are not a ready departure, however close
+                # to the runway the quick-start placed the aeroplane.
+                return
             if session.lined_up or session.cleared_takeoff \
                     or session.phase in (Phase.LINED_UP, Phase.TAKEOFF):
                 return

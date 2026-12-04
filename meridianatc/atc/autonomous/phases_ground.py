@@ -448,6 +448,34 @@ class PhasesGroundMixin:
                 self._transition(AutonomousPhase.HOLDING_SHORT)
                 return
 
+    def _departure_engines_ready(self, state, now: float) -> bool:
+        """Whether every reported engine is lit for the departure.
+
+        A runway quick-start is not necessarily a prepared aeroplane:
+        X-Plane can put a cold-and-dark model on the numbers. Treating
+        the runway spawn itself as "already prepared" skipped the whole
+        pushback phase -- the only place the engines were started -- and
+        the takeoff then correctly rejected itself below V1, forever.
+        Wherever the spawn put it, a departure does not leave the bars
+        until the engines are running.
+        """
+        out, seen = self._engines_out(state)
+        if seen and not out:
+            return True
+        d = self.director
+        d.parking_brake(True)
+        self._stop(state)
+        if self.state.engines_started_at == 0.0:
+            self._start_engines(state)
+            self.state.engines_started_at = now
+            self.state.start_asked_at = now
+            self._emit("info", "Engines cold at the runway; starting",
+                       "autonomous.departure.cold_start")
+        elif now - self.state.start_asked_at > 30.0:
+            self._start_engines(state)
+            self.state.start_asked_at = now
+        return False
+
     def _phase_holding_short(self, state, now: float) -> None:
         """Holding short of runway, run before-takeoff checklist."""
         if self._runway_crossing_ahead():
@@ -472,6 +500,9 @@ class PhasesGroundMixin:
         if (state.ground_speed_kt or 0.0) > 1.0:
             self._stop(state)
             return
+        if not self._departure_engines_ready(state, now):
+            return
+        self._run_checklist_for_phase("after_start")
         self._run_checklist_for_phase("before_takeoff")
 
         # "Line up and wait" puts the aeroplane on the runway; the takeoff

@@ -511,6 +511,30 @@ def test_fo_does_not_follow_a_lineup_path_it_is_nowhere_near():
         abs=1.0)
 
 
+def test_fo_cold_runway_spawn_starts_engines_before_ready():
+    """LEST live: a cold-and-dark King Air placed on the numbers was
+    treated as a prepared runway quick-start, skipped the pushback
+    engine-start phase, and rejected every takeoff below V1. At the
+    bars the departure is not ready until the engines are lit."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    fo._start_engines = Mock()
+    state = _state(42.91157, -8.42025, ground_speed_kt=0.0,
+                   engines_running=False, eng2_combustion=False,
+                   engine_count=2)
+    fo._phase_holding_short(state, 100.0)
+    fo._start_engines.assert_called_once_with(state)
+    fo._stop.assert_called()
+    assert not any(call.args and call.args[0] == "before_takeoff"
+                   for call in fo._run_checklist_for_phase.call_args_list)
+    assert fo.state.engines_started_at == 100.0
+
+
 def test_fo_rejected_takeoff_recovers_to_a_fresh_lineup():
     """The await after a reject is not a parking spot mid-strip: once
     the aeroplane has been held a breath the reject is worked off and
