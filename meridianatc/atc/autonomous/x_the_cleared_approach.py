@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 from ._shared import (
     approach_flight,
@@ -774,6 +775,29 @@ class _The_cleared_approach:
         # half of it.
         path = self._rejoin_path
         reach = 0.3 if light else 0.6 if not fast else 1.0
+        # A point inside the turn circle is never reached and never
+        # passed abeam: the bearing sits a constant few tens of degrees
+        # off the nose while the aeroplane flies the circle round it --
+        # the live EDME join orbited a base point for six minutes at a
+        # steady thirty off the heading. Time on the point is the
+        # honest test: a full circle at circuit speed is under two
+        # minutes, and a point still ahead after that is being orbited,
+        # not approached. Sequence past it -- the legs that follow are
+        # the ones that matter.
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        pursue_cap = max(60.0, min(120.0, 360.0 /
+                                   max(1.5, (gs or 90.0) / 62.0)))
+        since = getattr(self, "_circuit_pursue", None)
+        if since is None or getattr(self, "_circuit_pursue_pt",
+                                    None) != tuple(path[0]):
+            self._circuit_pursue_pt = tuple(path[0])
+            self._circuit_pursue = time.monotonic()
+        elif time.monotonic() - since > pursue_cap:
+            path.pop(0)
+            self._circuit_pursue = None
+            self._circuit_pursue_pt = None
+            log.info("circuit point orbited, sequenced past, %d to go",
+                     len(path))
         while len(path) > 1:
             near = state.distance_to(*path[0])
             if near < reach:
