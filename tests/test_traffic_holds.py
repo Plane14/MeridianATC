@@ -138,7 +138,11 @@ def test_racetrack_steering():
     # Inbound leg: at the fix, slowed and levelled to the hold's numbers.
     assert target.heading == pytest.approx(90.0, abs=1.0)
     assert target.altitude_ft == 8000.0
-    assert target.speed_kt <= injector.HOLD_SPEED_KT
+    from meridianatc.atc.flying import ias_to_tas
+    assert target.speed_kt == pytest.approx(
+        ias_to_tas(min(flight.performance.cruise_kt,
+                       injector.HOLD_SPEED_KT), flight.altitude_ft),
+        rel=1e-4)
     assert "holding" in target.intent
 
     # Over the fix the outbound leg begins, on the reciprocal.
