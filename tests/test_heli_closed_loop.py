@@ -517,9 +517,9 @@ def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
     assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX
 
 
-def test_light_skids_get_hover_cyclic_before_weight_off(monkeypatch):
-    """LOWS live/S76: with native power the first liftoff reached light-on-
-    skids and skated sideways because the deck logic still sent fixed trim."""
+def test_light_skids_do_not_get_position_correction_cyclic(monkeypatch):
+    """LOWS live/S76: cyclic position correction against the skids tilts the
+    disc into the ground; the airborne hover loop owns drift correction."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 30.0
     plant.v = 3.0
@@ -528,7 +528,7 @@ def test_light_skids_get_hover_cyclic_before_weight_off(monkeypatch):
     heli._lift_coll = 30.0
     heli._lift_coll_at = clock[0]
     heli._hold_hover(plant.state())
-    assert plant.cyc_lat < 0
+    assert plant.cyc_lat == 0
 
 
 def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):

@@ -205,24 +205,10 @@ class XPlaneControls:
     def _latch_override(self, flag: str) -> None:
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
-        if flag in ("override_joystick_pitch", "override_joystick_roll",
-                    "override_joystick_heading"):
-            with self.source._lock:
-                helicopter = bool(self.source._values.get("helicopter"))
-            if helicopter:
-                # On the deck the stock artificial stability is a second
-                # controller inside the pedal loop. Once light, though,
-                # inhibiting it leaves the tail rotor alone against the
-                # liftoff torque: the live S76 spun with full pedal in the
-                # correct direction. Keep it out of the deck loop, but hand
-                # the airborne airframe its yaw damping back.
-                if self.source._values.get("on_ground"):
-                    self._latched_overrides.add("override_artstab")
-                    self.source._dref(OVR + "override_artstab", 1)
-                elif "override_artstab" in self._latched_overrides:
-                    self.source._dref(OVR + "override_artstab", 0)
-                    self._latched_overrides.discard("override_artstab")
-
+        # Helicopters deliberately keep X-Plane's artificial stability
+        # enabled: the successful native-powertrain probe had it active,
+        # while inhibiting it on the deck left the light-on-skids airframe
+        # without attitude stabilization before weight-off-wheels.
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:

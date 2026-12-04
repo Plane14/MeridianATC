@@ -2460,31 +2460,12 @@ class RotorcraftFlight:
         self._lift_coll = coll
         self._lift_coll_at = now
         self._collective(coll)
-        if coll > 20.0:
-            # Light-on-skids is already flight control, not parked-heading
-            # trim: level the disc and oppose whatever horizontal drift
-            # the skids are beginning to permit. Positive longitudinal
-            # cyclic is aft, so forward drift earns positive correction;
-            # positive lateral cyclic is right, so rightward drift and
-            # right roll earn negative correction.
-            hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
-            track = float(getattr(state, "track_true", hdg) or hdg)
-            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-            angle = math.radians(track - hdg)
-            forward = gs * math.cos(angle) if gs > 0.5 else 0.0
-            sideways = gs * math.sin(angle) if gs > 0.5 else 0.0
-            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            roll = float(getattr(state, "bank_deg", 0.0) or 0.0)
-            long_axis = int(_clamp(-pitch * 80.0 + forward * 100.0,
-                                   -2000.0, 2000.0))
-            lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                -roll * 80.0 - sideways * 150.0, -2000.0, 2000.0))
-            self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
-            self._send(CYCLIC_LAT_SET,
-                       int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
-        else:
-            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
-            self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
+        # Before weight-off-wheels the model's own stability system is the
+        # better attitude controller; writing position-correction cyclic
+        # against the skids only tilts the disc into the ground. Keep the
+        # stick centred here and let the airborne hover loop take over.
+        self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+        self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
         self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 
