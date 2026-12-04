@@ -324,3 +324,29 @@ def test_learned_trim_preload_never_pre_winds_past_the_output_clamp():
     pid.reset()
     assert pid._i <= 1.0 / 0.02
 
+
+def test_vertical_path_correction_is_never_learned_as_a_trim():
+    """LOWI/C90 live: a vertical-path correction of +126 fpm learned on
+    one flight was preloaded into the next and helped drive the final's
+    porpoise. Unlike a lever, this correction is zero when the path error
+    is zero, so it has no trim to remember."""
+    adapt = Adaptation()
+    terms = PidTerms(kp=0.7, ki=0.02, deadband=15.0,
+                     low=-400.0, high=350.0)
+    pid = AdaptivePid("vertical", adapt, terms, clock=Clock())
+    pid.reset(output=120.0)
+    for _ in range(20):
+        pid.update(0.0, dt=0.25)
+    pid.reset()
+    assert adapt.trim("vertical") == 0.0
+    second = AdaptivePid("vertical", adapt, terms, clock=Clock())
+    assert second.update(0.0, dt=0.25) == pytest.approx(0.0)
+
+
+def test_stored_vertical_trims_are_discarded_as_the_wrong_quantity():
+    got = adaptation.Adaptation.from_dict({
+        "schema": adaptation.STORE_SCHEMA,
+        "trims": {"vertical": 126.0, "throttle": 0.4},
+    })
+    assert got.trim("vertical") == 0.0
+    assert got.trim("throttle") == pytest.approx(0.4)

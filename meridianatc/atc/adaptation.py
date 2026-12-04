@@ -285,6 +285,10 @@ class Adaptation:
                     except (TypeError, ValueError):
                         continue
             found.values = numbers("values")
+            # A vertical-path correction has no resting value at zero
+            # error. Stores written while it was treated as a lever trim
+            # are not merely stale, they are the wrong physical quantity.
+            found.trims.pop("vertical", None)
             if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
                 found.scales = {}
                 found.values = {
@@ -293,6 +297,13 @@ class Adaptation:
         except (TypeError, ValueError):
             return cls()
         return found
+
+
+#: Channels whose zero-error output is zero by construction. A path-error
+#: vertical-speed correction is not a lever trim: once the aeroplane is on
+#: the path there is nothing left to hold, so remembering the correction
+#: and preloading it on the next phase only invents a descent or climb.
+TRIMLESS_CHANNELS = {"vertical"}
 
 
 class AdaptivePid(Pid):
@@ -326,6 +337,7 @@ class AdaptivePid(Pid):
         self._vtime = 0.0
         self._last_err: float | None = None
         self._osc_samples: list[tuple[float, float]] = []
+        self._learns_trim = channel not in TRIMLESS_CHANNELS
         if terms.ki:
             self.reset()
 
@@ -413,7 +425,7 @@ class AdaptivePid(Pid):
         err = 0.0 if abs(error) < t.deadband else error
 
         # Inside the deadband the output that is holding is the trim.
-        if t.ki and not err:
+        if self._learns_trim and t.ki and not err:
             self._adapt.learn_trim(self.channel, out,
                                    blend=min(dt * TRIM_BLEND, 0.25))
 
@@ -504,6 +516,7 @@ class AdaptivePid(Pid):
             output is None
             and self._adapt.enabled
             and t.ki
+            and self._learns_trim
             and self._out is not None
             and not self._saturated
             and settled
@@ -524,7 +537,8 @@ class AdaptivePid(Pid):
         # cleared so a caller's bumpless transfer still wins, and the
         # loop's first real update opens near the trim the model wants
         # rather than at zero.
-        if output is None and self._adapt.enabled and self._base_terms.ki:
+        if output is None and self._adapt.enabled \
+                and self._base_terms.ki and self._learns_trim:
             trim = self._adapt.trim(self.channel, default=0.0)
             if trim:
                 t = self.terms
