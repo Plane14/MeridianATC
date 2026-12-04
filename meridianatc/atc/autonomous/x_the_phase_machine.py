@@ -2129,7 +2129,11 @@ class _The_phase_machine:
                 cruise = float(getattr(self.session, "cruise_altitude_ft",
                                        0.0) or 0.0)
                 if cruise > 0.0:
-                    required = max(required, cruise)
+                    # Not the max: the floor is a level the descent may
+                    # not go below, never the level to hold -- held as
+                    # the target it is the climb-in-descent all over
+                    # again whenever the floor sits above the cruise.
+                    required = cruise
             if cda:
                 required = max(
                     required,
