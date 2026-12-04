@@ -214,10 +214,12 @@ class PlumbingMixin:
         # The heading bug's write is a one-shot per roll the same way.
         if sub == "roll":
             self._roll_pedal_out = 0.0
+            self._takeoff_pedal_out = 0.0
             self._roll_bug_sent = False
         if sub in ("taxi", "roll", "rollout", "align"):
             self._pedal_out = 0.0
             self._roll_pedal_out = 0.0
+            self._takeoff_pedal_out = 0.0
             self._steer_want = None
             self._turn_commit = 0
             self._turn_rate_dps = 0.0

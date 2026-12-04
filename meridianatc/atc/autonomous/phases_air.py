@@ -603,13 +603,7 @@ class PhasesAirMixin:
                         self._goto_sub("abort")
                         return
             from .. import tailwheel
-            keep_pre = self._ground_directional(
-                state, keep_hdg, gs, rate_cap=5.0, pedal_max=0.8,
-                rate_damp=0.25, err_share=0.5, err_gain=0.03,
-                allow_learn=False) * self._pedal_dir()
-            # Keep propeller P-factor/torque feedforward separate from _pedal_check.
-            keep = max(-1.0, min(1.0, (keep_pre + self._right_foot(state))
-                                 * self._pedal_dir()))
+            keep = self._takeoff_directional(state, keep_hdg, gs)
             self._roll_demand = keep
             d.rudder(keep)
             if not tailwheel.is_castoring(state):

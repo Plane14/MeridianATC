@@ -219,6 +219,31 @@ class GroundControlMixin:
             self._pedal_check(pedal, rate, gs, vote=False)
         return pedal * self._pedal_dir()
 
+    def _takeoff_directional(self, state, want_hdg: float,
+                             gs: float) -> float:
+        """Physical pedal demand for the takeoff roll.
+
+        The taxi servo is deliberately predictive over a multi-second
+        horizon because nosewheel steering at walking pace has almost no
+        aerodynamic lag. Reusing that horizon at eighty knots makes the
+        roll chase its own yaw rate: the live King Air swung thirty
+        degrees either side of the centreline while the pedal never
+        meaningfully reversed. A takeoff roll is instead flown as a
+        small proportional heading correction with direct yaw-rate
+        damping. Positive logic is right rudder; the model's polarity
+        flip is applied here, once, and the caller writes the result.
+        """
+        err = heading_error_deg(want_hdg, state.heading_true or 0.0)
+        rate = self._turn_rate(state.heading_true or 0.0)
+        logical = err * 0.012 - rate * 0.022
+        logical += self._right_foot(state)
+        limit = 0.35 if gs < 30.0 else 0.25
+        logical = max(-limit, min(limit, logical))
+        prev = getattr(self, "_takeoff_pedal_out", 0.0)
+        step = max(-0.06, min(0.06, logical - prev))
+        logical = self._takeoff_pedal_out = prev + step
+        return logical * self._pedal_dir()
+
     def _prop_rotation_balance(self, state) -> float:
         """Signed propeller-turning moment (+1 clockwise to -1 opposite)."""
         raw_type = getattr(state, "engine_type", -1)

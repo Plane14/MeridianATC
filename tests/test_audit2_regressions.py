@@ -786,3 +786,23 @@ def test_terrain_closure_far_below_the_final_path_is_a_goaround():
     assert flight._should_go_around(state) is True
     assert flight.state.go_around_reason == \
         "terrain closing on the final"
+
+
+def test_takeoff_roll_directional_control_damps_yaw_rate_directly():
+    """LOWI/C90 live: the taxi servo's multi-second prediction let the
+    takeoff roll swing thirty degrees either side of runway heading."""
+    flight = _flight()
+    flight._right_foot = lambda state: 0.0
+    state = SimpleNamespace(
+        heading_true=152.0, ground_speed_kt=70.0,
+        indicated_airspeed_kt=70.0, throttle_pct=100.0,
+        engine_type=0, engine_count=2, prop_rotation_dirs=(1.0, 1.0))
+
+    flight._turn_rate = lambda hdg: 0.0
+    pedal = flight._takeoff_directional(state, 157.0, 70.0)
+    assert pedal > 0.0
+
+    flight._takeoff_pedal_out = 0.0
+    flight._turn_rate = lambda hdg: 10.0
+    pedal = flight._takeoff_directional(state, 157.0, 70.0)
+    assert pedal < 0.0
