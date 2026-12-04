@@ -820,3 +820,53 @@ def test_an_airborne_adoptee_gets_out_of_sight_on_its_own_course():
                      altitude_ft=8000.0)
     injector._after_flying(flight)
     assert flight.distance_nm == pytest.approx(15.0, abs=0.5)
+
+
+def test_live_ground_service_emitters_are_not_flights():
+    """Salzburg's ADS-B service vehicles report type/registration GND and
+    emitter category C2. They are ground equipment, not aircraft: no strip,
+    no radio exchange, and nothing for the user's taxi route to yield to."""
+    injector = _injector()
+    vehicle = _seen(on_ground=True, ground_speed_kt=12.0,
+                    vertical_speed_fpm=0.0, callsign="GND",
+                    type_code="GND", adsb_category="C2")
+    vehicle.positioned = True
+    assert not injector._works_here(vehicle)
+    # The raw emitter category is enough on a feed that leaves the type out.
+    vehicle.type_code = ""
+    assert not injector._works_here(vehicle)
+
+
+
+def test_a_low_live_aeroplane_far_away_is_at_its_own_airport():
+    """The Salzburg feed hears Munich. Aircraft a few hundred feet above
+    Munich's elevation sixty miles away were adopted as Salzburg traffic,
+    given taxi instructions, and then kept as ground strips when they
+    landed. Low and far away is not this field's traffic unless its route
+    really is here."""
+    injector = _injector(observed_nm=100.0)
+    far_low = _seen(latitude=51.9, longitude=4.5, altitude_ft=984.0,
+                    destination="EDDM")
+    far_low.positioned = True
+    assert not injector._works_here(far_low)
+    # The same energy is a real arrival when the route says this field.
+    far_low.destination = "EBBR"
+    assert injector._works_here(far_low)
+    # And height is what separates it from an overflight worth drawing.
+    far_high = _seen(latitude=51.9, longitude=4.5, altitude_ft=8000.0,
+                     destination="EDDM")
+    far_high.positioned = True
+    assert injector._works_here(far_high)
+
+
+def test_a_known_live_aeroplane_landing_far_away_leaves():
+    """A strip earned over Munich is not Salzburg ground traffic after it
+    touches down there. Known stopped aircraft keep their strips only on
+    this field's ground; live positions fifty miles away belong to the
+    airport underneath them."""
+    injector = _injector(observed_nm=100.0)
+    far_ground = _seen(latitude=51.9, longitude=4.5, altitude_ft=184.0,
+                       on_ground=True, ground_speed_kt=0.0,
+                       destination="EBBR")
+    far_ground.positioned = True
+    assert not injector._works_here(far_ground, known=True)

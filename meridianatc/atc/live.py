@@ -270,6 +270,10 @@ class LiveSeen:
     at: float = 0.0
     source: str = "live"
     category: str = ""
+    # The feed's raw ADS-B emitter category ("A3", "C2"). ``category``
+    # above is the roster's aircraft class; this one is what says whether
+    # the emitter is an aircraft at all.
+    adsb_category: str = ""
     origin: str = ""
     destination: str = ""
     hex: str = ""
@@ -528,6 +532,7 @@ class LiveRoster:
             heading=heading, ground_speed_kt=gs, vertical_speed_fpm=vs,
             on_ground=on_ground, registration=f.registration,
             at=t, category=category_of(written, f.type, f.category),
+            adsb_category=f.category,
             origin=origin, destination=destination, hex=hex_, track=track,
             squawk=f.squawk)
 

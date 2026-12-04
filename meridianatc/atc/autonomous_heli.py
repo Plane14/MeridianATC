@@ -865,10 +865,15 @@ class RotorcraftFlight:
                 self._profile = replace(
                     self._profile,
                     max_ias_kt=min(self._profile.max_ias_kt, model_vne))
-        self.state.cruise_alt_ft = min(cruise, ceiling)
-        self.state.pattern_alt_ft = min(
-            max(self.state.dest_elev_ft + PATTERN_AGL_FT, 1500.0),
-            self.state.cruise_alt_ft)
+        # The circuit height is above the destination's ground, not a
+        # share of the cruise level. A high field wins over the type's
+        # ceiling figure here: clipping the circuit back to a lower cruise
+        # altitude can put the pattern underground. Where the filed level
+        # is lower than the circuit, the climb's target is the circuit.
+        self.state.pattern_alt_ft = max(
+            self.state.dest_elev_ft + PATTERN_AGL_FT, 1500.0)
+        self.state.cruise_alt_ft = max(
+            min(cruise, ceiling), self.state.pattern_alt_ft)
         speeds = speeds_for(icao, HELICOPTER)
         self.state.ias_approach_kt = (
             float(speeds.vapp or 0.0) or self._profile.ias_approach_kt)

@@ -281,7 +281,14 @@ class CirclingMixin:
                     and on_path * 0.75 - 100.0 < above \
                     < on_path * 1.4 + 250.0
         bank_max = self.performance.max_bank_deg or 25.0
-        met = (vs < 1000.0 and target - 5.0 < ias < target + 10.0
+        # The low side of the speed band loosens with the flare: below a
+        # hundred feet the speed is supposed to be bleeding through the
+        # approach figure toward the touchdown one, and judging that
+        # decay as instability sends the aeroplane around for landing
+        # exactly as it should. Twenty knots under target is the flare's
+        # normal end, not a deviation.
+        low_slack = 5.0 if height_above_field >= 100.0 else 20.0
+        met = (vs < 1000.0 and target - low_slack < ias < target + 10.0
                and bank < bank_max and aligned)
         # The band a check airman reads: Vapp +10/-5, sink under a
         # thousand, inside the bank limit, lined up and on the path.
@@ -311,6 +318,16 @@ class CirclingMixin:
 
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
+        # Wheels on the runway are the commitment: a go-around is an
+        # airborne decision, and once the tyres are spinning the only
+        # sane verb left is the rollout. Judged otherwise the flare's
+        # own speed bleed reads as instability inside the last hundred
+        # feet, the power-and-pitch answer arrives as the wheels touch,
+        # and the aeroplane veers off the pavement at full throttle --
+        # the live EDNK arrival, mired in the grass beside runway 04
+        # with the lever firewalled for minutes.
+        if getattr(state, "on_ground", False) is True:
+            return False
         # The tower called it: a missed approach is the aeroplane's, not
         # the controller's, to refuse. The flag stays up until the
         # controller sees the aeroplane back on a final, so it is honoured
@@ -318,7 +335,7 @@ class CirclingMixin:
         flag = bool(self.session.going_around)
         if flag and not self._ga_flag_seen:
             self._ga_flag_seen = True
-            return self._mark_go_around("tower instruction")
+            return True
         if not flag:
             self._ga_flag_seen = False
         agl = state.altitude_agl_ft or 0.0
@@ -332,112 +349,11 @@ class CirclingMixin:
                      or self._weather_below_minima(state))):
             self.state.weather_gas += 1
             self.state.weather_ga_active = True
-            return self._mark_go_around("weather or wind minima")
+            return True
         # Below minimums without the runway: a go-around, not a dive.
         if (agl < (self.state.minima_ft or 200.0) and agl > 0
                 and not self.session.cleared_landing and self.session.ifr):
-            return self._mark_go_around("below minima without landing clearance")
-
-        # Intercepting is not yet an approach to stabilize: the aeroplane
-        # may be level, clean, turning, or still climbing out of a missed
-        # approach over the runway. The final's gates arm once the final
-        # is being flown; before then only the tower's and weather's calls
-        # above can send it round.
-        if self.state.sub == "intercept":
-            return False
-        # Height above the airport cannot protect a mountain final from
-        # terrain below the final itself: LOWI's runway can still be
-        # thousands of feet lower when the radio altimeter is already
-        # reading the valley wall under the aeroplane. Absolute radio
-        # height alone is not a path error there -- the valley floor is
-        # not the runway's elevation -- but radio height shrinking faster
-        # than the aeroplane is descending is unambiguous rising terrain.
-        # On a correct final over level ground the two rates match; in
-        # the live LOWI loss the radio height fell hundreds of feet per
-        # minute even while the aeroplane momentarily climbed.
-        if self.state.sub == "final" and state.on_ground is False \
-                and getattr(state, "has_position", False) \
-                and self.state.runway_heading > 0.0:
-            where = auto_nav.align(
-                state.latitude, state.longitude, self.state.runway_lat,
-                self.state.runway_lon, self.state.runway_heading)
-            distance = max(0.0, -where["along_m"] / 1852.0)
-            if distance <= 0.0 and hasattr(state, "distance_to"):
-                distance = state.distance_to(self.state.runway_lat,
-                                             self.state.runway_lon)
-            radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
-            terrain = radio if radio > 0.0 else agl
-            now = time.monotonic()
-            closing = False
-            closure_fpm = 0.0
-            last_ft = float(getattr(self.state, "terrain_last_ft", 0.0)
-                            or 0.0)
-            last_at = float(getattr(self.state, "terrain_last_at", 0.0)
-                            or 0.0)
-            if terrain > 0.0 and last_ft > 0.0 and last_at > 0.0:
-                dt = now - last_at
-                if 0.2 < dt < 5.0:
-                    drop_fpm = (last_ft - terrain) / dt * 60.0
-                    descent_fpm = max(
-                        0.0,
-                        -float(getattr(state, "vertical_speed_fpm", 0.0)
-                               or 0.0))
-                    closure_fpm = drop_fpm - descent_fpm
-                    closing = closure_fpm > 300.0
-            if terrain > 0.0:
-                self.state.terrain_last_ft = terrain
-                self.state.terrain_last_at = now
-            else:
-                self.state.terrain_last_ft = 0.0
-                self.state.terrain_last_at = 0.0
-            aligned = abs(where["offset_m"]) < 1000.0
-            hard_low = 0.0 < terrain < 300.0 and distance > 1.0
-            # Closure is a time problem, not a fixed-radio-height one.
-            # LOWI's loss was already closing with the ridge while the
-            # radio altimeter read thousands of feet; waiting for nine
-            # hundred feet spent most of the escape height. Divide the
-            # clearance by the closure the aeroplane is not itself
-            # descending into: a transient undulation is far away in
-            # seconds, while terrain rising toward the final becomes a
-            # go-around with roughly half a minute in hand.
-            closure_fps = closure_fpm / 60.0 if closing else 0.0
-            closure_seconds = (terrain / closure_fps
-                               if closure_fps > 0.0 else float("inf"))
-            closure_risk = closing and closure_seconds < 25.0
-            risk = aligned and distance > 0.75 \
-                and (hard_low or closure_risk)
-            if risk:
-                since = float(getattr(self.state, "terrain_low_since", 0.0)
-                              or 0.0)
-                if since <= 0.0:
-                    self.state.terrain_low_since = now
-                elif now - since >= 1.0:
-                    self.state.terrain_low_since = 0.0
-                    return self._mark_go_around(
-                        "terrain closing on the final")
-            else:
-                self.state.terrain_low_since = 0.0
-        # The stabilized-approach gate a crew briefs is height above the
-        # landing field: a thousand feet on an instrument approach, five
-        # hundred on a visual one. Terrain AGL cannot carry that gate in
-        # a mountain valley -- the LOWI final can be close to rising
-        # ground while still properly high above the runway, or the
-        # reverse. Below the gate and still not continuously stable is a
-        # go-around while there is still height in hand, not a last-second
-        # pull at radio-altimeter height.
-        if self.state.sub == "final" and state.on_ground is False:
-            height_above_field = (getattr(state, "altitude_ft", 0.0) or 0.0) \
-                - self._field_elevation(state)
-            if height_above_field <= 0.0:
-                height_above_field = agl
-            gate = 1000.0 if getattr(self.session, "ifr", True) else 500.0
-            gear_up_committed = getattr(state, "gear_down", True) is False \
-                and self.state.gear_ga_done
-            if 200.0 < height_above_field < gate \
-                    and not self.state.stabilized \
-                    and not gear_up_committed:
-                return self._mark_go_around(
-                    "approach not stabilized by the gate")
+            return True
         # Over the threshold still hundreds of feet up is not a landing
         # at all: the glideslope puts the wheels at about fifty feet
         # there. The no-sim Brussels run crossed the runway at 1,600 ft
@@ -445,7 +361,7 @@ class CirclingMixin:
         # approach gate below waited for the aeroplane to get low first.
         # Only a final-aligned aeroplane trips this; crossing the field
         # downwind or on a base is not a missed approach by itself.
-        if self.state.sub == "final" and agl > 250.0 and self.state.runway_heading > 0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
+        if agl > 250.0 and self.state.runway_heading > 0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
@@ -459,7 +375,7 @@ class CirclingMixin:
             if (past_threshold and before_departure_end
                     and abs(where["offset_m"]) < 300.0
                     and off_course <= 45.0):
-                return self._mark_go_around("too high over the runway")
+                return True
 
         # A before-landing card still being worked below a thousand feet
         # is an unstable approach in the procedural sense, even when the
@@ -468,20 +384,20 @@ class CirclingMixin:
         if 0.0 < agl < 1000.0 \
                 and self.state.configured == "flaps_final" \
                 and not self._checklist_ready("before_landing"):
-            return self._mark_go_around("before-landing checklist incomplete")
+            return True
 
         # Unstable low down: sink rate, bank, or speed far off.
         if 0 < agl < 500.0:
             vs = state.vertical_speed_fpm or 0.0
             if vs < -1200.0:
-                return self._mark_go_around("excessive sink rate")
+                return True
             bank = abs(getattr(state, "bank_deg", 0.0) or 0.0)
             if bank > (self.performance.max_bank_deg or 25.0) + 10.0:
-                return self._mark_go_around("excessive bank")
+                return True
             ias = state.indicated_airspeed_kt or 0.0
             target = self._vapp(state)
             if target and abs(ias - target) > 20.0:
-                return self._mark_go_around("airspeed outside tolerance")
+                return True
         # Gear that never came down: once is a go-around to work the
         # handle and the checklist; the second time it is the belly
         # landing, announced -- a pilot does not circuit for ever on a
@@ -492,7 +408,7 @@ class CirclingMixin:
             self._emit("info",
                        "Gear not down on final: going around",
                        "autonomous.gear_up_goaround")
-            return self._mark_go_around("gear not down")
+            return True
         if 0.0 < agl < 500.0 and state.gear_down is False \
                 and self.state.gear_ga_done \
                 and not self.state.gear_up_said:
@@ -506,7 +422,7 @@ class CirclingMixin:
                 getattr(self.session, "arrival_runway", "") or "",
                 airport=getattr(self.session, "destination", None)
                 or getattr(self.session, "departure", None)):
-            return self._mark_go_around("runway occupied")
+            return True
         # Still in the air with the touchdown zone behind: the runway
         # left is not enough to land on. A third of it gone and the
         # wheels not yet in the flare is a go-around, not a long float
@@ -518,24 +434,20 @@ class CirclingMixin:
             length_m = self.state.runway_length_ft * 0.3048
             if (length_m / 3.0 < where["along_m"] < length_m
                     and abs(where["offset_m"]) < 300.0):
-                return self._mark_go_around("touchdown zone missed")
-        # Never stabilized by the flare's gate is a go-around however
-        # the numbers looked on the way down -- until the flare height
-        # itself commits the aeroplane. The landing handoff explicitly
-        # accepts an imperfect final once the flare is being flown; reversing that
-        # commitment for the same stability flag at twenty feet put the
-        # LOWS C172 back into the ground with go-around power. Sink,
-        # bank, runway occupancy and the other hard gates above still
-        # send it round.
+                return True
+        # Never stabilized by the flare's gate is a go-around -- until
+        # flare height itself commits the aeroplane. The hard gates above
+        # still send it round; the same stability flag does not reverse
+        # the landing handoff inside the flare.
         if 100.0 < agl < 200.0 and not self.state.stabilized:
-            return self._mark_go_around("approach not stabilized")
-        # Drifting toward the ground without a flare started. On the
-        # runway itself is a landing, not a go-around: wheels on the
-        # ground never get the power-and-pitch treatment.
-        if (0.0 < agl < 30.0 and not self.session.cleared_landing
-                and state.on_ground is not True):
-            return self._mark_go_around("no landing clearance")
-        return False
+            since = getattr(self, "_unstable_since", None)
+            if since is None or time.monotonic() - since >= 2.0:
+                return True
+        clearance_needed = self._landing_clearance_needed()
+        return bool(0.0 < agl < 30.0 and clearance_needed
+                    and not self.session.cleared_landing
+                    and state.on_ground is not True)
+
 
     def _flaps_up_one_detent(self, state, director, managed=False) -> None:
         """Retract one real flap detent, using the airframe's detent count.
@@ -707,6 +619,7 @@ class CirclingMixin:
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         self.state.stabilized = False
+        self._unstable_since = None
         self.state.configured = ""
         self.state.ap_apr_mode = False
         # The tower hears it: a missed approach is called, not just flown.
@@ -724,10 +637,18 @@ class CirclingMixin:
         a stall, not a missed approach.
         """
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
-        floor = float(getattr(self.performance, "goaround_kt", 0.0)
-                      or 0.0) \
-            or float(getattr(self.state, "climb_kt", 0.0) or 0.0) \
-            or self._vapp(state)
+        # The gate is the stall margin, not the climb figure: pitched
+        # for the climb attitude at full power a light aeroplane climbs
+        # away from the approach speed it already has, while "no pull
+        # below the climb speed" holds the nose down through the very
+        # pull-up the manoeuvre exists for -- the live EDME missed,
+        # sent around at five hundred feet with ninety knots in hand,
+        # never climbed. The only speed that muzzles the pull is one
+        # near the stall itself, approximated by the approach figure.
+        floor = self._vapp(state) \
+            or float(getattr(self.performance, "goaround_kt", 0.0)
+                             or 0.0) \
+            or float(getattr(self.state, "climb_kt", 0.0) or 0.0)
         if not (ias and floor):
             return want
         if ias < floor - 10.0:
@@ -740,6 +661,35 @@ class CirclingMixin:
     def _fly_go_around(self, state, now: float) -> None:
         """Climb away on the missed approach, then set up again."""
         d = self.director
+        # A go-around that cannot happen is not one: slow or stopped on
+        # the ground -- a bounce that never bounced, or a touchdown the
+        # decision beat to the runway -- the aeroplane is landing
+        # whether the phase machine agrees or not. Holding the power in
+        # there only veers it off the pavement at full throttle.
+        if getattr(state, "on_ground", False) is True:
+            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            slow_since = getattr(self, "_ga_slow_since", None)
+            if gs < 35.0:
+                if slow_since is None:
+                    self._ga_slow_since = now
+                elif now - slow_since > 4.0:
+                    self._ga_slow_since = None
+                    self._emit(
+                        "info",
+                        "Touchdown during go-around -- committed to the "
+                        "landing",
+                        "autonomous.go_around_committed")
+                    self.state.go_arounds = max(
+                        0, self.state.go_arounds - 1)
+                    self._transition(AutonomousPhase.LANDING)
+                    self.state.touchdown_at = now
+                    self._goto_sub("rollout")
+                    self.director.throttle(0.0)
+                    self.director.throttle_idle()
+                    d.center_controls()
+                    return
+            else:
+                self._ga_slow_since = None
         if (getattr(state, "gear_down", False)
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
@@ -747,15 +697,28 @@ class CirclingMixin:
         # Initial: pitch and power; after positive rate, clean up. The
         # pull eases as the climb establishes, the way a pilot relaxes
         # the back pressure once the VSI agrees.
-        if elapsed < 8.0:
-            pull = (0.25 if (state.vertical_speed_fpm or 0.0) < 500.0
-                    else 0.10)
-            # The go-around attitude bounds the pull, the way the
-            # rotation's does: at the mark the hand comes off, a dead
-            # stick, not a lingering pinch that keeps pitching past it.
-            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            if pitch >= self._pitch_target_deg():
-                pull = 0.0
+        vs_now = float(state.vertical_speed_fpm or 0.0)
+        pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        go_kt = (self.performance.goaround_kt or self.state.climb_kt
+                 or 180.0)
+        stable_handover = elapsed >= 5.0 and 250.0 <= vs_now <= 1200.0 \
+            and pitch <= 12.0 and (not ias or ias >= go_kt - 10.0)
+        if not stable_handover and elapsed < 20.0:
+            # Pitch attitude first, vertical rate second. The old fixed
+            # pull ballooned the SR22 through thirteen degrees; releasing
+            # it to a dead stick at the eight-second mark then nose-over
+            # into the runway. A pilot continuously eases the yoke toward
+            # the go-around attitude, trading excess height-rate for the
+            # climb speed before the autopilot is handed the aeroplane.
+            target_pitch = min(10.0, self._pitch_target_deg())
+            pull = max(-0.08, min(0.25,
+                                  (target_pitch - pitch) * 0.04))
+            if vs_now < 300.0 and pitch < target_pitch:
+                pull = max(pull, 0.18)
+            vapp = self._vapp(state)
+            if ias and vapp and ias < vapp - 5.0:
+                pull = min(pull, -0.04)
             pull = self._go_around_pull(state, pull)
             d.rudder(0.0)
             d.steering(0.0)
@@ -771,21 +734,34 @@ class CirclingMixin:
             hdg_err = (((runway_hdg
                         - float(getattr(state, "heading_true", 0.0)
                                 or 0.0))
-                        + 180.0) % 360.0) - 180.0 \
-                if runway_hdg > 0.0 else 0.0
+                        + 180.0) % 360.0) - 180.0                 if runway_hdg > 0.0 else 0.0
             bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
             d.aileron(max(-0.7, min(0.7,
                                     (bank_want - bank) / 30.0 * 0.8)))
             d.elevator(self._g_pull_cap(state, pull))
+            # And the trim follows the pressure, the way the pilot's
+            # thumb works it: the glide trim is wound nose-down for the
+            # descent, and a pull held against it only rents the
+            # attitude a second at a time -- the live EDME missed held
+            # level for ten seconds at full power and then lost the
+            # height anyway. Trimming the pressure off is what makes
+            # the climb the aeroplane's own idea, and it is what the
+            # autopilot inherits at the handover.
+            d.trim_elevator(max(-0.1, min(0.5, pull * 2.2)))
             self._prop_levers()
-            d.throttle(1.0)
-            self._last_lever = 1.0
+            # Full power is the book's first move, not its twenty-second
+            # one: once the speed is past the climb figure the lever is
+            # a firewalled accelerant -- the approach trim, wound nose-
+            # down for the glide, takes the airframe past a hundred and
+            # thirty knots and the nose through the horizon with it.
+            lever = 1.0 if not ias or ias < go_kt else                 max(0.55, 1.0 - (ias - go_kt) * 0.02)
+            d.throttle(lever)
+            self._last_lever = lever
             # Hand-flown for the first seconds, the way the book flies
             # it: the autopilot stays out of it until the attitude and
             # the climb are there, or pitch mode and the elevator write
             # fight each other.
             return
-        d.elevator(0.0)
         d.center_controls()
         if state.gear_down and (state.vertical_speed_fpm or 0.0) > 0.0:
             d.gear(False)

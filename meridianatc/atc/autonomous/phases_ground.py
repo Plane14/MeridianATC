@@ -218,10 +218,25 @@ class PhasesGroundMixin:
                 self._free_the_stand(why)
                 return
             self.state.stand_hold_said = False
+            if self._pushback_skippable() and self._sub_age() < 20.0:
+                airport = (getattr(self.session, "departure", None)
+                           or self._get_current_airport())
+                brain = getattr(self, "brain", None)
+                layout_for = getattr(brain, "ground_layout", None)
+                pending = getattr(brain, "ground_pending", None)
+                ident = getattr(airport, "ident", "")
+                if ident and callable(layout_for) and callable(pending)                         and layout_for(ident) is None and pending(ident):
+                    return
             # Brief the direction before the radio call: where ground's
             # approval itself dispatches the tug, the ramp needs the same
             # plan whether or not this FO ever presses the simulator event.
             self._plan_pushback(state)
+            if self._powerout_possible(state):
+                self._emit("info", "Powering out of the stand",
+                           "autonomous.pushback.powerout")
+                self._goto_sub("taxi")
+                self._transition(AutonomousPhase.TAXI_OUT)
+                return
             # A stand the simulator says has no pushback will never send
             # a tug: rather than ask into silence, an aeroplane that can
             # drive out just does. ``pushback_available`` unread -- None
@@ -298,6 +313,12 @@ class PhasesGroundMixin:
                 # both say it is physically there, so they wait as long
                 # as they say so.
                 stale = coming and not attached and self._sub_age() > 150.0
+                if not attached and not coming and self._powerout_possible(state):
+                    self._emit("info", "Powering out of the stand",
+                               "autonomous.pushback.powerout")
+                    self._goto_sub("taxi")
+                    self._transition(AutonomousPhase.TAXI_OUT)
+                    return
                 if attached:
                     # The tug is on the nosewheel -- including the one a
                     # controller's approval sent: the brake that held the

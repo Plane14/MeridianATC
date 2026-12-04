@@ -192,7 +192,8 @@ class KinematicsMixin:
             target.intent = "lined up"
         elif phase == "takeoff":
             target.heading = heading
-            target.speed_kt = performance.climb_kt
+            target.speed_kt = ias_to_tas(performance.climb_kt,
+                                         flight.altitude_ft)
             if flight.on_ground:
                 target.altitude_ft = surface
                 target.accel_kt_s = performance.takeoff_kt_s
@@ -204,8 +205,10 @@ class KinematicsMixin:
                     # V2 plus a little to the acceleration height, nose high,
                     # rather than flattening out to gather speed off the
                     # runway.
-                    target.speed_kt = min(performance.climb_kt,
-                                          performance.rotate_kt + 20.0)
+                    target.speed_kt = ias_to_tas(
+                        min(performance.climb_kt,
+                            performance.rotate_kt + 20.0),
+                        flight.altitude_ft)
         elif phase == "departed":
             target.heading = heading
             target.speed_kt = ias_to_tas(performance.cruise_kt,
@@ -230,7 +233,8 @@ class KinematicsMixin:
             self._circuit(flight, heading, elevation)
         elif phase == "go_around":
             target.heading = heading
-            target.speed_kt = performance.climb_kt
+            target.speed_kt = ias_to_tas(performance.climb_kt,
+                                         flight.altitude_ft)
             # An IFR go-around climbs to the plate's missed altitude on
             # the runway heading; a VFR one to pattern height.
             target.altitude_ft = (
@@ -249,7 +253,8 @@ class KinematicsMixin:
                     if guide.altitude_ft:
                         target.altitude_ft = guide.altitude_ft
                     if guide.speed_kt:
-                        target.speed_kt = guide.speed_kt
+                        target.speed_kt = ias_to_tas(guide.speed_kt,
+                                                     flight.altitude_ft)
                     target.intent = "missed approach"
         elif phase == "missed_hold":
             # Orbiting the missed's hold fix: the navigator's own
@@ -263,7 +268,8 @@ class KinematicsMixin:
                 bare + bare[:4] if len(bare) > 1 else bare) if bare else None
             target.heading = (steer or {}).get("heading") or heading
             target.altitude_ft = flight.missed_hold_alt_ft
-            target.speed_kt = performance.climb_kt * 0.9
+            target.speed_kt = ias_to_tas(performance.climb_kt * 0.9,
+                                         flight.altitude_ft)
             target.intent = "holding on the missed approach"
         elif phase == "joining":
             target.heading = self._bearing_to_join(flight, heading)
@@ -273,7 +279,9 @@ class KinematicsMixin:
             target.intent = "joining downwind"
         elif phase in ("inbound", "final"):
             target.heading = self._intercept(flight, heading)
-            target.speed_kt = approach_speed(flight.distance_nm, performance)
+            target.speed_kt = ias_to_tas(
+                approach_speed(flight.distance_nm, performance),
+                flight.altitude_ft)
             target.altitude_ft = glide_altitude(
                 self._threshold_ft(flight.runway), flight.distance_nm,
                 GLIDE_FT_PER_NM)
@@ -329,7 +337,11 @@ class KinematicsMixin:
             target.altitude_ft = flight.assigned_altitude_ft
         if (flight.assigned_speed_kt is not None and not target.hold
                 and not flight.on_ground):
-            target.speed_kt = flight.assigned_speed_kt
+            # ATC says indicated knots; the movement model's target is
+            # true airspeed. At flight level the difference is the
+            # aeroplane hanging forty-plus knots behind its clearance.
+            target.speed_kt = ias_to_tas(flight.assigned_speed_kt,
+                                         flight.altitude_ft)
         if getattr(flight, "expedite_until", 0.0):
             # "Expedite": a higher aim speed, and a firmer push into it,
             # until the moment passes or the runway is given back.
@@ -371,8 +383,7 @@ class KinematicsMixin:
             start=(flight.latitude, flight.longitude),
             fallback_altitude_ft=flight.target.altitude_ft
             or self.field.elevation_ft,
-            fallback_speed_kt=flight.target.speed_kt
-            or flight.performance.approach_kt)
+            fallback_speed_kt=flight.performance.approach_kt)
         if not nav.active:
             return False
         flight.approach_legs = ()
@@ -408,8 +419,9 @@ class KinematicsMixin:
                 proc, trans, start=(flight.latitude, flight.longitude),
                 fallback_altitude_ft=target.altitude_ft
                 or self.field.elevation_ft + CLIMB_TO_FT,
-                fallback_speed_kt=target.speed_kt
-                or flight.performance.cruise_kt)
+                fallback_speed_kt=(flight.performance.approach_kt
+                                   if proc.kind == "approach"
+                                   else flight.performance.cruise_kt))
             flight.procedure_nav = nav
         guide = nav.guidance(flight)
         if guide.done:
@@ -457,7 +469,10 @@ class KinematicsMixin:
                         + guide.altitude_distance_nm * glide_ft_per_nm
                     target.altitude_ft = min(path, flight.altitude_ft)
         if guide.speed_kt:
-            target.speed_kt = min(guide.speed_kt, flight.performance.cruise_kt)
+            # Procedure constraints and the navigator's fallback are
+            # indicated speeds; integrate their true-airframe figure.
+            speed_ias = min(guide.speed_kt, flight.performance.cruise_kt)
+            target.speed_kt = ias_to_tas(speed_ias, flight.altitude_ft)
         target.intent = (
             f"on the {flight.approach} approach"
             if nav.procedure.kind == "approach"
@@ -508,8 +523,9 @@ class KinematicsMixin:
             if to_fix < self.HOLD_FIX_REACH_NM:
                 flight.hold_leg = "out"
                 flight.hold_leg_at = now
-        target.speed_kt = min(flight.performance.cruise_kt,
-                              self.HOLD_SPEED_KT)
+        target.speed_kt = ias_to_tas(
+            min(flight.performance.cruise_kt, self.HOLD_SPEED_KT),
+            flight.altitude_ft)
         target.altitude_ft = hold.altitude_ft
         target.intent = (f"holding at {hold.fix}" if hold.fix
                          else "holding")
@@ -532,8 +548,10 @@ class KinematicsMixin:
         side = -1.0 if flight.pattern_direction != "right" else 1.0
         # A circuit speed, not a cruise: an airliner going round at two
         # hundred and twenty knots flew a circuit four miles wide.
-        target.speed_kt = min(performance.cruise_kt * 0.8,
-                              performance.approach_kt * 1.45)
+        target.speed_kt = ias_to_tas(
+            min(performance.cruise_kt * 0.8,
+                performance.approach_kt * 1.45),
+            flight.altitude_ft)
         target.altitude_ft = pattern_ft
 
         if flight.phase == "upwind":
@@ -598,7 +616,8 @@ class KinematicsMixin:
             target.heading = (runway_heading - 90.0 * side) % 360.0
             target.intent = "base"
             target.altitude_ft = elevation + circuit_height_agl(flight) * 0.6
-            target.speed_kt = performance.approach_kt * 1.15
+            target.speed_kt = ias_to_tas(performance.approach_kt * 1.15,
+                                         flight.altitude_ft)
             # Rolling out on the centreline rather than through it: the turn
             # starts one turn radius short of it.
             if abs(across) <= max(CIRCUIT_CENTRELINE_NM,

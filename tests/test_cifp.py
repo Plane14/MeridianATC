@@ -153,6 +153,18 @@ def test_approaches(tree):
     assert ("RNAV", "09L", "Y") in kinds
     rnav = next(a for a in apps.procedures if a.kind == "RNAV")
     assert "LNAV/VNAV" in rnav.lines and "LNAV" in rnav.lines
+    assert rnav.transitions
+    assert rnav.transitions[0].name == "T111A"
+    assert [leg.fix_ident for leg in rnav.transitions[0].legs] == ["T111A"]
+
+
+def test_approach_route_type_letters_are_the_arinc_ones():
+    """Q is NDB/DME and X is LDA; neither is another flavour of RNAV."""
+    from meridianatc.integrations.cifp import _APPROACH_KIND
+    assert _APPROACH_KIND["Q"] == "NDB/DME"
+    assert _APPROACH_KIND["R"] == "RNAV"
+    assert _APPROACH_KIND["X"] == "LDA"
+    assert _APPROACH_KIND["H"] == "RNP"
 
 
 def test_missing_airport(tree):

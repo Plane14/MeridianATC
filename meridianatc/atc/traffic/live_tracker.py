@@ -426,6 +426,17 @@ class LiveTrackerMixin:
         """
         if not getattr(one, "positioned", False):
             return False
+        if getattr(one, "source", "") == "live":
+            emitter = str(getattr(one, "adsb_category", "") or "").upper()
+            type_code = str(getattr(one, "type_code", "") or "").upper()
+            if emitter.startswith("C") or type_code == "GND":
+                # ADS-B surface emitters are airport vehicles and fixed
+                # ground equipment, not aircraft: Salzburg's service
+                # trucks squawk type GND with registration GND and were
+                # being given strips, spoken to, and treated as taxiing
+                # aeroplanes in the user's way. They may matter as ground
+                # clutter one day, but they are never flights.
+                return False
         if not self.field.latitude and not self.field.longitude:
             return False
         distance = haversine_nm(self.field.latitude, self.field.longitude,
@@ -433,11 +444,18 @@ class LiveTrackerMixin:
         if distance > self.observed_nm:
             return False
         if not one.on_ground:
-            return (one.altitude_ft - self.field.elevation_ft
-                    ) <= OBSERVED_CEILING_FT
-        if distance > (10.0 if known else PARKED_RANGE_NM):
-            # Moving on the ground outside this field's perimeter belongs to
-            # a neighboring airport, even if the callsign already had a strip.
+            height = one.altitude_ft - self.field.elevation_ft
+            if getattr(one, "source", "") == "live"                     and distance > 20.0 and height < 1500.0                     and str(getattr(one, "destination", "") or "").upper()                     != self.field.ident:
+                # The feed hears the neighbouring fields as well as this
+                # one. Low and far away is traffic at its own airport unless
+                # the route says it is really coming here.
+                return False
+            return height <= OBSERVED_CEILING_FT
+        if ((not known and distance > PARKED_RANGE_NM)
+                or (known and getattr(one, "source", "") == "live"
+                    and distance > 20.0)):
+            # Moving on the ground this far out is taxiing at the next
+            # airport, not on this one's taxiways.
             return False
         return (known or one.ground_speed_kt >= TAXIING_KT
                 or self._on_runway(one))

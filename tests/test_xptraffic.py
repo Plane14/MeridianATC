@@ -383,7 +383,7 @@ def test_engine_backend_selection_and_single_notice(monkeypatch, plugin):
     assert not xp.available and xp._socket is None
     assert engine.simtraffic.limit == 7
     engine.simwatch.attach.assert_called_once_with(engine.source._sim)
-    assert (Config().traffic.xplane_plugin_host, Config().traffic.xplane_plugin_port) == ("127.0.0.1", 49010)
+    assert (Config().traffic.xplane_plugin_host, Config().traffic.xplane_plugin_port) == ("127.0.0.1", 49020)
 
 
 def test_fms_plan_stored_and_filtered(plugin, link):

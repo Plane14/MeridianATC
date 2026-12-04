@@ -396,6 +396,47 @@ def test_xplanes_armed_flc_is_not_ownership():
     assert fo.state.ap_vs_mode is True
 
 
+def test_enroute_terrain_floor_overrides_an_early_descent():
+    """The live EDJG leg descended at 2,500 ft toward terrain rising
+    through it. Present-position AGL is not a lookahead probe, but it is
+    enough for the floor a pilot would never deliberately cross: below
+    1,500 ft en route, the descent becomes a climb before the hillside."""
+    pytest.importorskip("scipy")
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo(perf=LIGHT)
+    fo.state.phase = AutonomousPhase.DESCENT
+    state = AircraftState(on_ground=False, altitude_ft=2800.0,
+                          altitude_agl_ft=800.0, autopilot=True)
+    import time
+    fo.state.vs_bug_at = time.monotonic() - 1.0
+    fo._apply_flight_director(state, altitude=2500.0, vs_fpm=-700.0,
+                              speed_kt=100.0)
+    assert fo._dir.altitude.call_args.args[0] == pytest.approx(3600.0)
+    assert fo._dir.vertical_speed.call_args.args[0] > 0.0
+
+
+def test_terminal_approach_is_not_climbed_back_out_by_the_floor():
+    """Inside the terminal gate the published/visual approach owns the
+    path; otherwise every normal landing would trigger the en-route
+    terrain floor as the aeroplane neared the runway."""
+    pytest.importorskip("scipy")
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo(perf=LIGHT)
+    fo.state.phase = AutonomousPhase.APPROACH
+    dest = SimpleNamespace(lat=40.0, lon=-8.0, elev_ft=1800.0)
+    fo.session.destination = dest
+    state = AircraftState(on_ground=False, altitude_ft=2800.0,
+                          altitude_agl_ft=800.0, latitude=40.02,
+                          longitude=-8.0, autopilot=True)
+    import time
+    fo.state.vs_bug_at = time.monotonic() - 1.0
+    fo._apply_flight_director(state, altitude=2500.0, vs_fpm=-700.0,
+                              speed_kt=100.0)
+    assert fo._dir.altitude.call_args.args[0] == pytest.approx(2500.0)
+    assert fo._dir.vertical_speed.call_args.args[0] < 0.0
+
+
+
 def test_msfs_engaged_flc_keeps_the_descent():
     """Status nonzero is the mode flying on the boolean readback: on
     the descent leg that is the level-change doing its work, and VS

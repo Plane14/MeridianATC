@@ -74,10 +74,21 @@ class PhasesAirMixin:
             # aeroplane is and the heading that puts it back on; steering
             # at that heading is the FO's interception, then the runway
             # heading itself once the wings are level on the numbers.
+            # Centreline interception obeys the same speed-scaled
+            # lookahead as the connector pursuit. At a castering
+            # aeroplane's two knots a 120 m lookahead is a minute away:
+            # even fifteen metres off the paint it answers with less
+            # than two degrees, so the SR22 weaves down the runway
+            # without ever buying the offset back. Thirty metres at
+            # walking pace is still a smooth intercept; the full figure
+            # returns as taxi speed builds.
+            lineup_look_m = max(30.0, min(
+                120.0, float(getattr(state, "ground_speed_kt", 0.0)
+                             or 0.0) * 12.0))
             err = auto_nav.align(state.latitude, state.longitude,
                                  self.state.runway_lat, self.state.runway_lon,
                                  self.state.runway_heading,
-                                 lookahead_m=120.0)
+                                 lookahead_m=lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -115,6 +126,19 @@ class PhasesAirMixin:
                     self._lineup_progress = 0
                     self._lineup_on = lineup
                     self._lineup_done = False
+                # The path ends on the centreline. Once the aeroplane is
+                # already beyond that end down the runway, rejoining the
+                # path behind is backwards even when it is wide of the
+                # paint: the centreline intercept ahead is the way back.
+                # The live SR22 missed the join, drifted ninety metres
+                # right and a hundred and sixty past the end; pure
+                # pursuit then kept demanding the reciprocal connector.
+                end_along = auto_nav.align(
+                    lineup[-1][0], lineup[-1][1],
+                    self.state.runway_lat, self.state.runway_lon,
+                    self.state.runway_heading)["along_m"]
+                if err["along_m"] > end_along + 20.0:
+                    self._lineup_done = True
                 at = min(getattr(self, "_lineup_progress", 0),
                          len(lineup) - 2)
                 paved = None
@@ -124,15 +148,58 @@ class PhasesAirMixin:
                 # junction it just made -- the wild heading demands a
                 # finished path still answered with.
                 if not getattr(self, "_lineup_done", False):
+                    # Pure pursuit's lookahead is a time horizon, but not
+                    # a six-metre one: the connector's points are a hundred
+                    # metres apart, and at walking pace a target only two
+                    # aeroplane lengths ahead spins around the nearly
+                    # stationary SR22, which is the line-up churn seen live.
+                    # Twenty metres still turns the corner while keeping the
+                    # target on the paved connector rather than behind it.
+                    gs_now = float(getattr(state, "ground_speed_kt", 0.0)
+                                     or 0.0)
+                    lookahead = max(20.0, min(30.0, gs_now * 3.0))
                     paved = auto_nav.path_steering(
                         state.latitude, state.longitude, lineup[at:],
-                        lookahead_m=30.0)
+                        lookahead_m=lookahead)
                 if paved is not None \
                         and paved.get("heading") is not None \
                         and not paved.get("done") \
                         and abs(paved.get("cross_track_m") or 0.0) <= 60.0:
-                    self._lineup_progress = at + paved["nearest"]
-                    steer_hdg = paved["heading"]
+                    # A pivot is not progress along the path. While the
+                    # nose is still far from the leg, nearest-point picking
+                    # may advance simply because the aircraft is rotating
+                    # beside the curve; committing that as progress makes
+                    # the demanded heading rotate around the stationary
+                    # airframe. It only advances once rolling, or once the
+                    # leg is already nearly pointed at.
+                    path_hdg = float(paved["heading"])
+                    leg_err = abs((path_hdg - float(
+                        getattr(state, "heading_true", 0.0) or 0.0)
+                        + 540.0) % 360.0 - 180.0)
+                    if abs(paved.get("cross_track_m") or 999.0) <= 15.0 \
+                            and (gs_now >= 1.0 or leg_err <= 30.0):
+                        self._lineup_progress = max(
+                            getattr(self, "_lineup_progress", 0),
+                            at + paved["nearest"])
+                    # The heading itself is line tracking, not the pure
+                    # pursuit point. On a sparse connector a twenty-metre
+                    # target can sit beside or behind an aeroplane that
+                    # is wide of the line: the live SR22's demanded
+                    # heading then rotated around the first taxiway
+                    # point and it orbited instead of joining. Tracking
+                    # the current leg with a bounded intercept keeps the
+                    # recovery pointed up the connector; the pursuit
+                    # answer above still owns progress and remaining
+                    # distance.
+                    leg_hdg = auto_nav.bearing_deg(
+                        lineup[at][0], lineup[at][1],
+                        lineup[at + 1][0], lineup[at + 1][1])
+                    line = auto_nav.align(
+                        state.latitude, state.longitude,
+                        lineup[at][0], lineup[at][1], leg_hdg,
+                        lookahead_m=60.0)
+                    steer_hdg = (leg_hdg
+                                 + line["correction_deg"]) % 360.0
                     on_path = True
                     # The path ends on the numbers: roll up to that end
                     # at the pace a stop wants, not still at taxi
@@ -148,7 +215,11 @@ class PhasesAirMixin:
             # the bars: the paved way there is the taxi path, not the
             # diagonal over the infield to the connector -- steering at
             # a lineup leg a field away is how the grass gets crossed.
-            if not on_path and abs(err["offset_m"]) > 40.0:
+            close_to_the_join = bool(lineup) and auto_nav.haversine_nm(
+                state.latitude, state.longitude,
+                lineup[-1][0], lineup[-1][1]) * 1852.0 < 100.0
+            if not on_path and abs(err["offset_m"]) > 40.0 \
+                    and not close_to_the_join:
                 taxi = list(getattr(self.session, "taxi_path", None) or [])
                 if len(taxi) >= 2:
                     # A route to the bars ends beside the runway, never
@@ -190,9 +261,27 @@ class PhasesAirMixin:
                 # on the centreline past the entry, and the pavement
                 # ahead of that point is what the clearance counted
                 # down to. ``departure_remaining_m`` is that fact; it
-                # holds on an unnamed intersection too.
-                self._goto_sub("backtrack")
-                return
+                # holds on an unnamed intersection too. And except where
+                # the pavement physically left ahead is still ample for
+                # this aeroplane: a Cirrus that reaches the centreline a
+                # few hundred metres into a three-kilometre runway does
+                # not turn round and drive back to the numbers for a
+                # roll its book says fits many times over. The estimate
+                # is deliberately a crew's conservative one -- distance
+                # to rotate at the type's takeoff acceleration, then a
+                # quarter again for rotation, obstacle clearance and the
+                # uncertainties of a wet or high strip -- rather than
+                # the optimistic book roll itself.
+                runway_m = (self.state.runway_length_ft or 0.0) * 0.3048
+                rotate_kt = max(30.0, self.performance.rotate_kt or 60.0)
+                accel_kt_s = max(0.5, self.performance.takeoff_kt_s or 2.0)
+                roll_m = ((rotate_kt * 0.514444) / 2.0) \
+                    * (rotate_kt / accel_kt_s)
+                needed_m = roll_m * 1.25 + 500.0
+                remaining_m = runway_m - max(0.0, err["along_m"])
+                if runway_m <= 0.0 or remaining_m < needed_m:
+                    self._goto_sub("backtrack")
+                    return
             if not on_path and hdg_err < 30.0 \
                     and (getattr(self, "_lineup_done", False)
                          or abs(err["offset_m"])
@@ -212,8 +301,19 @@ class PhasesAirMixin:
             # runway is large while the connector's is two degrees.
             ask = abs((steer_hdg - (state.heading_true or 0.0)
                        + 540.0) % 360.0 - 180.0)
+            # The centreline intercept can already be shallow while the
+            # airframe is still far off the runway heading. Where the
+            # paved connector is being followed its vertices own the
+            # slowdown, so the runway error does not leave the castering
+            # SR22 creeping at breakaway power for the whole connector;
+            # without such a path the intercept itself is the corner and
+            # the whole swing prices it.
+            turn_need = (max(ask, hdg_err)
+                         if abs(err["offset_m"]) <= self._runway_half_m() + 10.0
+                         or not on_path
+                         else ask)
             for need_deg, corner_kt in self.CORNER_SLOW:
-                if ask >= need_deg:
+                if turn_need >= need_deg:
                     lineup_kt = min(lineup_kt, corner_kt)
                     break
             if on_path:
@@ -234,7 +334,7 @@ class PhasesAirMixin:
                             break
             d.parking_brake(False)
             self._steer(state, steer_hdg, lineup_kt,
-                        brake_turn=ask > 45.0)
+                        brake_turn=turn_need > 45.0)
             # "Lined up" means on the paint, not merely on the pavement:
             # within a few metres of the centreline and a few degrees of
             # the heading. The old gate -- inside the strip's own
@@ -243,8 +343,16 @@ class PhasesAirMixin:
             # ``along_m`` keeps it honest the other way: on the extended
             # centreline but still short of the numbers is the taxiway,
             # not a lineup.
-            if abs(err["offset_m"]) < min(3.0, self._runway_half_m()) \
-                    and err["along_m"] > -40.0 and hdg_err < 2.0:
+            # Centreline tracking is the roll's job too: a light
+            # aeroplane need not spend hundreds of metres of active
+            # runway creeping after the last metre of paint while
+            # already pointed down it. Use a pavement-proportional
+            # lineup tolerance -- tight on a narrow strip, but not the
+            # unattainable sub-metre chase that carried the live SR22
+            # a kilometre down LOWS while oscillating either side of
+            # the line.
+            if abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
+                    and err["along_m"] > -40.0 and hdg_err < 4.0:
                 self.state.aligned = True
                 self._goto_sub("set")
                 self._emit("info", "Lined up on runway",
@@ -339,8 +447,8 @@ class PhasesAirMixin:
                 # Beside the paint is a re-align, not a takeoff waited
                 # for half a lane off -- the slack over the align gate
                 # is the creep a hold brake allows, no more.
-                if abs(err["offset_m"]) > min(6.0, self._runway_half_m()) \
-                        or hdg_err > 5.0:
+                if abs(err["offset_m"]) > min(10.0, self._runway_half_m() * 0.7) \
+                        or hdg_err > 10.0:
                     self.state.aligned = False
                     self._goto_sub("align")
                     return
@@ -619,6 +727,14 @@ class PhasesAirMixin:
                 d.aileron(tw_ail)
             else:
                 d.aileron(ail)
+                # Before rotation the nose stays on the runway attitude:
+                # a nose-up trim or propwash pulling it early is not a
+                # rotation.
+                pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+                hold_pitch = 0.0
+                if pitch_now > 3.0:
+                    hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
+                d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
             if ias < v1 and self._runway_blocked():
                 # Somebody on the strip below V1 is a stop, not a
@@ -683,7 +799,14 @@ class PhasesAirMixin:
                 # different numbers.
                 adapt = getattr(self, "_adapt", None)
                 pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-                if adapt is not None and pitch > 0.0:
+                target_pitch = self._pitch_target_deg()
+                ias_now = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                                or 0.0)
+                vs_now = float(getattr(state, "vertical_speed_fpm", 0.0)
+                               or 0.0)
+                rotate_now = float(getattr(self.state, "rotate_speed_kt", 0.0)
+                                   or 0.0)
+                if adapt is not None and pitch > 0.0                         and ias_now >= max(0.0, rotate_now - 5.0)                         and 0.0 < vs_now < 800.0                         and target_pitch - 2.0 <= pitch <= target_pitch + 2.0:
                     adapt.learn("rotate.pitch", pitch, blend=0.3)
                 # The liftoff clock the initial climb is timed from:
                 # the roll's own path already stamps it where it fired.
@@ -727,35 +850,28 @@ class PhasesAirMixin:
             elapsed = now - self.state.rotate_at
             vs_now = float(state.vertical_speed_fpm or 0.0)
             pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            if self._use_pids:
-                # The loop closes on the rate coming alive -- the cue a
-                # pilot's hand works off -- asking for a positive rate and
-                # damping the answer against the one the model reports.
-                pull = self._pid("rotation").update(350.0 - vs_now,
-                                                    measurement=vs_now)
+            # Rotation is an attitude manoeuvre while the wheels are still
+            # on the pavement: there is no vertical speed for a rate loop
+            # to close on yet, and chasing three hundred feet a minute
+            # through an integrator wound the live SR22 into a zoom it
+            # never recovered. The yoke instead answers the attitude gap
+            # directly -- a firm initial pull that tapers to nearly nothing
+            # as the nose reaches the mark, and a small forward correction
+            # if inertia carries it past.
+            pull_scale = (1.0
+                          if self.performance.turn_rate < fly.RATE_LIGHT
+                          else 0.8)
+            target_pitch = self._pitch_target_deg()
+            err_deg = target_pitch - pitch
+            if err_deg >= 0.0:
+                pull = min(0.55, 0.05 * err_deg) * pull_scale
             else:
-                # Without the loop the pull is the attitude gap's: the
-                # yoke answers how far the nose still has to come, easing
-                # itself off as the attitude arrives the way a hand does.
-                # A fixed fraction guesses the model's elevator; this asks
-                # for what the nose actually needs -- a weak-elevator
-                # model gets a real pull, a touchy one gets the taper.
-                pull_scale = (1.0
-                              if self.performance.turn_rate < fly.RATE_LIGHT
-                              else 0.8)
-                err_deg = max(0.0, self._pitch_target_deg() - pitch)
-                pull = min(1.0, 0.10 * err_deg) * pull_scale
-                # A pilot stops pulling as the aeroplane comes unstuck: the
-                # vertical speed coming alive is the cue, the way a hand
-                # comes off the yoke once the nose stops needing help.
-                if vs_now > 300.0:
-                    pull = min(pull, 0.10 * pull_scale)
-            # The attitude, not just the rate: at the rotation attitude
-            # the pull stops, the way a pilot's hand comes off once the
-            # nose sits at the mark. A model that never publishes pitch
-            # answers zero and the rate cue above carries it.
-            if pitch >= self._pitch_target_deg():
-                pull = min(pull, 0.05)
+                pull = max(-0.12, 0.025 * err_deg) * pull_scale
+            # A pilot stops pulling as the aeroplane comes unstuck: the
+            # vertical speed coming alive is the cue, the way a hand
+            # comes off the yoke once the nose stops needing help.
+            if vs_now > 300.0 and err_deg > 0.0:
+                pull = min(pull, 0.08 * pull_scale)
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0
@@ -957,19 +1073,25 @@ class PhasesAirMixin:
                 pull = -0.10
             else:
                 # Low in the first climb the elevator is an attitude
-                # control, not a vertical-speed chase. A PID wrapped
-                # directly around the lagged VSI bangs the yoke through
-                # the zero -- the live King Air loss cycled it from
-                # +0.24 to -0.27 in eight seconds and pitched into the
-                # ground at 138 ft. Fly a bounded proportional attitude
-                # demand, damped by the rate trend: high positive rate
-                # eases the pull, a weak rate adds a little, and the
-                # result never snaps end to end.
+                # control, not a vertical-speed chase. Fly a bounded
+                # proportional attitude demand, damped by the rate trend;
+                # high positive rate eases the pull, a weak rate adds a
+                # little, and the result never snaps end to end.
                 target = self._pitch_target_deg()
+                if ias < self._flap_up_kt():
+                    target = min(target, 10.0)
                 attitude = (target - pitch) * 0.028
                 damping = (500.0 - vs_now) * 0.00008
                 damping = max(-0.06, min(0.06, damping))
                 pull = max(-0.08, min(0.20, attitude + damping))
+                if vs_now < 200.0 and pitch < target:
+                    pull = max(pull, 0.10)
+            # A zoom is energy being spent, not a climb being won. Above
+            # a fifteen-degree nose or a rate far beyond the type's
+            # sustained climb, the yoke comes forward even if the slow
+            # rate damping has not yet unwound the rotation it just made.
+            if pitch > 15.0 or (vs_now > 1400.0 and ias < self._flap_up_kt() + 20.0):
+                pull = min(pull, -0.08)
             d.elevator(self._g_pull_cap(state, pull))
             # Flaps up once safely airborne and fast -- except through a
             # windshear escape, where the book's rule is to hold the
@@ -991,8 +1113,17 @@ class PhasesAirMixin:
             # Checklist and AP engagement once stable. The yoke goes
             # neutral first: an AP handed a stick still pulled from the
             # rotation fights the climb it is being asked to fly.
-            if agl > 400.0 or elapsed > 25.0:
-                d.elevator(0.0)
+            # Handing the aeroplane to the AP is a stable-aircraft
+            # handover, not a timer expiry. Wait for the initial climb to
+            # be inside a hand-over band; the longer elapsed fallback
+            # covers a model whose rate readback never quite settles, not
+            # one still zooming or sinking at low height.
+            stable_handover = agl > 400.0 and 100.0 <= vs_now <= 1400.0                 and abs(pitch) <= 16.0
+            if stable_handover or elapsed > 45.0:
+                # The whole stick is handed over, not only its pitch
+                # channel: otherwise a wing-level aileron input remains
+                # frozen behind X-Plane's joystick override and the AP
+                # fights that hand through the first vector.
                 d.center_controls()
                 self._run_checklist_for_phase("after_takeoff")
                 self._engage_climb(state)
@@ -1059,10 +1190,20 @@ class PhasesAirMixin:
             # free": the filed route is the lateral plan until ATC says
             # otherwise -- the sim's NAV where it can be trusted with
             # the plan, the bearing to the active fix on the bug where
-            # it cannot.
+            # it cannot. Low down, though, the departure is flown
+            # straight first: a 130-degree enroute turn at five hundred
+            # feet is how the live SR22 entered the banked spiral dive.
+            # Traffic-pattern crosswinds are made around a thousand, and
+            # by then the climb itself is established enough to carry
+            # the turn.
+            lateral = self._route_lateral(state, now)
+            runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                               or 0.0)
+            if runway_hdg > 0.0 and agl < 1000.0:
+                lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target, vs_fpm=vs,
-                heading=self._route_lateral(state, now),
+                heading=lateral,
                 speed_kt=self._speed_target(state))
 
         # A descent or approach clearance outranks the machine's own top
@@ -1341,9 +1482,43 @@ class PhasesAirMixin:
             # emergency descent, and no position to draw the path on.
             alt = self._flown_altitude_ft(state)
             required = target
+            # The continuous-descent path is the descent's own geometry:
+            # it exists from the top of descent in. Outside the segment
+            # the same arithmetic is a ceiling the aeroplane can never
+            # reach -- at thirty miles the three-degree line to the
+            # threshold sits near ten thousand feet, and a 3,500-foot
+            # cruise read against it is "below the path" for ever: the
+            # descent levels or climbs into the overflight band instead
+            # of coming down -- the live EDME leg, orbiting inside the
+            # Salzburg departure corridor in the traffic it was meant to
+            # pass beneath.
             cda = distance is not None and hold is None \
                 and not self.session.assigned_altitude_ft \
-                and not self.state.emergency_descent
+                and not self.state.emergency_descent \
+                and (self.state.tod_nm or 0.0) > 0.0 \
+                and distance <= self.state.tod_nm + 1.5
+            if not cda and not self.session.assigned_altitude_ft \
+                    and not self.state.emergency_descent \
+                    and distance is not None \
+                    and (self.state.tod_nm or 0.0) > 0.0 \
+                    and distance > self.state.tod_nm + 1.5:
+                # Before the top of descent there is nothing to come
+                # down for yet: the cruise level is the correct one --
+                # the descent's own floor here is a thousand feet and
+                # more above the cruise a short low leg actually flies,
+                # and required taken from it either way is a chase: down
+                # at the floor miles early, or up at it in a climb that
+                # is the descent in name only -- the live Salzburg
+                # corridor spiral, wound upward through the traffic it
+                # was meant to pass beneath.
+                cruise = float(getattr(self.session, "cruise_altitude_ft",
+                                       0.0) or 0.0)
+                if cruise > 0.0:
+                    # Not the max: the floor is a level the descent may
+                    # not go below, never the level to hold -- held as
+                    # the target it is the climb-in-descent all over
+                    # again whenever the floor sits above the cruise.
+                    required = cruise
             if cda:
                 required = max(
                     required,
@@ -1360,10 +1535,10 @@ class PhasesAirMixin:
                 vs = -descent_fpm
             elif err < -250.0:
                 # Below the level itself is the breach; below only the
-                # path's line is a gentle drift back up to it, not a
-                # climb at the book's rate.
+                # path's line is held level while the path comes down
+                # to it, exactly as the continuous descent is meant to.
                 vs = (self.performance.climb_fpm
-                      if alt < target - 250.0 else 300.0)
+                      if alt < target - 250.0 else 0.0)
             elif required > target:
                 # On the path: the rate that follows it down -- the
                 # groundspeed's own three-degree figure, the way the
@@ -1506,7 +1681,9 @@ class PhasesAirMixin:
         # the flare. In the circle or still manoeuvring for the final is
         # neither: the flare is handed the aeroplane that is on it.
         agl = state.altitude_agl_ft or 0.0
-        if self.session.cleared_landing and 0.0 < agl < 500.0 \
+        landing_authorized = self.session.cleared_landing \
+            or not self._landing_clearance_needed()
+        if landing_authorized and 0.0 < agl < 500.0 \
                 and not self.state.circling \
                 and (self.state.stabilized or agl < 60.0):
             self._transition(AutonomousPhase.LANDING)
@@ -1516,12 +1693,13 @@ class PhasesAirMixin:
         if self.session.phase == Phase.LANDING or self.session.phase == Phase.LANDED:
             # The tower marks the session LANDING when the clearance is
             # issued, miles before the flare. That radio phase is not
-            # itself a handoff: taken literally it abandons the approach
-            # configuration gates early, the live six-mile final that
-            # reached the runway with the flaps up. Only the aeroplane's
-            # own height -- or the ground itself -- completes the handoff.
-            agl = state.altitude_agl_ft or 0.0
-            if getattr(state, "on_ground", False) or 0.0 < agl < 500.0:
+            # itself a handoff, and five hundred feet is not a substitute
+            # for the stabilized gate above: the live Grabenstätt final
+            # was handed to the flare while still a wingspan off the
+            # centreline, then the landing phase quite correctly refused
+            # it as unstable at fifty feet. Only the ground itself is a
+            # handoff here; an airborne landing is the gate above.
+            if getattr(state, "on_ground", False):
                 self._transition(AutonomousPhase.LANDING)
                 self._goto_sub("flare")
             return

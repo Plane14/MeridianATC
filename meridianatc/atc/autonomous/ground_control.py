@@ -6,7 +6,6 @@ import contextlib
 
 from ..adaptive_axis import (
     authority_for_band,
-    committed_error,
     heading_error_deg,
     slew_toward,
 )
@@ -73,10 +72,36 @@ class GroundControlMixin:
         self._turn_rate_dps = rate
         return rate
 
+    def _steer_override_live(self, state) -> bool:
+        """Whether the steering write reaches the nosewheel directly.
+
+        X-Plane's wheel-steer override makes the steer command the gear's
+        angle even on a free-castering strut, which is the whole reason
+        the castering fleet is driven through it. MSFS's own castering
+        behaviour on the same event is unproven; there the conservative
+        answer is the brake the design always had.
+        """
+        sim = getattr(self, "sim", None)
+        return bool(state.on_ground)             and "xplane" in str(getattr(sim, "kind", type(sim))).lower()
+
     def _steer_lead(self, err: float, rate: float) -> float:
-        """Lead heading error by a bounded loop horizon."""
+        """The error a steering write will still be answering to when it
+        lands, not the one a stale read reports: while the nose is
+        already coming around the lead shrinks the ask, so the wheel is
+        centred as it arrives rather than thrown over after it has
+        passed. The horizon is short and bounded: reads arrive late and
+        the measured rate is itself noisy, so projecting it for the
+        loop's whole period turns a sampled weave into the next
+        reversal. Without the rate term a saturated law under lag
+        bang-bangs -- or with the correction arriving late enough,
+        orbits the apron.
+        """
+        # A second or so is about all the writes and reads can honestly
+        # predict: the two-to-three second horizon this used to project
+        # turned a sampled weave into a steering reversal of its own.
         horizon = max(0.5, min(1.5, 1.5 * getattr(self, "_steer_dt", 2.0)))
         return err - rate * horizon
+
 
     def _pedal_dir(self) -> float:
         """Signed multiplier accounting for inverted steering axes."""
@@ -330,7 +355,8 @@ class GroundControlMixin:
         d.throttle(lever)
         if lever >= 1.0 and cap >= 0.99:
             d.takeoff_power()
-        if cap >= 0.99:
+        if cap >= 0.99 and getattr(self, "_aircraft_class", "") in (
+                ac.BUSINESS_JET, ac.AIRLINER):
             d.toga(True)
         adapter = real_adapter(d)
         if adapter is not None:
@@ -400,21 +426,73 @@ class GroundControlMixin:
                max_aileron: float = 0.35, demand: float = 1.0,
                brake_turn: bool = False,
                brake_margin_kt: float = 4.0) -> None:
-        """Hand-fly heading and speed on the ground or in visual taxi/lineup."""
+        """Hand-fly a heading and a speed on the ground or in the air.
+
+        The rudder (which is the nosewheel on the ground) takes the
+        heading error; the throttle takes the speed. Used for taxi,
+        line-up, the takeoff roll's directional control and the rollout --
+        the places an autopilot's heading mode does not reach.
+
+        ``demand`` is the situation's press on the rate the law asks
+        for: over one where the caller wants the nose around now -- a
+        rejoin from far off the line, a corner -- under one where the
+        aeroplane is already tracking it, bounded so neither a firmer
+        nor a softer pass becomes a different law. ``brake_turn`` says a
+        real corner is being made, so the inside wheel may help it
+        around the way it does for the castoring gears.
+        ``brake_margin_kt`` is how far over target the speed may drift
+        before the brakes answer it -- wide where speed only has to be
+        close, narrow where a slowdown is owed by a point on the map.
+        """
         d = self.director
         d.parking_brake(False)
+        # The levers power is made with, owned the way the throttle is:
+        # a prop lever left at low pitch governs its engine to a
+        # propeller that cannot pull the aeroplane away, and the
+        # pilot's hardware axis holds it there until an override takes
+        # it -- the parked Baron that would not taxi.
         self._prop_levers()
         hdg = state.heading_true or 0.0
+        # The pursuit point can teleport between legs of the route --
+        # where two taxiway edges sit close, the nearest-point pick
+        # ping-pongs and the demanded heading jumps tens of degrees a
+        # tick, which no loop can converge on. A jump that size is still
+        # taken a share at a time, as a brisk turn order rather than a
+        # teleport; but a small jump is a real correction, and easing
+        # that was the trail the pursuit wove behind the turn -- so the
+        # step never comes in under what a tick of turning answers to.
         prev_want = getattr(self, "_steer_want", None)
         if prev_want is not None:
-            jump = heading_error_deg(desired_hdg, prev_want)
+            jump = (desired_hdg - prev_want + 540.0) % 360.0 - 180.0
             step = min(abs(jump), max(10.0, 0.45 * abs(jump)))
-            desired_hdg = (prev_want + (step if jump >= 0.0 else -step)) % 360.0
+            desired_hdg = (prev_want
+                           + (step if jump >= 0.0 else -step)) % 360.0
         self._steer_want = desired_hdg
-        err = heading_error_deg(desired_hdg, hdg)
-        err, self._turn_commit = committed_error(err, getattr(self, "_turn_commit", 0))
-        commit = self._turn_commit
+        err = ((desired_hdg - hdg + 540.0) % 360.0 - 180.0)
+        # A near-reversal is the shortest-path law's singular case: at
+        # ~180 degrees out a degree of wobble flips which way is
+        # "shorter", and a loop free to re-pick slams the wheel from
+        # stop to stop while the aeroplane pivots in place -- the donut
+        # the apron shows. Commit to the side the first big error
+        # showed, the way a pilot picks a side for the turnaround, and
+        # keep it until the turn is genuinely made.
+        commit = getattr(self, "_turn_commit", 0)
+        if commit and abs(err) < 60.0:
+            commit = 0
+        if not commit and abs(err) > 150.0:
+            commit = 1 if err > 0.0 else -1
+        self._turn_commit = commit
+        if commit:
+            err = commit * max(60.0, abs(err))
         rate = self._turn_rate(hdg)
+        # A rate servo, not a bare proportional law: the error asks for
+        # a yaw rate -- capped at a brisk taxi turn -- and the pedal
+        # answers the difference between the rate wanted and the rate
+        # measured. Braking is then built in: a nose already swinging
+        # gets counter-pedal whether or not the error has even shrunk,
+        # which is the damping a loop running on seconds-old reads needs
+        # and a proportional term cannot supply -- the apron showed the
+        # slalom the other shape makes.
         gs = state.ground_speed_kt or 0.0
         tail = False
         castor = False
@@ -422,43 +500,127 @@ class GroundControlMixin:
             from .. import tailwheel
             tail = tailwheel.is_tailwheel(state)
             castor = tailwheel.is_castoring(state)
-        if state.on_ground and gs > 6.0 and abs(rate) > 6.0 and abs(err) > 8.0:
+        # A weave is a slow-down first: ten knots of taxi cannot be
+        # steered out of a six-degree-per-second swing, and adding power
+        # back toward the cruise target only gives the next reversal
+        # more energy.
+        if state.on_ground and gs > 6.0 \
+                and abs(rate) > 6.0 and abs(err) > 8.0:
             target_kt = min(target_kt, 4.0)
+        # The ask also comes down with speed: fifteen degrees a second
+        # is a brisk ramp turn, and the same rate at twenty-five knots
+        # is the swerve a fast taxi is lost to.
         rate_cap = _yaw_rate_cap(gs)
+        if castor and gs < 10.0 and not self._steer_override_live(state):
+            # Dragging the inside brake -- the steering of last resort,
+            # where the simulator has no override to write -- cannot
+            # answer the brisk ramp figure a steerable gear makes: it
+            # becomes a pivot under brake and power at walking pace,
+            # the SR22's apron donut. Its ask is a slow radius the loop
+            # can actually arrest. With the steering override latched the
+            # nosewheel is simply steered, and the cap is the common one.
+            rate_cap = min(rate_cap, 3.0)
+        # The gain autoadjusts to the airframe *at this speed*: the
+        # degrees a second one unit of pedal buys on this model, learned
+        # in ``_pedal_check`` per groundspeed band -- authority grows
+        # with the knots, so the apron's figure steered at rollout speed
+        # is the weave, not the answer. Until a band has evidence the
+        # nearest one -- or a middling guess -- corrects it.
         authority = self._yaw_authority_at(gs)
         limit = self._ground_steer_limit(state)
+        # And the ask is capped at what this model's tiller still gives
+        # at the limit the ground allows: a rate ordered past that
+        # saturates the pedal, and the swing the rate term was meant to
+        # brake arrives as the weave itself. A tenth of the travel stays
+        # in hand as the counter-pedal that ends the turn.
         rate_cap = min(rate_cap, max(2.0, authority * limit * 0.9))
+        # The led error is the one the next write answers to -- the
+        # swing is braked before the line is crossed, not corrected
+        # after.
+        # The situation's press is on the ask before the cap: firmer
+        # for the caller's demand and for a committed turnaround,
+        # softer under a quarter of each, bounded so a firmer pass is
+        # the same law leaning, not a different one -- and never past
+        # the authority the cap was just cut to.
         want_rate = max(-rate_cap, min(
             rate_cap,
             self._steer_lead(err, rate) / 4.0
             * max(0.6, min(1.35, demand * (1.2 if commit else 1.0)))))
-        rate_need = 1.5 * want_rate - 0.5 * rate
+        # The pedal to make the rate, plus the correction for the rate
+        # it differs by: the bare difference this used to be settled
+        # halfway to the ask -- every corner twice as wide as its
+        # speed made necessary. The full feed-forward -- demand twice
+        # and damp once -- delivered the ask in the plant but wove in
+        # the sim, whose reads arrive a beat late: half that kick still
+        # kills the droop and keeps the extra gain under what the lag
+        # can ring.
+        if castor and gs < 25.0:
+            # Differential braking is an acceleration input, not a steering
+            # angle to hold: once the measured swing is the asked rate the
+            # inside pedal must come off, or the pivot keeps winding past
+            # the heading. Steerable gears need feed-forward to hold the
+            # wheel; a castered gear needs damping.
+            rate_need = want_rate - rate
+        else:
+            rate_need = 1.5 * want_rate - 0.5 * rate
         rudder = max(-0.5, min(0.5, rate_need / authority))
+        # The same droop the roll's law gets a share against: an error
+        # held by an authority figure that flatters the model is never
+        # answered at the pedal it needs -- the lineup's centreline
+        # approached for a minute at a constant few degrees off. A
+        # bounded error share is the ask the estimate cannot divide
+        # away -- but only where it agrees with the rate term: a nose
+        # already swinging for the mark gets the counter-pedal it was
+        # promised, not a lean the other way.
         if rudder * err > 0.0:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
+        if state.on_ground and not castor \
+                and not (brake_turn or commit or abs(err) >= 45.0):
+            # Straight and gently curved taxiway does not take large
+            # nosewheel angles. At ten knots 0.18 of the Baron's
+            # forty-degree steering is already seven degrees at the
+            # wheel; the old law could command twice that for a
+            # twenty-degree correction and start the next overshoot.
+            tracking_cap = max(
+                0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
+            if gs > 8.0:
+                tracking_cap = min(
+                    tracking_cap, max(0.09, 0.24 - (gs - 8.0) * 0.008))
+            rudder = max(-tracking_cap, min(tracking_cap, rudder))
+        elif state.on_ground and castor and gs < 8.0:
+            # Rudder in a powered low-speed turn is a second steering
+            # input on top of the inside brake. The Cirrus technique is
+            # rudder plus the minimum differential braking, not full
+            # pedal against a braked wheel: keep its share small while
+            # the brake does the low-speed turning.
+            rudder = max(-0.30, min(0.30, rudder))
+        quiet_err = 3.0 if castor and gs < 8.0 else 1.5
+        quiet_rate = 1.5 if castor and gs < 8.0 else 1.0
+        if abs(err) < quiet_err and abs(rate) < quiet_rate:
+            # On the heading with no swing: a twitch of tiller is a
+            # weave nobody feels, so nothing is written at all. The
+            # castering aeroplane gets the wider band its lagged brake
+            # steering needs; the alternative is a pedal reversal for
+            # every degree of nosewheel wander.
+            rudder = 0.0
+            rate_need = 0.0
+        # The wheel is walked to the answer, not thrown: a demand that
+        # teleports between ticks is a kick the nose answers with a
+        # swing of its own, in whichever sim -- the slew is the
+        # continuous correction a hand makes, at the loop's own pace.
         if state.on_ground and target_kt > 0.0 and gs < 1.5:
-            # A nosewheel at full lock is a chock before the wheels are
-            # rolling: the LOWS grass recovery sat at high power without
-            # moving while the steering was held at the stop. Ease the
-            # castor enough to break away; once rolling, the turn can be
-            # tightened again.
             breakaway_limit = 0.20 + 0.20 * max(0.0, gs) / 1.5
             rudder = max(-breakaway_limit, min(breakaway_limit, rudder))
-        sharp_low_speed_turn = gs < 4.0 and abs(err) >= 25.0
-        if state.on_ground and not castor \
-                and not (brake_turn or commit or abs(err) >= 45.0
-                         or sharp_low_speed_turn):
-            tracking_cap = max(0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
-            if gs > 8.0:
-                tracking_cap = min(tracking_cap, max(0.09, 0.24 - (gs - 8.0) * 0.008))
-            rudder = max(-tracking_cap, min(tracking_cap, rudder))
-        if abs(err) < 1.5 and abs(rate) < 1.0:
-            rudder = 0.0
         prev_pedal = getattr(self, "_pedal_out", 0.0)
         step = rudder - prev_pedal
         slew = self._PEDAL_SLEW
         if rudder * prev_pedal < 0.0 or (rudder and abs(rudder) < abs(prev_pedal)):
+            # Backing off and reversing are the swing's arrest, not a
+            # kick fed further in: a hand arresting a swerve does not
+            # take a second and a half crossing the detent -- at the
+            # taxi's steering cadence the walk over was most of the
+            # overshoot the arrest then had to answer.
             slew *= 3.0
         step = max(-slew, min(slew, step))
         rudder = self._pedal_out = prev_pedal + step
@@ -471,38 +633,40 @@ class GroundControlMixin:
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
         now = time.monotonic()
-        probe = self._stuck_probe(state, now)
-        add_left, add_right = (0.0, 0.0)
-        signed_brake = 0.0
-        # Brakes cannot create the breakaway motion a stopped turn needs;
-        # held on the inside wheel they are a chock, exactly as the LOWS
-        # grass recovery showed at full power. Differential braking is
-        # therefore only a rolling-turn aid.
-        using_diff_brake = bool(
-            state.on_ground and (tail or castor or self._turn_commit or brake_turn)
-            and gs >= 1.0
-        )
-        if using_diff_brake:
-            if castor:
-                brake_rate = max(-rate_cap, min(rate_cap, rate_need))
-                brake_amount = (0.0 if abs(brake_rate) < 0.75 else
-                                min(0.25, abs(brake_rate) / self._brake_authority_at(gs)))
-                add_left, add_right = ((0.0, brake_amount)
-                                       if brake_rate > 0.0 else
-                                       (brake_amount, 0.0))
-                signed_brake = brake_amount if brake_rate > 0.0 else -brake_amount
-            else:
-                add_left, add_right = tailwheel.brake_assist(rudder, gs)
-                signed_brake = add_right if add_right > 0.0 else -add_left
-        # Pause rudder authority/polarity learning while differential brakes or
-        # tailwheel S-turns inject unmodeled yaw moments.
-        diff_braking = (add_left > 0.0 or add_right > 0.0)
-        if not diff_braking and not (tail and gs < 15.0):
-            pedal_rate = 0.0 if castor and gs < 25.0 else rate
-            self._pedal_check(rudder, pedal_rate, gs, vote=not (castor and gs < 25.0))
+        override_live = castor and gs < 25.0             and self._steer_override_live(state)
+        pedal_rate = 0.0 if (castor and gs < 25.0
+                             and not override_live) else rate
+        self._pedal_check(rudder, pedal_rate, gs,
+                          vote=not (castor and gs < 25.0)
+                          or override_live)
         d.rudder(sent)
-        if not castor:
+        # The nosewheel follows the same demand where the model steers it
+        # separately -- faded out with speed the way a real gear's tiller
+        # is, so a full ask at forty knots reaches the tiller as a
+        # fraction of itself while the rudder keeps the whole demand. A
+        # taildragger on rudder alone and a tricycle gear on STEERING_SET
+        # both get their turn. The free-castering nosewheel gets it most
+        # of all: with the simulator's steering override latched the
+        # command *is* the nosewheel angle, the castering physics and
+        # its deadband lag out of the loop -- the braking pivot it
+        # replaces dragged the live SR22 off the taxiway twice. The
+        # pedals in the real airframe never steered it either; what
+        # changes is only which wire the FO's hand arrives on.
+        if castor and state.on_ground and gs < 25.0:
+            # The override's polarity is pinned at the wire, so the
+            # pedal-direction verdict is noise on this channel -- its
+            # oscillating flips were the line-up's random reversals.
+            # Whatever a brake-steering past learned does not apply to
+            # a wire that is correct by construction.
+            d.steering(rudder)
+        elif not castor:
             d.steering(sent * _nws_fade(gs))
+        # Stick position for the wind, the way the AFH has it held on
+        # the ground: aileron up on the windward wing in a quartering
+        # headwind, everything diving away from a quartering tailwind,
+        # and on a taildragger the elevator back so the tail stays down.
+        # Taxi-speed only: above it the elevator and aileron belong to
+        # the roll, not the wind.
         if state.on_ground and gs < 25.0:
             elevator, aileron = tailwheel.taxi_controls(
                 getattr(state, "ambient_wind_direction", 0.0) or 0.0,
@@ -510,48 +674,243 @@ class GroundControlMixin:
                 hdg, tail)
             d.elevator(elevator)
             d.aileron(aileron)
+        # Taxi and rollout speeds are throttle jobs, not AP jobs -- and
+        # progressive ones: the further below target, the more asked for,
+        # and the lever is walked to the answer at a hand's rate rather
+        # than put there. A lever write that jumps the travel is the
+        # full-throttle departure from the stand this exists to prevent.
+        probe = self._stuck_probe(state, now)
+        castering_taxi = state.on_ground and castor \
+            and 0.0 < target_kt <= 15.0
+        if castering_taxi:
+            # A Cirrus-type free-castering nosewheel is not traded
+            # against taxi speed the way a steerable strut is: the same
+            # inside brake that turns it also drags it, so power added
+            # while the nose is still moving is what makes the pivot.
+            # Taxi-speed work is therefore walking pace while any turn
+            # is being made, and only a slow taxi once the aeroplane is
+            # genuinely straight and settled. The speed ceiling leaves
+            # the takeoff roll's high-speed steering law untouched.
+            turning = bool(commit) or brake_turn or abs(err) > 8.0 \
+                or abs(rate) > 2.0
+            # A genuinely tight castering turn must keep rolling: at a
+            # two-knot target the pull-away power lurches the airframe
+            # straight past it, the overspeed cut then parks the lever at
+            # idle, and the nosewheel simply casters back to straight on
+            # every power-off -- the live SR22 crept forward for minutes
+            # off the LOWS join without the nose ever coming round. A
+            # little more speed is what keeps the inside brake steering
+            # continuously; small corrections stay at walking pace.
+            big_turn = bool(commit) or brake_turn or abs(err) > 30.0
+            target_kt = min(target_kt, 5.0 if big_turn else
+                            (3.0 if turning else 7.0))
+            if big_turn:
+                # The deadband is real even so: the simulator's low-speed
+                # ground friction stops a creeping airframe outright, and
+                # the pull-away lurch then parks the lever at idle in the
+                # overspeed cut's turn. A walk, not a brisk one: fast
+                # enough to keep the tyres rolling through the swing,
+                # slow enough that the swing fits inside the junction.
+                target_kt = max(target_kt, 3.0)
+        else:
+            turning = False
+        tight_turn = state.on_ground and (
+            bool(commit) or brake_turn or abs(err) > 45.0 or turning)
+        if castor and gs < 10.0:
+            # A commanded castering turn is not itself a runaway: the
+            # emergency is yaw outrunning the rate the law just asked
+            # for, whatever the heading error happens to read on a stale
+            # sample. Power then stays out until the brake has caught it.
+            swinging = state.on_ground and abs(rate) > 4.0 \
+                and abs(rate - want_rate) > 2.0
+        else:
+            swinging = state.on_ground and abs(rate) > 10.0 \
+                and (abs(err) > 8.0 or commit or brake_turn)
+        if swinging:
+            # Power fed into an already fast yaw is the energy the next
+            # reversal uses. A pilot comes off the throttle and lets the
+            # brake arrest the swing before asking the aeroplane to roll
+            # again; the steering rate, not the speed target, owns power
+            # here.
+            target_kt = min(target_kt, 2.0)
+        # A braked castering corner cannot coast off excess speed the
+        # way a straight taxi leg can: two knots over a two-knot target
+        # is already double the corner's speed, and power held there is
+        # exactly what pushes the SR22 wide through the join. Cut the
+        # lever and discharge the loop on a much narrower margin.
+        overspeed_margin = (2.0 if castering_taxi and tight_turn
+                            else 4.0)
         if self._use_pids:
-            try:
-                want = self._pid("taxi").update(
-                    target_kt - gs,
-                    measurement=gs,
-                    learn=not (bool(probe) or target_kt <= 0.0),
-                )
-            except TypeError:
-                want = self._pid("taxi").update(target_kt - gs, measurement=gs)
-            if gs > target_kt + 4.0 and state.on_ground:
+            want = self._pid("taxi").update(target_kt - gs,
+                                            measurement=gs)
+            if gs > target_kt + overspeed_margin and state.on_ground:
                 want = 0.0
+                # Over target the throttle is off: keeping the integral
+                # charged through it is how the speed-off swing starts.
                 self._pid("taxi").reset(0.0)
+        elif swinging:
+            want = 0.0
         elif gs < target_kt - 2.0:
-            want = max(0.05, min(0.6, 0.10 + (target_kt - gs) * 0.01))
-        elif gs > target_kt + 4.0 and state.on_ground:
+            want = max(0.05, min(0.6,
+                                 0.10 + (target_kt - gs) * 0.01))
+        elif gs > target_kt + overspeed_margin and state.on_ground:
             want = 0.0
         else:
             want = self._last_lever
-        if state.on_ground and target_kt > 0.0 and gs < 2.0 and want > 0.0:
-            want = max(want, self._breakaway_lever())
+        if swinging:
+            want = 0.0
+            if self._use_pids:
+                # The swing's power-off interval is not a speed error to
+                # integrate through; otherwise the first calm tick reapplies
+                # the whole charged lever and starts the next swing.
+                self._pid("taxi").reset(0.0)
+        elif tight_turn:
+            # The inside brake the turn is steered with is also drag:
+            # a quarter of the lever against a fifth of the brake is a
+            # balance, not a turn -- the power has to beat the braking
+            # it is paying for, the way a pilot feeds the throttle
+            # against the pedal in the pivot.
+            want = min(want, 0.40 if castor else 0.50)
+        # Breakaway: from a standstill the lever gets the momentary push
+        # that starts a loaded aeroplane rolling -- removed again by the
+        # law once it is moving, the way the power comes back to idle as
+        # soon as the wheels are turning.
+        if state.on_ground and target_kt > 0.0 and gs < 2.0 \
+                and want > 0.0:
+            breakaway = self._breakaway_lever()
+            if tight_turn:
+                # A pull-away figure learned on the straight is far too
+                # much power while the inside brake is already turning
+                # the airframe. In the corner the lever is only there to
+                # keep the wheels creeping; the brakes do the turning.
+                # Fifteen percent is not that figure on the Cirrus: the
+                # live SR22 held the brakes and the grass edge at 1,300
+                # RPM without moving at all. The quarter lever is still
+                # a squeeze rather than a pull-away slam, but it is the
+                # breakaway power the type actually asks for.
+                breakaway = min(breakaway, 0.25 if castor else 0.40)
+            want = max(want, breakaway)
         if probe:
-            want = max(want, self._breakaway_lever() + 0.20 * (probe - 1))
-            lever = self._slew_lever(min(want, 1.0), up_per_s=0.25, down_per_s=0.15)
+            # A lever that already failed to move the aeroplane is not
+            # asked again: each probe wants more, walked up faster than
+            # a pull-away's hand would move it, so a heavy or a sticky
+            # pair of tyres finds its breakaway rather than dying at the
+            # same setting every half minute. Bogged on a corner or off
+            # the pavement's edge the ask climbs to the stop itself --
+            # a probe that never reaches full travel is a mired
+            # aeroplane kept for ever.
+            probe_want = self._breakaway_lever() + 0.15 * probe
+            if tight_turn:
+                # The tight-turn ceiling is the first ask, not the answer
+                # to a probe that has already failed. Grass and soft
+                # apron edges hold a Cirrus beyond quarter power -- the
+                # live Ramp 1 start sat at 1,560 RPM with the wheels
+                # static -- so each unanswered probe is allowed further
+                # up the lever while the speed law still owns what
+                # happens once the tyres begin to roll.
+                caster_cap = min(0.60, 0.25 + 0.15 * probe)
+                probe_want = min(probe_want, caster_cap if castor else 0.50)
+            want = max(want, probe_want)
+            lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
+                                     down_per_s=0.15)
         else:
-            lever = self._slew_lever(max(0.0, min(0.6, want)), up_per_s=0.05, down_per_s=0.15)
-        if state.on_ground and gs < 2.0 and target_kt > 0.0 and lever > 0.05:
+            overspeed_cut = state.on_ground \
+                and gs > target_kt + overspeed_margin
+            lever = self._slew_lever(
+                max(0.0, min(0.6, want)), up_per_s=0.05,
+                down_per_s=0.60 if swinging or overspeed_cut else 0.15)
+        # What a pull-away took is what the next one starts with: the
+        # lever under way while the wheels were still stopped is noted,
+        # and the first pass over two knots writes it down -- bounded,
+        # so a pull-away measured against a chock does not poison it.
+        if state.on_ground and gs < 2.0 and target_kt > 0.0 \
+                and lever > 0.05 and not (tight_turn or swinging):
             self._broke_lever = lever
         elif gs >= 2.0 and getattr(self, "_broke_lever", None) is not None:
             took = self._broke_lever
             self._broke_lever = None
             adapt = getattr(self, "_adapt", None)
-            if adapt is not None:
-                adapt.learn("taxi.breakaway", max(0.15, min(0.50, took)), blend=0.5)
+            if adapt is not None and not (tight_turn or swinging):
+                # A lever that pulled the aeroplane through a braked
+                # corner is not a breakaway measurement: the inside
+                # wheel's drag, not free rolling resistance, is what it
+                # overcame. Learning it is how half throttle became the
+                # next pull-away's starting point.
+                adapt.learn("taxi.breakaway",
+                            max(0.15, min(0.50, took)), blend=0.5)
         d.throttle(lever)
         if state.on_ground:
+            # Fast is brought down on the brakes, not coasted out on the
+            # idle: a squeeze that grows with how far over the speed is,
+            # released again once it is not.
             brake = (min(0.5, 0.08 + (gs - target_kt) * 0.03)
                      if gs > target_kt + brake_margin_kt else 0.0)
-            if using_diff_brake:
+            # The inside wheel joins the steering where it can help: a
+            # taildragger at taxi speed, whose free-castering tail and
+            # unblown rudder have nothing to give; a castoring-nosewheel
+            # aeroplane, whose tiller never steers at all -- the Cirrus
+            # POH's "minimum differential braking" is the whole answer
+            # below rudder authority; and the apron pivot turn either
+            # gear flies on the inside brake.
+            if gs >= 1.0 \
+                    and (tail or castor or self._turn_commit
+                         or brake_turn):
+                # The law's demand, not ``sent``: a model whose pedal
+                # axis answers backwards still wants the inside wheel
+                # for the turn it is making, not the wire's sign. And
+                # the assist is a rolling turn's tool only: braked on
+                # the inside wheel at a standstill it is not a pivot,
+                # it is a chock -- the aeroplane sat on the runway's
+                # edge for over a minute holding exactly the brake that
+                # kept the nosewheel's turn from being made.
+                if castor and gs < 25.0:
+                    # The steering override flies the nosewheel directly
+                    # now; the inside brake that used to pivot the turn
+                    # is retired -- dragging it was the weave, the stalls
+                    # and the grass. Speed braking alone remains.
+                    add_left, add_right = 0.0, 0.0
+                    signed_brake = 0.0
+                elif castor:
+                    brake_rate = max(-rate_cap, min(rate_cap, rate_need))
+                    brake_amount = (0.0 if abs(brake_rate) < 0.75 else
+                                    min(0.25, abs(brake_rate)
+                                        / self._brake_authority_at(gs)))
+                    if gs < 10.0:
+                        # Minimum differential braking is a squeeze, not
+                        # a held quarter-pedal: more than this at walking
+                        # pace stops the inside tyre and pivots the airframe
+                        # around it, which is the donut rather than a turn.
+                        # But the squeeze scales with the turn being asked:
+                        # a firmer press against a full-rate demand is how
+                        # the corner is made at all -- the flat eight
+                        # percent cap measured out barely four percent on
+                        # the live SR22's learned authority, and its nose
+                        # never came onto the runway heading in minutes of
+                        # creeping.
+                        cap = 0.08 + 0.12 * min(
+                            1.0, abs(brake_rate) / max(1.0, rate_cap))
+                        brake_amount = min(brake_amount, cap)
+                        # And a demand worth answering at all is worth a
+                        # press the tyre can feel: single-digit braking is
+                        # noise against a rolling airframe in either sim,
+                        # whatever the learned authority divides out to.
+                        if brake_amount > 0.0:
+                            brake_amount = max(brake_amount, 0.08)
+                    add_left, add_right = ((0.0, brake_amount)
+                                           if brake_rate > 0.0 else
+                                           (brake_amount, 0.0))
+                    signed_brake = (brake_amount if brake_rate > 0.0
+                                    else -brake_amount)
+                else:
+                    add_left, add_right = tailwheel.brake_assist(rudder, gs)
+                    signed_brake = (add_right if add_right > 0.0
+                                    else -add_left)
                 self._brake_check(signed_brake, rate, gs)
-                d.brakes_split(max(brake, add_left), max(brake, add_right))
+                d.brakes_split(max(brake, add_left),
+                               max(brake, add_right))
             else:
                 d.brakes(brake)
+
 
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""

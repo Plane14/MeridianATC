@@ -82,7 +82,7 @@ def test_missing_or_wrong_platform_payload(tmp_path, source):
 
 
 def test_install_upgrade_uninstall_preserves_user_files(root, source):
-    (source / xp.INI).write_text("port=49010", encoding="utf-8")
+    (source / xp.INI).write_text("port=49020", encoding="utf-8")
     (source / "Resources/CSL").mkdir()
     (source / "Resources/CSL/README").write_text("stock", encoding="utf-8")
     target = xp.install(root, source)
@@ -144,15 +144,15 @@ def test_resolve_port_probes_disagreeing_inis(monkeypatch):
                      "version": "x", "csl_models": 1}}
     monkeypatch.setattr(xp, "probe", lambda host, port, timeout=.4: answers.get(port))
     # The install whose plugin actually answers is the running sim's.
-    assert xp.resolve_port(configured=49010) == 53000
+    assert xp.resolve_port(configured=49020) == 53000
     monkeypatch.setattr(xp, "plugin_ports", lambda: [52510])
-    assert xp.resolve_port(configured=49010) == 52510
+    assert xp.resolve_port(configured=49020) == 52510
     # Several silent installs are ambiguous; the config is the safer guess.
     monkeypatch.setattr(xp, "plugin_ports", lambda: [52510, 53000])
     monkeypatch.setattr(xp, "probe", lambda *a, **kw: None)
-    assert xp.resolve_port(configured=49010) == 49010
+    assert xp.resolve_port(configured=49020) == 49020
     monkeypatch.setattr(xp, "plugin_ports", lambda: [])
-    assert xp.resolve_port(configured=49010) == 49010
+    assert xp.resolve_port(configured=49020) == 49020
 
 
 def test_clean_uninstall_and_older_metadata(root, source):

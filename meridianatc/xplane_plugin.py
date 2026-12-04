@@ -139,7 +139,7 @@ def plugin_ports(path=None, *, home=None, localappdata=None) -> list[int]:
     return ports
 
 
-def resolve_port(host="127.0.0.1", configured=49010, timeout=.4) -> int:
+def resolve_port(host="127.0.0.1", configured=49020, timeout=.4) -> int:
     """The port the plugin link should use.
 
     When installed INIs list other ports, probe ``configured`` first so an
@@ -269,7 +269,7 @@ def _remove(path):
         path.unlink()
 
 
-def probe(host="127.0.0.1", port=49010, timeout=.4) -> dict | None:
+def probe(host="127.0.0.1", port=49020, timeout=.4) -> dict | None:
     """Request status only: never clear traffic or send an aircraft snapshot."""
     address = socket.gethostbyname(host)
     if address != "127.0.0.1":

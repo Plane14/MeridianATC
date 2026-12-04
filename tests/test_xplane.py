@@ -217,7 +217,7 @@ def test_transponder_ground_state_is_not_altitude(xp):
 
 
 @pytest.mark.parametrize("engine,helo,expected", [(0, 0, 0), (1, 0, 0), (2, 0, 5),
-                                                 (3, 0, 4), (4, 0, 1), (5, 0, 1),
+                                                 (3, 0, 2), (4, 0, 1), (5, 0, 1),
                                                  (6, 0, 4), (7, 0, 1), (8, 0, 5),
                                                  (9, 1, 3), (10, 0, 5), (99, 0, -1)])
 def test_engine_types(xp, engine, helo, expected):
@@ -966,3 +966,18 @@ def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
     state = link.read()
     assert state.rotor_rpm_pct == pytest.approx(322.5 / 313.0 * 100.0)
     assert state.eng_torque_pct == pytest.approx(6200.0 / 20557.0 * 100.0)
+
+def test_a_turbine_helicopter_uses_jet_fuel_weight(xp):
+    """The helicopter override renumbers a free turbine as helo-turbine;
+    it does not make the fuel avgas."""
+    server, link = xp
+    server.values.update({
+        DATAREFS["fuel_total_lb"][0]: 100,
+        EXTRA["xp_engine_type"]: 9,
+        EXTRA["helicopter"]: 1,
+    })
+    assert link.connect()
+    eventually(lambda: "helicopter" in link._values)
+    state = link.read()
+    assert state.engine_type == 3
+    assert state.fuel_total_gal == pytest.approx(100 * LB / 6.7)

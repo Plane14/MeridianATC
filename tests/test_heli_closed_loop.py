@@ -572,3 +572,27 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     clock[0] += 12.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)
+
+def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
+    from meridianatc.atc import autonomous_heli as mod
+    from meridianatc.atc.autonomous import AutonomousState
+
+    owner = SimpleNamespace(
+        config=SimpleNamespace(
+            immersion=SimpleNamespace(autonomous_pid=False)),
+        session=None, sim=None,
+        get_state=lambda: SimpleNamespace(), crew=Mock(), on_event=Mock(),
+        state=AutonomousState(), _send_event=Mock(), _emit=Mock(),
+        _use_pids=False, _transition=Mock())
+    session = SimpleNamespace(
+        aircraft=SimpleNamespace(type_code="R44"),
+        cruise_altitude_ft=3000.0,
+        destination=SimpleNamespace(lat=45.0, lon=5.0, elev_ft=4500.0,
+                                    ident="LFLJ"))
+    owner.session = session
+    heli = mod.RotorcraftFlight(owner)
+
+    heli.begin(session)
+
+    assert heli.state.pattern_alt_ft == 4500.0 + mod.PATTERN_AGL_FT
+    assert heli.state.cruise_alt_ft >= heli.state.pattern_alt_ft

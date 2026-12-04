@@ -86,7 +86,7 @@ class PlumbingMixin:
                                        * float(getattr(state,
                                                        "design_vc_kt",
                                                        0.0) or 0.0)),
-                    "approach_kt": float(getattr(state, "design_vs1_kt", 0.0)
+                    "approach_kt": float(getattr(state, "design_vs0_kt", 0.0)
                                          or 0.0) * 1.3,
                     "descend_fpm": float(
                         getattr(state, "typical_descent_fpm", 0.0) or 0.0),
@@ -186,12 +186,15 @@ class PlumbingMixin:
         s.vr_kt = float(self._speeds.vr or 0.0)
         s.v2_kt = float(self._speeds.v2 or 0.0)
         s.vapp_kt = float(self._speeds.vapp or 0.0)
-        # The model's own stall speed is a floor under the approach speed:
-        # a table figure below 1.25 times Vs1 is a bug in the table, not a
-        # fast approach.
-        vs1 = float(getattr(state, "design_vs1_kt", 0.0) or 0.0)
-        if vs1 > 0 and (not s.vapp_kt or s.vapp_kt < vs1 * 1.25):
-            s.vapp_kt = vs1 * 1.25
+        # The model's own landing-configuration stall speed is a floor
+        # under the approach speed: Vapp is the 1.3 Vso margin, not a
+        # margin over the clean Vs1. X-Plane's SR22 publishes the clean
+        # figure high enough that the old Vs1 floor turned the handbook's
+        # 80-knot final into 92.5 knots -- far too much energy for a
+        # 1,500 ft strip.
+        vs0 = float(getattr(state, "design_vs0_kt", 0.0) or 0.0)
+        if vs0 > 0 and (not s.vapp_kt or s.vapp_kt < vs0 * 1.3):
+            s.vapp_kt = vs0 * 1.3
         s.climb_kt = self.performance.climb_kt
         self._speeds_code = code
         self._speeds_computed = True

@@ -97,6 +97,12 @@ OSC_WINDOW_S, OSC_FLIPS = 15.0, 6
 #: allowed to alternate in quick succession.
 BUMP_GAP_S = 7.0
 
+#: How long a loop must hold inside its deadband, off its output clamps,
+#: before the output is trim rather than a transient crossing. A porpoising
+#: lever passes through the speed window twice a cycle; neither crossing is
+#: the power the aeroplane settles at.
+TRIM_SETTLE_S = 3.0
+
 #: How fast a trim observation is blended in: an exponential blend, so a
 #: single odd phase cannot move a trim that took a flight to learn.
 TRIM_BLEND = 0.10
@@ -114,6 +120,8 @@ ASSIST_LO, ASSIST_HI = 0.55, 1.8
 #: off once it has collapsed under its recent size, and drifts back to
 #: neutral between the two, per second of evidence.
 ASSIST_UP_S, ASSIST_DOWN_S, ASSIST_HOME_S = 0.45, 0.9, 1.5
+#: How long a sign reversal is protected before it may be pressed hard again.
+ASSIST_REVERSAL_S = 1.0
 
 #: The trailing figure the "is the error coming in" question is asked
 #: against: an exponential of |error| at this per-second blend -- slow
@@ -125,13 +133,15 @@ ERR_REF_BLEND_S = 0.5
 #: pilot who flies everything does not grow the file without limit.
 MAX_MODELS = 200
 
-#: Stored-learning format. Version two follows two measurement fixes:
+#: Stored-learning format. Version three follows three measurement fixes:
 #: PID scales used to grow merely for sitting on a clamp even while the
-#: error was closing, and steering authority counted alternating sides of
-#: a weave as valid samples. Values written by those measurements are not
-#: a safe starting point, so an older store keeps its polarities and
-#: trims but relearns scales and steering authority from clean evidence.
-STORE_SCHEMA = 2
+#: error was closing, steering authority counted alternating sides of a
+#: weave as valid samples, and trims were written while an oscillating
+#: lever crossed its deadband. Values written by those measurements are
+#: not a safe starting point, so an older store keeps its polarities and
+#: unrelated scalars but relearns trims, scales and steering authority
+#: from clean evidence.
+STORE_SCHEMA = 3
 
 
 def _store_path() -> Path:
@@ -290,10 +300,17 @@ class Adaptation:
             # are not merely stale, they are the wrong physical quantity.
             found.trims.pop("vertical", None)
             if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
+                # Schema three is the trim/scale measurement fix. Values
+                # written before it include exactly the poison seen live:
+                # throttle and taxi gains at their upper stop, and lever
+                # positions captured while a porpoise crossed its speed
+                # deadband. Neither is safe seed memory.
+                found.trims = {}
                 found.scales = {}
                 found.values = {
                     k: v for k, v in found.values.items()
-                    if not k.startswith("steer.authority")}
+                    if not k.startswith("steer.authority")
+                    and k != "rotate.pitch"}
         except (TypeError, ValueError):
             return cls()
         return found
@@ -332,12 +349,15 @@ class AdaptivePid(Pid):
         # The instant assist and the error reference it is judged
         # against: neutral and unreferenced until the first pass.
         self._assist = 1.0
+        self._assist_sign = 0
+        self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
         self._vtime = 0.0
         self._last_err: float | None = None
         self._osc_samples: list[tuple[float, float]] = []
         self._learns_trim = channel not in TRIMLESS_CHANNELS
+        self._settled_t = 0.0
         if terms.ki:
             self.reset()
 
@@ -404,9 +424,24 @@ class AdaptivePid(Pid):
         self._err_ref = (size if not ref
                          else ref + (size - ref)
                          * min(1.0, dt * ERR_REF_BLEND_S))
+        sign = (err > 0.0) - (err < 0.0)
+        reversed_sign = bool(sign and self._assist_sign
+                             and sign != self._assist_sign)
+        if sign:
+            self._assist_sign = sign
         if not err:
             # In the deadband: the hand is already neutral, no opinion.
             self._assist += (1.0 - self._assist) * min(1.0, dt * 2.0)
+        elif reversed_sign or self._assist_reversal_s > 0.0:
+            # The error has crossed onto the other side: the correction
+            # has already done its work. Do not press harder against the
+            # new sign -- that is the second half of a pilot-induced
+            # oscillation. Bring the hand back to neutral for the first
+            # second after the crossing; if the new error is a real step
+            # rather than overshoot it can earn a firmer press after that.
+            if reversed_sign:
+                self._assist_reversal_s = ASSIST_REVERSAL_S
+            self._assist += (1.0 - self._assist)                 * min(1.0, dt * ASSIST_HOME_S)
         elif ref > 0.0 and size <= ref * 0.45:
             # Collapsed to under half of where it was: arriving -- ease
             # off so it lands rather than drives through.
@@ -418,16 +453,24 @@ class AdaptivePid(Pid):
             # Coming in but not yet arrived: back toward a neutral hand.
             self._assist += (1.0 - self._assist) \
                 * min(1.0, dt * ASSIST_HOME_S)
+        self._assist_reversal_s = max(0.0, self._assist_reversal_s - dt)
         return self._assist
 
     def _learn(self, error: float, out: float, dt: float, now: float) -> None:
         t = self.terms
         err = 0.0 if abs(error) < t.deadband else error
 
-        # Inside the deadband the output that is holding is the trim.
-        if self._learns_trim and t.ki and not err:
-            self._adapt.learn_trim(self.channel, out,
-                                   blend=min(dt * TRIM_BLEND, 0.25))
+        # Inside the deadband the output that is holding is the trim --
+        # holding, not crossing. Clamp positions are disqualified too:
+        # trim is where the control rests, never where the travel stops.
+        clamped = (t.high < math.inf and out >= t.high - 1e-9)             or (t.low > -math.inf and out <= t.low + 1e-9)
+        if self._learns_trim and t.ki and not err and not clamped:
+            self._settled_t += dt
+            if self._settled_t >= TRIM_SETTLE_S:
+                self._adapt.learn_trim(self.channel, out,
+                                       blend=min(dt * TRIM_BLEND, 0.25))
+        else:
+            self._settled_t = 0.0
 
         bounded = t.high < math.inf and t.low > -math.inf
         if not bounded:
@@ -482,7 +525,15 @@ class AdaptivePid(Pid):
             self._flips.clear()
             self._sat_t = 0.0
         elif self._sat_t >= SAT_S:
-            self._bump(SCALE_UP, now)
+            # A hard-clamped actuator is already at all the authority it
+            # has. Scaling the gains cannot make ninety-seven per cent
+            # throttle into a hundred and ten; on an integrating channel
+            # it only makes the next unsaturated second hotter. Such a
+            # channel's unanswered saturation is a performance or energy
+            # problem, not a gain measurement. P-only channels may still
+            # learn firmer authority this way.
+            if not self._base_terms.ki:
+                self._bump(SCALE_UP, now)
             self._sat_t = 0.0
 
     def _bump(self, factor: float, now: float) -> bool:
@@ -504,14 +555,12 @@ class AdaptivePid(Pid):
         return True
 
     def reset(self, output: float | None = None) -> None:
-        # Only persist converged output into learned trim on an open phase reset
-        # (not when overriding with an explicit output like 0.0 after overspeed,
-        # and not while saturated or mid-error transient).
+        # What the loop converged to is learned before it is forgotten,
+        # but only an open reset of a trim-learning channel can write it:
+        # an explicit output is a caller's override, not convergence, and
+        # a transient crossing of the deadband is not a resting lever.
         t = self._base_terms
-        settled = (
-            self._last_err is not None
-            and abs(self._last_err) <= max(t.deadband, 0.5)
-        )
+        settled = self._settled_t >= TRIM_SETTLE_S
         if (
             output is None
             and self._adapt.enabled
@@ -530,9 +579,12 @@ class AdaptivePid(Pid):
         self._osc_samples.clear()
         self._last_sign = 0
         self._assist = 1.0
+        self._assist_sign = 0
+        self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
         self._last_err = None
+        self._settled_t = 0.0
         # The learned trim preloads the integrator only: ``_out`` stays
         # cleared so a caller's bumpless transfer still wins, and the
         # loop's first real update opens near the trim the model wants

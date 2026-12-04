@@ -240,7 +240,8 @@ class SetupMixin:
         # model (traffic.xplane_renderer). A renderer switch rebuilds the
         # link; the setting is restart-gated, so this is the cold path.
         renderer = self.config.traffic.xplane_renderer
-        native = xplane and renderer in ("native", "hybrid")
+        native = xplane and (renderer in ("native", "hybrid")
+                             or getattr(self, "_xplane_csl_fallback", False))
         if (xplane != isinstance(self.simtraffic, XPlaneTraffic)
                 or (xplane and native != getattr(self.simtraffic, "native", False))
                 or (xplane and (renderer == "hybrid")
@@ -309,6 +310,21 @@ class SetupMixin:
             if hasattr(self.source, "set_plugin_bridge"):
                 self.source.set_plugin_bridge(self.simtraffic)
             drawing = self.simtraffic.attach()
+            if (renderer == "csl" and type(self.simtraffic) is XPlaneTraffic
+                    and not drawing and self.simtraffic.available
+                    and not self.simtraffic._status.get("csl_models", 0)
+                    and self.simtraffic._status.get("native_cap")):
+                # No CSL pack is not no traffic. The plugin can fly
+                # X-Plane's own AI slots without one; leaving the CSL
+                # writer attached instead makes every live aeroplane an
+                # XPMP2 match failure and nothing appears outside. Prefer
+                # the native fleet for this run, while keeping the pilot's
+                # CSL preference for a simulator that does have models.
+                log.warning("MeridianATC-XP has no CSL models; using "
+                            "X-Plane's native traffic fleet for this run")
+                self._xplane_csl_fallback = True
+                self.simtraffic.detach()
+                return self.attach_simulator_traffic()
             if not drawing and self.simtraffic.enabled:
                 self._warn_xplane_traffic()
             self._warn_xplane_only_msfs()

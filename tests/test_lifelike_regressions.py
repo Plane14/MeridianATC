@@ -1085,7 +1085,7 @@ def test_below_the_descent_path_the_level_is_kept_not_dove_past():
     fo.session.assigned_altitude_ft = None
     fo._phase_descent(state, 100.0)
     vs = fo._apply_flight_director.call_args.kwargs["vs_fpm"]
-    assert vs >= 0.0 and vs <= 300.0
+    assert vs == 0.0
 
 
 def test_a_filed_crossing_composes_into_the_descent_path():
@@ -1115,7 +1115,7 @@ def test_a_continuous_descent_asks_the_rate_hold_not_level_change():
     """On a managed autopilot with a working level-change the descent
     phase still hands the axis to the VS hold -- FLCH pitches for the
     preselect, which is the floor, and the path is never flown."""
-    fo, state = _descending_fo(9000.0)
+    fo, state = _descending_fo(12770.0)
     fo.session.assigned_altitude_ft = None
     fo._apply_flight_director = (
         type(fo)._apply_flight_director.__get__(fo, type(fo)))

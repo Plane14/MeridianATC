@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import math
+import time
+
 from ._shared import (
     approach_flight,
     auto_nav,
@@ -510,18 +513,46 @@ class ApproachExecMixin:
         rwy_hdg = self.state.runway_heading
         heading = self._magnetic(rwy_hdg, state)
         if getattr(state, "has_position", False):
-            gate = project(self.state.runway_lat, self.state.runway_lon,
-                           (rwy_hdg + 180.0) % 360.0, 10.0)
-            far = project(
-                self.state.runway_lat, self.state.runway_lon, rwy_hdg,
-                max(approach_flight.PAST_THRESHOLD_NM,
-                    (self.state.runway_length_ft or 0.0) / 6076.0))
-            steer = auto_nav.path_steering(
-                state.latitude, state.longitude, [gate, far],
-                lookahead_m=self._final_lookahead_m(state))
-            if steer and steer.get("heading") is not None:
+            # The centreline is flown the way a localizer is flown:
+            # the correction is the angle that closes the cross-track
+            # error over the distance still to run, capped at a thirty-
+            # degree intercept. Pure pursuit never did the last mile:
+            # its lookahead stretches with the distance out, the intercept
+            # shallows the closer the runway gets, and the aeroplane
+            # arrives beside the centreline flying the right heading --
+            # the live EDNK final touched down twenty-nine metres right
+            # of it, off a runway fifteen metres wide, never having
+            # been on the pavement at all.
+            offset = self._centreline_offset_m(state)
+            if offset is not None:
+                # The correction reference is a fixed few hundred
+                # metres, not a share of the distance still to run:
+                # scaled by the range it is the direct line to the
+                # threshold flown at a shallowing angle, and an offset
+                # final never actually gets onto the line -- the way
+                # the closed-loop circuit rejoin four hundred metres
+                # off still had seventy in hand a mile out. A pilot
+                # intercepts at a real angle and holds it until
+                # established; seven hundred and fifty metres of
+                # reference is that, capped at thirty degrees.
+                corr = math.degrees(math.atan2(offset, 750.0))
+                corr = max(-30.0, min(30.0, corr))
                 heading = self._magnetic(
-                    self._into_wind(state, steer["heading"]), state)
+                    self._into_wind(state, (rwy_hdg - corr) % 360.0),
+                    state)
+            else:
+                gate = project(self.state.runway_lat, self.state.runway_lon,
+                               (rwy_hdg + 180.0) % 360.0, 10.0)
+                far = project(
+                    self.state.runway_lat, self.state.runway_lon, rwy_hdg,
+                    max(approach_flight.PAST_THRESHOLD_NM,
+                        (self.state.runway_length_ft or 0.0) / 6076.0))
+                steer = auto_nav.path_steering(
+                    state.latitude, state.longitude, [gate, far],
+                    lookahead_m=self._final_lookahead_m(state))
+                if steer and steer.get("heading") is not None:
+                    heading = self._magnetic(
+                        self._into_wind(state, steer["heading"]), state)
         self._apply_flight_director(
             state,
             altitude=self._final_alt_bug(self._field_elevation(state)),
@@ -715,8 +746,10 @@ class ApproachExecMixin:
             # the intercept caps at thirty degrees, which closes the
             # width over width/tan30 of along-track, and the turn in
             # round the base consumes a mile or two of it before the
-            # wings are even pointing down the final. A final that
-            # cannot close is a go-around designed in.
+            # wings are even pointing down the final -- the live EDME
+            # join, rolled out five miles out with two of width, still
+            # closing when the threshold came. A final that cannot
+            # close is a go-around designed in.
             geometry = width * 1.75 + 2.0 if light else                 width * 1.75 + 2.5 if not fast else width * 1.75 + 3.0
             base = max(3.0 if light else 5.0 if not fast else 6.0,
                        geometry)
@@ -746,14 +779,57 @@ class ApproachExecMixin:
         # half of it.
         path = self._rejoin_path
         reach = 0.3 if light else 0.6 if not fast else 1.0
-        while len(path) > 1 and state.distance_to(*path[0]) < reach:
+        # A point inside the turn circle is never reached and never
+        # passed abeam: the bearing sits a constant few tens of degrees
+        # off the nose while the aeroplane flies the circle round it --
+        # the live EDME join orbited a base point for six minutes at a
+        # steady thirty off the heading. Time on the point is the
+        # honest test: a full circle at circuit speed is under two
+        # minutes, and a point still ahead after that is being orbited,
+        # not approached. Sequence past it -- the legs that follow are
+        # the ones that matter.
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        pursue_cap = max(60.0, min(120.0, 360.0 /
+                                   max(1.5, (gs or 90.0) / 62.0)))
+        since = getattr(self, "_circuit_pursue", None)
+        if since is None or getattr(self, "_circuit_pursue_pt",
+                                    None) != tuple(path[0]):
+            self._circuit_pursue_pt = tuple(path[0])
+            self._circuit_pursue = time.monotonic()
+        elif time.monotonic() - since > pursue_cap:
             path.pop(0)
+            self._circuit_pursue = None
+            self._circuit_pursue_pt = None
+            log.info("circuit point orbited, sequenced past, %d to go",
+                     len(path))
+        while len(path) > 1:
+            near = state.distance_to(*path[0])
+            if near < reach:
+                path.pop(0)
+                log.info("circuit point reached, %d to go", len(path))
+                continue
+            # Passed abeam counts as reached, the same fly-by the
+            # enroute sequencing learned: a point that slips behind the
+            # wing inside a mile and a half is turned for from where
+            # the aeroplane is, not flown back to -- chasing it round
+            # pulls the aeroplane inside its own turn circle, and the
+            # base that never captured is the final that never
+            # converges.
+            if near < 1.5:
+                bearing = auto_nav.bearing_deg(
+                    state.latitude, state.longitude, *path[0])
+                track = getattr(state, "track_true", None)                     or state.heading_true or 0.0
+                off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+                if off > 100.0:
+                    path.pop(0)
+                    log.info("circuit point passed abeam, %d to go",
+                             len(path))
+                    continue
+            break
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
         self._hold_level(
-            state, max(pattern_ft, min(state.altitude_ft or 0.0,
-                                       self.state.missed_alt_ft
-                                       or pattern_ft)),
+            state, max(pattern_ft, self.state.missed_alt_ft or pattern_ft),
             self._magnetic(self._into_wind(state, heading), state), speed)
         return True
 

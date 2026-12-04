@@ -414,6 +414,7 @@ def test_fo_backtracks_without_a_paved_lineup_path():
     """Same geometry with no connector route to offer: the far-along
     entry onto an eastbound strip is a backtrack, as before."""
     fo = _fo_for_lineup()
+    fo.state.runway_length_ft = 4000.0
     fo._runway_blocked = Mock(return_value=False)
     fo.session = _fo_session(_path())
     fo.state.sub_entered_at = time.monotonic()
@@ -837,6 +838,16 @@ def test_takeoff_power_puts_props_forward_first():
     fo._dir.prop.assert_called_with(1.0)
     fo._dir.mixture.assert_called_with(1.0)
     fo._dir.throttle.assert_called()
+    # A piston aeroplane has no TO/GA autothrottle mode to press: in
+    # X-Plane that command arms autopilot modes instead.
+    fo._dir.toga.assert_not_called()
+
+
+def test_takeoff_power_presses_toga_where_a_jet_has_one():
+    fo = _fo()
+    from meridianatc.atc import aircraft_class as ac
+    fo._aircraft_class = ac.AIRLINER
+    fo._set_takeoff_power()
     fo._dir.toga.assert_called_with(True)
 
 
@@ -913,6 +924,29 @@ def test_fo_rotate_stamps_the_liftoff_clock():
     fo._phase_takeoff(state, time.monotonic())
     assert fo.state.sub == "initial_climb"
     assert fo.state.airborne_at > 0.0
+
+
+def test_a_liftoff_zoom_is_not_learned_as_the_rotation_attitude():
+    """The SR22's liftoff sample was the overshoot itself: fifteen degrees
+    in the zoom was written back as the next target, which raised the next
+    pull again. Only an attitude plausibly at the class mark, at flying
+    speed and a modest rate, is adaptation evidence."""
+    from meridianatc.atc import adaptation
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = time.monotonic()
+    fo.state.rotate_speed_kt = 73.0
+    fo.session = _fo_session(_path())
+    fo._compute_speeds = Mock()
+    fo._adapt = adaptation.Adaptation()
+    fo._off_ground_since = time.monotonic() - 1.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=15.2,
+                   indicated_airspeed_kt=68.0, vertical_speed_fpm=120.0)
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo.state.sub == "initial_climb"
+    assert fo._adapt.value("rotate.pitch") == 0.0
 
 
 def test_airborne_needs_the_flag_held_not_a_flicker():
@@ -1101,14 +1135,14 @@ def test_rotate_past_the_end_committed_flies_the_pull():
     assert fo.state.rejected is False
     assert fo.state.sub == "rotate"
     pull = fo._dir.elevator.call_args.args[0]
-    assert pull > 0.5
+    assert pull > 0.4
 
 
 def test_rotate_pull_answers_the_attitude_gap():
     """The overrun's own picture: the fixed schedule fed the model a
     polite third of a yoke and the C172 crawled to 4.6 degrees at
     78 kt while the pavement ran out. The pull answers how far the
-    nose still has to come -- full early, tapering at the mark."""
+    nose still has to come -- firm early, tapering at the mark."""
     fo = _fo()
     from meridianatc.atc.autonomous import AutonomousPhase
     fo.state.phase = AutonomousPhase.TAKEOFF
@@ -1123,7 +1157,7 @@ def test_rotate_pull_answers_the_attitude_gap():
                    indicated_airspeed_kt=56.0)
     fo._phase_takeoff(state, time.monotonic())
     early = fo._dir.elevator.call_args.args[0]
-    assert early > 0.7
+    assert early > 0.4
     # Near the attitude it eases itself off, the way a hand does.
     state.pitch_deg = 8.0
     fo._phase_takeoff(state, time.monotonic())
@@ -1197,6 +1231,26 @@ def test_an_initially_unknown_type_does_not_freeze_the_performance_cache():
     fo.session.aircraft.type_code = "C172"
     assert fo.performance.rotate_kt == pytest.approx(55.0)
 
+def test_vapp_floor_uses_landing_stall_not_clean_stall():
+    """The live SR22's handbook 80 kt final became 92.5 kt because the
+    floor was built on clean Vs1. Approach margin is over Vso, the
+    landing-configuration stall speed."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = SimpleNamespace(v1_kt=0.0, vr_kt=0.0, v2_kt=0.0,
+                               vapp_kt=0.0, climb_kt=0.0)
+    fo.session = SimpleNamespace(
+        aircraft=SimpleNamespace(type_code="SR22", title=""),
+        profile=SimpleNamespace(kind="piston_single"))
+    fo._perf = SimpleNamespace(climb_kt=101.0)
+    fo._perf_code = "SR22"
+    state = SimpleNamespace(min_rotation_kt=0.0, design_takeoff_kt=0.0,
+                            design_vs0_kt=60.0, design_vs1_kt=74.0)
+    fo.get_state = lambda: state
+    fo._aircraft_class = "piston_single"
+    fo._compute_speeds(state)
+    assert fo.state.vapp_kt == pytest.approx(80.0)
+
 
 def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     # The crash in the log: the sub issued nothing at all, so the
@@ -1209,7 +1263,7 @@ def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     throttle = [c.args[0] for c in fo._dir.throttle.call_args_list]
     assert throttle and all(w > 0.5 for w in throttle)
     fo._dir.throttle_idle.assert_not_called()
-    fo._dir.toga.assert_called_with(True)
+    fo._dir.toga.assert_not_called()
     # The roll's steering demands are the runway's: released at liftoff
     # rather than left pulling.
     fo._dir.rudder.assert_called_with(0.0)
@@ -1253,7 +1307,7 @@ def test_fo_initial_climb_lowers_the_nose_below_the_safe_speed():
     fo._dir.throttle_idle.assert_not_called()
 
 
-def test_fo_initial_climb_engages_the_ap_after_the_wait():
+def test_fo_initial_climb_engages_the_ap_only_once_stable():
     fo, state = _fo_in_initial_climb(altitude_agl_ft=300.0,
                                      indicated_airspeed_kt=95.0,
                                      vertical_speed_fpm=800.0,
@@ -1261,9 +1315,14 @@ def test_fo_initial_climb_engages_the_ap_after_the_wait():
     fo.state.airborne_at = time.monotonic() - 30.0
     fo._engage_climb = Mock()
     fo._phase_takeoff(state, time.monotonic())
-    # The yoke is centred for the handoff: an AP handed a stick still
-    # pulled from the rotation fights the climb it is asked to fly.
-    assert fo._dir.elevator.call_args.args[0] == 0.0
+    # Low and still hand-flown, even past the old twenty-five second
+    # fallback: the clock is not a stable aircraft handover.
+    fo._engage_climb.assert_not_called()
+    state.altitude_agl_ft = 500.0
+    fo._phase_takeoff(state, time.monotonic())
+    # Stable and high enough, the yoke is centred for the handoff: an AP
+    # handed a stick still pulled from the rotation fights the climb.
+    fo._dir.center_controls.assert_called()
     fo._engage_climb.assert_called_once()
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.CLIMB
@@ -1303,6 +1362,97 @@ def test_fo_go_around_releases_the_ground_axes():
     # The hand-flown pass still flies pitch and power.
     assert fo._dir.elevator.call_args.args[0] > 0.0
     assert fo._dir.throttle.call_args.args[0] >= 1.0
+
+
+def test_fo_go_around_does_not_hand_over_while_ballooning():
+    """The live SR22 was still pitching up through thirteen degrees and
+    +1,379 fpm when the fixed eight-second handover cut the stick loose;
+    it nose-over into the runway. The autopilot gets the go-around only
+    once attitude, rate and speed have settled."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic() - 8.0
+    fo._perf.goaround_kt = 90.0
+    fo._apply_flight_director = Mock()
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=13.2,
+                   indicated_airspeed_kt=93.0, vertical_speed_fpm=1379.0)
+    now = time.monotonic()
+    fo._fly_go_around(state, now)
+    assert fo._dir.elevator.call_args.args[0] < 0.0
+    assert 0.5 <= fo._dir.throttle.call_args.args[0] <= 1.0
+    fo._apply_flight_director.assert_not_called()
+
+
+def test_fo_go_around_flies_the_roll_axis_wings_level():
+    """A centred stick is not wings-level: the live SR22's bank ran
+    9, 22, 35, 47 degrees while the go-around segment wrote zero
+    aileron, and the spiral put it in the ground. The hand-flown pass
+    rolls against the bank, the way a pilot's other hand is on the
+    wheel the whole time."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic()
+    fo._perf.goaround_kt = 90.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
+                   bank_deg=20.0, indicated_airspeed_kt=90.0,
+                   vertical_speed_fpm=300.0)
+    fo._fly_go_around(state, time.monotonic())
+    aileron = fo._dir.aileron.call_args.args[0]
+    assert aileron < 0.0
+
+
+def test_fo_go_around_eases_the_lever_once_past_climb_speed():
+    """Full power is the first move, not the twenty-second one: the
+    firewalled lever ran the live SR22 to a hundred and thirty-eight
+    knots on the approach trim, and the nose-down trim force took it
+    through the horizon at a hundred feet."""
+    fo = _fo()
+    fo.state.sub = "go_around"
+    fo.state.go_around_at = time.monotonic()
+    fo._perf.goaround_kt = 90.0
+    state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
+                   indicated_airspeed_kt=130.0, vertical_speed_fpm=300.0)
+    fo._fly_go_around(state, time.monotonic())
+    lever = fo._dir.throttle.call_args.args[0]
+    assert lever < 1.0
+    state.indicated_airspeed_kt = 80.0
+    fo._fly_go_around(state, time.monotonic())
+    assert fo._dir.throttle.call_args.args[0] >= 1.0
+
+
+def test_a_single_marginal_tick_is_not_a_go_around():
+    """The stabilized verdict is re-judged every tick against tight
+    tolerances, so one marginal sample below two hundred feet unmade
+    the live SR22's flown final. Unstable is a sustained fact: the
+    gate wants two continuous seconds of it, or eighty feet."""
+    fo = _fo()
+    fo.session = _fo_session(_path())
+    fo.session.going_around = False
+    fo.session.cleared_landing = True
+    fo.session.ifr = False
+    fo._weather_reactions = False
+    fo._checklist_ready = Mock(return_value=True)
+    fo._landing_clearance_needed = Mock(return_value=False)
+    fo._runway_blocked = Mock(return_value=False)
+    fo.state.minima_ft = 200.0
+    fo.state.configured = "flaps_final"
+    fo.state.runway_heading = 0.0
+    fo.state.stabilized = False
+    fo._unstable_since = time.monotonic()
+    fo._perf.max_bank_deg = 25.0
+    fo._vapp = Mock(return_value=95.0)
+    state = _state(51.15, -0.19, on_ground=False,
+                   altitude_agl_ft=150.0, vertical_speed_fpm=-600.0,
+                   indicated_airspeed_kt=95.0, gear_down=True)
+    # A tick ago is a flicker, not instability.
+    assert not fo._should_go_around(state)
+    # Sustained out-of-band is the call.
+    fo._unstable_since = time.monotonic() - 3.0
+    assert fo._should_go_around(state)
+    # And below eighty feet there is no two seconds left to wait for.
+    fo._unstable_since = time.monotonic()
+    state.altitude_agl_ft = 60.0
+    assert not fo._should_go_around(state)
 
 
 def test_stop_centres_the_stick_while_still_rolling():

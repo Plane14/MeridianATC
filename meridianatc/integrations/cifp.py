@@ -77,11 +77,15 @@ RNAV_TYPES = {4, 5, 6}
 # The approach final segment's route type letter names the approach kind;
 # "A" is a transition feeding the final.
 _APPROACH_KIND = {
-    "B": "LOC BC", "D": "VOR/DME", "E": "VOR", "F": "NDB/DME",
-    "G": "NDB", "H": "RNP", "I": "ILS", "J": "GLS", "K": "LDA",
-    "L": "LOC", "N": "NDB", "P": "RNAV", "Q": "RNAV", "R": "RNAV",
-    "S": "RNAV", "T": "RNAV", "U": "SDF", "V": "VOR",
-    "W": "SDF", "X": "LOC", "Y": "SDF", "Z": "MLS",
+    # ARINC 424 5.7 / table 5-8. "A" is a transition and "Z" a missed
+    # approach segment, so neither appears here; X-Plane's files carry
+    # the missed legs inside the final's route type instead. GPS (P)
+    # is the older charting of what the controller now calls RNAV.
+    "B": "LOC BC", "D": "VOR/DME", "F": "FMS", "G": "IGS",
+    "H": "RNP", "I": "ILS", "J": "GLS", "L": "LOC", "M": "MLS",
+    "N": "NDB", "P": "RNAV", "Q": "NDB/DME", "R": "RNAV",
+    "S": "VOR/DME", "T": "TACAN", "U": "SDF", "V": "VOR",
+    "X": "LDA",
 }
 
 # Waypoint description code (4.1.9.1 cols 40-43): the fourth character is
@@ -574,8 +578,12 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
     reader = _LegReader(af, fixes, navaids, ident)
     groups = _leg_groups(af.legs["APPCH"])
     finals: list[tuple[str, str, list[int], list[list[str]]]] = []
-    for (rtype, proc_ident, _trans), rows in groups.items():
-        if rtype == "A" or not proc_ident or not rows:
+    feeders: dict[tuple[str, str], list[tuple[int, list[str]]]] = {}
+    for (rtype, proc_ident, trans), rows in groups.items():
+        if not proc_ident or not rows:
+            continue
+        if rtype == "A":
+            feeders.setdefault((proc_ident, trans), []).extend(rows)
             continue
         finals.append((rtype, proc_ident, [p for p, _f in rows],
                        [f for _p, f in rows]))
@@ -607,12 +615,21 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
                         lines.add({"LNAV+V": "LNAV/VNAV",
                                    "CIRCLE": "CIRCLING",
                                    "RNP": "RNAV"}.get(word, word))
+        transitions = []
+        for (feeder_proc, trans_name), trans_rows in sorted(feeders.items()):
+            if feeder_proc != proc_ident or not trans_rows:
+                continue
+            trans_legs = [reader.leg(i, f) for i, f in enumerate(
+                f for _p, f in sorted(trans_rows, key=lambda pf: pf[0]))]
+            transitions.append(ProcedureTransition(
+                name=trans_name, runway=runway, legs=tuple(trans_legs)))
         found.add_procedure(Approach(
             kind, runway, _approach_suffix(proc_ident), frozenset(lines),
             float(faf_ft), float(missed_ft),
             missed_legs=tuple(leg for leg in legs
                               if leg.index > map_index),
-            legs=tuple(leg for leg in legs if leg.index <= map_index)))
+            legs=tuple(leg for leg in legs if leg.index <= map_index),
+            transitions=tuple(transitions)))
     return found if found.procedures else None
 
 

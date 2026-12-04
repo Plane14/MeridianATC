@@ -77,6 +77,42 @@ def test_gain_grows_when_saturated_and_unanswered():
     assert pid.terms.kp == pytest.approx(1.0 * adapt.scale("collective"))
 
 
+
+def test_a_deadband_crossing_is_not_trim_until_the_loop_settles():
+    """A hunting lever passes through the speed window twice a porpoise.
+    Neither crossing is the resting power; only a output held inside the
+    deadband, off the clamps, is allowed into the persistent trim."""
+    adapt = Adaptation()
+    pid = AdaptivePid("throttle", adapt,
+                      PidTerms(kp=0.1, ki=0.5, deadband=0.5,
+                               low=0.0, high=1.0),
+                      clock=Clock())
+    pid.reset(output=0.8)
+    for _ in range(4):                  # one second: a crossing, not trim
+        pid.update(0.0, dt=0.25)
+    pid.reset()
+    assert adapt.trim("throttle") == pytest.approx(0.0)
+    pid.reset(output=0.8)
+    for _ in range(16):                 # four settled seconds is trim
+        pid.update(0.0, dt=0.25)
+    pid.reset()
+    assert adapt.trim("throttle") > 0.0
+
+
+def test_integral_gain_does_not_grow_against_a_hard_clamp():
+    """The live SR22 store reached 2.5x throttle and taxi gains because a
+    lever pinned at its physical stop was misread as under-gain. More gain
+    cannot create authority past the clamp; it only makes recovery hunt."""
+    adapt = Adaptation()
+    pid = AdaptivePid("throttle", adapt,
+                      PidTerms(kp=1.0, ki=0.2, deadband=1.0,
+                               low=0.0, high=1.0),
+                      clock=Clock())
+    for _ in range(40):
+        pid.update(50.0, dt=0.25)
+    assert adapt.scale("throttle") == pytest.approx(1.0)
+
+
 def test_saturation_while_the_error_closes_is_not_unanswered():
     """A clamped lever cannot press harder this instant. If the error is
     already shrinking, calling the loop under-gained merely teaches the
@@ -141,23 +177,27 @@ def test_store_round_trip(tmp_path, monkeypatch):
 
 def test_pre_fix_scale_and_authority_evidence_is_not_carried_forward():
     """Stores written before the measurement fixes can contain the exact
-    maxed scales and weave-measured authorities that made ground handling
-    worse. The migration keeps safe memory -- trims and control polarity --
-    but lets gains and steering authority be measured cleanly again."""
+    maxed scales, weave-measured authorities and porpoise-crossing trims
+    that made ground handling and speed control worse. The migration keeps
+    safe memory -- control polarity and measured authorities not tainted by
+    the weave -- but lets gains, trims and steering authority be measured
+    cleanly again."""
     old = Adaptation.from_dict({
         "trims": {"throttle": 0.33},
         "scales": {"taxi": 2.5, "throttle": 2.5},
         "signs": {"steer": 4},
         "values": {"steer.flip": 0.0, "steer.authority": 14.0,
-                   "steer.authority.3": 5.0, "taxi.breakaway": 0.3},
+                   "steer.authority.3": 5.0, "taxi.breakaway": 0.3,
+                   "rotate.pitch": 16.3},
     })
-    assert old.trim("throttle") == pytest.approx(0.33)
+    assert old.trim("throttle") == pytest.approx(0.0)
     assert old.signs["steer"] == 4
     assert old.scales == {}
     assert old.value("steer.authority") == 0.0
     assert old.value("steer.authority.3") == 0.0
     assert old.value("steer.flip") == 0.0
     assert old.value("taxi.breakaway") == pytest.approx(0.3)
+    assert old.value("rotate.pitch") == 0.0
 
 
 def test_same_type_different_titles_learn_apart():
@@ -272,6 +312,20 @@ def test_assist_softens_as_the_error_collapses():
     assert outs[0] > outs[-1]              # easing off, not stepping off
     assert outs[-1] < 0.1                  # softer than the plain pass
 
+
+def test_assist_softens_on_an_error_reversal():
+    adapt = Adaptation()
+    pid = AdaptivePid("throttle", adapt,
+                      PidTerms(kp=0.1, deadband=0.5, low=-2.0, high=2.0),
+                      clock=Clock())
+    for _ in range(12):
+        pid.update(8.0, dt=0.25)
+    before = pid._assist
+    for _ in range(4):
+        pid.update(-8.0, dt=0.25)
+    # The pass must not press harder into the overshoot merely because
+    # the new error is as large as the one just corrected.
+    assert pid._assist < before
 
 def test_assist_comes_home_when_there_is_nothing_to_press():
     adapt = Adaptation()

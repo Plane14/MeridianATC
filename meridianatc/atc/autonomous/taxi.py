@@ -247,7 +247,16 @@ class TaxiMixin:
         # slow aeroplane rejoins instead of cutting every junction the
         # way a fixed airliner lookahead does.
         gs = state.ground_speed_kt or 0.0
-        lookahead = max(30.0, min(auto_nav.TAXI_LOOKAHEAD_M,
+        from .. import tailwheel as _tw
+        castoring = _tw.is_castoring(state)
+        # Thirty metres of pursuit lead is an airliner apron habit. In a
+        # light aeroplane's tie-down rows the legs themselves are barely
+        # that long, so the fixed floor looks through the first two
+        # corners and the pursuit cuts across whatever stands between
+        # them. A castering nosewheel aeroplane uses the short lead its
+        # walking-speed turn can actually follow.
+        lookahead_floor = 10.0 if castoring else 30.0
+        lookahead = max(lookahead_floor, min(auto_nav.TAXI_LOOKAHEAD_M,
                                 gs * 1.852 * 8.0 / 3.6))
         # The corners the rest of the route turns at, nearest first:
         # they set the speed the vertex is arrived at, and a sharp one
@@ -266,6 +275,8 @@ class TaxiMixin:
             # started the swing -- while one held nearer the vertex is
             # answered so late the nose swings wide of the far leg.
             rate_dps = _yaw_rate_cap(gs)
+            if castoring and gs < 10.0:
+                rate_dps = min(rate_dps, 5.0)
             radius_m = ((gs * 1.852 / 3.6)
                         / max(0.05, math.radians(rate_dps))
                         if gs > 1.5 else 6.0)
@@ -293,7 +304,7 @@ class TaxiMixin:
             now = time.monotonic()
             since = getattr(self, "_off_path_since", 0.0)
             stranded = bool(since) and now - since > 2.0 * self.REASK_AFTER_S
-            if not stranded:
+            if not stranded and not getattr(self, "_taxi_rejoin_override", False):
                 self._stop(state)
             if not getattr(self, "_off_path_since", 0.0):
                 self._off_path_since = now
@@ -309,6 +320,14 @@ class TaxiMixin:
                 self._taxi_reasks = getattr(self, "_taxi_reasks", 0) + 1
                 self._taxi_reask = True
                 self._off_path_since = now
+                # The fresh route is planned from the nearest taxiway
+                # node, not the tyres -- the hold that re-asked for it
+                # would re-trigger on its own first leg for ever. Once
+                # the chart has answered, the crew drives back to the
+                # line it was given at walking pace: an apron is a
+                # surface for taxiing on, and a pilot who strays off
+                # the paint does not shut down where he stands.
+                self._taxi_rejoin_override = True
             elif now - self._off_path_since > self.REASK_AFTER_S \
                     and outbound \
                     and self._taxi_issuing_position() is None \
@@ -319,6 +338,7 @@ class TaxiMixin:
                          "ask: replanned on the airport diagram",
                          now - self._off_path_since)
                 self._off_path_since = now
+                self._taxi_rejoin_override = True
             warned_at = getattr(self, "_off_path_warned_at", 0.0)
             if now - warned_at > 15.0:
                 self._off_path_warned_at = now
@@ -329,13 +349,14 @@ class TaxiMixin:
                     off, state.heading_true or 0.0,
                     steer["heading"] or 0.0,
                     getattr(self, "_taxi_progress", 0), len(path) - 1)
-            if not stranded:
+            if not stranded and not getattr(self, "_taxi_rejoin_override", False):
                 return
             # No crew is abandoned in the runway safety area because a
             # route refresh never arrives. Creep back to the taxiway at a
             # walking pace; remaining stopped was the LOWS failure mode.
             self._stranded_rejoin = True
         self._off_path_since = 0.0
+        self._taxi_rejoin_override = False
         rejoining = off > self.REJOIN_M
         if rejoining:
             rejoin = auto_nav.path_steering(
@@ -432,6 +453,18 @@ class TaxiMixin:
             # pace. Driven faster the rotation outruns the stale ticks
             # and the aeroplane orbits the point instead of lining up.
             target_kt = min(target_kt, 2.5)
+        from .. import tailwheel as _tw
+        if _tw.is_castoring(state):
+            # A castered nosewheel has no tiller authority to trade
+            # against speed: the inside brake is both steering and drag,
+            # and adding taxi speed through a sharp turn is what pivots
+            # the SR22 around the braked wheel. Keep genuinely sharp
+            # corners at walking pace rather than merely below cruise
+            # taxi speed.
+            if turn > 45.0:
+                target_kt = min(target_kt, 2.0)
+            elif turn > 20.0:
+                target_kt = min(target_kt, 3.0)
         if turn > 20.0:
             target_kt = min(target_kt, max(
                 4.0, target_kt * (1.0 - (turn - 20.0) / 80.0)))

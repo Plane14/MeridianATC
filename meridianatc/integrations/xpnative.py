@@ -513,11 +513,19 @@ class XPNativeTraffic(XPlaneTraffic):
 
             self._send_roster(tuple(roster), now)
 
-            # Pilot each assigned slot.
-            by_id = {position["callsign"]: position for position in positions}
+            # Pilot each assigned slot. First-in-wins on the lookup: the
+            # feed can carry the same callsign twice (a ground frame and
+            # an airborne one, or two overlapping receivers), and the
+            # roster loop above slotted only the first -- the overwrite a
+            # plain dict comprehension makes then hands ``update`` the
+            # duplicate that never got ``_slot``, which crashed every
+            # sync with a KeyError and drew no traffic at all.
+            by_id = {}
+            for position in positions:
+                by_id.setdefault(position["callsign"], position)
             for slot, ident, tcode, _op, _pos in roster:
                 position = by_id.get(ident)
-                if position is None:
+                if position is None or position.get("_slot") is None:
                     continue
                 pilot = self._pilots.get(ident)
                 if pilot is None or pilot.type_code != tcode:

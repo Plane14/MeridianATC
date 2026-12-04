@@ -231,6 +231,20 @@ def test_a_vector_that_cannot_intercept_is_released():
     assert fo.session.assigned_heading is None
 
 
+def test_positioning_for_final_does_not_chase_a_sinking_altitude():
+    """The live EDJG visual circuit steadily descended because the level
+    target was recomputed from the aeroplane's own sinking altitude. The
+    circuit's level is the pattern or missed altitude, fixed."""
+    fo, state = _fo_for_join(assigned=None, out_nm=8.0, course=29.0,
+                             track=180.0, side_nm=1.5)
+    state.altitude_ft = 1200.0
+    state.distance_to = lambda lat, lon: 999.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+    assert fo._join_final(state, None) is True
+    assert fo._hold_level.call_args.args[1] == 1310.0
+
+
 def _engine_for_reports():
     """An engine answered the tower's verify calls: same bones as the
     check-in fixture, with the session carrying the flags "say your
@@ -989,3 +1003,28 @@ def test_autothrottle_holding_climb_power_in_descent_is_distrusted():
 
     fo._dir.autothrottle_disconnect.assert_called_once()
     assert fo._at_distrusted
+
+
+def test_afis_only_destination_needs_no_landing_clearance():
+    """The live SR22 final at Grabenstätt was still on Salzburg Approach,
+    but EDJG has only information stations: nobody there can issue the
+    landing clearance the flare was waiting for."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="EDJG"), cleared_landing=False)
+    info = SimpleNamespace(position="INFO")
+    fo.navdb = SimpleNamespace(stations=lambda ident: [info])
+    fo.brain = SimpleNamespace(issues_clearances=lambda station: True)
+    assert not fo._landing_clearance_needed()
+
+
+def test_tower_destination_still_needs_landing_clearance():
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LOWS"), cleared_landing=False)
+    tower = SimpleNamespace(position="TWR")
+    fo.navdb = SimpleNamespace(stations=lambda ident: [tower])
+    fo.brain = SimpleNamespace(issues_clearances=lambda station: True)
+    assert fo._landing_clearance_needed()

@@ -1230,7 +1230,7 @@ class TrafficConfig:
     # program's and the feed's are drawn.
     radius_nm: float = 100.0
     xplane_plugin_host: str = "127.0.0.1"
-    xplane_plugin_port: int = 49010
+    xplane_plugin_port: int = 49020
     # How X-Plane draws the invented traffic. "csl" is the instanced
     # light models it always used -- airline liveries, effectively
     # unlimited count. "native" loads the simulator's own .acf fleet

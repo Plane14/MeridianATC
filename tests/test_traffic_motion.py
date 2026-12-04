@@ -120,3 +120,39 @@ def test_the_field_wind_reaches_the_movement_model():
     assert flight.wind_deg == pytest.approx(90.0)
     assert flight.wind_kt == pytest.approx(20.0)
     assert flight.target.course == pytest.approx(90.0)
+
+def test_an_assigned_speed_is_indicated_not_true_at_altitude():
+    """'Maintain two five zero' is 250 KIAS. At twenty thousand feet the
+    movement model must integrate the corresponding true airspeed, not
+    drag the airframe forty knots slow."""
+    from unittest.mock import Mock
+
+    from meridianatc.atc.flying import ias_to_tas
+    from meridianatc.atc.traffic import TrafficInjector
+    from meridianatc.atc.traffic._shared import Flight
+
+    navdb = Mock()
+    navdb.airport.return_value = None
+    navdb.runways.return_value = []
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.weather = None
+    injector.field.elevation_ft = 0.0
+    injector.field.surfaces = {}
+    injector.field.thresholds = {}
+    flight = Flight(written="TST1", type_code="B738", aircraft=Mock(),
+                    language="en", operator=None, arriving=False)
+    flight.phase = "departed"
+    flight.runway = "09"
+    flight.on_ground = False
+    flight.airborne_model = True
+    flight.performance = AIRLINER
+    flight.heading = 90.0
+    flight.latitude = 50.0
+    flight.longitude = 8.0
+    flight.altitude_ft = 20000.0
+    flight.assigned_speed_kt = 250.0
+
+    injector._aim(flight)
+
+    assert flight.target.speed_kt == pytest.approx(
+        ias_to_tas(250.0, 20000.0), rel=1e-4)

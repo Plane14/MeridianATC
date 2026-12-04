@@ -71,7 +71,9 @@ class SharedHelpersMixin:
                 progress = None
         want = None
         if progress is not None:
-            fix = progress.to_fix
+            fix = self._flyby_target(
+                route, progress,
+                float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
             want = state.bearing_to(fix.lat, fix.lon)
         else:
             # The route cannot be placed -- the box's plan is the thing
@@ -103,6 +105,29 @@ class SharedHelpersMixin:
         # like the runway course the go-around converts the same way.
         return self._magnetic(want, state)
 
+    def _flyby_target(self, route, progress, groundspeed_kt: float):
+        """The fix the leg should really be steered at, fly-by sequenced.
+
+        Bearing-to-the-point steering has a stable failure the moment
+        the fix sits inside the aeroplane's own turn circle: the nose
+        is already as far round as the bank allows, the bearing never
+        comes down, and the aeroplane orbits the point it cannot quite
+        reach -- the live EDME descent circling the Salzburg corridor
+        for minutes at a time. A real crew flies the fix by, not over:
+        inside the turn's own radius of it the next leg is the aim,
+        and the circle has no centre left to hold. The last fix has no
+        next leg -- the destination is flown to, not sequenced past.
+        """
+        fixes = tuple(getattr(route, "fixes", ()) or ())
+        leg = getattr(progress, "leg", 0)
+        if not 0 < leg < len(fixes) - 1:
+            return progress.to_fix
+        gs = float(groundspeed_kt or 0.0)
+        capture = min(2.5, max(0.8, gs / 120.0))
+        if getattr(progress, "to_next_nm", 99.0) <= capture:
+            return fixes[leg + 1]
+        return progress.to_fix
+
     def _own_nav_heading(self, state) -> float:
         """The magnetic bearing to the fix the active leg runs to, -1 else.
 
@@ -125,8 +150,21 @@ class SharedHelpersMixin:
             except Exception:
                 progress = None
             if progress is not None:
-                fix = progress.to_fix
+                fix = self._flyby_target(
+                    route, progress,
+                    float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
                 want = state.bearing_to(fix.lat, fix.lon)
+                trace = time.monotonic()
+                if trace - getattr(self, "_own_nav_trace", 0.0) > 5.0:
+                    self._own_nav_trace = trace
+                    log.warning(
+                        "own-nav: leg %d to %s %.4f/%.4f aim %s %.4f/%.4f "
+                        "next %.2fnm pos %.4f/%.4f",
+                        progress.leg, progress.to_fix.ident,
+                        progress.to_fix.lat, progress.to_fix.lon,
+                        fix.ident, fix.lat, fix.lon,
+                        progress.to_next_nm,
+                        state.latitude, state.longitude)
         if want is None:
             destination = getattr(session, "destination", None)
             if destination is not None \
@@ -331,8 +369,11 @@ class SharedHelpersMixin:
         a half off the class's: a tail-scraper is met cautiously, not
         followed into an increasingly steep transient every flight.
         """
+        cls = getattr(self, "_aircraft_class", "") or ""
         cruise = self.performance.cruise_kt
-        if cruise >= 230.0:
+        if cls in ("piston_single", "piston_twin"):
+            target = 10.0
+        elif cruise >= 230.0:
             target = 15.0
         elif cruise >= 140.0:
             target = 12.0
@@ -371,11 +412,15 @@ class SharedHelpersMixin:
         route = getattr(getattr(self, "brain", None), "route", None)
         filed = float(getattr(route, "cruise_ft", 0.0) or 0.0)
         if self.session.assigned_altitude_ft:
-            return self.session.assigned_altitude_ft
-        return self._under_vfr_ceiling(
-            self.session.cruise_altitude_ft
-            or filed
-            or self.session.initial_altitude_ft or 0.0, state)
+            target = self.session.assigned_altitude_ft
+        else:
+            target = self._under_vfr_ceiling(
+                self.session.cruise_altitude_ft
+                or filed
+                or self.session.initial_altitude_ft or 0.0, state)
+        terrain_floor = self._terrain_floor_altitude(state)
+        return max(float(target or 0.0), terrain_floor) if terrain_floor \
+            else target
 
     # How far from the field its "not above" still binds: the reach of
     # the widest shelf a tower's ceiling is drawn under.
@@ -544,9 +589,60 @@ class SharedHelpersMixin:
                             self.performance.approach_kt)
             return self._safe_speed(state, glide, lim)
         if self.state.emergency == "engine-out":
-            return min(target, self.state.climb_kt
-                       or self.performance.climb_kt)
+            # A twin on one is flown at its drift-down / single-engine
+            # climb speed. A lower cruise or ATC figure is not merely
+            # slower here: below that speed the remaining engine cannot
+            # hold the performance the descent planning assumes.
+            drift = self.state.climb_kt or self.performance.climb_kt
+            return self._safe_speed(state, drift) if drift else target
         return target
+
+    # The en-route aeroplane's lowest reasonable clearance over the
+    # ground under it. This is not a substitute for terrain-aware route
+    # planning; it is the last pilot-in-the-loop floor that keeps an
+    # early descent or a bad filed level from becoming controlled flight
+    # into terrain. Inside the terminal gate the approach's own protected
+    # path is trusted instead.
+    TERRAIN_CLEARANCE_FT = 1500.0
+    TERRAIN_TERMINAL_NM = 8.0
+    TERRAIN_TERMINAL_HEIGHT_FT = 2500.0
+
+    def _terrain_floor_altitude(self, state) -> float:
+        """The altitude needed to restore en-route terrain clearance.
+
+        X-Plane and MSFS both publish the present height above the ground.
+        Neither gives this layer a terrain probe ahead, so this is a floor
+        under the current position rather than a predictive escape: when a
+        descent or cruise drifts below the clearance plane, the level is
+        raised enough to re-open it and rising terrain then keeps the
+        aeroplane climbing instead of porpoising along into the hillside.
+        """
+        if getattr(state, "on_ground", True) or self.state.phase not in (
+                AutonomousPhase.CRUISE, AutonomousPhase.DESCENT,
+                AutonomousPhase.APPROACH):
+            return 0.0
+        alt = float(self._flown_altitude_ft(state) or 0.0)
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        if alt <= 0.0 or agl <= 0.0:
+            return 0.0
+        dest = getattr(getattr(self, "session", None), "destination", None)
+        if dest is not None and getattr(state, "has_position", False):
+            try:
+                distance = state.distance_to(dest.lat, dest.lon)
+                height_above_field = alt - float(
+                    getattr(dest, "elev_ft", 0.0) or 0.0)
+                if distance < self.TERRAIN_TERMINAL_NM \
+                        and height_above_field \
+                        < self.TERRAIN_TERMINAL_HEIGHT_FT:
+                    return 0.0
+            except (AttributeError, TypeError, ValueError):
+                pass
+        if agl >= self.TERRAIN_CLEARANCE_FT:
+            return 0.0
+        # Terrain elevation is what the present height and height above
+        # it say it is. The extra hundred feet is the floor's hysteresis:
+        # re-open the clearance rather than hover exactly on its edge.
+        return alt - agl + self.TERRAIN_CLEARANCE_FT + 100.0
 
     def _apply_flight_director(self, state, altitude: float = 0.0,
                              vs_fpm: float = 0.0, heading: float = -1.0,
@@ -577,6 +673,25 @@ class SharedHelpersMixin:
         # system answers nothing to the event and flies as it did.
         d.yaw_damper(True)
         lim = self._limits(state)
+        terrain_floor = self._terrain_floor_altitude(state)
+        if terrain_floor:
+            if not altitude or terrain_floor > altitude:
+                altitude = terrain_floor
+            current = self._flown_altitude_ft(state)
+            if current < terrain_floor - 50.0:
+                climb = float(getattr(self.performance, "climb_fpm", 0.0)
+                              or 800.0)
+                vs_fpm = max(float(vs_fpm or 0.0),
+                             max(500.0, min(climb, 1500.0)))
+            if not getattr(self, "_terrain_floor_active", False):
+                self._emit(
+                    "info",
+                    "Terrain clearance tightening: climbing to keep at "
+                    "least 1,500 ft above the ground",
+                    "autonomous.terrain.floor")
+            self._terrain_floor_active = True
+        else:
+            self._terrain_floor_active = False
         if altitude:
             d.altitude(self._safe_altitude(state, altitude, lim))
         avoid = self._avoid_heading_bug(state)
@@ -662,6 +777,9 @@ class SharedHelpersMixin:
                        or now < getattr(self.state, "turbulence_until",
                                         0.0)) \
             else _BANK_CAP_DEG.get(demeanor, 20.0)
+        if self.state.phase == AutonomousPhase.CLIMB \
+                and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) < 1500.0:
+            cap = min(cap, 15.0)
         own = float(getattr(self.performance, "max_bank_deg", 0.0) or 0.0)
         if own > 0.0:
             cap = min(cap, own)
@@ -1075,6 +1193,33 @@ class SharedHelpersMixin:
             if issues is None or issues(station):
                 return station
         return None
+
+    def _landing_clearance_needed(self) -> bool:
+        """Whether the destination has anyone who can clear the landing.
+
+        A tower issues it; an AFIS/FIS, a CTAF and a field with no
+        frequency at all do not. The current frequency is not the test:
+        the live SR22 was still with Salzburg Approach on final at
+        Grabenstätt, whose only stations are information services, and
+        the missing tower clearance nobody could issue was treated as a
+        reason to go around at the flare.
+        """
+        dest = getattr(getattr(self, "session", None), "destination", None)
+        ident = getattr(dest, "ident", "") or ""
+        if not ident:
+            return True
+        try:
+            stations = self.navdb.stations(ident)
+        except (AttributeError, TypeError, RuntimeError):
+            return True
+        issues = getattr(getattr(self, "brain", None),
+                         "issues_clearances", None)
+        for station in stations or ():
+            if getattr(station, "position", "") != "TWR":
+                continue
+            if issues is None or issues(station):
+                return True
+        return False
 
     def _clearance_done(self) -> bool:
         """Whether the paper the stand was waiting for is read back.
