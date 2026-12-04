@@ -286,6 +286,19 @@ class EntryMixin:
             return None
         return {"airport": best[2], "runway": best[1]}
 
+    def _runway_spawn_sub(self, state) -> str:
+        """The preflight step a stationary runway spawn honestly starts at.
+
+        A runway start with the engines already running is the quick-start
+        the comment below has always assumed: its first decision is the
+        clearance. A cold-and-dark runway start is not prepared merely
+        because it is on the numbers; it begins with systems and the
+        before-start cards, and the holding-point gate then cranks the
+        engines before anyone calls ready.
+        """
+        out, seen = self._engines_out(state)
+        return "clearance" if seen and not out else "systems"
+
     def _continue_departure_from_clearance(self, state) -> None:
         """Leave the clearance phase for the surface the aeroplane is on.
 
@@ -363,9 +376,9 @@ class EntryMixin:
         elif self.state.phase == AutonomousPhase.PREFLIGHT:
             # The manual placeholder never ran the preflight it chose: the
             # first live read is still before the first checklist action.
-            # A ready-on-the-runway spawn therefore joins at the clearance
-            # decision exactly as it does when the sim was already connected.
-            self._goto_sub("clearance")
+            # A ready-on-the-runway spawn joins at the clearance decision;
+            # a cold one joins at the systems it still has not powered.
+            self._goto_sub(self._runway_spawn_sub(state))
         elif self.state.phase in (AutonomousPhase.PUSHBACK,
                                   AutonomousPhase.TAXI_OUT):
             # These two are already the wrong answer to a runway spawn. The
@@ -403,8 +416,9 @@ class EntryMixin:
                 # prepared, but the flight still needs the clearance or
                 # release its rules require. Join preflight at that decision;
                 # its exit then follows surface geometry rather than always
-                # inventing a stand and a tug.
-                return AutonomousPhase.PREFLIGHT, "clearance"
+                # inventing a stand and a tug. A cold runway start is not
+                # prepared merely by being there: it begins with systems.
+                return AutonomousPhase.PREFLIGHT, self._runway_spawn_sub(state)
             if session is not None and (
                     getattr(session, "cleared_takeoff", False)
                     or getattr(session, "lined_up", False)

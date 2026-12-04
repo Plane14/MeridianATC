@@ -5365,7 +5365,7 @@ def test_a_stationary_runway_quick_start_enters_at_the_hold_not_pushback():
     flight.get_state = lambda: SimpleNamespace(
         connected=True, on_ground=True, has_position=True,
         latitude=47.0, longitude=13.0, heading_true=150.0,
-        ground_speed_kt=0.0)
+        ground_speed_kt=0.0, engines_running=True, engine_count=1)
     session = SimpleNamespace(
         phase="preflight", cleared_takeoff=False, lined_up=False,
         departure=airport, destination=SimpleNamespace(ident="LOWI"),
@@ -5373,6 +5373,32 @@ def test_a_stationary_runway_quick_start_enters_at_the_hold_not_pushback():
     phase, sub = flight._entry_phase(session)
     assert (phase, sub) == (AutonomousPhase.PREFLIGHT, "clearance")
     assert session.departure_runway == "15"
+
+
+def test_a_cold_runway_start_begins_with_systems_not_clearance():
+    """Cold-and-dark on the numbers is not a prepared quick-start: the
+    flight owes its systems and before-start cards before clearance."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+    end_lat, end_lon = project(47.0, 13.0, 150.0, 2000.0 / 1852.0)
+    row = SimpleNamespace(
+        le_ident="15", he_ident="33", le_lat=47.0, le_lon=13.0,
+        he_lat=end_lat, he_lon=end_lon, length_ft=6562.0, width_ft=98.0)
+    airport = SimpleNamespace(ident="LOWS")
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: airport,
+        runways=lambda ident: [row])
+    flight.get_state = lambda: SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=47.0, longitude=13.0, heading_true=150.0,
+        ground_speed_kt=0.0, engines_running=False, engine_count=1)
+    session = SimpleNamespace(
+        phase="preflight", cleared_takeoff=False, lined_up=False,
+        departure=airport, destination=SimpleNamespace(ident="LOWI"),
+        departure_runway="")
+    phase, sub = flight._entry_phase(session)
+    assert (phase, sub) == (AutonomousPhase.PREFLIGHT, "systems")
 
 
 def test_a_rolling_runway_quick_start_joins_the_roll():
