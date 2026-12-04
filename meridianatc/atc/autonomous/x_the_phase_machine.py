@@ -2118,10 +2118,18 @@ class _The_phase_machine:
                     and (self.state.tod_nm or 0.0) > 0.0 \
                     and distance > self.state.tod_nm + 1.5:
                 # Before the top of descent there is nothing to come
-                # down for yet: the level already flown is the correct
-                # one, not a dive at pattern height miles out nor the
-                # path-chase that cannot be reached.
-                required = max(required, alt)
+                # down for yet: the cruise level is the correct one --
+                # the descent's own floor here is a thousand feet and
+                # more above the cruise a short low leg actually flies,
+                # and required taken from it either way is a chase: down
+                # at the floor miles early, or up at it in a climb that
+                # is the descent in name only -- the live Salzburg
+                # corridor spiral, wound upward through the traffic it
+                # was meant to pass beneath.
+                cruise = float(getattr(self.session, "cruise_altitude_ft",
+                                       0.0) or 0.0)
+                if cruise > 0.0:
+                    required = max(required, cruise)
             if cda:
                 required = max(
                     required,

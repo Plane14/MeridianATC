@@ -154,6 +154,17 @@ class _Shared_helpers:
                     route, progress,
                     float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
                 want = state.bearing_to(fix.lat, fix.lon)
+                trace = time.monotonic()
+                if trace - getattr(self, "_own_nav_trace", 0.0) > 5.0:
+                    self._own_nav_trace = trace
+                    log.warning(
+                        "own-nav: leg %d to %s %.4f/%.4f aim %s %.4f/%.4f "
+                        "next %.2fnm pos %.4f/%.4f",
+                        progress.leg, progress.to_fix.ident,
+                        progress.to_fix.lat, progress.to_fix.lon,
+                        fix.ident, fix.lat, fix.lon,
+                        progress.to_next_nm,
+                        state.latitude, state.longitude)
         if want is None:
             destination = getattr(session, "destination", None)
             if destination is not None \
