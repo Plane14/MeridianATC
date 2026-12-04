@@ -1933,7 +1933,7 @@ class RotorcraftFlight:
                 else:
                     sideways = 0.0
                 sideways -= getattr(self, "_side_want_kt", 0.0)
-                lat -= int(_clamp(sideways * 200.0 + bank_rate * 30.0, -2000.0, 2000.0))
+                lat -= int(_clamp(sideways * 300.0 + bank_rate * 40.0, -4000.0, 4000.0))
             self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
 
             # -- pedals: heading (+ right yaw) + collective torque feedforward ----
@@ -2468,12 +2468,27 @@ class RotorcraftFlight:
         self._lift_coll = coll
         self._lift_coll_at = now
         self._collective(coll)
-        # Before weight-off-wheels the model's own stability system is the
-        # better attitude controller; writing position-correction cyclic
-        # against the skids only tilts the disc into the ground. Keep the
-        # stick centred here and let the airborne hover loop take over.
+        # Tail-rotor thrust is a lateral force as well as an anti-torque
+        # moment. The live S76 began sliding as soon as the collective
+        # unloaded the skids, long before weight-off; zero lateral cyclic
+        # is therefore not hover equilibrium. Oppose sideways motion as
+        # soon as the rotor is meaningfully loaded, while leaving fore/aft
+        # positioning to the airborne loop and attitude stabilization to
+        # the model. Positive lateral cyclic rolls right, so rightward
+        # drift and right bank require negative correction.
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        track = float(getattr(state, "track_true", hdg) or hdg)
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        sideways = (gs * math.sin(math.radians(track - hdg))
+                    if gs > 0.3 else 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        lat_axis = self._lateral_trim_axis(state)
+        if coll > 20.0:
+            lat_axis += int(_clamp(-bank * 100.0 - sideways * 300.0,
+                                   -4000.0, 4000.0))
         self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
-        self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
+        self._send(CYCLIC_LAT_SET,
+                   int(_clamp(lat_axis, -CYCLIC_MAX, CYCLIC_MAX)))
         self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 
