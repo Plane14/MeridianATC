@@ -4268,10 +4268,10 @@ def test_a_go_around_does_not_wait_out_the_beat():
     assert flight._fo_say("going_around")
 
 
-def test_a_traffic_render_is_not_a_voice_the_fo_has_to_wait_for():
+def test_a_render_is_not_radio_time_the_fo_has_to_wait_for():
     """The cabin still yields to speech being made, but the first officer
-    may use the audible silence: otherwise a busy field's render lane is a
-    permanently busy frequency even when nobody is transmitting."""
+    may use the audible silence: rendering is computation, not a voice on
+    the frequency, and the single render lane preserves playback order."""
     import threading
 
     from meridianatc.engine.core import Engine
@@ -4287,7 +4287,7 @@ def test_a_traffic_render_is_not_a_voice_the_fo_has_to_wait_for():
     assert engine.radio_busy()
     assert not engine.radio_busy_for_fo()
     engine._traffic_renders = 0
-    assert engine.radio_busy_for_fo()
+    assert not engine.radio_busy_for_fo()
 
 
 def test_the_first_officer_reads_their_own_radio_answer():

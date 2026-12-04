@@ -509,25 +509,16 @@ class WatchRunnerMixin:
     def radio_busy_for_fo(self) -> bool:
         """Whether the first officer must keep waiting for the frequency.
 
-        AI traffic counts once it is on the player, but not while it is only
-        being synthesised. Otherwise a busy field's render lane can keep the
-        frequency permanently "busy" through long silences nobody can hear,
-        and the first officer never reaches the gap behind the transmission
-        already committed. Controller and pilot renders still count: those
-        are words the crew has to hear before answering them.
+        Speech still being synthesised is not radio time to answer behind:
+        nothing is audible yet, and the single render lane plus the player's
+        FIFO preserve the order in which the finished transmissions are
+        heard. Counting render latency as occupancy makes slow CPU synthesis
+        a frequency that never opens even though the radio itself is quiet.
+        Once a transmission reaches the player it counts here, traffic or
+        not.
         """
-        if (self.player.busy or self.microphone.recording
-                or self._busy.locked() or self._text_pipeline_active()):
-            return True
-        lock = getattr(self, "_radio_renders_lock", None)
-        if lock is None:
-            renders = getattr(self, "_radio_renders", 0) \
-                - getattr(self, "_traffic_renders", 0)
-        else:
-            with lock:
-                renders = self._radio_renders \
-                    - getattr(self, "_traffic_renders", 0)
-        return renders > 0
+        return bool(self.player.busy or self.microphone.recording
+                    or self._busy.locked() or self._text_pipeline_active())
 
     def quiet_enough(self) -> bool:
         """Whether an unprompted transmission can go out now.
