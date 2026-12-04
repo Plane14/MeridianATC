@@ -116,9 +116,14 @@ def _slot(key):
 
 
 def _engine_type(raw):
-    """X-Plane's ``acf_en_type`` onto the state's SimConnect enum."""
+    """X-Plane's ``acf_en_type`` onto the state's SimConnect enum.
+
+    X-Plane 12's own DataRefs.txt names 3 as electric; the SimConnect
+    model has no electric type, so it is "none", not a rocket. The gaps
+    in X-Plane's numbering are the legacy free/fixed turbine rows.
+    """
     try:
-        return {0: 0, 1: 0, 2: 5, 3: 4, 4: 1, 5: 1, 6: 4,
+        return {0: 0, 1: 0, 2: 5, 3: 2, 4: 1, 5: 1, 6: 4,
                 7: 1, 8: 5, 9: 5, 10: 5}.get(int(raw), -1)
     except (TypeError, ValueError, OverflowError):
         return -1
@@ -1131,7 +1136,7 @@ class XPlaneSource:
         # X-Plane reports fuel mass, not volume. Density follows the fuel:
         # Jet-A on the turbine types, 100LL everywhere else.
         # as ManualSource where the model does not declare a fuel density.
-        lb_per_gal = 6.7 if state.engine_type in (1, 5) else 6.0
+        lb_per_gal = 6.7 if state.engine_type in (1, 3, 5) else 6.0
         state.fuel_total_gal = state.fuel_total_lb / lb_per_gal
         state.fuel_capacity_gal = values.get("fuel_capacity_kg", 0) * LB / lb_per_gal
         state.est_fuel_flow_pph = sum(values.get(f"flow{i}", 0) for i in range(16)) * LB * 3600
@@ -1688,7 +1693,7 @@ class XPlaneSource:
         with self._lock:
             values = self._values.copy()
         capacity = values.get("fuel_capacity_kg", 0)
-        lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 5) \
+        lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5) \
             else 6.0
         return [(f"sim/flightmodel/weight/m_fuel[{i}]",
                  capacity * values[f"tank_ratio{i}"] * LB / lb_per_gal,
@@ -1722,7 +1727,7 @@ class XPlaneSource:
                 if not present:
                     return False
                 wanted = [(path, gallons / len(present)) for path in present]
-            lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 5) \
+            lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5) \
                 else 6.0
             writes = [self._dref(path, gal * lb_per_gal / LB)
                       for path, gal in wanted]
