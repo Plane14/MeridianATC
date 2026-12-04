@@ -2449,6 +2449,13 @@ class RotorcraftFlight:
             # Meridian has stopped writing them.
             controls = getattr(sim, "_controls", None)
             if controls is not None:
+                # A release alone leaves the deck loop's last yoke/pedal
+                # positions frozen as if they were the pilot's hardware.
+                # The native capture had neutral controls, so centre them
+                # before handing the axes back.
+                for axis in ("yoke_pitch_ratio", "yoke_roll_ratio",
+                             "yoke_heading_ratio"):
+                    sim._dref("sim/joystick/" + axis, 0.0)
                 controls._release_stick_overrides()
         except Exception as exc:
             log.info("X-Plane hover AFCS engagement failed: %s", exc)
