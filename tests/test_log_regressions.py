@@ -6178,6 +6178,28 @@ def test_king_air_short_leg_is_not_priced_as_two_heavy_turboprops():
     flight._set_error.assert_not_called()
 
 
+def test_a_shared_surface_channel_follows_the_tower_handoff():
+    """LEST live: Departure and Tower are both published on 118.750.
+    Resolving the first row left Departure answering the holding-short
+    call and repeating "contact Tower" forever; the handed-to position
+    owns the shared channel."""
+    from meridianatc.atc.session import Phase
+    from meridianatc.engine.core import Engine
+    from meridianatc.navdata.db import Station
+    dep = Station("LEST", "DEP", 118.75, "de Castro")
+    twr = Station("LEST", "TWR", 118.75, "de Castro")
+    engine = Engine.__new__(Engine)
+    engine.state = SimpleNamespace(on_ground=True)
+    engine.session = SimpleNamespace(handoff_pending=twr,
+                                     phase=Phase.HOLDING_SHORT)
+    engine.station = dep
+    engine.navdb = SimpleNamespace(
+        stations=lambda ident: [dep, twr])
+    assert engine._room_on_the_channel(dep, 118.75) is twr
+    engine.session.handoff_pending = None
+    assert engine._room_on_the_channel(dep, 118.75) is twr
+
+
 def test_the_late_acf_icao_rebuilds_the_session():
     """acf_ICAO answers a read after the session is built: a Baron
     announced as the saved King Air is rebuilt as soon as the string

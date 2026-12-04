@@ -229,33 +229,66 @@ class DebugToolsMixin:
 
     def _room_on_the_channel(self, station: Station | None,
                              mhz: float) -> Station | None:
-        """Which of a field's radar positions answers a channel they share.
+        """Which position answers a channel several positions share.
 
-        Centennial's 132.750 is Denver App/Dep, filed twice, and the resolver
-        took the Approach row whoever was calling: the tower sent a
-        departure to Denver Departure and Denver Approach answered it. The
-        position already being worked keeps the channel; then the one the
-        pilot was sent to; then Departure on the way out and Approach on the
-        way in.
+        Frequencies are physical, positions are logical. LEST publishes
+        Departure and Tower on the same 118.750: resolving the first row
+        left the radar handler answering a takeoff call even after the
+        crew had been handed to Tower. The position the pilot was sent
+        to leads; the one already being worked keeps the channel; after
+        that the flight's own phase decides whether the surface or radar
+        half of a shared channel is listening.
         """
-        if station is None or station.position not in ("APP", "DEP"):
+        if station is None:
+            return None
+        try:
+            rows = self.navdb.stations(station.ident) or ()
+        except Exception:
+            rows = ()
+        same = [s for s in rows
+                if getattr(s, "ident", "") == station.ident
+                and same_channel(getattr(s, "mhz", 0.0), mhz, 0)]
+        if len({getattr(s, "position", "") for s in same}) < 2:
             return station
-        same = [s for s in self.navdb.stations(station.ident)
-                if s.position in ("APP", "DEP")
-                and same_channel(s.mhz, mhz, 0)]
-        if len({s.position for s in same}) < 2:
-            return station
-        previous = self.station
+
         session = self.session
+        previous = self.station
         handed = session.handoff_pending if session is not None else None
-        for held in (previous, handed):
-            if (held is not None and held.ident == station.ident
-                    and held.position in ("APP", "DEP")
-                    and same_channel(held.mhz, mhz, 0)):
-                return held
-        outbound = session is not None and session.phase.outbound
-        wanted = "DEP" if outbound else "APP"
-        return next((s for s in same if s.position == wanted), station)
+        if (handed is not None and handed.ident == station.ident
+                and same_channel(getattr(handed, "mhz", 0.0), mhz, 0)):
+            match = next((s for s in same
+                          if s.position == handed.position), None)
+            if match is not None:
+                return match
+
+        phase = getattr(session, "phase", None) if session is not None else None
+        on_ground = bool(getattr(getattr(self, "state", None),
+                                 "on_ground", False))
+        if on_ground:
+            if phase is not None and phase.name in (
+                    "PREFLIGHT", "CLEARED"):
+                order = ("DEL", "GND", "RMP", "TWR", "APP", "DEP", "CTR")
+            elif phase is not None and phase.name in (
+                    "PUSHBACK", "TAXI_OUT"):
+                order = ("GND", "RMP", "TWR", "DEP", "APP", "CTR")
+            elif phase is not None and phase.name in (
+                    "LANDED", "TAXI_IN", "PARKED"):
+                order = ("GND", "TWR", "RMP", "APP", "DEP", "CTR")
+            else:
+                order = ("TWR", "GND", "DEL", "DEP", "APP", "CTR")
+        else:
+            outbound = bool(getattr(phase, "outbound", False)) if phase else False
+            order = ("DEP", "APP", "CTR", "TWR") if outbound else                     ("APP", "DEP", "CTR", "TWR")
+        positions = {getattr(s, "position", ""): s for s in same}
+        for position in order:
+            if position in positions:
+                return positions[position]
+        if (previous is not None and previous.ident == station.ident
+                and same_channel(getattr(previous, "mhz", 0.0), mhz, 0)):
+            match = positions.get(getattr(previous, "position", ""))
+            if match is not None:
+                return match
+        return station
 
     def tune(self, mhz: float) -> Station | None:
         """Tune a frequency and work out who is listening."""
