@@ -2290,6 +2290,17 @@ def test_the_pedal_check_ignores_evidence_that_is_not_the_wheels():
     assert learned == {}
 
 
+def test_the_stuck_probe_escalates_to_the_stop():
+    """Soft-ground recovery is progressive but not capped below full
+    power: an aeroplane mired in grass is walked further up the lever
+    until it moves or the stop is reached."""
+    flight = _steerable()
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    now = time.monotonic()
+    flight._ground_still_since = now - 112.0
+    assert flight._stuck_probe(state, now) == 5
+
+
 def test_the_breakaway_lever_uses_the_learned_pull_away():
     flight = _steerable()
     flight._adapt = SimpleNamespace(

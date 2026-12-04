@@ -463,6 +463,22 @@ def test_fo_keeps_the_taxi_route_until_the_bars():
                                                     abs=1.0)
 
 
+def test_fo_slows_the_taxi_route_connector_for_a_sharp_join():
+    """LOWI Alpha-to-08: cleared while still on the parallel taxiway,
+    the line-up continuation used taxi speed through the connector's
+    sharp join and the C172 ran off the pavement before the nosewheel
+    could come round. That continuation prices the turn like taxi does."""
+    fo = _fo_for_lineup()
+    fo._runway_blocked = Mock(return_value=False)
+    taxi = [(51.1491, -0.186), (51.1491, -0.184), (51.1491, -0.182)]
+    fo.session = _fo_session(taxi)
+    fo.state.sub_entered_at = time.monotonic()
+    state = _state(51.1491, -0.185, heading_true=0.0)
+    fo._phase_line_up(state, 100.0)
+    assert fo._steer.call_args[0][2] <= 2.5
+    assert fo._steer.call_args[1]["brake_turn"] is True
+
+
 def test_fo_does_not_enter_the_backtrack_from_the_taxiway():
     """The same place with nothing left to drive to: the far-along
     check that would normally mean "backtrack" is only a backtrack when

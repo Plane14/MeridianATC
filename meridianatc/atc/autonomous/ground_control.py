@@ -411,7 +411,11 @@ class GroundControlMixin:
         stuck = now - self._ground_still_since
         if stuck <= 12.0:
             return 0
-        return min(4, int((stuck - 12.0) // 20.0) + 1)
+        # Five steps take the recovery to the stop; holding a lower
+        # ceiling forever is what keeps a bogged aeroplane mired on
+        # soft ground. The twenty-second spacing keeps the escalation
+        # progressive rather than a power slam.
+        return min(5, int((stuck - 12.0) // 20.0) + 1)
 
     def _ground_steer_limit(self, state) -> float:
         """Speed-tapered rudder/nosewheel deflection limit."""
@@ -803,13 +807,14 @@ class GroundControlMixin:
             if tight_turn:
                 # The tight-turn ceiling is the first ask, not the answer
                 # to a probe that has already failed. Grass and soft
-                # apron edges hold a Cirrus beyond quarter power -- the
-                # live Ramp 1 start sat at 1,560 RPM with the wheels
-                # static -- so each unanswered probe is allowed further
-                # up the lever while the speed law still owns what
-                # happens once the tyres begin to roll.
-                caster_cap = min(0.60, 0.25 + 0.15 * probe)
-                probe_want = min(probe_want, caster_cap if castor else 0.50)
+                # apron edges can hold a light aeroplane beyond quarter
+                # power, so each unanswered probe is allowed further up
+                # the lever -- ultimately to the stop -- while the speed
+                # law still owns what happens once the tyres begin to
+                # roll.
+                turn_cap = min(1.0, (0.25 if castor else 0.40)
+                               + 0.15 * probe)
+                probe_want = min(probe_want, turn_cap)
             want = max(want, probe_want)
             lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
                                      down_per_s=0.15)

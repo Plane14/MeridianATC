@@ -245,7 +245,26 @@ class PhasesAirMixin:
                         ask = abs((on_taxi["heading"]
                                    - (state.heading_true or 0.0)
                                    + 540.0) % 360.0 - 180.0)
-                        self._steer(state, on_taxi["heading"], lineup_kt,
+                        # Still being on the taxi route is not a licence
+                        # to enter its final connector at taxi speed.
+                        # The ordinary taxi pursuit prices corners and
+                        # the hold-short stop; this continuation must do
+                        # the same, or a cleared aeroplane accelerates
+                        # through the ninety-degree join while its
+                        # nosewheel is still catching up and leaves the
+                        # pavement on the inside of the turn -- the LOWI
+                        # Alpha-to-08 excursion.
+                        taxi_kt = lineup_kt
+                        if ask > 45.0:
+                            taxi_kt = min(taxi_kt, 2.5)
+                        elif ask > 20.0:
+                            taxi_kt = min(taxi_kt, 4.0)
+                        remaining = float(on_taxi.get("remaining_m") or 0.0)
+                        if remaining < 25.0:
+                            taxi_kt = min(taxi_kt, 2.5)
+                        elif remaining < 60.0:
+                            taxi_kt = min(taxi_kt, 4.0)
+                        self._steer(state, on_taxi["heading"], taxi_kt,
                                     brake_turn=ask > 45.0)
                         return
             if not on_path and err["along_m"] > self.BACKTRACK_MIN_M \

@@ -7132,6 +7132,23 @@ def test_a_rolling_sharp_turn_uses_differential_brake():
     assert 0.0 <= max(left, right) <= 0.45
 
 
+def test_a_stuck_soft_ground_turn_escalates_to_full_power():
+    """Soft-ground recovery is progressive but not capped below full
+    power: a bogged aeroplane is walked further up the lever until it
+    moves or the stop is reached."""
+    flight = _flier()
+    flight._ground_still = lambda s, n: False
+    flight._stuck_probe = Mock(return_value=5)
+    flight._breakaway_lever = lambda: 0.3
+    flight._last_lever = 0.95
+    flight._lever_at = time.monotonic() - 1.0
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0, heading_true=180.0,
+        latitude=47.796, longitude=12.999)
+    flight._steer(state, 60.0, 3.0, brake_turn=True)
+    assert flight.director.throttle.call_args[0][0] == 1.0
+
+
 def test_a_stopped_breakaway_turn_eases_nosewheel_lock():
     """A full-lock nosewheel at zero speed is a chock: the turn is eased
     enough for the wheels to start rolling, then tightened once they are."""
