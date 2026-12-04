@@ -2479,7 +2479,7 @@ class RotorcraftFlight:
             if stage == 1:
                 if now - stage_at < 0.35:
                     return False
-                sim._command("sim/autopilot/fdir_on")
+                sim._command("sim/autopilot/fdir_toggle")
                 self._xp_afcs_stage = 2
                 self._xp_afcs_stage_at = now
                 return False
