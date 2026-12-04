@@ -672,6 +672,7 @@ class RotorcraftFlight:
             self._liftoff_freeze_until = 0.0
             self._liftoff_coll = 0.0
             self._weightoff_at = 0.0
+            self._xp_afcs_stage = 0
             self._departure_release = False
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
@@ -2441,14 +2442,12 @@ class RotorcraftFlight:
         return (state.bearing_to(lat, lon) + avoid_deg) % 360.0
 
     def _engage_xplane_hover_afcs(self) -> bool:
-        """Engage the stock X-Plane helicopter attitude/hover AFCS once.
+        """Engage the stock X-Plane helicopter hover AFCS in stages.
 
-        The live S76 showed why this division matters: X-Plane's own hover
-        mode held attitude and heading for minutes with a small steady
-        lateral bank, while every hand-built Meridian inner loop fought the
-        light-on-skids transition. The mode does not own the collective in
-        the stock model, so Meridian keeps the vertical/guidance layer and
-        the AFCS owns cyclic/pedal stabilization.
+        The commands are mode transitions, not instantaneous dataref writes:
+        the successful native capture separated servos/flight-director/hover
+        by a few tenths of a second. Sending them in one frame leaves the
+        hover mode visible but unable to capture the liftoff rotation.
         """
         if getattr(self, "_xp_hover_afcs", False):
             return True
@@ -2456,30 +2455,40 @@ class RotorcraftFlight:
         cat = getattr(self, "_cat_profile", None)
         if not isinstance(sim, XPlaneSource)                 or not getattr(cat, "afcs_capable", False):
             return False
+        now = time.monotonic()
+        stage = int(getattr(self, "_xp_afcs_stage", 0) or 0)
+        stage_at = float(getattr(self, "_xp_afcs_stage_at", 0.0) or 0.0)
         try:
-            sim._dref("sim/cockpit2/autopilot/hover_height", 10.0)
-            sim._dref("sim/cockpit2/autopilot/hover_vector[0]", 0.0)
-            sim._dref("sim/cockpit2/autopilot/hover_vector[1]", 0.0)
-            sim._command("sim/autopilot/servos_on")
-            sim._command("sim/autopilot/fdir_on")
+            if stage == 0:
+                sim._dref("sim/cockpit2/autopilot/hover_height", 10.0)
+                sim._dref("sim/cockpit2/autopilot/hover_vector[0]", 0.0)
+                sim._dref("sim/cockpit2/autopilot/hover_vector[1]", 0.0)
+                sim._command("sim/autopilot/servos_on")
+                self._xp_afcs_stage = 1
+                self._xp_afcs_stage_at = now
+                return False
+            if stage == 1:
+                if now - stage_at < 0.35:
+                    return False
+                sim._command("sim/autopilot/fdir_on")
+                self._xp_afcs_stage = 2
+                self._xp_afcs_stage_at = now
+                return False
+            if now - stage_at < 0.35:
+                return False
             sim._command("sim/autopilot/hover")
-            # The deck pedal/cyclic loop latches joystick overrides. Leaving
-            # them latched after AFCS engagement is a silent veto of the
-            # very stabilization being engaged: the manual capture had no
-            # joystick overrides at all. Hand the stick axes back now that
-            # Meridian has stopped writing them.
+            # The deck pedal/cyclic loop latches joystick overrides. Centre
+            # the axes before releasing them: otherwise their last positions
+            # remain frozen as virtual pilot hardware under the AFCS.
+            for axis in ("yoke_pitch_ratio", "yoke_roll_ratio",
+                         "yoke_heading_ratio"):
+                sim._dref("sim/joystick/" + axis, 0.0)
             controls = getattr(sim, "_controls", None)
             if controls is not None:
-                # A release alone leaves the deck loop's last yoke/pedal
-                # positions frozen as if they were the pilot's hardware.
-                # The native capture had neutral controls, so centre them
-                # before handing the axes back.
-                for axis in ("yoke_pitch_ratio", "yoke_roll_ratio",
-                             "yoke_heading_ratio"):
-                    sim._dref("sim/joystick/" + axis, 0.0)
                 controls._release_stick_overrides()
         except Exception as exc:
             log.info("X-Plane hover AFCS engagement failed: %s", exc)
+            self._xp_afcs_stage = 0
             return False
         self._xp_hover_afcs = True
         self.state.afcs_engaged = True
