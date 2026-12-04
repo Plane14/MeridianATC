@@ -568,6 +568,7 @@ def test_collective_freezes_briefly_after_weight_off(monkeypatch):
     plant.coll = 50.0
     heli._hold_hover(plant.state())
     assert plant.coll == pytest.approx(first, abs=0.05)
-    clock[0] += 5.0
+    clock[0] += 9.0
+    plant.agl = 8.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)

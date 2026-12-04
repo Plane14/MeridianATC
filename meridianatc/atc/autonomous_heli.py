@@ -1775,8 +1775,9 @@ class RotorcraftFlight:
         # When AFCS is actively flying an IFR/AFCS-capable twin, yield raw cyclic/pedal writes.
         afcs_owning = bool(
             getattr(self.state, "afcs_engaged", False)
-            and getattr(state, "autopilot", False)
             and getattr(self._cat_profile, "afcs_capable", False)
+            and (getattr(state, "autopilot", False)
+                 or getattr(self, "_xp_hover_afcs", False))
         )
 
         # -- collective: height, or rate of climb --------------------------
@@ -2483,14 +2484,16 @@ class RotorcraftFlight:
             now = time.monotonic()
             if not getattr(self, "_liftoff_freeze_until", 0.0):
                 pos = float(getattr(state, "collective_position", 0.0) or 0.0)
-                self._liftoff_coll = max(pos, getattr(self, "_lift_coll", 0.0) or 0.0)
+                hover_base = max(self.state.coll_trim, COLL_TRIM_PCT)
+                self._liftoff_coll = max(
+                    pos, getattr(self, "_lift_coll", 0.0) or 0.0, hover_base)
                 # The successful native run was not a clever vertical loop:
                 # collective stayed fixed for the first seconds while the
                 # AFCS captured the liftoff attitude. A fast height loop
                 # reacts to that transient as a phugoid and unloads the
                 # rotor exactly when the helicopter is most vulnerable.
-                self._liftoff_freeze_until = now + 5.0
-            if now < self._liftoff_freeze_until:
+                self._liftoff_freeze_until = now + 8.0
+            if now < self._liftoff_freeze_until and agl < HOVER_AGL_FT * 0.6:
                 self._collective(self._liftoff_coll)
                 self._govern_deck_throttle(state)
                 return
