@@ -1459,6 +1459,15 @@ class PhasesAirMixin:
                 "The approach is taking a while; still positioning")
             return
 
+        # Once positioning lets the final's own guidance run, the phase
+        # must say so. Leaving the sub-step at "intercept" disarmed every
+        # stabilized-approach, terrain and over-the-runway go-around gate:
+        # the live LOWI loss was flown to impact with the sub-step still
+        # named for the turn-on. The label is operational state, not a
+        # display string.
+        if self.state.sub == "intercept":
+            self._goto_sub("final")
+
         flown = False
         if recipe is not None and recipe.family != "visual":
             flown = self._fly_recipe(state, recipe, now)

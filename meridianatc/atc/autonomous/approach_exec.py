@@ -672,7 +672,9 @@ class ApproachExecMixin:
         # Out on the approach side inside the cone -- or already down the
         # last of it and over the runway itself, where the final's own
         # gates (and the go-around) own what happens next.
-        if on_final and (out >= 0.7 or (out > -max(length_nm, 0.5)
+        after_missed = int(getattr(self.state, "go_arounds", 0) or 0) > 0
+        if on_final and (out >= 0.7 or (not after_missed
+                                        and out > -max(length_nm, 0.5)
                                         and off_course <= 45.0
                                         and abs(side) <= 0.3)):
             if assigned is not None and assigned > 0:
@@ -708,8 +710,16 @@ class ApproachExecMixin:
         if not getattr(self, "_rejoin_path", None):
             width = 1.0 if light else 2.0 if not fast else 2.5
             # The base leg sits where the three-degree path passes
-            # through the circuit's height, so the final begins on it.
-            base = 3.0 if light else 5.0 if not fast else 6.0
+            # through the circuit's height, so the final begins on it --
+            # and never shorter than the final the width itself needs:
+            # the intercept caps at thirty degrees, which closes the
+            # width over width/tan30 of along-track, and the turn in
+            # round the base consumes a mile or two of it before the
+            # wings are even pointing down the final. A final that
+            # cannot close is a go-around designed in.
+            geometry = width * 1.75 + 2.0 if light else                 width * 1.75 + 2.5 if not fast else width * 1.75 + 3.0
+            base = max(3.0 if light else 5.0 if not fast else 6.0,
+                       geometry)
             way = -1.0 if (self.session.pattern_direction
                            or "left") == "left" else 1.0
             if self.session.ifr or abs(side) > 0.3:

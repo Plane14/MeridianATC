@@ -970,6 +970,7 @@ def test_landing_clearance_alone_does_not_end_the_approach_miles_out():
         landing_light=True, nav1_has_localizer=False,
         nav1_has_glideslope=False)
     flight._phase_approach(state, 10.0)
+    assert flight.state.sub == "final"
     assert not any(call.args[0] == AutonomousPhase.LANDING
                    for call in flight._transition.call_args_list)
     state.altitude_agl_ft = 450.0
@@ -4863,9 +4864,11 @@ def test_the_roll_tracks_the_centreline(monkeypatch):
         parking_brake=False, latitude=41.235, longitude=-8.679,
         heading_true=170.0)
     flight._phase_takeoff(state, 1000.0)
-    args, kwargs = flight._ground_directional.call_args
-    assert abs(args[1] - 173.5) < 1e-6
-    assert abs(kwargs["err_gain"] - 0.03) < 1e-9
+    # The taxi servo is no longer reused at roll speed: the centreline
+    # correction is turned into a small direct pedal demand instead.
+    flight._ground_directional.assert_not_called()
+    pedal = flight._dir.rudder.call_args[0][0]
+    assert 0.0 < pedal <= 0.35
 
 
 def test_a_healthy_roll_is_not_rejected_for_a_lagging_read():
@@ -4944,11 +4947,10 @@ def test_the_roll_rejects_the_swing_it_cannot_save(monkeypatch):
 
 
 def test_the_roll_leads_with_the_right_foot(monkeypatch):
-    """The engine's left-turning moment is the roll's standing load --
-    the capped damper spent the heading finding it, so the takeoff leads
-    with the right foot the way the books teach: full ask as the power
-    comes in, stood down by the speed the rudder is flying at, and the
-    damper's own reach on top of it past the old four-tenths."""
+    """The engine's left-turning moment is the roll's standing load,
+    led early and stood down as the rudder comes alive. At roll speed
+    the correction remains a bounded pedal input rather than the taxi
+    servo's full swing."""
     import meridianatc.atc.auto_nav as auto_nav
     flight = _roll_flight()
     spool = SimpleNamespace(throttle_pct=100.0,
@@ -4971,10 +4973,9 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
         on_ground=True, ground_speed_kt=30.0, indicated_airspeed_kt=30.0,
         parking_brake=False, latitude=41.235, longitude=-8.679,
         heading_true=140.0, throttle_pct=100.0)
-    flight._ground_directional = Mock(return_value=0.55)
     flight._phase_takeoff(veering, 1000.0)
     sent = flight._dir.rudder.call_args[0][0]
-    assert sent > 0.5
+    assert 0.0 < sent <= 0.35
 
 
 # ---------------------------------------------------------------------

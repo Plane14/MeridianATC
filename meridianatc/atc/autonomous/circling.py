@@ -369,6 +369,7 @@ class CirclingMixin:
             terrain = radio if radio > 0.0 else agl
             now = time.monotonic()
             closing = False
+            closure_fpm = 0.0
             last_ft = float(getattr(self.state, "terrain_last_ft", 0.0)
                             or 0.0)
             last_at = float(getattr(self.state, "terrain_last_at", 0.0)
@@ -381,7 +382,8 @@ class CirclingMixin:
                         0.0,
                         -float(getattr(state, "vertical_speed_fpm", 0.0)
                                or 0.0))
-                    closing = drop_fpm - descent_fpm > 300.0
+                    closure_fpm = drop_fpm - descent_fpm
+                    closing = closure_fpm > 300.0
             if terrain > 0.0:
                 self.state.terrain_last_ft = terrain
                 self.state.terrain_last_at = now
@@ -390,8 +392,20 @@ class CirclingMixin:
                 self.state.terrain_last_at = 0.0
             aligned = abs(where["offset_m"]) < 1000.0
             hard_low = 0.0 < terrain < 300.0 and distance > 1.0
+            # Closure is a time problem, not a fixed-radio-height one.
+            # LOWI's loss was already closing with the ridge while the
+            # radio altimeter read thousands of feet; waiting for nine
+            # hundred feet spent most of the escape height. Divide the
+            # clearance by the closure the aeroplane is not itself
+            # descending into: a transient undulation is far away in
+            # seconds, while terrain rising toward the final becomes a
+            # go-around with roughly half a minute in hand.
+            closure_fps = closure_fpm / 60.0 if closing else 0.0
+            closure_seconds = (terrain / closure_fps
+                               if closure_fps > 0.0 else float("inf"))
+            closure_risk = closing and closure_seconds < 25.0
             risk = aligned and distance > 0.75 \
-                and (hard_low or (terrain < 900.0 and closing))
+                and (hard_low or closure_risk)
             if risk:
                 since = float(getattr(self.state, "terrain_low_since", 0.0)
                               or 0.0)
