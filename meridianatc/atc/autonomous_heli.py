@@ -2547,7 +2547,7 @@ class RotorcraftFlight:
                 self._liftoff_coll = min(65.0, max(
                     60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0 or agl < 3.0
-            if now - self._weightoff_at < 5.0 \
+            if now - self._weightoff_at < 2.5 \
                     or (capture_pending and now - self._weightoff_at < 12.0):
                 self._collective(self._liftoff_coll)
                 self._govern_deck_throttle(state)
