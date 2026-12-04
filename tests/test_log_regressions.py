@@ -7072,7 +7072,12 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     flight._ground_still_since = now - 200.0
     assert flight._stuck_probe(state, now) == 5
     state.ground_speed_kt = 2.5
-    assert flight._stuck_probe(state, now) == 0
+    assert flight._stuck_probe(state, now) == 5
+    assert flight._ground_still_since != 0.0
+    # A brief lurch is not freedom: the probe level is held through the
+    # first seconds of movement and only cleared by a sustained roll.
+    assert flight._stuck_probe(state, now + 2.0) == 5
+    assert flight._stuck_probe(state, now + 4.1) == 0
     assert flight._ground_still_since == 0.0
 
 

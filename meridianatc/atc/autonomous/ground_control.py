@@ -401,10 +401,30 @@ class GroundControlMixin:
             sub, ias, gs, pitch, vs, rotate_at, dist, ask)
 
     def _stuck_probe(self, state, now: float) -> int:
-        """Escalate breakaway power gradually when wheels refuse to roll."""
-        if (state.ground_speed_kt or 0.0) > 2.0:
+        """Escalate breakaway power gradually when wheels refuse to roll.
+
+        "Moving" is not one noisy knot over the threshold. Soft ground
+        repeatedly gave the live C172 a two-knot lurch, the probe was
+        immediately forgotten, the lever came back down, and the same
+        tyre lug caught again. Once a probe level has started the aeroplane
+        moving it is held until the roll is sustained; only then has the
+        recovery actually worked.
+        """
+        gs = float(state.ground_speed_kt or 0.0)
+        level = int(getattr(self, "_stuck_probe_level", 0) or 0)
+        if gs > 2.0:
+            if level:
+                rolling_at = getattr(self, "_unstick_roll_since", 0.0)
+                if not rolling_at:
+                    self._unstick_roll_since = now
+                    return level
+                if now - rolling_at < 4.0:
+                    return level
+            self._stuck_probe_level = 0
             self._ground_still_since = 0.0
+            self._unstick_roll_since = 0.0
             return 0
+        self._unstick_roll_since = 0.0
         if not getattr(self, "_ground_still_since", 0.0):
             self._ground_still_since = now
             return 0
@@ -415,7 +435,9 @@ class GroundControlMixin:
         # ceiling forever is what keeps a bogged aeroplane mired on
         # soft ground. The twenty-second spacing keeps the escalation
         # progressive rather than a power slam.
-        return min(5, int((stuck - 12.0) // 20.0) + 1)
+        level = min(5, int((stuck - 12.0) // 20.0) + 1)
+        self._stuck_probe_level = level
+        return level
 
     def _ground_steer_limit(self, state) -> float:
         """Speed-tapered rudder/nosewheel deflection limit."""
