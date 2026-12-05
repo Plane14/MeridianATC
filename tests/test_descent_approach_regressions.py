@@ -728,6 +728,49 @@ def test_the_circle_steering_can_only_move_on():
     assert fo.state.circle_index >= 2
 
 
+def test_reaching_the_landing_final_completes_the_circle():
+    """Once the circle rolls out on the landing runway, the published
+    offset procedure is finished: the circle flag clears and the visual
+    final owns the remainder."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circling = True
+    fo.state.circle_path = [(42.0, -8.0)]
+    fo.state.circle_index = 1
+    fo._on_landing_final = lambda state, recipe: True
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace()
+    assert fo._circling(state, recipe) is False
+    assert fo.state.circling is False
+    assert fo.state.circle_done is True
+    assert fo.state.circle_path == []
+    assert fo.state.circle_index == 0
+
+
+def test_a_completed_circle_flies_the_runway_final_not_the_offset_procedure():
+    """LECO RNAV-A: the CIFP legs end at the MAPt off runway 03. After
+    circling onto runway 03, steering those legs again would drag the
+    aeroplane off the final it had just joined."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circle_done = True
+    fo._fly_visual_final = Mock(return_value=True)
+    fo._fly_computed = Mock()
+    fo._nav1_matches = Mock(return_value=False)
+    fo.session = SimpleNamespace(ifr=True)
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace(has_position=False, altitude_agl_ft=2000.0)
+    assert fo._fly_recipe(state, recipe, 100.0) is True
+    fo._fly_visual_final.assert_called_once_with(state)
+    fo._fly_computed.assert_not_called()
+
+
 def test_a_thirty_degree_cut_inside_the_gate_is_not_an_intercept():
     """The live LECO runway-21 scan: base at 3.0 nm out and 2.8 nm
     beside the centreline was cleared straight onto the ILS. That cut

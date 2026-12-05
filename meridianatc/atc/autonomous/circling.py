@@ -22,7 +22,19 @@ class CirclingMixin:
         that runway's final, which the ordinary approach sees home.
         """
         if self.state.circling:
-            return not self._on_landing_final(state, recipe)
+            if self._on_landing_final(state, recipe):
+                # The circle has done its job once the landing runway's
+                # final is genuinely joined. Leaving ``circling`` latched
+                # here made the next tick fall back onto the published
+                # offset procedure it had just left; clearing it without
+                # marking completion did the same. The landing final is
+                # now the runway's own.
+                self.state.circling = False
+                self.state.circle_done = True
+                self.state.circle_path = []
+                self.state.circle_index = 0
+                return False
+            return True
         agl = state.altitude_agl_ft or 0.0
         distance = state.distance_to(recipe.threshold_lat,
                                      recipe.threshold_lon) \
@@ -595,7 +607,9 @@ class CirclingMixin:
         self.state.divert_after_missed = self.state.go_arounds >= 3
         self.state.go_arounds += 1
         self.state.circling = False
+        self.state.circle_done = False
         self.state.circle_path = []
+        self.state.circle_index = 0
         self.state.go_around_at = time.monotonic()
         # The flare's clock belongs to the approach being left behind:
         # keeping it would send the next pass around the moment it sank

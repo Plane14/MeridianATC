@@ -160,6 +160,13 @@ class ApproachExecMixin:
         # back on the landing runway's final.
         if recipe.circling and self._circling(state, recipe):
             return self._fly_circle(state, recipe)
+        if recipe.circling and getattr(self.state, "circle_done", False):
+            # The published RNAV/VOR-A legs end at the missed-approach
+            # point. Once the visual manoeuvre has put the aeroplane on
+            # the landing runway, flying that same path again steers it
+            # back off the runway it is trying to land on. The remainder
+            # is an ordinary short final to the landing threshold.
+            return self._fly_visual_final(state)
 
         if (family in ("ils", "loc") and self.session.ifr
                 and self._until_established_floor(state, recipe)):

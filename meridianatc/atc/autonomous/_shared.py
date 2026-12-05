@@ -256,6 +256,7 @@ class AutonomousState:
     approach_tuned: bool = False
     nav_tune_at: float = 0.0
     circling: bool = False
+    circle_done: bool = False
     circle_path: list = field(default_factory=list)
     # The furthest pattern leg reached, so circle steering can only move
     # on -- nearest-segment steering alone flips between the downwind

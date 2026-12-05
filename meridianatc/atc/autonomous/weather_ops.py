@@ -854,6 +854,7 @@ class WeatherOpsMixin:
             self.state.approach_recipe_key = ()
             self.state.approach_tuned = False
             self.state.circling = False
+            self.state.circle_done = False
             self.state.circle_path = []
             self.state.circle_index = 0
             self.state.tod_nm = 0.0
