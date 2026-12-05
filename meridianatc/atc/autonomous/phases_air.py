@@ -1572,6 +1572,18 @@ class PhasesAirMixin:
                 vs = max(-descent_fpm, min(300.0, -sink - err * 4.0))
             else:
                 vs = max(-300.0, min(300.0, -err * 4.0))
+            if vs < 0.0 and alt > target + 500.0 and speed and ias > 20.0:
+                # A vertical-speed descent at descent power is an energy
+                # exchange. If the nose has to come up to hold the rate,
+                # speed is what pays -- the live King Air bled from 136
+                # to 76 kt while the bug held a shallow 1,300 fpm. A
+                # crew answers that by steepening the descent, not by
+                # riding the speed into the stall; the level-change/VS
+                # argument underneath never even gets the chance.
+                slow = speed - ias
+                if slow > 8.0:
+                    vs = max(-descent_fpm * 2.0,
+                             vs - (slow - 8.0) * 35.0)
             if assigned_hdg is None:
                 # A vector that has ended is not a heading kept for
                 # ever: with nothing assigned the route is the lateral

@@ -730,6 +730,29 @@ def test_an_unstable_instrument_final_goes_around_at_the_gate_height():
         "approach not stabilized by the gate"
 
 
+def test_a_circling_manoeuvre_is_not_judged_as_a_straight_in_final():
+    """LECO RNAV-A live: the circle to runway 03 is deliberately flown
+    off the landing centreline while it manoeuvres. Judging that rectangle
+    against the straight-in stabilized gate makes every lawful circling
+    approach a mandatory go-around before the final is even joined."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="03", destination=SimpleNamespace(elev_ft=300.0),
+        departure=None)
+    flight._weather_reactions = False
+    flight.state.sub = "final"
+    flight.state.stabilized = False
+    flight.state.circling = True
+    state = SimpleNamespace(
+        altitude_agl_ft=900.0, altitude_ft=1200.0, on_ground=False,
+        vertical_speed_fpm=-250.0, indicated_airspeed_kt=115.0,
+        bank_deg=15.0, has_position=False, heading_true=110.0,
+        track_true=110.0)
+
+    assert flight._should_go_around(state) is False
+
+
 def test_a_momentary_stable_sample_is_not_a_stabilized_approach():
     """The stabilization verdict requires the numbers to remain inside
     the band; porpoising crosses it momentarily twice per oscillation."""

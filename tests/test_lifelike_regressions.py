@@ -1039,6 +1039,24 @@ def test_the_descent_still_descends_past_the_band_and_climbs_on_a_reclear():
     assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] > 0.0
 
 
+def test_a_slow_descent_is_steepened_before_the_speed_is_lost():
+    """LEST-LECO live: the King Air held a shallow VS descent at idle
+    and bled 136 -> 76 kt because pitch preserved the rate. At descent
+    power the answer to a speed undershoot is a steeper path, not a
+    pull toward the stall."""
+    fo, state = _descending_fo(11000.0)
+    fo.session.assigned_speed_kt = 150.0
+    state.indicated_airspeed_kt = 110.0
+    fo._phase_descent(state, 100.0)
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] < -800.0
+
+    fo, state = _descending_fo(11000.0)
+    fo.session.assigned_speed_kt = 150.0
+    state.indicated_airspeed_kt = 148.0
+    fo._phase_descent(state, 100.0)
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -800.0
+
+
 def test_the_capture_band_converges_on_the_bug_not_its_edge():
     """Nine thousand two hundred on a nine-thousand bug: still coming
     down, gently. A hard stop at the band's edge parks the aeroplane
