@@ -2668,27 +2668,38 @@ class RotorcraftFlight:
                 # let the scheduled throttle/governor catch up instead of
                 # continuing to load a slowing rotor.
                 coll = min(coll, last_coll)
-        self._lift_coll = coll
-        self._lift_coll_at = now
-        self._collective(coll)
         # Tail-rotor thrust is a lateral force as well as an anti-torque
         # moment. The live S76 began sliding as soon as the collective
         # unloaded the skids, long before weight-off; zero lateral cyclic
-        # is therefore not hover equilibrium. Oppose sideways motion as
-        # soon as the rotor is meaningfully loaded, while leaving fore/aft
-        # positioning to the airborne loop and attitude stabilization to
-        # the model. Positive lateral cyclic rolls right, so rightward
-        # drift and right bank require negative correction.
+        # is therefore not hover equilibrium. Positive lateral cyclic rolls
+        # right, so rightward drift and right bank require negative
+        # correction.
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         track = float(getattr(state, "track_true", hdg) or hdg)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         sideways = (gs * math.sin(math.radians(track - hdg))
                     if gs > 0.3 else 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        light_contact = not airborne or agl < 1.0
+        if light_contact:
+            if abs(bank) > 10.0:
+                # A helicopter rolling onto one wheel is not flown off by
+                # more pitch: the pilot lowers the lever gently and puts
+                # the attitude back first. The live S76's fifteen-degree
+                # wheel contact was held open by the ramp until the machine
+                # slid sideways into the airfield boundary.
+                coll = min(coll, max(5.0, last_coll - 8.0 * dt))
+            elif abs(bank) > 4.0 or abs(sideways) > 2.0:
+                # Lesser bank or sideways skating freezes the smooth pull
+                # until the cyclic correction has caught up.
+                coll = min(coll, last_coll)
+        self._lift_coll = coll
+        self._lift_coll_at = now
+        self._collective(coll)
         lat_axis = self._lateral_trim_axis(state)
         if coll > 20.0:
-            lat_axis += int(_clamp(-bank * 160.0 - sideways * 250.0,
-                                   -2500.0, 2500.0))
+            lat_axis += int(_clamp(-bank * 320.0 - sideways * 350.0,
+                                   -6000.0, 6000.0))
         if not afcs_hover:
             # The longitudinal channel stays out of the skids, but lateral
             # cyclic cannot wait for weight-off: tail-rotor thrust unloads
