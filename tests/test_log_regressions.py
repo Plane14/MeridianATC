@@ -3075,7 +3075,8 @@ def test_the_bars_are_not_crossed_with_the_lineup_readback_owed():
         {"runway": "03"})
     flight._clearance_strobes = Mock()
     flight._departure_possible = Mock(return_value=True)
-    state = SimpleNamespace(ground_speed_kt=0.0, on_ground=True)
+    state = SimpleNamespace(ground_speed_kt=0.0, on_ground=True,
+                            engines_running=True, engine_count=1)
     flight._phase_holding_short(state, 10.0)
     flight._transition.assert_not_called()
     flight.session.pending.read_back = True
@@ -4972,7 +4973,8 @@ def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():
     from meridianatc.atc.session import Phase
     flight = _ready_flight("HOLDING_SHORT", lined_up=False,
                            phase=Phase.HOLDING_SHORT)
-    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
+                            engines_running=True, engine_count=1)
     # Twenty-five seconds after the ready call itself is not a reason
     # to ask again.
     flight._ready_asked_on = ""
@@ -4993,7 +4995,8 @@ def test_told_to_wait_silences_every_ask():
     flight = _ready_flight("HOLDING_SHORT", lined_up=False,
                            phase=Phase.HOLDING_SHORT,
                            told_to_wait_at=1000.0 - 10.0)
-    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
+                            engines_running=True, engine_count=1)
     flight.state.last_radio_at = 0.0
     flight._work_the_calls(state, flight.session, 1000.0)
     flight._fo_say.assert_not_called()
@@ -5507,7 +5510,7 @@ def test_first_live_telemetry_joins_runway_preflight_at_clearance():
     state = SimpleNamespace(
         connected=True, on_ground=True, has_position=True,
         latitude=47.0, longitude=13.0, heading_true=150.0,
-        ground_speed_kt=0.0)
+        ground_speed_kt=0.0, engines_running=True, engine_count=1)
     flight._reconcile_first_live_spawn(state)
     assert flight.state.phase == AutonomousPhase.PREFLIGHT
     assert flight.state.sub == "clearance"
