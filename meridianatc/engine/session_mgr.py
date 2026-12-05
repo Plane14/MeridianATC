@@ -103,6 +103,40 @@ def _apply_configured_arrival_runway(owner, session, destination, flight) -> Non
     planned["landing"] = wanted
 
 
+def _procedure_request(text: str) -> str:
+    """A scenario procedure name in the compact form the procedure tables use."""
+    return " ".join((text or "").upper().split())
+
+
+def _apply_configured_departure(owner, departure, flight) -> None:
+    """Apply the scenario's departure runway/SID as the filed plan's choice."""
+    if departure is None:
+        return
+    runway = normalize_runway(getattr(flight, "departure_runway", "") or "")
+    planned = owner.brain.plan_runways.setdefault(departure.ident, {})
+    if runway:
+        valid = any(
+            runway in {
+                normalize_runway(getattr(row, "le_ident", "") or ""),
+                normalize_runway(getattr(row, "he_ident", "") or "")}
+            for row in owner.navdb.runways(departure.ident))
+        if valid:
+            planned["departing"] = runway
+        else:
+            owner.emit(
+                "warning",
+                f"Configured departure runway {runway} is not at "
+                f"{departure.ident}; ignoring it.",
+                key="log.departure_runway_invalid",
+                runway=runway, airport=departure.ident)
+            runway = ""
+    sid = _procedure_request(getattr(flight, "departure_sid", "") or "")
+    if sid:
+        planned["sid"] = sid
+        if runway:
+            planned["departing"] = planned.get("departing", runway)
+
+
 class SessionMixin:
     # ------------------------------------------------------------------
     # session
@@ -352,11 +386,16 @@ class SessionMixin:
         session.squawk = vfr_squawk_code(
             getattr(departure, "ident", "") or "")
         session.phase = Phase.PREFLIGHT if self.state.on_ground else Phase.ENROUTE
+        _apply_configured_departure(self, departure, flight)
         _apply_configured_arrival_runway(self, session, destination, flight)
         requested_approach = _approach_request(
             getattr(flight, "arrival_approach", "") or "")
         if requested_approach:
             session.requested_approach = requested_approach
+        requested_star = _procedure_request(
+            getattr(flight, "arrival_star", "") or "")
+        if requested_star:
+            session.requested_star = requested_star
         self.session = session
 
         if self.history is not None:

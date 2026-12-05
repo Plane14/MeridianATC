@@ -1511,6 +1511,16 @@ class FlightConfig:
     aircraft_type: str = ""
     departure: str = ""
     destination: str = ""
+    # Optional scenario/operator runway and procedure constraints. Empty is
+    # the normal realistic behaviour: the airport's runway in use is chosen
+    # from its flows and weather, and the controller chooses vectoring or a
+    # procedure from the flight plan. Values such as "15" or "ROUSY 1L" are
+    # treated as the flight plan's request, which lets procedure-validation
+    # scenarios exercise specific published paths without fabricating
+    # simulator weather.
+    departure_runway: str = ""
+    departure_sid: str = ""
+    arrival_star: str = ""
     # Optional scenario/operator runway constraint for the arrival. Empty
     # is the normal realistic behaviour: the airport's runway in use is
     # chosen from its flows and weather. A value such as "03" is treated as
@@ -1541,6 +1551,9 @@ describe(
     aircraft_type=Setting("flight", "flight"),
     departure=Setting("flight", "flight"),
     destination=Setting("flight", "flight"),
+    departure_runway=Setting("flight", "flight"),
+    departure_sid=Setting("flight", "flight"),
+    arrival_star=Setting("flight", "flight"),
     arrival_runway=Setting("flight", "flight"),
     arrival_approach=Setting("flight", "flight"),
     cruise_altitude_ft=Setting("flight", "flight", min=0, max=60000,

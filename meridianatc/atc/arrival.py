@@ -688,7 +688,8 @@ class ArrivalWatch:
         target = self.brain.out_of_the_layer(destination, weather, plan["centre"])
         late = to_go < start or float(getattr(state, "vertical_speed_fpm", 0.0)
                                       or 0.0) <= DESCENDING_FPM
-        star = getattr(route, "star", "") if route else ""
+        star = (getattr(session, "requested_star", "")
+                or (getattr(route, "star", "") if route else ""))
         idents = [f.ident for f in route.fixes] if route else []
         faa = getattr(p, "dialect", "") == "faa"
         values: dict = {"climbing": False}
@@ -700,16 +701,19 @@ class ArrivalWatch:
             form = ""
         elif star:
             star = written_procedure(star, idents)
+            # The lateral STAR is the clearance in either phraseology. Only
+            # the FAA form makes its own altitudes the descent clearance and
+            # requires the procedure in the readback; outside the US the
+            # level is still said explicitly, but the FO must know the STAR
+            # is now the lateral clearance just the same.
+            session.descend_via = star
             if faa:
-                # The STAR's own altitudes down to its last: that is where
-                # the clearance ends, and the level the session holds.
                 floor = float(getattr(route, "arrival_floor_ft", 0)
                               or plan["arrival"])
                 target = max(floor, plan["terrain"])
                 values["star"] = star
                 required = {"star"}
                 kind = "descend_via"
-                session.descend_via = star
             form = "descend via" if faa else "star named"
         elif not late and (cross := self._crossing_fix(destination, state)):
             form = "crossing"

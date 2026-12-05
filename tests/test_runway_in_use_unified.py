@@ -373,3 +373,43 @@ def test_a_runway_assigning_instruction_still_writes_the_runway():
 
     session.apply({"runway": "24"}, "taxi_clearance")
     assert session.departure_runway == "24"
+
+
+def test_a_configured_departure_runway_and_sid_become_the_filed_plan():
+    """Procedure-validation scenarios file their departure exactly as a
+    flight plan would: the runway constraint and the SID share the same
+    plan_runways channel the clearance logic already trusts."""
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_departure
+
+    runway = SimpleNamespace(le_ident="15", he_ident="33")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    departure = SimpleNamespace(ident="LOWI")
+    flight = SimpleNamespace(departure_runway="15", departure_sid="INNSBRUCK 1A")
+
+    _apply_configured_departure(owner, departure, flight)
+
+    assert owner.brain.plan_runways["LOWI"] == {
+        "departing": "15", "sid": "INNSBRUCK 1A"}
+    owner.emit.assert_not_called()
+
+
+def test_an_unknown_configured_departure_runway_is_ignored_but_the_sid_is_kept():
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_departure
+
+    runway = SimpleNamespace(le_ident="15", he_ident="33")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    departure = SimpleNamespace(ident="LOWI")
+    flight = SimpleNamespace(departure_runway="08", departure_sid="INNSBRUCK 1A")
+
+    _apply_configured_departure(owner, departure, flight)
+
+    assert owner.brain.plan_runways["LOWI"] == {"sid": "INNSBRUCK 1A"}
+    owner.emit.assert_called_once()

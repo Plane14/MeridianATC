@@ -649,6 +649,10 @@ class FlightSession:
     # The approach the pilot asked for ("request RNAV 25L"), given whenever
     # the runway has it.
     requested_approach: str = ""
+    # The STAR the filed scenario/plan asks the arrival controller for. It
+    # is not flown merely because it is here: ``descend_via`` is still set
+    # only when ATC issues the clearance.
+    requested_star: str = ""
     # Whether the landing that has just happened was a cleared one. The
     # clearance itself is spent on touchdown -- it covers one landing -- so
     # the fact of it has to be kept separately, and it is what decides
