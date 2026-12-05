@@ -308,6 +308,50 @@ def test_a_crossing_clearance_does_not_rewrite_the_departure_runway():
     assert session.departure_runway == "24"
 
 
+def test_a_configured_arrival_runway_becomes_the_plan_runway():
+    """LECO RNP 03 validation needs a deterministic runway without
+    fabricating simulator weather. A scenario-configured runway is validated
+    against the destination and then uses the same plan-runway channel a
+    loaded flight plan would."""
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_arrival_runway
+
+    runway = SimpleNamespace(le_ident="03", he_ident="21")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    session = SimpleNamespace(arrival_runway="")
+    destination = SimpleNamespace(ident="LECO")
+    flight = SimpleNamespace(arrival_runway="03")
+
+    _apply_configured_arrival_runway(owner, session, destination, flight)
+
+    assert session.arrival_runway == "03"
+    assert owner.brain.plan_runways["LECO"]["landing"] == "03"
+    owner.emit.assert_not_called()
+
+
+def test_an_unknown_configured_arrival_runway_is_ignored():
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_arrival_runway
+
+    runway = SimpleNamespace(le_ident="03", he_ident="21")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    session = SimpleNamespace(arrival_runway="")
+    destination = SimpleNamespace(ident="LECO")
+    flight = SimpleNamespace(arrival_runway="08")
+
+    _apply_configured_arrival_runway(owner, session, destination, flight)
+
+    assert session.arrival_runway == ""
+    assert owner.brain.plan_runways == {}
+    owner.emit.assert_called_once()
+
+
 def test_a_runway_assigning_instruction_still_writes_the_runway():
     session = FlightSession(Aircraft(parse_callsign("N123")))
     session.departure_runway = ""

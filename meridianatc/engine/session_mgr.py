@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ..navdata.build import project
+from ..navdata.db import normalize_runway
 from ._shared import (
     Aircraft,
     AircraftState,
@@ -40,6 +41,36 @@ def _off_runway_start(navdb, airport) -> tuple[float, float]:
                     airport.ident, candidate_lat, candidate_lon):
                 return candidate_lat, candidate_lon
     return lat, lon
+
+
+def _apply_configured_arrival_runway(owner, session, destination, flight) -> None:
+    """Apply the scenario's requested arrival runway as the plan's runway.
+
+    Empty is the ordinary case: the field's runway in use is weather and
+    flow driven. Where a scenario explicitly names one it is validated
+    against the destination and then entered in the same plan-runway channel
+    a loaded flight plan uses, so every position at the airport works the
+    same runway rather than the FO and the controller disagreeing.
+    """
+    wanted = normalize_runway(getattr(flight, "arrival_runway", "") or "")
+    if not wanted or destination is None:
+        return
+    valid = any(
+        wanted in {
+            normalize_runway(getattr(runway, "le_ident", "") or ""),
+            normalize_runway(getattr(runway, "he_ident", "") or "")}
+        for runway in owner.navdb.runways(destination.ident))
+    if not valid:
+        owner.emit(
+            "warning",
+            f"Configured arrival runway {wanted} is not at "
+            f"{destination.ident}; ignoring it.",
+            key="log.arrival_runway_invalid",
+            runway=wanted, airport=destination.ident)
+        return
+    session.arrival_runway = wanted
+    planned = owner.brain.plan_runways.setdefault(destination.ident, {})
+    planned["landing"] = wanted
 
 
 class SessionMixin:
@@ -291,6 +322,7 @@ class SessionMixin:
         session.squawk = vfr_squawk_code(
             getattr(departure, "ident", "") or "")
         session.phase = Phase.PREFLIGHT if self.state.on_ground else Phase.ENROUTE
+        _apply_configured_arrival_runway(self, session, destination, flight)
         self.session = session
 
         if self.history is not None:

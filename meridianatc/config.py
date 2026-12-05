@@ -1511,6 +1511,13 @@ class FlightConfig:
     aircraft_type: str = ""
     departure: str = ""
     destination: str = ""
+    # Optional scenario/operator runway constraint for the arrival. Empty
+    # is the normal realistic behaviour: the airport's runway in use is
+    # chosen from its flows and weather. A value such as "03" is treated as
+    # the flight plan's requested landing runway, which lets procedure
+    # validation scenarios exercise a specific runway without fabricating
+    # simulator weather.
+    arrival_runway: str = ""
     cruise_altitude_ft: int = 0
     ifr: bool = True
     # What kind of flying this is, as the pilot said it (atc.profile):
@@ -1530,6 +1537,7 @@ describe(
     aircraft_type=Setting("flight", "flight"),
     departure=Setting("flight", "flight"),
     destination=Setting("flight", "flight"),
+    arrival_runway=Setting("flight", "flight"),
     cruise_altitude_ft=Setting("flight", "flight", min=0, max=60000,
                                step=500, unit="ft"),
     ifr=Setting("flight", "flight"),
