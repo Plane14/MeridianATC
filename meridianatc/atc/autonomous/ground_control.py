@@ -519,6 +519,22 @@ class GroundControlMixin:
         self._turn_commit = commit
         if commit:
             err = commit * max(60.0, abs(err))
+        gs = state.ground_speed_kt or 0.0
+        probe = self._stuck_probe(state, time.monotonic())
+        if state.on_ground and probe:
+            # Soft-ground recovery is a pull-out, not a turn. Steering a
+            # bogged nosewheel at walking pace makes the tyres scrub and
+            # pivot around their own footprint -- the LOWI C172 donut --
+            # which spends the very power the probe is adding without
+            # pulling the aeroplane free. Keep the wheel essentially
+            # straight until there is a roll, then admit a small
+            # correction as speed returns.
+            if gs < 2.0:
+                err = 0.0
+                commit = 0
+                self._turn_commit = 0
+            elif gs < 8.0:
+                err = max(-15.0, min(15.0, err))
         rate = self._turn_rate(hdg)
         # A rate servo, not a bare proportional law: the error asks for
         # a yaw rate -- capped at a brisk taxi turn -- and the pedal
@@ -528,7 +544,6 @@ class GroundControlMixin:
         # which is the damping a loop running on seconds-old reads needs
         # and a proportional term cannot supply -- the apron showed the
         # slalom the other shape makes.
-        gs = state.ground_speed_kt or 0.0
         tail = False
         castor = False
         if state.on_ground:
@@ -667,7 +682,6 @@ class GroundControlMixin:
             getattr(state, "latitude", 0.0) or 0.0,
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
-        now = time.monotonic()
         override_live = castor and gs < 25.0             and self._steer_override_live(state)
         pedal_rate = 0.0 if (castor and gs < 25.0
                              and not override_live) else rate
@@ -714,7 +728,6 @@ class GroundControlMixin:
         # and the lever is walked to the answer at a hand's rate rather
         # than put there. A lever write that jumps the travel is the
         # full-throttle departure from the stand this exists to prevent.
-        probe = self._stuck_probe(state, now)
         castering_taxi = state.on_ground and castor \
             and 0.0 < target_kt <= 15.0
         if castering_taxi:
