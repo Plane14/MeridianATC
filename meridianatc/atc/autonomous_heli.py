@@ -1658,7 +1658,18 @@ class RotorcraftFlight:
             return False
         out, seen = self.owner._engines_out(state)
         count = int(getattr(state, "engine_count", 0) or 0)
-        return out > 0 and out >= max(count, seen)
+        if not (out > 0 and out >= max(count, seen)):
+            self._engine_lost_since = 0.0
+            return False
+        now = time.monotonic()
+        if not getattr(self, "_engine_lost_since", 0.0):
+            self._engine_lost_since = now
+            return False
+        # X-Plane combustion flags can flicker through the liftoff torque
+        # transient. One frame is not a powerplant failure, and treating it
+        # as one switched the live S76 into autorotation--centring every
+        # attitude input--in the middle of its first successful capture.
+        return now - self._engine_lost_since >= 2.0
 
     def _autorotate(self, state) -> None:
         """The engine-out landing: the rotor's energy spent to touch down.
