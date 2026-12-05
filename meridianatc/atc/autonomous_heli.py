@@ -2651,7 +2651,7 @@ class RotorcraftFlight:
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     long_axis = int(_clamp(
                         -pitch * 160.0 - pitch_rate * 70.0 + forward * 320.0,
-                        -3000.0, 3000.0))
+                        -7000.0, 7000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         -bank * 160.0 - bank_rate * 70.0 - sideways * 350.0,
                         -3000.0, 3000.0))
@@ -2776,7 +2776,7 @@ class RotorcraftFlight:
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
             preload = -700.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             long_axis = int(_clamp(preload - pitch_now * 180.0,
-                                   -3500.0, 1200.0))
+                                   -7000.0, 2500.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state)
