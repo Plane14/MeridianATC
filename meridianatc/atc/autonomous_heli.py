@@ -2663,6 +2663,15 @@ class RotorcraftFlight:
         # skids with the lever frozen. Fly through ground effect before
         # handing the collective to the hover loop.
         now = time.monotonic()
+        if not airborne:
+            # Torque can turn a flat-pitch helicopter slowly even when no
+            # pedal correction is being made. Chasing that large accumulated
+            # error during the lever raise makes the liftoff a turn; capture
+            # the settled heading the aircraft actually has before pitch is
+            # raised, then hold that heading through weight-off.
+            lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
+            if not getattr(self, "_weightoff_at", 0.0) and lever <= 15.0:
+                self._deck_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         if not getattr(self, "_lift_at", 0.0):
             self._lift_at = now
         base = max(self.state.coll_trim, 58.0)
