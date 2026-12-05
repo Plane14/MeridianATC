@@ -655,7 +655,8 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
 def test_weightoff_capture_arrests_forward_translation(monkeypatch):
     """LOWS live/31eaf026: the S76 lifted already translating at six knots.
     Attitude damping alone cannot remove that momentum; the capture needs
-    aft cyclic against forward motion before the AFCS may take the axes."""
+    cyclic against forward motion in the direction the live S76 answers
+    before the AFCS may take the axes."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
     plant.coll = 60.0
     heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
@@ -666,7 +667,7 @@ def test_weightoff_capture_arrests_forward_translation(monkeypatch):
     state.track_true = 90.0
     state.heading_true = 90.0
     heli._hold_hover(state)
-    assert plant.cyc_long > 1000
+    assert plant.cyc_long < -1000
 
 
 def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
