@@ -2680,13 +2680,16 @@ class RotorcraftFlight:
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         lat_axis = self._lateral_trim_axis(state)
         if coll > 20.0:
-            lat_axis += int(_clamp(-bank * 100.0 - sideways * 300.0,
-                                   -4000.0, 4000.0))
+            lat_axis += int(_clamp(-bank * 160.0 - sideways * 250.0,
+                                   -2500.0, 2500.0))
         if not afcs_hover:
-            # No cyclic on the skids at all. Even neutral writes latch the
-            # joystick overrides and the successful native capture had the
-            # pitch/roll channels completely untouched; the AFCS can take
-            # lateral/drift stabilization once airborne.
+            # The longitudinal channel stays out of the skids, but lateral
+            # cyclic cannot wait for weight-off: tail-rotor thrust unloads
+            # one side first, and the live S76 rolled fifteen degrees onto
+            # a wheel while the computed correction sat unused. A small
+            # lateral input is what keeps the gear level long enough to
+            # fly free; the AFCS still takes the attitude once airborne.
+            self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state)
         self._govern_deck_throttle(state)
 

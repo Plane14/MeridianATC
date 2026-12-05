@@ -517,18 +517,21 @@ def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
     assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX
 
 
-def test_light_skids_do_not_write_deck_cyclic(monkeypatch):
-    """LOWS live/S76: the successful native capture never wrote cyclic on
-    the skids; even neutral writes latch overrides there."""
+def test_light_skids_write_only_small_lateral_cyclic(monkeypatch):
+    """LOWS live/S76: tail-rotor thrust put the helicopter fifteen degrees
+    onto one wheel before weight-off. Longitudinal cyclic still stays out
+    of the skids, but the lateral correction must exist before then."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 30.0
-    plant.v = 3.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._lift_at = clock[0]
     heli._lift_coll = 30.0
     heli._lift_coll_at = clock[0]
-    heli._hold_hover(plant.state())
-    assert plant.cyc_lat == 0
+    state = plant.state()
+    state.bank_deg = 8.0
+    heli._hold_hover(state)
+    assert -2500 <= plant.cyc_lat < 0
+    assert plant.cyc_long == 0
 
 
 def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):
