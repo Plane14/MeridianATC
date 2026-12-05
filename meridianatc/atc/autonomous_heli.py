@@ -2623,8 +2623,8 @@ class RotorcraftFlight:
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
-            if airborne and (now - self._weightoff_at < 2.5 \
-                    or (capture_pending and now - self._weightoff_at < 12.0)):
+            if airborne and (now - self._weightoff_at < 8.0 \
+                    or (capture_pending and now - self._weightoff_at < 15.0)):
                 # ``_liftoff_coll`` is where the lever is going, not a step
                 # to apply at the first airborne inch. The deck ramp may
                 # only have reached the twenties when the skids unload;
