@@ -2618,8 +2618,8 @@ class RotorcraftFlight:
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # Climb collective, not hover trim: the successful capture
             # used a lever near 60%; 55% only wallowed in ground effect.
-            self._liftoff_coll = min(65.0, max(
-                60.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+            self._liftoff_coll = min(75.0, max(
+                70.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
@@ -2686,7 +2686,7 @@ class RotorcraftFlight:
                         -7000.0, 7000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         -bank * 100.0 - bank_rate * 220.0 - sideways * 260.0,
-                        -3000.0, 3000.0))
+                        -7000.0, 7000.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
