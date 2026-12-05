@@ -616,3 +616,19 @@ def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
 
     assert heli.state.pattern_alt_ft == 4500.0 + mod.PATTERN_AGL_FT
     assert heli.state.cruise_alt_ft >= heli.state.pattern_alt_ft
+
+
+def test_preflight_does_not_abandon_itself_by_starting_before_start(monkeypatch):
+    """LOWS live: both cards were requested in one tick; the asynchronous
+    before_start start abandoned preflight before its first challenge and
+    the rotorcraft waited in preflight forever."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "preflight", monkeypatch)
+    owner.session.destination = SimpleNamespace(ident="LOSU")
+    asked = []
+    heli._checklist = asked.append
+    heli._checklist_ready = lambda name: False
+
+    heli._preflight(plant.state())
+
+    assert asked == ["preflight"]

@@ -1001,8 +1001,15 @@ class RotorcraftFlight:
             self.owner._set_error("no destination for the rotorcraft leg")
             return
         self._checklist("preflight")
+        if not self._checklist_ready("preflight"):
+            return
+        # Do not queue the next card in the same pass. Checklist starts are
+        # asynchronous: asking for before_start while the preflight runner
+        # has only been handed to the inbox abandons the first card before
+        # its first challenge is ever read, and the stage then waits on a
+        # card that can never complete.
         self._checklist("before_start")
-        if self._checklist_ready("preflight")                 and self._checklist_ready("before_start"):
+        if self._checklist_ready("before_start"):
             self._goto("clearance")
 
     def _clearance(self, state) -> None:
