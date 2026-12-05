@@ -2762,12 +2762,22 @@ class RotorcraftFlight:
         lat_axis += int(_clamp(-bank * 320.0 - sideways * 350.0,
                                -6000.0, 6000.0))
         if not afcs_hover:
-            # The longitudinal channel stays out of the skids, but lateral
-            # cyclic cannot wait for weight-off: tail-rotor thrust unloads
-            # one side first, and the live S76 rolled fifteen degrees onto
-            # a wheel while the computed correction sat unused. A small
-            # lateral input is what keeps the gear level long enough to
-            # fly free; the AFCS still takes the attitude once airborne.
+            # Lateral cyclic cannot wait for weight-off: tail-rotor thrust
+            # unloads one side first, and the live S76 rolled fifteen degrees
+            # onto a wheel while the computed correction sat unused. The
+            # longitudinal channel likewise cannot wait for the wheels to
+            # leave: flapback is already pitching the rotor back as the
+            # skids unload, and a post hoc saturated correction cannot catch
+            # a rotation that begins inside the first second. A pilot lifts
+            # with a little forward cyclic and increases it if the nose
+            # starts up; do the same while the gear is still there to react
+            # against. Positive longitudinal cyclic is aft/nose-up, so the
+            # preload is negative.
+            pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+            preload = -700.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            long_axis = int(_clamp(preload - pitch_now * 180.0,
+                                   -3500.0, 1200.0))
+            self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state)
         self._govern_deck_throttle(state)

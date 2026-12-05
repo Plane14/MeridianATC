@@ -566,7 +566,7 @@ def test_light_skids_write_effective_lateral_cyclic(monkeypatch):
     state.bank_deg = 8.0
     heli._hold_hover(state)
     assert -6000 <= plant.cyc_lat < -2500
-    assert plant.cyc_long == 0
+    assert -600 <= plant.cyc_long < 0
 
 
 def test_the_low_collective_attitude_governor_still_uses_lateral_cyclic(monkeypatch):
