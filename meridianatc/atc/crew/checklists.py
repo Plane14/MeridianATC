@@ -152,7 +152,7 @@ class ChecklistsMixin:
         with self._lock:
             if any(p.cue == "checklist" for p in self.state.queue):
                 return False
-        return not self.player.busy and not self._radio_is_live()
+        return not self.player.busy
 
     def _nobody_talking(self) -> bool:
         """Nothing queued for anybody, nothing playing, the radio quiet: the

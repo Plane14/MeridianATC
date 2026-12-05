@@ -1343,7 +1343,11 @@ class RotorcraftFlight:
             # those gates: the live S76 began yawing in the eight seconds
             # they held the controller silent, and the later pedal law was
             # chasing angular momentum rather than preventing it.
-            self._hold_deck_heading(state)
+            # Flat-pitch pedal corrections are not anti-torque: with the
+            # skids fully loaded they only steer/slide the airframe, as the
+            # live S76 did across the apron while the checklist waited.
+            # Anti-torque resumes in the lift logic as soon as blade pitch
+            # is actually being raised.
             self._govern_deck_throttle(state)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
         ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0

@@ -37,7 +37,10 @@ class RenderMixin:
         # that narrow gap only the radio call itself may come forward;
         # the ordinary announcements still wait for the frequency.
         calls_only = live and not fo_live
-        if self.player.busy or (live and not calls_only):
+        checklist_waiting = any(pending.cue == "checklist"
+                                for pending in self.state.queue)
+        if self.player.busy or (live and not calls_only
+                                and not checklist_waiting):
             # Somebody is already talking. Waiting is the whole of the fix for
             # two voices at once, and the wait is spent rendering what comes
             # next rather than idling through it.
@@ -91,6 +94,8 @@ class RenderMixin:
                     keep.append(pending)      # somebody is mid-announcement
                 elif calls_only and pending.cue != "radio_call":
                     keep.append(pending)      # still nobody audible to talk over
+                elif live and not calls_only and pending.cue != "checklist":
+                    keep.append(pending)      # intercom checklists do not wait for ATC
                 elif pending.cue == "radio_call" and fo_live:
                     # The one line the yield cannot be lifted for: a call
                     # goes out on the frequency itself, and a busy one
