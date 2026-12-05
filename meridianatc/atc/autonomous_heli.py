@@ -2603,7 +2603,22 @@ class RotorcraftFlight:
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
             if airborne and (now - self._weightoff_at < 2.5 \
                     or (capture_pending and now - self._weightoff_at < 12.0)):
-                self._collective(self._liftoff_coll)
+                # ``_liftoff_coll`` is where the lever is going, not a step
+                # to apply at the first airborne inch. The deck ramp may
+                # only have reached the twenties when the skids unload;
+                # snapping from there to sixty per cent in one frame is a
+                # torque/pitch impulse, which is exactly the +35-degree
+                # weight-off rotation repeated by the live S76. Continue
+                # the same smooth lever travel through the capture.
+                lever = float(getattr(self, "_lift_coll", 0.0) or 0.0)
+                lever_at = float(getattr(self, "_lift_coll_at", 0.0) or 0.0)
+                dt_coll = max(0.0, now - lever_at) if lever_at else 0.0
+                if lever <= 0.0:
+                    lever = float(getattr(state, "collective_position", 5.0) or 5.0)
+                lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
+                self._lift_coll = lever
+                self._lift_coll_at = now
+                self._collective(lever)
                 # Weight-off is exactly when the anti-torque and attitude
                 # loops are most needed. Returning here with only the
                 # collective written -- while the AFCS waited for a level

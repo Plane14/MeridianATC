@@ -486,6 +486,23 @@ def test_going_light_does_not_dump_collective_below_hover_trim(monkeypatch):
     assert plant.coll >= 54.9
 
 
+def test_weightoff_capture_slews_the_collective_not_steps_it(monkeypatch):
+    """LOWS live/S76: the skids unloaded while the smooth ground ramp was
+    still in the twenties; snapping that lever straight to the 60% capture
+    target was a torque/pitch impulse and the nose went through +35 degrees
+    in three seconds. The capture continues the same lever travel."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 22.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_coll = 22.0
+    heli._lift_coll_at = clock[0] - 0.1
+    heli._hold_hover(plant.state())
+    assert plant.coll < 24.5
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 35.0
+
+
 def test_departure_release_latches_after_the_readback(monkeypatch):
     """A takeoff clearance is not a one-tick permission: the live S76's
     first lever motion was cut when the phase/readback bookkeeping flapped
