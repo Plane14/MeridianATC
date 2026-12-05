@@ -386,7 +386,10 @@ PEDAL_AUTH_NOMINAL = 45.0
 # Torque/gear friction make the deck's measured yaw authority meaningless;
 # use a deliberately low fixed figure so the rate loop can actually arrest
 # a swing instead of metering out a fraction of pedal learned during a spin.
-DECK_PEDAL_AUTHORITY = 15.0
+# Measured XP12 S76 pedal authority is roughly 60-95 deg/s at full
+# travel, not the 15 deg/s originally assumed. Using the lower figure
+# saturated the yaw loop for small rates and turned damping into bang-bang.
+DECK_PEDAL_AUTHORITY = 60.0
 
 
 def _pedal_authority_at(self, gs: float) -> float:

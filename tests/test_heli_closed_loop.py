@@ -453,7 +453,7 @@ def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
     heli._pedal_authority_b = {0: 300.0}
     plant.hdg = 80.0
     heli._hold_deck_heading(plant.state())
-    assert plant.pedal > 4000
+    assert plant.pedal > 1200
 
 
 def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
