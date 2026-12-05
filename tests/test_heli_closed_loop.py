@@ -326,6 +326,7 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "clearance", monkeypatch)
     owner.session.destination = object()
+    owner.session.current_station = SimpleNamespace(position="CTAF")
     owner.session.ifr = True
     owner._ifr_required = lambda state: True
     owner._clearance_position = lambda: None
@@ -340,6 +341,23 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     clock[0] += 13.0
     heli._clearance(plant.state())
     assert heli.state.stage == "start"
+
+
+def test_an_unresolved_station_is_not_a_broadcast_departure_release(monkeypatch):
+    """LOWS live/S76: before Salzburg Tower had been resolved into the
+    session, None read as an empty-position broadcast station. The timer
+    expired during the before-takeoff card and the helicopter self-cleared
+    at a staffed tower before its ready call."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.session = SimpleNamespace(
+        current_station=None, cleared_takeoff=False, phase=None)
+    heli.session = owner.session
+    owner.state.phase_entered_at = clock[0]
+    owner.state.last_radio_at = clock[0]
+    clock[0] += 25.0
+    assert not heli._departure_authorized(plant.state())
+    assert not owner.session.cleared_takeoff
 
 
 def test_the_start_opens_the_override_throttle_as_well_as_the_cockpit_lever(monkeypatch):

@@ -1177,13 +1177,21 @@ class RotorcraftFlight:
     def _broadcast_release(self, what: str) -> bool:
         """Whether the frequency clears nobody, so the announcement is it."""
         station = getattr(self.session, "current_station", None)
+        if station is None:
+            # No station has been resolved yet is not evidence of a broadcast
+            # field. The live LOWS tower departure self-cleared precisely this
+            # way before the radio worker had put Salzburg Tower into the
+            # session: ``None`` read as an empty position, the twenty-second
+            # timer expired while the before-takeoff card was still running,
+            # and the helicopter lifted without any clearance.
+            return False
         try:
-            if station is not None and self.owner.brain.issues_clearances(station):
+            if self.owner.brain.issues_clearances(station):
                 return False
         except Exception:
             pass
         if getattr(station, "position", "") not in (
-                "CTAF", "UNICOM", "INFO", "AFIS", "RDO", ""):
+                "CTAF", "UNICOM", "INFO", "AFIS", "RDO"):
             return False
         # The shared radio worker makes ordinary calls. A rotorcraft's
         # direct final is not necessarily shaped like the fixed-wing
