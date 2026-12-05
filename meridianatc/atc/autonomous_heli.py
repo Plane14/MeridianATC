@@ -2697,9 +2697,13 @@ class RotorcraftFlight:
         self._lift_coll_at = now
         self._collective(coll)
         lat_axis = self._lateral_trim_axis(state)
-        if coll > 20.0:
-            lat_axis += int(_clamp(-bank * 320.0 - sideways * 350.0,
-                                   -6000.0, 6000.0))
+        # The correction cannot be conditional on the lever being well open:
+        # the live S76 rolled to fifteen degrees while the attitude governor
+        # had quite properly held the lever low, so the gate then removed the
+        # one input that could have put the bank back. Low collective makes
+        # the cyclic less effective, not irrelevant.
+        lat_axis += int(_clamp(-bank * 320.0 - sideways * 350.0,
+                               -6000.0, 6000.0))
         if not afcs_hover:
             # The longitudinal channel stays out of the skids, but lateral
             # cyclic cannot wait for weight-off: tail-rotor thrust unloads

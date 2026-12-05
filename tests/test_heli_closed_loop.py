@@ -534,6 +534,23 @@ def test_light_skids_write_effective_lateral_cyclic(monkeypatch):
     assert plant.cyc_long == 0
 
 
+def test_the_low_collective_attitude_governor_still_uses_lateral_cyclic(monkeypatch):
+    """LOWS live/7b05783b: the governor held the lever low because the S76
+    was already banked fifteen degrees; the old coll>20 gate then removed
+    the only correction that could level it before the next pull."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 12.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0]
+    heli._lift_coll = 12.0
+    heli._lift_coll_at = clock[0]
+    state = plant.state()
+    state.bank_deg = 15.0
+    heli._hold_hover(state)
+    assert plant.coll <= 12.1
+    assert -6000 <= plant.cyc_lat < -3500
+
+
 def test_a_banked_light_gear_freezes_then_lowers_the_lift_ramp(monkeypatch):
     """The forest drift was a power-and-attitude failure, not just a small
     cyclic one. A banked light gear does not get more collective; beyond
