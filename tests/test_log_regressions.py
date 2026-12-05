@@ -1924,6 +1924,31 @@ def test_taxi_power_walks_up_from_idle_never_slammed():
     assert lever <= 0.45
 
 
+def test_soft_ground_recovery_pulls_straight_before_it_turns():
+    """LOWI live: full power with the nosewheel turned spent the pull-out
+    as a pivot on soft ground. During the stuck probe the wheel stays
+    straight below walking pace and only takes a small correction once
+    the aeroplane is rolling."""
+    flight = _flier()
+    flight._stuck_probe = lambda state, now: 1
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0, heading_true=180.0)
+    flight._steer(state, 45.0, 6.0)
+    assert flight.director.rudder.call_args[0][0] == 0.0
+
+    state.ground_speed_kt = 4.0
+    flight._steer(state, 45.0, 6.0)
+    rolling = flight.director.rudder.call_args[0][0]
+    assert abs(rolling) > 0.0
+
+    flight = _flier()
+    flight._stuck_probe = lambda state, now: 0
+    state.ground_speed_kt = 0.0
+    flight._steer(state, 45.0, 6.0)
+    free = flight.director.rudder.call_args[0][0]
+    assert abs(free) > 0.0
+
+
 def test_takeoff_power_is_advanced_not_slammed():
     """Even the roll's levers travel: briskly, progressively, to the stop."""
     flight = _flier()
