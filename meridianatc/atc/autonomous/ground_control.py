@@ -418,7 +418,14 @@ class GroundControlMixin:
                 if not rolling_at:
                     self._unstick_roll_since = now
                     return level
-                if now - rolling_at < 4.0:
+                # Four seconds above two knots is only evidence that the
+                # tyre has broken loose, not that the aeroplane is back on
+                # pavement and rolling freely. The live LOWI recovery met
+                # that clock at four knots on dirt, dropped the lever the
+                # next tick, and was mired again before it ever became a
+                # roll. Hold the level until the roll is genuinely
+                # sustained; weak motion keeps the power in.
+                if gs < 8.0 or now - rolling_at < 4.0:
                     return level
             self._stuck_probe_level = 0
             self._ground_still_since = 0.0
