@@ -2660,6 +2660,14 @@ class RotorcraftFlight:
                                             -45.0, 45.0)
                         bank_rate = _clamp((bank - last_bank) / dt_att,
                                            -45.0, 45.0)
+                    # Simulator rotational-rate telemetry is the damping
+                    # term; finite differences at control-loop cadence are
+                    # too delayed for a rotor, and the live S76's oscillation
+                    # diverged with position-heavy feedback.
+                    pitch_rate = float(getattr(state, "pitch_rate_degs", 0.0)
+                                       or pitch_rate)
+                    bank_rate = float(getattr(state, "roll_rate_degs", 0.0)
+                                      or bank_rate)
                     self._lift_pitch = pitch
                     self._lift_bank = bank
                     self._lift_att_at = now
@@ -2670,10 +2678,10 @@ class RotorcraftFlight:
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     long_axis = int(_clamp(
-                        -pitch * 160.0 - pitch_rate * 70.0 + forward * 320.0,
+                        -pitch * 100.0 - pitch_rate * 220.0 + forward * 240.0,
                         -7000.0, 7000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 160.0 - bank_rate * 70.0 - sideways * 350.0,
+                        -bank * 100.0 - bank_rate * 220.0 - sideways * 260.0,
                         -3000.0, 3000.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))

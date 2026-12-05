@@ -80,6 +80,9 @@ class AircraftState(_ExtraEngines):
     indicated_airspeed_kt: float = 0.0
     true_airspeed_kt: float = 0.0
     vertical_speed_fpm: float = 0.0
+    pitch_rate_degs: float = 0.0
+    roll_rate_degs: float = 0.0
+    yaw_rate_degs: float = 0.0
     on_ground: bool = True
 
     # --- radios ---

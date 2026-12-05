@@ -160,6 +160,9 @@ DATAREFS = {
     "indicated_airspeed_kt": ("sim/flightmodel/position/indicated_airspeed", 1),
     "true_airspeed_kt": ("sim/flightmodel/position/true_airspeed", KT),
     "vertical_speed_fpm": ("sim/flightmodel/position/vh_ind_fpm", 1),
+    "pitch_rate_degs": ("sim/flightmodel/position/Q", 1),
+    "roll_rate_degs": ("sim/flightmodel/position/P", 1),
+    "yaw_rate_degs": ("sim/flightmodel/position/R", 1),
     "on_ground": ("sim/flightmodel/failures/onground_any", 1),
     "bank_deg": ("sim/flightmodel/position/phi", 1),
     # The envelope protection's reads (atc/autonomous/x_the_load): the
