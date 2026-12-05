@@ -701,7 +701,7 @@ def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     assert plant.cyc_lat < -1500
 
 
-def test_xplane_hover_afcs_waits_for_a_real_near_hover(monkeypatch):
+def test_xplane_hover_afcs_stays_out_of_the_liftoff_capture(monkeypatch):
     """LOWS live/31eaf026: engaging merely airborne at one foot handed a
     moving, rotating airframe to the stock AFCS and froze the raw cyclic."""
     from meridianatc.atc import autonomous_heli as mod
@@ -738,7 +738,7 @@ def test_xplane_hover_afcs_waits_for_a_real_near_hover(monkeypatch):
     for _ in range(4):
         clock[0] += 0.4
         heli._hold_hover(state)
-    assert "sim/autopilot/hover" in sim.commands
+    assert "sim/autopilot/hover" not in sim.commands
 
 
 def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):

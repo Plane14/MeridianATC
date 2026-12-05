@@ -2608,9 +2608,10 @@ class RotorcraftFlight:
         # effect, then owned -- and froze -- exactly the cyclic needed to
         # stop that motion. Hand over only a real near-hover: level, slow,
         # and with the vertical capture already small.
-        afcs_ready = airborne and 2.0 <= agl <= 25.0 \
-            and abs(pitch) < 5.0 and abs(bank) < 4.0 \
-            and gs < 1.5 and abs(vs) < 250.0
+        # Do not hand the critical capture to the stock AFCS merely because
+        # the aircraft passes through level/slow for one tick. Engagement
+        # suppresses Meridian cyclic/pedal writes while torque diverges.
+        afcs_ready = False
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
         if airborne and not getattr(self, "_weightoff_at", 0.0):
