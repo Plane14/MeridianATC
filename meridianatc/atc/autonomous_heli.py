@@ -821,6 +821,11 @@ class RotorcraftFlight:
             getattr(state_now, "title", "") if state_now is not None else ""
         )
         self._cat_profile = aircraft_catalog.profile_for(icao, title, state=state_now)
+        if icao == "S76" and isinstance(getattr(self.owner, "sim", None), XPlaneSource):
+            # The stock XP12 S76 answers the longitudinal axis opposite the
+            # aft-positive convention before the adaptive vote can possibly
+            # act; repeated live liftoffs pitched up into backward flight.
+            self._cyclic_flip = True
         self._profile = heli_profile_for(icao)
         self._limits = limits_for(icao, HELICOPTER)
         self._governor = None
@@ -2628,7 +2633,7 @@ class RotorcraftFlight:
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     long_axis = int(_clamp(
-                        -pitch * 160.0 - pitch_rate * 70.0 - forward * 320.0,
+                        -pitch * 160.0 - pitch_rate * 70.0 + forward * 320.0,
                         -3000.0, 3000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         -bank * 160.0 - bank_rate * 70.0 - sideways * 350.0,
