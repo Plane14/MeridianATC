@@ -205,10 +205,9 @@ class XPlaneControls:
     def _latch_override(self, flag: str) -> None:
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
-        # Helicopters deliberately keep X-Plane's artificial stability
-        # enabled: the successful native-powertrain probe had it active,
-        # while inhibiting it on the deck left the light-on-skids airframe
-        # without attitude stabilization before weight-off-wheels.
+        # Artificial stability is not latched here merely because a
+        # joystick axis is: fixed-wing models rarely use it, while the
+        # helicopter's cyclic path below takes explicit control of it.
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:
@@ -624,6 +623,7 @@ class XPlaneControls:
                 return False
             ratio = max(-1.0, min(1.0, value / 16383.0))
             self._latch_override("override_joystick_heading")
+            self._latch_override("override_artstab")
             stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
             direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
             return stick and direct
@@ -633,6 +633,16 @@ class XPlaneControls:
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
             self._latch_override(flag)
+            if name.startswith("AXIS_CYCLIC"):
+                # The stock S76's stability augmentation is additive rather
+                # than transparent: a measured +0.5 cyclic input became
+                # +0.75 after artstab. Meridian's liftoff loop is already
+                # the attitude feedback; leaving the second loop active
+                # gives the pair 1.5 times the authority each gain was
+                # tuned for and couples them into the divergent pitch
+                # rotation seen live. While the FO flies cyclic, the
+                # cyclic is the whole input.
+                self._latch_override("override_artstab")
             return source._dref(JSTICK + axis, ratio)
         if name in TRIMS:
             # No override latch: the cockpit2 trim actuators are the
