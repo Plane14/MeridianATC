@@ -389,7 +389,7 @@ PEDAL_AUTH_NOMINAL = 45.0
 # Measured XP12 S76 pedal authority is roughly 60-95 deg/s at full
 # travel, not the 15 deg/s originally assumed. Using the lower figure
 # saturated the yaw loop for small rates and turned damping into bang-bang.
-DECK_PEDAL_AUTHORITY = 60.0
+DECK_PEDAL_AUTHORITY = 45.0
 
 
 def _pedal_authority_at(self, gs: float) -> float:
@@ -1332,7 +1332,7 @@ class RotorcraftFlight:
         # Positive pedal is nose-right in X-Plane, so collective torque
         # needs left/negative pedal as blade pitch rises.
         lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        torque_ff = -5200.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        torque_ff = -6500.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
