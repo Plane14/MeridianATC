@@ -1,18 +1,18 @@
 # Architecture
 
 ```
-MSFS 2024 ──SimConnect──> meridianatc/sim ──> meridianatc/engine.py
-X-Plane 12 ──UDP RREF/Web API──> ↑
-                                │                    │
-                navdata db (SQLite)          atc/* deterministic engine
-                                │                    │ approved text
-                                ▼                    ▼
-                web/server.py (FastAPI)      llm/* (opt-in, validated)
-                     │  REST + /ws                  │
-        ┌────────────┴───────────────┐              │
-        ▼                            ▼              ▼
-  webview panel (pywebview)   desktop/ WPF shell   audio/* (STT→intent,
-                                              TTS←phraseology)
+MSFS 2020/2024 ──SimConnect/WASM──> meridianatc/sim ──> meridianatc/engine/
+X-Plane 12     ──RREF/Web API/v0.3.0──> ↑                    │
+                                        │                    ▼
+                        navdata db (SQLite)          atc/* deterministic engine
+                                        │                    │ approved text
+                                        ▼                    ▼
+                     web/server.py + web/routes/     llm/* (opt-in, grounded)
+                              │ REST + /ws                   │
+         ┌────────────────────┼──────────────────┐           ▼
+         ▼                    ▼                  ▼       audio/* (STT→intent,
+  web/static/ + js/    MSFS Panel & EFB    desktop/ WPF    TTS←phraseology,
+   (pywebview SPA)     (strict ES5/COUI)      shell       text-only fallback)
 ```
 
 ## The rule
@@ -54,30 +54,29 @@ cadence.
 
 ## Layout
 
-Invented traffic uses interchangeable render backends: `SimTraffic` drives
-MSFS AI objects; `XPlaneTraffic` sends full JSON snapshots over localhost UDP
-49010 to the native `xplane/plugin` XPMP2 renderer. Only plugin-confirmed
-`drawn` IDs count as spawned. Missing plugins/models leave traffic radio-only.
-The state link (UDP 49000, or Web API 8086 fallback) is independent of this optional renderer. MSFS-only
-GSX/facility/LVAR features are guarded; native X-Plane TCAS contact import is
-not implemented (identity/deduplication is unresolved).
-
-`meridianatc/xplane_plugin.py` discovers Laminar's official install lists,
-locates bundled or developer-built native payloads, and installs/uninstalls
-without overwriting user INI/CSL data. CLI and installer share this module;
-doctor probes RREF and plugin hello separately. CMake produces a version
-manifest beside each plugin; older payloads without it report version unknown.
-The PyInstaller spec and Windows build include a native payload only when
-built, and both installer formats carry it with the app.
+Invented and live traffic use interchangeable render backends: `SimTraffic` drives
+MSFS AI objects; `XPlaneTraffic` sends JSON snapshots (or chunked v2 packets) over
+localhost UDP (default 49010) to the modular C++17 `MeridianATC-XP v0.3.0` plugin
+(`xplane/plugin/src/`: `TelemetryBridge`, `TcasObserver`, `FmsWeatherGround`,
+`TrafficRenderer`, `CockpitWindow`). `MeridianATC-XP v0.3.0` adds 10 Hz ownship
+telemetry, fast dataref/command writes, live TCAS target observation (`xpobserved.py`),
+`XPLMLoadFMSFlightPlan`, `XPLMGetWeatherAtLocation`, BetterPushback/openSAM/jetway ops,
+expanded CSL discovery, cached terrain probes, XPMP2 spoiler/reverser/touchdown/contrail
+animations, and a Vulkan/Metal-safe `XPLMCreateWindowEx` cockpit overlay (zero raw OpenGL).
+On MSFS 2020/2024, `MeridianWasmBridge` pairs with `msfs/package/modules/MeridianATC.wasm`
+(built with the MSFS 2024 SDK) for RPN/`L:`/`H:` execution and 8.33 kHz standby COM tuning,
+alongside the strict-ES5 toolbar panel and MSFS 2024 EFB tablet app fed by `GET /api/phrases`.
 
 | Path | What it is |
 | --- | --- |
-| `meridianatc/engine.py` | the situation loop, radio state, session orchestration |
-| `meridianatc/atc/` | phraseology, intents, sessions, ground/departure/arrival, checklists, crew, autonomous flight, guidance, continuous, surface, trainer |
-| `meridianatc/audio/` | Whisper STT, Supertonic/Piper/Chatterbox TTS, radio effects, PTT |
-| `meridianatc/integrations/` | SimConnect, GSX, FSLTL, SimBrief, Deepgram, network, LVARs |
-| `meridianatc/llm/` | providers, understanding, opt-in phrasing renderer |
-| `meridianatc/navdata/` | the worldwide frequency/airport/airspace database |
+| `meridianatc/engine/` | modular situation loop (`core`, `setup`, `situation`, `traffic_bridge`, `ground_service`, `watch_runner`, `handoff_cpdlc`, `weather_service`) |
+| `meridianatc/atc/` | deterministic ATC (`controller/`, `traffic/`, `autonomous/`, `crew/`, phraseology, intents, navdata, checklists) |
+| `meridianatc/audio/` | Whisper STT, Supertonic/Piper/Chatterbox TTS, radio effects, PTT, text-only fallback on missing voices |
+| `meridianatc/integrations/` | SimConnect, `MeridianWasmBridge` (`lvars`), GSX, FSLTL, SimBrief, Deepgram, X-Plane plugin/TCAS/ground |
+| `meridianatc/sim/adapters/` | aircraft-specific avionics adapters (e.g. Concorde) separated from core autopilot |
+| `meridianatc/llm/` | providers (Anthropic/Ollama/OpenAI-compat), grounded slot understanding, safety-validated phrasing renderer, bounded advisor pool |
+| `meridianatc/web/` | FastAPI (`server.py` + `routes/`) and browser-native UI (`static/js/{phrases,api,cpdlc}.js` + `app.js`) |
+| `meridianatc/navdata/` | worldwide SQLite airport, runway, CIFP procedure, frequency, and airspace database |
 | `meridianatc/security/` | DPAPI secrets, endpoint policy, log redaction |
 | `meridianatc/web/` | the FastAPI server + translated panel UI |
 | `desktop/` | the .NET 10 WPF shell: a client of the local API, nothing more |

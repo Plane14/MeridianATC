@@ -171,6 +171,73 @@ def test_an_engine_failure_is_flown_to_the_ground_not_abandoned(monkeypatch):
                for name, value in plant.sent[-40:])
 
 
+def test_heli_spoolup_midair_engage_and_handoff_release(monkeypatch):
+    from meridianatc.atc import autonomous_heli as mod
+    from meridianatc.atc.autonomous import AutonomousState
+
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 35.0
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.sim = SimpleNamespace(release_overrides=Mock(return_value=True))
+    heli._checklist_seen_running = False
+    heli.tick(plant.state())
+    # Flat-pitch collective (~5%) while rotor is still spooling below ROTOR_MIN_PCT
+    assert plant.coll < 10.0
+
+    # Handoff calls sim.release_overrides
+    heli.handoff()
+    owner.sim.release_overrides.assert_called_once()
+
+    # Mid-air engage enters cruise directly rather than preflight
+    air = HeliPlant(SPOT_LAT, SPOT_LON, 1500.0, 90.0, 95.0)
+    owner2 = SimpleNamespace(
+        config=SimpleNamespace(immersion=SimpleNamespace(autonomous_pid=False)),
+        session=SimpleNamespace(
+            aircraft=SimpleNamespace(type_code="S76", title="Sikorsky S-76C"),
+            destination=SimpleNamespace(lat=SPOT_LAT, lon=SPOT_LON, elev_ft=0.0, ident="LFXX"),
+            cruise_altitude_ft=1500.0,
+            assigned_altitude_ft=None,
+            assigned_heading=None,
+            assigned_speed_kt=None,
+            phase=SimpleNamespace(value="enroute"),
+            ifr=True,
+        ),
+        sim=None,
+        get_state=air.state,
+        crew=Mock(),
+        on_event=Mock(),
+        state=AutonomousState(),
+        _send_event=air.send,
+        _emit=Mock(),
+        _engines_out=lambda s: (0, 1),
+        _use_pids=False,
+        _envelope_protection=True,
+        _declare_emergency=Mock(),
+        _set_error=Mock(),
+        _transition=Mock(),
+    )
+    s76 = mod.RotorcraftFlight(owner2)
+    s76.begin(owner2.session)
+    assert s76.state.stage == "cruise"
+    assert s76._cat_profile.ifr_capable is True
+    assert owner2.session.ifr is True
+
+
+@pytest.mark.parametrize("pids", [False, True])
+def test_pedal_turns_toward_heading_target(monkeypatch, pids):
+    """Non-zero heading error drives pedals toward the target, not away."""
+    from meridianatc.atc.autonomous_heli import PATTERN_AGL_FT
+    plant = _inbound(5.0, PATTERN_AGL_FT, 80.0, bearing_from=270.0)
+    # Point north (0 deg) when destination spot is due east (90 deg).
+    plant.hdg = 0.0
+    heli, owner, clock = _heli(plant, "cruise", monkeypatch, pids)
+    heli.state.cruise_alt_ft = PATTERN_AGL_FT
+    _run(plant, heli, clock, 45.0)
+    want = plant.state().bearing_to(SPOT_LAT, SPOT_LON)
+    err = abs(((plant.hdg - want + 180.0) % 360.0) - 180.0)
+    assert err < 25.0, f"expected convergence toward {want:.1f} deg, got {plant.hdg:.1f}"
+
+
 def test_an_ifr_rotorcraft_session_is_not_downgraded(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "preflight", monkeypatch)
@@ -178,6 +245,16 @@ def test_an_ifr_rotorcraft_session_is_not_downgraded(monkeypatch):
     heli._preflight(plant.state())
     assert owner.session.ifr is True
     assert not getattr(owner.state, "ifr_downgraded", False)
+
+
+def test_preflight_does_not_leave_the_checklists_behind(monkeypatch):
+    """LOWS live/S76: the stage machine reached engine start with the
+    preflight checklists incomplete and then sat there for five minutes."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "preflight", monkeypatch)
+    owner._checklist_ready = lambda name: False
+    heli._preflight(plant.state())
+    assert heli.state.stage == "preflight"
 
 
 def test_a_controlled_departure_waits_for_takeoff_clearance(monkeypatch):
@@ -249,6 +326,7 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "clearance", monkeypatch)
     owner.session.destination = object()
+    owner.session.current_station = SimpleNamespace(position="CTAF")
     owner.session.ifr = True
     owner._ifr_required = lambda state: True
     owner._clearance_position = lambda: None
@@ -263,6 +341,404 @@ def test_a_broadcast_rotorcraft_departs_after_its_announcement(monkeypatch):
     clock[0] += 13.0
     heli._clearance(plant.state())
     assert heli.state.stage == "start"
+
+
+def test_an_unresolved_station_is_not_a_broadcast_departure_release(monkeypatch):
+    """LOWS live/S76: before Salzburg Tower had been resolved into the
+    session, None read as an empty-position broadcast station. The timer
+    expired during the before-takeoff card and the helicopter self-cleared
+    at a staffed tower before its ready call."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    owner.session = SimpleNamespace(
+        current_station=None, cleared_takeoff=False, phase=None)
+    heli.session = owner.session
+    owner.state.phase_entered_at = clock[0]
+    owner.state.last_radio_at = clock[0]
+    clock[0] += 25.0
+    assert not heli._departure_authorized(plant.state())
+    assert not owner.session.cleared_takeoff
+
+
+def test_the_start_opens_the_override_throttle_as_well_as_the_cockpit_lever(monkeypatch):
+    """LOWS live/S76: both turbines lit, but X-Plane's effective throttle
+    stayed zero under the latched override and Nr stalled below the start gate.
+    The deck-governed value must open the metered throttle without the full-
+    use write that made the real S76 overspeed to 189% Nr."""
+    from meridianatc.atc.autonomous_heli import ENGINE_START, HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "start", monkeypatch)
+    heli._start(plant.state())
+    asks = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
+    assert asks and max(asks) < 0
+    assert 16383 not in asks
+    assert not any(name == ENGINE_START for name, _value in plant.sent)
+
+
+def test_a_cold_start_still_opens_the_throttle(monkeypatch):
+    """No combustion and no rotor speed is the start that needs fuel opened."""
+    from meridianatc.atc.autonomous_heli import ENGINE_START, HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0, engine=False)
+    plant.rpm = 0.0
+    heli, _owner, _clock = _heli(plant, "start", monkeypatch)
+    heli._start(plant.state())
+    assert (HELI_THROTTLE_SET, 16383) in plant.sent
+    assert (ENGINE_START, 1) in plant.sent
+
+
+def test_hover_readiness_gates_do_not_silence_deck_antitorque(monkeypatch):
+    """LOWS live/S76: the eight-second hover readiness wait let torque yaw
+    build before the first pedal write; the wait is for lifting, not yaw."""
+    from meridianatc.atc.autonomous_heli import PEDAL_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._hover(plant.state())
+    assert any(name == PEDAL_SET for name, _value in plant.sent)
+    assert getattr(heli, "_deck_hdg", None) is not None
+
+
+def test_the_metered_throttle_slews_open_but_closes_immediately(monkeypatch):
+    """LOWS live/S76: liftoff jumped the use throttle 43->100% in one frame
+    and torque tripled before the rotor governor could answer."""
+    from meridianatc.atc.autonomous_heli import AXIS_MAX, HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._throttle(int(AXIS_MAX * 0.45))
+    clock[0] += 1.0
+    heli._throttle(AXIS_MAX)
+    opening = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
+    assert opening[-1] < int(-16383.0 + 0.70 * 32766.0)
+    clock[0] += 0.1
+    heli._throttle(0)
+    closing = [value for name, value in plant.sent if name == HELI_THROTTLE_SET]
+    assert closing[-1] == -16383
+
+
+def test_the_deck_heading_target_waits_for_real_rotor_speed(monkeypatch):
+    """LOWS live/S76: an engines-running flag can survive flight-init while
+    Nr is still zero. Freezing that stale pre-teleport heading made the deck
+    hold steer back to the previous scenario's heading."""
+    from meridianatc.atc.autonomous_heli import PEDAL_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 0.0
+    heli, _owner, _clock = _heli(plant, "preflight", monkeypatch)
+    heli._hold_deck_heading(plant.state())
+    assert getattr(heli, "_deck_hdg", None) is None
+    assert (PEDAL_SET, 0) in plant.sent
+    plant.rpm = 100.0
+    plant.hdg = 67.0
+    heli._hold_deck_heading(plant.state())
+    assert heli._deck_hdg == pytest.approx(67.0)
+
+
+def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
+    """LOWS live/S76: spooling with the tail rotor explicitly centred let
+    torque yaw the helicopter across the pad before hover."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    plant.hdg = 80.0
+    heli._hold_deck_heading(plant.state())
+    assert plant.pedal > 500
+
+
+def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
+    """LOWS live/S76: yaw rates learned during an uncontrolled torque spin
+    flattered pedal authority so much that the hold metered out a third of
+    pedal while the helicopter kept winding around the pad."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    heli._pedal_authority_b = {0: 300.0}
+    plant.hdg = 80.0
+    heli._hold_deck_heading(plant.state())
+    assert plant.pedal > 4000
+
+
+def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
+    """LOWS live/S76: after a bounce the elapsed-time ramp reapplied 83%
+    blade pitch in one frame. The lever must come up smoothly again."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 5.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 5.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 5.01
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 20.0
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 32.0
+
+
+def test_going_light_does_not_dump_collective_below_hover_trim(monkeypatch):
+    """LOWS live/S76: the first weight-off-wheels vertical rate made the
+    height loop cut collective to flat, unloading Nr into overspeed and
+    dropping the helicopter back onto the skids."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    plant.coll = 42.0
+    plant.vs = 1000.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.coll >= 54.9
+
+
+def test_weightoff_capture_slews_the_collective_not_steps_it(monkeypatch):
+    """LOWS live/S76: the skids unloaded while the smooth ground ramp was
+    still in the twenties; snapping that lever straight to the 60% capture
+    target was a torque/pitch impulse and the nose went through +35 degrees
+    in three seconds. The capture continues the same lever travel."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 22.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_coll = 22.0
+    heli._lift_coll_at = clock[0] - 0.1
+    heli._hold_hover(plant.state())
+    assert plant.coll < 24.5
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 35.0
+
+
+def test_departure_release_latches_after_the_readback(monkeypatch):
+    """A takeoff clearance is not a one-tick permission: the live S76's
+    first lever motion was cut when the phase/readback bookkeeping flapped
+    back through the flat-pitch wait."""
+    from meridianatc.atc.autonomous import Phase
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    owner.session = SimpleNamespace(phase=Phase.TAKEOFF, cleared_takeoff=False)
+    heli.session = owner.session
+    heli._readback_pending = lambda: False
+    assert heli._departure_authorized(plant.state())
+    owner.session = SimpleNamespace(phase=None, cleared_takeoff=False)
+    heli.session = owner.session
+    assert heli._departure_authorized(plant.state())
+
+
+def test_the_lift_collective_waits_for_rotor_speed(monkeypatch):
+    """LOWS live/S76: a smooth but slow power increase still let collective
+    drive Nr into the mid-80s, where tail-rotor authority collapsed."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    plant.rpm = 97.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 40.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll == pytest.approx(40.0, abs=0.05)
+    plant.rpm = 90.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < 30.0
+
+
+def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
+    """X-Plane meters turbine fuel behind the condition lever; Meridian
+    must not reimplement that governor through the override channel."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        pass
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    owner.sim = NativeXPlane()
+    assert heli._governed_throttle(plant.state(), 6000, 50.0) == mod.AXIS_MAX
+
+
+def test_light_skids_write_effective_lateral_cyclic(monkeypatch):
+    """LOWS live/S76: tail-rotor thrust put the helicopter fifteen degrees
+    onto one wheel before weight-off. Longitudinal cyclic still stays out
+    of the skids, but the lateral correction must be large enough to matter."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 30.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0]
+    heli._lift_coll = 30.0
+    heli._lift_coll_at = clock[0]
+    state = plant.state()
+    state.bank_deg = 8.0
+    heli._hold_hover(state)
+    assert -6000 <= plant.cyc_lat < -2500
+    assert -600 <= plant.cyc_long < 0
+
+
+def test_the_low_collective_attitude_governor_still_uses_lateral_cyclic(monkeypatch):
+    """LOWS live/7b05783b: the governor held the lever low because the S76
+    was already banked fifteen degrees; the old coll>20 gate then removed
+    the only correction that could level it before the next pull."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 12.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0]
+    heli._lift_coll = 12.0
+    heli._lift_coll_at = clock[0]
+    state = plant.state()
+    state.bank_deg = 15.0
+    heli._hold_hover(state)
+    assert plant.coll <= 12.1
+    assert -6000 <= plant.cyc_lat < -3500
+
+
+def test_a_banked_light_gear_freezes_then_lowers_the_lift_ramp(monkeypatch):
+    """The forest drift was a power-and-attitude failure, not just a small
+    cyclic one. A banked light gear does not get more collective; beyond
+    ten degrees the lever closes gently until the helicopter is level."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 3.0
+    heli._lift_coll = 40.0
+    heli._lift_coll_at = clock[0] - 1.0
+    state = plant.state()
+    state.bank_deg = 8.0
+    heli._hold_hover(state)
+    assert plant.coll == pytest.approx(40.0, abs=0.2)
+
+    plant.coll = 40.0
+    state = plant.state()
+    state.bank_deg = 15.0
+    heli._lift_coll = 40.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(state)
+    assert 30.0 < plant.coll < 40.0
+
+
+def test_hover_lateral_cyclic_opposes_sideways_drift(monkeypatch):
+    """The low-speed lateral drift law applied to approach and landing but
+    not to the hover stage itself."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    plant.u, plant.v = 0.0, 3.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.cyc_lat < 0
+
+
+def test_the_lift_ramp_continues_through_the_first_weight_off(monkeypatch):
+    """LOWS live/S76: switching to the height loop at the first airborne
+    sample froze the ramp at 43%; the helicopter bounced and skidded."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 43.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 43.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll > 43.0
+
+
+def test_collective_holds_climb_power_after_weight_off(monkeypatch):
+    """LOWS live/S76: capture needs climb collective for a fixed airborne
+    window; hover-trim power wallowed in ground effect."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 54.0
+    plant.vs = 700.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._hold_hover(plant.state())
+    assert plant.coll >= 59.9
+    first = plant.coll
+    clock[0] += 1.0
+    plant.coll = 50.0
+    heli._hold_hover(plant.state())
+    assert plant.coll == pytest.approx(first, abs=0.05)
+    clock[0] += 12.0
+    heli._hold_hover(plant.state())
+    assert plant.coll != pytest.approx(first, abs=0.05)
+
+def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
+    """LOWS live/S76: the collective-only capture window stopped writing
+    pedals and cyclic while the AFCS waited for a level attitude, letting
+    yaw/pitch momentum build exactly when the skids unloaded."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 95.0)
+    plant.coll = 60.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    state = plant.state()
+    state.pitch_deg = 10.0
+    state.bank_deg = 8.0
+    heli._hold_hover(state)
+    assert plant.pedal < 0
+    assert plant.cyc_long < 0
+    assert plant.cyc_lat < 0
+
+
+def test_weightoff_capture_arrests_forward_translation(monkeypatch):
+    """LOWS live/31eaf026: the S76 lifted already translating at six knots.
+    Attitude damping alone cannot remove that momentum; the capture needs
+    cyclic against forward motion in the direction the live S76 answers
+    before the AFCS may take the axes."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 60.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.pitch_deg = 0.0
+    state.bank_deg = 0.0
+    state.ground_speed_kt = 5.0
+    state.track_true = 90.0
+    state.heading_true = 90.0
+    heli._hold_hover(state)
+    assert plant.cyc_long > 1000
+
+
+def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
+    """LOWS live/31eaf026: after the skid touch the helicopter sat trapped
+    at fifteen degrees. Drift and roll-rate damping are zero there; bank
+    itself must be a position term or the machine never gets level."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.bank_deg = 12.0
+    heli._fly(state, agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.cyc_lat < -1500
+
+
+def test_xplane_hover_afcs_waits_for_a_real_near_hover(monkeypatch):
+    """LOWS live/31eaf026: engaging merely airborne at one foot handed a
+    moving, rotating airframe to the stock AFCS and froze the raw cyclic."""
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        def __init__(self):
+            self.commands = []
+            self.drefs = []
+
+        def _command(self, name):
+            self.commands.append(name)
+
+        def _dref(self, name, value):
+            self.drefs.append((name, value))
+            return True
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 4.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    sim = NativeXPlane()
+    owner.sim = sim
+    heli._cat_profile = SimpleNamespace(afcs_capable=True)
+    state = plant.state()
+    state.pitch_deg = 0.0
+    state.bank_deg = 0.0
+    state.vertical_speed_fpm = 0.0
+    state.ground_speed_kt = 5.0
+    state.altitude_agl_ft = 4.0
+    state.radio_altitude_ft = 4.0
+    heli._hold_hover(state)
+    assert not sim.commands
+
+    state.ground_speed_kt = 0.2
+    for _ in range(4):
+        clock[0] += 0.4
+        heli._hold_hover(state)
+    assert "sim/autopilot/hover" in sim.commands
+
 
 def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
     from meridianatc.atc import autonomous_heli as mod
@@ -287,3 +763,19 @@ def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
 
     assert heli.state.pattern_alt_ft == 4500.0 + mod.PATTERN_AGL_FT
     assert heli.state.cruise_alt_ft >= heli.state.pattern_alt_ft
+
+
+def test_preflight_does_not_abandon_itself_by_starting_before_start(monkeypatch):
+    """LOWS live: both cards were requested in one tick; the asynchronous
+    before_start start abandoned preflight before its first challenge and
+    the rotorcraft waited in preflight forever."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "preflight", monkeypatch)
+    owner.session.destination = SimpleNamespace(ident="LOSU")
+    asked = []
+    heli._checklist = asked.append
+    heli._checklist_ready = lambda name: False
+
+    heli._preflight(plant.state())
+
+    assert asked == ["preflight"]

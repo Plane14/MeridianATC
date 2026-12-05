@@ -1,0 +1,35 @@
+{
+  "_comment": "MSFS 2024 Guimbal Cabri G2 piston training helicopter checklists.",
+  "source": "Guimbal Cabri G2 Rotorcraft Flight Manual operating flows",
+  "simulator": "msfs",
+  "match": ["cbri", "cabri g2", "guimbal cabri"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Master and strobe", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "strobe_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Mixture", "response": "full rich", "accept": ["set"], "check": { "var": "mixture_pct", "op": "min", "value": 95 } },
+        { "challenge": "Rotor brake", "response": "off", "accept": ["off"], "check": { "var": "rotor_brake_active", "op": "eq", "value": false } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Clutch", "response": "engaged, green", "accept": ["on", "green"], "check": { "var": "rotor_clutch_active", "op": "eq", "value": true } },
+        { "challenge": "Governor", "response": "on", "accept": ["on"], "check": { "var": "rotor_governor_on", "op": "eq", "value": true } },
+        { "challenge": "EPM power and Nr", "response": "100 percent green", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Mixture", "response": "idle cutoff", "accept": ["off", "set"], "check": { "var": "mixture_pct", "op": "max", "value": 5 } },
+        { "challenge": "Rotor brake", "response": "apply below 180 RPM", "accept": ["on", "check"] },
+        { "challenge": "Master switch", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

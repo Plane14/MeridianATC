@@ -1,4 +1,4 @@
-"""autonomous: split package (see core.py and x_*.py)."""
+"""autonomous: split package (see core.py and domain modules)."""
 
 from ._shared import (
     _SUB_RESETS,

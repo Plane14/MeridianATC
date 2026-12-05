@@ -1,0 +1,62 @@
+{
+  "_comment": "Bell 407 turbine single helicopter normal flows.",
+  "source": "Bell 407 Rotorcraft Flight Manual operating flows",
+  "match": ["407", "bell 407", "bell-407"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Rotor tie-downs and blades", "response": "free and secure", "accept": ["check"] },
+        { "challenge": "Battery switch", "response": "on", "accept": ["on", "check"], "check": { "var": "battery_master", "op": "eq", "value": true } },
+        { "challenge": "Rotor brake", "response": "off", "accept": ["off", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": false } }
+      ]
+    },
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Battery and anti-collision light", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Fuel valve and boost pumps", "response": "on", "accept": ["on"], "check": { "var": "fuel_pump_on", "op": "eq", "value": true } },
+        { "challenge": "Throttle twist grip", "response": "cutoff / idle", "accept": ["set", "check"], "check": { "var": "throttle_pct", "op": "max", "value": 15 } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Generator", "response": "on", "accept": ["on"], "check": { "var": "generator_on", "op": "eq", "value": true } },
+        { "challenge": "Avionics master", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
+        { "challenge": "Altimeter", "response": "set", "accept": ["set", "value"], "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 } },
+        { "challenge": "Rotor and turbine RPM", "response": "100 percent", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Pitot heat", "response": "on", "accept": ["on"], "check": { "var": "pitot_heat", "op": "eq", "value": true } },
+        { "challenge": "Strobe and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Transponder", "response": "alt", "accept": ["set", "on"], "check": { "var": "transponder_state", "op": "in", "value": [3, 4] } }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } },
+        { "challenge": "RPM and FADEC", "response": "100 percent, auto", "accept": ["check"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Throttle", "response": "idle for 2 minute cool-down, then cutoff", "accept": ["off", "set"] },
+        { "challenge": "Rotor brake", "response": "applied below 40 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

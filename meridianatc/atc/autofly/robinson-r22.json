@@ -1,0 +1,27 @@
+{
+  "name": "Robinson R22 Beta II",
+  "titleMatches": [
+    "robinson r22",
+    "r22 beta",
+    "r22"
+  ],
+  "icao": [
+    "R22"
+  ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "climbSpeedKnots": 55,
+    "cruiseSpeedKnots": 96,
+    "approachSpeedKnots": 55,
+    "goAroundSpeedKnots": 55,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 1000,
+    "descentRateFpm": 700,
+    "positiveGLimit": 2.5,
+    "negativeGLimit": -0.5,
+    "cruiseFuelFlowPph": 70
+  },
+  "_source": "X-Plane 12 Robinson R22 Beta II manual: Vy 55 KIAS, Vne 102 KIAS, cruise ~96 KIAS, ROC ~1000 fpm."
+}

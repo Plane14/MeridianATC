@@ -28,7 +28,7 @@ LOCK = threading.RLock()
 
 def locked(function):
     """``function``, called only while holding :data:`LOCK`."""
-    if getattr(function, "_wilco_locked", False):
+    if getattr(function, "_meridian_locked", False):
         return function
 
     @functools.wraps(function)
@@ -36,7 +36,7 @@ def locked(function):
         with LOCK:
             return function(*args, **kwargs)
 
-    call._wilco_locked = True
+    call._meridian_locked = True
     return call
 
 

@@ -397,6 +397,80 @@ def test_arrival_route_can_start_mid_runway_far_from_a_connector():
     assert xy[2] == pytest.approx((900.0, 300.0), abs=0.01)
 
 
+def test_arrival_route_uses_a_runway_connector_not_the_nearest_parallel_taxiway():
+    """LOWS live: taxiway L's nearest node is beside the runway but has no
+    connector where the aeroplane is. Choosing it as the route start made the
+    vacate leg a beeline across grass. The rollout must continue to a real
+    exit ahead."""
+    from meridianatc.atc.taxi import RunwayLine, plan_arrival
+
+    points = [
+        (0, 0, 900.0, 300.0),    # 0 taxi node off the runway at the exit
+        (0, 0, 900.0, 500.0),    # 1 onward taxiway
+        (0, 0, 600.0, 250.0),    # 2 nearer parallel taxiway, no connector
+        (0, 0, 900.0, 0.0),      # 3 runway node joined to the exit
+    ]
+    parkings = [(14, 0, "R1", "", 1, 0, 90.0, 20.0, 850.0, 520.0)]
+    paths = [
+        (PATH_RUNWAY, 0, 0, "runway", 0, 3, -1),
+        (PATH_TAXI, 0, 0, "A", 0, 1, -1),
+        (PATH_TAXI, 0, 0, "B", 2, 1, -1),
+        (PATH_PARKING, 0, 0, "", 1, 0, -1),
+    ]
+    layout = GroundLayout("TEST", 51.0, 0.0, points, parkings, paths,
+                          ["runway", "A", "B"])
+    # X-Plane's apt.dat loader marks runway nodes by pavement geometry,
+    # so the off-pavement connector end remains a taxi node.
+    layout.runway_nodes = {("p", 3)}
+    line = RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)
+    # A touchdown beside the centreline is still a runway start, but it
+    # must not itself be mistaken for the first off-runway exit vertex.
+    lat, lon = layout.to_latlon(600.0, 10.0)
+    plan, why = plan_arrival(layout, lat, lon, [line],
+                             airliner=False, key="N123AB", runway="09")
+    assert plan is not None, why
+    assert plan.nodes[0] == ("p", 0)
+    xy = [layout.to_latlon(*p) for p in [(600.0, 10.0), (900.0, 0.0),
+                                         (900.0, 300.0)]]
+    for got, want in zip(plan.points[:3], xy, strict=True):
+        assert got[0] == pytest.approx(want[0], abs=1e-7)
+        assert got[1] == pytest.approx(want[1], abs=1e-7)
+
+
+def test_an_already_vacated_arrival_is_not_sent_back_to_the_centreline():
+    """LOWS live: the vacated report reissued the route from the runway
+    safety area. Treating that grass/connector position as a runway start
+    prepended the centreline projection astern of the aeroplane, producing
+    a 160-degree turn back into the grass. Outside the pavement the route
+    must join the taxi network where the aeroplane actually is."""
+    from meridianatc.atc.taxi import RunwayLine, plan_arrival
+
+    points = [
+        (0, 0, 900.0, 300.0),    # 0 taxi node off the runway at the exit
+        (0, 0, 900.0, 500.0),    # 1 onward taxiway
+        (0, 0, 600.0, 250.0),    # 2 nearer parallel taxiway, no connector
+        (0, 0, 900.0, 0.0),      # 3 runway node joined to the exit
+    ]
+    parkings = [(14, 0, "R1", "", 1, 0, 90.0, 20.0, 850.0, 520.0)]
+    paths = [
+        (PATH_RUNWAY, 0, 0, "runway", 0, 3, -1),
+        (PATH_TAXI, 0, 0, "A", 0, 1, -1),
+        (PATH_TAXI, 0, 0, "B", 2, 1, -1),
+        (PATH_PARKING, 0, 0, "", 1, 0, -1),
+    ]
+    layout = GroundLayout("TEST", 51.0, 0.0, points, parkings, paths,
+                          ["runway", "A", "B"])
+    layout.runway_nodes = {("p", 3)}
+    line = RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)
+    lat, lon = layout.to_latlon(600.0, 30.0)
+    plan, why = plan_arrival(layout, lat, lon, [line],
+                             airliner=False, key="N123AB", runway="09")
+    assert plan is not None, why
+    xy = [layout.to_xy(lat, lon) for lat, lon in plan.points]
+    assert xy[0] == pytest.approx((600.0, 30.0), abs=0.01)
+    assert xy[1] != pytest.approx((900.0, 0.0), abs=0.01)
+
+
 def test_the_crew_can_self_plan_the_same_mid_runway_vacate():
     """When no usable taxi-in instruction arrives, the crew uses the same
     airport diagram to vacate instead of waiting on the strip forever."""

@@ -1,0 +1,22 @@
+{
+  "name": "Schleicher ASK 21",
+  "titleMatches": [ "ask21", "ask 21", "ask-21", "schleicher ask" ],
+  "icao": [ "ASK21" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 38,
+    "climbSpeedKnots": 50,
+    "cruiseSpeedKnots": 55,
+    "approachSpeedKnots": 50,
+    "touchdownSpeedKnots": 42,
+    "goAroundSpeedKnots": 50,
+    "maxBankDegrees": 30,
+    "climbRateFpm": 400,
+    "descentRateFpm": 250,
+    "positiveGLimit": 5.3,
+    "negativeGLimit": -2.65
+  },
+  "_source": "X-Plane 12 / Schleicher ASK 21 Flight Manual: best L/D 49 KIAS, min sink 38 KIAS, approach 49-54 KIAS."
+}

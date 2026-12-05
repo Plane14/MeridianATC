@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>MeridianATC EFB</title>
+    <link rel="stylesheet" href="MeridianEfb.css" />
+    <script type="text/javascript" src="MeridianEfb.js"></script>
+</head>
+<body>
+    <div class="efb-shell" id="efb-shell">
+        <div class="efb-header">
+            <div class="efb-title">MeridianATC EFB</div>
+            <div class="efb-badges">
+                <span class="efb-pill" id="efb-link">OFFLINE</span>
+                <span class="efb-pill" id="efb-phase">PREFLIGHT</span>
+                <span class="efb-pill" id="efb-fo">FO OFF</span>
+            </div>
+        </div>
+        <div class="efb-columns">
+            <div class="efb-col efb-col-left">
+                <div class="efb-card">
+                    <div class="efb-label">COM1 ACTIVE / STANDBY</div>
+                    <div class="efb-radio-row">
+                        <div class="efb-freq" id="efb-com1">---.---</div>
+                        <div class="efb-station" id="efb-com1-name">No aircraft</div>
+                    </div>
+                    <div class="efb-radio-sub">
+                        <span>STBY <strong id="efb-stby">---.---</strong></span>
+                        <span class="efb-btn" id="efb-swap">Swap COM1</span>
+                    </div>
+                    <div class="efb-radio-sub">
+                        <span>COM2 <strong id="efb-com2">---.---</strong></span>
+                        <span>SQK <strong id="efb-sqk">----</strong></span>
+                        <span class="efb-btn" id="efb-atis-btn">ATIS <strong id="efb-atis">–</strong></span>
+                    </div>
+                </div>
+                <div class="efb-card" id="efb-cpdlc" style="display:none;">
+                    <div class="efb-label">CPDLC UPLINK</div>
+                    <div class="efb-cpdlc-text" id="efb-cpdlc-text"></div>
+                    <div class="efb-cpdlc-row">
+                        <span class="efb-btn" data-cpdlc="WILCO">WILCO</span>
+                        <span class="efb-btn" data-cpdlc="ROGER">ROGER</span>
+                        <span class="efb-btn efb-btn-warn" data-cpdlc="UNABLE">UNABLE</span>
+                    </div>
+                </div>
+                <div class="efb-card efb-grow">
+                    <div class="efb-label">FREQUENCIES &amp; WEATHER</div>
+                    <div class="efb-wx" id="efb-wx">QNH – · Wind –</div>
+                    <div class="efb-stations" id="efb-stations"></div>
+                </div>
+            </div>
+            <div class="efb-col efb-col-right">
+                <div class="efb-feed" id="efb-feed"></div>
+                <div class="efb-replies" id="efb-replies"></div>
+                <div class="efb-compose">
+                    <input class="efb-input" id="efb-input" type="text" placeholder="Type ATC transmission..." maxlength="200" />
+                    <span class="efb-btn efb-btn-primary" id="efb-send">Send</span>
+                    <span class="efb-btn" id="efb-ptt">PTT</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

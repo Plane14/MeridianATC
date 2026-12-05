@@ -1,0 +1,61 @@
+{
+  "_comment": "Airbus/Eurocopter EC135 T1 twin-turbine helicopter IFR-capable normal flows.",
+  "source": "Eurocopter EC135 Flight Manual operating flows",
+  "match": ["ec135", "ec135-t1", "h135"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Battery master and beacon", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Prime pumps", "response": "on", "accept": ["on"], "check": [
+          { "var": "fuel_pump_on", "op": "eq", "value": true },
+          { "var": "eng2_fuel_pump_on", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Both engines N1 / Nr", "response": "flight mode, normal", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Generators", "response": "on", "accept": ["on"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "eng2_generator_on", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Avionics and AFCS", "response": "on and checked", "accept": ["on", "check"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Pitot static heat", "response": "on", "accept": ["on"], "check": { "var": "pitot_heat", "op": "eq", "value": true } },
+        { "challenge": "Altimeter and transponder", "response": "set / alt", "accept": ["set", "value"], "check": [
+          { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 },
+          { "var": "transponder_state", "op": "in", "value": [3, 4] }
+        ] },
+        { "challenge": "Strobe and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } },
+        { "challenge": "Rotor RPM", "response": "100 to 104 percent", "accept": ["check"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Engine main switches", "response": "idle 30 seconds, off", "accept": ["off", "set"] },
+        { "challenge": "Rotor brake", "response": "apply below 50 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

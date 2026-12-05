@@ -728,6 +728,49 @@ def test_the_circle_steering_can_only_move_on():
     assert fo.state.circle_index >= 2
 
 
+def test_reaching_the_landing_final_completes_the_circle():
+    """Once the circle rolls out on the landing runway, the published
+    offset procedure is finished: the circle flag clears and the visual
+    final owns the remainder."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circling = True
+    fo.state.circle_path = [(42.0, -8.0)]
+    fo.state.circle_index = 1
+    fo._on_landing_final = lambda state, recipe: True
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace()
+    assert fo._circling(state, recipe) is False
+    assert fo.state.circling is False
+    assert fo.state.circle_done is True
+    assert fo.state.circle_path == []
+    assert fo.state.circle_index == 0
+
+
+def test_a_completed_circle_flies_the_runway_final_not_the_offset_procedure():
+    """LECO RNAV-A: the CIFP legs end at the MAPt off runway 03. After
+    circling onto runway 03, steering those legs again would drag the
+    aeroplane off the final it had just joined."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circle_done = True
+    fo._fly_visual_final = Mock(return_value=True)
+    fo._fly_computed = Mock()
+    fo._nav1_matches = Mock(return_value=False)
+    fo.session = SimpleNamespace(ifr=True)
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace(has_position=False, altitude_agl_ft=2000.0)
+    assert fo._fly_recipe(state, recipe, 100.0) is True
+    fo._fly_visual_final.assert_called_once_with(state)
+    fo._fly_computed.assert_not_called()
+
+
 def test_a_thirty_degree_cut_inside_the_gate_is_not_an_intercept():
     """The live LECO runway-21 scan: base at 3.0 nm out and 2.8 nm
     beside the centreline was cleared straight onto the ILS. That cut
@@ -893,6 +936,47 @@ def test_paros_three_and_a_half_degree_final_is_flown_at_its_own_rate():
                             altitude_ft=desired, ground_speed_kt=140.0)
     vs = _vertical_recipe_fo()._recipe_vertical(state, recipe)
     assert vs == pytest.approx(-870.0, rel=0.08)
+
+
+def test_a_transition_handoff_does_not_duplicate_the_finals_first_fix():
+    """A feeder route ends by flying into the final's initial fix; it is
+    not a second zero-length leg. LECO's RNAV-A otherwise builds CO05W
+    twice, shifting the profile and pursuit indices onto nothing."""
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.approaches import Approach
+    from meridianatc.atc.procedure_legs import ProcedureLeg, ProcedureTransition
+    from meridianatc.navdata.db import Runway
+
+    def leg(index, ident, lat, lon, alt):
+        return ProcedureLeg(index=index, path="TF" if index else "IF",
+                            fix_ident=ident, lat=lat, lon=lon,
+                            alt_desc=1, alt1_ft=alt)
+    transition = ProcedureTransition(name="IDOTU", legs=(
+        leg(0, "IDOTU", 43.33408, -8.67406, 5000.0),
+        leg(1, "CO05W", 43.29858, -8.54594, 2500.0)))
+    final = (
+        leg(0, "CO05W", 43.29858, -8.54594, 2500.0),
+        leg(1, "CO03W", 43.28672, -8.50328, 2500.0),
+        leg(2, "CO401", 43.26800, -8.43608, 1500.0))
+    approach = Approach("RNAV", "", suffix="A", lines=frozenset({"LNAV"}),
+                        legs=final, transitions=(transition,))
+    choice = SimpleNamespace(approach=approach, runway="03", circle_to="03",
+                             circle_side="", why="")
+    session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LECO"), arrival_runway="03",
+        approach_choice=choice, approach_key=("LECO",),
+        profile=SimpleNamespace(airliner=False))
+    rw = Runway("LECO", "03", "21", 7000.0, 148.0, "ASP", True, False,
+                le_lat=43.2917, le_lon=-8.3858, le_heading=34.0,
+                he_lat=43.3086, he_lon=-8.3719, he_heading=214.0,
+                le_elev_ft=327.0)
+    navdb = SimpleNamespace(runways=lambda ident: [rw])
+    state = SimpleNamespace(has_position=True, latitude=43.33408,
+                            longitude=-8.67406)
+    recipe = approach_flight.resolve(session, None, navdb, state)
+    fixes = [(round(lat, 5), round(lon, 5))
+             for lat, lon, _alt, _speed in recipe.leg_path]
+    assert fixes.count((43.29858, -8.54594)) == 1
 
 
 def test_leco_rnp03_descends_continuously_to_the_map_on_its_offset_final():

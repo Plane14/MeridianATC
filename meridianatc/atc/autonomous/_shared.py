@@ -40,6 +40,7 @@ from enum import StrEnum
 from ...config import Config
 from ...navdata.build import haversine_nm, project
 from ...navdata.db import Airport, NavDB
+from ...sim.adapters.base import AircraftAdapter
 from ...sim.capabilities import autofly_limit, capabilities
 from ...sim.source import SimConnectSource
 from .. import approach_flight, auto_nav, procedure_legs, vspeeds
@@ -52,6 +53,12 @@ from ..crew import CrewDirector
 from ..session import FlightSession, Phase, station_key
 
 log = logging.getLogger(__name__)
+
+
+def real_adapter(director):
+    """Return ``director._adapter`` only when it is a real AircraftAdapter (not a Mock)."""
+    adapter = getattr(director, "_adapter", None)
+    return adapter if isinstance(adapter, AircraftAdapter) else None
 
 
 class AutonomousPhase(StrEnum):
@@ -151,6 +158,7 @@ class AutonomousState:
     # warned, never abandoned on a clock.
     overdue: set = field(default_factory=set)
     push_retries: int = 0
+    push_timeout_said: bool = False
     # Whether the push is being asked for on the frequency -- an approval
     # that sends the tug -- rather than pressed for on the simulator.
     push_radio: bool = False
@@ -165,9 +173,8 @@ class AutonomousState:
     runway_length_ft: float = 0.0
     runway_width_ft: float = 0.0
     aligned: bool = False
-    # Takeoff: when takeoff power was first applied, when rotation began,
-    # whether the wheels are up, and the rejected-takeoff watch on the roll.
-    takeoff_power_at: float = 0.0
+    # Takeoff: when rotation began, whether the wheels are up, and the
+    # rejected-takeoff watch on the roll.
     rotate_at: float = 0.0
     airborne_at: float = 0.0
     rotate_speed_kt: float = 0.0
@@ -193,8 +200,13 @@ class AutonomousState:
     tod_nm: float = 0.0
     configured: str = ""
     stabilized: bool = False
+    stable_since: float = 0.0
+    terrain_low_since: float = 0.0
+    terrain_last_ft: float = 0.0
+    terrain_last_at: float = 0.0
     minima_ft: float = 200.0
     go_arounds: int = 0
+    go_around_reason: str = ""
     divert_after_missed: bool = False
     missed_nav: object = None
     go_around_at: float = 0.0
@@ -244,6 +256,7 @@ class AutonomousState:
     approach_tuned: bool = False
     nav_tune_at: float = 0.0
     circling: bool = False
+    circle_done: bool = False
     circle_path: list = field(default_factory=list)
     # The furthest pattern leg reached, so circle steering can only move
     # on -- nearest-segment steering alone flips between the downwind
@@ -257,7 +270,13 @@ class AutonomousState:
     star_nav: object = None
     sid_key: tuple = ()
     star_key: tuple = ()
+    sid_done_key: tuple = ()
+    star_done_key: tuple = ()
     procedure_suspended: str = ""
+    transponder_alt_written_at: float = 0.0
+    phase_reason: str = ""
+    fallback_action: str = ""
+    wrong_pavement_said: bool = False
     # Landing: the flare's clock and the rollout's.
     flare_at: float = 0.0
     touchdown_at: float = 0.0
@@ -308,17 +327,16 @@ class AutonomousState:
     ap_alt_mode: bool = False
     ap_apr_mode: bool = False
     ap_nav_mode: bool = False
+    ap_speed_mode: bool = False
+    ap_vs_mode: bool = False
     ap_vs_mode: bool = False
     ap_speed_mode: bool = False
-    # Checklist tracking. ``checklists_completed`` is the legacy set of
-    # cards the phase machine has requested; ``checklists_finished`` is
-    # the smaller set whose last item the runner actually completed.
-    # Gates must read the second: a challenge-and-response card is not
-    # done because it was started.
+    # Checklist tracking
     checklists_completed: set[str] = field(default_factory=set)
+    # Cards proven complete by the challenge-and-response runner, and
+    # cards the aircraft/rules book does not contain. The legacy completed
+    # set means only "already started"; these are the gates.
     checklists_finished: set[str] = field(default_factory=set)
-    # Cards requested but absent from this aircraft/rules book. They are
-    # not debts a phase may wait on for ever.
     checklists_missing: set[str] = field(default_factory=set)
     # Checklists the runner was still busy for: owed in phase order,
     # each started on a later pass rather than abandoned mid-item.
@@ -362,6 +380,7 @@ class AutonomousState:
     wind_hold_since: float = 0.0
     convective_hold_said: bool = False
     icing_said: bool = False
+    icing_said_at: float = 0.0
     ice_warned: bool = False
     turbulence_until: float = 0.0
     turbulence_said: bool = False
@@ -422,9 +441,9 @@ _SUB_RESETS = {
     "roll": ("steer",),
     "rollout": ("steer", "taxi"),
     "align": ("steer", "taxi"),
-    # A go-around leaves the vertical-path loop behind: whatever it had
-    # wound belongs to the approach it abandoned, not the next one.
-    "go_around": ("vertical",),
+    # A go-around leaves the vertical-path and flare loops behind: whatever
+    # they had wound belongs to the approach it abandoned, not the next one.
+    "go_around": ("vertical", "flare"),
 }
 
 # The groundspeed edges the learned yaw authorities are kept against, in

@@ -99,21 +99,28 @@ class OllamaProvider:
             )
         return self._checked
 
+    def _ollama_payload(self, prompt: str, system: str, *, temperature: float,
+                        fmt=None) -> dict:
+        payload: dict = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            "stream": False,
+            "options": {"temperature": temperature, "num_predict": 256},
+        }
+        if fmt is not None:
+            payload["format"] = fmt
+        if str(self.model or "").lower().startswith(("qwen3", "deepseek-r1", "qwq")):
+            payload["think"] = False
+        return payload
+
     def classify(self, prompt: str, system: str) -> str:
         response = requests.post(
             f"{self.host}/api/chat",
-            json={
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt},
-                ],
-                "stream": False,
-                # Ollama's structured-output mode: the response is constrained
-                # to the schema, so there is no prose to strip.
-                "format": RESPONSE_SCHEMA,
-                "options": {"temperature": 0.0, "num_predict": 256},
-            },
+            json=self._ollama_payload(prompt, system, temperature=0.0,
+                                      fmt=RESPONSE_SCHEMA),
             timeout=self.timeout_s,
         )
         response.raise_for_status()
@@ -124,15 +131,7 @@ class OllamaProvider:
         not a schema-shaped classification."""
         response = requests.post(
             f"{self.host}/api/chat",
-            json={
-                "model": self.model,
-                "messages": [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": prompt},
-                ],
-                "stream": False,
-                "options": {"temperature": 0.1, "num_predict": 256},
-            },
+            json=self._ollama_payload(prompt, system, temperature=0.1),
             timeout=self.timeout_s,
         )
         response.raise_for_status()
@@ -156,7 +155,7 @@ class AnthropicProvider:
 
     def __init__(
         self,
-        model: str = "claude-opus-5",
+        model: str = "claude-sonnet-4-5",
         api_key: str | None = None,
         timeout_s: float = 12.0,
         max_tokens: int = 512,
@@ -393,7 +392,7 @@ def build_provider(kind: str, **options):
         )
     if kind in ("anthropic", "claude"):
         return AnthropicProvider(
-            model=options.get("model") or "claude-opus-5",
+            model=options.get("model") or "claude-sonnet-4-5",
             api_key=options.get("api_key") or None,
             timeout_s=float(options.get("timeout_s", 12.0)),
         )

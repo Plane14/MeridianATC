@@ -27,3 +27,14 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
+# The crew modules deliberately share one implementation namespace through
+# crew._shared; the split is behavioural, not a package API boundary.
+"meridianatc/atc/crew/*" = ["F403", "F405"]
+"meridianatc/atc/crew/__init__.py" = ["F401", "F403", "F405"]
+"meridianatc/atc/crew/_shared.py" = ["F401", "F403", "F405"]
+# cli_cmds shares its implementation namespace through common.py and is a
+# facade that re-exports the command handlers for cli.py.
+"meridianatc/cli_cmds/common.py" = ["F401"]
+"meridianatc/cli_cmds/__init__.py" = ["F401", "F403", "F405"]
+# The web route modules likewise share one namespace through routes._shared.
+"meridianatc/web/routes/_shared.py" = ["F401"]

@@ -5,26 +5,52 @@
     <ScrollViewer>
         <StackPanel Margin="24">
             <TextBlock Style="{StaticResource Heading}" Text="Checklists"/>
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource Card}" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Body}"
-                               Margin="0,0,0,8"
-                               Text="The first officer runs challenge-and-response checklists: they read the item, you answer, and where the simulator can tell, they check the answer against the aeroplane."/>
-                    <ListBox x:Name="ChecklistList" Background="Transparent"
-                             BorderThickness="0" Foreground="#FFB8C2CE"
-                             MaxHeight="320"/>
+                    <TextBlock x:Name="AircraftHeader" Style="{StaticResource Body}"
+                               FontWeight="SemiBold"
+                               Text="No aircraft checklist book loaded yet."/>
+                    <TextBlock x:Name="ActiveSummary" Margin="0,6,0,0" Foreground="#FFB8C2CE"
+                               Text="Idle — select a checklist to start."/>
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button Style="{StaticResource AccentButton}"
-                                Content="Run selected"
-                                Click="Run_Click"/>
-                        <Button Margin="8,0,0,0"
-                                Style="{StaticResource GhostButton}"
-                                Content="Refresh" Click="Refresh_Click"/>
-                        <TextBlock x:Name="Status" VerticalAlignment="Center"
-                                   Margin="12,0,0,0" Foreground="#FF8A95A5"/>
+                        <Button Style="{StaticResource AccentButton}" Content="Run selected" Click="Run_Click"/>
+                        <Button Margin="8,0,0,0" Style="{StaticResource AccentButton}" Content="Confirm item" Click="Confirm_Click"/>
+                        <Button Margin="8,0,0,0" Style="{StaticResource GhostButton}" Content="Skip" Click="Skip_Click"/>
+                        <Button Margin="8,0,0,0" Style="{StaticResource GhostButton}" Content="Stop" Click="Stop_Click"/>
+                        <Button Margin="8,0,0,0" Style="{StaticResource GhostButton}" Content="Reset" Click="Reset_Click"/>
+                        <Button Margin="8,0,0,0" Style="{StaticResource GhostButton}" Content="Refresh" Click="Refresh_Click"/>
                     </StackPanel>
+                    <TextBlock x:Name="Status" Margin="0,8,0,0" Foreground="#FF8A95A5"/>
                 </StackPanel>
             </Border>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="260"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Body}" FontWeight="SemiBold"
+                                   Margin="0,0,0,8" Text="Cards"/>
+                        <ListBox x:Name="ChecklistList" Background="Transparent"
+                                 BorderThickness="0" Foreground="#FFB8C2CE"
+                                 MaxHeight="420" SelectionChanged="ChecklistList_SelectionChanged"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="1" Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock x:Name="SelectedCardHeader" Style="{StaticResource Body}"
+                                   FontWeight="SemiBold" Margin="0,0,0,8"
+                                   Text="Checklist items"/>
+                        <ListBox x:Name="ItemList" Background="Transparent"
+                                 BorderThickness="0" Foreground="#FFB8C2CE"
+                                 MaxHeight="420"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
         </StackPanel>
     </ScrollViewer>
 </Page>

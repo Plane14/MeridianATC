@@ -28,11 +28,19 @@ def _normal_title(title: str) -> str:
 def _aircraft_cfgs(package_root: Path) -> list[Path]:
     """The aircraft.cfg files in one InstalledPackagesPath tree."""
     found: list[Path] = []
-    containers = [package_root / "Community", package_root / "Official"]
-    one_store = package_root / "Official" / "OneStore"
-    if one_store.is_dir():
-        containers.append(one_store)
+    containers = [
+        package_root / "Community",
+        package_root / "Official",
+        package_root / "Official" / "OneStore",
+        package_root / "Official2024",
+        package_root / "Official2024" / "OneStore",
+        package_root / "Official2020",
+        package_root / "Official2020" / "OneStore",
+        package_root / "StreamedPackages",
+    ]
     for container in containers:
+        if not container.is_dir():
+            continue
         try:
             packages = list(container.iterdir())
         except OSError:

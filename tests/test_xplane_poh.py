@@ -84,7 +84,7 @@ def test_native_rotation_figures_in_the_vspeed_table(code, rotate):
 
 def test_placed_traffic_taxis_at_the_types_own_speed():
     from meridianatc.atc.traffic._shared import Flight
-    from meridianatc.atc.traffic.x_the_field import _The_field
+    from meridianatc.atc.traffic.field_state import FieldStateMixin as _The_field
 
     field = _The_field.__new__(_The_field)
     field.field = SimpleNamespace(latitude=51.15, longitude=-0.19,

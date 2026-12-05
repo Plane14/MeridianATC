@@ -6,8 +6,6 @@ import math
 from dataclasses import dataclass
 from types import SimpleNamespace
 
-import pytest
-
 
 @dataclass
 class Pose:
@@ -147,7 +145,7 @@ def test_ground_adoption_needs_the_field():
     assert injector._live_arriving(flight, near) is True
 
 
-# -- handbacks are continuous, not one aeroplane popping after another -----------
+# -- handbacks are continuous, not staggered onto stale positions -----------
 
 def test_mass_unadoption_is_not_staggered():
     from meridianatc.atc.traffic.core import TrafficInjector
@@ -262,47 +260,3 @@ def test_neighbour_runway_snapping():
     injector._neighbour_cache = {}
     posed = injector._live_pose(far, 1000.0)
     assert posed.latitude == 40.0 and posed.heading == 88.0
-
-
-def test_handback_blends_managed_pose_onto_the_feed():
-    from meridianatc.atc.traffic.core import TrafficInjector
-    injector = TrafficInjector.__new__(TrafficInjector)
-    injector._taken_over = {1}
-    injector._flown_for = {1: object()}
-    injector._parked_since = {}
-    injector._live_stands = {}
-    injector._release_all = lambda flight: None
-    injector.pending = []
-    injector.statics = []
-    target = SimpleNamespace(clear=lambda: None)
-    flight = SimpleNamespace(
-        observed_id=1, static=False, target=target, commands=[], doing=None,
-        assigned_heading=None, assigned_altitude_ft=None,
-        assigned_speed_kt=None, extending=True, live_airborne=True,
-        held_since=1.0, step=3, next_at=4.0, written="N12345",
-        latitude=40.0, longitude=-74.0, altitude_ft=1000.0,
-        heading=90.0, track=90.0, ground_speed_kt=150.0,
-        vertical_rate_fpm=-500.0)
-
-    injector._unadopt(flight, 1000.0)
-    # The feed's first corrected pose is a mile away and heading north.
-    flight.latitude = 40.1
-    flight.longitude = -73.9
-    flight.altitude_ft = 1400.0
-    flight.heading = 360.0
-    flight.track = 360.0
-    flight.ground_speed_kt = 170.0
-    flight.vertical_rate_fpm = -300.0
-    injector._blend_readback(flight, 1002.5)
-
-    assert flight.latitude == pytest.approx(40.05)
-    assert flight.longitude == pytest.approx(-73.95)
-    assert flight.altitude_ft == pytest.approx(1200.0)
-    # Ninety degrees of turn is blended circularly through northeast.
-    assert flight.heading == pytest.approx(45.0)
-    assert flight.track == pytest.approx(45.0)
-    assert flight.ground_speed_kt == pytest.approx(160.0)
-    assert flight.vertical_rate_fpm == pytest.approx(-400.0)
-
-    injector._blend_readback(flight, 1006.0)
-    assert flight._feed_blend_from is None

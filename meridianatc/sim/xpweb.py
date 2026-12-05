@@ -78,11 +78,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._ws_failed = threading.Event()
         self._outbox = queue.Queue()
         self._dataref_ids: dict[str, int] = {}
+        self._dataref_types: dict[str, str] = {}
         self._command_ids: dict[str, int] = {}
         self._web_paths: dict[str, list[tuple[int, str, int | None]]] = {}
         self._web_active: set[str] = set()
         self._web_bases_by_id: dict[int, list[str]] = {}
         self._req_id = 0
+        self._ws_writes = False
+        self._ws_set_probe_req_id: int | None = None
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
 
@@ -106,6 +109,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._stop.clear()
         self._ws_ready.clear()
         self._ws_failed.clear()
+        self._ws_writes = False
+        self._ws_set_probe_req_id = None
         self._last_packet = 0.0
         base = f"http://{self.host}:{self.web_port}"
         try:
@@ -130,6 +135,11 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             self._ws_url = f"ws://{self.host}:{self.web_port}/api/{version}"
             if not self._load_datarefs():
                 return False
+            # A simulator process can outlive the backend that latched its
+            # controls. Start clean, or a stale pitch/lever override from the
+            # crashed experiment contaminates this flight before the FO ever
+            # writes a control.
+            self._release_overrides()
             self._prepare_web_paths()
             self._outbox = queue.Queue()
             self._ws_thread = threading.Thread(target=self._ws_run,
@@ -142,6 +152,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             for chunk_start in range(0, len(self._web_paths), self.SUBSCRIBE_CHUNK):
                 self._send_subscriptions(
                     list(self._web_paths)[chunk_start:chunk_start + self.SUBSCRIBE_CHUNK])
+            if self._api_version != "v1":
+                self._req_id += 1
+                self._ws_set_probe_req_id = self._req_id
+                self._outbox.put(json.dumps({
+                    "req_id": self._req_id,
+                    "type": "dataref_set_values",
+                    "params": {"datarefs": []},
+                }))
             if self._answered.wait(self.timeout_s) and self.connected:
                 self._start_udp_plan_socket()
                 return True
@@ -151,15 +169,16 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         return False
 
     def _load_datarefs(self) -> bool:
-        """Map dataref paths to the session IDs the Web API uses."""
+        """Map dataref paths to the session IDs and value_types the Web API uses."""
         self._dataref_ids.clear()
+        self._dataref_types.clear()
         start, limit = 0, 1000
         try:
             while start < 100000:
                 answer = self._http.get(
                     f"{self._api}/datarefs",
                     params={"start": start, "limit": limit,
-                            "fields": "id,name"},
+                            "fields": "id,name,value_type"},
                     timeout=self.timeout_s)
                 if answer.status_code != 200:
                     return False
@@ -170,16 +189,25 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                     try:
                         ident = int(row.get("id"))
                         name = str(row.get("name", ""))
+                        vtype = str(row.get("value_type") or "")
                     except (TypeError, ValueError, AttributeError):
                         continue
                     if name:
                         self._dataref_ids[name] = ident
+                        if vtype:
+                            self._dataref_types[name] = vtype
                 if len(rows) < limit:
                     break
                 start += len(rows)
         except (ValueError, TypeError, requests.RequestException):
             return False
         return bool(self._dataref_ids)
+
+    def _encode_value(self, base: str, value: float):
+        vtype = self._dataref_types.get(base, "")
+        if vtype in ("int", "int_array"):
+            return int(round(float(value)))
+        return float(value)
 
     def _dataref_id(self, path: str) -> int | None:
         base, _index = _split_index(path)
@@ -282,6 +310,12 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 message = message.decode("utf-8", errors="replace")
             packet = json.loads(message)
         except (TypeError, ValueError, UnicodeDecodeError):
+            return
+        if packet.get("type") == "result":
+            if (self._ws_set_probe_req_id is not None
+                    and packet.get("req_id") == self._ws_set_probe_req_id
+                    and packet.get("success")):
+                self._ws_writes = True
             return
         if packet.get("type") != "dataref_update_values":
             return
@@ -402,10 +436,18 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             if ident is None:
                 return False
             base, element = _split_index(path)
-            del base
+            encoded = self._encode_value(base, float(value))
+            if self._ws_writes and self._ws_ready.is_set() and not self._ws_failed.is_set():
+                entry: dict = {"id": ident, "value": encoded}
+                if element is not None:
+                    entry["index"] = element
+                self._send_ws("dataref_set_values", {"datarefs": [entry]})
+                if path.startswith(OVR):
+                    self._override_state[path] = bool(float(value))
+                return True
             params = {"index": element} if element is not None else None
             answer = self._http.patch(f"{self._api}/datarefs/{ident}/value",
-                                      params=params, json={"data": float(value)},
+                                      params=params, json={"data": encoded},
                                       timeout=self.timeout_s)
             written = 200 <= answer.status_code < 300
             if written and path.startswith(OVR):
@@ -441,17 +483,19 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         """
         if not self._api:
             return
+        # Unconditional on purpose: a restarted backend inherits latches its
+        # fresh cache never saw, and releasing only cached flags strands a
+        # stale stick or lever into the next flight.
         for flag in OVERRIDES:
             path = OVR + flag
-            if not self._override_state.get(path, False):
-                continue
             ident = self._verified_dataref_id(path)
             if ident is None:
                 continue
+            encoded_zero = self._encode_value(path, 0.0)
             with contextlib.suppress(requests.RequestException):
                 answer = self._http.patch(
                     f"{self._api}/datarefs/{ident}/value",
-                    json={"data": 0.0}, timeout=.25)
+                    json={"data": encoded_zero}, timeout=.25)
                 if 200 <= answer.status_code < 300:
                     self._override_state[path] = False
 

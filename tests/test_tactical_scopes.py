@@ -79,7 +79,7 @@ def test_active_fo_weather_choice_uses_the_validated_opposite_side():
     from types import SimpleNamespace
 
     from meridianatc.atc.autonomous._shared import AutonomousPhase
-    from meridianatc.atc.autonomous.x_weather import _Weather
+    from meridianatc.atc.autonomous.weather_ops import WeatherOpsMixin as _Weather
     from meridianatc.weather.enroute import AvoidancePlan
 
     class Provider:
@@ -117,7 +117,7 @@ def test_active_fo_weather_choice_uses_the_validated_opposite_side():
 def test_ai_runway_choice_is_tracked_as_the_runway_in_use():
     from types import SimpleNamespace
 
-    from meridianatc.atc.controller.x_helpers import _Helpers
+    from meridianatc.atc.controller.helpers import HelpersMixin as _Helpers
 
     class Runway:
         def __init__(self, le, he):
@@ -174,7 +174,7 @@ def test_ai_runway_choice_is_tracked_as_the_runway_in_use():
 def test_runway_change_disabled_never_uses_the_ai_choice():
     from types import SimpleNamespace
 
-    from meridianatc.atc.controller.x_helpers import _Helpers
+    from meridianatc.atc.controller.helpers import HelpersMixin as _Helpers
 
     class Runway:
         le_ident = "09"

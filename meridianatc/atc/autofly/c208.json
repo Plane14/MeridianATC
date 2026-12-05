@@ -1,7 +1,14 @@
 {
   "name": "Cessna 208 Caravan",
-  "titleMatches": [ "c208", "208", "caravan", "grand caravan" ],
-  "icao": [ "C208" ],
+  "titleMatches": [
+    "c208",
+    "208",
+    "caravan",
+    "grand caravan"
+  ],
+  "icao": [
+    "C208"
+  ],
   "flightTested": false,
   "borrowedProfile": true,
   "canAutofly": true,
@@ -21,7 +28,8 @@
     "maxPitchUpDegrees": 15,
     "maxBankDegrees": 25,
     "climbRateFpm": 900,
-    "descentRateFpm": 700
+    "descentRateFpm": 700,
+    "cruiseFuelFlowPph": 360
   },
   "events": {
     "engage": "AUTOPILOT_ON",
@@ -48,8 +56,13 @@
     "beaconOff": "BEACON_LIGHTS_OFF"
   },
   "eventSequences": {
-    "enginesStart": [ "ENGINE_MASTER_SET", "SET_STARTER1_HELD" ],
-    "enginesStop": [ "ENGINE_MASTER_SET" ]
+    "enginesStart": [
+      "ENGINE_MASTER_SET",
+      "SET_STARTER1_HELD"
+    ],
+    "enginesStop": [
+      "ENGINE_MASTER_SET"
+    ]
   },
   "throttleScale": 163.83,
   "flapEvents": {

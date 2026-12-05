@@ -413,61 +413,126 @@ def _vendor_from_stem(stem: str) -> str:
     return ""
 
 
-def _simulator_allows(stem: str, simulator: str) -> bool:
-    """Whether an explicitly simulator-specific file belongs to this sim."""
+_MSFS_ONLY_VENDORS = frozenset({
+    "pmdg", "fenix", "flybywire", "ifly", "blacksquare", "a2a",
+    "fsreborn", "taog", "nemeth", "flightfx", "leonardo",
+})
+_XPLANE_ONLY_VENDORS = frozenset({"toliss"})
+
+
+def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
+                      vendors: frozenset[str] = frozenset()) -> bool:
+    """Whether a checklist file belongs to the running simulator."""
     sim = (simulator or "").strip().lower()
+    if not sim:
+        return True
     key = _compact_key(stem)
     msfs = sim in ("msfs", "simconnect", "msfs2024", "msfs2020")
     xplane = sim in ("xplane", "xp", "xp12")
+    decl = (declared_sim or "").strip().lower()
+    if decl in ("xplane", "xp", "xp12"):
+        return not msfs
+    if decl in ("msfs", "simconnect", "msfs2024", "msfs2020"):
+        return not xplane
+    if decl == "both":
+        return True
     if msfs and key.startswith("xplane"):
         return False
-    return not (xplane and key.startswith("asobo"))
+    if xplane and key.startswith("asobo"):
+        return False
+    if xplane and (vendors & _MSFS_ONLY_VENDORS):
+        return False
+    return not (msfs and vendors == _XPLANE_ONLY_VENDORS)
 
 
-def _add_ons(title: str, type_code: str = "",
-             simulator: str = "") -> list[Path]:
-    """The add-on files whose specific fragments name this aircraft.
+_ADDON_INDEX_LOCK = threading.Lock()
+_ADDON_INDEX_STAMP: tuple | None = None
+_ADDON_INDEX: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]] = []
 
-    Matching is deliberately stricter than a raw substring of the title:
-    manufacturer names, package vendors and bare numeric tokens are not a
-    POH. A file must name a model-specific fragment (normalised so
-    ``Cessna 172`` and ``cessna-172`` are the same evidence) or the exact
-    ICAO type code, which is what no-sim aircraft often carry when no rich
-    title is reported.
-    """
-    title_key = _compact_key(title)
-    code_key = _compact_key(type_code)
+
+def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]]:
+    """Cached metadata for every file in ``TYPES``, refreshed only on stat change."""
+    global _ADDON_INDEX_STAMP, _ADDON_INDEX
     if not TYPES.is_dir():
         return []
-    found = []
-    for path in sorted(TYPES.glob("*.json")):
+    paths = sorted(TYPES.glob("*.json"))
+    stamp_list = []
+    for path in paths:
+        try:
+            st = path.stat()
+            stamp_list.append((path.name, st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamp_list.append((path.name, None, None))
+    stamp = tuple(stamp_list)
+    with _ADDON_INDEX_LOCK:
+        if stamp == _ADDON_INDEX_STAMP:
+            return _ADDON_INDEX
+    entries: list[tuple[Path, bool, list[str] | None, frozenset[str], str, bool, str]] = []
+    for path in paths:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            found.append(path)        # read again, and reported, by _merge
+            entries.append((path, True, None, frozenset(), "", False, ""))
             continue
         if not isinstance(data, dict):
-            found.append(path)
+            entries.append((path, True, None, frozenset(), "", False, ""))
             continue
         matches = data.get("match", [])
-        if not isinstance(matches, list) or not all(isinstance(m, str) and m.strip() for m in matches):
-            found.append(path)
-            continue
-        if not _simulator_allows(path.stem, simulator):
+        if not isinstance(matches, list) or not all(
+                isinstance(m, str) and m.strip() for m in matches):
+            entries.append((path, True, None, frozenset(), "", False, ""))
             continue
         vendors = set(_vendors_required(matches))
         stem_vendor = _vendor_from_stem(path.stem)
         if stem_vendor:
             vendors.add(stem_vendor)
-        if vendors and not any(vendor in title_key for vendor in vendors):
-            continue
         strict_variants = any(
             len(re.findall(r"\d+", fragment)) >= 2
             for fragment in matches)
-        if any(_match_fragment(m, title_key, code_key, strict_variants)
-               for m in matches):
-            found.append(path)
-    return found
+        declared_sim = str(data.get("simulator") or "").strip().lower()
+        entries.append((
+            path, False, list(matches), frozenset(vendors),
+            path.stem, strict_variants, declared_sim))
+    with _ADDON_INDEX_LOCK:
+        _ADDON_INDEX_STAMP = stamp
+        _ADDON_INDEX = entries
+    return entries
+
+
+def _add_ons(title: str, type_code: str = "",
+             simulator: str = "") -> list[Path]:
+    """The add-on files whose specific fragments name this aircraft, sorted generic -> most specific."""
+    title_key = _compact_key(title)
+    code_key = _compact_key(type_code)
+    sim = (simulator or "").strip().lower()
+    xplane = sim in ("xplane", "xp", "xp12")
+    msfs = sim in ("msfs", "simconnect", "msfs2024", "msfs2020")
+    bad_files: list[Path] = []
+    ranked: list[tuple[tuple[int, int, int, int, str], Path]] = []
+    for path, bad, matches, vendors, stem, strict_variants, declared_sim in _addon_catalog():
+        if bad:
+            bad_files.append(path)        # read again, and reported, by _merge
+            continue
+        if not _simulator_allows(stem, simulator, declared_sim, vendors):
+            continue
+        if vendors and not any(vendor in title_key for vendor in vendors):
+            continue
+        matched_lens = [
+            len(_compact_key(m))
+            for m in (matches or ())
+            if _match_fragment(m, title_key, code_key, strict_variants)
+        ]
+        if matched_lens:
+            stem_key = _compact_key(stem)
+            sim_match = 1 if (
+                (xplane and (declared_sim in ("xplane", "xp", "xp12") or stem_key.startswith("xplane")))
+                or (msfs and (declared_sim in ("msfs", "simconnect", "msfs2024", "msfs2020") or stem_key.startswith("asobo")))
+            ) else 0
+            vendor_hit = 1 if (vendors and any(vendor in title_key for vendor in vendors)) else 0
+            score = (sim_match, vendor_hit, max(matched_lens), len(matched_lens), path.name)
+            ranked.append((score, path))
+    ranked.sort(key=lambda pair: pair[0])
+    return bad_files + [path for _score, path in ranked]
 
 
 def _files(aircraft_class: str, type_code: str,

@@ -121,7 +121,8 @@ class DepartureWatch:
         # at the holding point has not been put anywhere it cannot leave, and
         # one already cleared is not waiting for anything. Held short for an
         # arrival counts as lined up: in the US nothing is lined up behind one.
-        if not (session.lined_up or session.held_for_landing) \
+        if not (session.lined_up or session.held_for_landing
+                or getattr(session, "held_for_departure_release", False)) \
                 or session.cleared_takeoff:
             return None
         # And on its way out. An aeroplane that has landed and is still on the
@@ -510,6 +511,8 @@ class ClimbWatch:
         brain = self.brain
         if not (brain.realism.climb_steps and session.ifr) or station is None:
             return None
+        if (not session.clearance_issued and not session.assigned_altitude_ft) or session.hold is not None:
+            return None
         if station.position not in ("DEP", "APP", "CTR"):
             return None
         if state is None or state.on_ground or session.emergency:
@@ -525,7 +528,13 @@ class ClimbWatch:
         pending = session.pending
         if pending is not None and not pending.read_back:
             return None
-        cruise = float(session.cruise_altitude_ft or 0)
+        from .perftable import clamp_cruise_altitude
+        cruise = clamp_cruise_altitude(
+            float(session.cruise_altitude_ft or 0),
+            type_code=session.aircraft.type_code,
+            profile=session.profile,
+            wake=session.aircraft.wake,
+        ) if session.cruise_altitude_ft else 0.0
         if session.phase in (Phase.DESCENT, Phase.APPROACH, Phase.LANDING):
             return None
         here = float(state.altitude_ft or 0.0)

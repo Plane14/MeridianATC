@@ -55,6 +55,26 @@ def test_long_leg_files_the_types_own_level_not_the_airliner_ladder():
     assert level <= 8000
 
 
+def test_ifr_rotorcraft_file_ifr():
+    """An IFR-equipped helicopter is still an IFR flight: low level does
+    not mean VFR, and the S76-class automation answers vectors and levels."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.aircraft_type = "S76"
+    flight._is_helicopter = True
+    flight._perf = SimpleNamespace(ceiling_ft=0.0)
+    flight.get_state = lambda: SimpleNamespace(
+        pressurization_on=False, engine_type=1,
+        service_ceiling_ft=0.0, design_cruise_alt_ft=0.0)
+    origin = SimpleNamespace(ident="LEST", name="Santiago", lat=43.0, lon=-8.0)
+    destination = SimpleNamespace(ident="LECO", name="A Coruna", lat=44.0, lon=-7.0)
+    plan = flight._create_flight_plan(origin, destination)
+    assert plan["ifr"] is True
+    assert plan["cruise_altitude_ft"] <= 5000
+
+
 def test_short_legs_scale_down_proportionally():
     """Nobody climbs to the cruise level for a twenty-minute hop: the
     short-leg filing sits well under the type's long-leg level."""

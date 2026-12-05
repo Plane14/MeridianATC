@@ -70,6 +70,7 @@ class AircraftState(_ExtraEngines):
     altitude_ft: float = 0.0            # true altitude, MSL
     indicated_altitude_ft: float = 0.0  # what the altimeter reads
     altitude_agl_ft: float = 0.0
+    radio_altitude_ft: float = 0.0
     heading_true: float = 0.0
     heading_magnetic: float = 0.0
     track_true: float = 0.0
@@ -401,6 +402,11 @@ class AircraftState(_ExtraEngines):
     rotor_brake_handle_pos: float = 0.0
     rotor_brake_available: bool = False
     rotor_clutch_active: bool = False
+    low_rotor_rpm: bool | None = None
+    high_rotor_rpm: bool | None = None
+    is_vtol: bool = False
+    thrust_vector_ratio: float = 0.0
+    is_electric: bool = False
     # The governor switch itself, distinct from the RPM target: the R22
     # shutdown turns it off while the target percentage remains whatever
     # the governor was last demanding. None means the sim never said.

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -113,6 +114,7 @@ class SimSystems:
         self._refused = False
         self._plans: dict[int, Plan] = {}
         self._asked: dict[int, int] = {}
+        self._lock = threading.RLock()
         self._next_request = _REQ_BASE
         self._events: dict[str, int] = {}
         # The pilot's own aeroplane, which nothing here ever touches.
@@ -171,10 +173,11 @@ class SimSystems:
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            if reply.dwRequestID not in self._asked:
-                return False
-            self.on_reading(reply.dwRequestID, reply.dwObjectID,
-                            list(reply.values))
+            with self._lock:
+                if reply.dwRequestID not in self._asked:
+                    return False
+                self.on_reading(reply.dwRequestID, reply.dwObjectID,
+                                list(reply.values))
             return True
 
         self._hook = install_dispatch(simconnect, heard)
@@ -183,8 +186,9 @@ class SimSystems:
     def detach(self) -> None:
         remove_dispatch(self._sim, self._hook)
         self._hook = None
-        self._plans.clear()
-        self._asked.clear()
+        with self._lock:
+            self._plans.clear()
+            self._asked.clear()
         self._ready = False
         self._sim = self._dll = self._handle = None
 
@@ -206,20 +210,21 @@ class SimSystems:
             return
         now = time.monotonic() if now is None else now
         try:
-            for object_id in [o for o in self._plans if o not in wanted]:
-                del self._plans[object_id]
-            for object_id, (key, goal) in wanted.items():
-                if self.is_the_pilot(object_id):
-                    continue
-                plan = self._plans.get(int(object_id))
-                if plan is None:
-                    plan = self._plans[int(object_id)] = Plan(int(object_id), key, goal)
-                elif plan.goal != goal:
-                    plan.goal = goal
-                    plan.tries.clear()
-                    plan.deaf.clear()
-                plan.key = key
-            self.tick(now)
+            with self._lock:
+                for object_id in [o for o in self._plans if o not in wanted]:
+                    del self._plans[object_id]
+                for object_id, (key, goal) in wanted.items():
+                    if self.is_the_pilot(object_id):
+                        continue
+                    plan = self._plans.get(int(object_id))
+                    if plan is None:
+                        plan = self._plans[int(object_id)] = Plan(int(object_id), key, goal)
+                    elif plan.goal != goal:
+                        plan.goal = goal
+                        plan.tries.clear()
+                        plan.deaf.clear()
+                    plan.key = key
+                self.tick(now)
         except Exception:
             log.info("the engines and lights could not be kept in step",
                      exc_info=True)
@@ -295,15 +300,19 @@ class SimSystems:
 
     def on_reading(self, request_id: int, object_id: int,
                    values: list[float]) -> None:
-        self._asked.pop(int(request_id), None)
-        plan = self._plans.get(int(object_id))
-        if plan is None:
-            return
-        plan.reading = read_as_systems(values)
-        plan.read_at = plan.asked_at
+        with self._lock:
+            self._asked.pop(int(request_id), None)
+            plan = self._plans.get(int(object_id))
+            if plan is None:
+                return
+            plan.reading = read_as_systems(values)
+            plan.read_at = plan.asked_at
 
     def plan(self, object_id: int | None) -> Plan | None:
-        return None if object_id is None else self._plans.get(int(object_id))
+        if object_id is None:
+            return None
+        with self._lock:
+            return self._plans.get(int(object_id))
 
     def describe(self) -> str:
         if not self.enabled:

@@ -1,0 +1,24 @@
+{
+  "name": "McDonnell Douglas F-4 Phantom II",
+  "titleMatches": [ "f-4 phantom", "f4 phantom", "phantom ii" ],
+  "icao": [ "F4" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 160,
+    "climbSpeedKnots": 320,
+    "cruiseSpeedKnots": 450,
+    "approachSpeedKnots": 150,
+    "touchdownSpeedKnots": 140,
+    "goAroundSpeedKnots": 170,
+    "takeoffFlaps": 1,
+    "landingFlaps": 2,
+    "maxBankDegrees": 35,
+    "climbRateFpm": 6000,
+    "descentRateFpm": 3500,
+    "positiveGLimit": 6.5,
+    "negativeGLimit": -3.0
+  },
+  "_source": "X-Plane 12 F-4 Phantom II: rotation ~160 KIAS, final approach ~150 KIAS."
+}

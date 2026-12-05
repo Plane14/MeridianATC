@@ -69,6 +69,8 @@ class Pid:
     # A dt beyond this is a pause/resume, not a sample: the integral is
     # trusted with no more than this, and the derivative is skipped.
     DT_MAX = 5.0
+    DT_MIN = 0.02
+    DERIV_TAU = 0.10
 
     def __init__(self, terms: PidTerms,
                  clock: Callable[[], float] = time.monotonic):
@@ -78,7 +80,9 @@ class Pid:
         self._prev_error: float | None = None
         self._prev_measure: float | None = None
         self._prev_t: float | None = None
+        self._d_filt: float | None = None
         self._out: float | None = None
+        self._saturated: bool = False
 
     @property
     def output(self) -> float | None:
@@ -109,59 +113,67 @@ class Pid:
 
         # Proportional, deadbanded.
         err = 0.0 if abs(error) < t.deadband else error
-        out = t.kp * err * effort
+        p_term = t.kp * err * effort
 
-        # Integral, with anti-windup by conditional integration: once the
-        # output sits on a clamp and the error would push it further onto
-        # it, the integrator holds what it has rather than wind a debt the
-        # recovery would have to pay off.
-        if t.ki and fresh:
+        # Derivative computed BEFORE anti-windup so full P+I+D (and slew
+        # clamping) guards integrator windup accurately. High-rate finite
+        # differences are 1st-order low-pass filtered to curb sensor noise.
+        d_term = 0.0
+        if t.kd and fresh:
+            dt_d = max(self.DT_MIN, dt)
+            if rate is not None:
+                d_raw = rate
+            elif measurement is not None and self._prev_measure is not None:
+                d_raw = -_wrap_delta(measurement - self._prev_measure, t.wrap) / dt_d
+            elif self._prev_error is not None:
+                d_raw = _wrap_delta(error - self._prev_error, t.wrap) / dt_d
+            else:
+                d_raw = 0.0
+            if rate is not None or dt >= 0.5 or self._d_filt is None:
+                d = d_raw
+            else:
+                alpha = dt / (self.DERIV_TAU + dt)
+                d = self._d_filt + alpha * (d_raw - self._d_filt)
+            if rate is None:
+                self._d_filt = d
+            d_term = t.kd * d * effort
+
+        # Integral with back-checking against full P+I+D rails and slew bounds.
+        if t.ki > 0.0 and fresh:
             trial = self._i + err * dt
-            # The cap is in output units and the integrator's own units
-            # are error-seconds: what it may hold is the cap divided by
-            # the gain -- a cap of one lever means ki*_i may reach one
-            # lever, not that _i itself may reach one.
             cap = t.integral_cap / t.ki
             trial = max(-cap, min(cap, trial))
-            would = t.kp * err * effort + t.ki * trial
-            saturating_up = t.high < math.inf and would >= t.high
-            saturating_dn = t.low > -math.inf and would <= t.low
-            pushing = (saturating_up and err > 0.0) \
-                or (saturating_dn and err < 0.0)
+            would = p_term + t.ki * trial + d_term
+            hi = t.high
+            lo = t.low
+            if self._out is not None and t.slew < math.inf:
+                step = t.slew * min(dt, self.DT_MAX)
+                hi = min(hi, self._out + step)
+                lo = max(lo, self._out - step)
+            saturating_up = hi < math.inf and would >= hi
+            saturating_dn = lo > -math.inf and would <= lo
+            pushing = (saturating_up and err > 0.0) or (saturating_dn and err < 0.0)
             if not pushing:
                 self._i = trial
-        out += t.ki * self._i
-
-        # Derivative on the measurement where one is given, so a step in
-        # the target is a step, not a kick; on the error otherwise. The
-        # wrap folds angle deltas, so 179° to -179° is two degrees of
-        # movement, not a three-hundred-and-fifty-eight-degree swing. A
-        # caller that already holds a rate in error units -- a vertical-
-        # speed error under an altitude loop -- hands it in directly and
-        # no differencing is done at all.
-        if t.kd and fresh:
-            if rate is not None:
-                d = rate
-            elif measurement is not None \
-                    and self._prev_measure is not None:
-                d = -_wrap_delta(measurement - self._prev_measure,
-                                 t.wrap) / dt
-            elif self._prev_error is not None:
-                d = _wrap_delta(error - self._prev_error, t.wrap) / dt
-            else:
-                d = 0.0
-            out += t.kd * d * effort
+        out = p_term + t.ki * self._i + d_term
         self._prev_error = error
         if measurement is not None:
             self._prev_measure = measurement
 
-        # Output clamp, then the slew limit: the aeroplane gets what the
-        # law asked for, but not faster than a hand could move the lever.
-        out = max(t.low, min(t.high, out))
-        if self._out is not None and t.slew < math.inf and fresh:
-            step = t.slew * dt
-            out = max(self._out - step, min(self._out + step, out))
-            out = max(t.low, min(t.high, out))
+        # Output clamp, then the slew limit: keep slew active even on resume.
+        raw_clamped = max(t.low, min(t.high, out))
+        out = raw_clamped
+        slew_clamped = False
+        if self._out is not None and t.slew < math.inf and dt > 0.0:
+            step = t.slew * min(dt, self.DT_MAX)
+            slewed = max(self._out - step, min(self._out + step, out))
+            slew_clamped = slewed != out
+            out = max(t.low, min(t.high, slewed))
+        self._saturated = (
+            (t.high < math.inf and out >= t.high - 1e-9)
+            or (t.low > -math.inf and out <= t.low + 1e-9)
+            or slew_clamped
+        )
         self._out = out
         return out
 
@@ -184,6 +196,9 @@ class Pid:
             self._i = max(-cap, min(cap, self._i))
         self._prev_error = None
         self._prev_measure = None
+        self._prev_t = None
+        self._d_filt = None
+        self._saturated = False
         self._out = output
 
 

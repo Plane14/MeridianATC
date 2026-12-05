@@ -781,7 +781,7 @@ def test_the_rollout_expedite_is_not_spent_on_an_empty_final():
 def test_an_expedite_on_the_runway_taxis_the_aeroplane_briskly():
     """The word buys a brisk taxi for as long as it stands, and nothing
     once the window has closed."""
-    from meridianatc.atc.autonomous.x_taxi import _Taxi
+    from meridianatc.atc.autonomous.taxi import TaxiMixin as _Taxi
     fo = _Taxi.__new__(_Taxi)
     fo.session = SimpleNamespace(
         expedite_until=time.monotonic() + 90.0,
@@ -798,7 +798,7 @@ def test_strobes_follow_the_clearance_and_the_crossing():
     """A takeoff, line-up or crossing clearance lights the strobes before
     the pavement is touched; vacating the strip puts the crossing's
     light out, while a light the departure owns stays for the roll."""
-    from meridianatc.atc.autonomous.x_taxi import _Taxi
+    from meridianatc.atc.autonomous.taxi import TaxiMixin as _Taxi
     from meridianatc.atc.session import Phase
     fo = _Taxi.__new__(_Taxi)
     calls = []
@@ -1037,6 +1037,24 @@ def test_the_descent_still_descends_past_the_band_and_climbs_on_a_reclear():
     fo, state = _descending_fo(8600.0)
     fo._phase_descent(state, 100.0)
     assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] > 0.0
+
+
+def test_a_slow_descent_is_steepened_before_the_speed_is_lost():
+    """LEST-LECO live: the King Air held a shallow VS descent at idle
+    and bled 136 -> 76 kt because pitch preserved the rate. At descent
+    power the answer to a speed undershoot is a steeper path, not a
+    pull toward the stall."""
+    fo, state = _descending_fo(11000.0)
+    fo.session.assigned_speed_kt = 150.0
+    state.indicated_airspeed_kt = 110.0
+    fo._phase_descent(state, 100.0)
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] < -800.0
+
+    fo, state = _descending_fo(11000.0)
+    fo.session.assigned_speed_kt = 150.0
+    state.indicated_airspeed_kt = 148.0
+    fo._phase_descent(state, 100.0)
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -800.0
 
 
 def test_the_capture_band_converges_on_the_bug_not_its_edge():
@@ -2290,6 +2308,17 @@ def test_the_pedal_check_ignores_evidence_that_is_not_the_wheels():
     assert learned == {}
 
 
+def test_the_stuck_probe_escalates_to_the_stop():
+    """Soft-ground recovery is progressive but not capped below full
+    power: an aeroplane mired in grass is walked further up the lever
+    until it moves or the stop is reached."""
+    flight = _steerable()
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    now = time.monotonic()
+    flight._ground_still_since = now - 112.0
+    assert flight._stuck_probe(state, now) == 5
+
+
 def test_the_breakaway_lever_uses_the_learned_pull_away():
     flight = _steerable()
     flight._adapt = SimpleNamespace(
@@ -3059,7 +3088,7 @@ def test_the_taxi_pursuit_is_bounded_to_the_leg():
     """The hunt was the unbounded ask: beside the line the lookahead's
     bearing is near-abreast, and every crossing swung the demand through
     it. The pursuit is a rejoin angle off the leg's own direction now."""
-    from meridianatc.atc.autonomous.x_taxi import _bounded_intercept
+    from meridianatc.atc.autonomous.taxi import _bounded_intercept
     # A near-abreast ask beside the line caps at forty-five off the leg.
     assert _bounded_intercept(160.0, 90.0, rejoining=False) \
         == pytest.approx(135.0)
@@ -3098,7 +3127,7 @@ def test_the_pursuit_bound_follows_the_leg_being_joined():
     leg -- the vertex is shared, the tie keeps the first. Bounding the
     ask against it would clamp the return turn away from the route, so
     the bound is taken against the leg the ask least departs from."""
-    from meridianatc.atc.autonomous.x_taxi import _pursuit_leg
+    from meridianatc.atc.autonomous.taxi import _pursuit_leg
     # A hairpin: out east, back west.
     path = [(40.0, -7.90), (40.0, -7.89), (40.001, -7.90)]
     # Asking back down the outgoing leg: the bound is off the ~200deg
@@ -3142,6 +3171,35 @@ def test_an_fo_initiated_go_around_cannot_echo_back_as_a_new_one():
 
     assert flight._ga_flag_seen is True
     assert flight.state.go_arounds == 1
+
+
+def test_a_visual_go_around_ignores_the_vfr_ceiling_as_a_climb_target():
+    """LOWS live/C172: the release's "not above 4,000" was treated as the
+    missed-approach level-off, so a visual go-around climbed miles away
+    instead of rejoining the circuit at pattern height."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        ifr=False, assigned_altitude_ft=4000.0, assigned_heading=None)
+    flight._dir = Mock()
+    flight._dir.sim = None
+    flight.sim = None
+    flight._ga_flag_seen = False
+    flight._field_elevation = Mock(return_value=1400.0)
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._goto_sub = Mock()
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._manage_radio = False
+    flight._emit = Mock()
+    state = SimpleNamespace(
+        source="xplane", altitude_ft=1800.0, gear_down=True,
+        vertical_speed_fpm=0.0)
+
+    flight._start_go_around(state)
+
+    assert flight.state.missed_alt_ft == pytest.approx(2400.0)
 
 
 def test_a_vector_hold_positively_leaves_nav_mode():
@@ -3406,7 +3464,7 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
 def test_emergency_arrival_never_holds_and_squawks_7700():
     """Priority traffic is worked straight in: no hold, whatever the queue."""
     # The hold decision is the behaviour: an emergency flight answers no.
-    import meridianatc.atc.traffic.x_arrivals as xa
+    import meridianatc.atc.traffic.arrivals as xa
     # Simpler: exercise the method unbound with a stub self.
     flight = SimpleNamespace(ifr=True, phase="inbound", hold=None, emergency=True)
     self_stub = SimpleNamespace(field=SimpleNamespace(ident="TEST"),
@@ -3434,7 +3492,7 @@ def test_emergency_arrival_never_holds_and_squawks_7700():
 def test_close_parallels_share_one_arrival_queue():
     """Parallel centrelines too close for independent ops are worked as a
     single dependent stream; wide ones sequence independently."""
-    import meridianatc.atc.traffic.x_arrivals as xa
+    import meridianatc.atc.traffic.arrivals as xa
     cls = None
     for name in dir(xa):
         obj = getattr(xa, name)
@@ -3525,7 +3583,9 @@ def test_cpdlc_request_downlink_is_logged_and_routed():
     engine.emit = lambda *a, **k: engine.emissions.append(a)
     handled = []
     engine.handle_text = lambda text, language: handled.append(text)
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine.handoff_cpdlc import (
+        HandoffCpdlcMixin as _The_other_aeroplanes,
+    )
     fn = getattr(_The_other_aeroplanes, "cpdlc_request", None)
     assert fn is not None
     assert fn(engine, "request flight level three eight zero") is True
@@ -3564,3 +3624,76 @@ def test_emergency_checklists_are_in_every_book():
         assert not missing, f"{book}: {missing}"
         for card in wanted:
             assert data["checklists"][card]["items"], f"{book}:{card} empty"
+
+
+def test_a_slow_wrong_way_taxi_answer_still_flips_the_steering_polarity():
+    """LOWS live/C172: a nineteen-per-cent pedal creeping the nose the wrong
+    way at one degree a second never met the old full-pedal, fast-swing gate,
+    so the polarity learner watched the grass approach without acting."""
+    flight = _steerable()
+    flight._adapt = SimpleNamespace(
+        learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
+        set=lambda *a, **k: None)
+    for _ in range(10):
+        flight._pedal_check(0.2, -1.5, gs=1.0)
+    assert flight._pedal_flip is True
+
+
+def test_a_slow_correct_taxi_answer_does_not_flip_the_steering_polarity():
+    flight = _steerable()
+    flight._adapt = SimpleNamespace(
+        learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
+        set=lambda *a, **k: None)
+    for _ in range(10):
+        flight._pedal_check(0.2, 1.5, gs=1.0)
+    assert flight._pedal_flip is False
+
+
+def _visual_final_state(offset_m):
+    return SimpleNamespace(
+        altitude_agl_ft=180.0, vertical_speed_fpm=-400.0,
+        indicated_airspeed_kt=62.0, bank_deg=1.0,
+        track_true=147.0, heading_true=145.0, on_ground=False,
+        has_position=True, latitude=47.8117, longitude=12.99137,
+        altitude_ft=1586.0,
+        distance_to=lambda lat, lon: 0.41)
+
+
+def test_a_converging_visual_offset_is_not_an_instantaneous_localizer_goaround():
+    """LOWS live/C172: 56 m off at 0.4 NM while tracking back toward the
+    centreline met the frozen three-degree line test and was sent around
+    below 200 feet, even though the visual correction was working."""
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=False)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight.state.runway_heading = 156.0
+    flight.state.runway_lat = 47.80563
+    flight.state.runway_lon = 12.99619
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 56.0
+    flight._field_elevation = lambda state: 1400.0
+    flight._vapp = lambda state: 65.0
+    flight._emit = lambda *a, **k: None
+    flight.state.stable_since = time.monotonic() - 3.1
+
+    flight._check_stabilized(_visual_final_state(56.0))
+    assert flight.state.stabilized is True
+
+
+def test_a_diverging_visual_offset_is_still_unstable():
+    flight = _flight()
+    flight.session = SimpleNamespace(ifr=False)
+    flight._perf = SimpleNamespace(max_bank_deg=25.0)
+    flight.state.runway_heading = 156.0
+    flight.state.runway_lat = 47.80563
+    flight.state.runway_lon = 12.99619
+    flight._find_runway = lambda state: None
+    flight._centreline_offset_m = lambda state: 56.0
+    flight._field_elevation = lambda state: 1400.0
+    flight._vapp = lambda state: 65.0
+    flight._emit = lambda *a, **k: None
+    state = _visual_final_state(56.0)
+    state.track_true = 165.0
+
+    flight._check_stabilized(state)
+    assert flight.state.stabilized is False

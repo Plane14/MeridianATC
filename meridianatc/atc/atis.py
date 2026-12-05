@@ -258,15 +258,19 @@ class AtisGenerator:
         # it before the approach and runways, and Annex 11 reads the
         # same way ---
         weather = [p.wind(wx)]
-        weather.extend(self._visibility(wx))
-        weather.append(self._clouds(wx))
+        vis = self._visibility(wx)
+        weather.extend(vis)
+        if vis != ["CAVOK"]:
+            weather.append(self._clouds(wx))
         weather.append(
             f"temperature {self._signed(wx.temperature_c)}, "
             f"dew point {self._signed(wx.dewpoint_c)}"
         )
-        weather.append(p.pressure(
-            wx.altimeter_inhg if p.dialect == "faa" else wx.qnh_hpa
-        ))
+        altimeter = (wx.altimeter_inhg
+                     if (p.dialect == "faa"
+                         or (self.airport.ident or "").upper().startswith("C"))
+                     else wx.qnh_hpa)
+        weather.append(p.pressure(altimeter))
         parts.extend(weather)
 
         # --- runways and the approach in use ---
@@ -292,8 +296,13 @@ class AtisGenerator:
                 parts.append(f"landing and departing runways {spoken}")
         if runways and p.dialect == "faa":
             # JO 7110.65 2-9-3: the instrument approach in use, by name.
-            parts.append(f"{self._approach_type(runways)} runway "
-                         f"{p.rwy(runways[0])} approach in use")
+            if len(runways) == 1:
+                parts.append(f"{self._approach_type(runways)} runway "
+                             f"{p.rwy(runways[0])} approach in use")
+            else:
+                spoken = " and ".join(p.rwy(r) for r in runways)
+                parts.append(f"{self._approach_type(runways)} runways "
+                             f"{spoken} approaches in use")
         parts.extend(self._vfr_part(runways))
 
         # --- transition level: ATIS item h for every ICAO broadcast ---
@@ -351,7 +360,7 @@ class AtisGenerator:
         return said
 
     @staticmethod
-    def _remarks(wx: Weather) -> list[str]:
+    def _remarks(wx: Weather, french: bool = False) -> list[str]:
         """The notices the weather itself makes necessary.
 
         A real ATIS carries what the day asks for: low visibility
@@ -369,7 +378,10 @@ class AtisGenerator:
                        if cover in ("BKN", "OVC", "VV")), default=None)
         if wx.visibility_sm < 0.5 \
                 or (ceiling is not None and ceiling < 200):
-            remarks.append("low visibility procedures in effect")
+            remarks.append(
+                "procédures par faible visibilité en vigueur" if french
+                else "low visibility procedures in effect"
+            )
         # Wet, then freezing: the two braking-action stories a crew is
         # briefed for, in the order a real broadcast hedges them.
         freezing = any(tag in present
@@ -378,12 +390,17 @@ class AtisGenerator:
                      for tag in ("RA", "DZ", "SN", "SG", "PL", "GR",
                                  "GS", "SH", "UP"))
         if freezing or (precip and wx.temperature_c <= 1.0):
-            remarks.append("caution, braking action may be reduced")
+            remarks.append(
+                "attention, freinage peut être réduit" if french
+                else "caution, braking action may be reduced"
+            )
         elif precip:
-            remarks.append("runways wet")
+            remarks.append("pistes mouillées" if french else "runways wet")
         # A thunderstorm on the field is never just cloud.
         if wx.cb or "TS" in present:
-            remarks.append("thunderstorm in the vicinity")
+            remarks.append(
+                "orage à proximité" if french else "thunderstorm in the vicinity"
+            )
         return remarks
 
     def _compose_french(self, letter: str, wx: Weather,
@@ -432,6 +449,7 @@ class AtisGenerator:
             level = self._transition_level(wx)
             if level:
                 parts.append(f"niveau de transition {sfr.flight_level(level)}")
+        parts.extend(self._remarks(wx, french=True))
         parts.append(f"accusez réception de l'information {sfr.letters(letter)}")
 
         return ". ".join(part.strip().rstrip(".") for part in parts if part.strip()) + "."
@@ -492,20 +510,13 @@ class AtisGenerator:
         return [f"visibility {words} metres"]
 
     def _transition_level(self, wx: Weather) -> int:
-        """The transition level in flight levels, from the airport's
-        transition altitude and the QNH: the altitude plus five hundred
-        feet for every step the pressure is below standard, which is how
-        the lowest usable flight level stays clear of it."""
+        """The transition level in flight levels, aligned with navdb.transition_level."""
         base = int(self.transition_altitude)
         if base <= 0:
             return 0
-        level = base // 100
-        qnh = float(wx.qnh_hpa or 1013.25)
-        if qnh < 1013.25:
-            level += 5
-        if qnh < 980.0:
-            level += 5
-        return level
+        from ..navdata.db import transition_level
+        ident = getattr(self.airport, "ident", "") or ""
+        return transition_level(base, float(wx.qnh_hpa or 1013.25), ident) // 100
 
     def _clouds_french(self, wx: Weather) -> str:
         from . import speech_fr as sfr
@@ -543,7 +554,7 @@ class AtisGenerator:
         for cover, height in wx.clouds[:3]:
             words = CLOUD_WORDS.get(cover, "clouds at")
             if cover == "VV":
-                spoken.append(f"indefinite ceiling {self.phrase.alt(height)}")
+                spoken.append(f"indefinite ceiling {self.phrase.alt(height, 99999)}")
             else:
                 spoken.append(f"{words} {self.phrase.alt(height, 99999)}")
         return ", ".join(spoken)

@@ -71,9 +71,9 @@ class TypePerf:
 # The rotorcraft codes: their "landing Vat" is a hover-ish figure, not a
 # threshold speed, so the approach speed is read from the approach IAS.
 HELI_TYPES: frozenset[str] = frozenset({
-    "R22", "R44", "R66", "H125", "AS50", "EC30", "B06", "B407", "EC35",
-    "EC45",
-    "H145", "H160", "AS32", "S76", "A109", "A139", "B412", "UH1",
+    "R22", "R44", "R66", "CBRI", "B47J", "H125", "AS50", "AS55", "EC30",
+    "B06", "B407", "EC35", "EC45", "H145", "H160", "AS32", "EC25", "S76",
+    "S64", "H47", "A109", "A139", "B412", "UH1", "SCOU", "WASP",
 })
 
 # The figures, keyed by the type code the traffic flies. ``db`` names the
@@ -95,7 +95,7 @@ TABLE: dict[str, TypePerf] = {
     "AT76": TypePerf(db="AT72", v2_kt=110, takeoff_m=1500, climb_ias_kt=140, climb_roc_fpm=1500, climb150_ias_kt=210, cruise_tas_kt=275, cruise_ft=21000, ceiling_ft=25000, range_nm=1500, descent_rod_fpm=1500, approach_ias_kt=200, vat_kt=120, wtc="M", recat="Lower Medium"),
     "DH8D": TypePerf(db="DH8D", v2_kt=115, takeoff_m=1300, climb_ias_kt=150, climb_roc_fpm=3500, climb150_ias_kt=210, cruise_tas_kt=360, cruise_ft=23000, ceiling_ft=25000, range_nm=1300, descent_rod_fpm=1500, approach_ias_kt=245, vat_kt=121, wtc="M", recat="Lower Medium"),
     "B77W": TypePerf(db="B77W", v2_kt=168, takeoff_m=3000, climb_ias_kt=200, climb_roc_fpm=3000, climb150_ias_kt=300, cruise_tas_kt=490, cruise_ft=35000, ceiling_ft=43000, range_nm=7930, descent_rod_fpm=3000, approach_ias_kt=240, vat_kt=149, wtc="H", recat="Upper Heavy"),
-    "A359": TypePerf(db="A359", v2_kt=150, takeoff_m=888, climb_ias_kt=220, climb_roc_fpm=3000, climb150_ias_kt=300, cruise_tas_kt=490, cruise_ft=35000, ceiling_ft=43000, range_nm=8100, descent_rod_fpm=3000, approach_ias_kt=240, vat_kt=140, wtc="H", recat="Upper Heavy"),
+    "A359": TypePerf(db="A359", v2_kt=150, takeoff_m=2600, climb_ias_kt=220, climb_roc_fpm=3000, climb150_ias_kt=300, cruise_tas_kt=490, cruise_ft=35000, ceiling_ft=43000, range_nm=8100, descent_rod_fpm=3000, approach_ias_kt=240, vat_kt=140, wtc="H", recat="Upper Heavy"),
     "B789": TypePerf(db="B789", v2_kt=165, takeoff_m=2800, climb_ias_kt=190, climb_roc_fpm=2700, climb150_ias_kt=290, cruise_tas_kt=490, cruise_ft=35000, ceiling_ft=43000, range_nm=7565, descent_rod_fpm=2500, approach_ias_kt=240, vat_kt=150, wtc="H", recat="Upper Heavy"),
     "A333": TypePerf(db="A333", v2_kt=145, takeoff_m=2300, climb_ias_kt=175, climb_roc_fpm=2000, climb150_ias_kt=290, cruise_tas_kt=475, cruise_ft=33000, ceiling_ft=41000, range_nm=5650, descent_rod_fpm=3000, approach_ias_kt=220, vat_kt=140, wtc="H", recat="Upper Heavy"),
     "B78X": TypePerf(db="B78X", v2_kt=180, takeoff_m=2800, climb_ias_kt=190, climb_roc_fpm=2700, climb150_ias_kt=290, cruise_tas_kt=488, cruise_ft=35000, ceiling_ft=41000, range_nm=6430, descent_rod_fpm=2500, approach_ias_kt=240, vat_kt=150, wtc="H", recat="Upper Heavy"),
@@ -126,6 +126,15 @@ TABLE: dict[str, TypePerf] = {
     "CONC": TypePerf(db="CONC", v2_kt=197, takeoff_m=2900, climb_ias_kt=400, climb_roc_fpm=5000, climb150_ias_kt=400, cruise_tas_kt=1170, cruise_ft=51000, ceiling_ft=60000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=162, wtc="H", recat="Upper Heavy"),
     "B2707": TypePerf(db="B2707", v2_kt=180, takeoff_m=3000, climb_ias_kt=420, climb_roc_fpm=4500, climb150_ias_kt=420, cruise_tas_kt=1560, cruise_ft=64000, ceiling_ft=73000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=170, wtc="H", recat="Upper Heavy"),
     "TBM9": TypePerf(db="TBM8", v2_kt=110, takeoff_m=870, climb_ias_kt=160, climb_roc_fpm=2400, climb150_ias_kt=180, cruise_tas_kt=300, cruise_ft=28000, ceiling_ft=31000, range_nm=1520, descent_rod_fpm=1500, approach_ias_kt=160, vat_kt=95, wtc="L", recat="Light"),
+    "R22": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=96, cruise_ft=2500, ceiling_ft=14000, range_nm=200, descent_rod_fpm=800, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "CBRI": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=90, cruise_ft=2500, ceiling_ft=13000, range_nm=380, descent_rod_fpm=800, approach_ias_kt=60, vat_kt=15, wtc="L", recat="Light"),
+    "B47J": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=55, climb_roc_fpm=860, climb150_ias_kt=0, cruise_tas_kt=80, cruise_ft=2500, ceiling_ft=11000, range_nm=210, descent_rod_fpm=800, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "AS55": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=70, climb_roc_fpm=1300, climb150_ias_kt=0, cruise_tas_kt=120, cruise_ft=4000, ceiling_ft=13500, range_nm=380, descent_rod_fpm=1200, approach_ias_kt=65, vat_kt=15, wtc="L", recat="Light"),
+    "EC25": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=110, climb_roc_fpm=1600, climb150_ias_kt=110, cruise_tas_kt=150, cruise_ft=5000, ceiling_ft=20000, range_nm=460, descent_rod_fpm=1500, approach_ias_kt=85, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "S64": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=80, climb_roc_fpm=1300, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=4000, ceiling_ft=9000, range_nm=200, descent_rod_fpm=1000, approach_ias_kt=70, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "H47": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=100, climb_roc_fpm=1500, climb150_ias_kt=100, cruise_tas_kt=155, cruise_ft=6000, ceiling_ft=20000, range_nm=400, descent_rod_fpm=1400, approach_ias_kt=80, vat_kt=15, wtc="M", recat="Lower Medium"),
+    "SCOU": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1400, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=3500, ceiling_ft=13000, range_nm=275, descent_rod_fpm=1000, approach_ias_kt=55, vat_kt=15, wtc="L", recat="Light"),
+    "WASP": TypePerf(db="B06", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1400, climb150_ias_kt=0, cruise_tas_kt=105, cruise_ft=3500, ceiling_ft=13000, range_nm=260, descent_rod_fpm=1000, approach_ias_kt=60, vat_kt=15, wtc="L", recat="Light"),
     "R44": TypePerf(db="R44", v2_kt=0, takeoff_m=0, climb_ias_kt=60, climb_roc_fpm=1000, climb150_ias_kt=0, cruise_tas_kt=110, cruise_ft=3000, ceiling_ft=14000, range_nm=300, descent_rod_fpm=1000, approach_ias_kt=80, vat_kt=15, wtc="L", recat="Light"),
     # The database's H25A and H25C entries are fixed-wing figures -- a
     # "helicopter" that climbs at 3,700 fpm to FL410 is the aeroplane bug
@@ -251,5 +260,50 @@ def type_perf(type_code: str) -> TypePerf | None:
     return TABLE.get((type_code or "").strip().upper())
 
 
-__all__ = ["HELI_TYPES", "TABLE", "TypePerf", "range_for",
+def ceiling_for(type_code: str = "", profile=None, wake: str = "") -> float:
+    """Service ceiling in feet for an aircraft type or class."""
+    code = (type_code or "").strip().upper()
+    perf = TABLE.get(code)
+    if perf is not None and perf.ceiling_ft > 0:
+        return float(perf.ceiling_ft)
+    if code in HELI_TYPES:
+        return 15000.0
+    if code in fly._LIGHT_TYPES:
+        return 18000.0
+    if code in fly._TURBOPROP_TYPES:
+        return 30000.0
+    if wake in ("heavy", "super") or (profile is not None and getattr(profile, "airliner", False)):
+        return 43000.0
+    if profile is not None and getattr(profile, "name", "") == "general_aviation":
+        return 20000.0
+    return 41000.0
+
+
+def clamp_cruise_altitude(requested_ft: float, type_code: str = "",
+                          profile=None, route_nm: float = 0.0,
+                          wake: str = "") -> float:
+    """Clamp requested or defaulted cruise altitude to aircraft ceiling and route length."""
+    code = (type_code or "").strip().upper()
+    perf = TABLE.get(code)
+    ceiling = ceiling_for(code, profile=profile, wake=wake)
+    if requested_ft and requested_ft > 0:
+        level = float(requested_ft)
+    elif perf is not None and perf.cruise_ft > 0:
+        level = float(perf.cruise_ft)
+    elif wake in ("heavy", "super"):
+        level = 35000.0
+    elif profile is not None and getattr(profile, "airliner", False):
+        level = 33000.0
+    else:
+        level = 9000.0
+    level = min(level, ceiling)
+    if route_nm and route_nm > 0:
+        # Realistic top-of-climb cap for short sectors (~250 ft/NM total climb+descent envelope).
+        max_by_dist = max(3000.0, round((float(route_nm) * 250.0) / 1000.0) * 1000.0)
+        level = min(level, max_by_dist)
+    return max(3000.0, round(level / 1000.0) * 1000.0)
+
+
+__all__ = ["HELI_TYPES", "TABLE", "TypePerf", "ceiling_for",
+           "clamp_cruise_altitude", "range_for",
            "traffic_performance", "type_perf"]

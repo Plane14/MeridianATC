@@ -627,3 +627,46 @@ def test_close_hands_the_stick_back_before_the_socket_goes():
     finally:
         source.close()
         peer.close()
+
+
+def test_helicopter_collective_uses_the_native_all_engines_handle(xp):
+    """LOWS live/S76: writing only prop_ratio[0] moved indications without
+    engaging X-Plane's native collective path; prop_ratio_all is the
+    documented helicopter collective input and lets the model do tail mixing."""
+    peer, source = xp
+    source._values["prop_type0"] = 3
+    source._values["prop_type1"] = 5
+    peer.writes.clear()
+    assert source._send(b"AXIS_COLLECTIVE_SET", 16384)
+    act = "sim/cockpit2/engine/actuators/"
+    eventually(lambda: any(path == act + "prop_ratio_all"
+                           for path, _ in peer.writes))
+    writes = dict(peer.writes)
+    # Native helicopter collective is the all-engines prop handle, per
+    # X-Plane's own dataref documentation. It is not a direct tail-rotor
+    # blade-angle write: the model applies its collective/tail mixing.
+    assert writes[act + "prop_ratio_all"] == pytest.approx(1.0)
+    assert act + "prop_ratio[0]" not in writes
+    assert act + "prop_ratio[1]" not in writes
+    # A helicopter collective is the native input handle. Overriding prop
+    # pitch bypasses both X-Plane's rotor governor and the model's
+    # collective-to-tail-rotor mixing.
+    assert "sim/operation/override/override_prop_pitch" not in writes
+    assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
+                   for path in writes)
+
+
+def test_helicopter_throttle_is_the_native_condition_lever(xp):
+    """The live S76 held Nr through a collective ramp only when the lever
+    fed X-Plane's own rotor governor; override/ENGN_thro_use bypasses it."""
+    peer, source = xp
+    peer.writes.clear()
+    assert source._send(b"HELICOPTER_THROTTLE_SET", 8192)
+    act = "sim/cockpit2/engine/actuators/"
+    eventually(lambda: any(path == act + "throttle_ratio_all"
+                           for path, _ in peer.writes))
+    writes = dict(peer.writes)
+    assert writes[act + "throttle_ratio_all"] == pytest.approx(8192 / 16383.0)
+    assert "sim/operation/override/override_throttles" not in writes
+    assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
+                   for path in writes)

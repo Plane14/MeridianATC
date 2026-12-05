@@ -2,10 +2,10 @@
 
 from types import SimpleNamespace
 
-from meridianatc.atc.traffic.x_instructions_and_being import (
-    _Instructions_and_being,
+from meridianatc.atc.traffic.instructions import (
+    InstructionsMixin as _Instructions_and_being,
 )
-from meridianatc.atc.traffic.x_the_tower_watching import _The_tower_watching
+from meridianatc.atc.traffic.tower_watch import TowerWatchMixin as _The_tower_watching
 
 
 class _Tower(_The_tower_watching):

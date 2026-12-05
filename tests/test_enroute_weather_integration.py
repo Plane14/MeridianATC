@@ -46,7 +46,9 @@ def test_fo_current_hail_creates_point_hazard():
 
 def test_traffic_weather_scan_never_moves_observed_traffic():
     from meridianatc.atc.traffic.core import TrafficInjector
-    from meridianatc.atc.traffic.x_weather_avoidance import _Weather_avoidance
+    from meridianatc.atc.traffic.weather_avoid import (
+        WeatherAvoidMixin as _Weather_avoidance,
+    )
 
     traffic = TrafficInjector.__new__(TrafficInjector)
     traffic.enroute_cells = lambda: [
@@ -64,7 +66,9 @@ def test_traffic_weather_scan_never_moves_observed_traffic():
 
 def test_traffic_weather_scan_queues_deviation_for_owned_traffic():
     from meridianatc.atc.traffic.core import TrafficInjector
-    from meridianatc.atc.traffic.x_weather_avoidance import _Weather_avoidance
+    from meridianatc.atc.traffic.weather_avoid import (
+        WeatherAvoidMixin as _Weather_avoidance,
+    )
 
     traffic = TrafficInjector.__new__(TrafficInjector)
     traffic.enroute_cells = lambda: [
@@ -291,7 +295,9 @@ def test_departure_deviate_sparse_radar_point_is_not_corridor_coverage():
 
 
 def test_traffic_weather_vector_is_released_on_final():
-    from meridianatc.atc.traffic.x_weather_avoidance import _Weather_avoidance
+    from meridianatc.atc.traffic.weather_avoid import (
+        WeatherAvoidMixin as _Weather_avoidance,
+    )
 
     traffic = SimpleNamespace(enroute_cells=lambda: [])
     now = time.monotonic()
@@ -343,7 +349,7 @@ def test_stale_rejoin_after_diversion_scans_new_route_and_is_not_directed():
 
 
 def test_generic_deviation_report_preserves_the_active_manoeuvre():
-    from meridianatc.atc.controller.x_helpers import _Helpers
+    from meridianatc.atc.controller.helpers import HelpersMixin as _Helpers
 
     controller = SimpleNamespace(route=None, route_progress=None)
     session = FlightSession(aircraft=Mock())

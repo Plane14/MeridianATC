@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Robinson R22 Beta II manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Robinson R22 Beta II manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "r22",
     "robinson r22"
@@ -236,17 +237,24 @@
           }
         },
         {
-          "challenge": "Starter key",
-          "response": "start, then both",
+          "challenge": "Engine running and magnetos",
+          "response": "both, starter disengaged",
           "accept": [
             "set",
-            "on"
+            "check"
           ],
-          "check": {
-            "var": "starter_active",
-            "op": "eq",
-            "value": true
-          }
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "starter_active",
+              "op": "eq",
+              "value": false
+            }
+          ]
         },
         {
           "challenge": "Clutch",

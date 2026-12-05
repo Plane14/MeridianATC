@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import threading
 import time
 
 from ..atc.servicelayout import FEET, Point, points_from_reading
@@ -60,6 +61,7 @@ class SimServicePoints:
         self._asked: dict[int, tuple[str, float]] = {}     # request -> title, when
         self._tries: dict[str, int] = {}
         self._next_request = _REQ_BASE
+        self._lock = threading.RLock()
 
     @property
     def available(self) -> bool:
@@ -106,9 +108,10 @@ class SimServicePoints:
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            if reply.dwRequestID not in self._asked:
-                return False
-            self.on_reading(reply.dwRequestID, list(reply.values))
+            with self._lock:
+                if reply.dwRequestID not in self._asked:
+                    return False
+                self.on_reading(reply.dwRequestID, list(reply.values))
             return True
 
         self._hook = install_dispatch(simconnect, heard)
@@ -121,62 +124,70 @@ class SimServicePoints:
     def detach(self) -> None:
         remove_dispatch(self._sim, self._hook)
         self._hook = None
-        self._asked.clear()
+        with self._lock:
+            self._asked.clear()
         self._ready = False
         self._sim = self._dll = self._handle = None
 
     def points(self, title: str) -> list[Point] | None:
         """This model's points: a list (empty for none), or None while
         nobody has asked or the answer is not in yet."""
-        return self._by_title.get(title)
+        with self._lock:
+            return self._by_title.get(title)
 
     def standing(self, title: str) -> float | None:
         """How high this model's reference stands above the ground, metres,
         or None where it was not read or was not a height on the ground."""
-        return self._standing.get(title)
+        with self._lock:
+            return self._standing.get(title)
 
     def ask(self, object_id: int, title: str, now: float | None = None) -> None:
         """Read this object's points if its model has not been read yet."""
         if not self.available or not title or not object_id:
             return
-        if title in self._by_title:
-            return
         now = time.monotonic() if now is None else now
-        if any(t == title and now - at < ANSWER_WITHIN_S
-               for t, at in self._asked.values()):
-            return
-        tries = self._tries.get(title, 0)
-        if tries >= TRIES:
-            self._by_title[title] = []
-            log.info("doors: %r says nothing about its doors; its vehicles "
-                     "go by the layout tables", title)
-            return
-        self._tries[title] = tries + 1
-        self._next_request += 1
-        request = self._next_request
+        with self._lock:
+            if title in self._by_title:
+                return
+            if any(t == title and now - at < ANSWER_WITHIN_S
+                   for t, at in self._asked.values()):
+                return
+            tries = self._tries.get(title, 0)
+            if tries >= TRIES:
+                self._by_title[title] = []
+                log.info("doors: %r says nothing about its doors; its vehicles "
+                         "go by the layout tables", title)
+                return
+            self._tries[title] = tries + 1
+            self._next_request += 1
+            request = self._next_request
+            dll, handle = self._dll, self._handle
         try:
-            result = self._dll.RequestDataOnSimObject(
-                self._handle, request, _DEF_POINTS, int(object_id),
+            result = dll.RequestDataOnSimObject(
+                handle, request, _DEF_POINTS, int(object_id),
                 _PERIOD_ONCE, 0, 0, 0, 0)
         except Exception:
             log.debug("could not ask for a model's doors", exc_info=True)
             return
         if result == 0:
-            self._asked[request] = (title, now)
+            with self._lock:
+                self._asked[request] = (title, now)
 
     def on_reading(self, request_id: int, values: list[float]) -> None:
-        asked = self._asked.pop(int(request_id), None)
-        if asked is None:
-            return
-        title, _ = asked
-        count = POINTS * len(_FIELDS)
-        found = points_from_reading(values[:count])
-        self._by_title[title] = found
-        height = None
-        if len(values) > count:
-            height = values[count] * FEET
-            if STANDING_M[0] <= height <= STANDING_M[1]:
-                self._standing[title] = height
+        with self._lock:
+            asked = self._asked.pop(int(request_id), None)
+            if asked is None:
+                return
+            title, _ = asked
+            count = POINTS * len(_FIELDS)
+            found = points_from_reading(values[:count])
+            self._by_title[title] = found
+            height = None
+            if len(values) > count:
+                height = values[count] * FEET
+                if STANDING_M[0] <= height <= STANDING_M[1]:
+                    self._standing[title] = height
+            standing_present = title in self._standing
         # Right/up/forward and, where the height is known, how high each
         # point is off the apron: the numbers a geometry fault is found in.
         log.info("doors: %r has %d interactive point(s), its reference "
@@ -185,7 +196,7 @@ class SimServicePoints:
                  ", ".join(f"{p.index}:{p.kind}@{p.right:+.2f}/{p.up:+.2f}/"
                            f"{p.forward:+.2f} hdg {p.heading:.0f}"
                            + (f" ({height + p.up:.2f} m up)"
-                              if title in self._standing else "")
+                              if standing_present else "")
                            for p in found))
 
 

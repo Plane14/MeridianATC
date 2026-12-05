@@ -1,7 +1,16 @@
 {
   "name": "Cessna 172 Skyhawk",
-  "titleMatches": [ "172", "cessna 172", "skyhawk", "c172" ],
-  "icao": [ "C172", "C172S", "C172R" ],
+  "titleMatches": [
+    "172",
+    "cessna 172",
+    "skyhawk",
+    "c172"
+  ],
+  "icao": [
+    "C172",
+    "C172S",
+    "C172R"
+  ],
   "flightTested": false,
   "borrowedProfile": true,
   "canAutofly": true,
@@ -21,7 +30,8 @@
     "maxPitchUpDegrees": 15,
     "maxBankDegrees": 30,
     "climbRateFpm": 700,
-    "descentRateFpm": 500
+    "descentRateFpm": 500,
+    "cruiseFuelFlowPph": 60
   },
   "events": {
     "engage": "AUTOPILOT_ON",
@@ -48,8 +58,13 @@
     "beaconOff": "BEACON_LIGHTS_OFF"
   },
   "eventSequences": {
-    "enginesStart": [ "MAGNETO_BOTH", "STARTER1_SET" ],
-    "enginesStop": [ "MAGNETO_OFF" ]
+    "enginesStart": [
+      "MAGNETO_BOTH",
+      "STARTER1_SET"
+    ],
+    "enginesStop": [
+      "MAGNETO_OFF"
+    ]
   },
   "throttleScale": 163.83,
   "flapEvents": {

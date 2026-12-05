@@ -1,0 +1,59 @@
+{
+  "_comment": "Airbus Helicopters H125 / AS350B3e single-turbine normal flows.",
+  "source": "Airbus H125 Flight Manual operating flows",
+  "match": ["h125", "as350", "airbus h125"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Battery and anti-collision", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Booster pump", "response": "on", "accept": ["on"], "check": { "var": "fuel_pump_on", "op": "eq", "value": true } },
+        { "challenge": "Rotor brake", "response": "off / released", "accept": ["off", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": false } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Engine selector", "response": "flight", "accept": ["set", "check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Generator and avionics", "response": "on", "accept": ["on"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "avionics_master", "op": "eq", "value": true }
+        ] },
+        { "challenge": "VEMD FLI and Nr", "response": "in the green", "accept": ["check"] }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Pitot heat", "response": "on", "accept": ["on"], "check": { "var": "pitot_heat", "op": "eq", "value": true } },
+        { "challenge": "Altimeter and transponder", "response": "set / alt", "accept": ["set", "value"], "check": [
+          { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 },
+          { "var": "transponder_state", "op": "in", "value": [3, 4] }
+        ] },
+        { "challenge": "Strobe and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } },
+        { "challenge": "Horn and hydraulic test", "response": "armed / checked", "accept": ["check"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Starting selector", "response": "idle 30 seconds, then off", "accept": ["off", "set"] },
+        { "challenge": "Rotor brake", "response": "apply below 170 RPM", "accept": ["on", "check"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

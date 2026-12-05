@@ -1,8 +1,13 @@
 {
   "_comment": "UNVERIFIED: matched on the simulator's title by these fragments, and the variables below left unchecked, because the add-on runs its own systems and which of the simulator's standard variables it also drives is not measured. The gear and flap handles are still checked. Every disagreement the first officer sees is a 'mismatch' line in logs crew with the title: send those, and this file can check more.",
   "source": "Fenix Simulations A320: no measurement; UNVERIFIED as above.",
+  "simulator": "msfs",
   "match": [
-    "fenix"
+    "fenix",
+    "fenix a320",
+    "a320",
+    "a319",
+    "a321"
   ],
   "no_check": [
     "landing_light",

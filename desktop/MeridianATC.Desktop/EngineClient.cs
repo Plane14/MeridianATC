@@ -18,14 +18,57 @@ namespace MeridianATC.Desktop;
 /// </remarks>
 public sealed class EngineClient : IDisposable
 {
-    /// <summary>The loopback port the engine's FastAPI server listens on.</summary>
+    /// <summary>The default loopback port the engine's FastAPI server listens on.</summary>
     public const int Port = 8787;
 
-    private static readonly HttpClient Http = new()
+    /// <summary>The configured engine port (env var ``MERIDIANATC_PORT`` or default).</summary>
+    public int ActivePort { get; }
+
+    private readonly HttpClient Http;
+
+    public EngineClient() : this(ResolvePort()) { }
+
+    public EngineClient(int port)
     {
-        BaseAddress = new Uri($"http://127.0.0.1:{Port}"),
-        Timeout = TimeSpan.FromSeconds(10),
-    };
+        ActivePort = port > 0 && port <= 65535 ? port : Port;
+        Http = new HttpClient
+        {
+            BaseAddress = new Uri($"http://127.0.0.1:{ActivePort}"),
+            Timeout = TimeSpan.FromSeconds(10),
+        };
+    }
+
+    public static int ResolvePort()
+    {
+        var env = Environment.GetEnvironmentVariable("MERIDIANATC_PORT");
+        if (int.TryParse(env, out var parsed) && parsed >= 1 && parsed <= 65535)
+            return parsed;
+        try
+        {
+            var cfg = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MeridianATC", "config.yaml");
+            if (File.Exists(cfg))
+            {
+                var inToolbar = false;
+                foreach (var raw in File.ReadAllLines(cfg))
+                {
+                    var trimmed = raw.Trim();
+                    if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith("#")) continue;
+                    if (!raw.StartsWith(" ") && !raw.StartsWith("\t") && trimmed.EndsWith(":"))
+                        inToolbar = trimmed == "toolbar:";
+                    else if (inToolbar && trimmed.StartsWith("port:"))
+                    {
+                        var val = trimmed.Substring(5).Split('#')[0].Trim();
+                        if (int.TryParse(val, out var yamlPort) && yamlPort >= 1 && yamlPort <= 65535)
+                            return yamlPort;
+                    }
+                }
+            }
+        }
+        catch (IOException) { }
+        return Port;
+    }
 
     private Process? _engine;
     private ClientWebSocket? _socket;
@@ -174,7 +217,7 @@ public sealed class EngineClient : IDisposable
                 _socket?.Dispose();
                 _socket = new ClientWebSocket();
                 await _socket.ConnectAsync(
-                    new Uri($"ws://127.0.0.1:{Port}/ws"), token);
+                    new Uri($"ws://127.0.0.1:{ActivePort}/ws"), token);
                 Connected = true;
                 var buffer = new byte[64 * 1024];
                 while (_socket.State == WebSocketState.Open &&
@@ -217,6 +260,7 @@ public sealed class EngineClient : IDisposable
         _disposed = true;
         _listen?.Cancel();
         _socket?.Dispose();
+        Http.Dispose();
         // The engine belongs to the user: started by us, it may outlive the
         // window the way a co-pilot outlives the briefing. The Process handle
         // is still ours to release though.

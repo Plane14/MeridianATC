@@ -16,15 +16,20 @@ APT_DAT = """A
 100 45 1 0 0 0 1 0 08L 48.353 11.771 300.0 0 0 0 0 0 26R 48.365 11.787 100.0 0 0 0 0 0
 21 48.3528 11.7708 2 41.50 3.00 08L PAPI-4L
 21 48.3652 11.7872 6 221.50 0.00 26R WIGWAG
-1050 12280 EDDM ATIS
-1053 12180 Munich Ground
-1054 11910 Munich Tower
-1055 12078 Munich Radar
+1050 122800 EDDM ATIS
+1053 121800 Munich Ground
+1054 119105 Munich Tower
+1055 120780 Munich Radar
 1059 99999 Not a comm row
+52 12195 Munich Delivery
 1201 48.353 11.772 0 1
 1201 48.354 11.773 0 2
 1202 1 2 twoway taxiway_A
 1300 48.3532 11.7722 90.0 gate jets A1
+1301 E airline DLH LUF
+101 30.0 0 02W 48.350 11.770 20W 48.352 11.772
+102 H1 48.351 11.771 0.0 12.0 12.0 15 0 0 0.0 0
+1302 transition_alt 5000
 1201 48.355 11.774 0 3
 1201 48.356 11.775 0 4
 1202 3 4 twoway taxiway_C S
@@ -48,7 +53,7 @@ def xp_root(tmp_path):
 def test_airport_elevation_and_runways(xp_root):
     ground = XPlaneGround(root=xp_root)
     runways = ground.for_airport("EDDM")
-    assert len(runways) == 1
+    assert len(runways) == 2
     runway = runways[0]
     assert (runway.le_ident, runway.he_ident) == ("08L", "26R")
     assert runway.surface == "ASP" and runway.lighted and not runway.closed
@@ -62,15 +67,20 @@ def test_airport_elevation_and_runways(xp_root):
     assert (runway.le_heading + 180) % 360 == runway.he_heading
     # The PAPI serves 08L; the wig-wag at 26R is not visual glidepath data.
     assert runway.le_vgsi and not runway.he_vgsi
+    water = runways[1]
+    assert (water.le_ident, water.he_ident) == ("02W", "20W")
+    assert water.surface == "WATER"
 
 
 def test_frequencies_as_facility_rows(xp_root):
     ground = XPlaneGround(root=xp_root)
     found = {f.position: f for f in ground.frequencies("EDDM")}
-    assert set(found) == {"ATIS", "GND", "TWR", "APP"}
+    assert set(found) == {"ATIS", "DEL", "GND", "TWR", "APP"}
     assert found["ATIS"].mhz == pytest.approx(122.8)
+    assert found["DEL"].mhz == pytest.approx(121.95)
     assert found["GND"].mhz == pytest.approx(121.8)
-    assert found["TWR"].mhz == pytest.approx(119.1)
+    assert found["TWR"].mhz == pytest.approx(119.105)
+    assert found["APP"].mhz == pytest.approx(120.78)
     assert "ATIS" in found["ATIS"].name
     assert ground.frequencies("LOWI") == []
 
@@ -82,6 +92,11 @@ def test_unknown_and_layout_still_work(xp_root):
     layout = ground.layout("EDDM")
     assert layout is not None and layout.ident == "EDDM"
     assert len(layout.stands) == 1 and layout.edges
+    # Row 1301 size E enlarges stand radius beyond jets default (16 -> 24 m)
+    assert layout.stands[0].radius == pytest.approx(24.0)
+    assert layout.stand_meta[0] == ("E", "airline", ("DLH", "LUF"))
+    assert len(layout.helipads) == 1 and layout.helipads[0][0] == "H1"
+    assert layout.metadata.get("transition_alt") == "5000"
 
 
 def test_taxiway_names_are_the_designator_not_the_size(xp_root):
@@ -117,3 +132,15 @@ def test_earth_fix_resolver(tmp_path):
     assert fixes("NOSUCH") is None
     assert fixes("") is None
     assert XPlaneFixes(roots=[tmp_path])("BAXRI") is None
+
+
+def test_earth_fix_custom_data_overrides_default_data(tmp_path):
+    root = tmp_path / "XP12"
+    (root / "Custom Data").mkdir(parents=True)
+    (root / "Resources" / "default data").mkdir(parents=True)
+    (root / "Custom Data" / "earth_fix.dat").write_text(
+        "I\n1200 Version\n48.1111 11.2222 BAXRI\n", encoding="utf-8")
+    (root / "Resources" / "default data" / "earth_fix.dat").write_text(
+        "I\n1200 Version\n40.0000 10.0000 BAXRI\n", encoding="utf-8")
+    fixes = XPlaneFixes(roots=[root])
+    assert fixes("BAXRI") == (48.1111, 11.2222)

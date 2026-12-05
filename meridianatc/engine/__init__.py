@@ -1,4 +1,4 @@
-"""engine: split package (see core.py and x_*.py)."""
+"""engine: split package (see core.py and domain modules)."""
 
 from ._shared import (
     ANNOUNCEMENTS,

@@ -63,6 +63,30 @@ def test_xplane_earth_nav_decodes_a_runway_localizer(tmp_path):
     assert row["type"] == "ILS"
 
 
+def test_xplane_earth_nav_custom_data_overrides_default_and_parses_ndb(tmp_path):
+    from meridianatc.integrations.xpnavaids import XPlaneNavaids
+    root = tmp_path / "xp"
+    (root / "Resources" / "plugins").mkdir(parents=True)
+    default_dir = root / "Resources" / "default data"
+    custom_dir = root / "Custom Data"
+    default_dir.mkdir(parents=True)
+    custom_dir.mkdir(parents=True)
+    (default_dir / "earth_nav.dat").write_text(
+        "I\n1200 Version\n"
+        "4 50.0000 4.0000 100 10910 25 250.0 IBRU EBBR EB 25L ILS-cat-I\n",
+        encoding="utf-8")
+    (custom_dir / "earth_nav.dat").write_text(
+        "I\n1200 Version\n"
+        "4 50.9100 4.4900 175 11030 25 249.9 IBRU EBBR EB 25L ILS-cat-III\n"
+        "2 13.8450 20.8450 0 350 50 0.0 AB ENRT FT ABECHE NDB\n",
+        encoding="utf-8")
+    nav = XPlaneNavaids(root)
+    ils = nav.navaid("IBRU", airport="EBBR", runway="25L")
+    assert ils is not None and ils["freq_khz"] == pytest.approx(110300.0)
+    ndb = nav.navaid("AB")
+    assert ndb is not None and ndb["type"] == "NDB" and ndb["freq_khz"] == pytest.approx(350.0)
+
+
 def test_the_recipe_navaid_falls_back_to_the_simulator_lookup():
     """A localizer absent from the static table is still tunable when the
     simulator knows the ident its runway published."""

@@ -39,7 +39,8 @@ class RotorSpeedGovernor:
                  min_pct: float = 95.0, max_pct: float = 104.0,
                  deadband_pct: float = 2.0, proportional: float = 0.006,
                  trim_rate: float = 0.002, feedforward: float = 0.001,
-                 max_corr: float = 0.15, fault_after_s: float = 0.5):
+                 max_corr: float = 0.15, fault_after_s: float = 0.5,
+                 correction_rate: float = 0.0):
         if min_pct >= max_pct or target_pct <= 0.0:
             raise ValueError("rotor limits must bracket a positive target")
         self.target_pct = target_pct
@@ -51,7 +52,9 @@ class RotorSpeedGovernor:
         self.feedforward = max(0.0, feedforward)
         self.max_corr = max(0.0, max_corr)
         self.fault_after_s = max(0.0, fault_after_s)
+        self.correction_rate = max(0.0, correction_rate)
         self.trim = 0.0
+        self._last_correction = 0.0
         self._low_s = 0.0
         self._high_s = 0.0
 
@@ -59,6 +62,7 @@ class RotorSpeedGovernor:
         self.trim = 0.0
         self._low_s = 0.0
         self._high_s = 0.0
+        self._last_correction = 0.0
 
     def update(self, base: float, rpm_pct: float, dt: float,
                *, collective_pct: float = 50.0) -> RotorGovernorOutput:
@@ -75,9 +79,12 @@ class RotorSpeedGovernor:
         proportional = self.proportional * feedback_error
         feedforward = (self.feedforward
                        * clamp((collective_pct - 50.0) / 10.0, -2.0, 2.0))
+        prev_trim = self.trim
+        integrated = False
         if feedback_error and rpm < self.max_pct and rpm > self.min_pct:
             self.trim = clamp(self.trim + feedback_error * self.trim_rate * dt,
                               -self.max_corr, self.max_corr)
+            integrated = self.trim != prev_trim
         correction = clamp(proportional + feedforward + self.trim,
                            -self.max_corr, self.max_corr)
 
@@ -98,17 +105,21 @@ class RotorSpeedGovernor:
             fault = "overspeed"
             correction = min(correction, -self.max_corr * 0.75)
 
+        if self.correction_rate and correction > self._last_correction:
+            # Opening correction is a fuel-metering action, not a static
+            # gain answer: a transient pull-in droop must not become a
+            # torque step before the rotor and the aircraft can respond.
+            correction = min(correction, self._last_correction
+                             + self.correction_rate * dt)
+        self._last_correction = correction
         throttle = clamp(base + correction, 0.0, 1.0)
-        # Anti-windup: pinned output does not continue learning in the same
-        # direction. The increment is small by design; this simply prevents a
-        # long saturation from becoming a delayed throttle jump.
-        if throttle in (0.0, 1.0) and feedback_error:
+        # Anti-windup: only roll back trim added on this tick if throttle hit
+        # the rail pushing further into saturation (never unwind on droop/overspeed).
+        if integrated and throttle in (0.0, 1.0) and feedback_error:
             pushing_up = throttle == 1.0 and feedback_error > 0.0
             pushing_down = throttle == 0.0 and feedback_error < 0.0
             if pushing_up or pushing_down:
-                self.trim = clamp(
-                    self.trim - feedback_error * self.trim_rate * dt,
-                    -self.max_corr, self.max_corr)
+                self.trim = prev_trim
         return RotorGovernorOutput(throttle=throttle,
                                    correction=correction,
                                    trim=self.trim,

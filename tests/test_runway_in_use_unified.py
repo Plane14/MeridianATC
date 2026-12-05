@@ -24,12 +24,17 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from meridianatc.atc import flows as flowmod
 from meridianatc.atc.controller import ControllerBrain
 from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
 from meridianatc.atc.session import FlightSession
 from meridianatc.atc.speech import parse_callsign
-from meridianatc.navdata.db import NavDB
+from meridianatc.navdata.db import DB_PATH, NavDB
+
+pytestmark = pytest.mark.skipif(not DB_PATH.exists(),
+                                reason="nav database is not built")
 
 
 def _kmvy_flows() -> list:
@@ -303,9 +308,108 @@ def test_a_crossing_clearance_does_not_rewrite_the_departure_runway():
     assert session.departure_runway == "24"
 
 
+def test_a_configured_arrival_runway_becomes_the_plan_runway():
+    """LECO RNP 03 validation needs a deterministic runway without
+    fabricating simulator weather. A scenario-configured runway is validated
+    against the destination and then uses the same plan-runway channel a
+    loaded flight plan would."""
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_arrival_runway
+
+    runway = SimpleNamespace(le_ident="03", he_ident="21")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    session = SimpleNamespace(arrival_runway="")
+    destination = SimpleNamespace(ident="LECO")
+    flight = SimpleNamespace(arrival_runway="03")
+
+    _apply_configured_arrival_runway(owner, session, destination, flight)
+
+    assert session.arrival_runway == "03"
+    assert owner.brain.plan_runways["LECO"]["landing"] == "03"
+    owner.emit.assert_not_called()
+
+
+def test_an_unknown_configured_arrival_runway_is_ignored():
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_arrival_runway
+
+    runway = SimpleNamespace(le_ident="03", he_ident="21")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    session = SimpleNamespace(arrival_runway="")
+    destination = SimpleNamespace(ident="LECO")
+    flight = SimpleNamespace(arrival_runway="08")
+
+    _apply_configured_arrival_runway(owner, session, destination, flight)
+
+    assert session.arrival_runway == ""
+    assert owner.brain.plan_runways == {}
+    owner.emit.assert_called_once()
+
+
+@pytest.mark.parametrize(("given", "expected"), [
+    ("RNAV RWY 09 Z", "RNAV Z"),
+    ("RNAV-A", "RNAV A"),
+    ("RNP 03", "RNAV"),
+    ("RNAV 15Z", "RNAV Z"),
+    ("RNAV (GPS) RWY 15 Z", "RNAV Z"),
+])
+def test_the_configured_approach_name_is_a_pilot_request(given, expected):
+    """Scenario names are chart names; the controller's request matcher
+    works in type plus suffix. RNP is the operational name for what the
+    CIFP feed ordinarily codes as RNAV."""
+    from meridianatc.engine.session_mgr import _approach_request
+    assert _approach_request(given) == expected
+
+
 def test_a_runway_assigning_instruction_still_writes_the_runway():
     session = FlightSession(Aircraft(parse_callsign("N123")))
     session.departure_runway = ""
 
     session.apply({"runway": "24"}, "taxi_clearance")
     assert session.departure_runway == "24"
+
+
+def test_a_configured_departure_runway_and_sid_become_the_filed_plan():
+    """Procedure-validation scenarios file their departure exactly as a
+    flight plan would: the runway constraint and the SID share the same
+    plan_runways channel the clearance logic already trusts."""
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_departure
+
+    runway = SimpleNamespace(le_ident="15", he_ident="33")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    departure = SimpleNamespace(ident="LOWI")
+    flight = SimpleNamespace(departure_runway="15", departure_sid="INNSBRUCK 1A")
+
+    _apply_configured_departure(owner, departure, flight)
+
+    assert owner.brain.plan_runways["LOWI"] == {
+        "departing": "15", "sid": "INNSBRUCK 1A"}
+    owner.emit.assert_not_called()
+
+
+def test_an_unknown_configured_departure_runway_is_ignored_but_the_sid_is_kept():
+    from unittest.mock import Mock
+
+    from meridianatc.engine.session_mgr import _apply_configured_departure
+
+    runway = SimpleNamespace(le_ident="15", he_ident="33")
+    owner = SimpleNamespace(
+        navdb=SimpleNamespace(runways=lambda ident: (runway,)),
+        brain=SimpleNamespace(plan_runways={}), emit=Mock())
+    departure = SimpleNamespace(ident="LOWI")
+    flight = SimpleNamespace(departure_runway="08", departure_sid="INNSBRUCK 1A")
+
+    _apply_configured_departure(owner, departure, flight)
+
+    assert owner.brain.plan_runways["LOWI"] == {"sid": "INNSBRUCK 1A"}
+    owner.emit.assert_called_once()

@@ -1,0 +1,24 @@
+{
+  "name": "Stinson L-5 Sentinel",
+  "titleMatches": [ "stinson l-5", "stinson l5", "l-5 sentinel" ],
+  "icao": [ "L5" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 48,
+    "climbSpeedKnots": 70,
+    "cruiseSpeedKnots": 98,
+    "approachSpeedKnots": 62,
+    "touchdownSpeedKnots": 48,
+    "goAroundSpeedKnots": 68,
+    "takeoffFlaps": 1,
+    "landingFlaps": 3,
+    "maxBankDegrees": 30,
+    "climbRateFpm": 800,
+    "descentRateFpm": 700,
+    "positiveGLimit": 3.8,
+    "negativeGLimit": -1.5
+  },
+  "_source": "X-Plane 12 / Stinson L-5 Sentinel manual: takeoff ~48 KIAS, cruise ~98 KIAS, approach ~62 KIAS."
+}

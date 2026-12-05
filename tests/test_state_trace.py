@@ -66,10 +66,10 @@ def test_the_tracer_logs_every_change_after_one_full_snapshot():
 
 
 def test_the_engine_trace_writes_the_full_snapshot_then_state_changes():
-    import meridianatc.engine.x_situation_loop as loop_module
+    import meridianatc.engine.situation as loop_module
     from meridianatc.atc.autonomous_heli import HeliState
     from meridianatc.atc.rotor import RotorSpeedGovernor
-    from meridianatc.engine.x_situation_loop import _Situation_loop
+    from meridianatc.engine.situation import SituationMixin as _Situation_loop
     heli = SimpleNamespace(
         state=HeliState(stage="cruise", coll_trim=43.0, cyclic_trim=51.0),
         _governor=RotorSpeedGovernor(),

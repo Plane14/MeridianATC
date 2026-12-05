@@ -649,6 +649,10 @@ class FlightSession:
     # The approach the pilot asked for ("request RNAV 25L"), given whenever
     # the runway has it.
     requested_approach: str = ""
+    # The STAR the filed scenario/plan asks the arrival controller for. It
+    # is not flown merely because it is here: ``descend_via`` is still set
+    # only when ATC issues the clearance.
+    requested_star: str = ""
     # Whether the landing that has just happened was a cleared one. The
     # clearance itself is spent on touchdown -- it covers one landing -- so
     # the fact of it has to be kept separately, and it is what decides
@@ -665,6 +669,8 @@ class FlightSession:
     # for takeoff, because an aircraft lined up has not been cleared to go.
     lined_up: bool = False
     lined_up_at: float = 0.0
+    held_for_departure_release: bool = False
+    conditional_lineup_behind: str = ""
     cleared_runway: str = ""
     occupying_runway: str = ""
     # Advisories already given. A controller says "you departed without a
@@ -775,7 +781,7 @@ class FlightSession:
         if not instruction.language:
             instruction.language = getattr(self.aircraft, "language", "") or "en"
         self.last_instruction = instruction
-        if instruction.kind in ("ifr_clearance", "vfr_release") \
+        if instruction.kind in ("ifr_clearance", "ifr_popup", "vfr_release") \
                 and instruction.text:
             self.last_clearance = instruction.text
         if instruction.kind in _RELEASES_HOLD:
