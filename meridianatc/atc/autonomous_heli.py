@@ -822,10 +822,12 @@ class RotorcraftFlight:
         )
         self._cat_profile = aircraft_catalog.profile_for(icao, title, state=state_now)
         if icao == "S76" and isinstance(getattr(self.owner, "sim", None), XPlaneSource):
-            # The stock XP12 S76 answers the longitudinal axis opposite the
-            # aft-positive convention before the adaptive vote can possibly
-            # act; repeated live liftoffs pitched up into backward flight.
-            self._cyclic_flip = True
+            # The isolated actuator probe established the stock XP12 S76's
+            # documented sense: positive longitudinal cyclic is aft/nose-up.
+            # The apparent inversion in the crashed liftoffs was the coupled
+            # artificial-stability loop and the collective step, not reverse
+            # actuator wiring, so no type-specific flip belongs here.
+            self._cyclic_flip = False
         self._profile = heli_profile_for(icao)
         self._limits = limits_for(icao, HELICOPTER)
         self._governor = None
