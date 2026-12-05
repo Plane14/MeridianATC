@@ -1274,7 +1274,7 @@ class RotorcraftFlight:
         return float(getattr(self.session, "assigned_speed_kt", 0.0)
                      or fallback)
 
-    def _hold_deck_heading(self, state) -> None:
+    def _hold_deck_heading(self, state, damp_only: bool = False) -> None:
         """Anti-torque/heading hold while the rotor is turning on the deck."""
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         if getattr(self, "_deck_hdg", None) is None:
@@ -1289,7 +1289,7 @@ class RotorcraftFlight:
                 return
             self._deck_hdg = hdg
             log.info("rotorcraft deck heading target: %.0f", hdg)
-        err = _heading_error(float(self._deck_hdg), hdg)
+        err = 0.0 if damp_only else _heading_error(float(self._deck_hdg), hdg)
         # On the deck there is no weathercock stability and the gear's
         # friction resists the first correction, so the airborne pedal gain
         # is far too small. The bare proportional law that followed from
@@ -1306,6 +1306,12 @@ class RotorcraftFlight:
                 + 0.35 * _clamp(raw, -90.0, 90.0)
         self._deck_rate_hdg = hdg
         self._deck_rate_at = now
+        # Measured body yaw rate is positive nose-right in X-Plane, the
+        # same sense as heading increasing. It is far cleaner than a
+        # wrapped finite difference while the airframe is rotating.
+        measured_rate = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+        if measured_rate:
+            rate = measured_rate
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
         authority = DECK_PEDAL_AUTHORITY
@@ -1358,11 +1364,11 @@ class RotorcraftFlight:
             # those gates: the live S76 began yawing in the eight seconds
             # they held the controller silent, and the later pedal law was
             # chasing angular momentum rather than preventing it.
-            # Flat-pitch pedal corrections are not anti-torque: with the
-            # skids fully loaded they only steer/slide the airframe, as the
-            # live S76 did across the apron while the checklist waited.
-            # Anti-torque resumes in the lift logic as soon as blade pitch
-            # is actually being raised.
+            # Flat-pitch pedal position corrections steer/slide the loaded
+            # gear, but measured yaw-rate damping is still anti-torque: it
+            # resists the slow rotational acceleration without trying to
+            # pivot the helicopter back to a heading on the apron.
+            self._hold_deck_heading(state, damp_only=True)
             self._govern_deck_throttle(state)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
         ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
@@ -1370,6 +1376,8 @@ class RotorcraftFlight:
             return
         self._checklist("before_takeoff")
         if not self._checklist_ready("before_takeoff"):
+            if on_ground:
+                self._hold_deck_heading(state, damp_only=True)
             return
         if not self._departure_authorized(state):
             # Waiting for the tower is not a hover check: the skids stay on
