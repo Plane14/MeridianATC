@@ -573,6 +573,23 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)
 
+def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
+    """LOWS live/S76: the collective-only capture window stopped writing
+    pedals and cyclic while the AFCS waited for a level attitude, letting
+    yaw/pitch momentum build exactly when the skids unloaded."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 95.0)
+    plant.coll = 60.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    state = plant.state()
+    state.pitch_deg = 10.0
+    state.bank_deg = 8.0
+    heli._hold_hover(state)
+    assert plant.pedal < 0
+    assert plant.cyc_long < 0
+    assert plant.cyc_lat < 0
+
+
 def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
     from meridianatc.atc import autonomous_heli as mod
     from meridianatc.atc.autonomous import AutonomousState

@@ -2567,6 +2567,42 @@ class RotorcraftFlight:
             if airborne and (now - self._weightoff_at < 2.5 \
                     or (capture_pending and now - self._weightoff_at < 12.0)):
                 self._collective(self._liftoff_coll)
+                # Weight-off is exactly when the anti-torque and attitude
+                # loops are most needed. Returning here with only the
+                # collective written -- while the AFCS waited for a level
+                # attitude it could not capture -- let the live S76 build
+                # yaw angular momentum and pitch rotation unchecked. Hold
+                # heading and make small attitude corrections until the
+                # AFCS is genuinely flying.
+                if not afcs_hover:
+                    self._hold_deck_heading(state)
+                    last_pitch = getattr(self, "_lift_pitch", None)
+                    last_bank = getattr(self, "_lift_bank", None)
+                    last_at = float(getattr(self, "_lift_att_at", 0.0) or 0.0)
+                    pitch_rate = bank_rate = 0.0
+                    if last_pitch is not None and now > last_at:
+                        dt_att = max(0.05, now - last_at)
+                        pitch_rate = _clamp((pitch - last_pitch) / dt_att,
+                                            -45.0, 45.0)
+                        bank_rate = _clamp((bank - last_bank) / dt_att,
+                                           -45.0, 45.0)
+                    self._lift_pitch = pitch
+                    self._lift_bank = bank
+                    self._lift_att_at = now
+                    long_axis = int(_clamp(
+                        -pitch * 160.0 - pitch_rate * 70.0,
+                        -2200.0, 2200.0))
+                    track = float(getattr(state, "track_true", 0.0) or 0.0)
+                    hdg_now = float(getattr(state, "heading_true", 0.0) or 0.0)
+                    gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                    sideways = (gs * math.sin(math.radians(track - hdg_now))
+                                if gs > 0.3 else 0.0)
+                    lat_axis = self._lateral_trim_axis(state) + int(_clamp(
+                        -bank * 160.0 - bank_rate * 70.0 - sideways * 250.0,
+                        -2500.0, 2500.0))
+                    self._send(CYCLIC_LONG_SET,
+                               long_axis * _cyclic_dir(self))
+                    self._send(CYCLIC_LAT_SET, lat_axis)
                 self._govern_deck_throttle(state)
                 return
             # A momentary skid touch after weight-off is part of the same
