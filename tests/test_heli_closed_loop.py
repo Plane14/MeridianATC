@@ -685,7 +685,7 @@ def test_weightoff_capture_arrests_forward_translation(monkeypatch):
     state.track_true = 90.0
     state.heading_true = 90.0
     heli._hold_hover(state)
-    assert plant.cyc_long > 300
+    assert plant.cyc_long > 200
 
 
 def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):

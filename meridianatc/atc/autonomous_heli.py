@@ -2636,8 +2636,8 @@ class RotorcraftFlight:
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # Climb collective, not hover trim: the successful capture
             # used a lever near 60%; 55% only wallowed in ground effect.
-            self._liftoff_coll = min(75.0, max(
-                70.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+            self._liftoff_coll = min(68.0, max(
+                62.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
@@ -2700,11 +2700,11 @@ class RotorcraftFlight:
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     long_axis = int(_clamp(
-                        -pitch * 100.0 - pitch_rate * 220.0 + forward * 80.0,
-                        -7000.0, 7000.0))
+                        -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
+                        -2600.0, 2600.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 100.0 - bank_rate * 220.0 - sideways * 100.0,
-                        -7000.0, 7000.0))
+                        -bank * 60.0 - bank_rate * 80.0 - sideways * 60.0,
+                        -2600.0, 2600.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
@@ -2824,9 +2824,9 @@ class RotorcraftFlight:
             # against. Positive longitudinal cyclic is aft/nose-up, so the
             # preload is negative.
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            preload = -1800.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            preload = -800.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             long_axis = int(_clamp(preload - pitch_now * 180.0,
-                                   -7000.0, 2500.0))
+                                   -2600.0, 1200.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state)
