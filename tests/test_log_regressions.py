@@ -7134,6 +7134,10 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     state.ground_speed_kt = 8.5
     assert flight._stuck_probe(state, now + 6.0) == 0
     assert flight._ground_still_since == 0.0
+    # The first roll is only the start of the pull-out: momentum is kept
+    # long enough to leave the soft patch instead of dropping straight
+    # back to the corner-speed law on the same dirt.
+    assert flight._soft_rollout_until > now + 6.0
 
 
 def test_a_repeated_soft_ground_lurch_does_not_reset_the_stuck_clock():

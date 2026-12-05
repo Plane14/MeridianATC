@@ -432,6 +432,14 @@ class GroundControlMixin:
             self._stuck_probe_level = 0
             self._ground_still_since = 0.0
             self._unstick_roll_since = 0.0
+            # Breaking loose is not the end of soft ground. The live
+            # LOWI recovery met the sustained-roll test, the ordinary
+            # two-knot corner law immediately pulled the lever off, and
+            # the same dirt stopped the aeroplane again. Keep momentum
+            # for a short rollout: six knots is still walking-pace taxi
+            # on pavement, but is enough not to sink straight back into
+            # the soft patch.
+            self._soft_rollout_until = now + 20.0
             return 0
         self._unstick_roll_since = 0.0
         if not getattr(self, "_ground_still_since", 0.0):
@@ -557,6 +565,9 @@ class GroundControlMixin:
         if state.on_ground and gs > 6.0 \
                 and abs(rate) > 6.0 and abs(err) > 8.0:
             target_kt = min(target_kt, 4.0)
+        if state.on_ground and (probe or time.monotonic() < getattr(
+                self, "_soft_rollout_until", 0.0)):
+            target_kt = max(target_kt, 6.0)
         # The ask also comes down with speed: fifteen degrees a second
         # is a brisk ramp turn, and the same rate at twenty-five knots
         # is the swerve a fast taxi is lost to.
