@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from ..navdata.build import project
 from ..navdata.db import normalize_runway
 from ._shared import (
@@ -41,6 +43,34 @@ def _off_runway_start(navdb, airport) -> tuple[float, float]:
                     airport.ident, candidate_lat, candidate_lon):
                 return candidate_lat, candidate_lon
     return lat, lon
+
+
+def _approach_request(text: str) -> str:
+    """The config's approach name in the form ``plan_approach`` understands.
+
+    Scenarios naturally name the chart -- "RNAV RWY 09 Z", "RNAV-A" --
+    while the request matcher expects the type alone or type plus suffix
+    ("RNAV", "RNAV Z"). The landing runway is already carried separately,
+    so its digits are not part of the request.
+    """
+    text = " ".join((text or "").upper().split())
+    if not text:
+        return ""
+    text = re.sub(r"\s*\((?:GPS|GNSS)\)\s*", " ", text)
+    text = re.sub(
+        r"^(ILS|LOC|RNAV|RNP|VOR|NDB)-([A-Z])\b", r"\1 \2", text)
+    match = re.match(
+        r"^(ILS|LOC|RNAV|RNP|VOR/DME|VOR|NDB/DME|NDB)\s+"
+        r"(?:RWY\s+)?(\d{2})([LRC])?\s*([A-Z])?\b", text)
+    if match:
+        kind, _digits, _side, suffix = match.groups()
+        # Charts and crews colloquially say "RNP" for what the CIFP data
+        # codes as an RNAV procedure; the data's own RNP-AR kind is the
+        # exception, not the ordinary case these scenario names mean.
+        if kind == "RNP":
+            kind = "RNAV"
+        return f"{kind} {suffix}" if suffix else kind
+    return text
 
 
 def _apply_configured_arrival_runway(owner, session, destination, flight) -> None:
@@ -323,6 +353,10 @@ class SessionMixin:
             getattr(departure, "ident", "") or "")
         session.phase = Phase.PREFLIGHT if self.state.on_ground else Phase.ENROUTE
         _apply_configured_arrival_runway(self, session, destination, flight)
+        requested_approach = _approach_request(
+            getattr(flight, "arrival_approach", "") or "")
+        if requested_approach:
+            session.requested_approach = requested_approach
         self.session = session
 
         if self.history is not None:

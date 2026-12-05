@@ -352,6 +352,21 @@ def test_an_unknown_configured_arrival_runway_is_ignored():
     owner.emit.assert_called_once()
 
 
+@pytest.mark.parametrize(("given", "expected"), [
+    ("RNAV RWY 09 Z", "RNAV Z"),
+    ("RNAV-A", "RNAV A"),
+    ("RNP 03", "RNAV"),
+    ("RNAV 15Z", "RNAV Z"),
+    ("RNAV (GPS) RWY 15 Z", "RNAV Z"),
+])
+def test_the_configured_approach_name_is_a_pilot_request(given, expected):
+    """Scenario names are chart names; the controller's request matcher
+    works in type plus suffix. RNP is the operational name for what the
+    CIFP feed ordinarily codes as RNAV."""
+    from meridianatc.engine.session_mgr import _approach_request
+    assert _approach_request(given) == expected
+
+
 def test_a_runway_assigning_instruction_still_writes_the_runway():
     session = FlightSession(Aircraft(parse_callsign("N123")))
     session.departure_runway = ""

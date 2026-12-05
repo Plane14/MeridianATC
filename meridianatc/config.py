@@ -1518,6 +1518,10 @@ class FlightConfig:
     # validation scenarios exercise a specific runway without fabricating
     # simulator weather.
     arrival_runway: str = ""
+    # Optional approach request for procedure-validation scenarios, in the
+    # plain form a pilot would request it: "RNAV Z", "ILS Z", "RNAV-A".
+    # Empty leaves the controller's normal minima/weather choice.
+    arrival_approach: str = ""
     cruise_altitude_ft: int = 0
     ifr: bool = True
     # What kind of flying this is, as the pilot said it (atc.profile):
@@ -1538,6 +1542,7 @@ describe(
     departure=Setting("flight", "flight"),
     destination=Setting("flight", "flight"),
     arrival_runway=Setting("flight", "flight"),
+    arrival_approach=Setting("flight", "flight"),
     cruise_altitude_ft=Setting("flight", "flight", min=0, max=60000,
                                step=500, unit="ft"),
     ifr=Setting("flight", "flight"),
