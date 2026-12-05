@@ -652,6 +652,76 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     assert plant.cyc_lat < 0
 
 
+def test_weightoff_capture_arrests_forward_translation(monkeypatch):
+    """LOWS live/31eaf026: the S76 lifted already translating at six knots.
+    Attitude damping alone cannot remove that momentum; the capture needs
+    aft cyclic against forward motion before the AFCS may take the axes."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 60.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.pitch_deg = 0.0
+    state.bank_deg = 0.0
+    state.ground_speed_kt = 5.0
+    state.track_true = 90.0
+    state.heading_true = 90.0
+    heli._hold_hover(state)
+    assert plant.cyc_long > 1000
+
+
+def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
+    """LOWS live/31eaf026: after the skid touch the helicopter sat trapped
+    at fifteen degrees. Drift and roll-rate damping are zero there; bank
+    itself must be a position term or the machine never gets level."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.bank_deg = 12.0
+    heli._fly(state, agl_target=30.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+    assert plant.cyc_lat < -1500
+
+
+def test_xplane_hover_afcs_waits_for_a_real_near_hover(monkeypatch):
+    """LOWS live/31eaf026: engaging merely airborne at one foot handed a
+    moving, rotating airframe to the stock AFCS and froze the raw cyclic."""
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        def __init__(self):
+            self.commands = []
+            self.drefs = []
+
+        def _command(self, name):
+            self.commands.append(name)
+
+        def _dref(self, name, value):
+            self.drefs.append((name, value))
+            return True
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 4.0, 90.0)
+    heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    sim = NativeXPlane()
+    owner.sim = sim
+    heli._cat_profile = SimpleNamespace(afcs_capable=True)
+    state = plant.state()
+    state.pitch_deg = 0.0
+    state.bank_deg = 0.0
+    state.vertical_speed_fpm = 0.0
+    state.ground_speed_kt = 5.0
+    state.altitude_agl_ft = 4.0
+    state.radio_altitude_ft = 4.0
+    heli._hold_hover(state)
+    assert not sim.commands
+
+    state.ground_speed_kt = 0.2
+    for _ in range(4):
+        clock[0] += 0.4
+        heli._hold_hover(state)
+    assert "sim/autopilot/hover" in sim.commands
+
+
 def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):
     from meridianatc.atc import autonomous_heli as mod
     from meridianatc.atc.autonomous import AutonomousState

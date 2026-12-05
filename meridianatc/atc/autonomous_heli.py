@@ -2001,7 +2001,14 @@ class RotorcraftFlight:
                 else:
                     sideways = 0.0
                 sideways -= getattr(self, "_side_want_kt", 0.0)
-                lat -= int(_clamp(sideways * 300.0 + bank_rate * 40.0, -4000.0, 4000.0))
+                # A low hover or a momentary skid touch is still an attitude
+                # capture. Drift and roll-rate damping alone leave a steady
+                # bank uncorrected; that is precisely how the live S76 stayed
+                # trapped at fifteen degrees while it touched and slid. Bank
+                # itself is the position term of the same loop.
+                lat -= int(_clamp(
+                    sideways * 300.0 + bank_rate * 40.0 + bank_now * 180.0,
+                    -4000.0, 4000.0))
             self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
 
             # -- pedals: heading (+ right yaw) + collective torque feedforward ----
@@ -2562,11 +2569,17 @@ class RotorcraftFlight:
         airborne = not bool(getattr(state, "on_ground", True))
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-        # The stock AFCS cannot be armed against the skids: engaged on the
-        # deck it captures contact-state error and threw the live S76 into
-        # a violent pitch-up/roll at weight-off. The successful engagement
-        # was airborne, low, and near level; wait for exactly that.
-        afcs_ready = airborne and agl >= 1.0             and abs(pitch) < 15.0 and abs(bank) < 10.0
+        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        # The stock AFCS cannot be armed against the skids, nor merely at
+        # the first airborne foot. In the live S76 it captured while the
+        # helicopter was already translating and pitching through ground
+        # effect, then owned -- and froze -- exactly the cyclic needed to
+        # stop that motion. Hand over only a real near-hover: level, slow,
+        # and with the vertical capture already small.
+        afcs_ready = airborne and 2.0 <= agl <= 25.0 \
+            and abs(pitch) < 5.0 and abs(bank) < 4.0 \
+            and gs < 1.5 and abs(vs) < 250.0
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
         if airborne and not getattr(self, "_weightoff_at", 0.0):
@@ -2604,17 +2617,18 @@ class RotorcraftFlight:
                     self._lift_pitch = pitch
                     self._lift_bank = bank
                     self._lift_att_at = now
-                    long_axis = int(_clamp(
-                        -pitch * 160.0 - pitch_rate * 70.0,
-                        -2200.0, 2200.0))
                     track = float(getattr(state, "track_true", 0.0) or 0.0)
                     hdg_now = float(getattr(state, "heading_true", 0.0) or 0.0)
                     gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                    sideways = (gs * math.sin(math.radians(track - hdg_now))
-                                if gs > 0.3 else 0.0)
+                    rel = math.radians(track - hdg_now)
+                    forward = gs * math.cos(rel) if gs > 0.3 else 0.0
+                    sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
+                    long_axis = int(_clamp(
+                        -pitch * 160.0 - pitch_rate * 70.0 + forward * 320.0,
+                        -3000.0, 3000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 160.0 - bank_rate * 70.0 - sideways * 250.0,
-                        -2500.0, 2500.0))
+                        -bank * 160.0 - bank_rate * 70.0 - sideways * 350.0,
+                        -3000.0, 3000.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
