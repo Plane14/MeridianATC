@@ -2682,10 +2682,10 @@ class RotorcraftFlight:
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     long_axis = int(_clamp(
-                        -pitch * 100.0 - pitch_rate * 220.0 + forward * 240.0,
+                        -pitch * 100.0 - pitch_rate * 220.0 + forward * 80.0,
                         -7000.0, 7000.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 100.0 - bank_rate * 220.0 - sideways * 260.0,
+                        -bank * 100.0 - bank_rate * 220.0 - sideways * 100.0,
                         -7000.0, 7000.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
