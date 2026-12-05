@@ -1317,7 +1317,15 @@ class RotorcraftFlight:
         # S76 "learned" a reversal merely because its spool torque was
         # stronger than the first correction. The documented pedal sense
         # is flown instead; airborne evidence remains the loop's business.
-        pedal = demand * _pedal_dir(self)
+        # Torque anti-rotation is mostly feedforward, not a response to a
+        # heading error already spun up: at high collective the live S76
+        # yawed right at rates the small heading loop could never catch.
+        # Positive pedal is nose-right in X-Plane, so collective torque
+        # needs left/negative pedal as blade pitch rises.
+        lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
+        torque_ff = -5200.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
+                           -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor
@@ -2600,8 +2608,6 @@ class RotorcraftFlight:
         airborne = not bool(getattr(state, "on_ground", True))
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
         # the first airborne foot. In the live S76 it captured while the
         # helicopter was already translating and pitching through ground
