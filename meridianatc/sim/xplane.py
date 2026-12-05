@@ -455,6 +455,11 @@ for _door in range(10):
 EXTRA["n2_0"] = "sim/cockpit2/engine/indicators/N2_percent[0]"
 EXTRA["gov_0"] = "sim/cockpit2/engine/actuators/governor_on[0]"
 EXTRA["acf_has_clutch"] = "sim/aircraft/artstability/acf_has_clutch"
+# The legacy ``failures/onground_any`` flag can remain set through a
+# helicopter's first feet of flight. Weight on wheels is physical, not a
+# failure flag: any wheel contact is ground, no wheel contact is not.
+for _gear in range(10):
+    EXTRA[f"gear_on_ground{_gear}"] =         f"sim/flightmodel2/gear/on_ground[{_gear}]"
 EXTRA["thrust_vector_ctrl"] = "sim/cockpit2/controls/thrust_vector_ratio"
 EXTRA["pedal_yaw"] = "sim/cockpit2/controls/yoke_heading_ratio"
 EXTRA["wing_boot"] = "sim/cockpit2/ice/ice_surface_boot_on"
@@ -933,6 +938,12 @@ class XPlaneSource:
                      else bool(raw))
                     if isinstance(default, bool)
                     else int(raw) if isinstance(default, int) else raw)
+        gear_contacts = [values.get(f"gear_on_ground{index}")
+                         for index in range(10)]
+        gear_contacts = [contact for contact in gear_contacts
+                         if contact is not None]
+        if gear_contacts:
+            state.on_ground = any(bool(contact) for contact in gear_contacts)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave
