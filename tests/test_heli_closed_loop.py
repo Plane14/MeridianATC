@@ -154,6 +154,7 @@ def test_an_engine_failure_is_flown_to_the_ground_not_abandoned(monkeypatch):
     heli, owner, clock = _heli(plant, "cruise", monkeypatch)
     _run(plant, heli, clock, 2.0)
     plant.engine = False
+    plant.rpm = 80.0
     _run(plant, heli, clock, 3.0)
     assert heli.state.stage == "autorotate"
     owner._declare_emergency.assert_called_once()

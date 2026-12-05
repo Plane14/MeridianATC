@@ -1656,6 +1656,15 @@ class RotorcraftFlight:
         """Whether every engine the sim reports has stopped, airborne."""
         if getattr(state, "on_ground", True):
             return False
+        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        if rpm >= 90.0:
+            # A turning main rotor is positive evidence against the phantom
+            # all-engines-out read some X-Plane helicopter models publish:
+            # their xlua systems do not expose standard combustion flags,
+            # and the stock S76 otherwise declares a false MAYDAY fifteen
+            # seconds into every liftoff while Nr is happily at flight speed.
+            self._engine_lost_since = 0.0
+            return False
         out, seen = self.owner._engines_out(state)
         count = int(getattr(state, "engine_count", 0) or 0)
         if not (out > 0 and out >= max(count, seen)):
