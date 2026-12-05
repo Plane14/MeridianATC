@@ -7111,6 +7111,22 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     assert flight._ground_still_since == 0.0
 
 
+def test_a_repeated_soft_ground_lurch_does_not_reset_the_stuck_clock():
+    """LOWI live: the C172 never sat perfectly still long enough to arm
+    the probe because each pull-away lurch reached two or three knots,
+    was cut by the taxi-speed law, and reset the clock. That weak motion
+    is still stuck: only a sustained eight-knot roll clears it."""
+    flight = _taxi_flight()
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    now = 1000.0
+    assert flight._stuck_probe(state, now) == 0
+    state.ground_speed_kt = 3.0
+    assert flight._stuck_probe(state, now + 15.0) == 0
+    state.ground_speed_kt = 0.0
+    assert flight._stuck_probe(state, now + 16.0) >= 1
+    assert flight._ground_still_since == now
+
+
 def test_unable_refuses_a_lahso_landing_clearance():
     """A pilot may decline LAHSO; the conditional clearance is not held as
     accepted while the tower waits for a readback that means the opposite."""

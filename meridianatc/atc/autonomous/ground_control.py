@@ -413,20 +413,22 @@ class GroundControlMixin:
         gs = float(state.ground_speed_kt or 0.0)
         level = int(getattr(self, "_stuck_probe_level", 0) or 0)
         if gs > 2.0:
-            if level:
-                rolling_at = getattr(self, "_unstick_roll_since", 0.0)
-                if not rolling_at:
-                    self._unstick_roll_since = now
-                    return level
-                # Four seconds above two knots is only evidence that the
-                # tyre has broken loose, not that the aeroplane is back on
-                # pavement and rolling freely. The live LOWI recovery met
-                # that clock at four knots on dirt, dropped the lever the
-                # next tick, and was mired again before it ever became a
-                # roll. Hold the level until the roll is genuinely
-                # sustained; weak motion keeps the power in.
-                if gs < 8.0 or now - rolling_at < 4.0:
-                    return level
+            rolling_at = getattr(self, "_unstick_roll_since", 0.0)
+            if not rolling_at:
+                self._unstick_roll_since = now
+                return level
+            # Four seconds above two knots is only evidence that the
+            # tyre has broken loose, not that the aeroplane is back on
+            # pavement and rolling freely. The live LOWI recovery met
+            # that clock at four knots on dirt, dropped the lever the
+            # next tick, and was mired again before it ever became a
+            # roll. Weak motion must not clear the stuck clock even
+            # before the first probe has armed: otherwise the ordinary
+            # pull-away lurch repeatedly resets the evidence and the
+            # escalation never begins. Hold the level -- and the clock --
+            # until the roll is genuinely sustained.
+            if gs < 8.0 or now - rolling_at < 4.0:
+                return level
             self._stuck_probe_level = 0
             self._ground_still_since = 0.0
             self._unstick_roll_since = 0.0
