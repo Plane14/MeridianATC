@@ -439,6 +439,7 @@ def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
     heli._deck_hdg = 90.0
     plant.hdg = 80.0
+    plant.coll = 5.0
     heli._hold_deck_heading(plant.state())
     assert plant.pedal > 500
 
@@ -452,6 +453,7 @@ def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
     heli._deck_hdg = 90.0
     heli._pedal_authority_b = {0: 300.0}
     plant.hdg = 80.0
+    plant.coll = 5.0
     heli._hold_deck_heading(plant.state())
     assert plant.pedal > 1200
 
