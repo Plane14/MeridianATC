@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 
 from ._shared import (
     AutonomousPhase,
@@ -9,6 +10,8 @@ from ._shared import (
     random,
     real_adapter,
 )
+
+log = logging.getLogger(__name__)
 
 
 class PhasesGroundMixin:
@@ -275,26 +278,34 @@ class PhasesGroundMixin:
             # roll: excessive speed, travel or elapsed pushing is a rejected
             # pushback, so the tug is stopped and the brake set directly.
             failsafe = False
-            if self.state.moved_since_push and not self.state.push_stop_sent:
-                gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            travelled = 0.0
+            lat = getattr(state, "latitude", None)
+            lon = getattr(state, "longitude", None)
+            if lat is not None and lon is not None                     and getattr(self.state, "push_start_lat", None):
+                try:
+                    from ...navdata.build import haversine_nm
+                    travelled = haversine_nm(
+                        self.state.push_start_lat,
+                        self.state.push_start_lon,
+                        float(lat), float(lon)) * 1852.0
+                except Exception:
+                    travelled = 0.0
+            # The movement latch is only a convenience cache here, never the
+            # evidence itself: if it is missed or reset, thirty knots backwards
+            # or a hundred metres travelled is still a runaway push. Likewise
+            # use the wait's own age rather than a first-movement timestamp
+            # that depends on the same latch.
+            moving_evidence = (self.state.moved_since_push or gs > 2.0
+                               or travelled > 20.0)
+            if moving_evidence and not self.state.push_stop_sent:
                 moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
-                if gs > 8.0 or (moved_at and now - moved_at > 90.0):
-                    failsafe = True
-                else:
-                    lat = getattr(state, "latitude", None)
-                    lon = getattr(state, "longitude", None)
-                    if lat is not None and lon is not None                             and getattr(self.state, "push_start_lat", None):
-                        try:
-                            from ...navdata.build import haversine_nm
-                            travelled = haversine_nm(
-                                self.state.push_start_lat,
-                                self.state.push_start_lon,
-                                float(lat), float(lon)) * 1852.0
-                            planned = max(12.0, float(
-                                getattr(self.state, "push_distance_m", 0.0) or 0.0))
-                            failsafe = travelled > max(80.0, planned * 2.0)
-                        except Exception:
-                            pass
+                planned = max(12.0, float(
+                    getattr(self.state, "push_distance_m", 0.0) or 0.0))
+                failsafe = (gs > 8.0
+                            or (moved_at and now - moved_at > 90.0)
+                            or self._sub_age() > 120.0
+                            or travelled > max(80.0, planned * 2.0))
                 if failsafe:
                     self.state.push_stop_sent = True
                     self.director.pushback_stop()
@@ -302,6 +313,10 @@ class PhasesGroundMixin:
                     self._emit("warning",
                                "Pushback rejected: excessive speed or travel",
                                "autonomous.pushback.failsafe")
+                    log.warning(
+                        "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
+                        gs, travelled, planned, self._sub_age(),
+                        self.state.moved_since_push)
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
                     and now - self.state.still_since < 2.0 \
