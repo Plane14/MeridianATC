@@ -2723,9 +2723,12 @@ class RotorcraftFlight:
                     long_axis = int(_clamp(
                         -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
                         -2600.0, 2600.0))
+                    lever_now = float(getattr(self, "_lift_coll", 5.0) or 5.0)
+                    torque_now = -7000.0 * max(0.0, min(1.0, (lever_now - 15.0) / 55.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 60.0 - bank_rate * 80.0 - sideways * 150.0,
-                        -4200.0, 4200.0))
+                        torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
+                        - sideways * 150.0,
+                        -6000.0, 6000.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
                         log.info(
