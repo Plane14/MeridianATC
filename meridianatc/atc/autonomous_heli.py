@@ -1344,6 +1344,7 @@ class RotorcraftFlight:
         torque_ff = -7000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
+        self._yaw_dbg = (lever, torque_ff, demand, pedal, rate)
         self._send_tail_rotor(pedal)
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor
@@ -2751,9 +2752,11 @@ class RotorcraftFlight:
                         self._capture_diag_at = now
                         log.info(
                             "lift capture: h %.1f vs %.0f pitch %.1f pr %.1f "
-                            "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d",
+                            "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d "
+                            "ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
                             height, vs_now, pitch, pitch_rate, bank, bank_rate,
-                            forward, sideways, long_axis, lat_axis)
+                            forward, sideways, long_axis, lat_axis,
+                            *getattr(self, "_yaw_dbg", (0.0, 0.0, 0, 0, 0.0)))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
