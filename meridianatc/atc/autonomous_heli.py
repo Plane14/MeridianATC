@@ -1293,11 +1293,22 @@ class RotorcraftFlight:
         height = max(self._height_agl(state),
                      float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        factor = _clamp((height - 0.10) / 0.20, 0.0, 1.0)
+        # Height above the surface is not zero with the gear compressed:
+        # the live S76 rests around 0.2 ft on its own datum. Capture that
+        # resting height while the lever is still flat and fade relative to
+        # it; an absolute zero would apply anti-torque pedal on the deck.
+        baseline = getattr(self, "_deck_height_baseline", None)
+        lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
+        if baseline is None and lever <= 15.0 and abs(vs_now) < 20.0:
+            baseline = height
+            self._deck_height_baseline = baseline
+        baseline = float(baseline or 0.0)
+        height_rel = height - baseline
+        factor = _clamp((height_rel - 0.10) / 0.20, 0.0, 1.0)
         # Do not trust the contact flag here: XP12's legacy telemetry can
         # report weight-off while the skids are still firmly loaded, which
         # would reintroduce full pedal feedforward on the deck.
-        if height > 0.25 and vs_now > 20.0:
+        if height_rel > 0.25 and vs_now > 20.0:
             factor = 1.0
         return factor
 
