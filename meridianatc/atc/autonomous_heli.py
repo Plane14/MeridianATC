@@ -88,7 +88,7 @@ ENGINE_STOP = b"ENGINE_AUTO_SHUTDOWN"
 # --- the flight, conservatively -------------------------------------------
 # UNVERIFIED everywhere: chosen inside the light singles' envelopes the
 # FLIGHT Checklist profiles fly (H125, Bell 407, EC135, UH-1H).
-HOVER_AGL_FT = 30.0            # the check hover, and the departure hover
+HOVER_AGL_FT = 10.0            # the low check hover, in ground effect
 TRANSITION_KT = 40.0           # out of ground effect, through the H-V curve
 CLIMB_VS_FPM = 800.0           # best-rate-ish, well inside the profiles' 700-1000
 MAX_VS_FPM = 1200.0            # the envelope: never command more
@@ -1941,11 +1941,19 @@ class RotorcraftFlight:
                 # band a pilot would use while capturing a hover.
                 want_vs = _clamp(err * 8.0, -150.0, 250.0)
                 base = max(self.state.coll_trim, COLL_TRIM_PCT)
-                desired = _clamp(base + 0.08 * (want_vs - vs), 45.0, 70.0)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
                 self._vertical_coll_at = now_coll
+                rate_err = want_vs - vs
+                integral = float(getattr(self, "_hover_vs_integral", 0.0) or 0.0)
+                integral = _clamp(integral + rate_err * dt_coll,
+                                  -500.0, 500.0)
+                desired = _clamp(base + 0.08 * rate_err + 0.025 * integral,
+                                 45.0, 70.0)
+                if desired >= 70.0 and rate_err > 0.0                         or desired <= 45.0 and rate_err < 0.0:
+                    integral -= rate_err * dt_coll
+                self._hover_vs_integral = integral
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
                 slew = 12.0 * dt_coll
