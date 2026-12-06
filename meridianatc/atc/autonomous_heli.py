@@ -2698,7 +2698,7 @@ class RotorcraftFlight:
         # the capture, abandons the lever ramp a moment later, and leaves the
         # hover vertical loop capped against the ground. Weight-off requires
         # physical height/climb evidence.
-        airborne = height > 0.8 or (height > 0.25 and vs_now > 50.0)
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -2735,6 +2735,22 @@ class RotorcraftFlight:
             # used a lever near 60%; 55% only wallowed in ground effect.
             self._liftoff_coll = min(64.0, max(
                 58.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+        if getattr(self, "_weightoff_at", 0.0):
+            now = time.monotonic()
+            # A transient ground-effect/telemetry pulse must not retire the
+            # lever ramp forever. If the supposed weight-off settles back at
+            # deck height without a climb, abandon the latch and let the ramp
+            # resume; a real liftoff will re-latch as height and climb build.
+            if now - self._weightoff_at < 5.0 and height < 0.4                     and abs(vs_now) < 80.0:
+                low_since = float(getattr(self, "_weightoff_low_since", 0.0) or 0.0)
+                if not low_since:
+                    low_since = self._weightoff_low_since = now
+                if now - low_since > 1.5:
+                    self._weightoff_at = 0.0
+                    self._weightoff_low_since = 0.0
+                    self._afcs_ready_since = 0.0
+            else:
+                self._weightoff_low_since = 0.0
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
