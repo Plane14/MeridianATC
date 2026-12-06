@@ -2686,7 +2686,6 @@ class RotorcraftFlight:
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
         agl = self._height_agl(state)
-        gear_airborne = not bool(getattr(state, "on_ground", True))
         radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
         height = max(agl, radio)
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
@@ -2694,7 +2693,12 @@ class RotorcraftFlight:
         # gear-force telemetry on the S76: both can report weight-on-wheels
         # for the whole liftoff. Height above the surface plus positive
         # rate is the physical weight-off evidence the capture needs.
-        airborne = gear_airborne or height > 0.8             or (height > 0.25 and vs_now > 50.0)
+        # The contact flag can flicker off merely as the skids unload or
+        # the suspension rebounds; treating that alone as weight-off latches
+        # the capture, abandons the lever ramp a moment later, and leaves the
+        # hover vertical loop capped against the ground. Weight-off requires
+        # physical height/climb evidence.
+        airborne = height > 0.8 or (height > 0.25 and vs_now > 50.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
