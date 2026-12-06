@@ -235,11 +235,12 @@ class StallMixin:
         # climb out of the hole.
         stall_kt = float(self._limits(state).get("stall_kt") or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
-        flying = stall_kt > 0.0 and ias >= stall_kt * 1.05
+        flying = stall_kt > 0.0 and ias >= stall_kt * 1.15
         director.throttle(1.0 if flying else 0.4)
         director.spoilers(0.0)
         push = _PUSH
-        if flying or float(getattr(state, "pitch_deg", 0.0) or 0.0) < -5.0:
+        pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        if pitch_now < -5.0 or (flying and pitch_now < 5.0):
             push = 0.0
         if float(getattr(state, "altitude_agl_ft", 9999.0) or 0.0) < 500.0:
             push = max(push, -0.25)

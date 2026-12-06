@@ -138,6 +138,18 @@ def test_the_recovery_pushes_powers_and_levels_the_wings():
     assert fo._dir.aileron.call_args.args[0] == pytest.approx(-0.45)
 
 
+def test_the_recovery_does_not_release_the_nose_into_a_power_balloon():
+    """LOWS/LECO live King Air: at 1.05 Vs the old recovery centred the
+    elevator and added full power; the torque/trim ballooned +40 degrees
+    into the next stall. Speed merely trending back is not license to
+    stop holding the nose down while it is still high."""
+    fo = _fo()
+    state = _airborne(stall_warning=False, indicated_airspeed_kt=200.0,
+                      pitch_deg=12.0)
+    fo._fly_stall_recovery(state, now=10.0)
+    fo._dir.elevator.assert_called_with(-0.45)
+
+
 def test_the_wings_level_ask_caps_at_a_firm_rate():
     fo = _fo()
     fo._fly_stall_recovery(_airborne(bank_deg=-80.0), now=10.0)
