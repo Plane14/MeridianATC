@@ -1956,8 +1956,11 @@ class RotorcraftFlight:
                 self._hover_vs_integral = integral
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
-                slew = 12.0 * dt_coll
-                coll = last_coll + _clamp(desired - last_coll, -slew, slew)
+                up_slew = 18.0 * dt_coll
+                down_slew = 12.0 * dt_coll
+                delta = desired - last_coll
+                slew = up_slew if delta > 0.0 else down_slew
+                coll = last_coll + _clamp(delta, -slew, slew)
                 now_log = time.monotonic()
                 if now_log - float(getattr(self, "_hover_diag_at", 0.0) or 0.0) >= 1.0:
                     self._hover_diag_at = now_log
@@ -2803,9 +2806,9 @@ class RotorcraftFlight:
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
                 # the transition tumble out of the first correction.
-                if height > 8.0 and vs_now > 100.0:
+                if height > HOVER_AGL_FT * 1.2 and vs_now > 100.0:
                     lever = max(50.0, lever - 5.0 * dt_coll)
-                elif height > 4.0:
+                elif height > HOVER_AGL_FT * 0.8:
                     lever = min(lever, prev_lever)
                 self._lift_coll = lever
                 self._lift_coll_at = now
