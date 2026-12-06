@@ -128,9 +128,10 @@ def test_a_level_leg_in_the_descent_keeps_normal_power():
     assert fo.throttle_writes[-1] > 0.50
 
 
-def test_a_descent_running_slow_does_not_keep_climb_power():
-    """Speed sinking under the target lifts the cap -- the lever is the
-    speed control while the pitch holds the rate."""
+def test_a_descent_running_slow_lifts_the_idle_power_cap():
+    """Speed sinking under the target lifts the idle cap -- not back to
+    climb power, but far enough that the lever is again the speed control
+    while the pitch holds the rate."""
     import time as _time
     fo = _fo_descent()
     for _ in range(4):
@@ -139,7 +140,8 @@ def test_a_descent_running_slow_does_not_keep_climb_power():
             indicated_airspeed_kt=88.0,
             throttle_pct=(fo.throttle_writes[-1] * 100.0
                           if fo.throttle_writes else 92.0)), 105.0)
-    assert fo.throttle_writes[-1] <= 0.20
+    assert fo.throttle_writes[-1] > 0.20
+    assert fo.throttle_writes[-1] < 0.85
 
 
 def test_the_flown_level_is_the_altimeters_not_true_msl():

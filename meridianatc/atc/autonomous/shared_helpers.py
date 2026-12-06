@@ -1017,7 +1017,12 @@ class SharedHelpersMixin:
             target_alt = self._altitude_target(state)
             if target_alt and self._flown_altitude_ft(state) \
                     > target_alt + 250.0:
-                descent_cap = 0.20
+                # Descent power is only descent power while gravity can
+                # mind the speed. The ceiling rises continuously as speed
+                # falls behind the bug: enough power to protect the energy
+                # state, never a binary idle/full-power sawtooth.
+                shortfall = max(0.0, target_kt - ias)
+                descent_cap = min(0.65, 0.20 + shortfall * 0.02)
         barber = float(getattr(state, "barber_pole_kt", 0.0) or 0.0)
         max_mach = float(getattr(state, "mach_max_operate", 0.0)
                          or getattr(state, "barber_pole_mach", 0.0) or 0.0)
