@@ -3041,7 +3041,7 @@ class RotorcraftFlight:
         # same lever travel spread over about ten seconds. Half that rate
         # is the difference between flying off vertically and going light
         # enough to skate sideways on the skids.
-        opening = min(target, last_coll + 6.0 * dt)
+        opening = min(target, last_coll + 8.0 * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         if rpm > 1.0:
@@ -3077,13 +3077,12 @@ class RotorcraftFlight:
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
             elif abs(bank) > 4.0 or abs(sideways) > 0.7:
-                # Lesser bank is corrected as the skids unload; freezing the
-                # pull altogether is a deadlock when the parking spot itself
-                # rests at four degrees. Sideways skating is different: that
-                # is already motion, so the lever waits for the cyclic long
-                # before the skid is sliding at several knots.
+                # Skating on the skids is a rejected liftoff, not a condition
+                # to freeze at power. Lower the lever back out of the light-
+                # skid regime and let friction stop the motion; once the drift
+                # is gone the normal ramp can open again for another attempt.
                 if abs(sideways) > 0.7:
-                    coll = min(coll, last_coll)
+                    coll = min(coll, max(20.0, last_coll - 20.0 * dt))
                 else:
                     coll = min(coll, last_coll + 3.0 * dt)
         self._lift_coll = coll
@@ -3097,8 +3096,8 @@ class RotorcraftFlight:
         # the cyclic less effective, not irrelevant.
         pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * 500.0 - sideways * 900.0,
-            -6000.0, 6000.0))
+            pedal_now * 0.06 - bank * 180.0 - sideways * 250.0,
+            -2500.0, 2500.0))
         if not afcs_hover:
             # Lateral cyclic cannot wait for weight-off: tail-rotor thrust
             # unloads one side first, and the live S76 rolled fifteen degrees
