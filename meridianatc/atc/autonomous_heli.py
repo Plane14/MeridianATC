@@ -2847,8 +2847,12 @@ class RotorcraftFlight:
                     # the rate flickers under the threshold merely pulses the
                     # lever while the spin stays fed. Hold it until yaw and
                     # attitude are demonstrably quiet, then let the normal
-                    # capture ramp reopen from the lowered lever.
-                    lever = min(lever, max(25.0, lever - 25.0 * dt_coll))
+                    # capture ramp reopen from the lowered lever. If the
+                    # aircraft reaches the surface while still drifting, keep
+                    # only enough lever to cushion; partial lift under a slide
+                    # is what turns a firm arrival into dynamic rollover.
+                    floor = 5.0 if height < 1.5 else 25.0
+                    lever = min(lever, max(floor, lever - 25.0 * dt_coll))
                     quiet = (abs(yaw_rate_now) < 5.0 and abs(pitch) < 8.0
                              and abs(bank) < 8.0)
                     if quiet:
@@ -2930,6 +2934,20 @@ class RotorcraftFlight:
                     else:
                         desired_pitch = _clamp(forward * 0.9, -6.0, 6.0)
                         desired_bank = _clamp(-sideways * 1.8, -6.0, 6.0)
+                    trim_at = float(getattr(self, "_capture_pitch_trim_at", 0.0) or 0.0)
+                    trim_dt = max(0.0, min(0.2, now - trim_at)) if trim_at else 0.0
+                    pitch_trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
+                    if trim_dt and abs(pitch_rate) < 10.0                             and not getattr(self, "_spin_unload", False):
+                        # Flapback is a continuous moment at climb power, not a
+                        # transient disturbance. Proportional capture therefore
+                        # parks at a constant nose-up equilibrium. Learn the
+                        # forward stick needed to cancel it, slowly enough not
+                        # to become a second fast loop.
+                        pitch_trim = _clamp(
+                            pitch_trim + (desired_pitch - pitch) * 45.0 * trim_dt,
+                            -3000.0, 1000.0)
+                    self._capture_pitch_trim = pitch_trim
+                    self._capture_pitch_trim_at = now
                     if pitch > 18.0:
                         # Dynamic flapback is not a static trim problem: once
                         # the rotor blows back past the teens, the gentle hover
@@ -2938,14 +2956,16 @@ class RotorcraftFlight:
                         # authority only in that corner; normal capture keeps
                         # the gentler loop below.
                         long_axis = int(_clamp(
-                            (desired_pitch - pitch) * 180.0
+                            pitch_trim
+                            + (desired_pitch - pitch) * 180.0
                             - pitch_rate * 180.0,
                             -9000.0, 4500.0))
                     else:
                         long_axis = int(_clamp(
-                            (desired_pitch - pitch) * 120.0
+                            pitch_trim
+                            + (desired_pitch - pitch) * 120.0
                             - pitch_rate * 100.0,
-                            -4500.0, 4500.0))
+                            -7000.0, 4500.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
                     # collective-torque assumption: the S76's anti-torque
