@@ -1336,7 +1336,7 @@ class RotorcraftFlight:
         # Positive pedal is nose-right in X-Plane, so collective torque
         # needs left/negative pedal as blade pitch rises.
         lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        torque_ff = -7000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        torque_ff = -8000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
@@ -2108,6 +2108,18 @@ class RotorcraftFlight:
                     demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
                 _pedal_check(self, demand, hdg, gs)
                 pedal = demand * _pedal_dir(self)
+                measured_yaw = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+                if self.state.stage in ("hover", "approach", "landing")                         and abs(measured_yaw) > 3.0:
+                    # Rate damping is a safety inner loop even when a skid
+                    # touch or capture-window edge changes the outer mode:
+                    # the live S76 released the pedals while still spinning
+                    # at more than 100 deg/s. Never do that.
+                    rate_pedal = int(_clamp(
+                        -measured_yaw / DECK_PEDAL_AUTHORITY
+                        * PEDAL_MAX * 1.2 * _pedal_dir(self),
+                        -PEDAL_MAX, PEDAL_MAX))
+                    if (rate_pedal < 0) == (pedal < 0) or abs(rate_pedal) > abs(pedal):
+                        pedal = rate_pedal if abs(rate_pedal) > abs(pedal) else pedal
                 self._send_tail_rotor(pedal)
                 if not airborne and self._is_wheeled():
                     self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
@@ -2724,7 +2736,7 @@ class RotorcraftFlight:
                         -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
                         -2600.0, 2600.0))
                     lever_now = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-                    torque_now = -7000.0 * max(0.0, min(1.0, (lever_now - 15.0) / 55.0))
+                    torque_now = -8000.0 * max(0.0, min(1.0, (lever_now - 15.0) / 55.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
                         - sideways * 150.0,
