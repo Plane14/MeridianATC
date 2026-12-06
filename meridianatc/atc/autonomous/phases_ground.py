@@ -270,7 +270,38 @@ class PhasesGroundMixin:
             # push until told to let go) is released at the briefed point
             # on the ground. No seconds-long shove is substituted for that
             # judgement: a slow tug still finishes the push, and a fast one
-            # is not dragged past the taxi line.
+            # is not dragged past the taxi line. A broken stand layout must
+            # never turn that open-ended release into an unbounded backwards
+            # roll: excessive speed, travel or elapsed pushing is a rejected
+            # pushback, so the tug is stopped and the brake set directly.
+            failsafe = False
+            if self.state.moved_since_push and not self.state.push_stop_sent:
+                gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
+                if gs > 8.0 or (moved_at and now - moved_at > 90.0):
+                    failsafe = True
+                else:
+                    lat = getattr(state, "latitude", None)
+                    lon = getattr(state, "longitude", None)
+                    if lat is not None and lon is not None                             and getattr(self.state, "push_start_lat", None):
+                        try:
+                            from ...navdata.build import haversine_nm
+                            travelled = haversine_nm(
+                                self.state.push_start_lat,
+                                self.state.push_start_lon,
+                                float(lat), float(lon)) * 1852.0
+                            planned = max(12.0, float(
+                                getattr(self.state, "push_distance_m", 0.0) or 0.0))
+                            failsafe = travelled > max(80.0, planned * 2.0)
+                        except Exception:
+                            pass
+                if failsafe:
+                    self.state.push_stop_sent = True
+                    self.director.pushback_stop()
+                    d.parking_brake(True)
+                    self._emit("warning",
+                               "Pushback rejected: excessive speed or travel",
+                               "autonomous.pushback.failsafe")
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
                     and now - self.state.still_since < 2.0 \
