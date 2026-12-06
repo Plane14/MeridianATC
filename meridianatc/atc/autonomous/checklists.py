@@ -63,8 +63,13 @@ class ChecklistsMixin(GroundControlMixin):
                 runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.CONTINUE))
                 self._checklist_item_since = now
             return
-        if run_state != "waiting":
+        if run_state not in ("waiting", "queued"):
             return
+        # A queued line is already the item being worked. Speech rendering
+        # is narration, not procedure time: on a slow or silent machine the
+        # FO cannot leave generators, condition levers and fuel selectors
+        # untouched for minutes merely because the voice is still being
+        # synthesised. Work and verify the item while the line catches up.
         if self._perform_check_item(state, item) \
                 and now - self._checklist_perform_since < 4.0:
             self._checklist_item_since = now

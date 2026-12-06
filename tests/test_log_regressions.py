@@ -649,6 +649,25 @@ def _inbound_taxi_flight(distance_to_stand_m: float, ground_speed_kt=2.0):
     return flight, state
 
 
+def test_a_queued_checklist_line_does_not_stop_the_fo_working_it():
+    """Slow/no-audio validation: synthesis may take a minute, but the item's
+    switch is procedure, not narration. A queued challenge is worked and
+    answered rather than leaving the generator off until after takeoff."""
+    from meridianatc.atc.autonomous.core import AutonomousFlight
+    flight = _flier()
+    item = SimpleNamespace(checks=())
+    runner = Mock()
+    runner.waiting = True
+    runner.pending.return_value = (item, "queued")
+    flight.crew.checklists = runner
+    flight._checklist_item_id = 0
+    flight._checklist_sent = set()
+    AutonomousFlight._drive_checklist(flight, SimpleNamespace(), 10.0)
+    runner.fo_answer.assert_not_called()
+    AutonomousFlight._drive_checklist(flight, SimpleNamespace(), 12.1)
+    runner.fo_answer.assert_called_once_with()
+
+
 def test_a_busy_checklist_runner_queues_the_next_phase_instead_of_dropping_it():
     """After landing is often still being worked when the aeroplane
     reaches the stand. The old bookkeeping marked shutdown done while
