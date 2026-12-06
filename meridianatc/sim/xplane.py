@@ -946,7 +946,16 @@ class XPlaneSource:
         gear_contacts = [contact for contact in gear_contacts
                          if contact is not None]
         if gear_contacts:
-            state.on_ground = any(bool(contact) for contact in gear_contacts)
+            # The web API answers an indexed dataref as a one-element
+            # array. Truth-testing that list itself makes [0] true, so
+            # the S76 stayed "on ground" through the whole liftoff and
+            # the capture loops never armed.
+            def _contact_value(contact):
+                if isinstance(contact, (list, tuple)):
+                    return bool(contact[0]) if contact else False
+                return bool(contact)
+            state.on_ground = any(_contact_value(contact)
+                                  for contact in gear_contacts)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave
