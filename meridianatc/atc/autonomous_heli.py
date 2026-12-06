@@ -2788,17 +2788,22 @@ class RotorcraftFlight:
                     rel = math.radians(track - hdg_now)
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
+                    # Rotor flapback is partly self-correcting once the
+                    # first impulse is contained. Strong position feedback
+                    # only phase-lags that recovery into the pitch/roll
+                    # bang-bang seen live; use a gentle hand and let rate
+                    # damping do most of the work.
                     long_axis = int(_clamp(
-                        -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
-                        -2600.0, 2600.0))
+                        -pitch * 30.0 - pitch_rate * 50.0 + forward * 30.0,
+                        -2200.0, 2200.0))
                     lever_now = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                                     float(getattr(state, "collective_position", 0.0) or 0.0))
                     torque_now = (-7000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
                                   * self._torque_unload_factor(state))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
-                        - sideways * 150.0,
-                        -6000.0, 6000.0))
+                        torque_now * 0.20 - bank * 30.0 - bank_rate * 40.0
+                        - sideways * 80.0,
+                        -3500.0, 3500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
                         log.info(
