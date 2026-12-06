@@ -2724,8 +2724,8 @@ class RotorcraftFlight:
                         -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
                         -2600.0, 2600.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        -bank * 60.0 - bank_rate * 80.0 - sideways * 60.0,
-                        -2600.0, 2600.0))
+                        -bank * 60.0 - bank_rate * 80.0 - sideways * 150.0,
+                        -4200.0, 4200.0))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
