@@ -1336,7 +1336,7 @@ class RotorcraftFlight:
         # Positive pedal is nose-right in X-Plane, so collective torque
         # needs left/negative pedal as blade pitch rises.
         lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        torque_ff = -8000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        torque_ff = -10000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
@@ -2736,7 +2736,7 @@ class RotorcraftFlight:
                         -pitch * 60.0 - pitch_rate * 80.0 + forward * 50.0,
                         -2600.0, 2600.0))
                     lever_now = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-                    torque_now = -8000.0 * max(0.0, min(1.0, (lever_now - 15.0) / 55.0))
+                    torque_now = -10000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
                         - sideways * 150.0,
