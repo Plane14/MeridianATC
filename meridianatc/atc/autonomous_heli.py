@@ -2840,10 +2840,26 @@ class RotorcraftFlight:
                     lever = min(lever, prev_lever)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
                 if abs(yaw_rate_now) > 18.0 and height < 30.0:
+                    self._spin_unload = True
+                if getattr(self, "_spin_unload", False):
                     # Torque is part of the spin feedback once the fuselage is
-                    # rotating. A pilot unloads the lever rather than trying to
-                    # win a low-altitude torque turn with pedal alone.
+                    # rotating. The unload must latch: releasing it as soon as
+                    # the rate flickers under the threshold merely pulses the
+                    # lever while the spin stays fed. Hold it until yaw and
+                    # attitude are demonstrably quiet, then let the normal
+                    # capture ramp reopen from the lowered lever.
                     lever = min(lever, max(25.0, lever - 25.0 * dt_coll))
+                    quiet = (abs(yaw_rate_now) < 5.0 and abs(pitch) < 8.0
+                             and abs(bank) < 8.0)
+                    if quiet:
+                        since = float(getattr(self, "_spin_quiet_since", 0.0) or 0.0)
+                        if not since:
+                            since = self._spin_quiet_since = now
+                        if now - since > 1.0:
+                            self._spin_unload = False
+                            self._spin_quiet_since = 0.0
+                    else:
+                        self._spin_quiet_since = 0.0
                 self._lift_coll = lever
                 self._lift_coll_at = now
                 self._collective(lever)
@@ -2900,7 +2916,20 @@ class RotorcraftFlight:
                     # captures that attitude with heavy rate damping. Treating
                     # level attitude itself as the target made the position
                     # and attitude terms cancel each other while the drift ran.
-                    desired_pitch = _clamp(forward * 0.9, -15.0, 15.0)
+                    unstable = (abs(pitch) > 10.0 or abs(bank) > 8.0
+                                or abs(pitch_rate) > 8.0 or abs(bank_rate) > 8.0
+                                or abs(yaw_rate_now) > 8.0
+                                or getattr(self, "_spin_unload", False))
+                    if unstable:
+                        # Attitude first, position second. Asking for a large
+                        # translational attitude while the airframe is still
+                        # rotating couples the drift loop into the pitch/roll
+                        # oscillation; a pilot first makes the rotor disc quiet.
+                        desired_pitch = 0.0
+                        desired_bank = 0.0
+                    else:
+                        desired_pitch = _clamp(forward * 0.9, -6.0, 6.0)
+                        desired_bank = _clamp(-sideways * 1.8, -6.0, 6.0)
                     if pitch > 18.0:
                         # Dynamic flapback is not a static trim problem: once
                         # the rotor blows back past the teens, the gentle hover
@@ -2910,7 +2939,7 @@ class RotorcraftFlight:
                         # the gentler loop below.
                         long_axis = int(_clamp(
                             (desired_pitch - pitch) * 180.0
-                            - max(0.0, pitch_rate) * 120.0,
+                            - pitch_rate * 180.0,
                             -9000.0, 4500.0))
                     else:
                         long_axis = int(_clamp(
@@ -2923,7 +2952,6 @@ class RotorcraftFlight:
                     # pedal is positive, so the old negative collective-based
                     # lateral bias actively rolled it into the drift.
                     pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
-                    desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
                         + (desired_bank - bank) * 130.0 - bank_rate * 100.0,
