@@ -445,6 +445,25 @@ def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     assert plant.pedal > 500
 
 
+def test_deck_antitorque_trim_learns_before_weight_off(monkeypatch):
+    """The S76's continuous low-rate pad rotation was real torque evidence,
+    but the trim integrator was gated off until the gear unloaded."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = plant.hdg
+    plant.rpm = 100.0
+    plant.coll = 35.0
+    heli._lift_coll = 35.0
+    first = second = 0
+    for _ in range(12):
+        plant.hdg = (plant.hdg + 0.2) % 360.0
+        heli._hold_deck_heading(plant.state())
+        second = abs(plant.pedal)
+        first = max(first, second)
+        clock[0] += 0.2
+    assert first > 500
+
+
 def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
     """LOWS live/S76: yaw rates learned during an uncontrolled torque spin
     flattered pedal authority so much that the hold metered out a third of

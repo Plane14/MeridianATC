@@ -1361,7 +1361,7 @@ class RotorcraftFlight:
         # right. Normalizing both directions with one figure doubles the
         # physical gain of every left/negative correction.
         authority = 95.0 if rate_error < 0.0 else 50.0
-        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 2.0,
+        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 3.0,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -1383,15 +1383,19 @@ class RotorcraftFlight:
         dt_i = max(0.0, now - last_i_at) if last_i_at else 0.0
         self._yaw_trim_at = now
         trim_err = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
-        unload = self._torque_unload_factor(state)
         attitude_level = (abs(float(getattr(state, "pitch_deg", 0.0) or 0.0)) < 8.0
                           and abs(float(getattr(state, "bank_deg", 0.0) or 0.0)) < 6.0
                           and abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)) < 15.0
                           and abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0)) < 15.0)
-        if dt_i and abs(rate_error) > 0.3 and unload >= 1.0 and attitude_level:
+        if dt_i and abs(rate_error) > 0.3 and attitude_level:
+            # Torque reaction is present while the skids are still on the
+            # deck; waiting for weight-off before learning the opposing pedal
+            # means the first two seconds of the liftoff are already a
+            # pirouette. The integral is the airframe-specific anti-torque
+            # trim, so let it converge through the lever raise as well.
             trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
-                              -20.0, 20.0)
-        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.35
+                              -50.0, 50.0)
+        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.60
         if not attitude_level:
             trim_axis *= 0.25
         raw_pedal = (demand + trim_axis) * _pedal_dir(self)
