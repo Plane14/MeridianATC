@@ -2829,8 +2829,13 @@ class RotorcraftFlight:
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
                 # the transition tumble out of the first correction.
-                if height > HOVER_AGL_FT * 1.2 and vs_now > 100.0:
-                    lever = max(50.0, lever - 5.0 * dt_coll)
+                if height > HOVER_AGL_FT and vs_now > 80.0:
+                    # A low-hover capture is already a flare once it is above
+                    # the target. The old five-per-cent-per-second easing let
+                    # the S76 carry a 400 fpm climb through forty feet before
+                    # the lever came back; use pilot-rate travel, still short
+                    # of a chop.
+                    lever = max(45.0, lever - 15.0 * dt_coll)
                 elif height > HOVER_AGL_FT * 0.8:
                     lever = min(lever, prev_lever)
                 self._lift_coll = lever
@@ -3038,10 +3043,10 @@ class RotorcraftFlight:
             # preload is negative.
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
             pitch_rate_now = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
-            preload = -1200.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            preload = -1600.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             long_axis = int(_clamp(
-                preload - pitch_now * 180.0 - pitch_rate_now * 100.0,
-                -2600.0, 1200.0))
+                preload - pitch_now * 200.0 - pitch_rate_now * 120.0,
+                -3200.0, 1200.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
