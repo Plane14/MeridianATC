@@ -2769,12 +2769,14 @@ class RotorcraftFlight:
                     # term; finite differences at control-loop cadence are
                     # too delayed for a rotor, and the live S76's oscillation
                     # diverged with position-heavy feedback.
-                    # X-Plane's body-axis Q follows the right-hand rule
-                    # about the right wing: positive is nose-down, opposite
-                    # the theta sign the attitude loop uses. Feeding it
-                    # un-inverted made the "damping" positive feedback.
-                    pitch_rate = -float(getattr(state, "pitch_rate_degs", 0.0)
-                                        or -pitch_rate)
+                    # XP12's live S76 telemetry shows Q positive while the
+                    # nose is pitching up, whatever the nominal axis
+                    # convention suggests: during the divergent flapback the
+                    # raw rate was positive as theta ran 3° to 38°. Keep it
+                    # in theta-rate form here; the earlier inversion made the
+                    # damping term command nose-up into the flapback.
+                    pitch_rate = float(getattr(state, "pitch_rate_degs", 0.0)
+                                       or pitch_rate)
                     bank_rate = float(getattr(state, "roll_rate_degs", 0.0)
                                       or bank_rate)
                     self._lift_pitch = pitch
