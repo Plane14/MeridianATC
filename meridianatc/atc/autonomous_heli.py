@@ -1365,18 +1365,34 @@ class RotorcraftFlight:
         # S76 "learned" a reversal merely because its spool torque was
         # stronger than the first correction. The documented pedal sense
         # is flown instead; airborne evidence remains the loop's business.
-        # Torque anti-rotation is mostly feedforward, not a response to a
-        # heading error already spun up: at high collective the live S76
-        # yawed right at rates the small heading loop could never catch.
-        # Positive pedal is nose-right in X-Plane, so collective torque
-        # needs left/negative pedal as blade pitch rises.
+        # Rotor torque reaction direction and magnitude are airframe-specific
+        # (clockwise and counter-clockwise rotors both exist), and the live
+        # S76 proved that a fixed sign is worse than none: its ramp torque
+        # yawed left with no pedal input at all. Treat anti-torque as trim
+        # and learn it with a rate-error integral while the lever is coming
+        # up. The proportional rate term opposes the first motion; the
+        # integral converges to whichever pedal direction that airframe's
+        # torque actually needs, without baking a rotor-direction assumption
+        # into the controller.
         lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                     float(getattr(state, "collective_position", 0.0) or 0.0))
-        torque_ff = (-7000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
-                     * self._torque_unload_factor(state))
-        pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
-                           -PEDAL_MAX, PEDAL_MAX))
-        self._yaw_dbg = (lever, torque_ff, demand, pedal, rate)
+        last_i_at = float(getattr(self, "_yaw_trim_at", 0.0) or 0.0)
+        dt_i = max(0.0, now - last_i_at) if last_i_at else 0.0
+        self._yaw_trim_at = now
+        trim_err = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+        unload = self._torque_unload_factor(state)
+        if dt_i and abs(rate_error) > 0.3 and (lever > 15.0 or unload > 0.0):
+            trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
+                              -25.0, 25.0)
+        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.8
+        raw_pedal = (demand + trim_axis) * _pedal_dir(self)
+        pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
+        # Anti-windup: once the pedal is on its stop, do not keep charging
+        # the trim in the direction that is already saturated.
+        if abs(pedal) >= PEDAL_MAX * 0.98 and pedal * rate_error > 0.0:
+            trim_err -= rate_error * min(dt_i, 0.2)
+        self._yaw_trim_err = trim_err
+        self._yaw_dbg = (lever, trim_axis, demand, pedal, rate)
         self._send_tail_rotor(pedal)
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor

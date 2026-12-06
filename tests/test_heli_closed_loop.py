@@ -666,8 +666,11 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     state = plant.state()
     state.pitch_deg = 10.0
     state.bank_deg = 8.0
+    state.yaw_rate_degs = -5.0
     heli._hold_hover(state)
-    assert plant.pedal < 0
+    # Anti-torque direction is not a fixed assumption: left yaw rate is met
+    # with right/positive pedal while the adaptive trim learns the airframe.
+    assert plant.pedal > 0
     assert plant.cyc_long < 0
     assert plant.cyc_lat < 0
 
