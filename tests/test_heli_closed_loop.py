@@ -122,6 +122,7 @@ def test_a_lift_off_is_not_dropped_through_fifteen_feet(monkeypatch):
     from meridianatc.atc.autonomous_heli import HOVER_AGL_FT
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     heli, owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._departure_release = True
     heli.state.dest_lat, heli.state.dest_lon = project(
         SPOT_LAT, SPOT_LON, 90.0, 20.0)
     _run(plant, heli, clock, 60.0,
@@ -589,10 +590,10 @@ def test_the_low_collective_attitude_governor_still_uses_lateral_cyclic(monkeypa
     assert -6000 <= plant.cyc_lat < -3500
 
 
-def test_a_banked_light_gear_freezes_then_lowers_the_lift_ramp(monkeypatch):
-    """The forest drift was a power-and-attitude failure, not just a small
-    cyclic one. A banked light gear does not get more collective; beyond
-    ten degrees the lever closes gently until the helicopter is level."""
+def test_a_banked_light_gear_opens_slowly_then_lowers_the_lift_ramp(monkeypatch):
+    """A few degrees of pad attitude must not deadlock the liftoff: moderate
+    bank opens the lever slowly while cyclic unloads the skids; beyond ten
+    degrees the lever closes gently until the helicopter is level."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 40.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
@@ -602,7 +603,7 @@ def test_a_banked_light_gear_freezes_then_lowers_the_lift_ramp(monkeypatch):
     state = plant.state()
     state.bank_deg = 8.0
     heli._hold_hover(state)
-    assert plant.coll == pytest.approx(40.0, abs=0.2)
+    assert 40.0 < plant.coll < 44.0
 
     plant.coll = 40.0
     state = plant.state()
@@ -641,7 +642,7 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     """LOWS live/S76: capture needs climb collective for a fixed airborne
     window; hover-trim power wallowed in ground effect."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
-    plant.coll = 54.0
+    plant.coll = 60.0
     plant.vs = 700.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._hold_hover(plant.state())

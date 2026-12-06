@@ -2956,9 +2956,14 @@ class RotorcraftFlight:
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
             elif abs(bank) > 4.0 or abs(sideways) > 2.0:
-                # Lesser bank or sideways skating freezes the smooth pull
-                # until the cyclic correction has caught up.
-                coll = min(coll, last_coll)
+                # Lesser bank is corrected as the skids unload; freezing the
+                # pull altogether is a deadlock when the parking spot itself
+                # rests at four degrees. Sideways skating is different: that
+                # is already motion, so the lever still waits for the cyclic.
+                if abs(sideways) > 2.0:
+                    coll = min(coll, last_coll)
+                else:
+                    coll = min(coll, last_coll + 3.0 * dt)
         self._lift_coll = coll
         self._lift_coll_at = now
         self._collective(coll)
