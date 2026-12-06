@@ -2828,17 +2828,22 @@ class RotorcraftFlight:
                     # only phase-lags that recovery into the pitch/roll
                     # bang-bang seen live; use a gentle hand and let rate
                     # damping do most of the work.
+                    # Attitude remains a gentle capture; translation needs a
+                    # firmer hand. Backwards/sideways momentum is what turns
+                    # an otherwise recovered liftoff into a sliding touchdown.
                     long_axis = int(_clamp(
-                        -pitch * 30.0 - pitch_rate * 50.0 + forward * 30.0,
-                        -2200.0, 2200.0))
-                    lever_now = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
-                                    float(getattr(state, "collective_position", 0.0) or 0.0))
-                    torque_now = (-7000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
-                                  * self._torque_unload_factor(state))
+                        -pitch * 30.0 - pitch_rate * 50.0 + forward * 80.0,
+                        -2600.0, 2600.0))
+                    # Tail-rotor thrust is also a sideways force. Its sign
+                    # follows the pedal actually being applied, not a fixed
+                    # collective-torque assumption: the S76's anti-torque
+                    # pedal is positive, so the old negative collective-based
+                    # lateral bias actively rolled it into the drift.
+                    pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        torque_now * 0.20 - bank * 30.0 - bank_rate * 40.0
-                        - sideways * 80.0,
-                        -3500.0, 3500.0))
+                        pedal_now * 0.20 - bank * 30.0 - bank_rate * 40.0
+                        - sideways * 150.0,
+                        -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
                         log.info(

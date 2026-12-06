@@ -672,7 +672,10 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     # with right/positive pedal while the adaptive trim learns the airframe.
     assert plant.pedal > 0
     assert plant.cyc_long < 0
-    assert plant.cyc_lat < 0
+    # Positive anti-torque pedal also creates tail-rotor side force; the
+    # lateral correction follows that pedal rather than a fixed rotor-
+    # direction assumption.
+    assert plant.cyc_lat > 0
 
 
 def test_weightoff_capture_arrests_forward_translation(monkeypatch):
