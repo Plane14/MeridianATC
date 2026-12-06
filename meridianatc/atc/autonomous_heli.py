@@ -3068,8 +3068,9 @@ class RotorcraftFlight:
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         track = float(getattr(state, "track_true", hdg) or hdg)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-        sideways = (gs * math.sin(math.radians(track - hdg))
-                    if gs > 0.3 else 0.0)
+        rel_track = math.radians(track - hdg)
+        forward = gs * math.cos(rel_track) if gs > 0.3 else 0.0
+        sideways = gs * math.sin(rel_track) if gs > 0.3 else 0.0
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         light_contact = not airborne or agl < 1.0
         if light_contact:
@@ -3124,9 +3125,16 @@ class RotorcraftFlight:
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
             pitch_rate_now = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
             preload = -1600.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            # Forward preload is only there to pre-empt flapback in a clean
+            # vertical liftoff. Once the airframe is already sliding, that
+            # same nose-down stick is a horizontal thrust component and feeds
+            # the skate; fade it out and then use aft cyclic against the
+            # motion itself.
+            preload *= max(0.0, 1.0 - gs / 2.0)
             long_axis = int(_clamp(
-                preload - pitch_now * 200.0 - pitch_rate_now * 120.0,
-                -3200.0, 1200.0))
+                preload + forward * 350.0
+                - pitch_now * 200.0 - pitch_rate_now * 120.0,
+                -3200.0, 1600.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
