@@ -1,0 +1,20 @@
+{
+  "name": "Guimbal Cabri G2",
+  "titleMatches": [ "cabri g2", "guimbal cabri" ],
+  "icao": [ "CBRI" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "climbSpeedKnots": 55,
+    "cruiseSpeedKnots": 90,
+    "approachSpeedKnots": 60,
+    "goAroundSpeedKnots": 55,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 1000,
+    "descentRateFpm": 700,
+    "positiveGLimit": 2.5,
+    "negativeGLimit": -0.5
+  },
+  "_source": "Guimbal Cabri G2 Flight Manual: Vy 55 KIAS, cruise 90 KIAS."
+}

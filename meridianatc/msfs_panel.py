@@ -127,7 +127,23 @@ def layout_for(root: Path) -> dict:
     return {"content": content}
 
 
-def install(source: Path, into: Path) -> Path:
+def _patch_panel_port(package: Path, port: int) -> None:
+    """Rewrite ``var PORT = 8787;`` in copied panel/EFB JS before layout.json."""
+    for rel in (
+        Path("html_ui/InGamePanels/WilcoATC/WilcoATC.js"),
+        Path("html_ui/InGamePanels/MeridianATC/MeridianATC.js"),
+        Path("html_ui/EFB/MeridianATC/MeridianEfb.js"),
+    ):
+        target = package / rel
+        if not target.is_file():
+            continue
+        text = target.read_text(encoding="utf-8")
+        patched = text.replace("var PORT = 8787;", f"var PORT = {int(port)};")
+        if patched != text:
+            target.write_text(patched, encoding="utf-8")
+
+
+def install(source: Path, into: Path, port: int | None = None) -> Path:
     """Copy the package into a Community folder, replacing an older one.
 
     Replacing rather than merging: a file left behind from an older version
@@ -145,6 +161,8 @@ def install(source: Path, into: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix=".meridianatc-panel-", dir=into) as staging:
         package = Path(staging) / NAME
         shutil.copytree(source, package)
+        if port is not None and 1 <= int(port) <= 65535:
+            _patch_panel_port(package, int(port))
         (package / "layout.json").write_text(
             json.dumps(layout_for(package), indent=2) + "\n", encoding="utf-8")
         if target.exists():

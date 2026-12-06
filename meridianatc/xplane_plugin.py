@@ -142,13 +142,9 @@ def plugin_ports(path=None, *, home=None, localappdata=None) -> list[int]:
 def resolve_port(host="127.0.0.1", configured=49020, timeout=.4) -> int:
     """The port the plugin link should use.
 
-    An INI port wins over the config's: it is what the loaded .xpl
-    bound. Several installs can disagree, though, and an inactive
-    one's file would poison the link just as a stale config did -- so
-    each candidate is asked first, and the plugin that answers is the
-    running sim's. Unanswered, a single install's INI still wins (the
-    sim may not be up yet); several unanswered are ambiguous, and the
-    configured port is the safer guess.
+    When installed INIs list other ports, probe ``configured`` first so an
+    explicitly configured live plugin wins immediately, then probe installed
+    INI ports; if none answer and a single install INI exists, prefer it.
     """
     try:
         ini = [port for port in plugin_ports() if port != configured]
@@ -156,10 +152,52 @@ def resolve_port(host="127.0.0.1", configured=49020, timeout=.4) -> int:
         ini = []
     if not ini:
         return configured
+    try:
+        if probe(host, configured, timeout=timeout):
+            return configured
+    except Exception:
+        pass
     for candidate in ini:
         if probe(host, candidate, timeout=timeout):
             return candidate
     return ini[0] if len(ini) == 1 else configured
+
+
+def sync_ini_port(port: int, path=None) -> int:
+    """Update existing MeridianATC-XP INI files to listen on ``port``."""
+    if not (1 <= int(port) <= 65535):
+        raise ValueError(f"Invalid plugin UDP port: {port}")
+    try:
+        roots = install_roots(path)
+    except (FileNotFoundError, OSError):
+        return 0
+    updated = 0
+    for root in roots:
+        directory = root / "Resources" / "plugins" / NAME
+        if not directory.is_dir():
+            continue
+        ini_path = directory / INI
+        lines = []
+        replaced = False
+        if ini_path.is_file():
+            try:
+                for raw in ini_path.read_text(encoding="utf-8", errors="replace").splitlines():
+                    key, sep, _ = raw.strip().partition("=")
+                    if sep and key.strip() == "port":
+                        lines.append(f"port={int(port)}")
+                        replaced = True
+                    else:
+                        lines.append(raw)
+            except OSError:
+                continue
+        if not replaced:
+            lines.append(f"port={int(port)}")
+        try:
+            ini_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            updated += 1
+        except OSError:
+            continue
+    return updated
 
 
 def installed(root) -> dict:

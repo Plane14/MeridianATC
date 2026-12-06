@@ -1,7 +1,13 @@
 {
   "name": "Pilatus PC-12",
-  "titleMatches": [ "pc12", "pc-12", "pilatus" ],
-  "icao": [ "PC12" ],
+  "titleMatches": [
+    "pc12",
+    "pc-12",
+    "pilatus"
+  ],
+  "icao": [
+    "PC12"
+  ],
   "flightTested": false,
   "borrowedProfile": true,
   "canAutofly": true,
@@ -21,7 +27,8 @@
     "maxPitchUpDegrees": 15,
     "maxBankDegrees": 25,
     "climbRateFpm": 1600,
-    "descentRateFpm": 1100
+    "descentRateFpm": 1100,
+    "cruiseFuelFlowPph": 430
   },
   "events": {
     "engage": "AUTOPILOT_ON",
@@ -49,8 +56,13 @@
     "flaps": "FLAPS_CONTINUOUS_SET"
   },
   "eventSequences": {
-    "enginesStart": [ "ENGINE_MASTER_SET", "SET_STARTER1_HELD" ],
-    "enginesStop": [ "ENGINE_MASTER_SET" ]
+    "enginesStart": [
+      "ENGINE_MASTER_SET",
+      "SET_STARTER1_HELD"
+    ],
+    "enginesStop": [
+      "ENGINE_MASTER_SET"
+    ]
   },
   "throttleScale": 163.83,
   "flapValueScale": 4095.75

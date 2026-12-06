@@ -1,0 +1,37 @@
+{
+  "_comment": "X-Plane 12 Schleicher ASK 21 two-seat sailplane checklists.",
+  "source": "Schleicher ASK 21 Flight Manual normal procedures",
+  "simulator": "xplane",
+  "match": ["ask21", "ask 21", "schleicher ask"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Controls and airbrakes", "response": "free, full and correct", "accept": ["check"] },
+        { "challenge": "Master switch and variometer", "response": "on", "accept": ["on"], "check": { "var": "battery_master", "op": "eq", "value": true } },
+        { "challenge": "Altimeter", "response": "set to QNH or field elevation", "accept": ["set", "value"], "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Harnesses and canopy", "response": "secured and locked", "accept": ["check"] },
+        { "challenge": "Airbrakes", "response": "closed and locked", "accept": ["set", "check"], "check": { "var": "speedbrake_pct", "op": "max", "value": 5.0 } },
+        { "challenge": "Tow hook and release", "response": "checked", "accept": ["check"] }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Undercarriage", "response": "fixed wheel checked", "accept": ["check"] },
+        { "challenge": "Speed and spoilers", "response": "pattern speed, half brakes ready", "accept": ["check", "set"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Radio and battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

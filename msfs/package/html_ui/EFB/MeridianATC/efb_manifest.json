@@ -1,0 +1,8 @@
+{
+  "id": "meridianatc-efb",
+  "name": "MeridianATC",
+  "version": "2.0.0",
+  "entry": "MeridianEfb.html",
+  "icon": "/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg",
+  "description": "MeridianATC tablet EFB communications, CPDLC, ATIS, and flight monitor."
+}

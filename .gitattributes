@@ -1,2 +1,16 @@
 *.bin binary
 *.COF text eol=lf
+
+# The checked-in MSFS package layout records exact byte sizes. Keep text
+# package files LF-only on every platform so the manifest stays truthful;
+# installation rewrites it after copying, but the source package is tested
+# as a package too.
+msfs/package/**/*.css text eol=lf
+msfs/package/**/*.html text eol=lf
+msfs/package/**/*.js text eol=lf
+msfs/package/**/*.json text eol=lf
+msfs/package/**/*.svg text eol=lf
+msfs/package/**/*.xml text eol=lf
+msfs/package/**/*.png binary
+msfs/package/**/*.spb binary
+msfs/package/**/*.wasm binary

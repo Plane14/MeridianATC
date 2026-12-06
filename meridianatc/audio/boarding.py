@@ -30,6 +30,8 @@ anything that draws attention here is competing with the purser.
 
 from __future__ import annotations
 
+import threading
+
 import numpy as np
 
 SAMPLE_RATE = 22050
@@ -80,6 +82,33 @@ _RELEASE_S = 4.2
 # The cache. Rendering is a second or so of arithmetic and the answer never
 # changes, so it is done once per sample rate and kept.
 _CACHE: dict[int, np.ndarray] = {}
+_CACHE_LOCK = threading.Lock()
+_WARMING: set[int] = set()
+
+
+def cached_bed(sample_rate: int = SAMPLE_RATE) -> np.ndarray | None:
+    """Return the pre-synthesized boarding loop if already cached, else None."""
+    rate = int(sample_rate) or SAMPLE_RATE
+    with _CACHE_LOCK:
+        return _CACHE.get(rate)
+
+
+def warm_bed_async(sample_rate: int = SAMPLE_RATE) -> None:
+    """Pre-synthesize the boarding loop on a background thread once per rate."""
+    rate = int(sample_rate) or SAMPLE_RATE
+    with _CACHE_LOCK:
+        if rate in _CACHE or rate in _WARMING:
+            return
+        _WARMING.add(rate)
+
+    def _build() -> None:
+        try:
+            bed(rate)
+        finally:
+            with _CACHE_LOCK:
+                _WARMING.discard(rate)
+
+    threading.Thread(target=_build, name="MeridianATC-boarding-bed", daemon=True).start()
 
 
 def _envelope(n: int, sample_rate: int) -> np.ndarray:
@@ -127,7 +156,8 @@ def bed(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
     a bed rendered with less of it.
     """
     rate = int(sample_rate) or SAMPLE_RATE
-    cached = _CACHE.get(rate)
+    with _CACHE_LOCK:
+        cached = _CACHE.get(rate)
     if cached is not None:
         return cached
 
@@ -154,7 +184,8 @@ def bed(sample_rate: int = SAMPLE_RATE) -> np.ndarray:
     if peak > 0:
         loop = loop / peak * 0.5
     loop = loop.astype(np.float32)
-    _CACHE[rate] = loop
+    with _CACHE_LOCK:
+        _CACHE[rate] = loop
     return loop
 
 

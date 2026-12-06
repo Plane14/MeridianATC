@@ -20,7 +20,7 @@ def _state(**kw):
         pressurization_capable=True, pressure_altitude_ft=20000.0,
         altitude_ft=20000.0, cabin_altitude_ft=5000.0,
         oxygen_capacity_liters=0.0, oxygen_remaining_liters=0.0,
-        oxygen_on=False, unavailable=(), type_code="A320", engine_type=5,
+        oxygen_on=False, unavailable=(), type_code="", engine_type=5,
         barber_pole_kt=350.0, design_vc_kt=350.0, design_vs1_kt=120.0,
         design_vs0_kt=105.0, flaps_detents=5, flaps_index=0,
         mach_max_operate=0.82, barber_pole_mach=0.82,
@@ -67,3 +67,4 @@ def test_msfs_cruise_alt_is_the_operational_ceiling_under_the_certified_one():
     state = _state(service_ceiling_ft=43000.0, design_cruise_alt_ft=37000.0)
     assert fo._limits(state)["ceiling_ft"] == pytest.approx(37000.0)
     assert fo._safe_altitude(state, 39000.0) == pytest.approx(37000.0)
+

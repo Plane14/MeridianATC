@@ -33,9 +33,21 @@ log = logging.getLogger(__name__)
 # "the", "contact") are not facts and may move freely.
 _FACT = re.compile(
     r"\b(?:\d{1,3}\.\d{1,3}|[0-9A-Z]+[0-9]+[0-9A-Z]*|\d+[LRW]?)\b")
-_ACTIONS = frozenset(("climb", "descend", "cleared", "cancel", "hold", "short",
-                      "stop", "not", "never", "no", "cannot", "can't", "don't",
-                      "ne", "pas", "non", "nicht", "nao", "montez", "descendez"))
+_ACTIONS = frozenset((
+    "climb", "descend", "cleared", "cancel", "hold", "short",
+    "stop", "not", "never", "no", "cannot", "can't", "don't",
+    "direct", "via", "cross", "line", "wait", "go", "around",
+    "expedite", "immediately", "unable", "standby", "below", "above",
+    "maintain", "squawk", "ident", "heading", "turn", "left", "right",
+    "ne", "pas", "non", "nicht", "nao", "montez", "descendez",
+))
+
+_SENTENCE_BREAK = re.compile(r"(?:^|[.!?]\s+)$")
+_PROSE_STARTERS = frozenset((
+    "good", "hello", "hi", "please", "thanks", "thank", "welcome",
+    "ladies", "gentlemen", "captain", "folks", "sorry", "pardon", "excuse",
+    "bonjour", "guten", "buenos", "buongiorno",
+))
 
 
 def _facts(text: str) -> list[str]:
@@ -44,7 +56,11 @@ def _facts(text: str) -> list[str]:
 
     words = _spoken_words()
     facts, spoken = [], []
-    for token in re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+\d+[\w]*|[^\W\d_]+(?:['’][^\W\d_]+)*", text):
+    pattern = re.compile(
+        r"\d+(?:\.\d+)?|[^\W\d_]+\d+[\w]*|[^\W\d_]+(?:['’][^\W\d_]+)*"
+    )
+    for match in pattern.finditer(text):
+        token = match.group(0)
         folded = fold(token)
         if folded in words:
             spoken.append(folded)
@@ -52,7 +68,11 @@ def _facts(text: str) -> list[str]:
         if spoken:
             facts.append("~" + " ".join(spoken))
             spoken = []
-        if any(c.isdigit() for c in token) or token[0].isupper():
+        has_digit = any(c.isdigit() for c in token)
+        sentence_start = bool(_SENTENCE_BREAK.search(text[:match.start()]))
+        if sentence_start and not has_digit and folded in _PROSE_STARTERS:
+            continue
+        if has_digit or token[0].isupper():
             facts.append(token.upper())
     if spoken:
         facts.append("~" + " ".join(spoken))

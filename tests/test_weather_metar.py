@@ -74,3 +74,20 @@ def test_merges_keep_present():
         "KJFK 121851Z 18005KT 10SM -SHRA BKN020 12/08 A2992"), "metar")
     merged = merge_weather(None, real)
     assert merged.weather.present == "-SHRA"
+
+
+def test_sim_weather_speaks_for_the_field_on_a_long_final():
+    """LOWS live: a C172 on a ten-mile final in a clear simulator sky was refused
+    VFR on the real-world METAR. Inside the local flying area the weather
+    the aeroplane is in is the field's weather, not a stale off-sim report."""
+    from types import SimpleNamespace
+
+    from meridianatc.weather.metar import near_the_field
+
+    airport = SimpleNamespace(lat=47.0, lon=13.0, elev_ft=1400.0)
+    state = SimpleNamespace(has_position=True, on_ground=False,
+                            altitude_agl_ft=1800.0, altitude_ft=3200.0)
+    state.distance_to = lambda lat, lon: 12.0
+    assert near_the_field(state, airport)
+    state.distance_to = lambda lat, lon: 15.1
+    assert not near_the_field(state, airport)

@@ -19,6 +19,7 @@ import time
 from dataclasses import fields
 from pathlib import Path
 
+from .capabilities import capabilities as sim_capabilities
 from .models import (
     XP_READ_ALIASES,
     XP_WRITE_ALIASES,
@@ -50,7 +51,11 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
     empty = {"service_ceiling_ft": 0.0,
              "oxygen_capacity_liters": 0.0,
              "pressurization_capable": False,
-             "castoring_wheel": None}
+             "castoring_wheel": None,
+             "is_vtol": False,
+             "gear_type": 0,
+             "retractable_gear": None,
+             "has_apu": False}
     if not rel or ".." in Path(rel).parts:
         return empty
     if roots is None:
@@ -62,7 +67,11 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
     keys = {"P acf/_max_atc_alt_ft": "service_ceiling_ft",
             "P acf/_o2_bottle_liter": "oxygen_capacity_liters",
             "P acf/_max_press_diff": "_max_press_diff",
-            "P _gear/0/_gear_castors": "_gear_castors"}
+            "P _gear/0/_gear_castors": "_gear_castors",
+            "P acf/_is_vtol": "_is_vtol",
+            "P _gear/0/_gear_type": "_gear_type",
+            "P acf/_gear_retract": "_gear_retract",
+            "P acf/_has_APU_switch": "_has_apu"}
     found = dict(empty)
     raw_press_diff = 0.0
     raw_castoring = None
@@ -90,6 +99,14 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
                         found[name] = max(0.0, value)
                     elif name == "_gear_castors":
                         raw_castoring = value > 0.5
+                    elif name == "_is_vtol":
+                        found["is_vtol"] = value > 0.5
+                    elif name == "_gear_type":
+                        found["gear_type"] = int(round(value))
+                    elif name == "_gear_retract":
+                        found["retractable_gear"] = value > 0.5
+                    elif name == "_has_apu":
+                        found["has_apu"] = value > 0.5
                     else:
                         raw_press_diff = max(0.0, value)
             found["pressurization_capable"] = raw_press_diff > 0.0
@@ -134,6 +151,7 @@ DATAREFS = {
     "longitude": ("sim/flightmodel/position/longitude", 1),
     "altitude_ft": ("sim/flightmodel/position/elevation", FT),
     "altitude_agl_ft": ("sim/flightmodel/position/y_agl", FT),
+    "radio_altitude_ft": ("sim/cockpit2/gauges/indicators/radio_altimeter_height_ft_pilot", 1),
     "indicated_altitude_ft": ("sim/cockpit2/gauges/indicators/altitude_ft_pilot", 1),
     "heading_true": ("sim/flightmodel/position/true_psi", 1),
     "heading_magnetic": ("sim/flightmodel/position/mag_psi", 1),
@@ -142,6 +160,9 @@ DATAREFS = {
     "indicated_airspeed_kt": ("sim/flightmodel/position/indicated_airspeed", 1),
     "true_airspeed_kt": ("sim/flightmodel/position/true_airspeed", KT),
     "vertical_speed_fpm": ("sim/flightmodel/position/vh_ind_fpm", 1),
+    "pitch_rate_degs": ("sim/flightmodel/position/Q", 1),
+    "roll_rate_degs": ("sim/flightmodel/position/P", 1),
+    "yaw_rate_degs": ("sim/flightmodel/position/R", 1),
     "on_ground": ("sim/flightmodel/failures/onground_any", 1),
     "bank_deg": ("sim/flightmodel/position/phi", 1),
     # The envelope protection's reads (atc/autonomous/x_the_load): the
@@ -218,6 +239,10 @@ DATAREFS = {
     "nav1_has_glideslope": ("sim/cockpit2/radios/indicators/nav1_display_vertical", 1),
     "rotor_brake_active": ("sim/cockpit2/switches/rotor_brake", 1),
     "rotor_clutch_active": ("sim/cockpit2/switches/clutch_engage", 1),
+    "low_rotor_rpm": ("sim/cockpit2/annunciators/low_rotor", 1),
+    "high_rotor_rpm": ("sim/cockpit2/annunciators/high_rotor", 1),
+    "is_vtol": ("sim/aircraft2/metadata/is_vtol", 1),
+    "thrust_vector_ratio": ("sim/flightmodel2/controls/thrust_vector_ratio", 1),
     # The tug's own readback: on the nosewheel while the push runs, off
     # when it has let go -- what an open-ended pushback command knows it
     # is finished by. XP's ground services publish nothing for "a tug is
@@ -320,6 +345,9 @@ EXTRA = {
     # watches: shaft torque in N-m against the book's red line in ft-lbs.
     "trq_nm": "sim/flightmodel/engine/ENGN_TRQ[0]",
     "trq_red_hi_ftpds": "sim/aircraft/limits/red_hi_TRQ",
+    # Degrees of tail-rotor pitch the model expects to be mixed in with
+    # collective. Direct blade-angle collective writes bypass that mix.
+    "tail_with_coll": "sim/aircraft/vtolcontrols/acf_tail_with_coll",
     "trq_grn_hi_ftpds": "sim/aircraft/limits/green_hi_TRQ",
     "acf_max_trq_nm": "sim/aircraft/controls/acf_trq_max_eng",
     "itt_red_hi_c": "sim/aircraft/limits/red_hi_ITT",
@@ -429,6 +457,14 @@ for _door in range(10):
     EXTRA[f"door{_door}"] = f"sim/flightmodel2/misc/door_open_ratio[{_door}]"
 EXTRA["n2_0"] = "sim/cockpit2/engine/indicators/N2_percent[0]"
 EXTRA["gov_0"] = "sim/cockpit2/engine/actuators/governor_on[0]"
+EXTRA["acf_has_clutch"] = "sim/aircraft/artstability/acf_has_clutch"
+# The legacy ``failures/onground_any`` flag can remain set through a
+# helicopter's first feet of flight. Weight on wheels is physical, not a
+# failure flag: any wheel contact is ground, no wheel contact is not.
+for _gear in range(10):
+    EXTRA[f"gear_on_ground{_gear}"] =         f"sim/flightmodel2/gear/on_ground[{_gear}]"
+EXTRA["gear_normal_force"] = "sim/flightmodel/forces/fnrml_gear"
+EXTRA["thrust_vector_ctrl"] = "sim/cockpit2/controls/thrust_vector_ratio"
 EXTRA["pedal_yaw"] = "sim/cockpit2/controls/yoke_heading_ratio"
 EXTRA["wing_boot"] = "sim/cockpit2/ice/ice_surface_boot_on"
 EXTRA["wing_heat"] = "sim/cockpit2/ice/ice_surfce_heat_on"
@@ -445,6 +481,10 @@ for _engine in range(16):
     # websocket already batches the static reads.
     EXTRA[f"propdir{_engine}"] = (
         f"sim/aircraft/prop/acf_prop_dir[{_engine}]")
+    # Prop type: 3 = main rotor, 5 = tail rotor (keeps collective out of
+    # the tail rotor channel).
+    EXTRA[f"prop_type{_engine}"] = (
+        f"sim/aircraft/prop/acf_prop_type[{_engine}]")
 
 EXTRA.update(READS)
 
@@ -473,6 +513,7 @@ DERIVED = {
     "exit3_open_pct": ("door2",),
     "exit4_open_pct": ("door3",),
     "eng_fuel_flow_pph": ("flow0",),
+    "is_electric": ("xp_engine_type",),
 }
 # The per-engine systems, slots 0-15 for engines 1-16: fuel pump,
 # generator (the one electrical switch the alternator's name shares),
@@ -509,18 +550,24 @@ WRITABLE = {
     "BRAKE RIGHT POSITION": ("brake_right_pct", 0.01),
     "SPOILERS HANDLE POSITION": ("speedbrake", 0.01),
     "EXIT OPEN:1": ("door0", 0.01),
+    "EXIT OPEN": ("door0", 0.01),
     "AUTOPILOT YAW DAMPER": ("yaw_damper_on", 1),
     "AUTO BRAKE SWITCH CB": ("autobrake_pos", 1),
     "APU SWITCH": ("apu_on", 1),
     "APU GENERATOR SWITCH": ("apu_gen_on", 1),
     "BLEED AIR APU": ("apu_bleed_on", 1),
     "APU PACKS": ("pack_left_on", 1),
+    "PACK LEFT SWITCH": ("pack_left_on", 1),
+    "PACK RIGHT SWITCH": ("pack_right_on", 1),
     "ENG ANTI ICE:1": ("engine_anti_ice_on", 1),
     "STRUCTURAL DEICE SWITCH": ("wing_heat", 1),
     "WINDSHIELD DEICE SWITCH": ("window_heat_on", 1),
     "PROP DEICE SWITCH:1": ("prop_deice_on", 1),
     "PANEL ANTI ICE SWITCH": ("aoa_heat_on", 1),
     "HYDRAULIC SWITCH:1": ("hydraulic_pump_on", 1),
+    "HYDRAULIC SWITCH": ("hydraulic_pump_on", 1),
+    "ROTOR CLUTCH SWITCH": ("rotor_clutch_active", 1),
+    "THRUST VECTOR RATIO": ("thrust_vector_ctrl", 1),
     "PRESSURIZATION CABIN ALTITUDE GOAL": ("cabin_altitude_goal_ft", 1),
     "DECISION HEIGHT": ("minimums_ft", 1),
     "CABIN NO SMOKING ALERT SWITCH": ("no_smoking_sign", 1),
@@ -564,15 +611,21 @@ class XPlaneSource:
     # the levers itself.
     flc_pitch_only = True
     ap_status_engaged = 2.0
-    # The sim's own NAV cannot be trusted to steer the route on it: a
-    # plan the FMS cannot load is dropped silently, and one it can is
-    # followed on an active leg the box picks itself and will not
-    # always sequence -- watched following a course back at the
-    # departure end, circling the fix it would not pass. The FO steers
-    # enroute by its own bearing to the active fix on the heading bug
-    # instead, the way the procedure legs are already flown. MSFS's
-    # GPS drives NAV1 properly, so it keeps the flag.
     box_nav = False
+    capabilities = sim_capabilities("xplane")
+
+    def main_rotor_indices(self) -> list[int]:
+        """Return indices of main rotors (acf_prop_type == 3), never tail rotors (== 5)."""
+        with self._lock:
+            types = {i: self._values.get(f"prop_type{i}") for i in range(16)}
+        main = [i for i, kind in types.items() if kind is not None and int(round(kind)) == 3]
+        if main:
+            return main
+        # Fallback if prop types aren't loaded yet, but skip any slot explicitly marked as tail rotor (5).
+        if types.get(0) is not None and int(round(types[0])) == 5:
+            non_tail = [i for i, kind in types.items() if kind is not None and int(round(kind)) != 5]
+            return non_tail or [0]
+        return [0]
 
     SUBSCRIBE_CHUNK = 64
     SUBSCRIBE_GAP_S = .02
@@ -623,6 +676,7 @@ class XPlaneSource:
         # plan the simulator itself is flying.
         self.fms_reader = None
         self.fms_cycle_reader = None
+        self._plugin_bridge = None
         # Teleport/slew detection: the position a read ago and until when
         # a jump it could not have flown marks the state relocated.
         self._last_geo = None
@@ -888,6 +942,25 @@ class XPlaneSource:
                      else bool(raw))
                     if isinstance(default, bool)
                     else int(raw) if isinstance(default, int) else raw)
+        gear_contacts = [values.get(f"gear_on_ground{index}")
+                         for index in range(10)]
+        gear_contacts = [contact for contact in gear_contacts
+                         if contact is not None]
+        gear_force = values.get("gear_normal_force")
+        if gear_force is not None:
+            # Total upward gear/ground force is the physical weight-on-
+            # wheels signal. The per-wheel flightmodel2 contacts do not
+            # stream through the legacy UDP RREF interface on XP12, so
+            # trusting the legacy failure flag left the S76 nominally
+            # weight-on-wheels throughout the liftoff.
+            state.on_ground = float(gear_force) > 10.0
+        elif gear_contacts:
+            def _contact_value(contact):
+                if isinstance(contact, (list, tuple)):
+                    return bool(contact[0]) if contact else False
+                return bool(contact)
+            state.on_ground = any(_contact_value(contact)
+                                  for contact in gear_contacts)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave
@@ -942,6 +1015,8 @@ class XPlaneSource:
             if f"running{i}" in values and state.engine_count > i:
                 setattr(state, f"eng{i + 1}_combustion", bool(values[f"running{i}"]))
         state.engine_type = _engine_type(values.get("xp_engine_type", -1))
+        state.is_electric = (int(values.get("xp_engine_type", -1)) == 3)
+        state.is_vtol = bool(state.is_vtol) or bool(self._acf_design.get("is_vtol", False))
         prop_dirs: list[float] = []
         for i in range(max(0, min(16, int(state.engine_count or 0)))):
             raw_dir = values.get(f"propdir{i}")
@@ -952,8 +1027,10 @@ class XPlaneSource:
                               if "tail_dragger" in values else None)
         # acf_nw_steerdeg1 is the deflection the gear steers by; a model
         # that reports ~0 has a free-castoring wheel the brakes steer.
-        state.castoring_wheel = (float(values["steer_deg"]) < 0.5
-                                 if "steer_deg" in values else None)
+        # Only fall back to it when the .acf gear-castors flag did not answer.
+        if state.castoring_wheel is None:
+            state.castoring_wheel = (float(values["steer_deg"]) < 0.5
+                                     if "steer_deg" in values else None)
         if any(f"gear_type{i}" in values for i in range(10)):
             state.on_floats = any(
                 int(values.get(f"gear_type{i}", 0)) == 3 for i in range(10))
@@ -976,7 +1053,7 @@ class XPlaneSource:
         # a helicopter: on a fixed-wing piston or turboprop prop_ratio
         # is the prop control; jets have neither lever and a helicopter
         # keeps the collective's name for it.
-        if state.engine_type in (0, 5) and "collective_position" in values:
+        if state.category != "Helicopter" and state.engine_type in (0, 5) and "collective_position" in values:
             state.prop_pct = state.collective_position
         # The checklists' remaining cockpit, per engine first: fuel
         # pumps, generators (the one electrical switch answers the
@@ -1053,12 +1130,34 @@ class XPlaneSource:
         if wing:
             state.wing_deice_on = any(wing)
         # The helicopter's rotor instruments XP publishes no dedicated
-        # names for: the free-turbine percent is its Nr, the governor's
-        # switch is its target's presence, and the yaw channel is the
-        # anti-torque pedals.
+        # names for: the main rotor's prop-speed/design-speed ratio is Nr,
+        # the governor's switch is its target's presence, and the yaw
+        # channel is the anti-torque pedals.
         if state.category == "Helicopter":
-            if "n2_0" in values:
-                state.rotor_rpm_pct = values["n2_0"]
+            rotor_index = (self.main_rotor_indices() or [0])[0]
+            prop_rpm = values.get(f"prop_rpm{rotor_index}")
+            des_rpm = values.get(f"acf_des_rpm{rotor_index}")
+            n2 = values.get("n2_0", values.get("eng_n2_pct"))
+            if prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
+                # Do not substitute N2 for Nr: the free turbine surges and
+                # droops with fuel metering while the rotor's inertia keeps
+                # turning. On the stock S76 the main rotor is prop index 0
+                # (313/313 = 100% in a healthy governed deck); the tail
+                # rotor's thousand-RPM shaft is explicitly excluded above.
+                state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
+            elif n2 is not None:
+                state.rotor_rpm_pct = n2
+            if "rotor_lateral_trim_pct" in values:
+                # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
+                # to MSFS's 0..100 (50 centered) contract.
+                state.rotor_lateral_trim_pct = 50.0 + float(state.rotor_lateral_trim_pct) * 0.5
+            controls = getattr(self, "_controls", None)
+            if controls is not None and "override_prop_pitch" in getattr(
+                controls, "_latched_overrides", ()
+            ):
+                last_coll = getattr(controls, "_last_collective_ratio", None)
+                if last_coll is not None:
+                    state.collective_position = float(last_coll) * 100.0
             if "gov_0" in values:
                 state.rotor_governor_on = bool(values["gov_0"])
                 # XP publishes the switch but not the beep trim's target:
@@ -1162,8 +1261,15 @@ class XPlaneSource:
             trq_red = 0.0
         if trq is not None and trq_red > 0.0:
             # N-m against the book's ft-lbs red line, the per cent of
-            # rated the collective limit reads.
-            state.eng_torque_pct = trq / (trq_red * 1.35582) * 100.0
+            # rated the collective limit reads. A helicopter's little
+            # piston-style red_hi_TRQ paint is not its transmission
+            # limit: Plane Maker's maximum engine torque is the meaningful
+            # reference there (the stock S76 reads 110 ft-lb against a
+            # 20,557 N-m engine ceiling).
+            reference_nm = trq_red * 1.35582
+            if state.category == "Helicopter" and values.get("acf_max_trq_nm", 0.0) >= 100.0:
+                reference_nm = values["acf_max_trq_nm"]
+            state.eng_torque_pct = trq / reference_nm * 100.0
         if trq is not None:
             state.eng_torque_nm = trq
         # The model's own red lines, where it publishes them as numbers:
@@ -1360,7 +1466,7 @@ class XPlaneSource:
             known.add("eng_itt_takeoff_c")
         if state.engine_type == 5 and "mixture_pct" in values:
             known.add("condition_pct")
-        if state.engine_type in (0, 5) and "collective_position" in values:
+        if state.category != "Helicopter" and state.engine_type in (0, 5) and "collective_position" in values:
             known.add("prop_pct")
         for i in range(1, 16):
             if state.engine_count <= i:
@@ -1386,12 +1492,17 @@ class XPlaneSource:
         if "wing_boot" in values or "wing_heat" in values:
             known.add("wing_deice_on")
         if state.category == "Helicopter":
-            for attr, src in (("rotor_rpm_pct", "n2_0"),
-                              ("rotor_governor_on", "gov_0"),
+            has_prop_rpm = ("prop_rpm0" in values and "acf_des_rpm0" in values
+                            and (values.get("acf_des_rpm0") or 0.0) > 1.0)
+            if has_prop_rpm or "n2_0" in values:
+                known.add("rotor_rpm_pct")
+            for attr, src in (("rotor_governor_on", "gov_0"),
                               ("rotor_gov_target_pct", "gov_0"),
                               ("tail_rotor_pedal_position", "pedal_yaw")):
                 if src in values:
                     known.add(attr)
+        if state.is_vtol or self._acf_design.get("is_vtol"):
+            known.add("is_vtol")
         if state.ap_max_bank_deg:
             known.add("ap_max_bank_deg")
         known.add("relocated")
@@ -1418,6 +1529,7 @@ class XPlaneSource:
         # carries no RPM limiting, so the controls walk the blade angle
         # toward the lever's commanded RPM every read.
         self._controls.govern_props()
+        self._controls.tick_starters()
         return state
 
     def read_now(self, attribute):
@@ -1429,10 +1541,18 @@ class XPlaneSource:
         state = self.read()
         return None if attribute in state.unavailable else getattr(state, attribute, None)
 
+    def set_plugin_bridge(self, bridge) -> None:
+        """Attach optional MeridianATC-XP v0.3.0+ bridge for fast v2 paths."""
+        self._plugin_bridge = bridge
+
     def _dref(self, path, value):
         try:
             if not self.connected or not math.isfinite(float(value)):
                 return False
+            bridge = getattr(self, "_plugin_bridge", None)
+            if (bridge is not None and getattr(bridge, "supports_v2", False)
+                    and bridge.send_dref(path, float(value))):
+                return True
             self._packet(b"DREF\0" + struct.pack("<f500s", float(value), path.encode("ascii")))
             return True
         except (OSError, ValueError, TypeError, OverflowError):
@@ -1463,6 +1583,10 @@ class XPlaneSource:
     def _command(self, command):
         if not self.connected:
             return False
+        bridge = getattr(self, "_plugin_bridge", None)
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_command(command)):
+            return True
         try:
             self._packet(b"CMND\0" + command.encode("ascii") + b"\0")
             return True
@@ -1560,11 +1684,28 @@ class XPlaneSource:
         classic pushback keys, so callers keep one nose-referenced direction
         and the translation lives here.
         """
+        bridge = getattr(self, "_plugin_bridge", None)
+        if bridge is not None and getattr(bridge, "supports_v2", False):
+            ok = (
+                bridge.send_ground_op("pushback_start", direction=direction)
+                if direction and direction != "straight"
+                else bridge.send_ground_op("pushback_start")
+            )
+            if ok:
+                return True
         command = {
             "nose_left": "sim/ground_ops/pushback_left",
             "nose_right": "sim/ground_ops/pushback_right",
         }.get(direction, "sim/ground_ops/pushback_straight")
         return self._command(command)
+
+    def pushback_stop(self):
+        """Release the X-Plane pushback tug via plugin bridge or command."""
+        bridge = getattr(self, "_plugin_bridge", None)
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_ground_op("pushback_stop")):
+            return True
+        return self._command("sim/ground_ops/pushback_stop")
 
     def set_variable(self, name, value, unit=None):
         try:
@@ -1620,6 +1761,10 @@ class XPlaneSource:
 
     def _send(self, name, value):
         return self._controls.send(name, value)
+
+    def release_overrides(self) -> None:
+        """Release all latched joystick/lever overrides back to the user's hardware."""
+        self._controls.clear()
 
     def loaded_flight_plan(self):
         # There is no plan file on this link; the engine's _poll_sim_plan
@@ -1677,6 +1822,10 @@ class XPlaneSource:
             return False
         if not text or not self.connected:
             return False
+        bridge = getattr(self, "_plugin_bridge", None)
+        if (bridge is not None and getattr(bridge, "supports_v2", False)
+                and bridge.send_fms_load(text, device=0)):
+            return True
         payload = text.encode("utf-8", "replace")
         # The reference client pads the plan to 1400 bytes; a longer one
         # is sent whole and its own datagram length ends it.
@@ -1693,8 +1842,7 @@ class XPlaneSource:
         with self._lock:
             values = self._values.copy()
         capacity = values.get("fuel_capacity_kg", 0)
-        lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5) \
-            else 6.0
+        lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5)             else 6.0
         return [(f"sim/flightmodel/weight/m_fuel[{i}]",
                  capacity * values[f"tank_ratio{i}"] * LB / lb_per_gal,
                  values.get(f"tank{i}", 0) * LB / lb_per_gal)
@@ -1727,8 +1875,7 @@ class XPlaneSource:
                 if not present:
                     return False
                 wanted = [(path, gallons / len(present)) for path in present]
-            lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5) \
-                else 6.0
+            lb_per_gal = 6.7 if _engine_type(values.get("xp_engine_type", -1)) in (1, 3, 5)                 else 6.0
             writes = [self._dref(path, gal * lb_per_gal / LB)
                       for path, gal in wanted]
             return any(writes)

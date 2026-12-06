@@ -35,6 +35,7 @@ from .aircraft_class import (
     HELICOPTER,
     PISTON_SINGLE,
     PISTON_TWIN,
+    POWERED_LIFT,
     TURBOPROP_SINGLE,
     TURBOPROP_TWIN,
 )
@@ -145,6 +146,13 @@ TABLE: dict[str, Speeds] = {
         vr=145, vapp=132,
         source="X-Plane 12 Citation X manual: rotate at 145 KIAS; landing "
                "reference 132 KIAS (Vso 115, Vx 270, Vy 300)"),
+    "ALIA": _u(75, "BETA ALIA-250 / electric lift-cruise eVTOL: vertical "
+                   "takeoff or 75 kt wingborne transition", vapp=75),
+    "A250": _u(75, "BETA ALIA-250 / electric lift-cruise eVTOL: vertical "
+                   "takeoff or 75 kt wingborne transition", vapp=75),
+    "ASK21": Speeds(vr=38, vapp=50,
+                    source="Schleicher ASK 21 Flight Manual: aerotow/winch "
+                           "unstick ~38 KIAS, approach 49-54 KIAS"),
     "MD82": Speeds(
         v1=125, vr=130, v2=139, vapp=137,
         source="UNVERIFIED: X-Plane 12 MD-82 manual's example speeds at a "
@@ -206,10 +214,11 @@ TABLE: dict[str, Speeds] = {
 # each type's POH figure at a typical weight, and the light singles'
 # "normal approach" ranges.
 for _code, _vapp in {
-        "R22": 55, "CBRI": 60, "R44": 65, "R66": 70, "AS50": 65,
+        "R22": 55, "CBRI": 60, "R44": 65, "R66": 70, "AS50": 65, "AS55": 65,
         "EC30": 60, "B06": 55, "B407": 70, "EC35": 65, "EC45": 75,
         "H125": 65, "H145": 75, "H160": 80, "S76": 80, "A109": 70,
-        "A139": 75, "B412": 75}.items():
+        "A139": 75, "B412": 75, "UH1": 65, "S64": 70, "H47": 80,
+        "EC25": 75, "AS32": 75, "B47J": 55, "SCOU": 55, "WASP": 60}.items():
     TABLE[_code] = _u(0, f"a helicopter's approach speed (~{_vapp} kt)",
                       vapp=float(_vapp))
 del _code, _vapp
@@ -241,6 +250,7 @@ CLASS_FIGURES: dict[str, Speeds] = {
     BUSINESS_JET: _u(110, "a business jet's rotation speed"),
     AIRLINER: _u(140, "an airliner's rotation speed"),
     HELICOPTER: _u(0, "a helicopter does not rotate", vapp=65),
+    POWERED_LIFT: _u(65, "a powered-lift aircraft's conversion/short-takeoff speed", vapp=70),
 }
 
 

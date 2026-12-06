@@ -1,7 +1,18 @@
 {
   "name": "Beechcraft Baron 58",
-  "titleMatches": [ "be58", "baron 58", "baron58", "beechcraft baron", "b58", "g58" ],
-  "icao": [ "BE58", "BE55", "BE56" ],
+  "titleMatches": [
+    "be58",
+    "baron 58",
+    "baron58",
+    "beechcraft baron",
+    "b58",
+    "g58"
+  ],
+  "icao": [
+    "BE58",
+    "BE55",
+    "BE56"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -18,7 +29,8 @@
     "climbRateFpm": 1700,
     "descentRateFpm": 800,
     "positiveGLimit": 3.8,
-    "negativeGLimit": -1.5
+    "negativeGLimit": -1.5,
+    "cruiseFuelFlowPph": 170
   },
   "_source": "X-Plane Baron 58 POH: Vr 85, Vx 92, Vy 105, Vso 74, Vs 80, Vfe/Vlo 152, cruise 202 max; takeoffFlaps 2 = approach detent (POH short-field config), landingFlaps 4 = full."
 }

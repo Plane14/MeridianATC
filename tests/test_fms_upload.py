@@ -191,7 +191,7 @@ def test_the_stub_sources_have_no_box_to_load():
 # the readback must not re-adopt the upload -- or reset the flight over it
 # ------------------------------------------------------------------
 
-from meridianatc.engine.x_the_plan_the import _The_plan_the
+from meridianatc.engine.flight_plan import FlightPlanMixin as _The_plan_the
 
 
 def _engine(route=None):

@@ -86,3 +86,16 @@ def test_reduced_governor_output_does_not_command_full_throttle():
     full = Dummy()
     RotorcraftFlight._throttle(full, AXIS_MAX)
     assert len(full.sent) == 2
+
+
+def test_opening_correction_is_rate_limited_during_pull_in():
+    """A transient collective pull-in droop is not a fuel-control step."""
+    governor = RotorSpeedGovernor(target_pct=100.0, min_pct=95.0,
+                                  max_pct=104.0, proportional=0.02,
+                                  max_corr=0.5, correction_rate=0.03)
+    first = governor.update(0.45, 94.0, 0.25, collective_pct=60.0)
+    assert first.throttle < 0.47
+    second = governor.update(0.45, 94.0, 1.0, collective_pct=60.0)
+    assert second.throttle < 0.50
+    later = governor.update(0.45, 94.0, 5.0, collective_pct=60.0)
+    assert later.throttle <= 0.65

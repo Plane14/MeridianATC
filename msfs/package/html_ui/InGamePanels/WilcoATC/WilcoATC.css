@@ -239,8 +239,8 @@
   min-height: 60px;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  overflow: hidden;
+  justify-content: flex-start;
+  overflow-y: auto;
   padding: 2px;
 }
 .wa-empty { align-self: center; margin: auto 0; color: var(--wa-ink-50); font-size: 12px; }
@@ -458,3 +458,38 @@
 .wa-veil-title { font-size: 17px; font-weight: 800; }
 .wa-veil-text { margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--wa-ink-75); }
 .wa-veil-detail { margin-top: 14px; font-family: Consolas, "Roboto Mono", monospace; font-size: 11px; color: var(--wa-ink-50); }
+
+.wa-meta { margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255, 255, 255, 0.08); }
+.wa-badge {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: Consolas, "Roboto Mono", monospace;
+  font-size: 10.5px;
+  color: var(--wa-ink-75);
+}
+.wa-cpdlc {
+  display: none;
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+.wa-cpdlc.is-shown { display: block; }
+.wa-cpdlc-text { font-size: 12px; font-weight: 700; color: var(--wa-wait); line-height: 1.4; }
+.wa-cpdlc-actions { display: flex; margin-top: 8px; }
+.wa-cpdlc-btn {
+  margin-right: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.wa-cpdlc-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.wa-cpdlc-btn.is-unable { color: #f87171; }

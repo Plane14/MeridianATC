@@ -1,5 +1,6 @@
 #pragma once
 
+#include "json.hpp"
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -9,6 +10,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
+#include <algorithm>
+#include <cstdint>
 #include <string>
 
 namespace Meridian {
@@ -19,7 +22,11 @@ class Udp {
 #else
     int fd = -1;
 #endif
+    uint64_t nextChunkId = 1;
 public:
+    static constexpr size_t ChunkThreshold = 8192;
+    static constexpr size_t ChunkSliceSize = 7500;
+
     ~Udp() { Close(); }
     bool Open(int port) {
         Close();
@@ -61,6 +68,27 @@ public:
     void Send(const std::string& text, const sockaddr_in& to) {
         sendto(fd, text.data(), static_cast<int>(text.size()), 0,
                reinterpret_cast<const sockaddr*>(&to), sizeof(to));
+    }
+    void SendChunked(const std::string& text, const sockaddr_in& to) {
+        if (text.size() <= ChunkThreshold) {
+            Send(text, to);
+            return;
+        }
+        const uint64_t id = nextChunkId++;
+        const size_t total = (text.size() + ChunkSliceSize - 1) / ChunkSliceSize;
+        for (size_t i = 0; i < total; ++i) {
+            const size_t offset = i * ChunkSliceSize;
+            const size_t len = std::min(ChunkSliceSize, text.size() - offset);
+            nlohmann::json chunk = {
+                {"v", 2},
+                {"t", "chunk"},
+                {"id", id},
+                {"i", i},
+                {"n", total},
+                {"d", text.substr(offset, len)}
+            };
+            Send(chunk.dump(), to);
+        }
     }
     void Close() {
 #ifdef _WIN32

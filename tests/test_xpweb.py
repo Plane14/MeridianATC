@@ -196,3 +196,14 @@ def test_open_source_uses_web_api_after_udp_failure(fake_xplane_web, monkeypatch
         assert found.read().connected
     finally:
         found.close()
+
+
+def test_web_api_encode_value_respects_int_and_float_types():
+    from meridianatc.sim.xpweb import XPlaneWebSource
+
+    src = XPlaneWebSource()
+    src._dataref_types = {"a": "int", "b": "int_array", "c": "float", "d": "float_array"}
+    assert src._encode_value("a", 1.7) == 2
+    assert src._encode_value("b", 0.0) == 0
+    assert src._encode_value("c", 1) == 1.0
+    assert src._encode_value("d", 2) == 2.0

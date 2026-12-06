@@ -105,7 +105,7 @@ def test_ambient_transits_crab_into_the_wind_and_use_groundspeed():
     covers the ground faster than the airframe is moving through it."""
     from types import SimpleNamespace
 
-    from meridianatc.atc.traffic.x_the_passing_ones import _Transit
+    from meridianatc.atc.traffic.enroute_traffic import _Transit
 
     injector = _injector()
     injector.field.weather = SimpleNamespace(wind_dir=270.0, wind_kt=30.0)

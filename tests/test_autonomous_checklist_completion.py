@@ -4,12 +4,10 @@
 from types import SimpleNamespace
 
 from meridianatc.atc.autonomous import AutonomousState
-from meridianatc.atc.autonomous.x_the_checklist_answered import (
-    _The_checklist_answered,
-)
+from meridianatc.atc.autonomous.checklists import ChecklistsMixin
 
 
-class _Harness(_The_checklist_answered):
+class _Harness(ChecklistsMixin):
     pass
 
 

@@ -1,7 +1,18 @@
 {
   "name": "Boeing 737-800",
-  "titleMatches": [ "738", "b738", "737-800", "737 800", "boeing 737" ],
-  "icao": [ "B738", "B737", "B739", "B38M" ],
+  "titleMatches": [
+    "738",
+    "b738",
+    "737-800",
+    "737 800",
+    "boeing 737"
+  ],
+  "icao": [
+    "B738",
+    "B737",
+    "B739",
+    "B38M"
+  ],
   "flightTested": false,
   "borrowedProfile": true,
   "canAutofly": true,
@@ -21,7 +32,8 @@
     "maxPitchUpDegrees": 15,
     "maxBankDegrees": 25,
     "climbRateFpm": 2000,
-    "descentRateFpm": 1600
+    "descentRateFpm": 1600,
+    "cruiseFuelFlowPph": 5500
   },
   "events": {
     "engage": "AUTOPILOT_ON",
@@ -49,8 +61,14 @@
     "flaps": "FLAPS_CONTINUOUS_SET"
   },
   "eventSequences": {
-    "enginesStart": [ "ENGINE_MASTER_SET", "SET_STARTER1_HELD", "SET_STARTER2_HELD" ],
-    "enginesStop": [ "ENGINE_MASTER_SET" ]
+    "enginesStart": [
+      "ENGINE_MASTER_SET",
+      "SET_STARTER1_HELD",
+      "SET_STARTER2_HELD"
+    ],
+    "enginesStop": [
+      "ENGINE_MASTER_SET"
+    ]
   },
   "throttleScale": 163.83,
   "flapValueScale": 4095.75

@@ -1,0 +1,39 @@
+{
+ "BE58": {
+  "schema": 2,
+  "trims": {
+   "taxi": 0.030771689672586953,
+   "throttle": 0.5584790656331691
+  },
+  "scales": {
+   "taxi": 2.5,
+   "throttle": 2.44140625
+  },
+  "signs": {
+   "steer": 3
+  },
+  "values": {
+   "taxi.breakaway": 0.3060342604478215,
+   "steer.authority.0": 40.944638629869615,
+   "steer.authority": 22.57982865814035,
+   "steer.authority.4": 20.89676486181756,
+   "rotate.pitch": 4.593868732452393
+  }
+ },
+ "SR22": {
+  "schema": 2,
+  "trims": {
+   "taxi": 0.2014127876623288
+  },
+  "scales": {
+   "rotation": 1.5625
+  },
+  "signs": {},
+  "values": {
+   "brake.authority.0": 50.29324630950417,
+   "taxi.breakaway": 0.3516802641311587,
+   "brake.authority.1": 29.609966887990566,
+   "rotate.pitch": 10.873567
+  }
+ }
+}

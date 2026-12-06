@@ -1,0 +1,317 @@
++-----------------------------------------------------------------------------+
+| MeridianATC -- local ATC for Microsoft Flight Simulator                     |
+| push to talk: $   type /help for commands, /quit to exit                    |
++-----------------------------------------------------------------------------+
+21:52:21  Loading speech recognition...
+21:52:21  Loading voices...
+21:52:21  Ready.
+21:52:21  No simulator, so placing the aircraft at ELLX.
+21:52:21  Autonomous flight started
+21:52:21  Flight BEL8KA (Beeline eight Kilo Alpha) at ELLX, destination LIRF.
+21:52:21  Understanding: rules only.
+21:52:21  Push to talk: hold the $ key.
+> 21:52:22  ground handling: nothing connected
+21:52:24  X-Plane uses the browser/desktop panel. GSX, MSFS facilities, native 
+TCAS contact import and simulator flight-plan import are unavailable; use 
+published airport data and load plans manually or via SimBrief.
+21:52:24  Connected to X-Plane 12.
+WARNING meridianatc.engine._shared: MeridianATC-XP listens on port 52510 from its INI, not the configured 49010 -- the plugin's is used
+21:52:24  GSX, traffic LOD models are MSFS-only and are skipped on X-Plane.
+21:52:24  Traffic will be visible in the simulator.
+21:52:24  The aircraft is at KMVY, not ELLX. Using KMVY.
+21:52:26  Autonomous flight started
+21:52:26  Flight BEL8KA (Beeline eight Kilo Alpha) at KMVY, destination LIRF.
+21:52:26  121.400 - Vineyard Tower (KMVY, 0 NM).
+WARNING meridianatc.logs: tick.crew took 1006 ms
+21:52:28  COM1 to Martha's Vineyard Clearance Delivery 134.650
+WARNING meridianatc.logs: tick took 3968 ms
+21:52:28  134.650 - Martha's Vineyard Clearance Delivery (KMVY, 0 NM).
+WARNING meridianatc.atc.crew: the crew cannot be synthesised: The controller voices have not been downloaded yet. Open Settings, then Components, and press Download.
+Traceback (most recent call last):
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\audio\tts.py", line 311, in _assign
+    assignment = self.registry.assign(facility, position, ident,
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\audio\voices.py", line 1486, in assign
+    raise VoicesMissing(self.root)
+meridianatc.audio.voices.VoicesMissing: The controller voices have not been downloaded yet. Open Settings, then Components, and press Download.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\atc\crew.py", line 2122, in _render
+    transmission = self.synth.speak(
+                   ^^^^^^^^^^^^^^^^^
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\audio\tts.py", line 493, in speak
+    assignment = self._assign(facility, position, ident, language,
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\audio\tts.py", line 321, in _assign
+    assignment = self.registry.assign(facility, position, ident,
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\marti\Downloads\Repos\MeridianATC\meridianatc\audio\voices.py", line 1486, in assign
+    raise VoicesMissing(self.root)
+meridianatc.audio.voices.VoicesMissing: The controller voices have not been downloaded yet. Open Settings, then Components, and press Download.
+21:52:29 !!   The crew cannot be synthesised, so the cabin is silent. The radio
+is unaffected. (The controller voices have not been downloaded yet. Open 
+Settings, then Components, and press Download.)
+21:52:30  Autonomous: request_clearance
+21:52:31 YOU  Martha's Vineyard Clearance Delivery, Beeline eight Kilo Alpha, 
+good afternoon, request VFR departure.
+21:52:31 Martha's Vineyard Clearance Delivery
+         Beeline eight Kilo Alpha, Martha's Vineyard Clearance Delivery, VFR 
+departure approved, maintain VFR at or below 2500, altimeter 2952, departure 
+frequency 133.750, squawk 3476.
+WARNING meridianatc.engine._shared: no controller voices: no voice models in C:\Users\marti\Downloads\Repos\MeridianATC\data\voices -- download them in Settings > Components, or run: python -m meridianatc setup
+21:52:31 !!   The controller voices have not been downloaded yet. Open 
+Settings, then Components, and press Download.
+21:52:32  Autonomous flight started
+21:52:32  Flight BEL8KA (Beeline eight Kilo Alpha) at KMVY, destination KBOS.
+21:52:32  Flight plan from the simulator: KMVY FREDO KBOS
+21:52:34  Autonomous: request_clearance
+21:52:36 YOU  Martha's Vineyard Clearance Delivery, Beeline eight Kilo Alpha, 
+good afternoon, request VFR departure.
+21:52:36 Martha's Vineyard Clearance Delivery
+         Beeline eight Kilo Alpha, Martha's Vineyard Clearance Delivery, VFR 
+departure approved, maintain VFR at or below 2500, altimeter 2952, departure 
+frequency 133.750, squawk 3476.
+21:52:40 YOU  not above 2500, departure frequency 133.750, squawk 3476, 
+altimeter 2952, Beeline eight Kilo Alpha.
+21:52:40 Martha's Vineyard Clearance Delivery
+         Beeline eight Kilo Alpha, readback correct.
+21:52:40  Autonomous: pushback
+21:52:41  COM1 to Martha's Vineyard Ground 121.800
+21:52:41  121.800 - Martha's Vineyard Ground (KMVY, 0 NM).
+21:52:46 YOU  Martha's Vineyard Ground, Beeline eight Kilo Alpha, good 
+afternoon, request pushback.
+21:52:46 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, pushback approved, advise ready to taxi.
+21:52:46  calling the tug
+21:53:52  Kilo Alpha Papa six one seven five, Martha's Vineyard Ground, runway 
+24, taxi to the runway.
+21:53:56  hold short runway 24, Kilo Alpha Papa six one seven five.
+21:54:03  Southwest forty five eighty one, Martha's Vineyard Ground, runway 24,
+taxi to the runway.
+21:54:07  hold short runway 24, Southwest forty five eighty one.
+21:54:22  Southwest thirty one seventy four, Martha's Vineyard Ground, runway 
+24, taxi to the runway.
+21:54:25  hold short runway 24, Southwest thirty one seventy four.
+21:54:46  calling the tug
+21:55:10  Airfrans sixty Kilo heavy, Martha's Vineyard Ground, runway 24, taxi 
+to the runway.
+21:55:14  hold short runway 24, Airfrans sixty Kilo heavy.
+21:55:48  Autonomous: taxi_out
+21:55:48 YOU  Martha's Vineyard Ground, Beeline eight Kilo Alpha, good 
+afternoon, request taxi.
+21:55:48 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, standby.
+21:57:18 YOU  Martha's Vineyard Ground, Beeline eight Kilo Alpha, good 
+afternoon, request taxi.
+21:57:18 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, runway 24, taxi via Alpha, hold short of 
+runway 15.
+21:57:22 YOU  taxi via Alpha runway 24, hold short runway 15, Beeline eight 
+Kilo Alpha.
+21:57:22 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, readback correct.
+21:57:46  Airfrans sixty Kilo heavy, Martha's Vineyard Ground, runway 24, taxi 
+to the runway.
+21:57:49  hold short runway 24, Airfrans sixty Kilo heavy.
+21:59:48  Delta ten sixty five, Martha's Vineyard Ground, runway 24, taxi to 
+the runway.
+21:59:51  hold short runway 24, Delta ten sixty five.
+22:00:12 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, hold short of runway 15.
+22:00:13 YOU  hold short runway 15, Beeline eight Kilo Alpha.
+22:00:13 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, readback correct.
+22:01:12 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, hold short of runway 15.
+22:01:12  Southwest twenty 900, Martha's Vineyard Ground, runway 24, taxi to 
+the runway.
+22:01:13  Cherokee four five six, Martha's Vineyard Ground, runway 24, taxi to 
+the runway.
+22:01:13 YOU  hold short runway 15, Beeline eight Kilo Alpha.
+22:01:16  hold short runway 24, Cherokee four five six.
+22:01:16  hold short runway 24, Southwest twenty 900.
+22:01:17 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, readback correct.
+22:02:12 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, hold short of runway 15.
+22:02:12  November one Romeo Whiskey, Martha's Vineyard Ground, runway 24, taxi
+to the runway.
+22:02:13 YOU  hold short runway 15, Beeline eight Kilo Alpha.
+22:02:15 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, cross runway 15, report vacated.
+22:02:15  hold short runway 24, November one Romeo Whiskey.
+22:02:16 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, readback correct.
+22:02:18 YOU  cross runway 15, Beeline eight Kilo Alpha.
+22:02:18 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, readback correct.
+22:03:00  Jetblue four forty two, Martha's Vineyard Ground, runway 24, taxi to 
+the runway.
+22:03:04  hold short runway 24, Jetblue four forty two.
+22:04:32 Martha's Vineyard Ground
+         Beeline eight Kilo Alpha, contact Vineyard Tower 121.400. Have a good 
+flight.
+22:04:32  Autonomous: holding_short
+22:04:33 YOU  contact Vineyard Tower 121.400, good day, Beeline eight Kilo 
+Alpha.
+22:04:34  COM1 to Vineyard Tower 121.400
+22:04:34  121.400 - Vineyard Tower (KMVY, 0 NM).
+22:04:36 YOU  ready for departure runway 24, Beeline eight Kilo Alpha.
+22:04:36 Vineyard Tower
+         Beeline eight Kilo Alpha, Vineyard Tower, wind 260 at 13, runway 24, 
+cleared for takeoff.
+22:04:37  contact Cape Approach 133.750, good day, Cherokee eight Foxtrot Lima.
+22:04:41 YOU  cleared for takeoff runway 24, Beeline eight Kilo Alpha.
+22:04:42  Autonomous: line_up
+22:05:15  Seneca zero one Mike, contact Cape Approach 133.750.
+22:05:19  contact Cape Approach 133.750, good day, Seneca zero one Mike.
+22:06:15  Lined up on runway
+22:06:16  Autonomous: takeoff
+22:06:21  Cessna three Sierra Papa, contact Cape Approach 133.750.
+22:06:22 Vineyard Tower
+         Beeline eight Kilo Alpha, wind 270 at 8.
+22:06:25  contact Cape Approach 133.750, good day, Cessna three Sierra Papa.
+22:06:33  November three Whiskey Bravo, contact Cape Approach 133.750.
+22:06:37  contact Cape Approach 133.750, good day, November three Whiskey 
+Bravo.
+22:06:38  Citation eight Quebec Sierra, contact Cape Approach 133.750.
+22:06:42  contact Cape Approach 133.750, good day, Citation eight Quebec 
+Sierra.
+22:07:01  Autonomous: climb
+22:07:03  November one Whiskey Bravo, contact Cape Approach 133.750.
+22:07:07  contact Cape Approach 133.750, good day, November one Whiskey Bravo.
+22:07:18  Autothrottle not holding the speed (140 kt on a 109 bug): taking the 
+levers
+22:07:22 Vineyard Tower
+         Beeline eight Kilo Alpha, contact Cape Approach 133.750. Have a good 
+flight.
+22:07:23 YOU  contact Cape Approach 133.750, good day, Beeline eight Kilo 
+Alpha.
+22:07:24  COM1 to Cape Approach 133.750
+22:07:24  133.750 - Cape Approach (KMVY, 1 NM).
+22:07:27 YOU  Cape Approach, Beeline eight Kilo Alpha, good afternoon, climbing
+900.
+22:07:27 Cape Approach
+         Beeline eight Kilo Alpha, Cape Approach, radar contact, maintain VFR 
+at or below 2500.
+22:08:02  Cape Approach, November one Whiskey Bravo, good afternoon, descending
+1200, with information Victor.
+22:08:06  November one Whiskey Bravo, Cape Approach, radar contact.
+22:08:09  Cape Approach, November eight four four Golf Foxtrot, good afternoon,
+descending 4900, with information Victor.
+22:08:13  November eight four four Golf Foxtrot, Cape Approach, radar contact.
+22:08:25  Icing conditions: anti-ice and pitot heat on
+22:08:29  Cape Approach, November three eight Xray, good afternoon, descending 
+1200, with information Victor.
+22:08:31  Mixture leaned for altitude
+22:08:32 Cape Approach
+         Beeline eight Kilo Alpha, say altitude.
+22:08:32  November three eight Xray, Cape Approach, radar contact.
+22:08:33 YOU  2800, Beeline eight Kilo Alpha.
+22:08:33 Cape Approach
+         Beeline eight Kilo Alpha, descend and maintain at or below 2500.
+22:08:37  Cape Approach, Cessna three Sierra Papa, good afternoon, Cessna, 
+descending 2300, with information Victor.
+22:08:37 YOU  wilco, Beeline eight Kilo Alpha.
+22:08:41  Cessna three Sierra Papa, Cape Approach, radar contact.
+22:08:54  Autonomous: cruise
+22:08:55  Cape Approach, Seneca zero one Mike, good afternoon, Piper, 
+descending 4200, with information Victor.
+22:08:57  Icing conditions: anti-ice and pitot heat on
+22:08:57  Cape Approach, Charlie November Sierra niner five, good afternoon, 
+descending 12100, with information Victor.
+22:08:59  Seneca zero one Mike, Cape Approach, radar contact.
+22:09:02  Charlie November Sierra niner five, Cape Approach, radar contact.
+22:09:13  Icing conditions: anti-ice and pitot heat on
+22:09:42  Cape Approach, Cessna niner four zero one Hotel, good afternoon, 
+Cessna, descending 3000, with information Victor.
+22:09:46  Cessna niner four zero one Hotel, Cape Approach, radar contact.
+22:10:19  Cape Approach, November three four Sierra, good afternoon, descending
+2200, with information Victor.
+22:10:23  November three four Sierra, Cape Approach, radar contact.
+22:10:33  Cape Approach, November two four three Victor Alpha, good afternoon, 
+descending 700, with information Victor.
+22:10:37  November two four three Victor Alpha, Cape Approach, radar contact.
+22:10:49  Cape Approach, November seven Juliet Bravo, good afternoon, 
+descending 2400, with information Victor.
+22:10:54  November seven Juliet Bravo, Cape Approach, radar contact.
+22:11:30  Cape Approach, Cessna one four five niner Victor, good afternoon, 
+Cessna, descending 1200, with information Victor.
+22:11:35  Cessna one four five niner Victor, Cape Approach, radar contact.
+22:13:19  Cape Approach, November four Foxtrot Mike, good afternoon, descending
+1500, with information Whiskey.
+22:13:23  November four Foxtrot Mike, Cape Approach, radar contact.
+22:13:44  Cape Approach, November five niner Yankee, good afternoon, descending
+300, with information Whiskey.
+22:13:47  November five niner Yankee, Cape Approach, radar contact.
+22:13:49  Cape Approach, Cherokee eight Foxtrot Lima, good afternoon, Piper, 
+descending 1200, with information Whiskey.
+22:13:53  Cherokee eight Foxtrot Lima, Cape Approach, radar contact.
+22:13:59  Mixture leaned for altitude
+22:15:16 Cape Approach
+         Beeline eight Kilo Alpha, radar service terminated, squawk VFR, 
+frequency change approved.
+22:15:27  Icing conditions: anti-ice and pitot heat on
+22:15:27  Mixture leaned for altitude
+22:15:34  Mixture leaned for altitude
+22:15:41  Mixture leaned for altitude
+22:15:48  Mixture leaned for altitude
+22:15:55  Mixture leaned for altitude
+22:16:01  Climb rate reduced: 109 kt is close to the stall
+22:16:01  Cape Approach, November two four three Victor Alpha, good afternoon, 
+descending 1200, with information Whiskey.
+22:16:02  Mixture leaned for altitude
+22:16:05  November two four three Victor Alpha, Cape Approach, radar contact.
+22:16:08  Cape Approach, Charlie November Sierra three four two, good 
+afternoon, Pilatus, descending 1600, with information Whiskey.
+22:16:11  Charlie November Sierra three four two, Cape Approach, radar contact.
+22:16:13  Mixture leaned for altitude
+22:16:26  Mixture leaned for altitude
+22:16:40  Mixture leaned for altitude
+22:16:51  In cloud on a VFR leg: picking up IFR
+22:16:52 Cape Approach
+         Beeline eight Kilo Alpha, hold south-east of Fredo on the three three 
+niner course inbound, 1 minute legs, maintain 5000, expect further clearance 
+2140.
+22:16:53 YOU  hold at Fredo, 5000, Beeline eight Kilo Alpha.
+22:16:53 Cape Approach
+         Beeline eight Kilo Alpha, readback correct.
+22:16:53 Cape Approach
+         Beeline eight Kilo Alpha, climb and maintain 8000.
+22:16:55  Mixture leaned for altitude
+22:16:57 YOU  climb 8000, Beeline eight Kilo Alpha.
+22:16:57 Cape Approach
+         Beeline eight Kilo Alpha, readback correct.
+22:17:09  Mixture leaned for altitude
+22:17:19  Cape Approach, Cherokee one Papa Mike, good afternoon, Piper, 
+descending 1500, with information Whiskey.
+22:17:22 YOU  Cape Approach, Beeline eight Kilo Alpha, good afternoon, request 
+IFR clearance to Boston Logan International Airport.
+22:17:22 Cape Approach
+         Beeline eight Kilo Alpha, standby.
+22:17:24  Mixture leaned for altitude
+22:17:24  Cherokee one Papa Mike, Cape Approach, radar contact.
+22:17:25 Cape Approach
+         Beeline eight Kilo Alpha, Cape Approach, radar contact, cleared to 
+Boston via direct, maintain flight level 370. Beeline eight Kilo Alpha, squawk 
+3476.
+22:17:26  Cape Approach, November seven November Echo, good afternoon, 
+descending 1200, with information Whiskey.
+22:17:26 YOU  climb flight level 370, squawk 3476, Beeline eight Kilo Alpha.
+22:17:29  November seven November Echo, Cape Approach, radar contact.
+22:17:29 Cape Approach
+         Beeline eight Kilo Alpha, readback correct, contact Martha's Vineyard 
+Ground 121.800 when ready to taxi.
+22:17:36  Cape Approach, Cessna one four five niner Victor, good afternoon, 
+Cessna, descending 1300, with information Whiskey.
+22:17:39  Mixture leaned for altitude
+22:17:40  Cessna one four five niner Victor, Cape Approach, radar contact.
+22:17:54  Mixture leaned for altitude
+22:18:09  Mixture leaned for altitude
+22:18:24  Mixture leaned for altitude
+22:18:28  Cape Approach, November niner Hotel Sierra, good afternoon, 
+descending 1100, with information Whiskey.
+22:18:33  November niner Hotel Sierra, Cape Approach, radar contact.
+22:18:40  Mixture leaned for altitude

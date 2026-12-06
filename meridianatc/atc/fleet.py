@@ -66,6 +66,7 @@ BUSINESS_SHARE = 0.06
 # The runway that admits business aircraft, and the one that makes a large
 # airport with no scheduled-service flag an airline field all the same.
 BUSINESS_RUNWAY_M = 1500.0
+REGIONAL_RUNWAY_M = 1980.0
 AIRLINE_RUNWAY_M = 2500.0
 # And the shortest runway the scheduled-service flag is believed on its own.
 # OurAirports keeps ``scheduled_service=yes`` on fields that long ago lost
@@ -127,6 +128,7 @@ class FieldKind:
     towered: bool = False
     in_play: int | None = None
     movement_gap_s: float | None = None
+    regional: bool = False
 
     def log_fields(self) -> dict:
         return {"airline": self.airline, "business_jets": self.business,
@@ -166,7 +168,8 @@ def classify(navdb: NavDB, ident: str, size_rank: int | None = None) -> FieldKin
         airline = False
         rule = f"no scheduled service, size rank {rank}, {runway_m:.0f} m runway"
     if airline:
-        return FieldKind(True, False, 0.0, rule, **common)
+        regional = bool(runway_m and runway_m < REGIONAL_RUNWAY_M and rank < 4)
+        return FieldKind(True, False, 0.0, rule, regional=regional, **common)
     business = rank >= 2 and runway_m >= BUSINESS_RUNWAY_M
     if business:
         rule += ", business aircraft"

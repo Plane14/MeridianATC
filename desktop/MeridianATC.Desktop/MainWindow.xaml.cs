@@ -58,7 +58,7 @@ public partial class MainWindow : Window
         var ok = await App.Engine.ConnectAsync();
         Dispatcher.Invoke(() =>
             ConnectionLine.Text = ok
-                ? "engine connected on 127.0.0.1:8787"
+                ? $"engine connected on 127.0.0.1:{App.Engine.ActivePort}"
                 : "engine not reachable");
     }
 

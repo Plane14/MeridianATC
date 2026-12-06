@@ -1,6 +1,7 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/cirrus-sr22.json (Cirrus SR22). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC Cirrus SR22 checklist set",
+  "simulator": "msfs",
   "match": [
     "cirrus",
     "cirrus-sr22",

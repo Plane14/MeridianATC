@@ -140,7 +140,8 @@ def packages_folders(environ=None) -> list[Path]:
             continue
         config = Path(base) / relative
         try:
-            text = config.read_text(encoding="utf-8", errors="replace")
+            from ..msfs_panel import decode_cfg
+            text = decode_cfg(config.read_bytes())
         except OSError:
             continue
         for match in _PACKAGES.finditer(text):
@@ -184,14 +185,16 @@ def find_rules(environ=None, override: str = "") -> Path | None:
     return found[0] if found else None
 
 
-def traffic_source(traffic, environ=None) -> str:
+def traffic_source(traffic, environ=None, simulator: str = "") -> str:
     """Who flies the traffic this session: ``meridianatc`` or ``fsltl``.
 
-    The pilot's choice when they made one. Left at ``auto`` it is FSLTL --
-    or whatever pack's injector installed a matching table -- because a
-    pilot who installed one expects to see it, and this program's own
-    otherwise.
+    FSLTL/AIG model packs are MSFS-only; when the active simulator is
+    X-Plane, ``auto`` (and even an MSFS-inherited ``fsltl``) resolves to
+    ``meridianatc`` so an MSFS FSLTL install never silences X-Plane live traffic.
     """
+    sim = (simulator or "").strip().lower()
+    if sim in ("xplane", "xp", "xp12"):
+        return "meridianatc"
     chosen = str(getattr(traffic, "source", "auto") or "auto").lower()
     if chosen in ("meridianatc", "fsltl"):
         return chosen

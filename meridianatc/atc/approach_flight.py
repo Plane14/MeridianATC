@@ -376,8 +376,25 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     leg_barriers: tuple = ()
     map_lat = map_lon = map_course = 0.0
     offset_final = False
-    published = (_transition_legs(approach, state)
-                 + tuple(getattr(approach, "legs", ()) or ()))
+    transition_legs = _transition_legs(approach, state)
+    final_legs = tuple(getattr(approach, "legs", ()) or ())
+    if transition_legs and final_legs:
+        handoff = transition_legs[-1]
+        first = final_legs[0]
+        same_fix = (getattr(handoff, "fix_ident", "")
+                    and getattr(handoff, "fix_ident", "")
+                    == getattr(first, "fix_ident", ""))
+        if not same_fix and getattr(handoff, "has_fix", False)                 and getattr(first, "has_fix", False):
+            same_fix = haversine_nm(handoff.lat, handoff.lon,
+                                    first.lat, first.lon) < 0.05
+        if same_fix:
+            # The transition's last leg is the flight into the final's
+            # initial fix, not another point to steer through. Keeping
+            # both rows duplicated the fix in the built path -- LECO's
+            # RNAV-A begins CO05W twice -- which made the profile index
+            # and the pursuit point depend on a zero-length leg.
+            transition_legs = transition_legs[:-1]
+    published = transition_legs + final_legs
     if published:
         from .procedure_legs import ProcedureTransition, build_path
         try:

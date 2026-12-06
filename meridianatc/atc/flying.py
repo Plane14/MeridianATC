@@ -143,6 +143,10 @@ class Performance:
     # its own limits says them; one that does not gets these.
     pos_g: float = 0.0
     neg_g: float = 0.0
+    # Total-airframe cruise fuel flow in pounds per hour where a POH or
+    # usable class figure is known. Zero means the fuel planner falls
+    # back to propulsion-class estimates.
+    cruise_fuel_pph: float = 0.0
 
 
 AIRLINER = Performance(pos_g=2.5, neg_g=-1.0)
@@ -160,25 +164,38 @@ LIGHT = Performance(
     approach_kt=70.0, braking_kt_s=3.5, pattern_agl_ft=1000.0,
     pos_g=3.8, neg_g=-1.5)
 
+POWERED_LIFT = Performance(
+    turn_rate=RATE_LIGHT, climb_fpm=1200.0, descend_fpm=1100.0,
+    accelerate_kt_s=2.8, decelerate_kt_s=2.4, takeoff_kt_s=3.0,
+    taxi_kt=10.0, rotate_kt=65.0, climb_kt=110.0, cruise_kt=160.0,
+    approach_kt=70.0, braking_kt_s=4.0, pattern_agl_ft=1000.0,
+    pos_g=2.5, neg_g=-0.5)
+
 # Which types fly like what. Anything unlisted is judged by the company it
 # keeps: a flight with an operator is an airliner, a registration is not.
 _LIGHT_TYPES = frozenset({
     "C152", "C172", "C182", "PA28", "P28A", "PA34", "DA40", "DA42", "DA62",
-    "SR22", "BE36", "TB20", "AT3", "R44", "C25A",
+    "SR22", "BE36", "TB20", "AT3", "R44", "R22", "CBRI", "B47J", "C25A",
     # X-Plane 12's piston natives: the Baron is the twin in a table that
     # judges by cabin rather than engines, the Cub and RV-10 its singles.
-    "BE58", "PA18", "RV10",
+    "BE58", "PA18", "RV10", "L5", "A103", "ASK21",
 })
 _TURBOPROP_TYPES = frozenset(
     {"AT76", "DH8D", "TBM9", "PC12",
      # King Air C90B and the Lancair Evolution: X-Plane 12's turboprops.
      "BE9L", "EVOT"})
+_POWERED_LIFT_TYPES = frozenset({
+    "V22", "A609", "AW69", "HAR", "AV8B", "ALIA", "A250",
+    "JBY4", "AMID", "JAS4", "MDNT",
+})
 
 
 def performance_for(type_code: str, light: bool = False) -> Performance:
     """How this type flies."""
     code = (type_code or "").upper()
-    if code in _LIGHT_TYPES:
+    if code in _POWERED_LIFT_TYPES:
+        base = POWERED_LIFT
+    elif code in _LIGHT_TYPES:
         base = LIGHT
     elif code in _TURBOPROP_TYPES:
         base = TURBOPROP
@@ -375,12 +392,7 @@ def ias_to_tas(ias_kt: float, altitude_ft: float) -> float:
 
 def wind_triangle(heading: float, airspeed_kt: float, wind_deg: float,
                   wind_kt: float) -> tuple[float, float]:
-    """Track and groundspeed for a heading through a wind.
-
-    ``wind_deg`` is the meteorological direction the wind comes from. The
-    answer is the vector sum of the aeroplane through the air and the air
-    over the ground.
-    """
+    """Track and groundspeed for a heading through a wind."""
     hdg = math.radians(heading)
     wdir = math.radians(wind_deg + 180.0)
     east = airspeed_kt * math.sin(hdg) + wind_kt * math.sin(wdir)
@@ -391,13 +403,7 @@ def wind_triangle(heading: float, airspeed_kt: float, wind_deg: float,
 
 def airspeed_from_ground(groundspeed_kt: float, track: float,
                          wind_deg: float, wind_kt: float) -> float:
-    """The airspeed implied by an observed ground track in this wind.
-
-    Live traffic reports motion over the ground. Subtracting the wind vector
-    gives the velocity through the air the flight model must adopt, so a
-    headwind arrival does not suddenly slow when control passes from the
-    feed to the model.
-    """
+    """The airspeed implied by an observed ground track in this wind."""
     if wind_kt <= 0.1 or groundspeed_kt <= 0.0:
         return max(0.0, groundspeed_kt)
     trk = math.radians(track)
@@ -411,12 +417,7 @@ def airspeed_from_ground(groundspeed_kt: float, track: float,
 
 def heading_on_course(course: float, airspeed_kt: float, wind_deg: float,
                       wind_kt: float) -> float:
-    """The heading that makes the ground track ``course`` in this wind.
-
-    A few fixed-point iterations are enough at ordinary crosswinds and stay
-    well behaved as the crosswind approaches the aeroplane's whole airspeed,
-    where no exact correction exists.
-    """
+    """The heading that makes the ground track ``course`` in this wind."""
     if wind_kt <= 0.1 or airspeed_kt <= 1.0:
         return course % 360.0
     heading = course % 360.0
@@ -431,14 +432,7 @@ def heading_on_course(course: float, airspeed_kt: float, wind_deg: float,
 
 
 def _airspeed_of(flight) -> float:
-    """The speed through the air a flight state is carrying.
-
-    Older callers and the live-traffic adapters only ever set
-    ``ground_speed_kt``. With no wind, or on the ground, the two are the
-    same number, so adopting that value keeps those callers exact while
-    letting the airborne energy model preserve the distinction once wind
-    has separated them.
-    """
+    """The speed through the air a flight state is carrying."""
     ground = max(0.0, float(getattr(flight, "ground_speed_kt", 0.0) or 0.0))
     air = max(0.0, float(getattr(flight, "air_speed_kt", 0.0) or 0.0))
     wind = float(getattr(flight, "wind_kt", 0.0) or 0.0)
@@ -461,10 +455,10 @@ def step(flight, target: Target, performance: Performance, dt: float,
     With ``energy`` the numbers are coupled the way an airframe couples
     them: a climb spends the acceleration, a descent lends it, a dirty
     wing drags the speed to the approach figure, turns cost what the bank
-    allows, and a wind blows the track off the heading. ``air_speed_kt`` is
-    the airframe's speed through the air; ``ground_speed_kt`` and ``track``
-    are what the wind makes of it over the ground. ``energy=False`` is the
-    old integrator, kept for a model or a test that wants it.
+    allows, and a wind blows the track off the heading. ``ground_speed_kt``
+    is the speed through the air in that case; the track and the rate over
+    the ground are what the wind makes of it. ``energy=False`` is the old
+    integrator, kept for a model or a test that wants it.
     """
     if dt <= 0.0:
         return

@@ -67,6 +67,45 @@ def test_unusable_visibility_never_meets_approach_minima(visibility):
     assert choice.kind == "ILS"
 
 
+
+
+def test_a_circling_only_rnav_is_not_mistaken_for_nothing_published():
+    """LECO's RNP RWY 03/VPT is coded RNAV-A because its instrument final
+    is offset from the runway. Runway 03 therefore has no straight-in row,
+    but it is not a visual-only end: the circling-only RNAV is the
+    procedure the arrival is cleared for."""
+    weather = SimpleNamespace(visibility_sm=10, clouds=[("BKN", 5000)])
+    field = approaches.FieldApproaches("LECO")
+    field.add_procedure(approaches.Approach(
+        "RNAV", "", suffix="A", lines=frozenset({"LNAV"})))
+    choice = approaches.plan(field, "03", weather, region="icao",
+                             airliner=False)
+    assert choice.kind == "RNAV"
+    assert choice.circle_to == "03"
+    assert choice.line == "LNAV"
+    asked = approaches.plan(field, "03", weather, region="icao",
+                            airliner=False, requested="RNAV")
+    assert asked.kind == "RNAV"
+    assert asked.circle_to == "03"
+
+
+def test_a_grass_runway_without_ils_evidence_is_not_given_an_invented_ils():
+    """EDPC is grass 16/34 in the static data; unknown is not permission to
+    imagine a localizer there."""
+    from meridianatc.atc.controller import ControllerBrain
+
+    brain = ControllerBrain.__new__(ControllerBrain)
+    runway = SimpleNamespace(
+        le_ident="16", he_ident="34", le_ils="", he_ils="",
+        le_ils_kind="", he_ils_kind="", is_hard=False)
+    brain.navdb = SimpleNamespace(
+        runway_source=lambda ident: "db",
+        runways=lambda ident: [runway])
+    assert brain._sim_ils("EDPC", "16") is False
+    choice = approaches.plan(None, "16", None, ils=False)
+    assert choice.kind == "RNAV"
+
+
 def test_visibility_minima_boundaries_and_missing_weather():
     weather = SimpleNamespace(visibility_sm=10, clouds=[("BKN", 5000)])
     assert approaches._visual_weather(weather)
@@ -252,7 +291,7 @@ def test_fo_checklist_switches_cover_the_named_levers():
     assert fo._switch_for(None, "ap_altitude_ft", 4000)
     fo._dir.altitude.assert_called_once_with(4000.0)
     assert fo._switch_for(None, "ap_heading_deg", 210)
-    fo._dir.heading.assert_called_once_with(210.0)
+    fo._dir.heading_bug.assert_called_once_with(210.0)
     # Gauges have no switch behind them: a "positive climb" check
     # verifies the climb, it cannot fly one.
     assert not fo._switch_for(None, "vertical_speed_fpm", 300)

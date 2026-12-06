@@ -1,0 +1,60 @@
+{
+  "_comment": "X-Plane 12 BETA Technologies ALIA-250 electric CTOL/VTOL powered-lift checklists.",
+  "source": "X-Plane 12 ALIA-250 operating guide",
+  "simulator": "xplane",
+  "match": ["alia", "a250", "alia-250", "beta alia"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Battery and HV packs", "response": "on, balanced", "accept": ["on", "check"], "check": { "var": "battery_master", "op": "eq", "value": true } }
+      ]
+    },
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Anti-collision beacon", "response": "on", "accept": ["on"], "check": { "var": "beacon_light", "op": "eq", "value": true } },
+        { "challenge": "Avionics", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Lift and pusher motors", "response": "armed and idle", "accept": ["check"] },
+        { "challenge": "Altimeter", "response": "set", "accept": ["set", "value"], "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Strobes and landing light", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Transponder", "response": "alt", "accept": ["set", "on"], "check": { "var": "transponder_state", "op": "in", "value": [3, 4] } }
+      ]
+    },
+    "after_takeoff": {
+      "title": { "en": "after takeoff", "fr": "après décollage" },
+      "items": [
+        { "challenge": "Lift rotors", "response": "stowed in pusher cruise", "accept": ["check"] }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Lift rotors", "response": "transitioned, green", "accept": ["check", "green"] },
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

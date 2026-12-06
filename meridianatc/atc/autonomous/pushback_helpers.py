@@ -1,0 +1,617 @@
+from __future__ import annotations
+
+import contextlib
+
+from ._shared import (
+    AutonomousPhase,
+    FlightSession,
+    log,
+    real_adapter,
+    time,
+)
+
+
+class PushbackHelpersMixin:
+    # -- helpers kept from the original ----------------------------------------
+
+    def _compute_aircraft_performance(self, session: FlightSession) -> None:
+        """Compute aircraft range and performance for chain flight planning."""
+        type_code = session.aircraft.type_code.upper()
+        self.state.aircraft_type = type_code
+        self.state.aircraft_floats = bool(
+            getattr(session.aircraft, "on_floats", False))
+
+        ranges = {
+            "C152": 350, "C172": 550, "C182": 750, "C208": 800,
+            # X-Plane 12's small natives and BETA's electric powered
+            # lift: chain planning figures, not traffic-table rows.
+            "A103": 100, "L5": 250, "ALIA": 250, "A250": 250,
+            "PA18": 300, "R22": 300, "RV10": 700, "BE9L": 1000,
+            "EVOT": 900, "SF50": 1000, "F4": 1400, "F14": 1600,
+            "MD82": 2000,
+            "PA28": 500, "PA34": 700, "DA40": 600, "DA42": 800,
+            "SR22": 700, "BE36": 800, "TB20": 700,
+            "TBM9": 1500, "PC12": 1300, "AT76": 800, "DH8D": 900,
+            "C25A": 1200, "C25C": 1400, "C700": 1800,
+            "C525": 1500, "C560": 1800, "C680": 2200, "C750": 2500,
+            "E55P": 1500, "E50P": 1800, "F2TH": 2000, "F900": 2500,
+            "GLEX": 3500, "GLF5": 3500, "GLF6": 4000, "G280": 2000,
+            "H25B": 1800, "LJ45": 1800, "LJ60": 2000,
+            "A319": 3200, "A320": 3000, "A321": 3000, "A20N": 3500, "A21N": 3500,
+            "B737": 2800, "B738": 3000, "B739": 3000, "B38M": 3500, "B39M": 3500,
+            "B752": 3500, "B753": 3300,
+            "A332": 5500, "A333": 5500, "A339": 6000, "A343": 6500, "A346": 7000,
+            "A359": 7000, "A35K": 8000, "A388": 8000,
+            "B763": 5500, "B764": 5500, "B772": 5500, "B77W": 7500, "B77L": 8500,
+            "B77X": 8000, "B788": 7500, "B789": 7500, "B78X": 6500,
+            "B744": 7000, "B748": 7500,
+            "CRJ7": 1500, "CRJ9": 1500, "CRJX": 1500,
+            "E170": 1800, "E175": 1800, "E190": 2200, "E195": 2200,
+        }
+
+        # The perftable's own row first -- it is the maintained source of
+        # still-air ranges -- then the local list, which carries the
+        # business jets and heavies the perftable does not. The class
+        # figure is last: a profile says what the flight looks like, not
+        # what the aeroplane is, and an airliner flight on a piston twin
+        # used to give the Baron two and a half thousand miles of legs.
+        from .. import perftable
+
+        perf = perftable.type_perf(type_code)
+        range_nm = perf.range_nm if perf else 0.0
+        if not range_nm:
+            range_nm = ranges.get(type_code, 0)
+        if not range_nm:
+            for prefix, r in ranges.items():
+                if type_code.startswith(prefix):
+                    range_nm = r
+                    break
+        if not range_nm:
+            # A type nobody lists takes the class figure -- but the class
+            # of airframe the simulator says it is, not the flight's
+            # profile: an unknown piston twin or rotorcraft does not fly
+            # an airliner's legs.
+            from .. import aircraft_class as ac
+
+            cls = ""
+            try:
+                state = self.get_state()
+                if state is not None:
+                    cls = ac.of_state(state).name
+            except Exception:
+                pass
+            if not cls:
+                # No-sim sessions often have no connected simulator state at
+                # the moment chain planning runs. The type designator is still
+                # hard evidence; without it every unknown type fell through as
+                # a 2,500-mile "airliner", PA-18 and King Air alike.
+                cls = ac.classify(type_code).name
+            light = cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.HELICOPTER,
+                             ac.POWERED_LIFT)
+            range_nm = perftable.range_for(type_code, light=light)
+            if cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
+                range_nm = min(range_nm, 1200.0)
+
+        self.state.aircraft_range_nm = range_nm
+        log.info("Aircraft %s: estimated range %d NM", type_code, range_nm)
+
+    def _transition(self, new_phase: AutonomousPhase, *, reason: str = "deterministic") -> None:
+        """Transition to a new autonomous phase, with its provenance."""
+        log.info("Autonomous phase: %s -> %s (%s)",
+                 self.state.phase.value, new_phase.value, reason)
+        try:
+            from ...logs import decision
+            decision("autonomous_phase", previous=self.state.phase.value,
+                     phase=new_phase.value, reason=reason)
+        except Exception:
+            pass
+        self.state.phase_reason = reason
+        self.state.previous_phase = self.state.phase
+        self.state.phase = new_phase
+        self.state.phase_entered_at = time.monotonic()
+        self.state.sub = ""
+        self.state.sub_entered_at = time.monotonic()
+        d = getattr(self, "_dir", None)
+        adapter = real_adapter(d) if d is not None else None
+        if adapter is not None:
+            with contextlib.suppress(Exception):
+                adapter.on_phase(new_phase.value, state=getattr(self, "_last_state", None))
+        self._emit("info", f"Autonomous: {new_phase.value}", f"autonomous.phase.{new_phase.value}")
+
+    def _set_error(self, message: str) -> None:
+        """Set error state, with the deterministic fallback named."""
+        self.state.error_message = message
+        self.state.error_count += 1
+        rotorcraft = bool(getattr(self, "_is_helicopter", False)
+                          or getattr(self, "_heli", None) is not None)
+        airborne = self.state.phase not in (
+            AutonomousPhase.PREFLIGHT, AutonomousPhase.PUSHBACK,
+            AutonomousPhase.REQUEST_CLEARANCE, AutonomousPhase.TAXI_OUT,
+            AutonomousPhase.HOLDING_SHORT, AutonomousPhase.LINE_UP,
+            AutonomousPhase.PARKED, AutonomousPhase.SHUTDOWN)
+        try:
+            from ..assurance import choose_fallback
+            fallback = choose_fallback(
+                rotorcraft=rotorcraft, airborne=airborne,
+                rotor_failed="rotor" in message.lower(),
+                engine_failed="engine" in message.lower())
+            self.state.fallback_action = fallback.name
+            try:
+                from ...logs import decision
+                decision("autonomous_fallback", phase=self.state.phase.value,
+                         rotorcraft=rotorcraft, airborne=airborne,
+                         action=fallback.name, intent=fallback.intent,
+                         reason=message)
+            except Exception:
+                pass
+            log.error("autonomous flight error in %s: %s; fallback=%s",
+                      self.state.phase.value, message, fallback.name)
+        except Exception:
+            log.error("autonomous flight error in %s: %s",
+                      self.state.phase.value, message)
+        self._transition(AutonomousPhase.ERROR, reason="error_fallback")
+
+    def _emit(self, kind: str, text: str, key: str = "") -> None:
+        """Emit an event."""
+        # An event the pilot sees is not a log line: a rejected takeoff's
+        # reason used to reach the panel and leave nothing in the log to
+        # explain why the aeroplane stopped.
+        if kind in ("error", "warning"):
+            log.warning("%s", text)
+        self.on_event(kind, text, "Autonomous", key=key)
+
+    def _ensure_systems_on(self, state) -> None:
+        """Ensure battery, avionics, and essential systems are on."""
+        adapter = real_adapter(self.director)
+        if adapter is not None and adapter.ensure_systems(
+                state, powered=bool(getattr(state, "battery_master", False))):
+            return
+        if not getattr(state, "battery_master", False):
+            self._send_event(b"MASTER_BATTERY_SET", 1)
+        self.director.battery(True)
+        self.director.avionics(True)
+
+    def _start_engines(self, state) -> None:
+        """Start engines using fuel, ignition, and starter controls."""
+        out, seen = self._engines_out(state)
+        if seen and not out:
+            return
+        adapter = real_adapter(self.director)
+        if adapter is not None and adapter.start_engines(state):
+            return
+        from .. import aircraft_class as ac
+
+        cls = getattr(self, "_aircraft_class", "")
+        count = max(1, int(getattr(state, "engine_count", 0) or 1))
+        d = self.director
+        # Ensure fuel pumps and magnetos/ignition are energized directly rather than
+        # relying exclusively on async checklists when immersion is disabled.
+        for idx in range(1, min(count, 4) + 1):
+            d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
+        if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
+            self._prop_levers()
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"IGNITION_KEY:{idx}", 3.0)
+                d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 1.0)
+                d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 1.0)
+        elif cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
+            # Keep condition at low idle/cutoff while cranking rather than slamming HIGH IDLE pre-light.
+            d.prop(1.0)
+            d.condition(1.0)
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
+        else:
+            self._prop_levers()
+        if out >= seen:
+            self._send_event(b"ENGINE_AUTO_START", 1)
+            d.all_starters(True)
+        else:
+            # Start any remaining unlit engine individually via write + starters
+            # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
+            for idx in range(1, count + 1):
+                running = (
+                    getattr(state, "engines_running", None)
+                    if idx == 1 else getattr(state, f"eng{idx}_combustion", None)
+                )
+                if running is False:
+                    d.write(f"STARTER:{idx}", 1.0)
+            d.all_starters(True)
+
+    def _release_parking_brake(self) -> None:
+        self._send_event(b"PARKING_BRAKE_SET", 0)
+        self.director.parking_brake(False)
+
+    def _set_parking_brake(self) -> None:
+        self._send_event(b"PARKING_BRAKE_SET", 1)
+        self.director.parking_brake(True)
+
+    def _pushback_skippable(self) -> bool:
+        """Whether this aeroplane can leave the stand under its own power
+        when no tug ever answers: a light single or twin on a ramp taxis
+        straight out, where an airliner nose-in at a gate cannot. The
+        class comes from the aircraft table; anything heavier stays an
+        error so a real failure is never silently taxied through a
+        building."""
+        from .. import aircraft_class as ac
+        return getattr(self, "_aircraft_class", "airliner") in (
+            ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
+            ac.HELICOPTER)
+
+    def _powerout_possible(self, state) -> bool:
+        """Whether a light aeroplane can drive forward out of this stand.
+
+        Most GA tie-downs and ramp marks are not airliner gates: nobody
+        calls a tug for a Cirrus whose first taxiway node is already in
+        front of it. X-Plane's own push commands are explicitly airliner
+        pushbacks, so waiting for that service at such a stand waits on
+        equipment the operation never had. The graph, not the mere
+        aircraft class, makes the decision: the stand must be a ramp or
+        tie-down, and its first taxi node must lie within the forward
+        quarter-sphere the pilot can turn into while rolling out. A
+        nose-in mark, a gate, or a missing layout still uses the tug
+        path.
+        """
+        if not self._pushback_skippable():
+            return False
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        heading = getattr(state, "heading_true", None)
+        if lat is None or lon is None or heading is None:
+            return False
+        airport = (getattr(self.session, "departure", None)
+                   or self._get_current_airport())
+        runway = getattr(self.session, "departure_runway", "") or ""
+        brain = getattr(self, "brain", None)
+        ask = getattr(brain, "ground_layout", None)
+        if airport is None or self.navdb is None or not callable(ask):
+            return False
+        try:
+            from ...navdata.build import bearing_deg
+            from .. import taxi as taxiplan
+            layout = ask(airport.ident)
+            if layout is None:
+                return False
+            x, z = layout.to_xy(float(lat), float(lon))
+            stand = taxiplan.stand_under(layout, x, z)
+            if stand is None or stand.gate:
+                return False
+            points = []
+            if runway:
+                lines = taxiplan.runway_lines(
+                    layout, self.navdb.runways(airport.ident))
+                plan, why = taxiplan.plan_departure(
+                    layout, float(lat), float(lon), runway, lines)
+                points = list(getattr(plan, "points", ()) or ())
+                if plan is None or len(points) < 2:
+                    return False
+            else:
+                # A VFR departure has often not been told its runway when
+                # the engines come on: the clearance is a departure out of
+                # the zone, not "runway 15". Power-out is a property of the
+                # stand, not of that runway, so use the stand's own first
+                # taxi link.
+                edges = layout.edges.get(("k", stand.index), ())
+                for node, _length, is_runway, _name in edges:
+                    if is_runway or node not in layout.xy:
+                        continue
+                    nlat, nlon = layout.to_latlon(*layout.xy[node])
+                    points = [(float(lat), float(lon)), (nlat, nlon)]
+                    break
+                if len(points) < 2:
+                    return False
+            bearing = bearing_deg(float(lat), float(lon),
+                                  points[1][0], points[1][1])
+            turn = abs(((bearing - float(heading) + 540.0) % 360.0)
+                       - 180.0)
+            # A free-castering light aeroplane can power out through a
+            # much tighter turn than a steerable gear can make without
+            # dragging the nosewheel: the inside brake pivots it in its
+            # own length. Salzburg's ramp 1 puts the first taxi node
+            # about 135 degrees off the SR22's nose, and that is still
+            # an ordinary GA power-out on an open apron, not an airliner
+            # tug job. A steerable aeroplane keeps the forward-quarter
+            # rule: without the castering pivot a turn that large is as
+            # likely to be a nose-in mark as a way out.
+            from .. import tailwheel
+            limit = 150.0 if tailwheel.is_castoring(state) else 75.0
+            return turn <= limit
+        except Exception:
+            log.debug("could not decide a power-out departure", exc_info=True)
+            return False
+
+    def _plan_pushback(self, state) -> None:
+        """Brief the push from the taxiway geometry before the tug is called.
+
+        Real crews are given -- or agree -- how the push ends: facing which
+        way, and roughly where the tug lets go. The departure taxi route is
+        not issued yet, but the same airport graph and departure runway are
+        enough to plan the first taxi leg. The first point beyond the stand
+        is the release point; the next leg is the nose direction. Without a
+        usable graph there is no honest direction to invent: the push stays
+        straight and ends on distance clear of the stand, not on a clock.
+        """
+        s = self.state
+        if s.push_end_lat or s.push_end_lon or s.push_target_heading >= 0.0:
+            return
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        heading = getattr(state, "heading_true", None)
+        if lat is None or lon is None:
+            return
+        s.push_start_lat = float(lat)
+        s.push_start_lon = float(lon)
+        s.push_direction = "straight"
+        s.push_target_heading = -1.0
+        # A safe push length where no stand geometry exists: enough for a
+        # light aeroplane to be wholly off the parking mark, and for an
+        # airliner gate to be clear of the stand box. It is a physical
+        # distance, unlike the old fixed thirty-second shove.
+        s.push_distance_m = 22.0 if self._pushback_skippable() else 45.0
+        airport = (getattr(self.session, "departure", None)
+                   or self._get_current_airport())
+        runway = getattr(self.session, "departure_runway", "") or ""
+        brain = getattr(self, "brain", None)
+        if airport is not None and not runway and brain is not None:
+            # At an uncontrolled or advisory field nobody has issued the
+            # departure runway yet, but the crew still briefs the push for
+            # the runway it expects to use. Use the field's one runway-in-use
+            # answer rather than inventing a second wind calculation here.
+            try:
+                weather_for = getattr(brain, "weather_for", None)
+                decide = getattr(brain, "_departure_runway", None)
+                weather = weather_for(airport.ident) if callable(weather_for) else None
+                if callable(decide):
+                    runway = decide(airport, weather)
+            except Exception:
+                log.debug("could not choose a runway for the pushback brief",
+                          exc_info=True)
+        ask = getattr(brain, "ground_layout", None)
+        if airport is None or not runway or self.navdb is None \
+                or not callable(ask):
+            return
+        try:
+            from ...navdata.build import bearing_deg, haversine_nm
+            from .. import taxi as taxiplan
+            layout = ask(airport.ident)
+            if layout is None:
+                return
+            lines = taxiplan.runway_lines(
+                layout, self.navdb.runways(airport.ident))
+            plan, _why = taxiplan.plan_departure(
+                layout, float(lat), float(lon), runway, lines)
+            points = list(getattr(plan, "points", ()) or ())
+            if plan is None or len(points) < 2:
+                return
+            end_lat, end_lon = points[1]
+            s.push_end_lat = float(end_lat)
+            s.push_end_lon = float(end_lon)
+            s.push_distance_m = max(
+                12.0,
+                haversine_nm(float(lat), float(lon), end_lat, end_lon)
+                * 1852.0)
+            if len(points) >= 3:
+                target = bearing_deg(end_lat, end_lon,
+                                     points[2][0], points[2][1])
+            elif heading is not None:
+                target = float(heading)
+            else:
+                return
+            s.push_target_heading = float(target) % 360.0
+            if heading is None:
+                return
+            turn = ((s.push_target_heading - float(heading) + 540.0)
+                    % 360.0) - 180.0
+            if turn >= 20.0:
+                s.push_direction = "nose_right"
+            elif turn <= -20.0:
+                s.push_direction = "nose_left"
+            # The controller/ramp path and the FO's own fallback both read
+            # the same brief: an approval that calls the tug cannot lose
+            # the direction merely because the radio, not the FO, started it.
+            self.session.pushback_direction = s.push_direction
+            self.session.pushback_target_heading = s.push_target_heading
+        except Exception:
+            log.debug("could not plan the pushback direction", exc_info=True)
+
+    def _pushback_complete(self, state) -> bool:
+        """Whether the tug has reached the briefed release point.
+
+        Completion is positional and directional, never elapsed time. Where
+        the graph named a release point, arriving inside a few metres of it
+        completes the push; where it did not, the planned stand-clear
+        distance is the release. The distance overshoot bound is only a
+        geometry fallback for a curved tug path whose endpoint estimate was
+        poor -- the aeroplane is never let go merely because seconds passed.
+        """
+        s = self.state
+        lat = getattr(state, "latitude", None)
+        lon = getattr(state, "longitude", None)
+        if lat is None or lon is None or not s.push_start_lat:
+            return False
+        try:
+            from ...navdata.build import haversine_nm
+            travelled = haversine_nm(s.push_start_lat, s.push_start_lon,
+                                     float(lat), float(lon)) * 1852.0
+            planned = max(12.0, float(s.push_distance_m or 0.0))
+            if s.push_end_lat or s.push_end_lon:
+                remaining = haversine_nm(float(lat), float(lon),
+                                         s.push_end_lat, s.push_end_lon) * 1852.0
+                there = remaining <= 10.0 or travelled >= planned
+            else:
+                there = travelled >= planned
+            if not there:
+                return False
+            # The release is both where and facing the way the crew briefed.
+            # A push at the point but still swinging keeps turning; one whose
+            # tug path cannot quite make the briefed heading is still let go
+            # after a modest geometric overshoot rather than held forever.
+            heading = getattr(state, "heading_true", None)
+            if s.push_direction in ("nose_left", "nose_right") \
+                    and s.push_target_heading >= 0.0 and heading is not None:
+                error = abs(((s.push_target_heading - float(heading) + 540.0)
+                            % 360.0) - 180.0)
+                return error <= 25.0 or travelled >= planned * 1.15
+            return True
+        except Exception:
+            log.debug("could not measure pushback completion", exc_info=True)
+            return False
+
+    def _request_pushback(self, state=None) -> None:
+        """Request pushback through the ramp, then the simulator's own tug."""
+        if state is not None:
+            self._plan_pushback(state)
+        direction = self.state.push_direction
+        heading = (self.state.push_target_heading
+                   if self.state.push_target_heading >= 0.0 else None)
+        # The tug cannot move the aeroplane with the parking brake set,
+        # but a tug still on its way is no reason to release it: the brake
+        # that held the start holds the wait too, and comes off only once
+        # the tug is attached -- an idling aeroplane creeps without it.
+        # The brake goes back on again after the push has stopped.
+        ground = getattr(self.brain, "ground", None)
+        if ground is not None:
+            try:
+                try:
+                    said = ground.start_pushback(
+                        direction=direction, heading=heading)
+                except TypeError:
+                    said = ground.start_pushback()
+            except Exception as e:
+                log.debug("ramp pushback request failed: %s", e)
+            else:
+                if said:
+                    log.info("autonomous pushback: %s", said)
+                    self._emit("info", said, "autonomous.pushback")
+                    return
+        if self.sim is not None and getattr(self.sim, "connected", False):
+            try:
+                start = self.sim.pushback
+                try:
+                    started = start(direction=direction, heading=heading)
+                except TypeError:
+                    started = start()
+                if started:
+                    log.info("autonomous pushback: simulator tug %s",
+                             direction)
+                    return
+            except Exception as e:
+                log.debug("simulator pushback failed: %s", e)
+        if self.director.pushback(direction=direction, heading=heading):
+            log.info("autonomous pushback: director event %s", direction)
+
+    def _request_clearance_via_fo(self) -> bool:
+        """The clearance or the release the flight's rules need, asked
+        for through the first officer. True when the call went out on
+        the frequency; a refused one is asked again."""
+        return self._fo_say("clearance" if self.session.ifr else "vfr")
+
+    def _engage_climb(self, state) -> None:
+        """The climb's guidance, once the initial climb is flown."""
+        target = self._altitude_target(state)
+        assigned_hdg = self.session.assigned_heading
+        speed = self._speed_target(state)
+        if self._ap_mode == "managed":
+            d = self.director
+            d.autopilot(True)
+            self.state.ap_master = True
+            if assigned_hdg is not None:
+                d.heading(assigned_hdg)
+                self.state.ap_hdg_mode = True
+            else:
+                own = self._route_lateral(state)
+                if own >= 0.0:
+                    d.heading(own)
+                    self.state.ap_hdg_mode = True
+            d.speed(speed)
+            d.airspeed_hold(True)
+            # Speed hold only drives the levers where an autothrottle is
+            # armed -- aircraft.cfg's autothrottle_arming_required makes
+            # the arm a separate ask, sent once and only while the sim
+            # says the AT is not already live.
+            if not getattr(state, "autothrottle", False):
+                d.autothrottle_arm()
+            if target:
+                d.altitude(target)
+            if getattr(self.sim, "flc_pitch_only", False) is True:
+                # X-Plane's level-change is a pitch-for-speed mode, not a
+                # vertical path hold. Leaving the first seconds after
+                # engagement to it hands the aeroplane a mode probe while
+                # the stick has already been centred -- the shallow or
+                # negative climb seen at liftoff. VS owns the pitch here,
+                # exactly as the following climb ticks already fly it.
+                d.vertical_speed(self.performance.climb_fpm)
+                d.vs_hold(True)
+                self.state.ap_vs_mode = True
+            else:
+                d.level_change(True)
+            self._manage_throttle(state, speed)
+        else:
+            self._apply_flight_director(
+                state, altitude=target,
+                vs_fpm=self.performance.climb_fpm,
+                heading=(assigned_hdg if assigned_hdg is not None
+                         else self._route_lateral(state)),
+                speed_kt=speed)
+
+    def _level_off_at_cruise(self, state) -> None:
+        """Level off at cruise altitude."""
+        # FLCH off first, before the holds go on: the mode left engaged
+        # past altitude capture keeps the levers at the climb/descent
+        # extremes it was flying -- idle where it levelled off -- and
+        # the speed decays toward the stall before the holds pull the
+        # aeroplane out of it (the mode is for the level *change*; the
+        # cruise belongs to ALT + SPD).
+        self.director.level_change(False)
+        self.director.alt_hold(True)
+        own = self._route_lateral(state)
+        if own >= 0.0:
+            self.director.heading(own)
+        self.director.airspeed_hold(True)
+        self.director.speed(self._speed_target(state))
+        if not getattr(state, "autothrottle", False):
+            self.director.autothrottle_arm()
+        self.director.vs_hold(False)
+        self.state.ap_alt_mode = True
+        self.state.ap_speed_mode = True
+
+    def _shutdown_engines(self) -> None:
+        """Shutdown engines cleanly across piston, turboprop, jet, and custom models."""
+        d = self.director
+        state = getattr(self, "_last_state", None)
+        adapter = real_adapter(d)
+        if adapter is not None:
+            try:
+                if adapter.shutdown_engines(state):
+                    return
+            except Exception:
+                pass
+        count = max(1, int(getattr(state, "engine_count", 0) or 1)) if state is not None else 2
+        d.throttle_cut()
+        d.throttle_idle()
+        d.mixture(0.0)
+        d.condition(0.0)
+        for idx in range(1, min(count, 4) + 1):
+            d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 0.0)
+            d.write(f"IGNITION_KEY:{idx}", 0.0)
+            d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 0.0)
+            d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 0.0)
+            d.write(f"TURB ENG IGNITION SWITCH:{idx}", 0.0)
+        self._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
+
+    def _send_event(self, event_name: bytes, value: int) -> bool:
+        """Send a SimConnect event."""
+        if not self.sim or not self.sim.connected:
+            return False
+        try:
+            return self.sim._send(event_name, value)
+        except Exception as e:
+            warned = getattr(self, "_event_warned", None)
+            if warned is None:
+                warned = self._event_warned = set()
+            if event_name not in warned:
+                warned.add(event_name)
+                log.warning("Failed to send event %s: %s", event_name, e,
+                            exc_info=True)
+            return False
+
+

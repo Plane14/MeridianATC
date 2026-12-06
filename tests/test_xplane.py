@@ -737,7 +737,7 @@ def test_engine_attachment_and_msfs_only_guards(monkeypatch, xp):
                  "simwatch", "facilities", "gsx", "traffic"):
         setattr(engine, name, Mock())
     factory = Mock(return_value=link)
-    monkeypatch.setattr(module.x_the_simulator_link, "open_source", factory)
+    monkeypatch.setattr(module.sim_link, "open_source", factory)
     assert engine.attach_simulator()
     assert engine.source is link and engine.autonomous_flight.sim is link
     engine.autonomous_flight.enable.assert_called_once()
@@ -762,7 +762,7 @@ def test_failed_engine_attachment_keeps_previous_source(monkeypatch):
     engine = module.Engine.__new__(module.Engine)
     engine.config = Config()
     engine.source = previous = Mock()
-    monkeypatch.setattr(module.x_the_simulator_link, "open_source", lambda **kwargs: sources.ManualSource())
+    monkeypatch.setattr(module.sim_link, "open_source", lambda **kwargs: sources.ManualSource())
     assert not engine.attach_simulator()
     assert engine.source is previous
     previous.close.assert_not_called()
@@ -941,6 +941,31 @@ def test_xplane_acf_castoring_checkbox_outranks_steering_travel(tmp_path):
                    encoding="utf-8")
     values = acf_design_values("Aircraft/Test/test.acf", roots=[tmp_path])
     assert values["castoring_wheel"] is False
+
+
+def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
+    """Stock S76 live: prop/design RPM is 313/313 on a healthy rotor.
+    N2 is the free turbine, surging and drooping with fuel metering while
+    rotor inertia keeps Nr stable; governing Nr to N2 oscillated power."""
+    server, link = xp
+    server.values.update({
+        EXTRA["helicopter"]: 1.0,
+        EXTRA["prop_type0"]: 3.0,
+        EXTRA["prop_type1"]: 5.0,
+        EXTRA["prop_rpm0"]: 322.5,
+        EXTRA["acf_des_rpm0"]: 313.0,
+        EXTRA["prop_rpm1"]: 1897.0,
+        EXTRA["acf_des_rpm1"]: 100.0,
+        EXTRA["n2_0"]: 91.0,
+        EXTRA["trq_nm"]: 6200.0,
+        EXTRA["trq_red_hi_ftpds"]: 110.0,
+        EXTRA["acf_max_trq_nm"]: 20557.0,
+    })
+    assert link.connect()
+    eventually(lambda: "n2_0" in link._values)
+    state = link.read()
+    assert state.rotor_rpm_pct == pytest.approx(322.5 / 313.0 * 100.0)
+    assert state.eng_torque_pct == pytest.approx(6200.0 / 20557.0 * 100.0)
 
 def test_a_turbine_helicopter_uses_jet_fuel_weight(xp):
     """The helicopter override renumbers a free turbine as helo-turbine;

@@ -42,7 +42,7 @@
     var FAILS_BEFORE_VEIL = 2;
 
     // How many transmissions the conversation shows.
-    var LINES = 5;
+    var LINES = 40;
 
     // The field's stations are asked for again this often while the Flight
     // tab is open: they change when the field does, not every half second.
@@ -119,6 +119,7 @@
     var timer = null;
     var lastFeed = '';
     var lastPhase = null;
+    var phrasesLoaded = false;
     var stationsFor = '';
     var stationsAt = 0;
     var stations = [];
@@ -307,6 +308,36 @@
         text(el.standbyName, radio.standby_station ? radio.standby_station + ' ·' : '');
         text(el.standby, mhz(standby));
         cls(el.swap, 'wa-switch' + (standby ? '' : ' is-off'));
+
+        var pos = state.position || {};
+        var fl = state.flight || {};
+        text(el.com2Badge, 'COM2 ' + mhz(radio.com2 || 0));
+        text(el.atisBadge, 'ATIS ' + (state.atis_letter || '–'));
+        text(el.sqkBadge, 'SQK ' + (fl.squawk || pos.squawk || '----'));
+    }
+
+    function loadPhrases() {
+        request('GET', '/api/phrases', null, function (data) {
+            if (!data || !data.phrases) return;
+            for (var k in data.phrases) {
+                if (data.phrases.hasOwnProperty(k)) PHRASES[k] = data.phrases[k];
+            }
+            phrasesLoaded = true;
+            lastPhase = null;
+            paintReplies(((lastState && lastState.flight) || {}).phase || 'preflight');
+        });
+    }
+
+    function paintCpdlc(state) {
+        var cpd = (state && state.cpdlc) || {};
+        var pending = cpd.pending || cpd.uplink || null;
+        if (!el.cpdlc) return;
+        if (pending && (pending.text || typeof pending === 'string')) {
+            text(el.cpdlcText, typeof pending === 'string' ? pending : pending.text);
+            cls(el.cpdlc, 'wa-cpdlc is-shown');
+        } else {
+            cls(el.cpdlc, 'wa-cpdlc');
+        }
     }
 
     function paintStatus(state) {
@@ -404,6 +435,7 @@
             msg.appendChild(body);
             el.feed.appendChild(msg);
         }
+        el.feed.scrollTop = el.feed.scrollHeight;
     }
 
     // ------------------------------------------------------------- flight ---
@@ -777,6 +809,7 @@
         paintLink(state);
         paintFo(state);
         paintRadio(state);
+        paintCpdlc(state);
         paintStatus(state);
         paintReplies((state.flight || {}).phase || 'preflight');
         paintPtt(state);
@@ -788,6 +821,7 @@
             if (!state) return;
             // The settings carry the language: asked once the link is up,
             // again after it was lost, and every five seconds until answered.
+            if (fails >= FAILS_BEFORE_VEIL || !phrasesLoaded) loadPhrases();
             if (fails >= FAILS_BEFORE_VEIL
                     || (!settings && Date.now() - settingsAsked > 5000)) loadSettings();
             fails = 0;
@@ -843,13 +877,25 @@
             sliderKnob: 'wa-slider-knob', volumeValue: 'wa-volume-value',
             veil: 'wa-veil', veilDetail: 'wa-veil-detail', landing: 'wa-landing',
             landingWhere: 'wa-landing-where', landingRate: 'wa-landing-rate',
-            landingGrade: 'wa-landing-grade', landingRows: 'wa-landing-rows'
+            landingGrade: 'wa-landing-grade', landingRows: 'wa-landing-rows',
+            com2Badge: 'wa-com2-badge', atisBadge: 'wa-atis-badge', sqkBadge: 'wa-sqk-badge',
+            cpdlc: 'wa-cpdlc', cpdlcText: 'wa-cpdlc-text'
         };
         for (var name in ids) {
             if (ids.hasOwnProperty(name)) el[name] = $(ids[name]);
         }
         el.track = el.trackFill.parentNode;
         el.landing.addEventListener('click', hideLanding);
+        if (el.cpdlc) {
+            var cpdBtns = el.cpdlc.querySelectorAll('[data-cpdlc]');
+            for (var c = 0; c < cpdBtns.length; c++) {
+                (function (btn) {
+                    btn.addEventListener('click', function () {
+                        request('POST', '/api/cpdlc', { response: btn.getAttribute('data-cpdlc') }, tick);
+                    });
+                })(cpdBtns[c]);
+            }
+        }
 
         var tabs = el.tabs.querySelectorAll('.wa-tab');
         for (var i = 0; i < tabs.length; i++) {

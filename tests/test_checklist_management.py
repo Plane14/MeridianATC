@@ -7,8 +7,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc.autonomous.x_the_checklist_answered import (
-    _The_checklist_answered,
+from meridianatc.atc.autonomous.checklists import (
+    ChecklistsMixin as _The_checklist_answered,
 )
 from meridianatc.atc.checklist import ChecklistRunner
 

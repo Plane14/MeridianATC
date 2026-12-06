@@ -157,6 +157,8 @@ def on_final(navdb, airport, runway: str, contacts,
             continue
         if contact.altitude_ft - elevation > FINAL_BELOW_FT:
             continue
+        if getattr(contact, "vertical_rate_fpm", 0.0) > 300.0:
+            continue
         seen = SimpleNamespace(latitude=contact.latitude,
                                longitude=contact.longitude,
                                track_true=contact.heading,
@@ -168,21 +170,31 @@ def on_final(navdb, airport, runway: str, contacts,
     return found
 
 
+_LIGHT_SINGLE_TURBOPROPS = frozenset({
+    "C208", "PC12", "TBM7", "TBM8", "TBM9", "PC6T", "PA46", "M600", "KODI", "P46T",
+})
+_LIGHT_TWIN_TURBOPROPS = frozenset({
+    "BE9L", "BE20", "BE9T", "PA31", "PAY1", "PAY2",
+})
+
+
 def _srs_category(type_code: str) -> int:
     """The FAA same-runway-separation category of a type, 1/2/3.
 
     JO 7110.65 3-9-6: category I is small single-engine propeller aircraft
     of 12,500 lbs or less and all helicopters; category II small twin-engine
     propeller aircraft of 12,500 lbs or less; category III everything else.
-    The class table is the best evidence Meridian has of that weight and
-    engine count.
     """
     from .aircraft_class import HELICOPTER, PISTON_SINGLE, PISTON_TWIN, classify
 
-    if not (type_code or "").strip():
-        # Nothing known is the conservative category: everything else.
+    code = (type_code or "").strip().upper()
+    if not code:
         return 3
-    name = classify(type_code).name
+    if code in _LIGHT_SINGLE_TURBOPROPS:
+        return 1
+    if code in _LIGHT_TWIN_TURBOPROPS:
+        return 2
+    name = classify(code).name
     if name in (PISTON_SINGLE, HELICOPTER):
         return 1
     if name == PISTON_TWIN:

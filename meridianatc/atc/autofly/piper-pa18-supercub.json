@@ -1,7 +1,16 @@
 {
   "name": "Piper PA-18 Super Cub",
-  "titleMatches": [ "pa18", "pa-18", "pa 18", "super cub", "supercub", "top cub" ],
-  "icao": [ "PA18" ],
+  "titleMatches": [
+    "pa18",
+    "pa-18",
+    "pa 18",
+    "super cub",
+    "supercub",
+    "top cub"
+  ],
+  "icao": [
+    "PA18"
+  ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,
@@ -17,7 +26,8 @@
     "climbRateFpm": 960,
     "descentRateFpm": 500,
     "positiveGLimit": 3.8,
-    "negativeGLimit": -1.5
+    "negativeGLimit": -1.5,
+    "cruiseFuelFlowPph": 50
   },
   "_source": "X-Plane PA-18 POH: Vr 40, Vs 41, Vso 33, Vx 55, Vy 60, glide 60, Vfe 85, Vne 120, cruise 96."
 }

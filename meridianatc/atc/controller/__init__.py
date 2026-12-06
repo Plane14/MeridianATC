@@ -1,4 +1,4 @@
-"""controller: split package (see core.py and x_*.py)."""
+"""controller: split package (see core.py and domain modules)."""
 
 from ._shared import (
     _ASKS_FOR_RUNWAY,

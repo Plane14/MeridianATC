@@ -50,18 +50,19 @@ def test_trim_learned_then_preloaded():
         adapt.trim("throttle"), abs=0.05)
 
 
-def test_reset_does_not_learn_an_unsettled_lever_as_trim():
-    """A phase boundary is not a trimmed state: the lever may still be
-    correcting a large error, and writing that transient down as trim
-    makes the next phase open at the wrong power."""
+def test_a_non_learning_pass_is_not_written_down_as_trim():
+    """The rotorcraft cascade uses some PIDs as shaping elements and marks
+    them non-learning. Their synthetic errors must not become the model's
+    remembered trim at the next phase boundary."""
     adapt = Adaptation()
-    pid = AdaptivePid("throttle", adapt,
-                      PidTerms(kp=0.1, ki=0.5, deadband=0.5,
-                               low=0.0, high=1.0),
+    pid = AdaptivePid("collective", adapt,
+                      PidTerms(kp=0.1, ki=0.5, low=0.0, high=1.0),
                       clock=Clock())
-    pid.update(10.0, dt=0.25)
+    pid.reset(output=0.4)
+    for _ in range(20):
+        pid.update(0.0, dt=0.25, learn=False)
     pid.reset()
-    assert adapt.trim("throttle") == pytest.approx(0.0)
+    assert adapt.trim("collective") == 0.0
 
 
 def test_gain_grows_when_saturated_and_unanswered():
@@ -376,3 +377,30 @@ def test_learned_trim_preload_never_pre_winds_past_the_output_clamp():
         clock=Clock())
     pid.reset()
     assert pid._i <= 1.0 / 0.02
+
+
+def test_vertical_path_correction_is_never_learned_as_a_trim():
+    """LOWI/C90 live: a vertical-path correction of +126 fpm learned on
+    one flight was preloaded into the next and helped drive the final's
+    porpoise. Unlike a lever, this correction is zero when the path error
+    is zero, so it has no trim to remember."""
+    adapt = Adaptation()
+    terms = PidTerms(kp=0.7, ki=0.02, deadband=15.0,
+                     low=-400.0, high=350.0)
+    pid = AdaptivePid("vertical", adapt, terms, clock=Clock())
+    pid.reset(output=120.0)
+    for _ in range(20):
+        pid.update(0.0, dt=0.25)
+    pid.reset()
+    assert adapt.trim("vertical") == 0.0
+    second = AdaptivePid("vertical", adapt, terms, clock=Clock())
+    assert second.update(0.0, dt=0.25) == pytest.approx(0.0)
+
+
+def test_stored_vertical_trims_are_discarded_as_the_wrong_quantity():
+    got = adaptation.Adaptation.from_dict({
+        "schema": adaptation.STORE_SCHEMA,
+        "trims": {"vertical": 126.0, "throttle": 0.4},
+    })
+    assert got.trim("vertical") == 0.0
+    assert got.trim("throttle") == pytest.approx(0.4)

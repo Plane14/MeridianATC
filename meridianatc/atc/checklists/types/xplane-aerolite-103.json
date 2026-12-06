@@ -1,0 +1,37 @@
+{
+  "_comment": "X-Plane 12 Aero-Works Aerolite 103 ultralight checklists.",
+  "source": "Aerolite 103 Part 103 Pilot Operating Guide",
+  "simulator": "xplane",
+  "match": ["a103", "aerolite 103", "aerolite-103"],
+  "checklists": {
+    "preflight": {
+      "title": { "en": "preflight", "fr": "prévol" },
+      "items": [
+        { "challenge": "Wing cables and battens", "response": "secure", "accept": ["check"] },
+        { "challenge": "Fuel quantity and cap", "response": "checked", "accept": ["check"] },
+        { "challenge": "Flight controls", "response": "free and correct", "accept": ["check"] }
+      ]
+    },
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Parking brake / chocks", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Throttle", "response": "idle", "accept": ["set", "check"], "check": { "var": "throttle_pct", "op": "max", "value": 10 } }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Engine temperature and RPM", "response": "in the green", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Flaps", "response": "up or first notch", "accept": ["set", "check"] }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Throttle", "response": "idle", "accept": ["set"] },
+        { "challenge": "Magnetos / ignition", "response": "off", "accept": ["off"], "check": { "var": "magneto_pos", "op": "eq", "value": 0 } }
+      ]
+    }
+  }
+}
