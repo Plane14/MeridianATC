@@ -715,7 +715,7 @@ def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     assert plant.cyc_lat < -1500
 
 
-def test_xplane_hover_afcs_waits_for_a_sustained_capture(monkeypatch):
+def test_xplane_hover_afcs_is_not_used_for_the_capture(monkeypatch):
     """LOWS live/31eaf026: engaging merely airborne at one foot handed a
     moving, rotating airframe to the stock AFCS and froze the raw cyclic."""
     from meridianatc.atc import autonomous_heli as mod
@@ -752,10 +752,11 @@ def test_xplane_hover_afcs_waits_for_a_sustained_capture(monkeypatch):
     for _ in range(4):
         clock[0] += 0.4
         heli._hold_hover(state)
-    # Once the capture is genuinely level, slow and sustained, the native
-    # hover AFCS may take over; it is the premature transient handoff that
-    # remains forbidden.
-    assert "sim/autopilot/hover" in sim.commands
+    # Even a genuine level slow capture stays on Meridian's loops: live
+    # validation showed the stock mode's first servo stage disturbing the
+    # collective/cyclic path at the ten-foot capture before it could help.
+    assert "sim/autopilot/hover" not in sim.commands
+    assert "sim/autopilot/servos_on" not in sim.commands
 
 
 def test_a_high_destination_does_not_get_an_underground_circuit(monkeypatch):

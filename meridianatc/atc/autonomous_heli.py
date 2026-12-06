@@ -2672,6 +2672,17 @@ class RotorcraftFlight:
         return (state.bearing_to(lat, lon) + avoid_deg) % 360.0
 
     def _engage_xplane_hover_afcs(self) -> bool:
+        """Whether to hand the capture to X-Plane's stock hover AFCS.
+
+        The native mode is deliberately not used: even its first servos-on
+        stage disturbs the collective/cyclic path at exactly the ten-foot
+        capture, and repeated live S76 runs collapsed there before the mode
+        had finished arming. Meridian's own attitude, drift, yaw and vertical
+        loops are the hover autopilot here.
+        """
+        return False
+
+    def _engage_xplane_hover_afcs_disabled_reference(self) -> bool:
         """Engage the stock X-Plane helicopter hover AFCS in stages.
 
         The commands are mode transitions, not instantaneous dataref writes:
