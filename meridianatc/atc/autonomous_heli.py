@@ -1321,9 +1321,13 @@ class RotorcraftFlight:
             rate = measured_rate
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
-        authority = DECK_PEDAL_AUTHORITY
-        demand = int(_clamp((want_rate - rate) / authority * PEDAL_MAX
-                            * 0.9,
+        rate_error = want_rate - rate
+        # The stock S76's pedal authority is strongly asymmetric: about
+        # 97 deg/s left at full left pedal but only 51 deg/s right at full
+        # right. Normalizing both directions with one figure doubles the
+        # physical gain of every left/negative correction.
+        authority = 95.0 if rate_error < 0.0 else 50.0
+        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 1.2,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -1337,7 +1341,7 @@ class RotorcraftFlight:
         # needs left/negative pedal as blade pitch rises.
         lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                     float(getattr(state, "collective_position", 0.0) or 0.0))
-        torque_ff = -10000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
+        torque_ff = -7000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
@@ -2738,7 +2742,7 @@ class RotorcraftFlight:
                         -2600.0, 2600.0))
                     lever_now = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                                     float(getattr(state, "collective_position", 0.0) or 0.0))
-                    torque_now = -10000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
+                    torque_now = -7000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
                         - sideways * 150.0,
