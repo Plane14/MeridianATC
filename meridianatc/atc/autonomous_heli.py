@@ -1946,7 +1946,18 @@ class RotorcraftFlight:
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
                 self._vertical_coll_at = now_coll
                 rate_err = want_vs - vs
-                integral = float(getattr(self, "_hover_vs_integral", 0.0) or 0.0)
+                integral = getattr(self, "_hover_vs_integral", None)
+                if integral is None:
+                    # Enter the hover with the collective that actually made
+                    # the aircraft fly, not the book trim. The S76 needs
+                    # low-sixties lever through the capture; re-basing the
+                    # loop at 55% for one pass cuts the rotor thrust exactly
+                    # as ground effect is left and drops it back onto the
+                    # skids before the integrator can learn anything.
+                    seed = float(getattr(self, "_liftoff_coll", base) or base)
+                    integral = _clamp((seed - base) / 0.025,
+                                      -500.0, 500.0)
+                integral = float(integral)
                 integral = _clamp(integral + rate_err * dt_coll,
                                   -500.0, 500.0)
                 desired = _clamp(base + 0.08 * rate_err + 0.025 * integral,
@@ -2762,6 +2773,7 @@ class RotorcraftFlight:
                       else getattr(self, "_xp_hover_afcs", False))
         if airborne and not getattr(self, "_weightoff_at", 0.0):
             self._weightoff_at = time.monotonic()
+            self._hover_vs_integral = None
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # Climb collective, not hover trim: the successful capture
             # used a lever near 60%; 55% only wallowed in ground effect.
