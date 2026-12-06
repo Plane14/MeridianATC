@@ -1358,7 +1358,7 @@ class RotorcraftFlight:
         # right. Normalizing both directions with one figure doubles the
         # physical gain of every left/negative correction.
         authority = 95.0 if rate_error < 0.0 else 50.0
-        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 1.2,
+        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 2.0,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -1381,10 +1381,10 @@ class RotorcraftFlight:
         self._yaw_trim_at = now
         trim_err = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
         unload = self._torque_unload_factor(state)
-        if dt_i and abs(rate_error) > 0.3 and (lever > 15.0 or unload > 0.0):
+        if dt_i and abs(rate_error) > 0.3 and unload >= 1.0:
             trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
-                              -25.0, 25.0)
-        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.8
+                              -20.0, 20.0)
+        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.35
         raw_pedal = (demand + trim_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
         # Anti-windup: once the pedal is on its stop, do not keep charging
