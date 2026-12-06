@@ -2838,6 +2838,12 @@ class RotorcraftFlight:
                     lever = max(45.0, lever - 15.0 * dt_coll)
                 elif height > HOVER_AGL_FT * 0.8:
                     lever = min(lever, prev_lever)
+                yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+                if abs(yaw_rate_now) > 18.0 and height < 30.0:
+                    # Torque is part of the spin feedback once the fuselage is
+                    # rotating. A pilot unloads the lever rather than trying to
+                    # win a low-altitude torque turn with pedal alone.
+                    lever = min(lever, max(25.0, lever - 25.0 * dt_coll))
                 self._lift_coll = lever
                 self._lift_coll_at = now
                 self._collective(lever)
@@ -2895,9 +2901,22 @@ class RotorcraftFlight:
                     # level attitude itself as the target made the position
                     # and attitude terms cancel each other while the drift ran.
                     desired_pitch = _clamp(forward * 0.9, -15.0, 15.0)
-                    long_axis = int(_clamp(
-                        (desired_pitch - pitch) * 120.0 - pitch_rate * 100.0,
-                        -4500.0, 4500.0))
+                    if pitch > 18.0:
+                        # Dynamic flapback is not a static trim problem: once
+                        # the rotor blows back past the teens, the gentle hover
+                        # loop is mathematically happy to sit at its old cap
+                        # while the nose continues up. Use emergency forward
+                        # authority only in that corner; normal capture keeps
+                        # the gentler loop below.
+                        long_axis = int(_clamp(
+                            (desired_pitch - pitch) * 180.0
+                            - max(0.0, pitch_rate) * 120.0,
+                            -9000.0, 4500.0))
+                    else:
+                        long_axis = int(_clamp(
+                            (desired_pitch - pitch) * 120.0
+                            - pitch_rate * 100.0,
+                            -4500.0, 4500.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
                     # collective-torque assumption: the S76's anti-torque
