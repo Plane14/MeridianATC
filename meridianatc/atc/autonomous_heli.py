@@ -1294,8 +1294,9 @@ class RotorcraftFlight:
                      float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         factor = _clamp((height - 0.10) / 0.20, 0.0, 1.0)
-        if not bool(getattr(state, "on_ground", True)):
-            factor = max(factor, 0.7)
+        # Do not trust the contact flag here: XP12's legacy telemetry can
+        # report weight-off while the skids are still firmly loaded, which
+        # would reintroduce full pedal feedforward on the deck.
         if height > 0.25 and vs_now > 20.0:
             factor = 1.0
         return factor
