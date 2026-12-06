@@ -2705,7 +2705,7 @@ class RotorcraftFlight:
                 # heading and make small attitude corrections until the
                 # AFCS is genuinely flying.
                 if not afcs_hover:
-                    self._hold_deck_heading(state)
+                    self._hold_deck_heading(state, damp_only=True)
                     last_pitch = getattr(self, "_lift_pitch", None)
                     last_bank = getattr(self, "_lift_bank", None)
                     last_at = float(getattr(self, "_lift_att_at", 0.0) or 0.0)
@@ -2878,7 +2878,7 @@ class RotorcraftFlight:
                                    -2600.0, 1200.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
-            self._hold_deck_heading(state)
+            self._hold_deck_heading(state, damp_only=True)
         self._govern_deck_throttle(state)
 
 
