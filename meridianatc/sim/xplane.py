@@ -463,6 +463,7 @@ EXTRA["acf_has_clutch"] = "sim/aircraft/artstability/acf_has_clutch"
 # failure flag: any wheel contact is ground, no wheel contact is not.
 for _gear in range(10):
     EXTRA[f"gear_on_ground{_gear}"] =         f"sim/flightmodel2/gear/on_ground[{_gear}]"
+EXTRA["gear_normal_force"] = "sim/flightmodel/forces/fnrml_gear"
 EXTRA["thrust_vector_ctrl"] = "sim/cockpit2/controls/thrust_vector_ratio"
 EXTRA["pedal_yaw"] = "sim/cockpit2/controls/yoke_heading_ratio"
 EXTRA["wing_boot"] = "sim/cockpit2/ice/ice_surface_boot_on"
@@ -945,11 +946,15 @@ class XPlaneSource:
                          for index in range(10)]
         gear_contacts = [contact for contact in gear_contacts
                          if contact is not None]
-        if gear_contacts:
-            # The web API answers an indexed dataref as a one-element
-            # array. Truth-testing that list itself makes [0] true, so
-            # the S76 stayed "on ground" through the whole liftoff and
-            # the capture loops never armed.
+        gear_force = values.get("gear_normal_force")
+        if gear_force is not None:
+            # Total upward gear/ground force is the physical weight-on-
+            # wheels signal. The per-wheel flightmodel2 contacts do not
+            # stream through the legacy UDP RREF interface on XP12, so
+            # trusting the legacy failure flag left the S76 nominally
+            # weight-on-wheels throughout the liftoff.
+            state.on_ground = float(gear_force) > 10.0
+        elif gear_contacts:
             def _contact_value(contact):
                 if isinstance(contact, (list, tuple)):
                     return bool(contact[0]) if contact else False
