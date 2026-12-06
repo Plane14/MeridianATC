@@ -1336,7 +1336,7 @@ class RotorcraftFlight:
         # Positive pedal is nose-right in X-Plane, so collective torque
         # needs left/negative pedal as blade pitch rises.
         lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        torque_ff = -9000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        torque_ff = -7000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
@@ -2667,7 +2667,16 @@ class RotorcraftFlight:
                 dt_coll = max(0.0, now - lever_at) if lever_at else 0.0
                 if lever <= 0.0:
                     lever = float(getattr(state, "collective_position", 5.0) or 5.0)
+                prev_lever = lever
                 lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
+                # Once the skids are a few feet clear, the capture is an
+                # attitude capture, not a continued zoom climb. Holding or
+                # slightly easing the lever there keeps torque, drift and
+                # the transition tumble out of the first correction.
+                if height > 8.0 and vs_now > 100.0:
+                    lever = max(50.0, lever - 5.0 * dt_coll)
+                elif height > 4.0:
+                    lever = min(lever, prev_lever)
                 self._lift_coll = lever
                 self._lift_coll_at = now
                 self._collective(lever)
