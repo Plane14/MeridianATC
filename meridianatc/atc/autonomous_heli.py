@@ -623,7 +623,11 @@ class RotorcraftFlight:
         # The situation loop runs faster than a pilot's hand can; the
         # controls are closed-loop, so a few passes a second is plenty and
         # every pass is a SimConnect round trip.
-        self.TICK_S = 0.25
+        # Rotorcraft attitude and anti-torque are fast inner loops. The
+        # owner already runs the control lane at 20 Hz; throttling this
+        # controller to 4 Hz let the live S76 gain tens of degrees per
+        # second of yaw/roll between corrections.
+        self.TICK_S = 0.05
 
     @property
     def _use_pids(self) -> bool:
