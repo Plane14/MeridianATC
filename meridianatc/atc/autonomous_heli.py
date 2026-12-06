@@ -3076,13 +3076,20 @@ class RotorcraftFlight:
                 # wheel contact was held open by the ramp until the machine
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
-            elif abs(bank) > 4.0 or abs(sideways) > 0.7:
-                # Skating on the skids is a rejected liftoff, not a condition
-                # to freeze at power. Lower the lever back out of the light-
-                # skid regime and let friction stop the motion; once the drift
-                # is gone the normal ramp can open again for another attempt.
-                if abs(sideways) > 0.7:
+            elif abs(bank) > 4.0 or gs > 0.5:
+                # Any horizontal motion during a vertical liftoff is rejected
+                # liftoff evidence. Ground track is meaningless at a fraction
+                # of a knot, so the abort watches total ground speed rather
+                # than the sideways decomposition that missed the live skate.
+                # Lower the lever back out of the light-skid regime and let
+                # friction stop the motion; once the drift is gone the normal
+                # ramp can open again for another attempt.
+                if gs > 0.5:
                     coll = min(coll, max(20.0, last_coll - 20.0 * dt))
+                    if now - float(getattr(self, "_skate_log_at", 0.0) or 0.0) > 0.5:
+                        self._skate_log_at = now
+                        log.info("deck skate reject: gs %.2f side %.2f bank %.1f coll %.1f",
+                                 gs, sideways, bank, coll)
                 else:
                     coll = min(coll, last_coll + 3.0 * dt)
         self._lift_coll = coll
