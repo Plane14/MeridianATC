@@ -2620,7 +2620,15 @@ class RotorcraftFlight:
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
         agl = self._height_agl(state)
-        airborne = not bool(getattr(state, "on_ground", True))
+        gear_airborne = not bool(getattr(state, "on_ground", True))
+        radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
+        height = max(agl, radio)
+        vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        # XP12's legacy UDP stream has no reliable per-wheel contact or
+        # gear-force telemetry on the S76: both can report weight-on-wheels
+        # for the whole liftoff. Height above the surface plus positive
+        # rate is the physical weight-off evidence the capture needs.
+        airborne = gear_airborne or height > 0.8             or (height > 0.25 and vs_now > 50.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -2645,8 +2653,8 @@ class RotorcraftFlight:
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
-            if airborne and (now - self._weightoff_at < 8.0 \
-                    or (capture_pending and now - self._weightoff_at < 15.0)):
+            if now - self._weightoff_at < 8.0 \
+                    or (capture_pending and now - self._weightoff_at < 15.0):
                 # ``_liftoff_coll`` is where the lever is going, not a step
                 # to apply at the first airborne inch. The deck ramp may
                 # only have reached the twenties when the skids unload;
