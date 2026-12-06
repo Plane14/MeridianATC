@@ -2726,6 +2726,13 @@ class RotorcraftFlight:
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         -bank * 60.0 - bank_rate * 80.0 - sideways * 150.0,
                         -4200.0, 4200.0))
+                    if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
+                        self._capture_diag_at = now
+                        log.info(
+                            "lift capture: h %.1f vs %.0f pitch %.1f pr %.1f "
+                            "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d",
+                            height, vs_now, pitch, pitch_rate, bank, bank_rate,
+                            forward, sideways, long_axis, lat_axis)
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
                     self._send(CYCLIC_LAT_SET, lat_axis)
