@@ -1336,7 +1336,7 @@ class RotorcraftFlight:
         # Positive pedal is nose-right in X-Plane, so collective torque
         # needs left/negative pedal as blade pitch rises.
         lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        torque_ff = -6500.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
+        torque_ff = -9000.0 * max(0.0, min(1.0, (lever - 15.0) / 55.0))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._send_tail_rotor(pedal)
@@ -2648,8 +2648,8 @@ class RotorcraftFlight:
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # Climb collective, not hover trim: the successful capture
             # used a lever near 60%; 55% only wallowed in ground effect.
-            self._liftoff_coll = min(68.0, max(
-                62.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+            self._liftoff_coll = min(64.0, max(
+                58.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
