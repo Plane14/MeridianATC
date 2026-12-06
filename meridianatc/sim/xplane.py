@@ -1259,16 +1259,16 @@ class XPlaneSource:
             # Air's healthy torque report seventeen hundred times its
             # ceiling and flapped the collective limiter every tick.
             trq_red = 0.0
-        if trq is not None and trq_red > 0.0:
+        reference_nm = trq_red * 1.35582 if trq_red > 0.0 else 0.0
+        if state.category == "Helicopter"                 and values.get("acf_max_trq_nm", 0.0) >= 100.0:
+            reference_nm = values["acf_max_trq_nm"]
+        if trq is not None and reference_nm > 0.0:
             # N-m against the book's ft-lbs red line, the per cent of
             # rated the collective limit reads. A helicopter's little
             # piston-style red_hi_TRQ paint is not its transmission
             # limit: Plane Maker's maximum engine torque is the meaningful
             # reference there (the stock S76 reads 110 ft-lb against a
             # 20,557 N-m engine ceiling).
-            reference_nm = trq_red * 1.35582
-            if state.category == "Helicopter" and values.get("acf_max_trq_nm", 0.0) >= 100.0:
-                reference_nm = values["acf_max_trq_nm"]
             state.eng_torque_pct = trq / reference_nm * 100.0
         if trq is not None:
             state.eng_torque_nm = trq
@@ -1328,10 +1328,10 @@ class XPlaneSource:
                         values[f"prop{i}"] * 100.0)
             if f"trq_nm{i}" in values:
                 setattr(state, f"{eng}_torque_nm", values[f"trq_nm{i}"])
-                if trq_red > 0.0:
+                if reference_nm > 0.0:
                     setattr(state, f"{eng}_torque_pct",
                             values[f"trq_nm{i}"]
-                            / (trq_red * 1.35582) * 100.0)
+                            / reference_nm * 100.0)
             if f"itt{i}" in values:
                 setattr(state, f"{eng}_itt_c", values[f"itt{i}"])
             if f"n1_{i}" in values:
@@ -1487,7 +1487,7 @@ class XPlaneSource:
                 known.add(f"{eng}_prop_pct")
             if f"mix{i}" in values and state.engine_type == 5:
                 known.add(f"{eng}_condition_pct")
-            if f"trq_nm{i}" in values and trq_red > 0.0:
+            if f"trq_nm{i}" in values and reference_nm > 0.0:
                 known.add(f"{eng}_torque_pct")
         if "wing_boot" in values or "wing_heat" in values:
             known.add("wing_deice_on")

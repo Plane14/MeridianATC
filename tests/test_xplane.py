@@ -948,6 +948,7 @@ def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
     N2 is the free turbine, surging and drooping with fuel metering while
     rotor inertia keeps Nr stable; governing Nr to N2 oscillated power."""
     server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
     server.values.update({
         EXTRA["helicopter"]: 1.0,
         EXTRA["prop_type0"]: 3.0,
@@ -958,6 +959,7 @@ def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
         EXTRA["acf_des_rpm1"]: 100.0,
         EXTRA["n2_0"]: 91.0,
         EXTRA["trq_nm"]: 6200.0,
+        EXTRA["trq_nm1"]: 6200.0,
         EXTRA["trq_red_hi_ftpds"]: 110.0,
         EXTRA["acf_max_trq_nm"]: 20557.0,
     })
@@ -966,6 +968,7 @@ def test_helicopter_nr_uses_the_main_rotor_speed_not_the_free_turbine(xp):
     state = link.read()
     assert state.rotor_rpm_pct == pytest.approx(322.5 / 313.0 * 100.0)
     assert state.eng_torque_pct == pytest.approx(6200.0 / 20557.0 * 100.0)
+    assert state.eng2_torque_pct == pytest.approx(6200.0 / 20557.0 * 100.0)
 
 def test_a_turbine_helicopter_uses_jet_fuel_weight(xp):
     """The helicopter override renumbers a free turbine as helo-turbine;
