@@ -2067,13 +2067,29 @@ class RotorcraftFlight:
                 err = ias_target - measured
                 if arriving and err < -4.0:
                     err = -4.0 + (err + 4.0) * 3.0
-                if self._use_pids:
-                    axis = base - self._pid("cyclic") \
-                        .update(err, measurement=measured)
+                precision = slow and self.state.stage in (
+                    "hover", "approach", "landing")
+                if precision:
+                    # Low-speed translation is flown as a small attitude
+                    # target, exactly as in the weight-off capture. The
+                    # velocity error chooses the nose attitude needed to
+                    # accelerate back against the drift; rate damping then
+                    # captures it without the old dead handoff to a
+                    # proportional-only 30-axis/kt law.
+                    desired_pitch = _clamp((measured - ias_target) * 0.9,
+                                           -15.0, 15.0)
+                    axis = ((desired_pitch - pitch_now) * 120.0
+                            - pitch_rate * 100.0)
+                elif self._use_pids:
+                    axis = (base - self._pid("cyclic")
+                            .update(err, measurement=measured))
                 else:
                     axis = base - CYCLIC_KT_PER_AXIS * err
                 # Pitch attitude rate damper softens phugoid/ballooning.
-                axis += pitch_rate * 45.0
+                # Positive axis is aft/nose-up, so positive theta-rate must
+                # reduce the demand; adding it fed the phugoid instead.
+                if not precision:
+                    axis -= pitch_rate * 45.0
                 if ias < 45.0 and agl > 200.0 and not slow:
                     axis -= 1500
                 if abs(err) < 3.0 and abs(vs) < 200.0 and not slow \
@@ -2118,13 +2134,9 @@ class RotorcraftFlight:
                 else:
                     sideways = 0.0
                 sideways -= getattr(self, "_side_want_kt", 0.0)
-                # A low hover or a momentary skid touch is still an attitude
-                # capture. Drift and roll-rate damping alone leave a steady
-                # bank uncorrected; that is precisely how the live S76 stayed
-                # trapped at fifteen degrees while it touched and slid. Bank
-                # itself is the position term of the same loop.
-                lat -= int(_clamp(
-                    sideways * 300.0 + bank_rate * 40.0 + bank_now * 180.0,
+                desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
+                lat += int(_clamp(
+                    (desired_bank - bank_now) * 130.0 - bank_rate * 100.0,
                     -4000.0, 4000.0))
             self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
 
@@ -2856,7 +2868,7 @@ class RotorcraftFlight:
                     desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
-                        + (desired_bank - bank) * 110.0 - bank_rate * 100.0,
+                        + (desired_bank - bank) * 130.0 - bank_rate * 100.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
