@@ -786,27 +786,38 @@ class WeatherOpsMixin:
         self.state.procedure_suspended = ""
         if self.use_route is not None:
             try:
-                from ..route import from_string, resolver
+                from ..route import Route, RouteFix, from_string, resolver
                 dest = self.session.destination
-                # The leg is re-planned from where the aeroplane is, not
-                # from the new destination back to itself.
-                origin = (self._get_current_airport()
-                          or self.session.departure)
-                # A diversion starts at the aircraft's present position,
-                # not back at whichever airport the nearest-aerodrome
-                # lookup happens to name. The route language has a
-                # coordinate form for exactly this fix.
+                origin = (self.session.departure
+                          or self._get_current_airport())
                 state = self.get_state() if callable(getattr(
                     self, "get_state", None)) else None
-                if state is not None and getattr(state, "has_position", False):
-                    from ..route import latlon_token
-                    origin_ident = latlon_token(state.latitude,
-                                                state.longitude)
+                if origin is not None and state is not None                         and getattr(state, "has_position", False):
+                    # A simulator FMS still requires a valid airport in its
+                    # ADEP block; the raw ICAO coordinate token accepted by
+                    # Meridian's route parser is rejected there and leaves
+                    # the emergency aircraft with no lateral plan at all.
+                    # Keep the legal departure airport as the plan header,
+                    # but make present position the first en-route fix so
+                    # guidance sequences from where the aeroplane actually is.
+                    route = Route(
+                        fixes=(
+                            RouteFix(origin.ident, origin.lat, origin.lon,
+                                     kind="apt"),
+                            RouteFix("PPOS", float(state.latitude),
+                                     float(state.longitude), via="DCT",
+                                     kind="wpt"),
+                            RouteFix(dest.ident, dest.lat, dest.lon,
+                                     via="DCT", kind="apt"),
+                        ),
+                        origin=origin.ident,
+                        destination=dest.ident,
+                        source="diversion")
                 else:
                     origin_ident = getattr(origin, "ident", "") or dest.ident
-                route = from_string(
-                    f"DCT {dest.ident}", origin_ident, dest.ident,
-                    resolver(self.navdb))
+                    route = from_string(
+                        f"DCT {dest.ident}", origin_ident, dest.ident,
+                        resolver(self.navdb))
                 self.use_route(route)
             except Exception:
                 log.debug("autonomous enroute route build failed",
