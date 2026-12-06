@@ -1381,10 +1381,16 @@ class RotorcraftFlight:
         self._yaw_trim_at = now
         trim_err = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
         unload = self._torque_unload_factor(state)
-        if dt_i and abs(rate_error) > 0.3 and unload >= 1.0:
+        attitude_level = (abs(float(getattr(state, "pitch_deg", 0.0) or 0.0)) < 8.0
+                          and abs(float(getattr(state, "bank_deg", 0.0) or 0.0)) < 6.0
+                          and abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)) < 15.0
+                          and abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0)) < 15.0)
+        if dt_i and abs(rate_error) > 0.3 and unload >= 1.0 and attitude_level:
             trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
                               -20.0, 20.0)
         trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.35
+        if not attitude_level:
+            trim_axis *= 0.25
         raw_pedal = (demand + trim_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
         # Anti-windup: once the pedal is on its stop, do not keep charging
@@ -2832,7 +2838,7 @@ class RotorcraftFlight:
                     # firmer hand. Backwards/sideways momentum is what turns
                     # an otherwise recovered liftoff into a sliding touchdown.
                     long_axis = int(_clamp(
-                        -pitch * 30.0 - pitch_rate * 50.0 + forward * 80.0,
+                        -pitch * 30.0 - pitch_rate * 100.0 + forward * 80.0,
                         -2600.0, 2600.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
@@ -2841,8 +2847,8 @@ class RotorcraftFlight:
                     # lateral bias actively rolled it into the drift.
                     pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        pedal_now * 0.20 - bank * 30.0 - bank_rate * 40.0
-                        - sideways * 150.0,
+                        pedal_now * 0.06 - bank * 30.0 - bank_rate * 100.0
+                        - sideways * 120.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now

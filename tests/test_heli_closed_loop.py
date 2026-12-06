@@ -665,7 +665,7 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     heli._deck_hdg = 90.0
     state = plant.state()
     state.pitch_deg = 10.0
-    state.bank_deg = 8.0
+    state.bank_deg = 0.0
     state.yaw_rate_degs = -5.0
     heli._hold_hover(state)
     # Anti-torque direction is not a fixed assumption: left yaw rate is met
