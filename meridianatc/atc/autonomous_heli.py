@@ -2703,10 +2703,25 @@ class RotorcraftFlight:
         # effect, then owned -- and froze -- exactly the cyclic needed to
         # stop that motion. Hand over only a real near-hover: level, slow,
         # and with the vertical capture already small.
-        # Do not hand the critical capture to the stock AFCS merely because
-        # the aircraft passes through level/slow for one tick. Engagement
-        # suppresses Meridian cyclic/pedal writes while torque diverges.
-        afcs_ready = False
+        # The stock hover AFCS is useful only once Meridian has already
+        # captured the liftoff transient. Arm it from a sustained near-hover,
+        # never from a single pass through level: the earlier instant gate
+        # froze the axes exactly while torque and flapback were diverging.
+        pr_abs = abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0))
+        br_abs = abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0))
+        gs_now = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        near_hover = (airborne and 2.0 < height < 25.0
+                      and abs(pitch) < 10.0 and abs(bank) < 8.0
+                      and pr_abs < 6.0 and br_abs < 6.0
+                      and gs_now < 6.0 and abs(vs_now) < 250.0)
+        if near_hover:
+            first = float(getattr(self, "_afcs_ready_since", 0.0) or 0.0)
+            if not first:
+                first = self._afcs_ready_since = time.monotonic()
+            afcs_ready = time.monotonic() - first > 0.5
+        else:
+            self._afcs_ready_since = 0.0
+            afcs_ready = False
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
         if airborne and not getattr(self, "_weightoff_at", 0.0):
