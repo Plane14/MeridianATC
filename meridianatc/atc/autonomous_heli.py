@@ -2834,21 +2834,26 @@ class RotorcraftFlight:
                     # only phase-lags that recovery into the pitch/roll
                     # bang-bang seen live; use a gentle hand and let rate
                     # damping do most of the work.
-                    # Attitude remains a gentle capture; translation needs a
-                    # firmer hand. Backwards/sideways momentum is what turns
-                    # an otherwise recovered liftoff into a sliding touchdown.
+                    # Translation is an outer attitude loop, not a direct
+                    # stick fight: drift selects the small nose/bank attitude
+                    # needed to accelerate against it, and the inner loop then
+                    # captures that attitude with heavy rate damping. Treating
+                    # level attitude itself as the target made the position
+                    # and attitude terms cancel each other while the drift ran.
+                    desired_pitch = _clamp(forward * 0.9, -15.0, 15.0)
                     long_axis = int(_clamp(
-                        -pitch * 30.0 - pitch_rate * 100.0 + forward * 80.0,
-                        -2600.0, 2600.0))
+                        (desired_pitch - pitch) * 120.0 - pitch_rate * 100.0,
+                        -4500.0, 4500.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
                     # collective-torque assumption: the S76's anti-torque
                     # pedal is positive, so the old negative collective-based
                     # lateral bias actively rolled it into the drift.
                     pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
+                    desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        pedal_now * 0.06 - bank * 30.0 - bank_rate * 100.0
-                        - sideways * 120.0,
+                        pedal_now * 0.06
+                        + (desired_bank - bank) * 110.0 - bank_rate * 100.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
