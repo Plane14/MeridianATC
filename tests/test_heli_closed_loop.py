@@ -518,8 +518,13 @@ def test_departure_release_latches_after_the_readback(monkeypatch):
     heli.session = owner.session
     heli._readback_pending = lambda: False
     assert heli._departure_authorized(plant.state())
+    owner.session = SimpleNamespace(phase=Phase.LINED_UP, cleared_takeoff=False)
+    heli.session = owner.session
+    heli._departure_release = False
+    assert not heli._departure_authorized(plant.state())
     owner.session = SimpleNamespace(phase=None, cleared_takeoff=False)
     heli.session = owner.session
+    heli._departure_release = True
     assert heli._departure_authorized(plant.state())
 
 

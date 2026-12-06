@@ -1249,9 +1249,12 @@ class RotorcraftFlight:
         """Whether the rotorcraft may lift."""
         if getattr(self, "_departure_release", False):
             return True
-        if getattr(self.session, "cleared_takeoff", False) \
-                or getattr(self.session, "phase", None) in (
-                    Phase.LINED_UP, Phase.TAKEOFF):
+        # Lined up is not a takeoff release: "line up and wait"
+        # explicitly leaves the aircraft on the runway until tower says
+        # otherwise.
+        released = (getattr(self.session, "cleared_takeoff", False)
+                    or getattr(self.session, "phase", None) is Phase.TAKEOFF)
+        if released:
             if not self._readback_pending():
                 # A takeoff release is a clearance, not a one-tick state.
                 # Readback/phase bookkeeping can flap while the first lever
