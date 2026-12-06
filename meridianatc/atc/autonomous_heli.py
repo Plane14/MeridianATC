@@ -1281,6 +1281,25 @@ class RotorcraftFlight:
         return float(getattr(self.session, "assigned_speed_kt", 0.0)
                      or fallback)
 
+    def _torque_unload_factor(self, state) -> float:
+        """How much of the rotor torque the airframe rather than the gear reacts.
+
+        Collective pitch is not anti-torque demand while the skids still carry
+        weight: the same left pedal that is correct in a hover only spins the
+        airframe left on the deck. Fade the feedforward in as height/vertical
+        speed show the gear unloading, so the first airborne sample is not
+        already carrying opposite yaw momentum.
+        """
+        height = max(self._height_agl(state),
+                     float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
+        vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        factor = _clamp((height - 0.10) / 0.20, 0.0, 1.0)
+        if not bool(getattr(state, "on_ground", True)):
+            factor = max(factor, 0.7)
+        if height > 0.25 and vs_now > 20.0:
+            factor = 1.0
+        return factor
+
     def _hold_deck_heading(self, state, damp_only: bool = False) -> None:
         """Anti-torque/heading hold while the rotor is turning on the deck."""
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
@@ -1341,7 +1360,8 @@ class RotorcraftFlight:
         # needs left/negative pedal as blade pitch rises.
         lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                     float(getattr(state, "collective_position", 0.0) or 0.0))
-        torque_ff = -7000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
+        torque_ff = (-7000.0 * max(0.0, min(1.0, (lever - 10.0) / 45.0))
+                     * self._torque_unload_factor(state))
         pedal = int(_clamp(demand * _pedal_dir(self) + torque_ff,
                            -PEDAL_MAX, PEDAL_MAX))
         self._yaw_dbg = (lever, torque_ff, demand, pedal, rate)
@@ -2743,7 +2763,8 @@ class RotorcraftFlight:
                         -2600.0, 2600.0))
                     lever_now = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
                                     float(getattr(state, "collective_position", 0.0) or 0.0))
-                    torque_now = -7000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
+                    torque_now = (-7000.0 * max(0.0, min(1.0, (lever_now - 10.0) / 45.0))
+                                  * self._torque_unload_factor(state))
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         torque_now * 0.25 - bank * 60.0 - bank_rate * 80.0
                         - sideways * 150.0,
