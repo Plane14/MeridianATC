@@ -2927,9 +2927,11 @@ class RotorcraftFlight:
             # against. Positive longitudinal cyclic is aft/nose-up, so the
             # preload is negative.
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            preload = -800.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
-            long_axis = int(_clamp(preload - pitch_now * 180.0,
-                                   -2600.0, 1200.0))
+            pitch_rate_now = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
+            preload = -1200.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            long_axis = int(_clamp(
+                preload - pitch_now * 180.0 - pitch_rate_now * 100.0,
+                -2600.0, 1200.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
