@@ -54,7 +54,7 @@ _TYPE_SPECS: dict[str, dict] = {
     "SF50": {"vfe": 170.0, "vlo": 150.0, "vle": 150.0, "vmo": 250.0, "mmo": 0.53, "has_reversers": False, "has_spoilers": False},
     "EVOT": {"vfe": 140.0, "vlo": 150.0, "vle": 150.0, "vmo": 230.0, "has_reversers": False},
     "BE58": {"vfe": 152.0, "vlo": 152.0, "vle": 152.0, "vyse": 100.0, "vmc": 84.0, "has_reversers": False},
-    "BE9L": {"vfe": 181.0, "vlo": 181.0, "vle": 181.0, "vyse": 106.0, "vmc": 91.0, "has_reversers": True},
+    "BE9L": {"vfe": 181.0, "vlo": 181.0, "vle": 181.0, "vyse": 106.0, "vmc": 91.0, "vs1": 89.0, "vs0": 76.0, "has_reversers": True},
     "PC12": {"vfe": 165.0, "vlo": 177.0, "vle": 236.0, "vmo": 236.0, "mmo": 0.48, "has_reversers": True},
     "TBM9": {"vfe": 178.0, "vlo": 178.0, "vle": 178.0, "vmo": 266.0, "has_reversers": True},
     "C172": {"vfe": 110.0, "vno": 129.0, "vne": 163.0, "vx": 62.0, "vy": 74.0, "vbg": 68.0, "has_reversers": False, "has_spoilers": False},
@@ -141,8 +141,12 @@ def resolve_envelope(
     climb_kt = float(getattr(performance, "climb_kt", 0.0) or af_perf.get("climbSpeedKnots", 0.0) or cruise_kt * 0.85)
     descent_kt = 0.85 * cruise_kt
 
-    vs0 = float((getattr(state, "design_vs0_kt", 0.0) if state is not None else 0.0) or 0.0)
-    vs1 = float((getattr(state, "design_vs1_kt", 0.0) if state is not None else 0.0) or 0.0)
+    # A curated type stall figure outranks Plane Maker's design labels.
+    # X-Plane's own C90B manual publishes 89/76 kt while the model reports
+    # 100/90 through the design datarefs; trusting those labels raised the
+    # flap-down speed floor above the real 100-kt approach speed.
+    vs0 = float(spec.get("vs0", 0.0) or (getattr(state, "design_vs0_kt", 0.0) if state is not None else 0.0) or 0.0)
+    vs1 = float(spec.get("vs1", 0.0) or (getattr(state, "design_vs1_kt", 0.0) if state is not None else 0.0) or 0.0)
     weight_lb = float((getattr(state, "total_weight_lb", 0.0) if state is not None else 0.0) or 0.0)
     max_weight_lb = float((getattr(state, "max_gross_weight_lb", 0.0) if state is not None else 0.0) or 0.0)
 
