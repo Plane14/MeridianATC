@@ -57,7 +57,12 @@ class CirclingMixin:
             and getattr(recipe, "map_lat", 0.0) \
             and getattr(state, "has_position", False) \
             and state.distance_to(recipe.map_lat, recipe.map_lon) < 1.2
-        entered = agl <= floor + 100.0 \
+        # Low only counts close in: over the flat sea west of
+        # LECO the AGL read the circling MDA four miles offshore
+        # and the visual manoeuvre began over open water, miles
+        # from the runway it was meant to circle.
+        near = distance is not None and distance < 3.0
+        entered = (agl <= floor + 100.0 and near) \
             or (distance is not None and distance < 1.5) or at_map
         if not entered:
             return False
