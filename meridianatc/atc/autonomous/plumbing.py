@@ -192,7 +192,12 @@ class PlumbingMixin:
         # figure high enough that the old Vs1 floor turned the handbook's
         # 80-knot final into 92.5 knots -- far too much energy for a
         # 1,500 ft strip.
-        vs0 = float(getattr(state, "design_vs0_kt", 0.0) or 0.0)
+        # The stall floor under Vapp uses the envelope-resolved figure,
+        # not the sim's raw design label: X-Plane's C90B publishes 90 kt
+        # where the real aeroplane's Vso is 76, and trusting the label
+        # inflated every approach target to 117 (the live LECO runs).
+        env = self._airframe_envelope(state)
+        vs0 = env.vs0_kt or float(getattr(state, "design_vs0_kt", 0.0) or 0.0)
         if vs0 > 0 and (not s.vapp_kt or s.vapp_kt < vs0 * 1.3):
             s.vapp_kt = vs0 * 1.3
         s.climb_kt = self.performance.climb_kt
