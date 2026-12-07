@@ -1233,6 +1233,8 @@ def test_a_helicopter_engine_loss_flies_an_autorotation():
     heli._last_tick = 0.0
     heli.TICK_S = 0.25
     owner._engines_out = lambda s: (1, 1)
+    import time as _time
+    heli._engine_lost_since = _time.monotonic() - 3.0
     # Airborne with the one engine not combusting: an autorotation.
     state = SimpleNamespace(
         connected=True, on_ground=False, altitude_agl_ft=500.0,
@@ -5868,6 +5870,7 @@ def test_an_open_ended_push_is_let_go_at_the_planned_point():
     flight.state.phase = AutonomousPhase.PUSHBACK
     flight.state.sub = "wait"
     now = _time.monotonic()
+    flight.state.sub_entered_at = now
     flight.state.moved_since_push = True
     flight.state.push_moved_at = now - 35.0
     flight.state.still_since = now          # still rolling
@@ -5885,6 +5888,7 @@ def test_an_open_ended_push_is_let_go_at_the_planned_point():
     flight = _taxi_flight(stations=[_gnd()])
     flight.state.phase = AutonomousPhase.PUSHBACK
     flight.state.sub = "wait"
+    flight.state.sub_entered_at = now
     flight.state.moved_since_push = True
     flight.state.push_moved_at = now - 35.0
     flight.state.still_since = now - 10.0
