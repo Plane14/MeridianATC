@@ -1637,7 +1637,8 @@ class PhasesAirMixin:
             self.state.stabilized = False
             return
 
-        self._configure_final(state)
+        if not self.state.circling:
+            self._configure_final(state)
         adapter = real_adapter(self.director)
         if adapter is not None:
             with contextlib.suppress(Exception):

@@ -809,6 +809,34 @@ def test_the_circle_configures_gear_and_approach_flap_before_final():
     fo._set_flaps.assert_called_with(state, 1.0)
 
 
+def test_full_landing_flap_waits_for_the_committed_final_not_raw_distance():
+    """LECO RNAV-A live: vectoring inside three miles of the threshold put
+    full flap out while the aeroplane was still positioning/circling. The
+    normal schedule may use approach flap there, but full landing flap is
+    for the committed final."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = "intercept"
+    fo._dir = SimpleNamespace(gear=Mock(), spoilers_arm=Mock(), speed=Mock(), sim=None)
+    fo._perf = SimpleNamespace(landing_flaps=1.0)
+    fo._find_runway = Mock()
+    fo._field_elevation = Mock(return_value=300.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._set_flaps = Mock()
+    fo._vapp = Mock(return_value=100.0)
+    fo._distance_to_landing_threshold_nm = Mock(return_value=2.0)
+    state = SimpleNamespace(altitude_ft=1000.0, altitude_agl_ft=700.0,
+                            gear_down=True, flaps_index=0,
+                            distance_to=lambda a, b: 2.0)
+    fo._configure_final(state)
+    assert all(call.args[1] != 1.0 for call in fo._set_flaps.call_args_list)
+    fo._set_flaps.reset_mock()
+    fo.state.sub = "final"
+    fo._configure_final(state)
+    assert any(call.args[1] == 1.0 for call in fo._set_flaps.call_args_list)
+
+
 def test_reaching_the_landing_final_completes_the_circle():
     """Once the circle rolls out on the landing runway, the published
     offset procedure is finished: the circle flag clears and the visual

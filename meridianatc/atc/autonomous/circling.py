@@ -259,7 +259,8 @@ class CirclingMixin:
         if distance is not None and distance < 6.0 and agl < 2500:
             self._set_flaps(state, 0.75)
             self.state.configured = "flaps_landing"
-        if distance is not None and distance < 3.0:
+        final_committed = self.state.sub in ("final", "flare")
+        if distance is not None and distance < 3.0 and final_committed:
             self._set_flaps(state, self.performance.landing_flaps or 1.0)
             self.state.configured = "flaps_full"
         d.spoilers_arm(True)
