@@ -130,16 +130,12 @@ class CirclingMixin:
         target = recipe.field_elev_ft + \
             (recipe.circle_minima_ft or recipe.minima_ft)
         alt = state.altitude_ft or 0.0
-        vs = 0.0
-        if alt > target + 80.0:
-            # Five hundred a minute is the ordinary correction, not an
-            # aggressive dive: a circle that starts at the procedure
-            # altitude still has hundreds of feet to lose before the
-            # runway manoeuvre. Capping that correction at 250 fpm held
-            # the live LECO RNAV-A high around the whole pattern.
-            vs = -500.0
-        elif alt < target - 80.0:
-            vs = 500.0
+        # Proportional correction, not a bang-bang +/-500 step: the step
+        # porpoised the live LECO circle between +300 and -600 fpm as
+        # the bug flipped sides of the target every few seconds.
+        vs = max(-500.0, min(500.0, (target - alt) * 2.5))
+        if abs(target - alt) <= 40.0:
+            vs = 0.0
         self._configure_circle(state, recipe)
         heading = steer.get("heading")
         if heading is None:
