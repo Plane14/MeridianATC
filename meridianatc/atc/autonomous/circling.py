@@ -21,6 +21,14 @@ class CirclingMixin:
         the landing runway takes over -- unless it is already lined up on
         that runway's final, which the ordinary approach sees home.
         """
+        if getattr(self.state, "circle_done", False) \
+                and not self.state.circling:
+            # A completed visual manoeuvre is not re-entered merely because
+            # the aeroplane is still low near the MAP. Doing so flipped LECO
+            # RNAV-A between the circling MDA and the runway altitude every
+            # few seconds, and the autopilot porpoised violently between
+            # those two preselects.
+            return False
         if self.state.circling:
             if self._on_landing_final(state, recipe):
                 # The circle has done its job once the landing runway's

@@ -795,6 +795,36 @@ def test_reaching_the_landing_final_completes_the_circle():
     assert fo.state.circle_index == 0
 
 
+def test_a_completed_circle_is_not_reentered_at_the_map():
+    """LECO RNAV-A live: still low near the MAP after rolling out, the
+    completed circle re-entered on the next tick. The altitude preselect
+    alternated between the circling MDA and the runway elevation, and the
+    aeroplane porpoised violently instead of flying the final."""
+    from dataclasses import replace
+    from unittest.mock import patch
+
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circle_done = True
+    fo.session = SimpleNamespace(aircraft=SimpleNamespace(type="C172"))
+    fo.navdb = None
+    fo._emit = Mock()
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace(
+        latitude=recipe.map_lat, longitude=recipe.map_lon,
+        altitude_agl_ft=500.0, has_position=True,
+        ground_speed_kt=90.0, heading_true=recipe.map_course,
+        track_true=recipe.map_course,
+        distance_to=lambda a, b: 0.1)
+    with patch.object(approach_flight, "circle_legs",
+                      return_value=[(1.0, 2.0)]):
+        assert fo._circling(state, recipe) is False
+    assert fo.state.circling is False
+    assert fo.state.circle_done is True
+
+
 def test_a_completed_circle_flies_the_runway_final_not_the_offset_procedure():
     """LECO RNAV-A: the CIFP legs end at the MAPt off runway 03. After
     circling onto runway 03, steering those legs again would drag the
