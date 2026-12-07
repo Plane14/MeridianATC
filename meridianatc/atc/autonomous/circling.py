@@ -135,6 +135,7 @@ class CirclingMixin:
             vs = -500.0
         elif alt < target - 80.0:
             vs = 500.0
+        self._configure_circle(state, recipe)
         heading = steer.get("heading")
         if heading is None:
             heading = recipe.final_course
@@ -144,6 +145,38 @@ class CirclingMixin:
             speed_kt=(self._vapp(state))
             + 5.0)
         return True
+
+    def _configure_circle(self, state, recipe) -> None:
+        """Configure the aeroplane for the visual manoeuvre.
+
+        The circle is still an approach, not a clean-orbit at manoeuvring
+        speed: gear and approach flap are due while it is flown, landing
+        flap as the final is reached. Leaving this to the straight-in
+        final kept the live King Air clean through the whole RNAV-A
+        circle, raised its stall floor toward 130 kt, and forced the
+        high-power/fast pattern that could never stabilize.
+        """
+        d = self.director
+        distance = state.distance_to(recipe.threshold_lat,
+                                     recipe.threshold_lon) \
+            if getattr(state, "has_position", False) \
+            and callable(getattr(state, "distance_to", None)) else None
+        gear = getattr(d, "gear", None)
+        if getattr(state, "gear_down", None) is not True \
+                and self._gear_allowed(state) and callable(gear):
+            gear(True)
+        try:
+            landing = float(getattr(self.performance, "landing_flaps", 0.0)
+                            or 0.0)
+        except (AttributeError, TypeError, ValueError):
+            landing = 0.0
+        landing = landing or 1.0
+        # A circle is manoeuvring flight: approach flap, not the full
+        # landing drag, until the final is close enough to commit to it.
+        final_stage = distance is not None and distance < 3.0
+        approach_flap = min(0.5, landing)
+        if callable(getattr(d, "flaps", None)):
+            self._set_flaps(state, landing if final_stage else approach_flap)
 
     def _field_elevation(self, state) -> float:
         airport = self.session.destination or self.session.departure
