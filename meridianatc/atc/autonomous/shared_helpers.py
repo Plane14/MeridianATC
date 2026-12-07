@@ -38,6 +38,10 @@ class SharedHelpersMixin:
     # model's own logic on the engines, not a window being held.
     _AT_ERR_KT = 15.0
     _AT_ERR_S = 15.0
+    # An active hold mode either becomes "really working" almost at once
+    # or it is a mode annunciation without servos behind it; waiting the
+    # full speed-error patience leaves the sim and the FO fighting the levers.
+    _AT_PROVE_S = 2.0
 
     def _nav_fallback_heading(self, state, now: float) -> float:
         """A heading to fly where the armed NAV is tracking nothing, -1 else.
@@ -954,17 +958,24 @@ class SharedHelpersMixin:
             descent_power_wrong = bool(
                 target_alt and self._flown_altitude_ft(state)
                 > target_alt + 250.0 and lever > 0.30)
-        if getattr(state, "autothrottle", False) \
-                and not getattr(self, "_at_distrusted", False):
-            if ias > target_kt + self._AT_ERR_KT or descent_power_wrong:
+        at_mode = float(getattr(state, "autothrottle_enabled", 0.0)
+                        or 0.0)
+        at_working = bool(getattr(state, "autothrottle", False))
+        at_engaged = at_working or at_mode > 0.0
+        at_unproven = at_mode > 0.0 and not at_working
+        if at_engaged and not getattr(self, "_at_distrusted", False):
+            if ias > target_kt + self._AT_ERR_KT or descent_power_wrong \
+                    or at_unproven:
                 now = time.monotonic()
                 since = getattr(self, "_at_bad_since", 0.0) or now
                 self._at_bad_since = since
-                if now - since < self._AT_ERR_S:
+                patience = self._AT_PROVE_S if at_unproven else self._AT_ERR_S
+                if now - since < patience:
                     return
                 self._at_distrusted = True
                 self._at_bad_since = 0.0
                 self.director.autothrottle_disconnect()
+                self.director.airspeed_hold(False)
                 why = ("holding climb power in the descent"
                        if descent_power_wrong else
                        f"not holding the speed ({ias:.0f} kt on a "
@@ -976,9 +987,10 @@ class SharedHelpersMixin:
             else:
                 self._at_bad_since = 0.0
                 return
-        elif not getattr(state, "autothrottle", False):
-            self._at_distrusted = False
-            self._at_bad_since = 0.0
+        # No automatic re-trust here. A failed autothrottle is off after
+        # the disconnect by definition, so its inactive flag cannot be the
+        # evidence that re-engaging it is safe; the next tick would simply
+        # recreate the tug-of-war this branch had just ended.
         # The lever the sim reports is the only position a slew can
         # start from: seeded anywhere else, the first write of a pass
         # is the jump the rate limit exists to prevent.

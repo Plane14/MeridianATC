@@ -5992,6 +5992,40 @@ def test_the_first_approach_does_not_hold_power_for_the_missed_altitude():
     assert flight._dir.throttle.call_args.args[0] < 0.60
 
 
+def test_an_autothrottle_mode_that_never_works_is_not_retrusted():
+    """LEST ILS live: X-Plane's airspeed-hold mode was commanded on the
+    King Air but ``autothrottle_on`` never became true. The lever stayed
+    near sixty per cent at 117 kt on a 100-kt final; once that mode is
+    condemned its inactive flag must not re-arm it on the next tick."""
+    import time as _time
+
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight()
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.sub = "final"
+    flight._lever_position = Mock(return_value=0.58)
+    flight._engine_limit_cap = lambda _state: 1.0
+    flight._slew_lever = lambda lever, **_kwargs: lever
+    flight._at_bad_since = _time.monotonic() - 20.0
+    state = _engine_state(engines_running=True, eng2_combustion=True,
+                          on_ground=False, indicated_airspeed_kt=118.0,
+                          altitude_ft=1400.0, autothrottle=False,
+                          autothrottle_enabled=1.0,
+                          barber_pole_kt=0.0, mach_max_operate=0.0,
+                          barber_pole_mach=0.0, airspeed_mach=0.0)
+    flight._manage_throttle(state, 100.0)
+    flight._dir.autothrottle_disconnect.assert_called_once()
+    flight._dir.airspeed_hold.assert_called_with(False)
+    assert flight._at_distrusted is True
+    # The next pass, with the mode now inactive, must not forget the
+    # verdict merely because ``autothrottle`` reads false again.
+    flight._dir.autothrottle_disconnect.reset_mock()
+    state.autothrottle_enabled = -1.0
+    flight._manage_throttle(state, 100.0)
+    assert flight._at_distrusted is True
+    flight._dir.autothrottle_disconnect.assert_not_called()
+
+
 def test_a_turboprop_initial_climb_uses_climb_power_not_takeoff_power():
     """The live King Air sat at ninety per cent lever and on the torque
     red line through the initial climb: after liftoff the floor is climb

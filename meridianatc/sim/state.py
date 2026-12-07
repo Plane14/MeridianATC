@@ -328,6 +328,10 @@ class AircraftState(_ExtraEngines):
     # AUTOTHROTTLE ACTIVE: whether the sim's own autothrottle is driving
     # the levers -- the FO's throttle servo reads this before touching them.
     autothrottle: bool = False
+    # X-Plane's autothrottle mode where published: -1 hard off, 0 armed
+    # but declutched, 1 airspeed hold, 2 N1 hold, 3 retard. A mode can be
+    # commanded even when ``autothrottle`` never becomes really working.
+    autothrottle_enabled: float = 0.0
     # What the first officer notices (meridianatc.atc.notices): engine 1's
     # throttle, per cent; the fuel either side, gallons; the total by
     # weight, pounds.

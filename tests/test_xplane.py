@@ -135,7 +135,7 @@ def test_connect_converts_state_and_strings(xp):
     server.values.update({EXTRA[key]: value for key, value in {
         "xp_engine_type": 9, "running0": 1, "running1": 1,
         "squawk": 42, "flaps": .5, "flap_detents": 5,
-        "transmit": 6, "nav_type": 4,
+        "transmit": 6, "nav_type": 4, "control:autothrottle": 1,
     }.items()})
     server.string("sim/aircraft/view/acf_ICAO", "BE20")
     server.string("sim/aircraft/view/acf_tailnum", "N123AB")
@@ -160,6 +160,7 @@ def test_connect_converts_state_and_strings(xp):
     assert state.nav1_freq == pytest.approx(110.30)
     assert state.callsign == state.tail_number == "N123AB" and state.type_code == "BE20"
     assert state.engines_running and state.engine_type == 5 and state.engine_count == 2
+    assert state.autothrottle_enabled == 1.0
     assert state.eng2_combustion and state.eng3_combustion is None
     assert state.transponder_code == "0042" and state.flaps_index == 2
     assert state.beacon_light and state.seatbelt_sign and state.paused

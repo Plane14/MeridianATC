@@ -1011,6 +1011,8 @@ class XPlaneSource:
         # The pitot's signed flightpath figure can read a knot or two
         # negative standing still; indicated airspeed itself cannot.
         state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
+        state.autothrottle_enabled = float(
+            values.get("control:autothrottle", 0.0) or 0.0)
         state.engines_running = any(values.get(f"running{i}", 0) for i in range(16))
         for i in range(1, 16):
             if f"running{i}" in values and state.engine_count > i:

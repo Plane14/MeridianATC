@@ -188,7 +188,10 @@ class ApproachExecMixin:
             speed = self._approach_speed(state)
             if speed:
                 d.speed(speed)
-                d.airspeed_hold(True)
+                if getattr(self, "_at_distrusted", False):
+                    d.airspeed_hold(False)
+                else:
+                    d.airspeed_hold(True)
                 self.state.ap_speed_mode = True
                 self._manage_throttle(state, speed)
             return True
@@ -631,7 +634,10 @@ class ApproachExecMixin:
             self.state.ap_apr_mode = True
             vapp = self._vapp(state) or self.performance.approach_kt
             d.speed(vapp)
-            d.airspeed_hold(True)
+            if getattr(self, "_at_distrusted", False):
+                d.airspeed_hold(False)
+            else:
+                d.airspeed_hold(True)
             self.state.ap_speed_mode = True
             self._manage_throttle(state, vapp)
             return
