@@ -3107,9 +3107,16 @@ class RotorcraftFlight:
         # one input that could have put the bank back. Low collective makes
         # the cyclic less effective, not irrelevant.
         pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
+        roll_rate_now = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
+        # The rejection logic above keeps a skate from becoming a liftoff;
+        # it is not a substitute for cyclic. Fifteen degrees of bank needs a
+        # decisive input even at low collective, but rate damping keeps that
+        # authority from pumping the roll while the skids still react against
+        # it. The deck cap stays well below full lateral travel.
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * 180.0 - sideways * 250.0,
-            -2500.0, 2500.0))
+            pedal_now * 0.06 - bank * 420.0 - sideways * 700.0
+            - roll_rate_now * 120.0,
+            -4500.0, 4500.0))
         if not afcs_hover:
             # Lateral cyclic cannot wait for weight-off: tail-rotor thrust
             # unloads one side first, and the live S76 rolled fifteen degrees
