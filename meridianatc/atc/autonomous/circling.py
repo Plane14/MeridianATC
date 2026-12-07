@@ -6,6 +6,7 @@ from ._shared import (
     auto_nav,
     capabilities,
     contextlib,
+    log,
     time,
 )
 
@@ -72,6 +73,9 @@ class CirclingMixin:
         self.state.circling = True
         self.state.circle_path = path
         self.state.circle_index = 0
+        log.info("circle path from %.5f,%.5f: %s", state.latitude,
+                 state.longitude,
+                 " ".join(f"{la:.4f},{lo:.4f}" for la, lo in path))
         # Below this the go-around triggers are the circling minima's.
         self.state.minima_ft = recipe.circle_minima_ft or recipe.minima_ft
         self._emit("info", "Circling to land",
@@ -127,6 +131,32 @@ class CirclingMixin:
         if steer is not None:
             self.state.circle_index = start + int(
                 steer.get("nearest", 0))
+            # A point inside the turn circle is never reached: the arc
+            # the live LECO circle flew was a miles-wide orbit of a
+            # waypoint it could not turn onto. Time on the segment is
+            # the honest test -- a full pattern leg is under two minutes
+            # at circling speed, so no progress past that means the point
+            # is being orbited, and the legs that follow matter more.
+            now = time.monotonic()
+            if self.state.circle_index != getattr(
+                    self, "_circle_seg", None):
+                self._circle_seg = self.state.circle_index
+                self._circle_seg_at = now
+            elif now - float(getattr(self, "_circle_seg_at", 0.0)
+                             or 0.0) > 110.0                     and self.state.circle_index <                         len(self.state.circle_path) - 1:
+                self.state.circle_index += 1
+                self._circle_seg = self.state.circle_index
+                self._circle_seg_at = now
+                log.info("circle leg orbited, sequenced to %d",
+                         self.state.circle_index)
+            if now - float(getattr(self, "_circle_trace_at", 0.0)
+                           or 0.0) >= 5.0:
+                self._circle_trace_at = now
+                log.info("circle trace: idx %d/%d hdg %s xt %.0f rem %.0f "
+                         "done %s", self.state.circle_index,
+                         len(self.state.circle_path),
+                         steer.get("heading"), steer.get("cross_track_m", 0.0),
+                         steer.get("remaining_m", 0.0), steer.get("done"))
         target = recipe.field_elev_ft + \
             (recipe.circle_minima_ft or recipe.minima_ft)
         alt = state.altitude_ft or 0.0
