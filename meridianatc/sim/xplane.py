@@ -1735,6 +1735,12 @@ class XPlaneSource:
                         "sim/cockpit2/switches/landing_lights_switch"
                         f"[{index}]", value) or ok
                 return ok
+            if name == "FUEL TRANSFER PUMP LEFT":
+                return self._dref("sim/cockpit2/fuel/transfer_pump_left",
+                                  int(value))
+            if name == "FUEL TRANSFER PUMP RIGHT":
+                return self._dref("sim/cockpit2/fuel/transfer_pump_right",
+                                  int(value))
             if name == "FUEL TANK SELECTOR:1":
                 # SimConnect's selector enum to X-Plane's: positions the
                 # model does not have (aux, tips, externals, crossfeeds)

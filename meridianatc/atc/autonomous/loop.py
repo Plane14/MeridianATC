@@ -106,6 +106,7 @@ class LoopMixin:
         # Neither can a tank running dry: an engine fed from an empty
         # tank with fuel still aboard is a selector position, and it is
         # moved now rather than after the engine has quit.
+        self._manage_fuel_transfer(state)
         self._manage_fuel_tanks(state)
         # Airborne with the transponder still in standby is not a mode a
         # radar service can see properly; preflight may have run before the

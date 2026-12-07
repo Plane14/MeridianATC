@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import inspect
 import time
 
@@ -677,6 +678,34 @@ class EnginesMixin:
         name = self._TANK_NAMES.get(selector, "selected")
         return 1, (f"{name} tank down to {selected:.1f} gal "
                    f"with {fullest:.1f} aboard")
+
+
+    # Feed/nacelle tanks are not the fuel supply on aircraft such as the
+    # King Air: they are the small tanks the engines draw from, refilled
+    # from the wings by transfer pumps. X-Plane models that plumbing
+    # explicitly. A cold-and-dark start with the transfer switches still
+    # off therefore flameouts both engines with the mains nearly full.
+    _FUEL_TRANSFER_S = 20.0
+
+    def _manage_fuel_transfer(self, state) -> None:
+        """Keep feed-tank transfer pumps in auto while fuel is aboard."""
+        if getattr(state, "engine_count", 0) <= 0:
+            return
+        if float(getattr(state, "fuel_total_gal", 0.0) or 0.0) <= 0.0:
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_fuel_transfer_at", 0.0)                 < self._FUEL_TRANSFER_S:
+            return
+        self._fuel_transfer_at = now
+        wrote = False
+        for side in ("LEFT", "RIGHT"):
+            with contextlib.suppress(Exception):
+                wrote = bool(self.director.write(
+                    f"FUEL TRANSFER PUMP {side}", 1.0)) or wrote
+        if wrote and not getattr(self, "_fuel_transfer_said", False):
+            self._fuel_transfer_said = True
+            self._emit("info", "Fuel transfer pumps auto",
+                       "autonomous.fuel.transfer")
 
     # -- the condition lever: the third lever a turboprop carries --------
 

@@ -212,3 +212,15 @@ def test_every_trigger_kind_names_what_called_it():
         indicated_airspeed_kt=120.0, design_vs1_kt=130.0,
         altitude_agl_ft=8.0)) == ""
     assert fo._stall_trigger(_airborne()) == ""
+
+def test_the_recovery_pulls_out_of_a_dive_once_the_wing_flies():
+    """LECO live: holding the nose down until 1.15 Vs trapped the King Air
+    in a 2,400 fpm dive at 90 kt. Once the wing is flying, a steep dive is
+    eased out rather than deepened."""
+    fo = _fo()
+    fo._limits = lambda state: {"stall_kt": 80.0}
+    state = _airborne(stall_warning=False, indicated_airspeed_kt=90.0,
+                      pitch_deg=-14.0, altitude_agl_ft=1000.0)
+    fo._fly_stall_recovery(state, now=10.0)
+    assert fo._dir.elevator.call_args.args[0] > 0.0
+    fo._dir.throttle.assert_called_with(1.0)

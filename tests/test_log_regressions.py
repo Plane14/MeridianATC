@@ -7448,3 +7448,12 @@ def test_a_crash_is_not_scored_as_a_landing():
                             ground_speed_kt=85.0)
     assert not mon.follow(airborne, crashed, clock=2.0)
     assert mon.report is None
+
+def test_the_fuel_transfer_pumps_are_put_in_auto():
+    """King Air feed tanks empty with the mains full unless transfer is on."""
+    flight = _flier()
+    state = SimpleNamespace(engine_count=2, fuel_total_gal=160.0)
+    type(flight)._manage_fuel_transfer(flight, state)
+    calls = flight._dir.write.call_args_list
+    assert any(c.args == ("FUEL TRANSFER PUMP LEFT", 1.0) for c in calls)
+    assert any(c.args == ("FUEL TRANSFER PUMP RIGHT", 1.0) for c in calls)
