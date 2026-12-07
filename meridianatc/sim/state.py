@@ -84,6 +84,10 @@ class AircraftState(_ExtraEngines):
     roll_rate_degs: float = 0.0
     yaw_rate_degs: float = 0.0
     on_ground: bool = True
+    # The simulator's own terminal crash latch. Spurious post-impact
+    # telemetry can still show a level parked aircraft, so downstream
+    # landing/ATC logic must treat this as terminal rather than a rollout.
+    crashed: bool = False
 
     # --- radios ---
     com1_active: float = 0.0

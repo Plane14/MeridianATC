@@ -4,6 +4,7 @@ import time
 
 from ._shared import (
     Airport,
+    AutonomousPhase,
     contextlib,
     haversine_nm,
     log,
@@ -341,6 +342,11 @@ class FuelMixin:
         dest = self.state.emergency_destination
         if dest is None:
             return
+        current_destination = getattr(self.session, "destination", None)
+        same_destination = bool(
+            current_destination is not None
+            and getattr(current_destination, "ident", "")
+            == getattr(dest, "ident", ""))
         self.session.destination = dest
         # The filing is moot; the guidance is not: IFR stays so the
         # diversion can still fly the new field's ILS, and the
@@ -350,12 +356,17 @@ class FuelMixin:
         # the approach machinery handles the rest. On final the
         # approach is waved off for the new field, with the cached
         # runway geometry dropped so it resolves again.
-        self._route_diversion()
+        if not same_destination:
+            self._route_diversion()
         # Aviate: get down toward a height the field can be landed
         # from, now -- a MAYDAY does not fly the plan's top of
-        # descent, it flies the ground it is over.
-        elev = (getattr(dest, "elev_ft", 0.0) or 0.0) \
-            or self._field_elevation(state)
-        self.session.assigned_altitude_ft = elev + 2500.0
-        self.state.emergency_descent = True
+        # descent, it flies the ground it is over. Already being on
+        # the destination's approach is the exception: reloading the
+        # same field as a "diversion" resets the phase machine in the
+        # middle of the manoeuvre without buying any guidance at all.
+        if not same_destination or self.state.phase not in (
+                AutonomousPhase.APPROACH, AutonomousPhase.LANDING):
+            elev = (getattr(dest, "elev_ft", 0.0) or 0.0)                 or self._field_elevation(state)
+            self.session.assigned_altitude_ft = elev + 2500.0
+            self.state.emergency_descent = True
 

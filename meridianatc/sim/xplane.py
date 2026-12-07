@@ -164,6 +164,7 @@ DATAREFS = {
     "roll_rate_degs": ("sim/flightmodel/position/P", 1),
     "yaw_rate_degs": ("sim/flightmodel/position/R", 1),
     "on_ground": ("sim/flightmodel/failures/onground_any", 1),
+    "crashed": ("sim/flightmodel2/misc/has_crashed", 1),
     "bank_deg": ("sim/flightmodel/position/phi", 1),
     # The envelope protection's reads (atc/autonomous/x_the_load): the
     # normal load factor and the pitch attitude. flightmodel2/misc is

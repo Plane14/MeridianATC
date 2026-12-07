@@ -166,6 +166,7 @@ class SurfaceWatch:
         # and the phase still says the aeroplane is on its way out -- no
         # flight preceded the touch, so no landing did either.
         if (not previous.on_ground and state.on_ground
+                and not getattr(state, "crashed", False)
                 and state.ground_speed_kt > ROLLING_KT
                 and not session.re_touch_is_the_takeoffs()
                 and not session.cleared_landing

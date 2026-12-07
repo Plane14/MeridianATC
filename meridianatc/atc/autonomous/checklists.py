@@ -105,6 +105,16 @@ class ChecklistsMixin(GroundControlMixin):
                 and ((state.ground_speed_kt or 0.0) > 5.0
                      or not getattr(state, "on_ground", True)):
             return True
+        start_only = check.var in {
+            "engines_running", "condition_pct", "starter_active", "ignition_on",
+        } or (check.var.startswith("eng")
+              and check.var.endswith("_ignition_on"))
+        if start_only and getattr(state, "on_ground", True) is False:
+            # An engine-start card still running because speech synthesis was
+            # slow must not keep moving start/condition controls in flight.
+            # Low idle may be correct at twelve per cent Ng on the ramp; it is
+            # not correct in a go-around fifteen minutes later.
+            return False
         asked = self._switch_for(state, check.var, expected)
         if asked:
             self._checklist_sent.add(check.var)

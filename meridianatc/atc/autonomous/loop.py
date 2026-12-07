@@ -35,6 +35,15 @@ class LoopMixin:
             # Simulator is paused or stalled on a scenery frame: freeze all PIDs,
             # learning, and timers until live frames resume.
             return
+        if getattr(state, "crashed", False):
+            # A crash is terminal evidence, not a landing or a state to keep
+            # flying through. X-Plane may reset the airframe afterwards, but
+            # that reset is a new flight rather than a recovery by this one.
+            self._enabled = False
+            self._disabled_reason = "Aircraft crashed; autonomous flight terminated"
+            self._handoff()
+            self._emit("error", self._disabled_reason, "autonomous.crashed")
+            return
         if getattr(state, "relocated", False):
             for pid in getattr(self, "_pids", {}).values():
                 pid.reset(pid.output)

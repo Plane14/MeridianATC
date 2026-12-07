@@ -7401,3 +7401,50 @@ def test_powerout_does_not_wait_for_a_vfr_runway_assignment():
     assert flight._powerout_possible(state)
     state.heading_true = 90.0
     assert not flight._powerout_possible(state)
+
+def test_an_emergency_at_the_destination_does_not_reload_the_approach():
+    """Same-field emergency diversion must not reload/reset the approach."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _flier()
+    here = SimpleNamespace(ident="LECO", elev_ft=326.0, lat=43.3, lon=-8.38)
+    flight.session.destination = here
+    flight.session.assigned_altitude_ft = 3000.0
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.emergency_destination = here
+    flight._route_diversion = Mock()
+    flight._field_elevation = lambda state: 326.0
+
+    type(flight)._execute_diversion(flight, SimpleNamespace())
+
+    flight._route_diversion.assert_not_called()
+    assert flight.session.assigned_altitude_ft == 3000.0
+    assert not flight.state.emergency_descent
+
+
+def test_an_airborne_after_start_check_does_not_move_start_controls():
+    """Engine-start controls are ramp procedure, not airborne power management."""
+    flight = _flier()
+    flight.crew.checklists._expected.side_effect = lambda check: check.value
+    check = SimpleNamespace(var="condition_pct", value=50)
+    state = SimpleNamespace(on_ground=False, ground_speed_kt=120.0)
+    assert not type(flight)._move_for_check(flight, state, check)
+    flight._dir.condition.assert_not_called()
+
+
+def test_a_crash_is_not_scored_as_a_landing():
+    """A -2400 fpm crater is terminal evidence, not a hard landing report."""
+    from meridianatc.atc.landing import LandingMonitor
+    from meridianatc.sim.state import AircraftState
+    mon = LandingMonitor()
+    airborne = AircraftState(on_ground=False, altitude_agl_ft=100.0,
+                             vertical_speed_fpm=-2400.0,
+                             indicated_airspeed_kt=90.0,
+                             ground_speed_kt=85.0)
+    assert not mon.follow(None, airborne, clock=1.0)
+    crashed = AircraftState(on_ground=True, crashed=True,
+                            altitude_agl_ft=0.0,
+                            vertical_speed_fpm=-2400.0,
+                            indicated_airspeed_kt=90.0,
+                            ground_speed_kt=85.0)
+    assert not mon.follow(airborne, crashed, clock=2.0)
+    assert mon.report is None

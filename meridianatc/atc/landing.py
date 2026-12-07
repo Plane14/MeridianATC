@@ -315,6 +315,12 @@ class LandingMonitor:
         clock = time.monotonic() if clock is None else clock
         if previous is None or getattr(state, "paused", False):
             return False
+        if getattr(state, "crashed", False):
+            # A crater is not a landing, however the on-ground flag flickers
+            # through the impact. Drop any pending touchdown rather than
+            # scoring a fatal crash as a hard landing six seconds later.
+            self._pending = None
+            return False
 
         if state.on_ground:
             self._on_the_ground(previous, state, now)

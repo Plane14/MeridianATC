@@ -714,6 +714,7 @@ class GroundServiceMixin:
             session.advisories.discard("landed_without_clearance")
             session.landed_cleared = False
         elif not previous.on_ground and state.on_ground \
+                and not getattr(state, "crashed", False) \
                 and not session.re_touch_is_the_takeoffs():
             session.phase = Phase.LANDED
             session.going_around = False
