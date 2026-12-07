@@ -1150,8 +1150,22 @@ class SharedHelpersMixin:
         # Engine-limit ceiling MUST run after climb_floor so an over-temp/over-torque
         # reduction during climb is never pinned back up to 0.85/0.90.
         lever = min(lever, limit_cap)
-        self.director.throttle(self._slew_lever(
-            lever, up_per_s=0.12, down_per_s=0.18))
+        commanded = self._slew_lever(
+            lever, up_per_s=0.12, down_per_s=0.18)
+        self.director.throttle(commanded)
+        now = time.monotonic()
+        if now - float(getattr(self, "_thr_trace_at", 0.0) or 0.0) >= 5.0:
+            self._thr_trace_at = now
+            log.info(
+                "throttle trace: phase %s/%s tgt %.1f ias %.1f lever %.2f "
+                "cmd %.2f pid %.2f appcap %.2f dcaps %.2f flaps %.2f/%s",
+                getattr(self.state.phase, "name", str(self.state.phase)),
+                self.state.sub or "-", target_kt, ias, lever, commanded,
+                float(getattr(pid, "output", lever) or lever)
+                if self._use_pids and getattr(self, "_pids", None) else -1.0,
+                approach_cap, descent_cap,
+                float(getattr(self, "_flaps_asked", 0.0) or 0.0),
+                getattr(state, "flaps_index", "?"))
 
     def _surface_position(self, positions: tuple[str, ...]):
         """The departure field's station in one of these positions, where

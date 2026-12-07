@@ -1657,8 +1657,13 @@ class PhasesAirMixin:
         self._maybe_tune_nav(state, recipe, now)
 
         # Not yet where a final can be flown from: position for it,
-        # level, before anything descends toward the runway.
-        if not self.state.circling and self._join_final(state, recipe):
+        # level, before anything descends toward the runway. A circling
+        # procedure is the exception: once low enough at the missed-
+        # approach point the visual manoeuvre is itself the way onto the
+        # landing final, and holding it behind the generic rejoin circuit
+        # kept the live LECO RNAV-A high at three thousand forever.
+        circle_now = recipe is not None and recipe.circling             and self._circling(state, recipe)
+        if not circle_now and not self.state.circling                 and self._join_final(state, recipe):
             self.state.stabilized = False
             self._phase_overdue(
                 "approach", now - self.state.phase_entered_at,

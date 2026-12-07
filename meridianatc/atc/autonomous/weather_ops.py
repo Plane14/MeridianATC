@@ -759,9 +759,9 @@ class WeatherOpsMixin:
         half the gust, capped -- the additive a gusty day asks for, so
         the speed that is flown covers the speed that gusts."""
         base = (self.state.vapp_kt
+                or self.performance.approach_kt
                 or (self.performance.touchdown_kt + 5.0
-                    if self.performance.touchdown_kt else 0.0)
-                or self.performance.approach_kt)
+                    if self.performance.touchdown_kt else 0.0))
         if not base or not getattr(self, "_weather_reactions", False):
             return base
         wx = self._field_weather(self.session.destination)

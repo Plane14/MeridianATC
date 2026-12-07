@@ -879,7 +879,7 @@ class ApproachExecMixin:
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
         self._hold_level(
-            state, max(pattern_ft, self.state.missed_alt_ft or pattern_ft),
+            state, pattern_ft,
             self._magnetic(self._into_wind(state, heading), state), speed)
         return True
 
