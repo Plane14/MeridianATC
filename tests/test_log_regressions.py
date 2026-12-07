@@ -5971,6 +5971,27 @@ def test_throttle_servo_survives_an_engine_out():
     flight._lever_position.assert_not_called()
 
 
+def test_the_first_approach_does_not_hold_power_for_the_missed_altitude():
+    """LECO RNAV-A live: the published missed altitude is always in the
+    recipe. Treating it as a go-around climb gate left the King Air at
+    climb power all the way down final, fifteen knots fast and unstable."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight()
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.sub = "intercept"
+    flight.state.missed_alt_ft = 3000.0
+    flight._lever_position = Mock(return_value=0.60)
+    flight._engine_limit_cap = lambda _state: 1.0
+    flight._slew_lever = lambda lever, **_kwargs: lever
+    state = _engine_state(engines_running=True, eng2_combustion=True,
+                          on_ground=False, indicated_airspeed_kt=118.0,
+                          altitude_ft=1400.0, autothrottle=False,
+                          barber_pole_kt=0.0, mach_max_operate=0.0,
+                          barber_pole_mach=0.0, airspeed_mach=0.0)
+    flight._manage_throttle(state, 100.0)
+    assert flight._dir.throttle.call_args.args[0] < 0.60
+
+
 def test_a_turboprop_initial_climb_uses_climb_power_not_takeoff_power():
     """The live King Air sat at ninety per cent lever and on the torque
     red line through the initial climb: after liftoff the floor is climb

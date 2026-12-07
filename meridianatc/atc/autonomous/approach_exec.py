@@ -476,6 +476,8 @@ class ApproachExecMixin:
         path = approach_flight.legs(recipe)
         key = (recipe.ident, recipe.name, recipe.approach_runway,
                recipe.landing_runway, len(path),
+               tuple(path[0]) if path else None,
+               tuple(path[-1]) if path else None,
                int(getattr(self.state, "go_arounds", 0) or 0))
         if getattr(self, "_procedure_path_key", None) != key:
             self._procedure_path_key = key

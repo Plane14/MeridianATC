@@ -925,18 +925,14 @@ class SharedHelpersMixin:
         """
         if not target_kt or state.on_ground or self._all_engines_out(state):
             return
-        if self.state.phase == AutonomousPhase.APPROACH:
-            # The go-around owns the levers, and the pattern right after
-            # it is still a climb to the missed altitude, not an arrival
-            # at approach speed.
-            if self.state.sub == "go_around":
-                return
-            missed = self.state.missed_alt_ft or 0.0
-            if missed and (state.altitude_ft or 0.0) < missed - 150.0:
-                # Below the missed-approach height the climb wants full
-                # power, whatever the calendar says: the lever is left
-                # where the go-around put it until the level-off.
-                return
+        # The go-around owns the levers. The published missed-approach
+        # altitude is procedure metadata, not evidence that a go-around is
+        # being flown: left in the gate it held climb power through the
+        # whole first approach, which is how the live LECO RNAV-A stayed
+        # fifteen knots fast and unstable.
+        if self.state.phase == AutonomousPhase.APPROACH \
+                and self.state.sub == "go_around":
+            return
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         if ias <= 20.0:
             return
