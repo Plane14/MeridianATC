@@ -127,8 +127,16 @@ class FieldApproaches:
         ``missed_legs`` is filled only where the procedure data decodes
         them (the CIFP feed); an empty one is treated as none."""
         runway = normalize_runway(runway)
-        candidates = [a for a in self.procedures
-                      if a.runway == runway and a.missed_legs]
+        exact = [a for a in self.procedures
+                 if a.runway == runway and a.missed_legs]
+        # A circling-only procedure belongs to no runway in the CIFP
+        # coding, but its missed approach is still the published missed
+        # when the aeroplane circles from it to the landing runway. LECO's
+        # RNAV-A is exactly that case: without these candidates the tower
+        # invents "fly runway heading" while a published missed exists.
+        circling = [a for a in self.procedures
+                    if not a.runway and a.missed_legs]
+        candidates = exact + circling
         if not candidates:
             return None
         kind, suffix = split_name(name)

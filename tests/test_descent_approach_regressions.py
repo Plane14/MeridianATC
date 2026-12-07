@@ -730,6 +730,24 @@ def test_the_circle_steering_can_only_move_on():
     assert fo.state.circle_index >= 2
 
 
+def test_a_circling_only_procedure_supplies_its_published_missed():
+    """LECO RNAV-A is coded without a runway because it is circling-only,
+    but an aeroplane circling from it to runway 03 still owns that
+    procedure's published missed approach -- not an invented runway-
+    heading missed."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    leg = object()
+    circling = Approach("RNAV", "", "A", missed_legs=(leg,))
+    exact = Approach("ILS", "03", "Z", missed_legs=(object(),))
+    field = FieldApproaches("LECO")
+    field.add_procedure(circling)
+    assert field.missed_for("03", "RNAV-A") is circling
+    field = FieldApproaches("LECO")
+    field.add_procedure(circling)
+    field.add_procedure(exact)
+    assert field.missed_for("03", "ILS Z") is exact
+
+
 def test_a_high_circle_descends_at_a_normal_rate_not_a_perpetual_float():
     """LECO RNAV-A live: the circle began near the procedure altitude
     with hundreds of feet still to lose, but the 250 fpm cap stretched
