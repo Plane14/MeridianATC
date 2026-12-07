@@ -278,7 +278,7 @@ def override(type_code: str, title: str, base: Performance,
     patch = _performance_patch(prof, flaps_detents=detents)
     if not patch:
         return base
-    if how != "title":
+    if how == "class":
         patch = _adapted(patch, prof, base, declared)
         log.info("autofly: no profile for %r (%s); flying it as %s "
                  "(%s match)", title or type_code or "?", type_code or "?",

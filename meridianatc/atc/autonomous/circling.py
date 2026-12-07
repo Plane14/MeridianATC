@@ -173,7 +173,7 @@ class CirclingMixin:
         landing = landing or 1.0
         # A circle is manoeuvring flight: approach flap, not the full
         # landing drag, until the final is close enough to commit to it.
-        final_stage = distance is not None and distance < 3.0
+        final_stage = distance is not None and distance < 3.0             and int(getattr(self.state, "circle_index", 0) or 0) >= 2
         approach_flap = min(0.5, landing)
         if callable(getattr(d, "flaps", None)):
             self._set_flaps(state, landing if final_stage else approach_flap)

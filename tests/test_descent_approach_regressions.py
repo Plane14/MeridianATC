@@ -764,7 +764,7 @@ def test_a_high_circle_descends_at_a_normal_rate_not_a_perpetual_float():
     fo._magnetic = Mock(side_effect=lambda h, s: h)
     fo._vapp = Mock(return_value=100.0)
     fo._emit = Mock()
-    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.9)]
+    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.99), (42.0, -7.98), (42.0, -7.97), (42.0, -7.96)]
     fo.state.circle_index = 0
     recipe = _legpath_recipe()  # circling target 310 + 450 = 760 ft
     state = SimpleNamespace(latitude=42.0, longitude=-8.0,
@@ -792,7 +792,7 @@ def test_the_circle_configures_gear_and_approach_flap_before_final():
     fo._perf = SimpleNamespace(landing_flaps=1.0)
     fo._gear_allowed = Mock(return_value=True)
     fo._set_flaps = Mock()
-    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.9)]
+    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.99), (42.0, -7.98), (42.0, -7.97), (42.0, -7.96)]
     fo.state.circle_index = 0
     recipe = _legpath_recipe()
     state = SimpleNamespace(latitude=42.0, longitude=-8.0,
@@ -805,6 +805,10 @@ def test_the_circle_configures_gear_and_approach_flap_before_final():
 
     fo._set_flaps.reset_mock()
     state.distance_to = lambda a, b: 2.0
+    assert fo._fly_circle(state, recipe) is True
+    fo._set_flaps.assert_called_with(state, 0.5)
+    fo._set_flaps.reset_mock()
+    fo.state.circle_index = 2
     assert fo._fly_circle(state, recipe) is True
     fo._set_flaps.assert_called_with(state, 1.0)
 

@@ -1397,7 +1397,7 @@ class PhasesAirMixin:
         # Early extension is drag the descent never asked for; fast
         # extension bends the tracks -- the white arc is the gate, not
         # the calendar.
-        on_final = distance is not None and distance < 5.0
+        on_final = distance is not None and distance < 5.0                 and self.state.sub in ("final", "flare")
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         lim = self._limits(state)
         first_agl = (10_000.0 if self.performance.cruise_kt >= 230.0
