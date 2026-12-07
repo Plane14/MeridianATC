@@ -119,9 +119,14 @@ class CirclingMixin:
         alt = state.altitude_ft or 0.0
         vs = 0.0
         if alt > target + 80.0:
-            vs = -250.0
+            # Five hundred a minute is the ordinary correction, not an
+            # aggressive dive: a circle that starts at the procedure
+            # altitude still has hundreds of feet to lose before the
+            # runway manoeuvre. Capping that correction at 250 fpm held
+            # the live LECO RNAV-A high around the whole pattern.
+            vs = -500.0
         elif alt < target - 80.0:
-            vs = 150.0
+            vs = 500.0
         heading = steer.get("heading")
         if heading is None:
             heading = recipe.final_course

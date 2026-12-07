@@ -730,6 +730,30 @@ def test_the_circle_steering_can_only_move_on():
     assert fo.state.circle_index >= 2
 
 
+def test_a_high_circle_descends_at_a_normal_rate_not_a_perpetual_float():
+    """LECO RNAV-A live: the circle began near the procedure altitude
+    with hundreds of feet still to lose, but the 250 fpm cap stretched
+    that descent around the whole visual pattern. A normal correction
+    is needed low down."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.sim = None
+    fo._dir = SimpleNamespace(localizer=Mock(), approach=Mock(), sim=None)
+    fo.state.ap_apr_mode = False
+    fo._apply_flight_director = Mock()
+    fo._magnetic = Mock(side_effect=lambda h, s: h)
+    fo._vapp = Mock(return_value=100.0)
+    fo._emit = Mock()
+    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.9)]
+    fo.state.circle_index = 0
+    recipe = _legpath_recipe()  # circling target 310 + 450 = 760 ft
+    state = SimpleNamespace(latitude=42.0, longitude=-8.0,
+                            altitude_ft=1300.0, has_position=True)
+    assert fo._fly_circle(state, recipe) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] <= -400.0
+
+
 def test_reaching_the_landing_final_completes_the_circle():
     """Once the circle rolls out on the landing runway, the published
     offset procedure is finished: the circle flag clears and the visual
