@@ -380,9 +380,7 @@ class ApproachExecMixin:
         if not recipe.leg_path:
             return self._path_vertical(state, recipe)
         if steer is None:
-            steer = auto_nav.path_steering(
-                state.latitude, state.longitude,
-                approach_flight.legs(recipe), lookahead_m=1200.0)
+            steer = self._procedure_steer(state, recipe, lookahead_m=1200.0)
         def _rollout_vs() -> float:
             if recipe.offset_final:
                 # Out of the visual manoeuvre the aeroplane sits at the
@@ -464,6 +462,43 @@ class ApproachExecMixin:
             return 0.0
         return floor
 
+    def _procedure_steer(self, state, recipe, lookahead_m: float):
+        """Steering on the published path, with progress kept monotonic.
+
+        Procedure shapes are not taxiways: feeder legs, procedure turns and
+        the final can pass close beside one another. Pure nearest-segment
+        steering may therefore jump backwards beside the runway -- the live
+        LEST ILS final did exactly that at five miles and the heading bug
+        swung from the inbound course to northwest. Once a segment has been
+        reached the approach may sequence onward, never backward, until a
+        new approach or a go-around starts the path again.
+        """
+        path = approach_flight.legs(recipe)
+        key = (recipe.ident, recipe.name, recipe.approach_runway,
+               recipe.landing_runway, len(path),
+               int(getattr(self.state, "go_arounds", 0) or 0))
+        if getattr(self, "_procedure_path_key", None) != key:
+            self._procedure_path_key = key
+            self._procedure_path_index = 0
+        start = max(0, min(int(getattr(self, "_procedure_path_index", 0)),
+                           max(0, len(path) - 1)))
+        if start:
+            barriers = tuple(
+                index - start for index in getattr(path, "barriers", ())
+                if index >= start)
+            follow = auto_nav.SteeringPath(path[start:], barriers=barriers)
+        else:
+            follow = path
+        steer = auto_nav.path_steering(
+            state.latitude, state.longitude, follow,
+            lookahead_m=lookahead_m)
+        if steer is not None:
+            nearest = start + int(steer.get("nearest", 0))
+            self._procedure_path_index = max(start, nearest)
+            steer = dict(steer)
+            steer["nearest"] = nearest
+        return steer
+
     def _fly_computed(self, state, recipe) -> None:
         """The computed final: path steering for the lateral, the
         three-degree profile for the vertical. What an RNAV, a VOR, an NDB
@@ -477,8 +512,8 @@ class ApproachExecMixin:
             # guidance behind it is worse than none.
             d.approach(False)
             self.state.ap_apr_mode = False
-        steer = auto_nav.path_steering(
-            state.latitude, state.longitude, approach_flight.legs(recipe),
+        steer = self._procedure_steer(
+            state, recipe,
             lookahead_m=max(400.0, min(2500.0, 926.0 * state.distance_to(
                 recipe.threshold_lat, recipe.threshold_lon))))
         heading = steer.get("heading")

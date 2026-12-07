@@ -870,6 +870,36 @@ def test_the_until_established_level_is_spent_once_established():
     assert fo.session.assigned_altitude_ft is None
 
 
+def test_procedure_path_progress_never_jumps_back_to_a_parallel_feeder():
+    """LEST live: established on the ILS final, nearest-segment steering
+    jumped back beside a parallel/feeder leg five miles out and swung the
+    heading bug from the inbound course toward the northwest. A procedure
+    may sequence forward, never backward within the same approach."""
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    a = (43.0000, -8.0000)
+    b = (43.0100, -8.0000)
+    c = (43.0000, -7.9990)
+    d = (43.0100, -7.9990)
+    recipe = approach_flight.ApproachRecipe(
+        ident="LEST", name="ILS Z", family="ils", approach_runway="17",
+        landing_runway="17", line="ILS", minima_ft=200.0,
+        final_course=0.0, threshold_lat=d[0], threshold_lon=d[1],
+        field_elev_ft=1208.0, faf_lat=a[0], faf_lon=a[1],
+        faf_alt_ft=3100.0, missed_alt_ft=4000.0,
+        leg_path=((*a, 3100.0, 0.0), (*b, 3100.0, 0.0),
+                  (*c, 2500.0, 0.0), (*d, 1258.0, 0.0)),
+        map_lat=d[0], map_lon=d[1], map_course=0.0)
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    state = SimpleNamespace(latitude=43.005, longitude=-7.99895)
+    first = fo._procedure_steer(state, recipe, lookahead_m=500.0)
+    assert first["nearest"] >= 2
+    state.longitude = -8.00005       # now geometrically closer to segment 0
+    second = fo._procedure_steer(state, recipe, lookahead_m=500.0)
+    assert second["nearest"] >= 2
+
+
 def _complex_recipe(name, threshold, course, elev, faf_alt, vpa_alt,
                     angle, offset=False):
     """A two-fix published final with the charted VPA carried forward."""
