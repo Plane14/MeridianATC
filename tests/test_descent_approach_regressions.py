@@ -77,7 +77,8 @@ def _fo_descent():
     fo.sim = None
     fo._dir = SimpleNamespace(
         sim=None,
-        throttle=lambda lever: fo.throttle_writes.append(lever))
+        throttle=lambda lever: fo.throttle_writes.append(lever),
+        autothrottle_disconnect=Mock(), airspeed_hold=Mock())
     fo._last_lever = 0.92
     fo.config = SimpleNamespace(
         immersion=SimpleNamespace(autonomous_pid=False))
@@ -111,7 +112,7 @@ def test_a_descent_above_its_level_brings_the_lever_back():
         fo._manage_throttle(_airspeed_state(
             throttle_pct=(fo.throttle_writes[-1] * 100.0
                           if fo.throttle_writes else 92.0)), 105.0)
-    assert fo.throttle_writes and fo.throttle_writes[-1] <= 0.20
+    assert fo.throttle_writes and fo.throttle_writes[-1] <= 0.20 + 1e-9
     # And the walk was monotonic down, never an up-swing on the way.
     writes = fo.throttle_writes
     assert all(b <= a for a, b in zip(writes, writes[1:], strict=False))

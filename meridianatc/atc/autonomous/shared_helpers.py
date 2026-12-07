@@ -1031,6 +1031,53 @@ class SharedHelpersMixin:
                 # state, never a binary idle/full-power sawtooth.
                 shortfall = max(0.0, target_kt - ias)
                 descent_cap = min(0.65, 0.20 + shortfall * 0.02)
+        # An approach is not a cruise segment flown lower. The power that
+        # holds the bug level is materially above the power a configured
+        # aeroplane needs on a descending final, and carrying the former
+        # into the latter is the LECO King Air's fast, unstable circling.
+        # Cap the lever by class and vertical profile, with the ceiling
+        # rising continuously as speed falls behind the bug: slow still
+        # earns power, merely not the whole cruise setting in one handful.
+        approach_cap = 0.0
+        if self.state.phase in (AutonomousPhase.APPROACH,
+                                AutonomousPhase.LANDING):
+            from .. import aircraft_class as ac
+            cls = getattr(self, "_aircraft_class", "")
+            vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            levelish = abs(vs) < 300.0
+            if cls in (ac.AIRLINER, ac.BUSINESS_JET):
+                base, ceiling = (0.70, 0.85) if levelish else (0.55, 0.75)
+                reference_kt = 145.0
+            elif cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
+                base, ceiling = (0.55, 0.75) if levelish else (0.40, 0.65)
+                reference_kt = 110.0
+            elif cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
+                base, ceiling = (0.45, 0.65) if levelish else (0.30, 0.55)
+                reference_kt = 70.0
+            else:
+                base, ceiling = (0.55, 0.75) if levelish else (0.40, 0.65)
+                reference_kt = 110.0
+            # Power required rises steeply with speed. The reference is the
+            # aircraft's own approach speed where the performance model has
+            # one, not a universal knot figure: without that scaling the cap
+            # either starves a fast restriction or carries cruise energy at
+            # Vapp.
+            try:
+                own_reference = float(getattr(
+                    self.performance, "approach_kt", 0.0) or 0.0)
+            except (AttributeError, TypeError, ValueError):
+                own_reference = 0.0
+            if own_reference > 30.0:
+                reference_kt = own_reference
+            speed_factor = max(0.75, min(1.50,
+                                         (target_kt / reference_kt) ** 1.5))
+            base *= speed_factor
+            shortfall = max(0.0, target_kt - ias)
+            # The cap only permits power; the PID still decides how much of
+            # that ceiling it wants. It therefore opens quickly with speed
+            # shortfall rather than forcing a several-knot steady-state
+            # error before the aeroplane is allowed the power it needs.
+            approach_cap = min(ceiling, base + shortfall * 0.04)
         barber = float(getattr(state, "barber_pole_kt", 0.0) or 0.0)
         max_mach = float(getattr(state, "mach_max_operate", 0.0)
                          or getattr(state, "barber_pole_mach", 0.0) or 0.0)
@@ -1051,7 +1098,8 @@ class SharedHelpersMixin:
             # descent/climb/engine cap overrides the commanded throttle so saturation
             # doesn't inflate gain scale toward 2.5.
             ext_clamp = bool(
-                limit_cap < 0.99 or climb_power_cap or descent_cap or climb_floor
+                limit_cap < 0.99 or climb_power_cap or descent_cap
+                or approach_cap or climb_floor
             )
             pid = self._pid("throttle")
             if pid.output is None:
@@ -1069,6 +1117,7 @@ class SharedHelpersMixin:
                 lever += min(0.06, 0.02 + (-err) * 0.003)
             elif limit_cap >= 1.0 \
                     and (not descent_cap or lever <= descent_cap) \
+                    and (not approach_cap or lever <= approach_cap) \
                     and (not climb_power_cap or lever <= climb_power_cap):
                 # On target and no gauge over its red line: nothing to
                 # move -- unless a descent owes the lever back, which a
@@ -1094,12 +1143,15 @@ class SharedHelpersMixin:
             lever = min(lever, climb_power_cap)
         if descent_cap:
             lever = min(lever, descent_cap)
+        if approach_cap:
+            lever = min(lever, approach_cap)
         if not overspeed:
             lever = max(lever, climb_floor)
         # Engine-limit ceiling MUST run after climb_floor so an over-temp/over-torque
         # reduction during climb is never pinned back up to 0.85/0.90.
         lever = min(lever, limit_cap)
-        self.director.throttle(self._slew_lever(lever, up_per_s=0.30))
+        self.director.throttle(self._slew_lever(
+            lever, up_per_s=0.12, down_per_s=0.18))
 
     def _surface_position(self, positions: tuple[str, ...]):
         """The departure field's station in one of these positions, where

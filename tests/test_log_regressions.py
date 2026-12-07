@@ -5992,6 +5992,41 @@ def test_the_first_approach_does_not_hold_power_for_the_missed_altitude():
     assert flight._dir.throttle.call_args.args[0] < 0.60
 
 
+def test_an_approach_does_not_carry_level_or_cruise_power_down_final():
+    """LECO RNAV-A live: the King Air orbited the circling pattern with the
+    lever swinging between roughly 45 and 90 per cent while the speed chased
+    it. Final-approach power is bounded by class and vertical profile; a
+    slow aeroplane can still earn more through the shortfall allowance."""
+    from meridianatc.atc import aircraft_class as ac
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight()
+    flight._aircraft_class = ac.TURBOPROP_TWIN
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.sub = "final"
+    flight._lever_position = Mock(return_value=0.78)
+    flight._engine_limit_cap = lambda _state: 1.0
+    flight._slew_lever = lambda lever, **_kwargs: lever
+    state = _engine_state(engines_running=True, eng2_combustion=True,
+                          on_ground=False, indicated_airspeed_kt=118.0,
+                          altitude_ft=1400.0, vertical_speed_fpm=-600.0,
+                          autothrottle=False,
+                          barber_pole_kt=0.0, mach_max_operate=0.0,
+                          barber_pole_mach=0.0, airspeed_mach=0.0)
+    flight._manage_throttle(state, 100.0)
+    assert flight._dir.throttle.call_args.args[0] <= 0.40
+    flight._dir.throttle.reset_mock()
+    state.vertical_speed_fpm = 0.0
+    flight._manage_throttle(state, 100.0)
+    assert flight._dir.throttle.call_args.args[0] <= 0.55
+    # Ten knots slow opens the ceiling again rather than forcing a persistent
+    # underspeed: the cap permits power, while the loop still metered it out.
+    flight._dir.throttle.reset_mock()
+    state.vertical_speed_fpm = -600.0
+    state.indicated_airspeed_kt = 90.0
+    flight._manage_throttle(state, 100.0)
+    assert flight._dir.throttle.call_args.args[0] >= 0.60
+
+
 def test_an_autothrottle_mode_that_never_works_is_not_retrusted():
     """LEST ILS live: X-Plane's airspeed-hold mode was commanded on the
     King Air but ``autothrottle_on`` never became true. The lever stayed

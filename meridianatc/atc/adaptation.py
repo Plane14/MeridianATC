@@ -2,7 +2,7 @@
 
 Every add-on model is a little different: a collective that needs 62 %
 rather than the 55 % the gains were tuned at, a steering axis that steers
-the wrong way, a throttle that sits higher than the book figure on final.
+the wrong way, a nosewheel whose authority is nothing like the book figure.
 None of that is in any published number, so the FO measures it. What is
 learned on one flight -- a trim, a gain scale, a control polarity, a
 steering authority -- is kept per aircraft model and preloaded on the
@@ -296,9 +296,12 @@ class Adaptation:
                         continue
             found.values = numbers("values")
             # A vertical-path correction has no resting value at zero
-            # error. Stores written while it was treated as a lever trim
-            # are not merely stale, they are the wrong physical quantity.
-            found.trims.pop("vertical", None)
+            # error, and an airborne throttle has no single resting value
+            # across speed/height/configuration. Stores written while either
+            # was treated as a lever trim are not merely stale, they are the
+            # wrong physical quantity.
+            for channel in TRIMLESS_CHANNELS:
+                found.trims.pop(channel, None)
             if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
                 # Schema three is the trim/scale measurement fix. Values
                 # written before it include exactly the poison seen live:
@@ -316,11 +319,17 @@ class Adaptation:
         return found
 
 
-#: Channels whose zero-error output is zero by construction. A path-error
-#: vertical-speed correction is not a lever trim: once the aeroplane is on
-#: the path there is nothing left to hold, so remembering the correction
-#: and preloading it on the next phase only invents a descent or climb.
-TRIMLESS_CHANNELS = {"vertical"}
+#: Channels whose zero-error output is not one durable lever position.
+#: A path-error vertical-speed correction is zero once the aeroplane is on
+#: the path, so remembering it only invents a descent or climb. Throttle is
+#: trimless for the opposite reason: the power that holds the bug is a
+#: function of altitude, speed, configuration and vertical profile, so a
+#: cruise-lever figure carried into an approach is not a trim at all -- the
+#: live King Air opened every speed loop near the 80 per cent it had needed
+#: earlier and stayed fast around the circling pattern. The loop's online
+#: integrator still finds the present condition's power; it simply is not
+#: carried into another condition as though it were constant rigging.
+TRIMLESS_CHANNELS = {"vertical", "throttle"}
 
 
 class AdaptivePid(Pid):

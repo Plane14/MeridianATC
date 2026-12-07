@@ -70,7 +70,11 @@ class RotorGains:
 # bang-bang under a tick or two of lag, which is the apron weave.
 
 AIRLINER_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.008, ki=0.004, deadband=3.0,
+    # Speed control is a slow, lagged energy loop: a five-knot miss is a
+    # small lever change and time, not a ten-per-cent kick. The derivative
+    # damps the acceleration swing that otherwise turns that kick into a
+    # power/speed porpoise.
+    throttle=PidTerms(kp=0.005, ki=0.0015, kd=0.006, deadband=4.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.5),
     steer=PidTerms(kp=1.0 / 36.0, ki=0.002, kd=1.0 / 9.0,
                    low=-0.5, high=0.5, wrap=360.0),
@@ -86,7 +90,7 @@ AIRLINER_GAINS = FixedWingGains(
 )
 
 TURBOPROP_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.010, ki=0.005, deadband=3.0,
+    throttle=PidTerms(kp=0.006, ki=0.002, kd=0.007, deadband=4.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.6),
     steer=PidTerms(kp=1.0 / 36.0, ki=0.003, kd=1.0 / 10.0,
                    low=-0.5, high=0.5, wrap=360.0),
@@ -102,7 +106,7 @@ TURBOPROP_GAINS = FixedWingGains(
 )
 
 LIGHT_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.012, ki=0.006, deadband=3.0,
+    throttle=PidTerms(kp=0.007, ki=0.0025, kd=0.008, deadband=3.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.7),
     steer=PidTerms(kp=1.0 / 60.0, ki=0.004, kd=1.0 / 14.0,
                    low=-0.5, high=0.5, wrap=360.0),
