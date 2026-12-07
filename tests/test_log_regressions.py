@@ -6545,6 +6545,34 @@ def test_switching_weather_reactions_off_ends_an_active_deviation():
     assert flight.session.deviating == ""
 
 
+def test_a_level_ifr_checkin_establishes_the_radar_position():
+    """LEST→LECO live: the first departure check-in happened only after
+    the King Air had levelled at its initial 6,000 ft clearance. The plain
+    "identified" answer never marked the station established, so every
+    arrival watch stayed silent and the flight orbited overhead LECO."""
+    from meridianatc.atc.intents import Intent, ParsedIntent
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession, Phase
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    brain = _ground_brain()
+    station = Station("LEST", "DEP", 118.75, "de Castro Departure")
+    session = FlightSession(Aircraft(parse_callsign("N90XP")))
+    session.ifr = True
+    session.phase = Phase.ENROUTE
+    session.cruise_altitude_ft = 11000.0
+    session.assigned_altitude_ft = 6000.0
+    parsed = ParsedIntent(Intent.CHECK_IN, normalized="de Castro departure King Air niner zero xray papa maintaining six thousand")
+    state = SimpleNamespace(on_ground=False, altitude_ft=6000.0,
+                            vertical_speed_fpm=0.0, has_position=False,
+                            climbing=False)
+    reply = brain._radar(parsed, session, station, None,
+                         brain.for_station(station), state)
+    assert reply.text
+    assert session.established_with(station)
+
+
 def test_a_checkin_carrying_a_deviation_report_gets_both_answers():
     """The Madrid live call was a level check-in plus "deviating left of
     course for weather"; the level answer must not swallow the deviation."""

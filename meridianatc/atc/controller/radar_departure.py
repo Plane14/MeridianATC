@@ -400,6 +400,15 @@ class RadarDepartureMixin:
             instruction = session.remember(
                 Instruction("altitude", station_key(station), text, values)
             )
+        # A level IFR check-in is still a check-in. The climbing path
+        # establishes the station before stepping the climb, but a flight
+        # first calling after it had already levelled at its clearance used
+        # to get only "identified" here without being marked established.
+        # Every arrival watch then stayed silent behind its "nothing until
+        # the pilot has called" gate -- the live LEST departure frequency
+        # carried the flight all the way overhead LECO without a descent or
+        # approach clearance.
+        session.establish(station)
         return Reply(text, station, instruction=instruction)
 
     def _climbing_out(self, session, state, cruise: float) -> bool:
