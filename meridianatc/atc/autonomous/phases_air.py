@@ -1663,7 +1663,11 @@ class PhasesAirMixin:
         # landing final, and holding it behind the generic rejoin circuit
         # kept the live LECO RNAV-A high at three thousand forever.
         circle_now = recipe is not None and recipe.circling             and self._circling(state, recipe)
-        if not circle_now and not self.state.circling                 and self._join_final(state, recipe):
+        # A finished circle is already on its visual final: handing it
+        # back to the positioning gate threw the live LECO RNAV-A onto
+        # the miles-wide rejoin circuit over the Atlantic every time,
+        # though the aeroplane was three miles out and roughly aligned.
+        if not circle_now and not self.state.circling                 and not getattr(self.state, "circle_done", False)                 and self._join_final(state, recipe):
             self.state.stabilized = False
             self._phase_overdue(
                 "approach", now - self.state.phase_entered_at,
