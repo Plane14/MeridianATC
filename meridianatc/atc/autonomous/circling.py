@@ -433,6 +433,7 @@ class CirclingMixin:
     def _mark_go_around(self, reason: str) -> bool:
         """Record why the approach became unstable or unsafe."""
         self.state.go_around_reason = reason
+        log.info("go-around trigger: %s", reason)
         return True
 
     def _should_go_around(self, state) -> bool:
@@ -468,11 +469,12 @@ class CirclingMixin:
                      or self._weather_below_minima(state))):
             self.state.weather_gas += 1
             self.state.weather_ga_active = True
-            return True
+            return self._mark_go_around("weather below the landing gates")
         # Below minimums without the runway: a go-around, not a dive.
         if (agl < (self.state.minima_ft or 200.0) and agl > 0
                 and not self.session.cleared_landing and self.session.ifr):
-            return True
+            return self._mark_go_around(
+                "below minimums without the runway or a clearance")
         # Intercepting is not yet an approach to stabilize: the aeroplane
         # may be level, clean, turning, or still climbing out of a missed
         # approach over the runway. The final's gates arm once the final
@@ -567,7 +569,8 @@ class CirclingMixin:
             if (past_threshold and before_departure_end
                     and abs(where["offset_m"]) < 300.0
                     and off_course <= 45.0):
-                return True
+                return self._mark_go_around(
+                    "over the threshold still hundreds of feet up")
 
         # A before-landing card still being worked below a thousand feet
         # is an unstable approach in the procedural sense, even when the
@@ -576,20 +579,22 @@ class CirclingMixin:
         if 0.0 < agl < 1000.0 \
                 and self.state.configured == "flaps_final" \
                 and not self._checklist_ready("before_landing"):
-            return True
+            return self._mark_go_around(
+                "before-landing checklist incomplete below a thousand")
 
         # Unstable low down: sink rate, bank, or speed far off.
         if 0 < agl < 500.0:
             vs = state.vertical_speed_fpm or 0.0
             if vs < -1200.0:
-                return True
+                return self._mark_go_around("sink rate past twelve hundred low down")
             bank = abs(getattr(state, "bank_deg", 0.0) or 0.0)
             if bank > (self.performance.max_bank_deg or 25.0) + 10.0:
-                return True
+                return self._mark_go_around("bank past the limit low down")
             ias = state.indicated_airspeed_kt or 0.0
             target = self._vapp(state)
             if target and abs(ias - target) > 20.0:
-                return True
+                return self._mark_go_around(
+                    f"speed {ias:.0f} against {target:.0f} low down")
         # Gear that never came down: once is a go-around to work the
         # handle and the checklist; the second time it is the belly
         # landing, announced -- a pilot does not circuit for ever on a
@@ -626,7 +631,8 @@ class CirclingMixin:
             length_m = self.state.runway_length_ft * 0.3048
             if (length_m / 3.0 < where["along_m"] < length_m
                     and abs(where["offset_m"]) < 300.0):
-                return True
+                return self._mark_go_around(
+                    "touchdown zone behind with the wheels still up")
         # Never stabilized by the flare's gate is a go-around -- until
         # flare height itself commits the aeroplane. The hard gates above
         # still send it round; the same stability flag does not reverse
