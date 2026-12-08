@@ -130,15 +130,29 @@ def _number(text: str) -> float:
         return 0.0
 
 
+def _course(text: str) -> tuple[float, bool]:
+    """A CIFP 0.1-degree course field; a trailing 'T' marks a true course."""
+    text = (text or "").strip().upper()
+    if not text:
+        return 0.0, False
+    is_true = text.endswith("T")
+    if is_true:
+        text = text[:-1].strip()
+    return _tenths(text), is_true
+
+
 def _altitude(text: str) -> float:
     """A CIFP altitude field: plain feet, or a flight level "FLxxx"."""
     text = (text or "").strip().upper()
     if not text:
         return 0.0
     if text.startswith("FL"):
-        text = text[2:]
+        try:
+            return float(text[2:]) * 100.0
+        except ValueError:
+            return 0.0
     try:
-        return float(text) * 100.0 if len(text) <= 3 else float(text)
+        return float(text)
     except ValueError:
         return 0.0
 
@@ -371,6 +385,7 @@ class _LegReader:
             at(14).strip().upper()
         origin_sect, origin_sub = self._section(fields, 13)
         distance, is_time = _distance(at(21))
+        course_deg, is_true_course = _course(at(20))
         alt1 = _altitude(at(23))
         arc_ident = at(30).strip().upper()
         arc_sect, arc_sub = self._section(fields, 30)
@@ -390,6 +405,7 @@ class _LegReader:
             fix_alt_ft=alt1,
             fly_over=desc[1:2] == "Y",
             distance_minute=is_time,
+            true_degree=is_true_course,
             turn=turn if turn in "LRE" else "",
             origin_ident=origin,
             origin_region=origin_region,
@@ -402,7 +418,7 @@ class _LegReader:
                                     origin_sub)[1] if origin else 0.0,
             theta=_tenths(at(18)),
             rho_m=_tenths(at(19)) * _M_PER_NM,
-            course=_tenths(at(20)),
+            course=course_deg,
             route_distance=distance,
             alt_desc=_alt_desc(at(22)),
             alt1_ft=alt1,

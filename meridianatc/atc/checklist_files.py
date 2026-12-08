@@ -415,10 +415,10 @@ def _vendor_from_stem(stem: str) -> str:
 
 def _simulator_allows(stem: str, simulator: str) -> bool:
     """Whether an explicitly simulator-specific file belongs to this sim."""
-    sim = (simulator or "").strip().lower()
+    sim = _compact_key(simulator)
     key = _compact_key(stem)
-    msfs = sim in ("msfs", "simconnect", "msfs2024", "msfs2020")
-    xplane = sim in ("xplane", "xp", "xp12")
+    msfs = sim.startswith(("msfs", "simconnect"))
+    xplane = sim.startswith(("xplane", "xp"))
     if msfs and key.startswith("xplane"):
         return False
     return not (xplane and key.startswith("asobo"))

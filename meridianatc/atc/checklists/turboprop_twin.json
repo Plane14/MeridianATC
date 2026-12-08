@@ -584,8 +584,8 @@
      ],
      "check": {
       "var": "cabin_altitude_goal_ft",
-      "op": "min",
-      "value": 100
+      "op": "max",
+      "value": 14000
      }
     },
     {

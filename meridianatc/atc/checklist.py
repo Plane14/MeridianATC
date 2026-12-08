@@ -163,8 +163,11 @@ def holds(check: Check, actual, expected) -> bool:
         return _same(var, actual, list(expected), tol)
     if op == "near":
         return _same(var, actual, expected, tol)
-    a = _hpa(actual) if var == "kohlsman_hpa" else float(actual)
-    e = _hpa(expected) if var == "kohlsman_hpa" else float(expected)
+    try:
+        a = _hpa(actual) if var == "kohlsman_hpa" else float(actual)
+        e = _hpa(expected) if var == "kohlsman_hpa" else float(expected)
+    except (TypeError, ValueError):
+        return False
     if op == "min":
         return a >= e - tol
     if op == "max":

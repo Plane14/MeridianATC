@@ -73,14 +73,27 @@ _TYPE_RADIUS = {"gate": 16.0, "hangar": 12.0, "tie_down": 8.0, "misc": 10.0}
 # from the name only when the name is a stand designator, not a sentence.
 _DESIGNATOR = re.compile(r"^[A-Za-z]{0,3}\s?(\d{1,4})[A-Za-z]?$")
 
-# The apt.dat comm rows and the radio position each names.
-_FREQ_POSITIONS = {1050: "ATIS", 1051: "CTAF", 1052: "DEL", 1053: "GND",
-                   1054: "TWR", 1055: "APP", 1056: "DEP"}
-_FREQ_ROWS = frozenset(_FREQ_POSITIONS)
+# The apt.dat comm rows and the radio position each names: 1050-1056 are
+# 8.33 kHz (kHz, divide by 1000); 50-56 are legacy 25 kHz (10 kHz, divide
+# by 100), ignored per the apt.dat spec whenever 1050-1056 rows exist.
+_FREQ_POSITIONS = {
+    1050: "ATIS", 1051: "CTAF", 1052: "DEL", 1053: "GND",
+    1054: "TWR", 1055: "APP", 1056: "DEP",
+    50: "ATIS", 51: "CTAF", 52: "DEL", 53: "GND",
+    54: "TWR", 55: "APP", 56: "DEP",
+}
+_FREQ_833_ROWS = frozenset(range(1050, 1057))
+_FREQ_LEGACY_ROWS = frozenset(range(50, 57))
+_FREQ_ROWS = _FREQ_833_ROWS | _FREQ_LEGACY_ROWS
 
-# apt.dat row-100 surface codes to the database's surface names.
-_RWY_SURFACES = {1: "ASP", 2: "CON", 3: "TURF", 4: "DIRT", 5: "GRAVEL",
-                 12: "DIRT", 13: "WATER", 14: "SNOW", 15: "CON"}
+# apt.dat row-100 surface codes to the database's surface names, including
+# X-Plane 12 (apt.dat 1200) asphalt (20-38) and concrete (50-57) variants.
+_RWY_SURFACES = {
+    1: "ASP", 2: "CON", 3: "TURF", 4: "DIRT", 5: "GRAVEL",
+    12: "DIRT", 13: "WATER", 14: "SNOW", 15: "CON",
+    **{code: "ASP" for code in range(20, 39)},
+    **{code: "CON" for code in range(50, 58)},
+}
 
 _FT_PER_M = 3.280839895
 
@@ -259,13 +272,14 @@ def _parse_block(text: str) -> _AirportBlock:
                 block.flows.append(flow)
             elif code == "1001" and flow is not None and len(fields) >= 4:
                 # <metar-icao> <dir min> <dir max> <max kt>; hand-made
-                # files sometimes drop the reporting station.
+                # files sometimes drop the reporting station. Preserve
+                # 360.0 on the upper bound so "000 360" stays full-circle.
                 nums = fields[1:]
                 if len(nums) >= 4:
                     nums = nums[1:]
-                flow.wind.append((float(nums[0]) % 360.0,
-                                  float(nums[1]) % 360.0,
-                                  float(nums[2])))
+                hi_raw = float(nums[1])
+                hi = 360.0 if hi_raw == 360.0 else hi_raw % 360.0
+                flow.wind.append((float(nums[0]) % 360.0, hi, float(nums[2])))
             elif code == "1002" and flow is not None and len(fields) >= 2:
                 flow.ceiling_ft = int(float(fields[-1]))
             elif code == "1003" and flow is not None and len(fields) >= 2:
@@ -299,11 +313,16 @@ def _parse_block(text: str) -> _AirportBlock:
                 flow.pattern[fields[1].upper()] = fields[2].lower()
             elif code.isdigit() and int(code) in _FREQ_ROWS \
                     and len(fields) >= 2:
-                # ATC comm rows: <code> <frequency x100> <name>.
-                mhz = float(fields[1]) / 100.0
+                # 1050-1056 carry kHz (6 digits, e.g. 128730 -> 128.730 MHz);
+                # 50-56 (and older 5-digit exports) carry 10 kHz (12280 -> 122.8).
+                row_code = int(code)
+                raw_freq = float(fields[1])
+                divisor = 1000.0 if (row_code in _FREQ_833_ROWS
+                                     and raw_freq >= 100000.0) else 100.0
+                mhz = raw_freq / divisor
                 if 30.0 <= mhz <= 400.0:
                     block.frequencies.append(
-                        (int(code), mhz, " ".join(fields[2:])))
+                        (row_code, mhz, " ".join(fields[2:])))
             elif code == "1300" and len(fields) >= 6:
                 block.stands.append((
                     float(fields[1]), float(fields[2]),
@@ -585,10 +604,15 @@ class XPlaneGround:
             return []
         from .facilities import Frequency
 
+        # Per apt.dat 1130/1200, legacy 50-56 rows are ignored when
+        # 8.33 kHz 1050-1056 rows are present.
+        has_833 = any(code in _FREQ_833_ROWS
+                      for code, _mhz, _name in block.frequencies)
         return [Frequency(position=_FREQ_POSITIONS[code], mhz=mhz,
                           name=name, kind=code)
                 for code, mhz, name in block.frequencies
-                if code in _FREQ_POSITIONS]
+                if code in _FREQ_POSITIONS
+                and (not has_833 or code in _FREQ_833_ROWS)]
 
     def for_airport(self, ident: str):
         """The airport's runways as the database's Runway rows ("sim")."""

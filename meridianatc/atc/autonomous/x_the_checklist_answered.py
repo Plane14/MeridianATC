@@ -161,12 +161,12 @@ class _The_checklist_answered:
             # strip. The answer reports what is; the switch is the
             # phase machine's own.
             return True
-        asked = self._switch_for(state, check.var, expected)
+        asked = self._switch_for(state, check.var, expected, check.op)
         if asked:
             self._checklist_sent.add(check.var)
         return asked
 
-    def _switch_for(self, state, var: str, expected) -> bool:
+    def _switch_for(self, state, var: str, expected, op: str = "eq") -> bool:
         """The cockpit control behind a checklist variable."""
         d = self.director
         want_on = (expected is True) or expected == "on" \
@@ -301,8 +301,12 @@ class _The_checklist_answered:
                 "AUTOPILOT YAW DAMPER", 1.0 if want_on else 0.0),
             "antiskid_on": lambda: d.write(
                 "ANTISKID BRAKES ACTIVE", 1.0 if want_on else 0.0),
+            # 0 is RTO, 1 is OFF, 2..5 are landing levels in both sims.
+            # A "ne 1" takeoff check wants RTO (0), not OFF (1).
             "autobrake_pos": lambda: d.write(
-                "AUTO BRAKE SWITCH CB", float(expected)),
+                "AUTO BRAKE SWITCH CB",
+                0.0 if (op == "ne" and float(expected) == 1.0)
+                else float(expected)),
             "speedbrake_pct": lambda: d.write(
                 "SPOILERS HANDLE POSITION", float(expected)),
             "apu_on": lambda: d.write(
@@ -313,6 +317,8 @@ class _The_checklist_answered:
                 "BLEED AIR APU", 1.0 if want_on else 0.0),
             "pack_left_on": lambda: d.write(
                 "APU PACKS", 1.0 if want_on else 0.0),
+            "pack_right_on": lambda: d.write(
+                "PACK RIGHT", 1.0 if want_on else 0.0),
             "bleed_air_on": lambda: d.write(
                 "BLEED AIR ENGINE:1", 1.0 if want_on else 0.0),
             "engine_anti_ice_on": lambda: d.write(

@@ -252,9 +252,10 @@
      ],
      "check": {
       "var": "autobrake_pos",
-      "op": "min",
+      "op": "ne",
       "value": 1
-     }
+     },
+     "note": "0 is RTO (Boeing), 1 is off, 2-5 are landing levels/MAX in both MSFS and X-Plane."
     },
     {
      "challenge": "Probe heat",
@@ -597,8 +598,8 @@
      ],
      "check": {
       "var": "cabin_altitude_goal_ft",
-      "op": "min",
-      "value": 100
+      "op": "max",
+      "value": 14000
      }
     },
     {
@@ -612,7 +613,7 @@
      "check": {
       "var": "autobrake_pos",
       "op": "min",
-      "value": 1
+      "value": 2
      }
     },
     {
