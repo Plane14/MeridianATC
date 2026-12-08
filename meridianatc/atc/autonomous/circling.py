@@ -156,9 +156,20 @@ class CirclingMixin:
             dist = auto_nav.haversine_nm(
                 state.latitude, state.longitude, *target_pt)                 if getattr(state, "has_position", False) else 99.0
             track = getattr(state, "track_true", None)                 or getattr(state, "heading_true", 0.0) or 0.0
-            if dist < 0.4:
+            now = time.monotonic()
+            if idx != getattr(self, "_circle_seg", None):
+                self._circle_seg = idx
+                self._circle_seg_at = now
+            leg_seconds = now - float(getattr(self, "_circle_seg_at", 0.0)
+                                      or 0.0)
+            # The pattern folds back over the field, so a position near
+            # the airport is geometrically close to several vertices at
+            # once: the live LECO circle cascaded 2->3->4 in three
+            # seconds without flying a single leg. A vertex may only be
+            # sequenced after the leg to it was actually flown.
+            if leg_seconds > 15.0 and dist < 0.4:
                 idx += 1
-            elif dist < 1.5:
+            elif leg_seconds > 15.0 and dist < 1.5:
                 bearing = auto_nav.bearing_deg(
                     state.latitude, state.longitude, *target_pt)
                 off = abs((bearing - track + 540.0) % 360.0 - 180.0)
@@ -167,7 +178,6 @@ class CirclingMixin:
             # A point inside the turn circle is never reached: time on
             # the vertex is the test, and a full pattern leg is under two
             # minutes at circling speed.
-            now = time.monotonic()
             if idx != getattr(self, "_circle_seg", None):
                 self._circle_seg = idx
                 self._circle_seg_at = now
