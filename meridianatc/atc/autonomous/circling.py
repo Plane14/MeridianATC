@@ -630,7 +630,7 @@ class CirclingMixin:
         # handle and the checklist; the second time it is the belly
         # landing, announced -- a pilot does not circuit for ever on a
         # gear that will not come out.
-        if 0.0 < agl < 1000.0 and getattr(state, "gear_down", None) is False \
+        if 0.0 < agl < 1000.0 and not self.state.circling and getattr(state, "gear_down", None) is False \
                 and not self.state.gear_ga_done:
             self.state.gear_ga_done = True
             self._emit("info",
