@@ -1868,7 +1868,16 @@ class ArrivalWatch:
         final = final_for(self.navdb, field.ident, runway)
         if final is not None:
             if not final.in_cone(state, LANDING_CLEARANCE_NM):
-                return None
+                # A circling aeroplane is never in the cone: the whole
+                # visual manoeuvre happens beside the runway, not down
+                # its centreline -- the live LECO RNAV-A King Air circled
+                # four times in front of the tower and was never once
+                # cleared to land. Close in, low and arriving is the
+                # circuit the controller can see out of the window.
+                agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+                if not (final.distance(state) < 3.5
+                        and 0.0 < agl < 1500.0):
+                    return None
         elif to_run > LANDING_CLEARANCE_NM:
             return None
         if not self._arriving(state, field):
