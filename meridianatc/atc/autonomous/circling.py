@@ -250,6 +250,11 @@ class CirclingMixin:
         gear = getattr(d, "gear", None)
         if getattr(state, "gear_down", None) is not True \
                 and self._gear_allowed(state) and callable(gear):
+            if not getattr(self, "_circle_gear_logged", False):
+                self._circle_gear_logged = True
+                log.info("circle: commanding gear down, ias %.0f",
+                         float(getattr(state, "indicated_airspeed_kt", 0.0)
+                               or 0.0))
             gear(True)
         try:
             landing = float(getattr(self.performance, "landing_flaps", 0.0)
@@ -650,7 +655,7 @@ class CirclingMixin:
         # left is not enough to land on. A third of it gone and the
         # wheels not yet in the flare is a go-around, not a long float
         # toward the far fence.
-        if 60.0 < agl < 500.0 and self.state.runway_heading > 0                 and (self.state.runway_length_ft or 0.0) > 0.0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
+        if 60.0 < agl < 500.0 and not self.state.circling and self.state.runway_heading > 0                 and (self.state.runway_length_ft or 0.0) > 0.0                 and getattr(state, "has_position", False)                 and state.on_ground is False:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
