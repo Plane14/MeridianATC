@@ -62,6 +62,8 @@ class XPlaneNavaids:
         records = []
         # Custom Data (priority 0) always takes precedence over Resources/default data (priority 1).
         for root in self._roots:
+            # Custom Data (e.g. Navigraph AIRAC) takes precedence over
+            # Resources/default data per X-Plane's navdata hierarchy.
             for priority, path in (
                     (0, root / "Custom Data" / "earth_nav.dat"),
                     (1, root / "Resources" / "default data" / "earth_nav.dat")):

@@ -351,9 +351,7 @@ def _leg_end(leg: ProcedureLeg, from_lat: float, from_lon: float
     if leg.has_fix:
         return leg.lat, leg.lon
     # Course/heading terminators carry their own direction and distance.
-    course = leg.course
-    if course > 0 and not leg.true_degree:
-        course = to_true(course, variation(from_lat, from_lon))
+    course = _true_course(leg, from_lat, from_lon)
     if course <= 0:
         return None
     distance_nm = 0.0
@@ -440,9 +438,13 @@ def _planar_xy(lat: float, lon: float, origin_lat: float, origin_lon: float
 
 def _true_course(leg: ProcedureLeg, lat: float, lon: float) -> float:
     course = leg.course
-    if course > 0 and not leg.true_degree:
+    if course <= 0:
+        return 0.0
+    if not leg.true_degree:
         course = to_true(course, variation(lat, lon))
-    return course
+    # Keep due North as 360.0 so a valid north course is never confused
+    # with the 0.0 "no course coded" sentinel.
+    return course if course > 0.0 else 360.0
 
 
 def _track_from_fix_points(leg: ProcedureLeg, from_lat: float, from_lon: float,
@@ -581,9 +583,7 @@ def _course_end(leg: ProcedureLeg, from_lat: float, from_lon: float,
     distance when the record carries one, the miles its climb needs at a
     nominal three hundred feet to the mile, else eight.
     """
-    course = leg.course
-    if course > 0 and not leg.true_degree:
-        course = to_true(course, variation(from_lat, from_lon))
+    course = _true_course(leg, from_lat, from_lon)
     if not (0 < course <= 360.0):
         return None
     conditional: float | None = None
@@ -666,9 +666,7 @@ def _turn_points(leg: ProcedureLeg, from_lat: float, from_lon: float
     turn radius, but no longer the impossible direct out-and-back reversal
     the previous polyline drew.
     """
-    course = leg.course
-    if course > 0 and not leg.true_degree:
-        course = to_true(course, variation(from_lat, from_lon))
+    course = _true_course(leg, from_lat, from_lon)
     outbound = leg.route_distance
     if leg.distance_minute:
         outbound *= 4.0  # ~4 NM a minute, a jet's guess

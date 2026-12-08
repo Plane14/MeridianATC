@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...audio.voices import VoicesMissing
 from ._shared import *
 from ._shared import (
     _SPEAKER_NAMES,
@@ -467,7 +468,7 @@ class RenderMixin:
                 log.debug("crew synthesis failed again: %s", exc)
             else:
                 log.warning("the crew cannot be synthesised: %s", exc,
-                            exc_info=True)
+                            exc_info=not isinstance(exc, VoicesMissing))
             return None
 
     def say(self, line: Line, voice=None, shown: bool = True) -> float:

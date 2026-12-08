@@ -30,6 +30,8 @@ _KINDS = {"vor": b"VOR", "ndb": b"NDB", "wpt": b"WAYPOINT", "": b"WAYPOINT"}
 
 
 def _fields(kind: bytes) -> tuple[bytes, ...]:
+    if kind == b"VOR":
+        return (b"OPEN VOR", b"VOR_LATITUDE", b"VOR_LONGITUDE", b"CLOSE VOR")
     return (b"OPEN " + kind, b"LATITUDE", b"LONGITUDE", b"CLOSE " + kind)
 
 

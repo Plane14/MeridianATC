@@ -427,12 +427,13 @@ def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
     if not sim:
         return True
     key = _compact_key(stem)
-    msfs = sim in ("msfs", "simconnect", "msfs2024", "msfs2020")
-    xplane = sim in ("xplane", "xp", "xp12")
-    decl = (declared_sim or "").strip().lower()
-    if decl in ("xplane", "xp", "xp12"):
+    sim_key = _compact_key(simulator)
+    msfs = sim_key.startswith(("msfs", "simconnect"))
+    xplane = sim_key.startswith(("xplane", "xp"))
+    decl = _compact_key(declared_sim)
+    if decl.startswith(("xplane", "xp")):
         return not msfs
-    if decl in ("msfs", "simconnect", "msfs2024", "msfs2020"):
+    if decl.startswith(("msfs", "simconnect")):
         return not xplane
     if decl == "both":
         return True

@@ -560,6 +560,7 @@ WRITABLE = {
     "APU PACKS": ("pack_left_on", 1),
     "PACK LEFT SWITCH": ("pack_left_on", 1),
     "PACK RIGHT SWITCH": ("pack_right_on", 1),
+    "PACK RIGHT": ("pack_right_on", 1),
     "ENG ANTI ICE:1": ("engine_anti_ice_on", 1),
     "STRUCTURAL DEICE SWITCH": ("wing_heat", 1),
     "WINDSHIELD DEICE SWITCH": ("window_heat_on", 1),
@@ -576,8 +577,8 @@ WRITABLE = {
     "OXYGEN PLUGGED IN": ("oxygen_plugged_in", 1),
     "OXYGEN FLOW SETTING": ("oxygen_flow_setting", 1),
     "WIPER SWITCH": ("wiper_pos", 1),
-    "IGNITION_KEY:1": ("ign_key0", 1),
-    "IGNITION_KEY:2": ("ign_key1", 1),
+    "IGNITION KEY:1": ("ign_key0", 1),
+    "IGNITION KEY:2": ("ign_key1", 1),
     "TURB ENG IGNITION SWITCH:1": ("ignition_on0", 1),
     "TURB ENG IGNITION SWITCH:2": ("ignition_on1", 1),
 }
@@ -588,7 +589,7 @@ for _w in range(16):
     WRITABLE[f"GENERAL ENG GENERATOR SWITCH:{_w + 1}"] = (f"gen{_w}", 1)
     WRITABLE[f"GENERAL ENG MASTER ALTERNATOR:{_w + 1}"] = (f"gen{_w}", 1)
     WRITABLE[f"BLEED AIR ENGINE:{_w + 1}"] = (f"bleed{_w}", 1)
-    WRITABLE[f"IGNITION_KEY:{_w + 1}"] = (f"ign_key{_w}", 1)
+    WRITABLE[f"IGNITION KEY:{_w + 1}"] = (f"ign_key{_w}", 1)
     WRITABLE[f"TURB ENG IGNITION SWITCH:{_w + 1}"] = (
         f"ignition_on{_w}", 1)
 

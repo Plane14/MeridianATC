@@ -936,7 +936,7 @@ class SimConnectSource:
         # The engine-driven hydraulic pressure and the electric pump's
         # switch (the var's own units vary by model -- a "pressure
         # normal" check reads it as nonzero, not as a figure).
-        ("HYDRAULIC_PRESSURE:1", "hydraulic_pressure", "raw", "slow"),
+        ("ENG_HYDRAULIC_PRESSURE:1", "hydraulic_pressure", "raw", "slow"),
         ("HYDRAULIC_SWITCH", "hydraulic_pump_on", "bool", "slow"),
         ("PRESSURIZATION_CABIN_ALTITUDE", "cabin_altitude_ft", "raw", "slow"),
         ("PRESSURIZATION_CABIN_ALTITUDE_GOAL", "cabin_altitude_goal_ft",
@@ -1362,6 +1362,9 @@ class SimConnectSource:
             self._batch_at = 0.0
             self._batch_fails = 0
             self._events.clear()
+            self._dead_events.clear()
+            self._event_send_names.clear()
+            self._write_send_names.clear()
             self._freq_event_style.clear()
             self._writers.clear()
             self._unwritable.clear()
@@ -1514,6 +1517,9 @@ class SimConnectSource:
         "EngineData": {
             "GENERAL_ENG_OIL_PRESSURE:index": [
                 "Engine oil pressure", b"GENERAL ENG OIL PRESSURE:index",
+                b"Psi", "N"],
+            "ENG_HYDRAULIC_PRESSURE:index": [
+                "Engine hydraulic pressure", b"ENG HYDRAULIC PRESSURE:index",
                 b"Psi", "N"],
         },
         "MiscellaneousData": {

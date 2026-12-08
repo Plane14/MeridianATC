@@ -78,15 +78,15 @@ def in_range(heading: float, start: float, end: float) -> bool:
     """Whether ``heading`` sits in the (possibly wrapping) range start..end.
 
     apt.dat ranges wrap through north -- "341 159" means 341-359 and
-    000-159 -- so the range is a slice of the circle, not of the number
-    line.
+    000-159 -- and full-circle ranges are written as "000 359" or "000 360",
+    so the range is a slice of the circle, not of the number line.
     """
     heading = float(heading) % 360.0
-    start, end = float(start) % 360.0, float(end) % 360.0
-    if end == 359.0:
-        # "through 359" means to the top of the compass; a course of
-        # 359.5 is inside a 000-359 'anywhere' rule.
-        end = 360.0
+    raw_start, raw_end = float(start), float(end)
+    if raw_start <= 0.0 and raw_end >= 359.0:
+        return True
+    start = raw_start % 360.0
+    end = 360.0 if raw_end >= 359.0 else raw_end % 360.0
     if start <= end:
         return start <= heading <= end
     return heading >= start or heading <= end

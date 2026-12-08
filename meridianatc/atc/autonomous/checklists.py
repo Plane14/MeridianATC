@@ -115,12 +115,13 @@ class ChecklistsMixin(GroundControlMixin):
             # Low idle may be correct at twelve per cent Ng on the ramp; it is
             # not correct in a go-around fifteen minutes later.
             return False
-        asked = self._switch_for(state, check.var, expected)
+        asked = self._switch_for(state, check.var, expected,
+                                 op=getattr(check, "op", "eq") or "eq")
         if asked:
             self._checklist_sent.add(check.var)
         return asked
 
-    def _switch_for(self, state, var: str, expected) -> bool:
+    def _switch_for(self, state, var: str, expected, op: str = "eq") -> bool:
         """The cockpit control behind a checklist variable, phase-guarded."""
         d = self.director
         want_on = (expected is True) or expected == "on" \
@@ -208,7 +209,10 @@ class ChecklistsMixin(GroundControlMixin):
             "brake_right_pct": lambda: d.write("BRAKE RIGHT POSITION", float(expected), unit="Percent"),
             "yaw_damper_on": lambda: d.write("AUTOPILOT YAW DAMPER", 1.0 if want_on else 0.0),
             "antiskid_on": lambda: d.write("ANTISKID BRAKES ACTIVE", 1.0 if want_on else 0.0),
-            "autobrake_pos": lambda: d.write("AUTO BRAKE SWITCH CB", float(expected)),
+            "autobrake_pos": lambda: d.write(
+                "AUTO BRAKE SWITCH CB",
+                0.0 if (op == "ne" and float(expected) == 1.0)
+                else float(expected)),
             "speedbrake_pct": lambda: d.write("SPOILERS HANDLE POSITION", float(expected)),
             "apu_on": lambda: d.write("APU SWITCH", 1.0 if want_on else 0.0),
             "apu_gen_on": lambda: d.write("APU GENERATOR SWITCH", 1.0 if want_on else 0.0),

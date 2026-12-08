@@ -67,7 +67,7 @@ def aircraft_packet(position):
         if value not in (0, 1):
             raise ValueError("invalid aircraft light")
         lights[key] = int(value)
-    squawk = str(p.get("squawk", "2000")).zfill(4)
+    squawk = str(p.get("squawk") or "2000").zfill(4)
     if len(squawk) != 4 or any(c not in "01234567" for c in squawk):
         raise ValueError("invalid squawk")
     return {

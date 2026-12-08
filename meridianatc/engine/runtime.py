@@ -35,14 +35,15 @@ class RuntimeMixin:
         failed = False
         while not self._stop.is_set():
             started = time.monotonic()
+            src = self.source
             io_lock = getattr(self, "_source_io_lock", None)
             try:
                 with timed("telemetry.read", warn_over_ms=500):
                     if io_lock is not None:
                         with io_lock:
-                            state = self.source.read()
+                            state = src.read()
                     else:
-                        state = self.source.read()
+                        state = src.read()
             except Exception as exc:
                 if not failed:
                     log.warning("telemetry read failed; flying on the last "
@@ -52,7 +53,8 @@ class RuntimeMixin:
                 if failed:
                     log.info("telemetry reads recovered")
                 failed = False
-                self._publish_state(state)
+                if self.source is src:
+                    self._publish_state(state)
             interval = max(self.TELEMETRY_MIN_INTERVAL_S,
                            float(self.config.sim.poll_interval_s))
             elapsed = time.monotonic() - started
