@@ -1632,12 +1632,27 @@ class RotorcraftFlight:
         # than the profile's descent onto a spot allows near the ground.
         vs = -gs * 101.3 * (APPROACH_FT_PER_NM / 6076.0) \
             if on_the_line else 0.0
-        self._fly(state, agl_target=min(PATTERN_AGL_FT, height),
+        # The line is flown down to hover height, not into the ground:
+        # below the hover the descent is the landing stage's to make,
+        # once the speed has come off. Left unfloored the target walks
+        # the airframe into the surface with the speed still on.
+        self._fly(state, agl_target=max(HOVER_AGL_FT,
+                                        min(PATTERN_AGL_FT, height)),
                   ias_target=speed, vs_target=max(vs, -700.0),
                   throttle=THROTTLE_CRUISE)
         nearest = min(getattr(self, "_spot_nearest_nm", dist), dist)
         self._spot_nearest_nm = nearest
         over = dist <= SPOT_NM and gs < 25.0
+        # Low and close IS the landing, however fast: the line bottoms
+        # out at hover height a few dozen metres short of the spot, and
+        # an arrival that reaches it still carrying approach speed must
+        # be handed to the stage that levels off and takes the speed
+        # off -- staying in the approach keeps the descent going into
+        # the ground at twenty-plus knots, which is exactly the run-on
+        # the closed loop showed when the deceleration lagged the
+        # schedule by even a little.
+        low_arrival = dist <= 0.1 and agl <= FLARE_AGL_FT + 10.0
+        over = over or low_arrival
         # Gone past it low and slow: the landing is made here, a few
         # yards on, not after a pedal turn back at hover height.
         past = dist > nearest + 0.02 and nearest < 0.15 and agl < 150.0
