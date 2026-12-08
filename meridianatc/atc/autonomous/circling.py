@@ -911,7 +911,13 @@ class CirclingMixin:
             # Speed badly decayed: unload the wing, do not pull it up.
             return min(want, -0.1)
         if ias < floor:
-            return min(want, 0.0)
+            # A go-around begins at the approach speed almost by
+            # definition: capping the pull at zero there pitches nothing
+            # up at all, which is the EDME miss that never climbed. In
+            # the band just under the figure the pull still goes in --
+            # moderated, since the wing has less margin in hand -- and
+            # the full power already applied is what buys the speed back.
+            return min(want, 0.12)
         return want
 
     def _fly_go_around(self, state, now: float) -> None:

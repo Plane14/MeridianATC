@@ -987,10 +987,14 @@ class SharedHelpersMixin:
             else:
                 self._at_bad_since = 0.0
                 return
-        # No automatic re-trust here. A failed autothrottle is off after
-        # the disconnect by definition, so its inactive flag cannot be the
-        # evidence that re-engaging it is safe; the next tick would simply
-        # recreate the tug-of-war this branch had just ended.
+        # The distrust is spent, not eternal: the disconnect landing --
+        # the flag falling away -- is the end of the engagement it
+        # condemned. A later re-engagement is a fresh engagement and
+        # earns the benefit of the doubt again; holding the grudge past
+        # the off flag would leave the servo fighting every autothrottle
+        # it ever distrusted, forever.
+        if getattr(self, "_at_distrusted", False) and not at_engaged:
+            self._at_distrusted = False
         # The lever the sim reports is the only position a slew can
         # start from: seeded anywhere else, the first write of a pass
         # is the jump the rate limit exists to prevent.
