@@ -644,7 +644,17 @@ class CirclingMixin:
                 height_above_field = agl
             gate = 1000.0 if getattr(self.session, "ifr", True) else 500.0
             gear_up_committed = getattr(state, "gear_down", True) is False                 and self.state.gear_ga_done
-            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not self.state.circling                     and not gear_up_committed:
+            # A circle-to-land is a visual manoeuvre all the way to the
+            # flare: the aeroplane joins the landing final beside the
+            # centreline, still converging, and the strict instrument
+            # stabilization numbers cannot be true in the first seconds
+            # of that final by construction. Judging it by them sent the
+            # live LECO circle around in the very tick the visual final
+            # took over. The over-threshold and terrain gates still own
+            # what a botched visual final becomes.
+            visual_segment = self.state.circling \
+                or getattr(self.state, "circle_done", False)
+            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not gear_up_committed:
                 return self._mark_go_around(
                     "approach not stabilized by the gate")
         # Over the threshold still hundreds of feet up is not a landing
