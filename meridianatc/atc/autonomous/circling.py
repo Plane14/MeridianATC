@@ -40,11 +40,38 @@ class CirclingMixin:
                 # offset procedure it had just left; clearing it without
                 # marking completion did the same. The landing final is
                 # now the runway's own.
+                log.info("circle exit: joining the landing final")
                 self.state.circling = False
                 self.state.circle_done = True
                 self.state.circle_path = []
                 self.state.circle_index = 0
                 return False
+            now = time.monotonic()
+            if now - float(getattr(self, "_exit_trace_at", 0.0)
+                           or 0.0) >= 5.0:
+                self._exit_trace_at = now
+                try:
+                    track = getattr(state, "track_true", None) \
+                        or state.heading_true or 0.0
+                    err = abs((recipe.final_course - track + 540.0)
+                              % 360.0 - 180.0)
+                    dist = state.distance_to(recipe.threshold_lat,
+                                             recipe.threshold_lon) \
+                        if getattr(state, "has_position", False) else 99.0
+                    where = auto_nav.align(
+                        state.latitude, state.longitude,
+                        recipe.threshold_lat, recipe.threshold_lon,
+                        recipe.final_course)
+                    off = abs(where["offset_m"])
+                except Exception:
+                    err = dist = off = -1.0
+                log.info(
+                    "circle exit trace: err %.0f dist %.2f off %.0f "
+                    "bank %.0f idx %d/%d crs %.0f",
+                    err, dist, off,
+                    abs(float(getattr(state, "bank_deg", 0.0) or 0.0)),
+                    self.state.circle_index,
+                    len(self.state.circle_path), recipe.final_course)
             return True
         agl = state.altitude_agl_ft or 0.0
         distance = state.distance_to(recipe.threshold_lat,
@@ -144,7 +171,15 @@ class CirclingMixin:
         # intercepting thirty degrees off the course, the track never
         # came within twenty until the centreline itself was reached --
         # over the threshold, far too low and far too late to descend.
-        return err < 45.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and on_final_leg
+        # The offset gate is wide on purpose too: the circle's own
+        # steering intercepts at thirty degrees, so the aeroplane rolls
+        # out beside the centreline and converges through the whole final
+        # leg -- the tight six-hundred-metre gate only passed abeam the
+        # threshold, where the descent could no longer be flown. The
+        # visual final intercepts onto the line by itself; what the
+        # circle must guarantee is the leg, wings level, and the runway
+        # ahead -- not the line itself already underneath.
+        return err < 45.0 and distance < 4.0 and offset_m < 1500.0             and bank < 15.0 and on_final_leg
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
