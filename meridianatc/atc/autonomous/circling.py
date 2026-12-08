@@ -125,9 +125,13 @@ class CirclingMixin:
         # crossing is not being on final. Wait for the last leg, roughly
         # wings level, before the visual final may take over.
         bank = abs(float(getattr(state, "bank_deg", 0.0) or 0.0))
-        legs = len(self.state.circle_path)
-        far_enough = not legs or self.state.circle_index >= legs - 2
-        return err < 20.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and far_enough
+        # The final-intercept vertex counts as reached when it is passed
+        # abeam, so the aeroplane often never crosses the centreline at
+        # the vertex itself; insisting on the last-leg index carried the
+        # live LECO circle, still level at the MDA, over the threshold.
+        # Whenever the centreline itself is genuinely under the aeroplane
+        # the circle has done its job, whichever leg that happens on.
+        return err < 20.0 and distance < 4.0 and offset_m < 400.0             and bank < 15.0
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
