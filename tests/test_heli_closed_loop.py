@@ -46,6 +46,13 @@ def _heli(plant, stage, monkeypatch, pids=False):
         _declare_emergency=Mock(), _set_error=Mock(), _transition=Mock())
     heli = mod.RotorcraftFlight(owner)
     heli._checklist = lambda *a, **k: None
+    # These are control-law plants, not ATC integration tests: the radio
+    # worker that would resolve a station and earn a release does not
+    # exist here, so the harness grants what the flight being airborne
+    # already implies. The tests that exercise the release paths set
+    # their own clearance state explicitly.
+    owner.session.cleared_takeoff = True
+    owner.session.cleared_landing = True
     heli.state = mod.HeliState(
         stage=stage, stage_entered_at=clock[0], dest_lat=SPOT_LAT,
         dest_lon=SPOT_LON, dest_elev_ft=0.0, dest_ident="LFXX",
