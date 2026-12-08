@@ -115,6 +115,7 @@ class SimSystems:
         self._plans: dict[int, Plan] = {}
         self._asked: dict[int, int] = {}
         self._lock = threading.RLock()
+        self._deferred: list[tuple[int, int, list]] = []
         self._next_request = _REQ_BASE
         self._events: dict[str, int] = {}
         # The pilot's own aeroplane, which nothing here ever touches.
@@ -172,12 +173,31 @@ class SimSystems:
         def heard(data):
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
+            # The reply's memory belongs to the simulator's pump: what it
+            # says is copied out before anything else, because nothing else
+            # may run while the answer is still being read.
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            with self._lock:
-                if reply.dwRequestID not in self._asked:
-                    return False
-                self.on_reading(reply.dwRequestID, reply.dwObjectID,
-                                list(reply.values))
+            request_id = reply.dwRequestID
+            object_id = reply.dwObjectID
+            values = list(reply.values)
+            if request_id not in self._asked:
+                return False
+            # This handler runs inside the serial SimConnect lock, on the
+            # dispatch thread. Taking the systems lock here while the tick
+            # holds it inside a SimConnect send of its own is the deadlock
+            # pair that froze the pushback: serial held, systems wanted, on
+            # one side; systems held, serial wanted, on the other. When the
+            # lock is not free the reading waits on the side queue and the
+            # tick applies it, rather than the pump waiting on the tick.
+            if not self._lock.acquire(blocking=False):
+                self._deferred.append((request_id, object_id, values))
+                return True
+            try:
+                self._drain_deferred()
+                if request_id in self._asked:
+                    self.on_reading(request_id, object_id, values)
+            finally:
+                self._lock.release()
             return True
 
         self._hook = install_dispatch(simconnect, heard)
@@ -191,6 +211,19 @@ class SimSystems:
             self._asked.clear()
         self._ready = False
         self._sim = self._dll = self._handle = None
+
+    def _drain_deferred(self) -> None:
+        """Apply readings the pump could not take the lock for. The lock
+        is held by the caller; a reading whose request has since been
+        dropped is nothing, the way a late answer always was."""
+        pending, self._deferred = self._deferred, []
+        for request_id, object_id, values in pending:
+            if request_id in self._asked:
+                try:
+                    self.on_reading(request_id, object_id, values)
+                except Exception:
+                    log.debug("a deferred systems reading was lost",
+                              exc_info=True)
 
     # -- what the traffic asks --------------------------------------------
 
@@ -211,6 +244,7 @@ class SimSystems:
         now = time.monotonic() if now is None else now
         try:
             with self._lock:
+                self._drain_deferred()
                 for object_id in [o for o in self._plans if o not in wanted]:
                     del self._plans[object_id]
                 for object_id, (key, goal) in wanted.items():
