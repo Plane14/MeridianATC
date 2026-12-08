@@ -870,9 +870,21 @@ class GroundControlMixin:
                 turn_cap = min(1.0, (0.25 if castor else 0.40)
                                + 0.15 * probe)
                 probe_want = min(probe_want, turn_cap)
+            # Probe power exists to break a mired tyre loose at walking
+            # pace. It is not a cruise setting: the same lurch that frees
+            # the wheel is airframe-speed energy once the aeroplane is
+            # rolling, and a probe held at the stop through the pull-away
+            # is the seventy-five-per-cent lever the live C185 carried
+            # past twenty knots across the LECU apron. As the roll builds
+            # the probe's share fades -- whole below four knots, nothing
+            # by eight, which the soft-ground rollout already calls
+            # walking pace -- and the ordinary speed law owns the lever
+            # again.
+            if gs > 4.0:
+                probe_want *= max(0.0, 1.0 - (gs - 4.0) / 4.0)
             want = max(want, probe_want)
             lever = self._slew_lever(min(want, 1.0), up_per_s=0.25,
-                                     down_per_s=0.15)
+                                     down_per_s=0.4 if gs > 4.0 else 0.15)
         else:
             overspeed_cut = state.on_ground \
                 and gs > target_kt + overspeed_margin
