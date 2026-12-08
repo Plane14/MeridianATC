@@ -1393,8 +1393,16 @@ def test_fo_go_around_releases_the_ground_axes():
     fo.state.sub = "go_around"
     fo.state.go_around_at = time.monotonic()
     fo._perf.cruise_kt = 180.0
+    # At or above the approach figure the pull goes through uncapped;
+    # under it the crash-derived gate in _go_around_pull correctly
+    # muzzles the nose, so a pitch-positive assertion has to be flown
+    # at a speed the doctrine actually allows. The go-around figure is
+    # put back above the approach figure where it belongs -- a fixture
+    # with them inverted asks full power and a free pull of two
+    # doctrines that cannot both answer at one speed.
+    fo._perf.goaround_kt = 100.0
     state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
-                   indicated_airspeed_kt=90.0, vertical_speed_fpm=300.0)
+                   indicated_airspeed_kt=100.0, vertical_speed_fpm=300.0)
     fo._fly_go_around(state, time.monotonic())
     fo._dir.rudder.assert_called_with(0.0)
     fo._dir.steering.assert_called_with(0.0)

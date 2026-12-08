@@ -987,13 +987,18 @@ class SharedHelpersMixin:
             else:
                 self._at_bad_since = 0.0
                 return
-        # The distrust is spent, not eternal: the disconnect landing --
-        # the flag falling away -- is the end of the engagement it
-        # condemned. A later re-engagement is a fresh engagement and
-        # earns the benefit of the doubt again; holding the grudge past
-        # the off flag would leave the servo fighting every autothrottle
-        # it ever distrusted, forever.
-        if getattr(self, "_at_distrusted", False) and not at_engaged:
+        # The distrust is spent only where something once worked: a
+        # system that genuinely drove the levers and was then condemned
+        # re-earns the benefit of the doubt when its flag falls away,
+        # because the off-then-on of a working machine is a fresh
+        # engagement. A mode that annunciated without ever driving --
+        # the live LEST King Air, whose airspeed-hold never once became
+        # true -- has no such excuse: left to clear, the flag dropping
+        # re-arms it the very next tick and the tug-of-war the
+        # disconnect ended begins again, forever.
+        if at_working:
+            self._at_seen_working = True
+        if getattr(self, "_at_distrusted", False) and not at_engaged                 and getattr(self, "_at_seen_working", False):
             self._at_distrusted = False
         # The lever the sim reports is the only position a slew can
         # start from: seeded anywhere else, the first write of a pass
