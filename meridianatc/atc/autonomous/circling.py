@@ -492,7 +492,7 @@ class CirclingMixin:
         # Height above the airport cannot protect a mountain final from
         # terrain below the final itself. Radio height shrinking faster
         # than the aeroplane is descending is unambiguous rising terrain.
-        if self.state.sub == "final" and state.on_ground is False                 and getattr(state, "has_position", False)                 and self.state.runway_heading > 0.0:
+        if self.state.sub == "final" and state.on_ground is False                 and not self.state.circling                 and getattr(state, "has_position", False)                 and self.state.runway_heading > 0.0:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
