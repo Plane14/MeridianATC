@@ -386,12 +386,27 @@ class ApproachExecMixin:
             steer = self._procedure_steer(state, recipe, lookahead_m=1200.0)
         def _rollout_vs() -> float:
             if recipe.offset_final:
+                alt_now = state.altitude_ft or 0.0
+                # The MDA is a hard floor until the visual manoeuvre is
+                # complete: the live LECO RNAV-A rolled past the MAPt and
+                # simply kept descending on the runway line, arriving at
+                # the circle entry a hundred feet over the ground. A
+                # circling aeroplane levels at the MDA and stays there
+                # until the landing runway is genuinely being flown.
+                if not getattr(self.state, "circle_done", False):
+                    mda = recipe.field_elev_ft + float(
+                        recipe.circle_minima_ft or recipe.minima_ft
+                        or 200.0)
+                    vs = max(-500.0, min(400.0, (mda - alt_now) * 1.5))
+                    if abs(mda - alt_now) <= 40.0:
+                        vs = 0.0
+                    return vs
                 # Out of the visual manoeuvre the aeroplane sits at the
                 # MDA -- under the three-degree path by construction, and
                 # climbing back to it is not how a circling rollout ends.
                 # It keeps coming down to the runway on the height it
                 # has, the way the VPT's own profile does.
-                agl = (state.altitude_ft or 0.0) - recipe.field_elev_ft
+                agl = alt_now - recipe.field_elev_ft
                 return -max(150.0, min(700.0, max(0.0, agl) * 0.9))
             return self._three_degree_vs(
                 state, recipe.threshold_lat, recipe.threshold_lon,
