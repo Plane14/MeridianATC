@@ -78,7 +78,10 @@ _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
 
 
 def _host_name(host: str) -> str:
-    return (host or "").split(":", 1)[0].strip("[]").lower()
+    raw = (host or "").strip()
+    if raw.startswith("[") and "]" in raw:
+        return raw[1:raw.index("]")].lower()
+    return raw.split(":", 1)[0].strip("[]").lower()
 
 
 def _host_ok(host: str) -> bool:

@@ -102,6 +102,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             return True
         self.close()
         self._values.clear()
+        self._command_ids.clear()
         self._answered.clear()
         self._stop.clear()
         self._ws_ready.clear()
@@ -318,8 +319,9 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 if byte_index is None and ":" in key:
                     with contextlib.suppress(ValueError):
                         byte_index = int(key.rsplit(":", 1)[1])
-                if byte_index is not None and 0 <= byte_index < len(raw):
-                    self._values[key] = float(raw[byte_index])
+                if byte_index is not None and byte_index >= 0:
+                    self._values[key] = (float(raw[byte_index])
+                                         if byte_index < len(raw) else 0.0)
                     self._unanswered.discard(index)
                     valid = True
             return valid

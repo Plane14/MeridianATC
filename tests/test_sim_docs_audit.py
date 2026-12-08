@@ -10,9 +10,19 @@ from meridianatc.atc import checklist, checklist_files, flows, procedure_legs
 from meridianatc.atc.autonomous.x_the_checklist_answered import (
     _The_checklist_answered,
 )
-from meridianatc.integrations import approaches, cifp, xpground, xptraffic
+from meridianatc.integrations import (
+    approaches,
+    cifp,
+    fixes,
+    xpground,
+    xpnavaids,
+    xptraffic,
+)
 from meridianatc.sim.state import AircraftState
 from meridianatc.sim.xplane import XPlaneSource
+from meridianatc.sim.xpweb import XPlaneWebSource
+from meridianatc.weather.metar import parse_metar
+from meridianatc.web import server as web_server
 
 
 def test_checklist_holds_handles_non_numeric_safely():
@@ -151,3 +161,64 @@ def test_xplane_writable_ignition_key_and_pack_right():
     assert writes["sim/cockpit2/engine/actuators/ignition_key[0]"] == 3.0
     assert src.set_variable("PACK RIGHT", 1.0) is True
     assert writes["sim/cockpit2/bleedair/actuators/pack_right"] == 1.0
+
+
+def test_xpweb_string_update_clears_trailing_bytes():
+    src = XPlaneWebSource()
+    base = "sim/aircraft/view/acf_ICAO"
+    src._web_paths[base] = [(i, f"icao:{i}", i) for i in range(6)]
+    assert src._store_web_value(base, "QjczOA==") is True  # "B738"
+    assert src._values["icao:3"] == float(ord("8"))
+    assert src._store_web_value(base, "QzE=") is True      # "C1"
+    assert src._values["icao:0"] == float(ord("C"))
+    assert src._values["icao:1"] == float(ord("1"))
+    assert src._values["icao:2"] == 0.0
+    assert src._values["icao:3"] == 0.0
+
+
+def test_sim_fixes_uses_vor_latitude_and_longitude():
+    assert fixes._fields(b"VOR") == (
+        b"OPEN VOR", b"VOR_LATITUDE", b"VOR_LONGITUDE", b"CLOSE VOR",
+    )
+    assert fixes._fields(b"WAYPOINT") == (
+        b"OPEN WAYPOINT", b"LATITUDE", b"LONGITUDE", b"CLOSE WAYPOINT",
+    )
+
+
+def test_xplane_custom_data_overrides_default_navdata(tmp_path):
+    root = tmp_path / "XP12"
+    custom = root / "Custom Data"
+    default = root / "Resources" / "default data"
+    custom.mkdir(parents=True)
+    default.mkdir(parents=True)
+    (root / "Resources" / "plugins").mkdir(parents=True)
+
+    (custom / "earth_nav.dat").write_text(
+        "4 40.1 10.1 100 11050 18 90.0 ITST KZZZ K6 09\n", encoding="utf-8"
+    )
+    (default / "earth_nav.dat").write_text(
+        "4 40.1 10.1 100 10910 18 90.0 ITST KZZZ K6 09\n", encoding="utf-8"
+    )
+    nav = xpnavaids.XPlaneNavaids(root=root)
+    row = nav.navaid("ITST", airport="KZZZ", runway="09")
+    assert row is not None
+    assert row["freq_khz"] == pytest.approx(110500.0)
+
+    (custom / "earth_fix.dat").write_text(
+        "48.5000 12.0000 BAXRI\n", encoding="utf-8"
+    )
+    (default / "earth_fix.dat").write_text(
+        "48.0000 11.0000 BAXRI\n", encoding="utf-8"
+    )
+    fix_lookup = xpground.XPlaneFixes(roots=[root])
+    assert fix_lookup("BAXRI") == (48.5, 12.0)
+
+
+def test_metar_station_ident_does_not_trigger_clr_cloud_wipe():
+    wx = parse_metar("KCLR 121653Z 27010KT 10SM BKN030 OVC050 15/10 A2992")
+    assert wx.clouds == [("BKN", 3000), ("OVC", 5000)]
+
+
+def test_web_host_name_handles_ipv6_with_port():
+    assert web_server._host_name("[::1]:8765") == "::1"
+    assert web_server._host_name("localhost:8765") == "localhost"

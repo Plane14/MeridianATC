@@ -53,9 +53,11 @@ class XPlaneNavaids:
             return self._records
         records = []
         for root in self._roots:
+            # Custom Data (e.g. Navigraph AIRAC) takes precedence over
+            # Resources/default data per X-Plane's navdata hierarchy.
             for path in (
-                    root / "Resources" / "default data" / "earth_nav.dat",
-                    root / "Custom Data" / "earth_nav.dat"):
+                    root / "Custom Data" / "earth_nav.dat",
+                    root / "Resources" / "default data" / "earth_nav.dat"):
                 records.extend(_rows(path) or ())
         self._records = records
         return records

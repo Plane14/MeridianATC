@@ -1337,6 +1337,9 @@ class SimConnectSource:
             self._batch_at = 0.0
             self._batch_fails = 0
             self._events.clear()
+            self._dead_events.clear()
+            self._event_send_names.clear()
+            self._write_send_names.clear()
             self._freq_event_style.clear()
             self._writers.clear()
             self._unwritable.clear()

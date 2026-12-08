@@ -696,7 +696,9 @@ class XPlaneFixes:
                     except ValueError:
                         continue
                     if -90 <= lat <= 90 and -180 <= lon <= 180:
-                        found[fields[2].upper()] = (lat, lon)
+                        # Custom Data is read before default data; keep the
+                        # higher-priority Custom Data entry when both exist.
+                        found.setdefault(fields[2].upper(), (lat, lon))
         self._fixes = found
 
     def __call__(self, ident: str, region: str = "", kind: str = ""):

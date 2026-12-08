@@ -183,7 +183,7 @@ def parse_metar(raw: str) -> Weather:
         # variable wind however strong the mean.
         wx.variable = True
 
-    if "CAVOK" in body:
+    if re.search(r"\bCAVOK\b", body):
         wx.visibility_sm = 10.0
         wx.clouds = []
     else:
@@ -211,7 +211,7 @@ def parse_metar(raw: str) -> Weather:
         clouds.append((cover, int(height) * 100))
         if kind == "CB":
             wx.cb = True
-    if "CLR" in body or "SKC" in body or "NCD" in body or "NSC" in body:
+    if re.search(r"\b(?:CLR|SKC|NCD|NSC)\b", body):
         clouds = []
     wx.clouds = sorted(clouds, key=lambda c: c[1])
 
