@@ -135,7 +135,16 @@ class CirclingMixin:
         # the circle has done its job, whichever leg that happens on.
         legs = len(self.state.circle_path)
         on_final_leg = not legs or self.state.circle_index >= legs - 2
-        return err < 20.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and on_final_leg
+        # The track-error gate is wide on purpose: the visual final
+        # corrects its own centreline intercept (capped at thirty
+        # degrees), so the circle's job is done once the aeroplane is on
+        # the final leg inside the corridor -- the descent off the MDA
+        # needs every mile of that leg. The tight twenty-degree gate kept
+        # the live LECO circle latched for the entire final leg:
+        # intercepting thirty degrees off the course, the track never
+        # came within twenty until the centreline itself was reached --
+        # over the threshold, far too low and far too late to descend.
+        return err < 45.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and on_final_leg
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
