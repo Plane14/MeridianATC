@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     AutonomousPhase,
     approach_flight,
@@ -65,7 +67,7 @@ class CirclingMixin:
         near = distance is not None and distance < 3.0
         entered = (agl <= floor + 100.0 and near) \
             or (distance is not None and distance < 1.5) or at_map
-        if not entered:
+        if not entered or getattr(self.state, "circle_done", False):
             return False
         # A go-around past the same field is not a new approach: the
         # climb-out crosses low near the runway and the entry test
@@ -131,7 +133,9 @@ class CirclingMixin:
         # live LECO circle, still level at the MDA, over the threshold.
         # Whenever the centreline itself is genuinely under the aeroplane
         # the circle has done its job, whichever leg that happens on.
-        return err < 20.0 and distance < 4.0 and offset_m < 400.0             and bank < 15.0
+        legs = len(self.state.circle_path)
+        on_final_leg = not legs or self.state.circle_index >= legs - 2
+        return err < 20.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and on_final_leg
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
@@ -204,8 +208,26 @@ class CirclingMixin:
                 log.info("circle vertex %d/%d", idx, len(path) - 1)
             self.state.circle_index = idx
         if idx < len(path) - 1:
-            heading = auto_nav.bearing_deg(
-                state.latitude, state.longitude, *path[idx + 1])
+            if idx >= len(path) - 2 and getattr(state, "has_position", False):
+                # The last leg is the final itself: track the centreline
+                # the way the visual final does, not the point beyond
+                # the threshold -- pure pursuit of that point only joins
+                # the line past the runway, far too low and far too late.
+                try:
+                    where = auto_nav.align(
+                        state.latitude, state.longitude,
+                        recipe.threshold_lat, recipe.threshold_lon,
+                        recipe.final_course)
+                    corr = math.degrees(
+                        math.atan2(where["offset_m"], 750.0))
+                    corr = max(-30.0, min(30.0, corr))
+                    heading = (recipe.final_course - corr) % 360.0
+                except Exception:
+                    heading = auto_nav.bearing_deg(
+                        state.latitude, state.longitude, *path[idx + 1])
+            else:
+                heading = auto_nav.bearing_deg(
+                    state.latitude, state.longitude, *path[idx + 1])
         else:
             # Past the last vertex there is nothing left to pursue --
             # the point beyond the threshold is inside the turn circle.
