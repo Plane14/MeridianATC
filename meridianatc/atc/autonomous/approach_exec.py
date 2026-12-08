@@ -440,9 +440,21 @@ class ApproachExecMixin:
 
     def _fly_path_vertical(self, state, recipe) -> None:
         """Vertical speed and speed for a mode that owns the lateral."""
+        vs = self._recipe_vertical(state, recipe)
+        # A circling MDA is a floor for the whole final, not only past
+        # the MAPt: the live LECO RNAV-A crossed it still descending on
+        # the published legs and reached the visual manoeuvre a hundred
+        # feet over the ground. Until the manoeuvre is complete the
+        # aeroplane levels at the MDA and stays there.
+        if getattr(recipe, "circling", False)                 and not getattr(self.state, "circle_done", False):
+            floor = recipe.field_elev_ft + float(
+                recipe.circle_minima_ft or recipe.minima_ft or 200.0)
+            alt = float(state.altitude_ft or 0.0)
+            if alt <= floor + 80.0:
+                vs = max(vs, min(400.0, (floor - alt) * 1.5))
         self._apply_flight_director(
             state, altitude=self._final_alt_bug(recipe.field_elev_ft),
-            vs_fpm=self._recipe_vertical(state, recipe),
+            vs_fpm=vs,
             speed_kt=self._approach_speed(state),
             max_sink_fpm=1800.0)
 
