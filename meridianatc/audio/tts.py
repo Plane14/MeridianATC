@@ -147,6 +147,19 @@ class Synthesizer:
         self._render_done: queue.Queue = queue.Queue(maxsize=32)
         self._render_stop = threading.Event()
         self._render_seq = itertools.count()
+        # scipy.signal comes in lazily on first use, and first use is on the
+        # render lane. A first-time native-extension import off the main
+        # thread can wedge the process inside the import lock once other
+        # native runtimes (onnxruntime's OpenMP) are resident -- every other
+        # thread then blocks behind the same lock and the whole program
+        # stops. Pay the import here, on the caller's thread, before the
+        # lane exists; environments without scipy keep the loud failure at
+        # the render call site exactly as before.
+        try:
+            from . import radio_fx as _radio_fx
+            _radio_fx.sps.butter  # noqa: B018 - resolves the lazy import
+        except Exception:
+            pass
         self._render_thread = threading.Thread(
             target=self._render_lane, daemon=True, name="meridianatc-render")
         self._render_thread.start()
