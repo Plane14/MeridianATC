@@ -568,6 +568,22 @@ class ApproachExecMixin:
         floor = self._until_established_floor(state, recipe)
         vs = self._recipe_vertical(state, recipe, steer)
         altitude = self._final_alt_bug(recipe.field_elev_ft)
+        # A circling MDA is a hard floor for the whole final in this
+        # mode too: the managed path carries the clamp, but a computed
+        # final -- the way the live LECO RNAV-A King Air is actually
+        # flown -- levelled at the MDA only while the procedural
+        # constraints agreed, then fell through it at five hundred a
+        # minute the moment the published path pointed at the runway.
+        # The rate is tapered into the floor and the selector itself is
+        # floored at it, so neither the rate law nor the autopilot's
+        # own capture can carry the aeroplane below the minima before
+        # the visual manoeuvre is complete.
+        if getattr(recipe, "circling", False)                 and not getattr(self.state, "circle_done", False):
+            mda = recipe.field_elev_ft + float(
+                recipe.circle_minima_ft or recipe.minima_ft or 200.0)
+            alt_now = self._flown_altitude_ft(state)
+            vs = max(vs, min(400.0, (mda - alt_now) * 1.5))
+            altitude = max(altitude, mda)
         if floor:
             altitude = max(altitude, floor)
             # The selector is the hard protection; the rate is also
