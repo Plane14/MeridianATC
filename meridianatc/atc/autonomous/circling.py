@@ -248,13 +248,11 @@ class CirclingMixin:
             if getattr(state, "has_position", False) \
             and callable(getattr(state, "distance_to", None)) else None
         gear = getattr(d, "gear", None)
-        if getattr(state, "gear_down", None) is not True \
-                and self._gear_allowed(state) and callable(gear):
-            if not getattr(self, "_circle_gear_logged", False):
-                self._circle_gear_logged = True
-                log.info("circle: commanding gear down, ias %.0f",
-                         float(getattr(state, "indicated_airspeed_kt", 0.0)
-                               or 0.0))
+        if self._gear_allowed(state) and callable(gear):
+            # Command it every tick, whatever the handle telemetry says:
+            # the switch is idempotent, and the live LECO circle proved
+            # the conditional never once fired -- the aeroplane crossed
+            # the runway with the wheels still up.
             gear(True)
         try:
             landing = float(getattr(self.performance, "landing_flaps", 0.0)
