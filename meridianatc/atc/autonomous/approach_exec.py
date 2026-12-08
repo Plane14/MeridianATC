@@ -452,6 +452,19 @@ class ApproachExecMixin:
             alt = float(state.altitude_ft or 0.0)
             if alt <= floor + 80.0:
                 vs = max(vs, min(400.0, (floor - alt) * 1.5))
+            now = time.monotonic()
+            if now - float(getattr(self, "_vtrace_at", 0.0) or 0.0) >= 5.0:
+                self._vtrace_at = now
+                log.info("vertical trace: alt %.0f floor %.0f vs %.0f "
+                         "circle_min %.0f minima %.0f elev %.0f "
+                         "offset %s done %s circling %s",
+                         alt, floor, vs,
+                         float(recipe.circle_minima_ft or 0.0),
+                         float(recipe.minima_ft or 0.0),
+                         float(recipe.field_elev_ft or 0.0),
+                         getattr(recipe, "offset_final", False),
+                         getattr(self.state, "circle_done", False),
+                         getattr(self.state, "circling", False))
         self._apply_flight_director(
             state, altitude=self._final_alt_bug(recipe.field_elev_ft),
             vs_fpm=vs,
