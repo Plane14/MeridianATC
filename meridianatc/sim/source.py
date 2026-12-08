@@ -911,7 +911,7 @@ class SimConnectSource:
         # The engine-driven hydraulic pressure and the electric pump's
         # switch (the var's own units vary by model -- a "pressure
         # normal" check reads it as nonzero, not as a figure).
-        ("HYDRAULIC_PRESSURE:1", "hydraulic_pressure", "raw", "slow"),
+        ("ENG_HYDRAULIC_PRESSURE:1", "hydraulic_pressure", "raw", "slow"),
         ("HYDRAULIC_SWITCH", "hydraulic_pump_on", "bool", "slow"),
         ("PRESSURIZATION_CABIN_ALTITUDE", "cabin_altitude_ft", "raw", "slow"),
         ("PRESSURIZATION_CABIN_ALTITUDE_GOAL", "cabin_altitude_goal_ft",
@@ -1466,9 +1466,6 @@ class SimConnectSource:
         "PUSHBACK_ATTACHED": [
             "Whether the pushback tug is attached to the aircraft",
             b"PUSHBACK ATTACHED", b"Bool", "N"],
-        "HYDRAULIC_PRESSURE:index": [
-            "Hydraulic system pressure",
-            b"HYDRAULIC PRESSURE:index", b"Psi", "N"],
     }
 
     # Entries in the wrapper's own tables whose unit the simulator has
@@ -1489,6 +1486,9 @@ class SimConnectSource:
         "EngineData": {
             "GENERAL_ENG_OIL_PRESSURE:index": [
                 "Engine oil pressure", b"GENERAL ENG OIL PRESSURE:index",
+                b"Psi", "N"],
+            "ENG_HYDRAULIC_PRESSURE:index": [
+                "Engine hydraulic pressure", b"ENG HYDRAULIC PRESSURE:index",
                 b"Psi", "N"],
         },
         "MiscellaneousData": {
