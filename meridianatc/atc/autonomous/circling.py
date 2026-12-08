@@ -118,45 +118,63 @@ class CirclingMixin:
         if self.state.ap_apr_mode:
             d.approach(False)
             self.state.ap_apr_mode = False
-        # Nearest-segment steering alone can never progress: on the
-        # teardrop the aeroplane keeps flipping between the downwind and
-        # base legs and orbits the field. The furthest segment reached
-        # is kept, so the path it steers can only move on.
-        start = max(0, min(self.state.circle_index,
-                           len(self.state.circle_path) - 1))
-        steer = auto_nav.path_steering(
-            state.latitude, state.longitude,
-            self.state.circle_path[start:],
-            lookahead_m=2500.0)
-        if steer is not None:
-            self.state.circle_index = start + int(
-                steer.get("nearest", 0))
-            # A point inside the turn circle is never reached: the arc
-            # the live LECO circle flew was a miles-wide orbit of a
-            # waypoint it could not turn onto. Time on the segment is
-            # the honest test -- a full pattern leg is under two minutes
-            # at circling speed, so no progress past that means the point
-            # is being orbited, and the legs that follow matter more.
+        # Direct vertex pursuit, not lookahead-along-path: a visual
+        # circuit's legs fold back across the same mile or two of sky,
+        # where steering at a point further along the polyline chases
+        # later legs and orbits -- the live LECO circle swung miles out
+        # over the Atlantic doing exactly that. The vertex of the leg
+        # being flown is the honest target; a vertex is sequenced when
+        # it is reached or passed abeam, never merely because some later
+        # point is geometrically closer.
+        path = self.state.circle_path
+        idx = min(self.state.circle_index, len(path) - 1)
+        heading = None
+        if idx < len(path) - 1:
+            target_pt = path[idx + 1]
+            dist = auto_nav.haversine_nm(
+                state.latitude, state.longitude, *target_pt)                 if getattr(state, "has_position", False) else 99.0
+            track = getattr(state, "track_true", None)                 or getattr(state, "heading_true", 0.0) or 0.0
+            if dist < 0.4:
+                idx += 1
+            elif dist < 1.5:
+                bearing = auto_nav.bearing_deg(
+                    state.latitude, state.longitude, *target_pt)
+                off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+                if off > 100.0:
+                    idx += 1
+            # A point inside the turn circle is never reached: time on
+            # the vertex is the test, and a full pattern leg is under two
+            # minutes at circling speed.
             now = time.monotonic()
-            if self.state.circle_index != getattr(
-                    self, "_circle_seg", None):
-                self._circle_seg = self.state.circle_index
+            if idx != getattr(self, "_circle_seg", None):
+                self._circle_seg = idx
                 self._circle_seg_at = now
             elif now - float(getattr(self, "_circle_seg_at", 0.0)
-                             or 0.0) > 110.0                     and self.state.circle_index <                         len(self.state.circle_path) - 1:
-                self.state.circle_index += 1
-                self._circle_seg = self.state.circle_index
+                             or 0.0) > 110.0:
+                idx += 1
+                self._circle_seg = idx
                 self._circle_seg_at = now
-                log.info("circle leg orbited, sequenced to %d",
-                         self.state.circle_index)
-            if now - float(getattr(self, "_circle_trace_at", 0.0)
-                           or 0.0) >= 5.0:
-                self._circle_trace_at = now
-                log.info("circle trace: idx %d/%d hdg %s xt %.0f rem %.0f "
-                         "done %s", self.state.circle_index,
-                         len(self.state.circle_path),
-                         steer.get("heading"), steer.get("cross_track_m", 0.0),
-                         steer.get("remaining_m", 0.0), steer.get("done"))
+                log.info("circle vertex orbited, sequenced to %d", idx)
+            idx = min(idx, len(path) - 1)
+            if idx != self.state.circle_index:
+                log.info("circle vertex %d/%d", idx, len(path) - 1)
+            self.state.circle_index = idx
+        if idx < len(path) - 1:
+            heading = auto_nav.bearing_deg(
+                state.latitude, state.longitude, *path[idx + 1])
+        else:
+            # Past the last vertex there is nothing left to pursue --
+            # the point beyond the threshold is inside the turn circle.
+            # The final course is the leg; the landing-final gate takes
+            # the aeroplane out of the circle from here.
+            heading = recipe.final_course
+        now = time.monotonic()
+        if now - float(getattr(self, "_circle_trace_at", 0.0)
+                       or 0.0) >= 5.0:
+            self._circle_trace_at = now
+            log.info("circle trace: idx %d/%d hdg %.0f pos %.4f,%.4f",
+                     idx, len(path) - 1, heading or 0.0,
+                     state.latitude, state.longitude)
         target = recipe.field_elev_ft + \
             (recipe.circle_minima_ft or recipe.minima_ft)
         alt = state.altitude_ft or 0.0
@@ -167,9 +185,6 @@ class CirclingMixin:
         if abs(target - alt) <= 40.0:
             vs = 0.0
         self._configure_circle(state, recipe)
-        heading = steer.get("heading")
-        if heading is None:
-            heading = recipe.final_course
         self._apply_flight_director(
             state, altitude=int(target), vs_fpm=vs,
             heading=self._magnetic(heading, state),
