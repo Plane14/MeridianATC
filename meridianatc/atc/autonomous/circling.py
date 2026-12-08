@@ -111,7 +111,15 @@ class CirclingMixin:
             offset_m = abs(where["offset_m"])
         except Exception:
             offset_m = 9999.0
-        return err < 20.0 and distance < 4.0 and offset_m < 600.0
+        # Only the end of the pattern counts: the base leg crosses the
+        # extended centreline with the aeroplane still turning, and the
+        # live LECO circle kept "finishing" there -- a bare centreline
+        # crossing is not being on final. Wait for the last leg, roughly
+        # wings level, before the visual final may take over.
+        bank = abs(float(getattr(state, "bank_deg", 0.0) or 0.0))
+        legs = len(self.state.circle_path)
+        far_enough = not legs or self.state.circle_index >= legs - 2
+        return err < 20.0 and distance < 4.0 and offset_m < 600.0             and bank < 15.0 and far_enough
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
