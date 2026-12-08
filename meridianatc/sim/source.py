@@ -1319,24 +1319,50 @@ class SimConnectSource:
         return True
 
     def _batch_read(self) -> bool:
-        """One ask for the whole definition. True when the lot came back."""
+        """One ask for the whole definition. True when the lot came back.
+
+        Never waits for it. The reply is the simulator's to send on its
+        own frame clock -- the live MSFS read measured half a second and
+        more in this wait, which is a control loop that thinks twice a
+        second flying a twelve-hundred-horsepower aeroplane. The ask is
+        pipelined instead: fired, answered whenever the frame pump
+        delivers it, re-fired the read after that -- the aeroplane is
+        flown on telemetry a frame or two old, which is what every
+        autopilot in the sky does, rather than on telemetry that is
+        fresh twice a second. A reply that never comes at all still
+        counts against the batch exactly as before.
+        """
         sim = self._sim
         if sim is None or not self._batch_names:
             return False
-        since = self._batch_at
-        try:
-            err = sim.dll.RequestDataOnSimObjectType(
-                sim.hSimConnect, self._batch_req_id.value,
-                self._batch_def_id.value, 0, _user_type())
-            if not sim.IsHR(err, 0):
-                return False
-        except Exception:
-            return False
+        now = time.monotonic()
+        fresh = self._batch_at > float(
+            getattr(self, "_batch_consumed_at", 0.0) or 0.0)
+        if fresh:
+            self._batch_consumed_at = self._batch_at
+            self._batch_fails = 0
+        asked_at = float(getattr(self, "_batch_asked_at", 0.0) or 0.0)
+        # No ask outstanding -- or one the simulator has had far longer
+        # than a frame to answer, which is the ask that was never heard
+        # -- sends the next one. An expiry with nothing answered is the
+        # batch's failure count; a control loop that simply outruns the
+        # frame clock is not one.
         budget = min(self.request_timeout_ms / 1000.0, 0.4)
-        deadline = time.monotonic() + budget
-        while self._batch_at <= since and time.monotonic() < deadline:
-            time.sleep(0.001)
-        return self._batch_at > since
+        expired = asked_at > 0.0 and not fresh and now - asked_at > budget
+        if expired:
+            self._batch_fails += 1
+        if asked_at == 0.0 or fresh or expired:
+            try:
+                err = sim.dll.RequestDataOnSimObjectType(
+                    sim.hSimConnect, self._batch_req_id.value,
+                    self._batch_def_id.value, 0, _user_type())
+                if sim.IsHR(err, 0):
+                    self._batch_asked_at = now
+                else:
+                    return False
+            except Exception:
+                return False
+        return fresh
 
     def connect(self) -> bool:
         try:
@@ -1361,6 +1387,8 @@ class SimConnectSource:
             self._batch_raw = {}
             self._batch_at = 0.0
             self._batch_fails = 0
+            self._batch_asked_at = 0.0
+            self._batch_consumed_at = 0.0
             self._events.clear()
             self._dead_events.clear()
             self._event_send_names.clear()
@@ -1625,16 +1653,13 @@ class SimConnectSource:
         # definition fills _batch_raw for every batched name; a run of
         # unanswered asks drops the batch and every variable is read on
         # its own again, exactly as before it existed.
-        if self._batch_read():
-            self._batch_fails = 0
-        elif self._batch_names:
-            self._batch_fails += 1
-            if self._batch_fails >= self.BATCH_FAILURES:
-                log.info("the batched read never answered; reading each "
-                         "variable on its own")
-                self._batch_names = ()
-                self._batch_set = frozenset()
-                self._batch_raw = {}
+        self._batch_read()
+        if self._batch_names and self._batch_fails >= self.BATCH_FAILURES:
+            log.info("the batched read never answered; reading each "
+                     "variable on its own")
+            self._batch_names = ()
+            self._batch_set = frozenset()
+            self._batch_raw = {}
         fresh = 0
         for name, attribute, kind in self._fast:
             if self._fetch(name, attribute, kind):
