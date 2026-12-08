@@ -103,7 +103,7 @@ from ..audio.chime import chime as make_chime
 from ..audio.chime import silence
 from ..audio.imperfections import rng_for
 from ..audio.radio_fx import PROFILE_CABIN, PROFILE_INTERCOM
-from ..audio.voices import accent_for, in_language
+from ..audio.voices import VoicesMissing, accent_for, in_language
 from ..audio.voices import gender_of as voice_gender
 from ..audio.voices import language_of as voice_language
 from ..logs import CREW
@@ -2188,7 +2188,7 @@ class CrewDirector:
                 log.debug("crew synthesis failed again: %s", exc)
             else:
                 log.warning("the crew cannot be synthesised: %s", exc,
-                            exc_info=True)
+                            exc_info=not isinstance(exc, VoicesMissing))
             return None
 
     def say(self, line: Line, voice=None, shown: bool = True) -> float:
