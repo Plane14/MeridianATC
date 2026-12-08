@@ -97,7 +97,21 @@ class CirclingMixin:
                   % 360.0 - 180.0)
         distance = state.distance_to(recipe.threshold_lat,
                                      recipe.threshold_lon)
-        return err < 20.0 and distance < 4.0
+        # Aligned in track is not on final: the live LECO circle exited
+        # the moment it was entered because the aeroplane happened to
+        # point within twenty degrees of the runway course miles off the
+        # centreline, and the alignment turn then finished at two hundred
+        # feet -- a genuinely unstable approach. The circle has only done
+        # its job when the centreline itself is under the aeroplane.
+        offset_m = 9999.0
+        try:
+            where = auto_nav.align(
+                state.latitude, state.longitude, recipe.threshold_lat,
+                recipe.threshold_lon, recipe.final_course)
+            offset_m = abs(where["offset_m"])
+        except Exception:
+            offset_m = 9999.0
+        return err < 20.0 and distance < 4.0 and offset_m < 600.0
 
     def _fly_circle(self, state, recipe) -> bool:
         """The circling pattern: hold the circling MDA, fly the rectangle
