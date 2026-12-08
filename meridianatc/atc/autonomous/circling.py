@@ -67,6 +67,14 @@ class CirclingMixin:
             or (distance is not None and distance < 1.5) or at_map
         if not entered:
             return False
+        # A go-around past the same field is not a new approach: the
+        # climb-out crosses low near the runway and the entry test
+        # re-latched the circle in the middle of the missed approach,
+        # fighting the published climb all the way out to sea.
+        last_ga = float(getattr(self.state, "go_around_started_at", 0.0)
+                        or 0.0)
+        if last_ga and time.monotonic() - last_ga < 180.0:
+            return False
         path = approach_flight.circle_legs(recipe, self.navdb, state)
         if not path:
             return False
@@ -731,6 +739,7 @@ class CirclingMixin:
         # a fresh external go-around sends the aeroplane around again the
         # moment the first missed approach completes.
         self._ga_flag_seen = True
+        self.state.go_around_started_at = time.monotonic()
         # Three failures mean the fourth missed approach is still flown --
         # power, pitch, flap and positive-rate gear first -- and the
         # diversion is started only once the aeroplane is safely climbing
