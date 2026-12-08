@@ -574,7 +574,15 @@ def circle_legs(recipe: ApproachRecipe, navdb, state) -> list | None:
     # A margin inside the radius: the aeroplane inside the area, its
     # turning circle included.
     offset_nm = min(CIRCLE_OFFSET_NM, radius_nm * 0.7)
-    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(1.0, radius_nm - 0.4))
+    # The final leg is where the descent off the circling MDA happens:
+    # six hundred feet at circling speed is a stabilized three-degree
+    # path only from two miles out or more. Compressing the rollout
+    # inside the protected radius (radius - 0.4) put the live LECO
+    # King Air wings-level at the MDA with barely a mile to the
+    # threshold -- a nine-hundred-foot-per-minute descent no visual
+    # segment can stabilize -- and the terrain gate rightly went around
+    # as the ground rose underneath.
+    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(2.0, radius_nm - 0.4))
     downwind_nm = max(CIRCLE_DOWNWIND_NM, -base_out_nm)
 
     _out, side = frame(final, state.latitude, state.longitude)
