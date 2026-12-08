@@ -1466,6 +1466,9 @@ class SimConnectSource:
         "PUSHBACK_ATTACHED": [
             "Whether the pushback tug is attached to the aircraft",
             b"PUSHBACK ATTACHED", b"Bool", "N"],
+        "HYDRAULIC_PRESSURE:index": [
+            "Hydraulic system pressure",
+            b"HYDRAULIC PRESSURE:index", b"Psi", "N"],
     }
 
     # Entries in the wrapper's own tables whose unit the simulator has
