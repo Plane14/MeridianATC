@@ -166,7 +166,15 @@ class GroundControlMixin:
         if same_way and (abs(prev) < 0.3 or abs(rate) < 3.0):
             return
         votes += 1 if same_way else -1
-        if votes <= -5:
+        # X-Plane's polarity is the sim's own and universal -- positive
+        # on the heading axis is right rudder everywhere -- so the vote
+        # can never be evidence of a backwards axis there, only of the
+        # lag in what it reads. The flip is the MSFS transport's
+        # accommodation and it stays the MSFS transport's.
+        _xp = "xplane" in str(
+            getattr(getattr(self, "sim", None), "kind",
+                    type(getattr(self, "sim", None)))).lower()
+        if votes <= -5 and not _xp:
             self._pedal_flip = not getattr(self, "_pedal_flip", False)
             votes = 3
             log.warning("steering axis answers backwards on this model; pedal sign flipped")

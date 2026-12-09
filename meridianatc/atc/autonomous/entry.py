@@ -598,6 +598,19 @@ class EntryMixin:
             if self._pedal_flip and isinstance(
                     getattr(self, "sim", None), SimConnectSource):
                 self._pedal_flip = False
+            # Nor on X-Plane, where the convention is the sim's own and
+            # universal: positive on the heading axis is right rudder
+            # for every airframe ever loaded, and the steering override
+            # is correct by construction. What the voter actually reads
+            # is a smoothed, lagged turn rate, so a reversal in progress
+            # scores as the axis answering backwards -- the live C172
+            # logged two flips six seconds apart, a noise-driven random
+            # walk persisted into the next session, each run's rudder
+            # polarity a coin toss. A coin toss is not a control law.
+            if self._pedal_flip and "xplane" in str(
+                    getattr(getattr(self, "sim", None), "kind",
+                            type(getattr(self, "sim", None)))).lower():
+                self._pedal_flip = False
             self._pedal_votes = int(adapt.signs.get("steer", 0))
             self._yaw_authority = adapt.value("steer.authority", 0.0)
             # The authority measured at each speed is its own figure:
