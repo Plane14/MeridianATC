@@ -10,6 +10,7 @@ from ._shared import (
     auto_nav,
     capabilities,
     fly,
+    log,
     real_adapter,
 )
 
@@ -1831,7 +1832,15 @@ class PhasesAirMixin:
                         d.approach(False)
                         d.autopilot(False)
                         self.state.ap_master = False
-                idle_ft = 30.0 if self.performance.cruise_kt >= 230.0 else 20.0
+                # The flare is a decelerating manoeuvre flown at idle:
+                # power held in through it is the energy the balloon
+                # zoomed away with -- half a lever at fifty feet is an
+                # aeroplane that does not need to descend, floating and
+                # rotating instead of settling. The ramp reaches idle
+                # by thirty feet whatever the type, and below that the
+                # speed decay is the flare doing its work, not an
+                # emergency to be answered with the lever.
+                idle_ft = 25.0
                 if agl <= idle_ft:
                     lever = 0.0
                 else:
@@ -1839,20 +1848,16 @@ class PhasesAirMixin:
                     if held is None:
                         held = self._flare_lever = min(
                             0.6, self._last_lever or 0.0)
-                    lever = held * (agl - idle_ft) / (60.0 - idle_ft)
-                # Slow in the flare is power, not more pitch: below the
-                # approach speed the lever stays in enough to arrest the
-                # decay -- the crash's speed collapse ran unchecked from
-                # ninety-one to fifty-two knots with the lever at idle.
+                    lever = held * max(0.0, (agl - idle_ft) / 35.0)
                 vapp = float(self._vapp(state) or 0.0)
                 ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
                             or 0.0)
-                if vapp and ias and ias < vapp - 7.0 and agl > idle_ft:
-                    # Power answers the deficit, not a flat floor: the
-                    # crash's lever sat at half while the speed bled
-                    # through ninety to seventy-two because half is what
-                    # the schedule happened to hold, not what the drag
-                    # of the flare attitude costs.
+                if (vapp and ias and ias < vapp - 7.0
+                        and agl > 45.0):
+                    # Power answers the deficit, but only well above the
+                    # runway: below forty-five feet the deceleration is
+                    # the flare itself, and power added there is the
+                    # zoom's energy.
                     lever = max(lever, min(0.9,
                                            0.30 + (vapp - ias) * 0.05))
                 if lever <= 0.0:
@@ -1881,7 +1886,21 @@ class PhasesAirMixin:
                     if vs_now > 20.0:
                         pull = max(-0.20, -vs_now / 2200.0)
                     else:
-                        pull = 0.05 + min(0.45, excess / 1200.0)
+                        # Purely proportional, and zero inside the
+                        # ceiling: the constant baseline this replaces
+                        # never stopped rotating the nose -- ten seconds
+                        # of five percent up-elevator at approach speed
+                        # is the balloon, whoever signs it.
+                        pull = min(0.45, excess / 1200.0)
+                    if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
+                        self._flare_trace_at = now
+                        log.info(
+                            "flare trace: agl %.0f want %.0f sink %.0f "
+                            "excess %.0f pull %+.3f lever %.2f ias %.0f "
+                            "pitch %.1f",
+                            agl, want, sink, excess, pull, lever,
+                            ias or 0.0,
+                            float(getattr(state, "pitch_deg", 0.0) or 0.0))
                 else:
                     if vs_now > 20.0:
                         pull = max(-0.15, -vs_now / 1500.0)
