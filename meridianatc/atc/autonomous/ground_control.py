@@ -262,7 +262,7 @@ class GroundControlMixin:
         rate = self._turn_rate(state.heading_true or 0.0)
         logical = err * 0.012 - rate * 0.022
         logical += self._right_foot(state)
-        limit = 0.35 if gs < 30.0 else 0.25
+        limit = 0.60 if gs < 30.0 else 0.30
         logical = max(-limit, min(limit, logical))
         prev = getattr(self, "_takeoff_pedal_out", 0.0)
         step = max(-0.06, min(0.06, logical - prev))
@@ -305,7 +305,15 @@ class GroundControlMixin:
                or getattr(state, "ground_speed_kt", 0.0) or 0.0)
         rotate = ((getattr(self.state, "rotate_speed_kt", 0.0) or 0.0) or 55.0)
         balance = self._prop_rotation_balance(state)
-        return 0.05 * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
+        # Five hundredths of a pedal is no answer to a swinging single:
+        # the live C172 at LOWI rode full right pedal the whole roll and
+        # still left the runway inside seventy metres, because what a
+        # high-power piston single actually wants at walking speed is a
+        # bootful -- a fifth to a third of the travel, fed in with the
+        # throttle and washed out as the rudder comes alive. The gain is
+        # the pilot's right leg, tapered by power and speed exactly the
+        # way the leg is.
+        return 0.20 * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
 
     def _roll_aileron(self, state, gs_kt: float, takeoff: bool) -> float:
         """Aileron into the crosswind during takeoff/landing ground roll."""
@@ -349,8 +357,14 @@ class GroundControlMixin:
         self._prop_levers(mixture=self._takeoff_mixture(state))
         cap = self._engine_limit_cap(state, takeoff=True) if state is not None else 1.0
         from .. import aircraft_class as ac
+        # Power arrives with the speed it can be steered against: full
+        # throttle in two seconds is the whole torque swing delivered
+        # while the rudder is still dead air. A piston single feeds it
+        # in over four, the way the hand does.
         rate = (0.18 if getattr(self, "_aircraft_class", "") in (
-                    ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN) else 0.45)
+                    ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN)
+                else 0.25 if getattr(self, "_aircraft_class", "") in (
+                    ac.PISTON_SINGLE,) else 0.45)
         lever = self._slew_lever(min(1.0, cap), up_per_s=rate)
         d.throttle(lever)
         if lever >= 1.0 and cap >= 0.99:
