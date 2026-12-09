@@ -592,7 +592,15 @@ class CirclingMixin:
             self.state.weather_ga_active = True
             return self._mark_go_around("weather below the landing gates")
         # Below minimums without the runway: a go-around, not a dive.
+        # The circling manoeuvre is itself the visual segment -- the
+        # pattern is flown AT the circling minimums by design, and the
+        # descent off them is the manoeuvre completing. Judging that
+        # against the straight-in floor sent the live LECO circle around
+        # on the flare of a visual final it had been cleared onto.
+        visual = self.state.circling \
+            or getattr(self.state, "circle_done", False)
         if (agl < (self.state.minima_ft or 200.0) and agl > 0
+                and not visual
                 and not self.session.cleared_landing and self.session.ifr):
             return self._mark_go_around(
                 "below minimums without the runway or a clearance")
