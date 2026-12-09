@@ -529,7 +529,15 @@ class WatchRunnerMixin:
         two audio paths are separate so that neither has to queue behind the
         other, and this is what keeps that from becoming both at once.
         """
-        return not (self.radio_busy() or self.cabin.busy)
+        # The render lane is not radio time: nothing is audible while a
+        # transmission is still being synthesised, and on a slow CPU the
+        # renders never quite finish -- the frequency reads busy for
+        # ever while the radio itself is silent, which is exactly how
+        # the LECO re-entry sat inside ten minutes of quiet airtime and
+        # was never handed to the tower. The FO's own busy test exists
+        # for precisely this reason; the handoff is controller speech,
+        # and the FIFO already orders it behind whatever is playing.
+        return not (self.radio_busy_for_fo() or self.cabin.busy)
 
     @property
     def stand_down(self) -> bool:
