@@ -900,6 +900,31 @@ class ArrivalWatch:
             return None
 
         now = time.monotonic()
+        if session.going_around:
+            # The circling re-approach can never reach the intercept leg
+            # this vectoring measures: the visual manoeuvre happens
+            # beside the runway, and a circling-only procedure's own
+            # frame ends off the runway the aeroplane is landing on --
+            # so the clearance leg never comes, the handoff never comes,
+            # and the tower watches a low aeroplane it has never been
+            # told about. The controller looking out of the radar room
+            # at an aeroplane back inside four miles, low and no longer
+            # climbing, re-clears it for the approach it is flying.
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            if to_run <= 4.0 and 0.0 < agl < 1500.0 and vs < 300.0:
+                from types import SimpleNamespace
+                decision("vectors", airport=destination.ident,
+                         event="visual re-clearance",
+                         to_run_nm=round(to_run, 1), agl_ft=round(agl))
+                return self._intercept(
+                    session, station, state, destination, runway, choice,
+                    SimpleNamespace(
+                        leg="final", track_nm=to_run,
+                        heading_true=float(getattr(state, "heading_true", 0.0)
+                                           or 0.0),
+                        side=0.0, join_nm=0.0),
+                    weather, p)
         heading = float(getattr(state, "heading_true", 0.0) or 0.0)
         speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         altitude = float(state.altitude_ft or 0.0)

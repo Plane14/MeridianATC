@@ -572,6 +572,7 @@ class CirclingMixin:
     def _mark_go_around(self, reason: str) -> bool:
         """Record why the approach became unstable or unsafe."""
         self.state.go_around_reason = reason
+        self._ga_marked_at = time.monotonic()
         log.info("go-around trigger: %s", reason)
         return True
 
@@ -880,6 +881,19 @@ class CirclingMixin:
         # a fresh external go-around sends the aeroplane around again the
         # moment the first missed approach completes.
         self._ga_flag_seen = True
+        marked = getattr(self, "_ga_marked_at", 0.0) or 0.0
+        if time.monotonic() - marked > 2.0:
+            # Every gate is supposed to name itself through
+            # _mark_go_around. A go-around with no trigger line is a
+            # hole in the evidence -- the second LECO final died over
+            # the threshold without one -- so the silent paths at least
+            # name their caller.
+            import inspect
+            caller = ""
+            with contextlib.suppress(Exception):
+                caller = inspect.stack()[1].function
+            log.info("go-around trigger: silent path via %s",
+                     caller or "unknown")
         self.state.go_around_started_at = time.monotonic()
         # Three failures mean the fourth missed approach is still flown --
         # power, pitch, flap and positive-rate gear first -- and the

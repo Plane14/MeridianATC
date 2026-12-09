@@ -977,7 +977,19 @@ class HandoffCpdlcMixin:
                 return False
             if final is None:
                 return to_run <= self.HANDOFF_TO_TOWER_NM
-            return final.in_cone(state, self.HANDOFF_TO_TOWER_NM, aligned=False)
+            if final.in_cone(state, self.HANDOFF_TO_TOWER_NM, aligned=False):
+                return True
+            # The circling re-approach is never in any cone: the whole
+            # visual manoeuvre happens beside the runway, and for a
+            # circling-only procedure the vectoring frame itself ends
+            # eighty degrees off it. Close in, low and no longer climbing
+            # is the aeroplane the tower is about to see out of its
+            # window -- the same substitution the tower's own clearance
+            # makes.
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            return (to_run <= self.HANDOFF_TO_TOWER_NM
+                    and 0.0 < agl < 1500.0 and vs < 300.0)
         if self.brain.realism.vectors and session.ifr \
                 and CLEARED_APPROACH_KEY not in session.advisories:
             # Vectored arrivals are cleared on the intercept; one handed to
