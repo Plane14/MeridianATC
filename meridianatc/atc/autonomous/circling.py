@@ -781,7 +781,14 @@ class CirclingMixin:
                 return self._mark_go_around("bank past the limit low down")
             ias = state.indicated_airspeed_kt or 0.0
             target = self._vapp(state)
-            if target and abs(ias - target) > 20.0:
+            # The flare is committed: a decaying speed inside it is the
+            # landing, not an instability -- ordering power-and-pitch at
+            # ten feet in a dying aeroplane is how the crash's correct
+            # diagnosis became a physically impossible escape. The gate
+            # judges the approach, and the approach ends where the flare
+            # begins.
+            flaring = bool(getattr(self.state, "flare_at", 0.0))                 or agl < 40.0
+            if target and abs(ias - target) > 20.0 and not flaring:
                 return self._mark_go_around(
                     f"speed {ias:.0f} against {target:.0f} low down")
         # Gear that never came down: once is a go-around to work the

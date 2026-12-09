@@ -1840,6 +1840,15 @@ class PhasesAirMixin:
                         held = self._flare_lever = min(
                             0.6, self._last_lever or 0.0)
                     lever = held * (agl - idle_ft) / (60.0 - idle_ft)
+                # Slow in the flare is power, not more pitch: below the
+                # approach speed the lever stays in enough to arrest the
+                # decay -- the crash's speed collapse ran unchecked from
+                # ninety-one to fifty-two knots with the lever at idle.
+                vapp = float(self._vapp(state) or 0.0)
+                ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                            or 0.0)
+                if vapp and ias and ias < vapp - 7.0 and agl > idle_ft:
+                    lever = max(lever, 0.35)
                 if lever <= 0.0:
                     d.throttle_idle()
                 d.throttle(lever)
@@ -1854,12 +1863,18 @@ class PhasesAirMixin:
                     bias = adapt.value("flare.bias", 0.0) \
                         if adapt is not None else 0.0
                     floor = max(50.0, min(200.0, 100.0 + bias))
-                    want = max(floor, min(750.0, agl * 13.0))
-                    # Signed pitch demand: if ballooning (vs_now > 0), release nose
-                    # smoothly rather than adding a positive pull floor.
+                    # The height-scaled sink is a CEILING, never a target:
+                    # tracked as one it commands six hundred feet a minute
+                    # at fifty feet -- exactly where the crash's tripling
+                    # sink came from, the nose pushed down into the dive
+                    # the law itself had ordered. A correct flare only
+                    # ever arrests: excess sink is pulled out, a sink
+                    # inside the ceiling is left alone.
+                    want = max(floor, min(450.0, agl * 8.0))
+                    excess = max(0.0, sink - want)
                     pid_pull = self._pid("flare").update(
-                        sink - want,
-                        measurement=vs_now)
+                        excess,
+                        measurement=max(0.0, sink))
                     pull = (max(-0.20, pid_pull)
                             if vs_now > 20.0 else 0.05 + pid_pull)
                 else:
