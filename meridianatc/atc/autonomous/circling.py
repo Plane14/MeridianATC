@@ -110,6 +110,28 @@ class CirclingMixin:
         self.state.circling = True
         self.state.circle_path = path
         self.state.circle_index = 0
+        # The rectangle is built in the landing runway's frame no matter
+        # where the aeroplane actually reaches the manoeuvre: arriving on
+        # the RNAV-A final at LECO it is already abeam the base leg, and
+        # starting at vertex zero sends it five miles upwind past the
+        # field and all the way back -- a fifteen-mile circle nobody
+        # would fly. Pick the manoeuvre up where the aeroplane is: the
+        # first target is the latest vertex still ahead of the nose,
+        # never the point beyond the threshold itself.
+        if getattr(state, "has_position", False) and len(path) > 2:
+            track = getattr(state, "track_true", None) \
+                or getattr(state, "heading_true", 0.0) or 0.0
+            best = 0
+            for i in range(1, len(path) - 1):
+                bearing = auto_nav.bearing_deg(
+                    state.latitude, state.longitude, *path[i])
+                off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+                if off <= 120.0:
+                    best = i
+            if best > 0:
+                self.state.circle_index = best - 1
+                log.info("circle joined at vertex %d/%d",
+                         best, len(path) - 1)
         log.info("circle path from %.5f,%.5f: %s", state.latitude,
                  state.longitude,
                  " ".join(f"{la:.4f},{lo:.4f}" for la, lo in path))
