@@ -1886,12 +1886,17 @@ class PhasesAirMixin:
                     if vs_now > 20.0:
                         pull = max(-0.20, -vs_now / 2200.0)
                     else:
-                        # Purely proportional, and zero inside the
-                        # ceiling: the constant baseline this replaces
-                        # never stopped rotating the nose -- ten seconds
-                        # of five percent up-elevator at approach speed
-                        # is the balloon, whoever signs it.
-                        pull = min(0.45, excess / 1200.0)
+                        # Feedforward plus feedback: a real flare is a
+                        # rotation that begins at flare height and
+                        # continues through it, because the decelerating
+                        # aeroplane's sink GROWS on its own -- waiting
+                        # for the excess to appear is answering the dive
+                        # two seconds after it started, which is how the
+                        # sink tripled inside a ceiling it never should
+                        # have reached. The rotation's own figure rises
+                        # as the ground arrives; the excess adds to it.
+                        rotation = max(0.0, (45.0 - agl) / 45.0) * 0.20
+                        pull = min(0.45, rotation + excess / 900.0)
                     if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
                         self._flare_trace_at = now
                         log.info(

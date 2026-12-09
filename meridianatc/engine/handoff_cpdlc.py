@@ -59,6 +59,36 @@ class HandoffCpdlcMixin:
         the flight sat on one frequency from the climb to the flare.
         """
         station = self.station
+        # The upstream probe: the re-entry silence had zero downstream
+        # probes at all, which means the evaluation itself never ran.
+        # A low close-in arrival on a radar frequency now says which of
+        # the outer gates -- staffing, standing down, a busy frequency,
+        # no two-way contact, the post-handoff grace -- is the one
+        # keeping the tower handoff from even being considered.
+        if (station.position in ("DEP", "APP", "CTR")
+                and not state.on_ground
+                and session.destination is not None):
+            to_run_probe = state.distance_to(session.destination.lat,
+                                             session.destination.lon) \
+                if getattr(state, "has_position", False) else 999.0
+            agl_probe = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if to_run_probe <= 10.0 and 0.0 < agl_probe < 2500.0:
+                probed = getattr(self, "_upstream_probe_at", 0.0)
+                if time.monotonic() - probed >= 20.0:
+                    self._upstream_probe_at = time.monotonic()
+                    decision(
+                        "handoff_upstream", station=station.callsign,
+                        position=station.position,
+                        staffed=bool(self.brain.staffed(station)),
+                        stand_down=bool(self.stand_down),
+                        quiet=bool(self.quiet_enough()),
+                        established=bool(session.established_with(station)),
+                        grace_left_s=round(max(0.0, self.config.atc.handoff_grace_s
+                                               - (time.monotonic()
+                                                  - session.handoff_offered_at))),
+                        phase=str(session.phase),
+                        to_run_nm=round(to_run_probe, 1),
+                        agl_ft=round(agl_probe))
         if not self.brain.staffed(station) \
                 or self.stand_down or not self.quiet_enough():
             return
