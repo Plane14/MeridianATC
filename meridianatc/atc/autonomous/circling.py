@@ -613,7 +613,17 @@ class CirclingMixin:
         # Height above the airport cannot protect a mountain final from
         # terrain below the final itself. Radio height shrinking faster
         # than the aeroplane is descending is unambiguous rising terrain.
-        if self.state.sub == "final" and state.on_ground is False                 and not self.state.circling                 and getattr(state, "has_position", False)                 and self.state.runway_heading > 0.0:
+        # The visual manoeuvre is exempt for the same reason as the
+        # stabilized gate: the descent off the circling minima onto the
+        # landing runway is flown visually, and over rising ground the
+        # radio-height trend reads as closing terrain no matter how
+        # correctly the final is flown. LECO's circle to 03 descends
+        # toward the field over the rising north-east side; the gate
+        # fired inside a mile and a half of a final the aeroplane had
+        # just joined aligned and cleared.
+        visual_manoeuvre = self.state.circling \
+            or getattr(self.state, "circle_done", False)
+        if self.state.sub == "final" and state.on_ground is False                 and not visual_manoeuvre                 and getattr(state, "has_position", False)                 and self.state.runway_heading > 0.0:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
