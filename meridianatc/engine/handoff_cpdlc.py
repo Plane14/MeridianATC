@@ -444,6 +444,35 @@ class HandoffCpdlcMixin:
         arriving = (station.position in ("APP", "DEP", "CTR")
                     and not session.phase.outbound
                     and self._on_the_way_in(state, session, destination, to_run))
+        # The handoff probe: a close-in low arrival that is not being
+        # handed on says exactly which gate is holding it, every twenty
+        # seconds -- the second-approach silence this instruments had
+        # the aeroplane cross the threshold at twenty-eight feet still
+        # on approach's frequency with every static reading of the
+        # gates saying it should have been handed.
+        if (station.position in ("APP", "DEP", "CTR")
+                and not arriving and to_run <= 10.0
+                and 0.0 < float(getattr(state, "altitude_agl_ft", 0.0)
+                                or 0.0) < 2500.0):
+            probed = getattr(self, "_handoff_probe_at", 0.0)
+            if time.monotonic() - probed >= 20.0:
+                self._handoff_probe_at = time.monotonic()
+                from ..atc.arrival import CLEARED_APPROACH_KEY
+                decision(
+                    "handoff_probe", station=station.callsign,
+                    position=station.position,
+                    phase=str(session.phase),
+                    outbound=bool(session.phase.outbound),
+                    going_around=bool(session.going_around),
+                    cleared=(CLEARED_APPROACH_KEY in session.advisories),
+                    tower_key_spent=("handoff:tower" in session.advisories),
+                    to_run_nm=round(to_run, 1),
+                    agl_ft=round(float(getattr(state, "altitude_agl_ft",
+                                               0.0) or 0.0)),
+                    vs_fpm=round(float(getattr(state, "vertical_speed_fpm",
+                                               0.0) or 0.0)),
+                    on_the_way=bool(self._on_the_way_in(
+                        state, session, destination, to_run)))
         if arriving and session.advise_once("handoff:tower"):
             from ..atc.arrival import CLEARED_APPROACH_KEY
 
