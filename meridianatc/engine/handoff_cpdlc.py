@@ -192,8 +192,15 @@ class HandoffCpdlcMixin:
 
         # Sent round: back to whoever sequences arrivals, once climbing away.
         # Re-armed by each go-around, so a second one is handed on as well.
+        # The climb is part of the test: a circling re-entry rides its
+        # altitude level all the way round, and reading the flag alone
+        # hands that aeroplane straight back to approach every time it
+        # is handed to the tower -- the LECO ping-pong, twenty-six
+        # seconds a side, the landing clearance never once issuable.
+        climbing = float(getattr(state, "vertical_speed_fpm", 0.0)
+                         or 0.0) > 150.0
         if (session.going_around and not state.on_ground
-                and above >= self.HANDOFF_ABOVE_AGL_FT):
+                and above >= self.HANDOFF_ABOVE_AGL_FT and climbing):
             if session.advise_once("handoff:missed"):
                 self._pass_to(session, station, "APP", "DEP")
             return

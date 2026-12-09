@@ -1052,6 +1052,15 @@ class ArrivalWatch:
         session.assigned_altitude_ft = hold
         session.advise_once(CLEARED_APPROACH_KEY)
         session.advise_once("arrival:expect_approach")
+        # The missed approach ends here, not on the tower frequency. The
+        # flag that says the aeroplane is going around is what hands it
+        # back to approach the moment the tower owns it, and nothing on
+        # the radar side ever cleared it -- the re-clearance is the
+        # commit to a fresh approach, so it is where the episode closes.
+        # Left set, the LECO re-entry ping-ponged: handed to the tower
+        # at the circle and handed straight back twenty-six seconds
+        # later, over and over, never once re-cleared to land.
+        session.going_around = False
         session.phase = Phase.APPROACH
         session.vector_leg = leg.leg
         heading = int(round(self._magnetic(leg.heading_true, state))) or 360
