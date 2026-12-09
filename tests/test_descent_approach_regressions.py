@@ -17,6 +17,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from meridianatc.atc.controller.radar_arrival import RadarArrivalMixin
+
 
 def _engine_for_check_in():
     from meridianatc.atc.phraseology import Phraseology
@@ -1285,3 +1287,66 @@ def test_tower_destination_still_needs_landing_clearance():
     fo.navdb = SimpleNamespace(stations=lambda ident: [tower])
     fo.brain = SimpleNamespace(issues_clearances=lambda station: True)
     assert fo._landing_clearance_needed()
+
+
+@pytest.fixture
+def _no_final_data(monkeypatch):
+    import meridianatc.atc.final as fin
+    monkeypatch.setattr(fin, "final_for", lambda navdb, ident, rwy: None)
+    yield
+
+
+class _ReState:
+    def __init__(self, vs, agl, dist):
+        self.vertical_speed_fpm = vs
+        self.altitude_agl_ft = agl
+        self._dist = dist
+        self.has_position = True
+
+
+class _ReSession:
+    def __init__(self):
+        self.going_around = True
+        self.arrival_runway = "03"
+
+
+class _ReAirport:
+    ident = "LECO"
+
+
+class _ReRadar(RadarArrivalMixin):
+    LANDING_CLEARANCE_NM = 5.0
+
+    def __init__(self):
+        self.navdb = None
+
+    def _distance_to(self, state, airport):
+        return state._dist
+
+
+def test_re_established_visual_level_circle_reclears(_no_final_data):
+    """A circling or visual-pattern re-entry is level flight until short
+    final: the descending-in-cone test never answers for it, and without
+    the visual path the tower never re-cleared -- every second approach
+    died below minimums without a clearance."""
+    radar = _ReRadar()
+    session = _ReSession()
+    assert radar.re_established(session, _ReAirport(),
+                                _ReState(vs=0, agl=800, dist=3.0)) is True
+    assert session.going_around is False
+
+
+def test_re_established_missed_climbout_stays_blocked(_no_final_data):
+    radar = _ReRadar()
+    session = _ReSession()
+    assert radar.re_established(session, _ReAirport(),
+                                _ReState(vs=800, agl=600, dist=2.0)) is False
+    assert session.going_around is True
+
+
+def test_re_established_high_or_far_stays_blocked(_no_final_data):
+    radar = _ReRadar()
+    for vs, agl, dist in ((0, 3000, 3.0), (0, 800, 8.0), (-600, 900, 9.0)):
+        session = _ReSession()
+        assert radar.re_established(session, _ReAirport(),
+                                    _ReState(vs=vs, agl=agl, dist=dist)) is False

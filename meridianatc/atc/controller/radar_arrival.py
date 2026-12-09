@@ -369,19 +369,29 @@ class RadarArrivalMixin:
             return True
         if state is None or not getattr(state, "has_position", False):
             return False
-        if float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > -300.0:
-            return False
         from ..final import final_for
 
         final = final_for(self.navdb, getattr(airport, "ident", ""),
                           session.arrival_runway)
-        if final is not None:
-            back = final.in_cone(state, self.LANDING_CLEARANCE_NM)
-        else:
-            back = self._distance_to(state, airport) <= self.LANDING_CLEARANCE_NM
-        if back:
+        in_cone = final.in_cone(state, self.LANDING_CLEARANCE_NM)             if final is not None else False
+        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        if in_cone and vs <= -300.0:
+            # The instrument re-approach: descending on the final again.
             session.going_around = False
-        return back
+            return True
+        # The visual re-entry: a circling or visual-pattern return is
+        # LEVEL flight until short final, so the descending-in-cone test
+        # never answers true for it and the tower would watch the
+        # aeroplane fly the whole pattern without ever re-clearing it.
+        # Close in, low and not climbing is an aeroplane positioning to
+        # land; the missed-approach climbout itself is excluded by the
+        # climb test.
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        close = self._distance_to(state, airport) <= self.LANDING_CLEARANCE_NM
+        if close and 0.0 < agl < 1200.0 and vs < 200.0:
+            session.going_around = False
+            return True
+        return False
 
     def departure_runway(self, airport, weather) -> str:
         """The runway in use for departures: the plan's if the wind allows,
