@@ -316,6 +316,13 @@ class CirclingMixin:
         vs = max(-500.0, min(500.0, (target - alt) * 2.5))
         if abs(target - alt) <= 40.0:
             vs = 0.0
+        # The minima are a hard floor, not a reference: joined descending
+        # through them, the gentle correction sagged hundreds of feet
+        # underneath before it ever arrested -- the fast-forward circle
+        # crossed the MDA at minus five hundred and flew the manoeuvre
+        # below it. At the floor the descent stops.
+        if alt <= target + 20.0:
+            vs = max(vs, 0.0)
         self._configure_circle(state, recipe)
         self._apply_flight_director(
             state, altitude=int(target), vs_fpm=vs,
@@ -340,12 +347,23 @@ class CirclingMixin:
             if getattr(state, "has_position", False) \
             and callable(getattr(state, "distance_to", None)) else None
         gear = getattr(d, "gear", None)
-        if self._gear_allowed(state) and callable(gear):
+        allowed = self._gear_allowed(state)
+        sent = None
+        if allowed and callable(gear):
             # Command it every tick, whatever the handle telemetry says:
             # the switch is idempotent, and the live LECO circle proved
             # the conditional never once fired -- the aeroplane crossed
             # the runway with the wheels still up.
-            gear(True)
+            sent = gear(True)
+        now = time.monotonic()
+        if now - float(getattr(self, "_gear_trace_at", 0.0)
+                       or 0.0) >= 10.0:
+            self._gear_trace_at = now
+            log.info("circle gear trace: allowed %s sent %s handle %s "
+                     "ias %.0f", allowed, sent,
+                     getattr(state, "gear_down", None),
+                     float(getattr(state, "indicated_airspeed_kt", 0.0)
+                           or 0.0))
         try:
             landing = float(getattr(self.performance, "landing_flaps", 0.0)
                             or 0.0)
