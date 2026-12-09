@@ -801,7 +801,7 @@ class CirclingMixin:
             self._emit("info",
                        "Gear not down on final: going around",
                        "autonomous.gear_up_goaround")
-            return True
+            return self._mark_go_around("the gear never came down")
         if 0.0 < agl < 500.0 and getattr(state, "gear_down", None) is False \
                 and self.state.gear_ga_done \
                 and not self.state.gear_up_said:
@@ -815,7 +815,7 @@ class CirclingMixin:
                 getattr(self.session, "arrival_runway", "") or "",
                 airport=getattr(self.session, "destination", None)
                 or getattr(self.session, "departure", None)):
-            return True
+            return self._mark_go_around("traffic on the runway")
         # Still in the air with the touchdown zone behind: the runway
         # left is not enough to land on. A third of it gone and the
         # wheels not yet in the flare is a go-around, not a long float
@@ -836,11 +836,12 @@ class CirclingMixin:
         if 100.0 < agl < 200.0 and not self.state.stabilized:
             since = getattr(self, "_unstable_since", None)
             if since is None or time.monotonic() - since >= 2.0:
-                return True
+                return self._mark_go_around(
+                    "still not stabilized at two hundred")
         clearance_needed = self._landing_clearance_needed()
-        return bool(0.0 < agl < 30.0 and clearance_needed
-                    and not self.session.cleared_landing
-                    and state.on_ground is not True)
+        if 0.0 < agl < 30.0 and clearance_needed                 and not self.session.cleared_landing                 and state.on_ground is not True:
+            return self._mark_go_around("no landing clearance at the flare")
+        return False
 
 
     def _flaps_up_one_detent(self, state, director, managed=False) -> None:
