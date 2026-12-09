@@ -1848,7 +1848,13 @@ class PhasesAirMixin:
                 ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
                             or 0.0)
                 if vapp and ias and ias < vapp - 7.0 and agl > idle_ft:
-                    lever = max(lever, 0.35)
+                    # Power answers the deficit, not a flat floor: the
+                    # crash's lever sat at half while the speed bled
+                    # through ninety to seventy-two because half is what
+                    # the schedule happened to hold, not what the drag
+                    # of the flare attitude costs.
+                    lever = max(lever, min(0.9,
+                                           0.30 + (vapp - ias) * 0.05))
                 if lever <= 0.0:
                     d.throttle_idle()
                 d.throttle(lever)
@@ -1863,20 +1869,19 @@ class PhasesAirMixin:
                     bias = adapt.value("flare.bias", 0.0) \
                         if adapt is not None else 0.0
                     floor = max(50.0, min(200.0, 100.0 + bias))
-                    # The height-scaled sink is a CEILING, never a target:
-                    # tracked as one it commands six hundred feet a minute
-                    # at fifty feet -- exactly where the crash's tripling
-                    # sink came from, the nose pushed down into the dive
-                    # the law itself had ordered. A correct flare only
-                    # ever arrests: excess sink is pulled out, a sink
-                    # inside the ceiling is left alone.
+                    # The height-scaled sink is a CEILING, never a target.
+                    # And ten seconds is no time for an integrator: the
+                    # pull is proportional to the excess sink alone. The
+                    # integrator this replaces kept winding nose-up after
+                    # the sink was already inside the ceiling, and the
+                    # balloon off forty feet that wound stalled the
+                    # aeroplane onto the runway.
                     want = max(floor, min(450.0, agl * 8.0))
                     excess = max(0.0, sink - want)
-                    pid_pull = self._pid("flare").update(
-                        excess,
-                        measurement=max(0.0, sink))
-                    pull = (max(-0.20, pid_pull)
-                            if vs_now > 20.0 else 0.05 + pid_pull)
+                    if vs_now > 20.0:
+                        pull = max(-0.20, -vs_now / 2200.0)
+                    else:
+                        pull = 0.05 + min(0.45, excess / 1200.0)
                 else:
                     if vs_now > 20.0:
                         pull = max(-0.15, -vs_now / 1500.0)
