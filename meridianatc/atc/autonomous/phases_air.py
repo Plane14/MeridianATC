@@ -1844,6 +1844,14 @@ class PhasesAirMixin:
                         pull = max(-0.15, -vs_now / 1500.0)
                     else:
                         pull = 0.05 + max(0.0, min((sink - 150.0) / 1800.0, 0.45))
+                # Over-pitched is over-flared whatever the sink says:
+                # the touchdown this guards arrived at fourteen degrees
+                # nose-up off a balloon at twelve feet. A turboprop's
+                # flare is five or six; past eight the nose comes down
+                # before any sink-rate demand is allowed to add to it.
+                pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+                if pitch_now > 8.0:
+                    pull = min(pull, -0.05 - (pitch_now - 8.0) * 0.02)
                 d.elevator(self._g_pull_cap(state, pull))
                 # Still aligned with the runway: the de-crab kick of
                 # rudder, and the wing held a touch into the wind so the
