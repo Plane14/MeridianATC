@@ -582,7 +582,7 @@ def circle_legs(recipe: ApproachRecipe, navdb, state) -> list | None:
     # threshold -- a nine-hundred-foot-per-minute descent no visual
     # segment can stabilize -- and the terrain gate rightly went around
     # as the ground rose underneath.
-    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(2.0, radius_nm - 0.4))
+    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(3.0, radius_nm - 0.4))
     downwind_nm = max(CIRCLE_DOWNWIND_NM, -base_out_nm)
 
     _out, side = frame(final, state.latitude, state.longitude)

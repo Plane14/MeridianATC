@@ -307,9 +307,28 @@ class CirclingMixin:
             log.info("circle trace: idx %d/%d hdg %.0f pos %.4f,%.4f",
                      idx, len(path) - 1, heading or 0.0,
                      state.latitude, state.longitude)
-        target = recipe.field_elev_ft + \
+        minima = recipe.field_elev_ft + \
             (recipe.circle_minima_ft or recipe.minima_ft)
+        target = minima
         alt = state.altitude_ft or 0.0
+        # The final leg is the descent, not more minima: a crew with the
+        # runway in sight leaves the MDA on the final segment, and the
+        # geometry demands it -- the minima are six hundred feet over
+        # the field where the three-degree path two miles out wants
+        # four hundred, and holding the floor to the exit is how the
+        # King Air arrived over the threshold ninety feet up with the
+        # runway already behind it.
+        on_final_leg = idx >= len(path) - 2
+        if on_final_leg and getattr(state, "has_position", False):
+            try:
+                dist_nm = state.distance_to(recipe.threshold_lat,
+                                            recipe.threshold_lon)
+                path_alt = recipe.field_elev_ft + 50.0 \
+                    + dist_nm * 6076.0 * math.tan(math.radians(3.0))
+                if path_alt < target:
+                    target = path_alt
+            except Exception:
+                pass
         # Proportional correction, not a bang-bang +/-500 step: the step
         # porpoised the live LECO circle between +300 and -600 fpm as
         # the bug flipped sides of the target every few seconds.
@@ -320,8 +339,10 @@ class CirclingMixin:
         # through them, the gentle correction sagged hundreds of feet
         # underneath before it ever arrested -- the fast-forward circle
         # crossed the MDA at minus five hundred and flew the manoeuvre
-        # below it. At the floor the descent stops.
-        if alt <= target + 20.0:
+        # below it. At the floor the descent stops. The floor belongs to
+        # the minima alone: where the final leg's path has taken over,
+        # the descent through the minima is the whole point.
+        if not on_final_leg and alt <= minima + 20.0:
             vs = max(vs, 0.0)
         self._configure_circle(state, recipe)
         self._apply_flight_director(

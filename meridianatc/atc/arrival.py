@@ -912,7 +912,7 @@ class ArrivalWatch:
             # climbing, re-clears it for the approach it is flying.
             agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
             vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-            if to_run <= 4.0 and 0.0 < agl < 1500.0 and vs < 300.0:
+            if to_run <= 5.5 and 0.0 < agl < 1800.0 and vs < 300.0:
                 from types import SimpleNamespace
                 decision("vectors", airport=destination.ident,
                          event="visual re-clearance",

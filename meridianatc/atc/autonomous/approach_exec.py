@@ -300,8 +300,14 @@ class ApproachExecMixin:
         # Capture: well above the path it comes down harder. Below it the
         # aeroplane holds level and lets the descending path come to it --
         # it does not climb back up to a glidepath low on final.
-        if alt > desired + 300.0:
-            vs = min(900.0, vs * 1.5)
+        error = alt - desired
+        if error > 60.0:
+            # Above the path: the base rate plus a share of the excess.
+            # The old step did nothing at all for a hundred or two
+            # hundred feet high -- exactly the height a circle exit
+            # hands over -- and the aeroplane carried it the length of
+            # the final and over the threshold at ninety feet.
+            vs = min(1000.0, vs + error * 2.5)
         elif alt < desired - 150.0:
             return 0.0
         return -vs
