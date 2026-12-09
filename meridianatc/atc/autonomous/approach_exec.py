@@ -276,40 +276,23 @@ class ApproachExecMixin:
         alt = state.altitude_ft or 0.0
         vs = approach_flight.sink_fpm(state.ground_speed_kt or 0.0,
                                        angle_deg)
-        if alt < desired - 60.0:
-            # Under the path: hold what height there is until the path
-            # descends to it. That is how a glideslope is intercepted;
-            # climbing back up to it low on final is a second unstable
-            # manoeuvre invented inside the first. The loop's integrator
-            # is reset so the wait does not carry the aeroplane over the
-            # top when the capture comes.
-            if self._use_pids:
-                self._pid("vertical").reset()
-            return 0.0
+        # One continuous proportional law the whole way, for the PID
+        # configuration and the fallback alike. What it replaces was the
+        # porpoising engine, twice over: the PID path deliberately
+        # climbed back up to the path after every overshoot -- sink hard
+        # past it, climb back out of it, sink again, a thousand feet a
+        # minute either way with the integrator winding through it --
+        # and the deadband steps underneath did the same in bang-bang.
+        # A final is two minutes: the profile's own figure plus a share
+        # of the error is all the correction there is time for, the
+        # integrator is never given the chance to wind, and low on the
+        # path the rate merely eases off -- climbing back up to a
+        # glidepath low on final is a second unstable manoeuvre invented
+        # inside the first.
         if self._use_pids:
-            # The path error to a sink correction on top of the profile's
-            # own figure: above the path the loop deepens the descent,
-            # below it the answer climbs back -- the piecewise steps
-            # flown as one continuous law, with the integrator carrying
-            # any steady offset the profile itself got wrong. The lower
-            # bound is a climb: below the path is regained, not dived
-            # through.
-            corr = self._pid("vertical").update(alt - desired,
-                                                measurement=alt)
-            return max(-1800.0, min(250.0, -vs - corr))
-        # Capture: well above the path it comes down harder. Below it the
-        # aeroplane holds level and lets the descending path come to it --
-        # it does not climb back up to a glidepath low on final.
+            self._pid("vertical").reset()
         error = alt - desired
-        if error > 60.0:
-            # Above the path: the base rate plus a share of the excess.
-            # The old step did nothing at all for a hundred or two
-            # hundred feet high -- exactly the height a circle exit
-            # hands over -- and the aeroplane carried it the length of
-            # the final and over the threshold at ninety feet.
-            vs = min(1000.0, vs + error * 2.5)
-        elif alt < desired - 150.0:
-            return 0.0
+        vs = max(0.0, min(1000.0, vs + error * 2.0))
         return -vs
 
     def _vpa_distance_nm(self, recipe, steer) -> float | None:

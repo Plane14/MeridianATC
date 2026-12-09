@@ -616,7 +616,7 @@ class CirclingMixin:
         flag = bool(self.session.going_around)
         if flag and not self._ga_flag_seen:
             self._ga_flag_seen = True
-            return True
+            return self._mark_go_around("the controller ordered it")
         if not flag:
             self._ga_flag_seen = False
         agl = state.altitude_agl_ft or 0.0
