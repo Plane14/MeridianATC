@@ -1794,7 +1794,30 @@ class PhasesAirMixin:
                 d.center_controls()
                 self._goto_sub("rollout")
                 return
-            agl = state.altitude_agl_ft or 0.0
+            # Height above the runway is the flare's ruler, not height
+            # above the scenery: at a field whose terrain falls away
+            # under the final -- LECO's coastal strip is the one that
+            # cost two landings -- the terrain channel reads fifty feet
+            # while the wheels are five over the asphalt, the window
+            # never opens, and the aeroplane floats the length of the
+            # runway at approach power with the autopilot still flying.
+            terrain_agl = state.altitude_agl_ft or 0.0
+            runway_elev = 0.0
+            try:
+                from ..final import threshold_elevation_ft
+                airport = self.session.destination or self.session.departure
+                runway = self.session.arrival_runway or ""
+                if airport is not None and runway:
+                    runway_elev = float(threshold_elevation_ft(
+                        self.navdb, getattr(airport, "ident", ""),
+                        runway) or 0.0)
+            except Exception:
+                runway_elev = 0.0
+            field = runway_elev or self._field_elevation(state)
+            if field > 0.0 and getattr(state, "altitude_ft", 0.0):
+                agl = max(0.0, (state.altitude_ft or 0.0) - field)
+            else:
+                agl = terrain_agl
             # Below the flare window: the autopilot's job is done -- the
             # FO flies the flare by hand, like a pilot does. A model that
             # publishes no AGL reads 0 at every height and must not be

@@ -973,15 +973,31 @@ class XPlaneSource:
         deploys = [values.get(f"gear_deploy{index}") for index in range(3)]
         types = [values.get(f"gear_type{index}") for index in range(3)]
         if all(deploy is not None for deploy in deploys)                 and all(kind is not None for kind in types):
-            # The metal, not the switch: the struts Plane Maker actually
-            # fitted (nonzero types) must all read fully deployed. Fixed
-            # gear reads deployed throughout, as it should; a nose gear
-            # still in its doors while the handle already says down is
-            # not "gear down" whatever the cockpit switch claims.
             struts = [float(deploys[i]) for i in range(3)
                       if float(types[i]) != 0.0]
+            # The metal, where the metal is honestly reported. A reading
+            # at either stop is the truth on any airframe; a mid-travel
+            # reading is only the truth where the channel demonstrably
+            # moves -- the validation C90 answers a frozen 0.15/0.19/0.16
+            # for ever, handle up or down, while its wheels are plainly
+            # out on the video: that airframe animates its gear outside
+            # the stock channel, and believing a frozen mid-range cost
+            # two finals to a phantom "wheels still up". Where the
+            # channel never moves the lever is the truth, because the
+            # direct-write actuation is what the cockpit control itself
+            # does.
             if struts:
-                state.gear_down = all(d >= 0.99 for d in struts)
+                previous = getattr(self, "_gear_deploy_seen", None)
+                if previous is not None and any(
+                        abs(a - b) > 0.01 for a, b in zip(struts, previous)):
+                    self._gear_deploy_live = True
+                self._gear_deploy_seen = list(struts)
+                if all(d <= 0.02 for d in struts):
+                    state.gear_down = False
+                elif all(d >= 0.98 for d in struts):
+                    state.gear_down = True
+                elif getattr(self, "_gear_deploy_live", False):
+                    state.gear_down = False
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave
