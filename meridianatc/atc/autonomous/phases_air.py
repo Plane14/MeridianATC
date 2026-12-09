@@ -1883,29 +1883,32 @@ class PhasesAirMixin:
                     # aeroplane onto the runway.
                     want = max(floor, min(450.0, agl * 8.0))
                     excess = max(0.0, sink - want)
-                    if vs_now > 20.0:
-                        pull = max(-0.20, -vs_now / 2200.0)
-                    else:
-                        # Feedforward plus feedback: a real flare is a
-                        # rotation that begins at flare height and
-                        # continues through it, because the decelerating
-                        # aeroplane's sink GROWS on its own -- waiting
-                        # for the excess to appear is answering the dive
-                        # two seconds after it started, which is how the
-                        # sink tripled inside a ceiling it never should
-                        # have reached. The rotation's own figure rises
-                        # as the ground arrives; the excess adds to it.
-                        rotation = max(0.0, (45.0 - agl) / 45.0) * 0.20
-                        pull = min(0.45, rotation + excess / 900.0)
+                    # The flare is an attitude, not a sink rate: the
+                    # pilot flies the nose to the flare attitude and the
+                    # sink is whatever energy and attitude make of it.
+                    # Sink-reactive control is what it has been all
+                    # series -- late by the shape of the thing, strong
+                    # enough to zoom when it finally arrives, and the
+                    # push-down after the zoom is the plunge that ends
+                    # it. The attitude schedule is the rotation: a
+                    # degree at forty-five feet rising to six over the
+                    # numbers, the nose never driven past it, so there
+                    # is nothing to zoom with. Excess sink still adds
+                    # pull; nothing ever pushes down.
+                    pitch_now = float(getattr(state, "pitch_deg", 0.0)
+                                      or 0.0)
+                    target_pitch = max(1.0, min(6.0,
+                                                1.0 + (45.0 - agl) * 0.125))
+                    att = (target_pitch - pitch_now) * 0.07
+                    pull = max(-0.05, min(0.40, att + excess / 1200.0))
                     if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
                         self._flare_trace_at = now
                         log.info(
                             "flare trace: agl %.0f want %.0f sink %.0f "
                             "excess %.0f pull %+.3f lever %.2f ias %.0f "
-                            "pitch %.1f",
+                            "pitch %.1f tgt %.1f",
                             agl, want, sink, excess, pull, lever,
-                            ias or 0.0,
-                            float(getattr(state, "pitch_deg", 0.0) or 0.0))
+                            ias or 0.0, pitch_now, target_pitch)
                 else:
                     if vs_now > 20.0:
                         pull = max(-0.15, -vs_now / 1500.0)
