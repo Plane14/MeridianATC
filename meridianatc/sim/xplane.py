@@ -465,6 +465,13 @@ EXTRA["acf_has_clutch"] = "sim/aircraft/artstability/acf_has_clutch"
 for _gear in range(10):
     EXTRA[f"gear_on_ground{_gear}"] =         f"sim/flightmodel2/gear/on_ground[{_gear}]"
 EXTRA["gear_normal_force"] = "sim/flightmodel/forces/fnrml_gear"
+# The physical struts, not the handle: the handle is what was asked for,
+# these are what the aeroplane actually did with it. A gear in transit,
+# or one a custom airframe never actuated, reads between zero and one
+# here while the handle already says down -- the flare's gates must judge
+# the metal, not the switch.
+for _gear in range(3):
+    EXTRA[f"gear_deploy{_gear}"] =         f"sim/flightmodel2/gear/deploy_ratio[{_gear}]"
 EXTRA["thrust_vector_ctrl"] = "sim/cockpit2/controls/thrust_vector_ratio"
 EXTRA["pedal_yaw"] = "sim/cockpit2/controls/yoke_heading_ratio"
 EXTRA["wing_boot"] = "sim/cockpit2/ice/ice_surface_boot_on"
@@ -963,6 +970,18 @@ class XPlaneSource:
                 return bool(contact)
             state.on_ground = any(_contact_value(contact)
                                   for contact in gear_contacts)
+        deploys = [values.get(f"gear_deploy{index}") for index in range(3)]
+        types = [values.get(f"gear_type{index}") for index in range(3)]
+        if all(deploy is not None for deploy in deploys)                 and all(kind is not None for kind in types):
+            # The metal, not the switch: the struts Plane Maker actually
+            # fitted (nonzero types) must all read fully deployed. Fixed
+            # gear reads deployed throughout, as it should; a nose gear
+            # still in its doors while the handle already says down is
+            # not "gear down" whatever the cockpit switch claims.
+            struts = [float(deploys[i]) for i in range(3)
+                      if float(types[i]) != 0.0]
+            if struts:
+                state.gear_down = all(d >= 0.99 for d in struts)
         if "alias:parking_brake" not in values:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave

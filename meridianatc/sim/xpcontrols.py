@@ -610,6 +610,17 @@ class XPlaneControls:
                     "sim/cockpit/switches/pitot_heat_on2"):
                 ok = source._dref(path, on) or ok
             return ok or source._command(COMMANDS[name])
+        if name in ("GEAR_DOWN", "GEAR_UP"):
+            # Command AND handle write together. The stock command is
+            # what most airframes honour, but a custom gear model can
+            # swallow it -- the validation C90 accepted the handle yet
+            # flew four consecutive finals with the wheels physically
+            # in the wells. The handle dataref is writable and sticks;
+            # writing it directly is what the cockpit lever itself does.
+            want = 1 if name == "GEAR_DOWN" else 0
+            wrote = source._dref("sim/cockpit2/controls/gear_handle_down",
+                                 want)
+            return source._command(COMMANDS[name]) or bool(wrote)
         if name in COMMANDS:
             return source._command(COMMANDS[name])
         # -- the hand-flown channels ----------------------------------------
