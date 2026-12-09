@@ -656,6 +656,17 @@ class ApproachExecMixin:
                 if steer and steer.get("heading") is not None:
                     heading = self._magnetic(
                         self._into_wind(state, steer["heading"]), state)
+        # The wheels are the landing's own: commanded every tick the way
+        # the circle commands them, because the live LECO visual final
+        # arrived at the flare with the handle back up and nobody owns
+        # putting it down again once the circle has been left.
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        if agl < 1500.0 and self._gear_allowed(state) \
+                and callable(getattr(self.director, "gear", None)):
+            # Every tick, whatever the handle says: the switch is
+            # idempotent, and a stale True default would otherwise keep
+            # the command from ever firing.
+            self.director.gear(True)
         self._apply_flight_director(
             state,
             altitude=self._final_alt_bug(self._field_elevation(state)),
