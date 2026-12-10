@@ -2829,7 +2829,15 @@ class RotorcraftFlight:
         # the capture, abandons the lever ramp a moment later, and leaves the
         # hover vertical loop capped against the ground. Weight-off requires
         # physical height/climb evidence.
-        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)
+        # A gentle liftoff may never show the first foot of height before
+        # the lever war decides it: the height-only threshold leaves a
+        # limbo in which the hover loop -- asked for zero climb at ground
+        # level -- fights the liftoff back onto the skids, the exact
+        # porpoise the plant and the live R22 both fly. The contact flag
+        # flickers, but a sustained absence of contact is not flicker:
+        # debounce it and let it be the weight-off evidence it is.
+        on_now = bool(getattr(state, "on_ground", True))
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)             or (not on_now and height > 0.15)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -3030,20 +3038,48 @@ class RotorcraftFlight:
                     # captures that attitude with heavy rate damping. Treating
                     # level attitude itself as the target made the position
                     # and attitude terms cancel each other while the drift ran.
-                    unstable = (abs(pitch) > 10.0 or abs(bank) > 8.0
-                                or abs(pitch_rate) > 8.0 or abs(bank_rate) > 8.0
+                    unstable = (abs(pitch_rate) > 8.0 or abs(bank_rate) > 8.0
                                 or abs(yaw_rate_now) > 8.0
                                 or getattr(self, "_spin_unload", False))
+                    # The fuselage hangs from the mast: at weight-off it
+                    # rotates to whatever attitude the CG dictates, and
+                    # that rotation is not a disturbance to correct -- it
+                    # is the pendulum finding its hang angle. Forcing the
+                    # deck attitude (or zero) in these seconds means tilting
+                    # the disc against the swing, which is the pilot-induced
+                    # oscillation every crash trace shows. While the rates
+                    # are large, damp the rates only -- zero position
+                    # correction -- and once the disc is quiet, learn the
+                    # attitude the airframe settled at as the hang reference
+                    # and fly drift offsets from there. The R22 hangs
+                    # nose-up; the correct answer is to let it.
+                    hang_pitch = getattr(self, "_hang_pitch", None)
                     if unstable:
-                        # Attitude first, position second. Asking for a large
-                        # translational attitude while the airframe is still
-                        # rotating couples the drift loop into the pitch/roll
-                        # oscillation; a pilot first makes the rotor disc quiet.
-                        desired_pitch = 0.0
-                        desired_bank = 0.0
+                        if hang_pitch is None:
+                            desired_pitch = pitch
+                            desired_bank = bank
+                        else:
+                            desired_pitch = float(hang_pitch)
+                            desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
                     else:
-                        desired_pitch = _clamp(forward * 0.9, -6.0, 6.0)
-                        desired_bank = _clamp(-sideways * 1.8, -6.0, 6.0)
+                        # The hang window is narrow: a few degrees of
+                        # nose-up is a hanging fuselage, but ten is a
+                        # pitch-up in progress -- accepting it as the
+                        # reference would bless the rotation the capture
+                        # exists to stop.
+                        if hang_pitch is None:
+                            self._hang_pitch = hang_pitch = _clamp(pitch, -6.0, 6.0)
+                            self._hang_bank = _clamp(bank, -6.0, 6.0)
+                        else:
+                            self._hang_pitch = hang_pitch = _clamp(
+                                float(hang_pitch) + (pitch - float(hang_pitch)) * 0.02,
+                                -6.0, 6.0)
+                            self._hang_bank = _clamp(
+                                float(getattr(self, "_hang_bank", 0.0) or 0.0)
+                                + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
+                                -6.0, 6.0)
+                        desired_pitch = float(hang_pitch) + _clamp(forward * 0.9, -6.0, 6.0)
+                        desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)                             + _clamp(-sideways * 1.8, -6.0, 6.0)
                     trim_at = float(getattr(self, "_capture_pitch_trim_at", 0.0) or 0.0)
                     trim_dt = max(0.0, min(0.2, now - trim_at)) if trim_at else 0.0
                     pitch_trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
@@ -3131,12 +3167,22 @@ class RotorcraftFlight:
                 self._deck_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         if not getattr(self, "_lift_at", 0.0):
             self._lift_at = now
-        base = max(self.state.coll_trim, 58.0)
+        # No floor under the ramp base: the heavy twin's fifty-eight was
+        # written here too, and it is why every light-airframe weight-off
+        # arrives at violent overpower -- the lever is already past the
+        # hover figure before the skids ever unload, so the liftoff is a
+        # jump the pendulum has to absorb. The extra ramp below keeps the
+        # lever coming regardless; the base is only where the pull starts.
+        base = max(self.state.coll_trim, 20.0)
         # Keep the lever coming while the skids still carry weight. The
         # first target is only the expected hover figure, not a stop: if
         # the helicopter is merely light-on-skids, a pilot continues the
         # smooth pull until it flies.
-        extra = min(30.0, max(0.0, now - self._lift_at - 2.0) * 3.0)
+        # The lever keeps coming until the skids unload -- that, not the
+        # base, is what finds the hover figure for whatever airframe is
+        # strapped on. The capture takes over the instant weight is off,
+        # so a generous ceiling here cannot zoom anything.
+        extra = min(60.0, max(0.0, now - self._lift_at - 2.0) * 3.0)
         target = min(85.0, base + extra)
         last_coll = getattr(self, "_lift_coll", None)
         if last_coll is None:
