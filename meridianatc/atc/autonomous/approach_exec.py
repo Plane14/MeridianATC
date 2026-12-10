@@ -721,7 +721,12 @@ class ApproachExecMixin:
                 state, self.state.runway_lat, self.state.runway_lon,
                 self._field_elevation(state), rwy_hdg),
             heading=heading,
-            speed_kt=self._approach_speed(state))
+            speed_kt=self._approach_speed(state),
+            # The path law already presses to a thousand a minute when
+            # the final is joined high; the envelope clamp was trimming
+            # it back to five hundred the pass after, which is the
+            # relax-then-go-around the live LECO final kept showing.
+            max_sink_fpm=1000.0)
         return True
 
     def _final_lookahead_m(self, state) -> float:
