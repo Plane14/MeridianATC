@@ -1497,9 +1497,16 @@ def test_a_single_marginal_tick_is_not_a_go_around():
                    indicated_airspeed_kt=95.0, gear_down=True)
     # A tick ago is a flicker, not instability.
     assert not fo._should_go_around(state)
-    # Sustained out-of-band is the call.
+    # The composite flag alone no longer sends it round this low: below
+    # two hundred the landing is committed unless the aeroplane is
+    # genuinely diverging, which a six-hundred-foot descent rate is not.
     fo._unstable_since = time.monotonic() - 3.0
-    assert fo._should_go_around(state)
+    assert not fo._should_go_around(state)
+    # Sustained divergence is the call.
+    diverging = _state(51.15, -0.19, on_ground=False,
+                       altitude_agl_ft=150.0, vertical_speed_fpm=-1400.0,
+                       indicated_airspeed_kt=95.0, gear_down=True)
+    assert fo._should_go_around(diverging)
     # And below eighty feet there is no two seconds left to wait for.
     fo._unstable_since = time.monotonic()
     state.altitude_agl_ft = 60.0

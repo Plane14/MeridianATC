@@ -1874,7 +1874,16 @@ class ArrivalWatch:
         # has only been told how to join, and clearing it to land because it
         # happens to be pointing at the runway skips the circuit it was told
         # to fly.
-        if session.visual and not session.pattern_leg:
+        if session.visual and not session.pattern_leg                 and not session.cleared_approach:
+            # Cleared the instrument approach is not in the circuit,
+            # whatever the flight's rules were when it started: the
+            # circle-to-land off the RNAV is flown beside the runway on
+            # the approach's clearance, and there is no downwind call
+            # in it for the tower to wait on. The live LECO circle was
+            # flared healthy to a hundred and fifty feet while the
+            # tower waited for a report that procedure never makes, and
+            # the clearance it should have had minutes earlier arrived
+            # two seconds after the flare gate had sent it round.
             return None
         # A go-around nobody announced: cleared, or on the final, and now
         # climbing away low in the cone. The tower calls it as it sees it.
