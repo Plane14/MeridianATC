@@ -337,7 +337,7 @@ class ArrivalWatch:
             return None
         if (session.ifr and not session.clearance_issued
                 and not session.assigned_altitude_ft
-                and not session.cleared_approach
+                and CLEARED_APPROACH_KEY not in session.advisories
                 and station.position != "TWR"):
             return None
         if (not session.ifr and station.position in ("APP", "DEP", "CTR")
@@ -1890,7 +1890,7 @@ class ArrivalWatch:
         # has only been told how to join, and clearing it to land because it
         # happens to be pointing at the runway skips the circuit it was told
         # to fly.
-        if session.visual and not session.pattern_leg                 and not session.cleared_approach:
+        if session.visual and not session.pattern_leg                 and CLEARED_APPROACH_KEY not in session.advisories:
             # Cleared the instrument approach is not in the circuit,
             # whatever the flight's rules were when it started: the
             # circle-to-land off the RNAV is flown beside the runway on
