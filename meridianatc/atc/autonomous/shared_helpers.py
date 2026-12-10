@@ -971,6 +971,15 @@ class SharedHelpersMixin:
                 self._at_bad_since = since
                 patience = self._AT_PROVE_S if at_unproven else self._AT_ERR_S
                 if now - since < patience:
+                    if now - float(getattr(self, "_at_wait_trace_at", 0.0)
+                                   or 0.0) >= 10.0:
+                        self._at_wait_trace_at = now
+                        log.info(
+                            "throttle trace: AT patience holding the "
+                            "levers (mode %.0f working %s unproven %s) "
+                            "tgt %.1f ias %.1f",
+                            at_mode, at_working, at_unproven,
+                            target_kt, ias)
                     return
                 self._at_distrusted = True
                 self._at_bad_since = 0.0
@@ -986,6 +995,14 @@ class SharedHelpersMixin:
                     "autonomous.at")
             else:
                 self._at_bad_since = 0.0
+                now = time.monotonic()
+                if now - float(getattr(self, "_at_wait_trace_at", 0.0)
+                               or 0.0) >= 10.0:
+                    self._at_wait_trace_at = now
+                    log.info(
+                        "throttle trace: AT trusted with the levers "
+                        "(mode %.0f working %s) tgt %.1f ias %.1f",
+                        at_mode, at_working, target_kt, ias)
                 return
         # The distrust is spent only where something once worked: a
         # system that genuinely drove the levers and was then condemned
