@@ -1850,6 +1850,20 @@ class ArrivalWatch:
     # the tower: the clearance to land
     # ------------------------------------------------------------------
 
+    def _tower_gate(self, session, why: str) -> None:
+        """Narrate which gate is holding the landing clearance, once a
+        change: the live LECO circle flared healthy to a hundred feet
+        while the tower said nothing, and the gate doing the holding was
+        invisible in every log."""
+        if getattr(session, "_tower_gate_why", None) != why:
+            session._tower_gate_why = why
+            try:
+                log.info("tower clearance held: %s (%s)", why,
+                         getattr(session.aircraft, "callsign", "?")
+                         if getattr(session, "aircraft", None) else "?")
+            except Exception:
+                pass
+
     def _tower(self, session, station, state, field, to_run,
                weather_for, p) -> Reply | None:
         """Clear the arrival to land, without waiting to be asked.
@@ -1865,9 +1879,11 @@ class ArrivalWatch:
             return self._runway_owed(session, station, state, field,
                                      weather_for, p)
         if session.pattern_work:
+            self._tower_gate(session, "pattern work")
             return None
         # Crossing the zone, not landing in it: nothing here is for it.
         if session.transition_approved:
+            self._tower_gate(session, "transition approved")
             return None
         # A VFR arrival joins the circuit and reports where it is in it, and
         # the tower clears it off that report. Before it has reported a leg it
@@ -1884,6 +1900,7 @@ class ArrivalWatch:
             # tower waited for a report that procedure never makes, and
             # the clearance it should have had minutes earlier arrived
             # two seconds after the flare gate had sent it round.
+            self._tower_gate(session, "visual-circuit awaiting a leg report")
             return None
         # A go-around nobody announced: cleared, or on the final, and now
         # climbing away low in the cone. The tower calls it as it sees it.
@@ -1896,12 +1913,14 @@ class ArrivalWatch:
                 session, station, state, field, weather_for, p)
         if session.going_around and not self.brain.re_established(
                 session, field, state):
+            self._tower_gate(session, "going around, not re-established")
             return None
         # A departure on the climb-out is filtered in :meth:`look`, but one
         # that has levelled off in the circuit is not, and the tower must not
         # clear it to land on the strength of being close and pointing the
         # right way.
         if session.phase.outbound:
+            self._tower_gate(session, "outbound phase")
             return None
         # On the final, inside the range of its threshold and pointing down
         # it. A radius round the field cleared an aeroplane nine miles the
@@ -1920,10 +1939,12 @@ class ArrivalWatch:
                 agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
                 if not (final.distance(state) < 3.5
                         and 0.0 < agl < 1500.0):
+                    self._tower_gate(session, "neither in cone nor close-low")
                     return None
         elif to_run > LANDING_CLEARANCE_NM:
             return None
         if not self._arriving(state, field):
+            self._tower_gate(session, "not arriving")
             return None
         # Guarded by the clearance itself rather than by an advisory that
         # fires once a flight. A landing clearance is spent the moment it is
