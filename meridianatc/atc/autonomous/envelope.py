@@ -343,7 +343,7 @@ class EnvelopeMixin:
         pct = float(getattr(state, "throttle_pct", 0.0) or 0.0)
         if pct > 0.0:
             return max(0.0, min(1.0, pct / 100.0))
-        return self._last_lever
+        return getattr(self, "_last_lever", 0.0)
 
     def _run_checklist_for_phase(self, checklist_name: str) -> None:
         """Trigger a checklist for the current phase."""
