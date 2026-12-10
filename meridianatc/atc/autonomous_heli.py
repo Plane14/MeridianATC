@@ -2865,8 +2865,15 @@ class RotorcraftFlight:
             # a ground-effect liftoff can meet above its cushion is the
             # hover vertical loop's to answer once the capture window
             # ends, not a margin's to pre-empt with the zoom's energy.
-            self._liftoff_coll = min(64.0, max(
-                pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+            # ``pos`` is the physical blade angle at the instant thrust
+            # equalled weight -- the true hover figure. ``_lift_coll`` is
+            # the lever command, which races ahead of the sim's actuator
+            # slew during the ramp: including it in the capture inflates
+            # the target to wherever the command had already reached,
+            # which is the zoom the live R22 showed inside the capture
+            # window. The floor only prevents a transient bump at near-flat
+            # pitch from latching a degenerate figure.
+            self._liftoff_coll = min(64.0, max(pos, 30.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
@@ -2901,7 +2908,14 @@ class RotorcraftFlight:
                 if lever <= 0.0:
                     lever = float(getattr(state, "collective_position", 5.0) or 5.0)
                 prev_lever = lever
-                lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
+                # Slew toward the capture in either direction: if the
+                # command raced ahead of the actuator and weight-off
+                # happened at a lower physical figure, the lever must come
+                # back down to it -- holding the overshoot is the zoom.
+                if lever < float(self._liftoff_coll):
+                    lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
+                else:
+                    lever = max(float(self._liftoff_coll), lever - 15.0 * dt_coll)
                 # Once the skids are a few feet clear, the capture is an
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
