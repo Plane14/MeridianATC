@@ -1422,9 +1422,18 @@ class RotorcraftFlight:
             # means the first two seconds of the liftoff are already a
             # pirouette. The integral is the airframe-specific anti-torque
             # trim, so let it converge through the lever raise as well.
-            trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
+            # The capture window charges it faster: torque scales with the
+            # collective, the deck's friction masked the share the trim never
+            # saw, and the airborne need arrives in the first second -- a
+            # pirouette at thirty degrees a second is not a patient teacher.
+            rate_cap = 0.5 if capture_airborne else 0.2
+            trim_err = _clamp(trim_err + rate_error * min(dt_i, rate_cap),
                               -50.0, 50.0)
-        trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.60
+        # The capture window also opens the trim's travel: sixty per cent
+        # of the pedal is a cruise figure, and the weight-off anti-torque
+        # is the flight's largest demand short of the climb.
+        travel = 1.0 if capture_airborne else 0.60
+        trim_axis = trim_err / 50.0 * PEDAL_MAX * travel
         if not attitude_level and not capture_airborne:
             trim_axis *= 0.25
         raw_pedal = (demand + trim_axis) * _pedal_dir(self)
@@ -2853,6 +2862,16 @@ class RotorcraftFlight:
         if airborne and not getattr(self, "_weightoff_at", 0.0):
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
+            # The friction share vanishes in this instant: whatever part of
+            # the torque reaction the loaded skids were carrying is the
+            # pedal's now, and the deck-learned trim never included it.
+            # Feed it forward in the direction the trim has already learned
+            # -- the torque's direction does not change when the skids
+            # leave -- scaled by how much lever the capture is flying.
+            learned = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+            if abs(learned) > 1.0:
+                bump = min(15.0, abs(learned) * 0.5)                     * (1.0 if learned > 0.0 else -1.0)                     * max(0.4, min(1.2, pos / 50.0))
+                self._yaw_trim_err = _clamp(learned + bump, -50.0, 50.0)
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # The lever at weight-off IS the hover figure -- the skids
             # leave exactly when the rotor thrust equals the weight, and
