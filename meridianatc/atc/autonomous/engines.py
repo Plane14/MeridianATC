@@ -693,6 +693,22 @@ class EnginesMixin:
             return
         if float(getattr(state, "fuel_total_gal", 0.0) or 0.0) <= 0.0:
             return
+        if not getattr(self, "_fuel_transfer_probed", False):
+            # First pass, once a flight: which way the write goes, so a
+            # feed pump that never comes on says why in the log rather
+            # than starving the engines silently -- the live C90B flamed
+            # out on the ramp with full mains and the pumps never written.
+            self._fuel_transfer_probed = True
+            try:
+                probe = bool(self.director.write(
+                    "FUEL TRANSFER PUMP LEFT", 1.0))
+            except Exception as exc:
+                probe = f"raised {exc!r}"
+            import logging
+            logging.getLogger(__name__).info(
+                "fuel transfer write probe: %s (engines %s fuel %.0f gal)",
+                probe, getattr(state, "engine_count", "?"),
+                float(getattr(state, "fuel_total_gal", 0.0) or 0.0))
         now = time.monotonic()
         if now - getattr(self, "_fuel_transfer_at", 0.0)                 < self._FUEL_TRANSFER_S:
             return
