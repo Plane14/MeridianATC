@@ -471,6 +471,21 @@ class GroundControlMixin:
         """
         gs = float(state.ground_speed_kt or 0.0)
         level = int(getattr(self, "_stuck_probe_level", 0) or 0)
+        # A turn is not a stuck wheel. The probe only knows speed, and a
+        # tight taxi corner at probe power holds five knots for ever --
+        # under the sustained-roll ceiling, so the level never clears,
+        # the power stays in, and the corner tightens into the spin the
+        # LEST apron showed. An aeroplane swinging its nose is plainly
+        # rolling, and one that has kept rolling a quarter of a minute
+        # at any pace is plainly not mired either: both end the probe.
+        rate = abs(self._turn_rate(getattr(state, "heading_true", 0.0) or 0.0))
+        if gs > 2.0 and (rate > 8.0 or (
+                getattr(self, "_unstick_roll_since", 0.0)
+                and now - self._unstick_roll_since > 15.0)):
+            self._stuck_probe_level = 0
+            self._ground_still_since = 0.0
+            self._unstick_roll_since = 0.0
+            return 0
         if gs > 2.0:
             rolling_at = getattr(self, "_unstick_roll_since", 0.0)
             if not rolling_at:
@@ -501,6 +516,13 @@ class GroundControlMixin:
             self._soft_rollout_until = now + 20.0
             return 0
         self._unstick_roll_since = 0.0
+        # Pivoting in place is slow going, not soft going: the clock
+        # that escalates breakaway power must not run while the nose is
+        # already swinging, or every hard corner on dry pavement buys
+        # the very power that makes it a spin.
+        if abs(self._turn_rate(getattr(state, "heading_true", 0.0) or 0.0)) > 8.0:
+            self._ground_still_since = now
+            return level
         if not getattr(self, "_ground_still_since", 0.0):
             self._ground_still_since = now
             return 0
