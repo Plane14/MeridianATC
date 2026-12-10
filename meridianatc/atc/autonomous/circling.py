@@ -355,11 +355,18 @@ class CirclingMixin:
         if not on_final_leg and alt <= minima + 20.0:
             vs = max(vs, 0.0)
         self._configure_circle(state, recipe)
+        # The envelope's planning sink is the five hundred a pattern
+        # flown right is flown at; the pressed descent is the pilot's
+        # answer to a join the profile already lost, and it must reach
+        # the autopilot -- the director's clamp was trimming it back to
+        # five hundred the pass after it fired, which is exactly the
+        # pulse-then-relax the live LECO circle showed.
         self._apply_flight_director(
             state, altitude=int(target), vs_fpm=vs,
             heading=self._magnetic(heading, state),
             speed_kt=(self._vapp(state))
-            + 5.0)
+            + 5.0,
+            max_sink_fpm=abs(floor_rate))
         return True
 
     def _configure_circle(self, state, recipe) -> None:

@@ -1003,6 +1003,17 @@ class ApproachExecMixin:
             break
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
+        now_mono = time.monotonic()
+        if now_mono - getattr(self, "_rejoin_trace_at", 0.0) >= 5.0:
+            self._rejoin_trace_at = now_mono
+            log.info(
+                "rejoin trace: pts %d bearing %.0f hdg %.0f ias %.0f "
+                "alt %.0f tgt %.0f dist %.1f",
+                len(path), heading,
+                float(getattr(state, "heading_true", 0.0) or 0.0),
+                float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0),
+                float(getattr(state, "altitude_ft", 0.0) or 0.0),
+                pattern_ft, state.distance_to(*path[0]))
         self._hold_level(
             state, pattern_ft,
             self._magnetic(self._into_wind(state, heading), state), speed)
