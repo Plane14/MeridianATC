@@ -270,6 +270,8 @@ class GroundControlMixin:
         rate = self._turn_rate(state.heading_true or 0.0)
         logical = err * 0.012 - rate * 0.022
         logical += self._right_foot(state)
+        self._roll_err = err
+        self._roll_rate = rate
         limit = 0.60 if gs < 30.0 else 0.50
         logical = max(-limit, min(limit, logical))
         prev = getattr(self, "_takeoff_pedal_out", 0.0)
@@ -427,9 +429,14 @@ class GroundControlMixin:
         actual = getattr(state, "tail_rotor_pedal_position", None)
         got = (f" actual {float(actual) / 100.0:+.2f}"
                if isinstance(actual, (int, float)) else "")
+        rerr = getattr(self, "_roll_err", None)
+        rrate = getattr(self, "_roll_rate", None)
+        think = (f" hdg {float(getattr(state, 'heading_true', 0.0) or 0.0):.0f}"
+                 f" err {rerr:+.1f} rate {rrate:+.1f}"
+                 if rerr is not None and rrate is not None else "")
         log.info(
-            "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s%s",
-            sub, ias, gs, pitch, vs, rotate_at, dist, ask, got)
+            "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s%s%s",
+            sub, ias, gs, pitch, vs, rotate_at, dist, ask, got, think)
 
     def _stuck_probe(self, state, now: float) -> int:
         """Escalate breakaway power gradually when wheels refuse to roll.

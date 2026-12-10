@@ -736,6 +736,28 @@ class PhasesAirMixin:
             d.rudder(keep)
             if not tailwheel.is_castoring(state):
                 d.steering(keep * _nws_fade(gs))
+            # The pedal runs out before the torque does: a piston single
+            # at full power on a wet runway wants more yaw than a third
+            # of the rudder and three degrees of nosewheel can buy below
+            # forty knots -- the LOWI C172's nine rejected takeoffs all
+            # died exactly there, pedal saturated and the nose still
+            # walking left. What a light aircraft has left is the inside
+            # toe brake, the most powerful yaw it owns at that speed:
+            # fed in only past the pedal's useful travel, tapered out as
+            # the rudder comes alive, and never both sides at once.
+            brake = 0.0
+            if 0.0 < gs < rotate_at * 0.85:
+                beyond = max(0.0, abs(keep) - 0.22) * 1.6
+                brake = min(0.35, beyond)
+                brake *= max(0.0, 1.0 - gs / (rotate_at * 0.85))
+            if brake > 0.01:
+                if keep > 0.0:
+                    d.brakes_split(0.0, brake)
+                else:
+                    d.brakes_split(brake, 0.0)
+            elif getattr(self, "_roll_brake_live", False):
+                d.brakes_split(0.0, 0.0)
+            self._roll_brake_live = brake > 0.01
             # Wind correction + tailwheel stick-back below tail-liftoff speed.
             ail = self._roll_aileron(state, gs, takeoff=True)
             if tailwheel.is_tailwheel(state) and gs < rotate_at * 0.6:
