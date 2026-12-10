@@ -942,6 +942,14 @@ class ApproachExecMixin:
         # other, and "the nearest leg" of a circuit is the wrong one for
         # half of it.
         path = self._rejoin_path
+        if not path:
+            # Every point sequenced past: the positioning is done and
+            # the final's own guidance is what remains. Indexing the
+            # empty list was the live LECO chain-killer -- an
+            # IndexError in the last fix's shadow, a descent that never
+            # stopped.
+            self._rejoin_path = []
+            return False
         reach = 0.3 if light else 0.6 if not fast else 1.0
         # A point inside the turn circle is never reached and never
         # passed abeam: the bearing sits a constant few tens of degrees
@@ -966,6 +974,9 @@ class ApproachExecMixin:
             self._circuit_pursue_pt = None
             log.info("circuit point orbited, sequenced past, %d to go",
                      len(path))
+            if not path:
+                self._rejoin_path = []
+                return False
         while len(path) > 1:
             near = state.distance_to(*path[0])
             if near < reach:

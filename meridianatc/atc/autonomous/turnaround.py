@@ -232,7 +232,30 @@ class TurnaroundMixin:
             self.state.ramp_step = 2
 
     def _phase_error(self, state, now: float) -> None:
-        """Error state - disable autonomous flight."""
+        """Error state - leave the aeroplane level, then hand it back.
+
+        The fallback used to be a name and nothing else: the hands came
+        off with the autopilot still flying the last vertical speed it
+        had been given, and the live LECO approach crash was a descent
+        that simply never stopped -- nine minutes wings-level into the
+        terrain after the chain died. Before the handoff the aeroplane
+        is levelled on its present heading at its present altitude, and
+        the flight-director write itself enforces the terrain floor: a
+        machine in trouble holds what it has, it does not keep flying
+        the last order into the ground.
+        """
+        try:
+            alt = self._flown_altitude_ft(state)
+            target = max(1000.0, round(float(alt) / 100.0) * 100.0)
+            heading = self._magnetic(
+                float(state.heading_true or 0.0), state)
+            speed = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                          or 0.0)
+            self._apply_flight_director(
+                state, altitude=target, vs_fpm=0.0, heading=heading,
+                speed_kt=speed)
+        except Exception:
+            pass
         self._emit("error", f"Autonomous flight error: {self.state.error_message}",
                    "autonomous.error")
         self.disable()
