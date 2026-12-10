@@ -344,7 +344,20 @@ class GroundControlMixin:
         # horses at full power and walking speed wants twice that
         # standing on the pedal before the error term has anything
         # left to do.
-        return 0.40 * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
+        # The bootful is the single's: the swirl and the swing are the
+        # propeller's own, and they scale with what one engine bolted
+        # to the nose does to the airframe behind it. A twin's pair
+        # sits out on the wings pushing symmetric air past a tail that
+        # feels none of the swirl, and a turbine's torque arrives
+        # smooth where a piston's kicks -- the King Air given the
+        # C172's leg rode a phantom right yaw its whole roll, weaving
+        # off the pavement the feedforward was meant to hold it on.
+        aircraft_class = getattr(self, "_aircraft_class", "")
+        scale = (0.40 if aircraft_class in (PISTON_SINGLE, "") else
+                 0.20 if aircraft_class == PISTON_TWIN else
+                 0.15 if aircraft_class == TURBOPROP_SINGLE else
+                 0.05 if aircraft_class == TURBOPROP_TWIN else 0.0)
+        return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
 
     def _roll_aileron(self, state, gs_kt: float, takeoff: bool) -> float:
         """Aileron into the crosswind during takeoff/landing ground roll."""
