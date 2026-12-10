@@ -1397,9 +1397,8 @@ class PhasesAirMixin:
             # read: the level the bug is set to, the power the lever is
             # at, and whether the modes that should be climbing are even
             # on -- spoken every few seconds, not once at the handover.
-            now_t = time.monotonic()
-            if now_t - getattr(self, "_climb_trace_at", 0.0) >= 5.0:
-                self._climb_trace_at = now_t
+            if now - getattr(self, "_climb_trace_at", 0.0) >= 5.0:
+                self._climb_trace_at = now
                 log.info(
                     "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
                     "vs %+.0f pitch %+.1f lever %.2f flc %s vs_hold %s "
