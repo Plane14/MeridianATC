@@ -1392,6 +1392,30 @@ class PhasesAirMixin:
                     self.state.ap_hdg_mode = True
             self._manage_throttle(state, self._speed_target(state))
             self.director.speed(self._speed_target(state))
+            # The climb's energy budget is the light aeroplane's life or
+            # death, and the last silence here cost a whole flight to
+            # read: the level the bug is set to, the power the lever is
+            # at, and whether the modes that should be climbing are even
+            # on -- spoken every few seconds, not once at the handover.
+            now_t = time.monotonic()
+            if now_t - getattr(self, "_climb_trace_at", 0.0) >= 5.0:
+                self._climb_trace_at = now_t
+                log.info(
+                    "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
+                    "vs %+.0f pitch %+.1f lever %.2f flc %s vs_hold %s "
+                    "athr %s",
+                    self._flown_altitude_ft(state),
+                    float(self._altitude_target(state) or 0.0),
+                    float(getattr(state, "indicated_airspeed_kt", 0.0)
+                          or 0.0),
+                    float(self._speed_target(state) or 0.0),
+                    float(getattr(state, "vertical_speed_fpm", 0.0)
+                          or 0.0),
+                    float(getattr(state, "pitch_deg", 0.0) or 0.0),
+                    self._lever_position(state),
+                    bool(getattr(self.state, "ap_flc_mode", False)),
+                    bool(getattr(self.state, "ap_vs_mode", False)),
+                    bool(getattr(state, "autothrottle", False)))
 
         if self.session.phase == Phase.DESCENT:
             self._transition(AutonomousPhase.DESCENT)
