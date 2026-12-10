@@ -989,7 +989,7 @@ class XPlaneSource:
             if struts:
                 previous = getattr(self, "_gear_deploy_seen", None)
                 if previous is not None and any(
-                        abs(a - b) > 0.01 for a, b in zip(struts, previous)):
+                        abs(a - b) > 0.01 for a, b in zip(struts, previous, strict=False)):
                     self._gear_deploy_live = True
                 self._gear_deploy_seen = list(struts)
                 if all(d <= 0.02 for d in struts):
