@@ -1309,9 +1309,12 @@ def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     fo._dir.rudder.assert_called_with(0.0)
     fo._dir.steering.assert_called_with(0.0)
     # And the pitch is flown, eased rather than left where the rotation
-    # put it.
+    # put it. The direction is the speed's: ninety-two against a
+    # hundred-and-ten climb speed is a slow aeroplane, and pitch-for-speed
+    # answers slow with the nose eased down -- a small push is the
+    # doctrine working, not the rotation's pull left latched.
     pull = fo._dir.elevator.call_args.args[0]
-    assert 0.0 < pull < 0.4
+    assert -0.2 < pull < 0.4
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.TAKEOFF
 

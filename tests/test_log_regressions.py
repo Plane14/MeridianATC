@@ -5209,15 +5209,18 @@ def test_the_roll_rejects_the_swing_it_cannot_save(monkeypatch):
 
 def test_the_roll_leads_with_the_right_foot(monkeypatch):
     """The engine's left-turning moment is the roll's standing load,
-    led early and stood down as the rudder comes alive. At roll speed
-    the correction remains a bounded pedal input rather than the taxi
-    servo's full swing."""
+    fed in with the throttle and washed out as the rudder comes alive.
+    Five hundredths of a pedal was no answer to a swinging single: the
+    live C172 at LOWI rode full right pedal the whole roll and still
+    left the runway inside seventy metres. What a high-power piston
+    single wants at walking speed is a bootful -- a third of the
+    travel or more -- tapering to nothing at rotate speed."""
     import meridianatc.atc.auto_nav as auto_nav
     flight = _roll_flight()
     spool = SimpleNamespace(throttle_pct=100.0,
                             indicated_airspeed_kt=0.0,
                             ground_speed_kt=0.0)
-    assert 0.04 < flight._right_foot(spool) < 0.08
+    assert 0.2 < flight._right_foot(spool) <= 0.45
     fast = SimpleNamespace(throttle_pct=100.0,
                            indicated_airspeed_kt=70.0,
                            ground_speed_kt=70.0)
