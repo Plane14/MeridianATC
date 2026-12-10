@@ -963,9 +963,19 @@ class SharedHelpersMixin:
         at_working = bool(getattr(state, "autothrottle", False))
         at_engaged = at_working or at_mode > 0.0
         at_unproven = at_mode > 0.0 and not at_working
+        # Slow is the same failure as fast, and the deadlier one: an
+        # autothrottle that never adds power leaves the lever at idle
+        # with the speed twenty knots under the bug -- the live C172's
+        # ninety seconds exactly, "working" the whole way down -- and
+        # the overspeed-only test had nothing to say about it because
+        # the speed never once went over. Well under the bug with the
+        # lever short of the climb end is the proof that whatever is on
+        # the levers is not doing the adding the speed is owed.
+        power_short = ias < target_kt - self._AT_ERR_KT \
+            and lever < 0.85 and not state.on_ground
         if at_engaged and not getattr(self, "_at_distrusted", False):
             if ias > target_kt + self._AT_ERR_KT or descent_power_wrong \
-                    or at_unproven:
+                    or at_unproven or power_short:
                 now = time.monotonic()
                 since = getattr(self, "_at_bad_since", 0.0) or now
                 self._at_bad_since = since
