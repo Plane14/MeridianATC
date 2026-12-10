@@ -2845,10 +2845,17 @@ class RotorcraftFlight:
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
-            # Climb collective, not hover trim: the successful capture
-            # used a lever near 60%; 55% only wallowed in ground effect.
+            # The lever at weight-off IS the hover figure -- the skids
+            # leave exactly when the rotor thrust equals the weight, and
+            # physics does not permit otherwise. A hard floor at 58 is
+            # the heavy twin's number written into every airframe: the
+            # R22 given it zoomed twenty-one feet in a second at seven
+            # hundred feet a minute, energy no attitude law has the
+            # first seconds to spend. Capture what the airframe itself
+            # just proved it lifts at, with the few per cent a gentle
+            # climb to hover height wants, and no more.
             self._liftoff_coll = min(64.0, max(
-                58.0, pos, getattr(self, "_lift_coll", 0.0) or 0.0))
+                pos + 4.0, getattr(self, "_lift_coll", 0.0) or 0.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
