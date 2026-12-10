@@ -332,7 +332,17 @@ class CirclingMixin:
         # Proportional correction, not a bang-bang +/-500 step: the step
         # porpoised the live LECO circle between +300 and -600 fpm as
         # the bug flipped sides of the target every few seconds.
-        vs = max(-500.0, min(500.0, (target - alt) * 2.5))
+        # Five hundred a minute is the rate of a pattern flown right.
+        # A pattern joined high is a different problem with a pilot's
+        # own answer: the descent is pressed the way a high join is
+        # actually flown, inside what a light aeroplane still turns
+        # comfortably -- the live LECO circle joined two thousand feet
+        # over the path and five hundred a minute was never going to
+        # buy it back inside two miles of final.
+        floor_rate = -500.0
+        if target - alt < -400.0:
+            floor_rate = -800.0
+        vs = max(floor_rate, min(500.0, (target - alt) * 2.5))
         if abs(target - alt) <= 40.0:
             vs = 0.0
         # The minima are a hard floor, not a reference: joined descending
