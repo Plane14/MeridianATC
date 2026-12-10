@@ -627,6 +627,43 @@ class ApproachExecMixin:
                 # intercepts at a real angle and holds it until
                 # established; seven hundred and fifty metres of
                 # reference is that, capped at thirty degrees.
+                # The capture is led, not followed: an intercept flown
+                # at the angle the bare offset asks for is still being
+                # flown when the line arrives, and the rollout's own
+                # arc carries the nose through the course -- the live
+                # LECO final crossing thirty degrees of intercept and
+                # bursting twenty-seven out the far side, the whole
+                # rest of the final spent buying it back. Close the
+                # offset the aeroplane will have in a rollout's time
+                # rather than the one it has now: convergence is
+                # groundspeed along the intercept, and as the line
+                # nears the angle shallows in time to be wings-level
+                # on it instead of through it.
+                offset_now = offset
+                try:
+                    gs_ms = float(getattr(state, "ground_speed_kt", 0.0)
+                                  or 0.0) * 0.5144
+                    track = float(getattr(state, "track_true", 0.0)
+                                  or getattr(state, "heading_true", 0.0)
+                                  or 0.0)
+                    off_course = (track - rwy_hdg + 540.0) % 360.0 - 180.0
+                    # Signed cross-track rate: converging moves the
+                    # offset toward zero whichever side it is on, so the
+                    # prediction needs no case work -- the geometry of
+                    # the velocity vector carries the sign itself.
+                    drift = gs_ms * math.sin(math.radians(off_course))
+                    predicted = offset + drift * 6.0
+                    # The prediction may not cross the line: a lead long
+                    # enough to overshoot it is a lead into the rollout
+                    # the law is trying to time, and the angle that
+                    # remains is the capture's own shallow end.
+                    if offset > 0.0:
+                        predicted = max(0.0, predicted)
+                    elif offset < 0.0:
+                        predicted = min(0.0, predicted)
+                    offset = predicted
+                except Exception:
+                    offset = offset_now
                 corr = math.degrees(math.atan2(offset, 750.0))
                 # Thirty degrees is the cap only while thirty degrees
                 # can do the job. A visual final that joins two and a
