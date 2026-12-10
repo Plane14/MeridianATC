@@ -582,8 +582,17 @@ def circle_legs(recipe: ApproachRecipe, navdb, state) -> list | None:
     # threshold -- a nine-hundred-foot-per-minute descent no visual
     # segment can stabilize -- and the terrain gate rightly went around
     # as the ground rose underneath.
-    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(3.0, radius_nm - 0.4))
-    downwind_nm = max(CIRCLE_DOWNWIND_NM, -base_out_nm)
+    # The rectangle's length scales with the category too, or it is no
+    # visual circuit at all: a floor of three miles out and two and a
+    # half past the threshold drew the live C172's pattern across
+    # twelve kilometres of sky -- a cat-A aeroplane at sixty-five knots
+    # minutes from the runway the whole way round, joining the final
+    # miles off the line with the descent still owed. The final keeps
+    # the two-odd miles a six-hundred-foot descent off the MDA actually
+    # takes; everything else shrinks to the area the category is
+    # protected for.
+    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(2.2, radius_nm + 0.9))
+    downwind_nm = -min(2.5, max(1.0, radius_nm - 0.2))
 
     _out, side = frame(final, state.latitude, state.longitude)
     bearing = _CIRCLE_SIDES.get(recipe.circle_side)
