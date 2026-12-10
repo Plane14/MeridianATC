@@ -1407,7 +1407,16 @@ class RotorcraftFlight:
                           and abs(float(getattr(state, "bank_deg", 0.0) or 0.0)) < 6.0
                           and abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)) < 15.0
                           and abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0)) < 15.0)
-        if dt_i and abs(rate_error) > 0.3 and attitude_level:
+        # Weight-off is the anti-torque's hardest moment: the skid friction
+        # that shared the torque reaction on the deck vanishes in the same
+        # instant the lever reaches flight pitch, and the airframe answers
+        # with a torque-roll. The capture window must neither stop learning
+        # nor attenuate the trim because the attitude is disturbed -- the
+        # disturbance IS the torque at work, and the quarter-strength trim
+        # the level-only law leaves there is the weight-off pirouette the
+        # live R22 repeated three times.
+        capture_airborne = bool(getattr(self, "_weightoff_at", 0.0))             and (now - self._weightoff_at) < 12.0
+        if dt_i and abs(rate_error) > 0.3 and (attitude_level or capture_airborne):
             # Torque reaction is present while the skids are still on the
             # deck; waiting for weight-off before learning the opposing pedal
             # means the first two seconds of the liftoff are already a
@@ -1416,7 +1425,7 @@ class RotorcraftFlight:
             trim_err = _clamp(trim_err + rate_error * min(dt_i, 0.2),
                               -50.0, 50.0)
         trim_axis = trim_err / 50.0 * PEDAL_MAX * 0.60
-        if not attitude_level:
+        if not attitude_level and not capture_airborne:
             trim_axis *= 0.25
         raw_pedal = (demand + trim_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
