@@ -3186,6 +3186,21 @@ class RotorcraftFlight:
             # preload is negative.
             pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
             pitch_rate_now = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
+            # The fuselage's number is not the rotor disc's: a low-tail
+            # skid geometry rests nose-up on the deck, and correcting the
+            # raw pitch to zero spends most of the stick fighting the
+            # airframe's own posture rather than the flapback. The
+            # reference is the resting attitude measured while the lever
+            # is still flat -- what the skids alone hold -- and the
+            # correction is for departure from it.
+            if coll < 25.0 and gs < 0.5:
+                rest = getattr(self, "_deck_pitch", None)
+                if rest is None:
+                    self._deck_pitch = pitch_now
+                else:
+                    self._deck_pitch = rest + (pitch_now - rest) * 0.05
+            deck_pitch = float(getattr(self, "_deck_pitch", 0.0) or 0.0)
+            pitch_off = pitch_now - deck_pitch
             preload = -1600.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             # Forward preload is only there to pre-empt flapback in a clean
             # vertical liftoff. Once the airframe is already sliding, that
@@ -3193,10 +3208,20 @@ class RotorcraftFlight:
             # the skate; fade it out and then use aft cyclic against the
             # motion itself.
             preload *= max(0.0, 1.0 - gs / 2.0)
+            # The forward stop is the whole authority against flapback:
+            # the live R22 sat ninety seconds at +15 degrees with the
+            # stick pinned on the old -3200 clamp -- twenty per cent of
+            # the travel against a low-tail skid geometry the rotor
+            # leverage is pitching over -- and the nose never came. The
+            # stop is not a safety feature: the rate damping above is
+            # what keeps the travel from pumping, and a helicopter whose
+            # answer to saturated forward stick is eventually correct
+            # needs the stick. Aft stays narrower because the deck never
+            # wants the nose higher.
             long_axis = int(_clamp(
                 preload + forward * 350.0
-                - pitch_now * 200.0 - pitch_rate_now * 120.0,
-                -3200.0, 1600.0))
+                - pitch_off * 200.0 - pitch_rate_now * 120.0,
+                -9000.0, 2400.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
