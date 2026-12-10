@@ -276,7 +276,15 @@ class GroundControlMixin:
         # the correction it could buy never equalled what the slipstream
         # was taking. Three times that, with the damping to match, is
         # the difference between hunting the drift and ending it.
-        logical = err * 0.035 - rate * 0.045
+        # The feedforward is what fixed the first third; the gain was
+        # never the deficit there. Tripling it on the equilibrium
+        # argument bought the mid-roll a hunting oscillation instead --
+        # alternating signs at five knots a second of swing, the live
+        # trace exactly -- because the authority it drives doubles and
+        # redoubles as the slipstream builds. Halved back, with the
+        # damping kept, the error term is the trim on the feedforward's
+        # answer rather than a second steering input of its own.
+        logical = err * 0.018 - rate * 0.050
         logical += self._right_foot(state)
         self._roll_err = err
         self._roll_rate = rate

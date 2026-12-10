@@ -752,12 +752,19 @@ class PhasesAirMixin:
             # proportion, tapered out as the rudder comes alive, and never
             # both sides at once. Which side is the correction's sign:
             # the nose swinging left wants the right wheel held.
+            # The inside brake's authority grows with speed faster than
+            # the rudder's does, and a grab at twenty-six knots is not a
+            # nudge but a yaw input strong enough to ground-loop the
+            # airframe outright -- the live snap to +35 degrees a second
+            # was the brake and the rudder agreeing too hard. Its window
+            # is the slow third of the roll where the aerodynamics have
+            # nothing: deadband wide, cap low, and done by thirty knots.
             brake = 0.0
             brake_err = getattr(self, "_roll_err", 0.0) or 0.0
-            if 0.0 < gs < rotate_at * 0.85:
-                beyond = max(0.0, abs(brake_err) - 3.0) * 0.04
-                brake = min(0.35, beyond)
-                brake *= max(0.0, 1.0 - gs / (rotate_at * 0.85))
+            if 0.0 < gs < 30.0:
+                beyond = max(0.0, abs(brake_err) - 5.0) * 0.025
+                brake = min(0.20, beyond)
+                brake *= max(0.0, 1.0 - gs / 30.0)
             if brake > 0.01:
                 if brake_err > 0.0:
                     d.brakes_split(0.0, brake)
