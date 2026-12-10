@@ -35,6 +35,13 @@ class PhasesGroundMixin:
         sub = self.state.sub or "systems"
 
         if sub == "systems":
+            if not getattr(self.state, "gpu_connected", False):
+                # External power before the battery does the work: the
+                # stand's cart is what a crew powers the cold aeroplane
+                # from. A sim without one answers False and nothing is
+                # lost -- the battery alone was the whole story before.
+                self.director.gpu(True)
+                self.state.gpu_connected = True
             self._ensure_systems_on(state)
             # The outside checks a FO runs before the before-start list:
             # transponder on with the assigned squawk, the altimeter set,
@@ -220,6 +227,17 @@ class PhasesGroundMixin:
             if not clear:
                 self._free_the_stand(why)
                 return
+            if not getattr(self.state, "chocks_removed", False):
+                # Chocks off before the tug or the powerout is asked to
+                # move the aeroplane: against them the push stalls
+                # exactly as if the brake were still on, and the crew
+                # waiting on momentum that never comes is the validation
+                # reading "nothing" at the stand.
+                self.director.remove_chocks()
+                self.state.chocks_removed = True
+            if getattr(self.state, "gpu_connected", False):
+                self.director.gpu(False)
+                self.state.gpu_connected = False
             self.state.stand_hold_said = False
             if self._pushback_skippable() and self._sub_age() < 20.0:
                 airport = (getattr(self.session, "departure", None)
@@ -761,6 +779,9 @@ class PhasesGroundMixin:
     def _phase_parked(self, state, now: float) -> None:
         """At parking position: the shutdown checklist, then the sequence."""
         self.director.parking_brake(True)
+        if not getattr(self.state, "chocks_installed", False):
+            self.director.install_chocks()
+            self.state.chocks_installed = True
         self._run_checklist_for_phase("shutdown")
 
         if self._chained:

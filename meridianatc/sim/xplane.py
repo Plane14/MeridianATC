@@ -1738,6 +1738,19 @@ class XPlaneSource:
         }.get(direction, "sim/ground_ops/pushback_straight")
         return self._command(command)
 
+    def remove_chocks(self):
+        """Take the wheel chocks off. A no-op command where none are on."""
+        return self._command("sim/flight_controls/remove_chocks")
+
+    def install_chocks(self):
+        """Put the wheel chocks on at the stand."""
+        return self._command("sim/flight_controls/install_chocks")
+
+    def gpu(self, on: bool):
+        """The ground power unit, connected or taken away."""
+        return self._command(
+            "sim/electrical/GPU_on" if on else "sim/electrical/GPU_off")
+
     def pushback_stop(self):
         """Release the X-Plane pushback tug via plugin bridge or command."""
         bridge = getattr(self, "_plugin_bridge", None)

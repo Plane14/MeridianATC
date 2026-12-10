@@ -843,6 +843,37 @@ class FlightDirector:
                 return False
         return self.send(b"TOGGLE_PUSHBACK", 0)
 
+    def remove_chocks(self) -> bool:
+        """Chocks off before the aeroplane moves. A source without chocks
+        answers False, which is the same as never having them."""
+        method = getattr(self.sim, "remove_chocks", None)
+        if callable(method):
+            try:
+                return bool(method())
+            except Exception:
+                return False
+        return False
+
+    def install_chocks(self) -> bool:
+        """Chocks on at the stand, where the sim knows what they are."""
+        method = getattr(self.sim, "install_chocks", None)
+        if callable(method):
+            try:
+                return bool(method())
+            except Exception:
+                return False
+        return False
+
+    def gpu(self, on: bool) -> bool:
+        """Ground power connected or taken away, where the sim has one."""
+        method = getattr(self.sim, "gpu", None)
+        if callable(method):
+            try:
+                return bool(method(on))
+            except Exception:
+                return False
+        return False
+
     def pushback_stop(self) -> bool:
         """Let the tug go. A source with a push that lets go on its own
         has no stop to send and answers False; where the push is

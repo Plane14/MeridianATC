@@ -293,6 +293,12 @@ class AutonomousState:
     stand_hold_said: bool = False
     push_confirmed: bool = False
     ramp_step: int = 0
+    # Ground equipment: the power cart is connected for the cold
+    # aeroplane and goes away before the push; the chocks come off as
+    # the stand is let go and back on at parking.
+    gpu_connected: bool = False
+    chocks_removed: bool = False
+    chocks_installed: bool = False
     # The last circuit leg reported on a broadcast frequency, where
     # nobody clears: each leg is said once as it is flown.
     circuit_said: str = ""

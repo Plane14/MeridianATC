@@ -2240,6 +2240,21 @@ class SimConnectSource:
     # that never showed is plainly not coming and the ask is made again.
     PUSH_ASK_S = 150.0
 
+    def gpu(self, on: bool) -> bool:
+        """External power for the cold aeroplane: the documented
+        ``EXTERNAL POWER ON`` write first -- MSFS marks the variable
+        settable -- with the ``SET_EXTERNAL_POWER`` event as the fallback.
+        Chocks and covers have no stock SimVar in either MSFS: the
+        walkaround items are each model's own local variables, and the
+        type adapters own those, the way they own the start sequence."""
+        try:
+            if self.set_variable("EXTERNAL POWER ON:1",
+                                 1.0 if on else 0.0, "Bool"):
+                return True
+        except Exception:
+            pass
+        return self._send(b"SET_EXTERNAL_POWER", 1 if on else 0)
+
     def pushback(self, direction="straight", heading=None) -> bool:
         """Start the simulator's own pushback in the briefed direction.
 
