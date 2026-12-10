@@ -270,7 +270,7 @@ class GroundControlMixin:
         rate = self._turn_rate(state.heading_true or 0.0)
         logical = err * 0.012 - rate * 0.022
         logical += self._right_foot(state)
-        limit = 0.60 if gs < 30.0 else 0.30
+        limit = 0.60 if gs < 30.0 else 0.50
         logical = max(-limit, min(limit, logical))
         prev = getattr(self, "_takeoff_pedal_out", 0.0)
         step = max(-0.06, min(0.06, logical - prev))
@@ -418,9 +418,18 @@ class GroundControlMixin:
         dist = (f" along {along:.0f} m left {left:.0f} m"
                 if along is not None and left is not None else "")
         ask = f" pedal {pedal:+.2f}" if pedal is not None else ""
+        # The demand is only half the story: what the airframe's pedal
+        # actually reads is the other. A saturated correct-direction
+        # demand that cannot hold a runway either never reaches the
+        # sim or reaches it without authority, and the two want very
+        # different answers -- the actual position alongside the demand
+        # is the whole diagnosis in one line.
+        actual = getattr(state, "tail_rotor_pedal_position", None)
+        got = (f" actual {float(actual) / 100.0:+.2f}"
+               if isinstance(actual, (int, float)) else "")
         log.info(
-            "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s",
-            sub, ias, gs, pitch, vs, rotate_at, dist, ask)
+            "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s%s",
+            sub, ias, gs, pitch, vs, rotate_at, dist, ask, got)
 
     def _stuck_probe(self, state, now: float) -> int:
         """Escalate breakaway power gradually when wheels refuse to roll.
