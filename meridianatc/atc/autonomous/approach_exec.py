@@ -995,16 +995,26 @@ class ApproachExecMixin:
             # pulls the aeroplane inside its own turn circle, and the
             # base that never captured is the final that never
             # converges.
-            if near < 1.5:
-                bearing = auto_nav.bearing_deg(
-                    state.latitude, state.longitude, *path[0])
-                track = getattr(state, "track_true", None)                     or state.heading_true or 0.0
-                off = abs((bearing - track + 540.0) % 360.0 - 180.0)
-                if off > 100.0:
-                    path.pop(0)
-                    log.info("circuit point passed abeam, %d to go",
-                             len(path))
-                    continue
+            bearing = auto_nav.bearing_deg(
+                state.latitude, state.longitude, *path[0])
+            track = getattr(state, "track_true", None)                 or state.heading_true or 0.0
+            off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+            if near < 1.5 and off > 100.0:
+                path.pop(0)
+                log.info("circuit point passed abeam, %d to go",
+                         len(path))
+                continue
+            # A point more than a hundred and twenty behind the nose is
+            # stale geometry wherever it sits: the path was built for a
+            # circuit entry the aeroplane never flew, and turning right
+            # round for it is the two-minute wander away from the course
+            # the live LECO re-entry traced verbatim. The points ahead
+            # are the ones that matter; the last is never dropped.
+            if len(path) > 1 and off > 120.0:
+                path.pop(0)
+                log.info("circuit point behind the nose, sequenced "
+                         "past, %d to go", len(path))
+                continue
             break
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
