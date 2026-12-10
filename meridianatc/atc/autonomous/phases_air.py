@@ -1137,6 +1137,21 @@ class PhasesAirMixin:
                 target = self._pitch_target_deg()
                 if ias < self._flap_up_kt():
                     target = min(target, 10.0)
+                # Pitch is the speed control in the climb, power already
+                # being at the stop: the attitude the class climbs at is
+                # only affordable AT climb speed, and a light single
+                # held at it from liftoff mushes in behind the drag
+                # curve -- the live C172 sat at fifty-one knots nose-up
+                # all the way back to the ground, every knot below the
+                # climb figure a deficit the attitude owed and never
+                # paid. Each slow knot lowers the nose a third of a
+                # degree toward the shallow acceleration the books
+                # actually fly, each fast one buys a little back.
+                climb = float(getattr(self.performance, "climb_kt", 0.0)
+                              or 0.0) or self._flap_up_kt()                     or (self.state.vr_kt or 0.0) + 15.0
+                if climb > 0.0 and ias > 1.0:
+                    target += max(-8.0, min(4.0, (ias - climb) * 0.35))
+                    target = max(3.0, target)
                 attitude = (target - pitch) * 0.028
                 damping = (500.0 - vs_now) * 0.00008
                 damping = max(-0.06, min(0.06, damping))
