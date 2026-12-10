@@ -202,6 +202,18 @@ class XPlaneControls:
             if flag == "override_prop_pitch":
                 self._last_collective_ratio = None
 
+    def _release_heli_override(self, source) -> None:
+        """The helicopter's lever goes in raw: the throttle override is
+        released whether or not this controller latched it, because the
+        sim's own flags outlive a backend restart -- the override a
+        fixed-wing flight latched is still set when the helicopter
+        loads, and with it up the native lever writes bypass nothing and
+        the engine idles against a use value nobody owns: the live R22's
+        deadlock exactly. Releasing again is a harmless write."""
+        if "override_throttles" in self._latched_overrides:
+            self._latched_overrides.discard("override_throttles")
+        source._dref(OVR + "override_throttles", 0)
+
     def _latch_override(self, flag: str) -> None:
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
@@ -760,14 +772,17 @@ class XPlaneControls:
             # is the correct integration here; fixed-wing throttles below
             # still use the override because they have no such governor.
             ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
+            self._release_heli_override(source)
             return source._dref(THROTTLE + "_all", ratio)
         if name == "HELICOPTER_THROTTLE_SET":
             if not 0 <= value <= 16384:
                 return False
             ratio = max(0.0, min(1.0, value / 16383.0))
+            self._release_heli_override(source)
             return source._dref(THROTTLE + "_all", ratio)
         if name in ("HELICOPTER_THROTTLE_FULL", "HELICOPTER_THROTTLE_CUT"):
             ratio = float(name.endswith("FULL"))
+            self._release_heli_override(source)
             return source._dref(THROTTLE + "_all", ratio)
         if name in ("ROTOR_GOV_SWITCH_SET", "ROTOR_GOV_SWITCH_ON",
                     "ROTOR_GOV_SWITCH_OFF"):
