@@ -956,6 +956,20 @@ class ApproachExecMixin:
             self._rejoin_path = []
             return False
         reach = 0.3 if light else 0.6 if not fast else 1.0
+        if len(path) == 1:
+            bearing = auto_nav.bearing_deg(
+                state.latitude, state.longitude, *path[0])
+            off = abs((bearing - track + 540.0) % 360.0 - 180.0)
+            if off > 120.0:
+                # Only the threshold itself is left and it is behind:
+                # chasing it round is the two-minute wander the live
+                # LECO re-entry traced. The positioning has collapsed;
+                # scrap it and let the circuit be rebuilt from where
+                # the aeroplane actually is.
+                self._rejoin_path = []
+                log.info("last circuit point behind the nose; "
+                         "repositioning")
+                return False
         # A point inside the turn circle is never reached and never
         # passed abeam: the bearing sits a constant few tens of degrees
         # off the nose while the aeroplane flies the circle round it --

@@ -851,10 +851,35 @@ class CirclingMixin:
         # still send it round; the same stability flag does not reverse
         # the landing handoff inside the flare.
         if 100.0 < agl < 200.0 and not self.state.stabilized:
-            since = getattr(self, "_unstable_since", None)
-            if since is None or time.monotonic() - since >= 2.0:
-                return self._mark_go_around(
-                    "still not stabilized at two hundred")
+            # Two hundred feet is past the assessment, not at it: the
+            # stabilised-approach gate is a five-hundred-foot question,
+            # and below it the landing is committed unless the aeroplane
+            # is genuinely diverging. The live LECO final was flaring
+            # healthy -- sink decaying, wings level, locked on the
+            # centreline -- when this gate read the press's speed bleed
+            # as instability and ordered a go-around at two hundred in
+            # a dying aeroplane: the correct diagnosis of a physically
+            # impossible escape, again. Divergence is what still sends
+            # it round here: a sink the flare cannot arrest, a bank
+            # still being rolled out, the centreline not yet made.
+            sink = -float(getattr(state, "vertical_speed_fpm", 0.0)
+                          or 0.0)
+            bank = abs(float(getattr(state, "bank_deg", 0.0) or 0.0))
+            off_m = 0.0
+            try:
+                if self.state.runway_heading > 0 and                         getattr(state, "has_position", False):
+                    off_m = abs(auto_nav.align(
+                        state.latitude, state.longitude,
+                        self.state.runway_lat, self.state.runway_lon,
+                        self.state.runway_heading)["offset_m"])
+            except Exception:
+                off_m = 0.0
+            diverging = sink > 1200.0 or bank > 15.0 or off_m > 150.0
+            if diverging:
+                since = getattr(self, "_unstable_since", None)
+                if since is None or time.monotonic() - since >= 2.0:
+                    return self._mark_go_around(
+                        "still not stabilized at two hundred")
         clearance_needed = self._landing_clearance_needed()
         if 0.0 < agl < 30.0 and clearance_needed                 and not self.session.cleared_landing                 and state.on_ground is not True:
             return self._mark_go_around("no landing clearance at the flare")
@@ -1140,9 +1165,19 @@ class CirclingMixin:
             # the go-around attitude, trading excess height-rate for the
             # climb speed before the autopilot is handed the aeroplane.
             target_pitch = min(10.0, self._pitch_target_deg())
-            pull = max(-0.08, min(0.25,
-                                  (target_pitch - pitch) * 0.04))
-            if vs_now < 300.0 and pitch < target_pitch:
+            # The push cap is for the ordinary case. A nose already
+            # through the go-around attitude is the power-effect zoom
+            # of a slow aeroplane firewalled off the flare -- the live
+            # LECO missed went to thirty-one degrees in seven seconds
+            # while the loop whispered minus four hundredths -- and the
+            # answer to it is the yoke actually coming forward, the way
+            # the proportional law already asks and the cap forbids.
+            slow = bool(ias and self._vapp(state)
+                        and ias < self._vapp(state) - 5.0)
+            push_floor = -0.35 if pitch > target_pitch + 5.0 or slow                 else -0.08
+            pull = max(push_floor, min(0.25,
+                                       (target_pitch - pitch) * 0.04))
+            if vs_now < 300.0 and pitch < target_pitch and not slow:
                 pull = max(pull, 0.18)
             vapp = self._vapp(state)
             if ias and vapp and ias < vapp - 5.0:
