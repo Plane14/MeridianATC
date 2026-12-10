@@ -1970,9 +1970,9 @@ class PhasesAirMixin:
                     # pull; nothing ever pushes down.
                     pitch_now = float(getattr(state, "pitch_deg", 0.0)
                                       or 0.0)
-                    target_pitch = max(1.0, min(6.0,
-                                                1.0 + (45.0 - agl) * 0.125))
-                    att = (target_pitch - pitch_now) * 0.07
+                    target_pitch = max(0.5, min(5.0,
+                                                0.5 + (45.0 - agl) * 0.1))
+                    att = (target_pitch - pitch_now) * 0.012
                     pull = max(-0.05, min(0.40, att + excess / 1200.0))
                     if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
                         self._flare_trace_at = now
