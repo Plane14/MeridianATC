@@ -268,7 +268,15 @@ class GroundControlMixin:
         """
         err = heading_error_deg(want_hdg, state.heading_true or 0.0)
         rate = self._turn_rate(state.heading_true or 0.0)
-        logical = err * 0.012 - rate * 0.022
+        # The equilibrium is the whole design: whatever the torque asks
+        # steady-state, the law has to produce it at an error small
+        # enough to still be on the runway. A gain of 0.012 balanced
+        # the swing at forty degrees off the nose -- the live C172's
+        # trace exactly, err +17.5 and growing at the reject -- because
+        # the correction it could buy never equalled what the slipstream
+        # was taking. Three times that, with the damping to match, is
+        # the difference between hunting the drift and ending it.
+        logical = err * 0.035 - rate * 0.045
         logical += self._right_foot(state)
         self._roll_err = err
         self._roll_rate = rate
@@ -323,7 +331,12 @@ class GroundControlMixin:
         # throttle and washed out as the rudder comes alive. The gain is
         # the pilot's right leg, tapered by power and speed exactly the
         # way the leg is.
-        return 0.20 * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
+        # A fifth of the travel is the answer for a mild single in a
+        # hurry; the slipstream swirl of even a hundred and sixty
+        # horses at full power and walking speed wants twice that
+        # standing on the pedal before the error term has anything
+        # left to do.
+        return 0.40 * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
 
     def _roll_aileron(self, state, gs_kt: float, takeoff: bool) -> float:
         """Aileron into the crosswind during takeoff/landing ground roll."""

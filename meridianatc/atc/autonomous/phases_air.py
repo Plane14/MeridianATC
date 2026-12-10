@@ -745,13 +745,21 @@ class PhasesAirMixin:
             # toe brake, the most powerful yaw it owns at that speed:
             # fed in only past the pedal's useful travel, tapered out as
             # the rudder comes alive, and never both sides at once.
+            # Keyed on the error the pedals have failed to erase, not on
+            # the pedal's own travel: the feedforward already carries the
+            # steady load, so a demand is not a failure -- an error is.
+            # Past three degrees the inside toe brake joins the arrest in
+            # proportion, tapered out as the rudder comes alive, and never
+            # both sides at once. Which side is the correction's sign:
+            # the nose swinging left wants the right wheel held.
             brake = 0.0
+            brake_err = getattr(self, "_roll_err", 0.0) or 0.0
             if 0.0 < gs < rotate_at * 0.85:
-                beyond = max(0.0, abs(keep) - 0.22) * 1.6
+                beyond = max(0.0, abs(brake_err) - 3.0) * 0.04
                 brake = min(0.35, beyond)
                 brake *= max(0.0, 1.0 - gs / (rotate_at * 0.85))
             if brake > 0.01:
-                if keep > 0.0:
+                if brake_err > 0.0:
                     d.brakes_split(0.0, brake)
                 else:
                     d.brakes_split(brake, 0.0)
