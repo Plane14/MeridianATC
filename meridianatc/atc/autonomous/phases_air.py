@@ -1913,7 +1913,22 @@ class PhasesAirMixin:
                 # by thirty feet whatever the type, and below that the
                 # speed decay is the flare doing its work, not an
                 # emergency to be answered with the lever.
-                idle_ft = 25.0
+                # The speed scales the whole geometry: the sink a
+                # three-degree final carries is the groundspeed's own,
+                # so the turboprop at a hundred knots arrives over the
+                # fence with twice the piston trainer's energy to
+                # arrest, and the same twenty-foot roundout the trainer
+                # floats is half the distance the heavier airframe
+                # needs. Everything height-shaped below -- where the
+                # power reaches idle, where the sink ceiling crosses
+                # the path's own figure, where the rotation begins --
+                # is measured against the approach speed, not the
+                # trainer's sixty-five.
+                vapp = float(self._vapp(state) or 0.0)
+                ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                            or 0.0)
+                v_scale = max(0.9, min(1.8, (vapp or 65.0) / 65.0))
+                idle_ft = max(12.0, 25.0 / v_scale)
                 if agl <= idle_ft:
                     lever = 0.0
                 else:
@@ -1922,9 +1937,6 @@ class PhasesAirMixin:
                         held = self._flare_lever = min(
                             0.6, self._last_lever or 0.0)
                     lever = held * max(0.0, (agl - idle_ft) / 35.0)
-                vapp = float(self._vapp(state) or 0.0)
-                ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
-                            or 0.0)
                 if (vapp and ias and ias < vapp - 7.0
                         and agl > 45.0):
                     # Power answers the deficit, but only well above the
@@ -1954,7 +1966,19 @@ class PhasesAirMixin:
                     # the sink was already inside the ceiling, and the
                     # balloon off forty feet that wound stalled the
                     # aeroplane onto the runway.
-                    want = max(floor, min(450.0, agl * 8.0))
+                    # The ceiling slope is speed-scaled with the cap:
+                    # at the trainer's sixty-five knots the path's own
+                    # sink crosses the ceiling near twenty feet, which
+                    # is the roundout the airframe affords; at a
+                    # hundred the crossing is forty -- the heavier
+                    # flare begins where its inertia needs it to, and
+                    # the pull arrives while there is still height to
+                    # spend. The live C90 evidence of the unscaled
+                    # shape: ceiling tightening through a sink the path
+                    # itself was still feeding, the pull late by the
+                    # whole roundout, impact at nine feet.
+                    cap = 450.0 * v_scale
+                    want = max(floor, min(cap, agl * 8.0 * v_scale))
                     excess = max(0.0, sink - want)
                     # The flare is an attitude, not a sink rate: the
                     # pilot flies the nose to the flare attitude and the
@@ -1970,8 +1994,14 @@ class PhasesAirMixin:
                     # pull; nothing ever pushes down.
                     pitch_now = float(getattr(state, "pitch_deg", 0.0)
                                       or 0.0)
-                    target_pitch = max(0.5, min(5.0,
-                                                0.5 + (45.0 - agl) * 0.1))
+                    # The rotation starts where the roundout does:
+                    # forty-five feet at the trainer's speed, scaled up
+                    # with the approach's, so the heavier airframe's
+                    # nose is already travelling when the sink ceiling
+                    # begins to bite.
+                    rotate_ft = min(60.0, 45.0 * v_scale)
+                    target_pitch = max(0.5, min(6.0,
+                                                0.5 + (rotate_ft - agl) * 0.1))
                     att = (target_pitch - pitch_now) * 0.012
                     pull = max(-0.05, min(0.40, att + excess / 1200.0))
                     if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
