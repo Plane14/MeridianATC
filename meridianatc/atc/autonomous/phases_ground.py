@@ -467,6 +467,26 @@ class PhasesGroundMixin:
 
     def _phase_taxi_out(self, state, now: float) -> None:
         """Taxi to the departure runway along the planned route."""
+        out, seen = self._engines_out(state)
+        if seen and out >= seen:
+            # A turbine lit at spawn or in the start can still die on the
+            # ramp -- fuel, a condition lever knocked to cut-off, a flameout
+            # -- and the pushback's start sub is already behind it. Nothing
+            # that taxies an aeroplane is written against dead engines: it
+            # is held where it sits and the start is run again, the way the
+            # crew would, rather than a full-throttle lever against no
+            # thrust for the rest of the day.
+            self.director.throttle(0.0)
+            if not getattr(self.state, "taxi_relight_said", False):
+                self.state.taxi_relight_said = True
+                self._emit("warning",
+                           "Engines out on the taxi; holding and re-starting",
+                           "autonomous.taxi.relight")
+            if now - getattr(self.state, "taxi_relight_at", 0.0) > 30.0:
+                self.state.taxi_relight_at = now
+                self._start_engines(state)
+            return
+        self.state.taxi_relight_said = False
         self._run_checklist_for_phase("taxi")
         if self._runway_crossing_ahead():
             # A crossing runway's bars are a hold inside the taxi
