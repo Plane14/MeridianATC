@@ -44,7 +44,7 @@ from .adaptive_axis import (
     committed_error,
     heading_error_deg,
 )
-from .aircraft_class import HELICOPTER
+from .aircraft_class import HELICOPTER, SIM_PISTON
 from .autonomous import AutonomousPhase
 from .autonomous._shared import _gs_band, _nws_fade
 from .powerplant import limits_for
@@ -2320,6 +2320,21 @@ class RotorcraftFlight:
                 correction_rate=0.03)
         return self._governor
 
+    def _is_turbine(self, state) -> bool:
+        """Turbine or piston: the engine type where the sim publishes it,
+        the type's own profile where it does not. A helicopter with no
+        evidence either way is treated as a turbine -- the machine the
+        throttle bypass was built for -- because the piston's failure is
+        the louder one."""
+        raw = getattr(state, "engine_type", None)
+        try:
+            engine_type = int(raw) if raw is not None else -1
+        except (TypeError, ValueError):
+            engine_type = -1
+        if engine_type >= 0:
+            return engine_type != SIM_PISTON
+        return True
+
     def _governed_throttle(self, state, base_axis: int,
                            collective_pct: float) -> int:
         """The stage's throttle demand with bounded rotor-speed correction.
@@ -2332,11 +2347,16 @@ class RotorcraftFlight:
         """
         if self.state.stage in ("autorotate", "shutdown", "done"):
             return base_axis
-        if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
-            # X-Plane helicopters already have a rotor governor behind the
-            # condition lever. The live S76 held 99-100% Nr through a full
-            # collective ramp only after Meridian stopped overriding that
-            # path; command flight throttle and let the model meter fuel.
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource)                 and self._is_turbine(state):
+            # X-Plane's turbine helicopters already have a rotor governor
+            # behind the condition lever. The live S76 held 99-100% Nr
+            # through a full collective ramp only after Meridian stopped
+            # overriding that path; command flight throttle and let the
+            # model meter fuel. A piston helicopter has no such machine:
+            # the R22's correlator is a linkage, not a governor, and full
+            # throttle into it is the over-speed then bog the live
+            # airframe oscillated through -- the software governor below
+            # is what a piston rotor gets instead.
             return AXIS_MAX
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         if rpm <= 1.0:

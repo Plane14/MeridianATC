@@ -202,17 +202,19 @@ class XPlaneControls:
             if flag == "override_prop_pitch":
                 self._last_collective_ratio = None
 
-    def _release_heli_override(self, source) -> None:
-        """The helicopter's lever goes in raw: the throttle override is
-        released whether or not this controller latched it, because the
-        sim's own flags outlive a backend restart -- the override a
-        fixed-wing flight latched is still set when the helicopter
-        loads, and with it up the native lever writes bypass nothing and
-        the engine idles against a use value nobody owns: the live R22's
-        deadlock exactly. Releasing again is a harmless write."""
-        if "override_throttles" in self._latched_overrides:
-            self._latched_overrides.discard("override_throttles")
-        source._dref(OVR + "override_throttles", 0)
+    def _release_heli_override(self, source, flag: str = "override_throttles") -> None:
+        """The helicopter's levers go in raw: the override is released
+        whether or not this controller latched it, because the sim's own
+        flags outlive a backend restart -- the override a fixed-wing
+        flight latched is still set when the helicopter loads, and with
+        it up the native lever writes bypass nothing. The throttle's
+        version idled the R22's engine against a use value nobody owns;
+        the prop pitch's version held its blades flat at a collective
+        lever drawn at eighty-five percent -- lever moving, blade angle
+        zero, no lift and no tail-rotor mixing, the slow torque-turn on
+        the deck exactly. Releasing again is a harmless write."""
+        self._latched_overrides.discard(flag)
+        source._dref(OVR + flag, 0)
 
     def _latch_override(self, flag: str) -> None:
         self._latched_overrides.add(flag)
@@ -735,6 +737,7 @@ class XPlaneControls:
                 # only the main-rotor index moved the cockpit indication
                 # without engaging the native collective path, so the live
                 # S76 reached high lever/pitch indications and never lifted.
+                self._release_heli_override(source, "override_prop_pitch")
                 return source._dref(ACT + "prop_ratio_all", ratio)
             self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
@@ -748,6 +751,7 @@ class XPlaneControls:
             ratio = max(0.0, min(1.0, value / 16383.0))
             self._last_collective_ratio = ratio
             if self._has_tail_rotor():
+                self._release_heli_override(source, "override_prop_pitch")
                 return source._dref(ACT + "prop_ratio_all", ratio)
             self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
