@@ -2010,6 +2010,19 @@ class PhasesAirMixin:
                     want = self._centreline_heading(state, 3.0)
                     if agl > idle_ft:
                         want = self._into_wind(state, want)
+                    else:
+                        # The de-crab is a blend, not a squaring: the
+                        # wing-down of the real manoeuvre is what a full
+                        # squaring is bought with, and where the slip
+                        # cannot be flown the whole wind falls on the
+                        # drift for the length of the float -- the live
+                        # crosswind flare was blown twenty metres off
+                        # the centreline in its last ten seconds. Four
+                        # parts of the crab stay in: the side-load the
+                        # gear is built for, against the runway the
+                        # landing is no longer on.
+                        crab_held = getattr(self, "_crab_deg", 0.0)
+                        want = (want + crab_held * 0.8) % 360.0
                     d.rudder(self._ground_directional(
                         state, want,
                         state.ground_speed_kt
