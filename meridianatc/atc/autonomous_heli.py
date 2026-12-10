@@ -1095,8 +1095,14 @@ class RotorcraftFlight:
             self.state.start_asked_at = 0.0
             self._send(ROTOR_GOV_SET, 1)
             self.state.gov_sent = True
-            self._send(ROTOR_CLUTCH_SET, 1)
-            self.state.clutch_sent = True
+            # The clutch is NOT engaged with the start: a piston
+            # helicopter's belts go tight only after the engine is
+            # running and warming, because the starter cannot drag the
+            # whole rotor system and the model interlocks the switch
+            # the same way the real guard does -- the live R22 swallowed
+            # every clutch write sent before its engine was turning and
+            # the rotor never moved. The engagement is the running
+            # engine's below, re-asked until the rotor answers.
             # The override throttle is written as well as the cockpit lever:
             # X-Plane otherwise leaves ENGN_thro_use at zero under the latched
             # throttle override and a lit turbine spools no higher than idle.
@@ -1126,6 +1132,20 @@ class RotorcraftFlight:
             self._send(ROTOR_CLUTCH_SET, 1)
             self._send(ENGINE_START, 1)
         if getattr(state, "rotor_clutch_active", None) is False and _engines_turning(state):
+            # The running engine earns the clutch: engaged only from
+            # here, and asked again every few seconds -- the belt
+            # tensioner is a motor, not a solenoid, and a write the
+            # model dropped while it was still interlocked is not
+            # evidence it will refuse the next.
+            now_c = time.monotonic()
+            if now_c - getattr(self, "_clutch_asked_at", 0.0) > 5.0:
+                self._clutch_asked_at = now_c
+                self._send(ROTOR_CLUTCH_SET, 1)
+                self.state.clutch_sent = True
+        elif getattr(state, "rotor_clutch_active", None) is None                 and _engines_turning(state) and not self.state.clutch_sent:
+            # No telemetry either way: the belts are asked for once the
+            # engine is up, the same blind write the turbine gets.
+            self.state.clutch_sent = True
             self._send(ROTOR_CLUTCH_SET, 1)
         if getattr(state, "on_ground", True):
             # Torque arrives during the start, before the hover stage is
