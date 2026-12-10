@@ -1075,8 +1075,18 @@ class SharedHelpersMixin:
         # rising continuously as speed falls behind the bug: slow still
         # earns power, merely not the whole cruise setting in one handful.
         approach_cap = 0.0
+        # The cap is the final's energy discipline, not the circuit's:
+        # a positioning aeroplane turning and climbing for the rejoin is
+        # not floating at the runway, and capping its levers is how the
+        # live LECO re-entry hung at forty-four knots for ninety seconds
+        # on the edge of the stall. And slow is slow wherever it happens:
+        # an aeroplane under its target speed gets the power it needs
+        # first and the energy discipline after.
+        on_final = self.state.sub in ("final", "flare")
+        slow = ias < target_kt - 5.0
         if self.state.phase in (AutonomousPhase.APPROACH,
-                                AutonomousPhase.LANDING):
+                                AutonomousPhase.LANDING)                 and (self.state.phase == AutonomousPhase.LANDING
+                     or on_final) and not slow:
             from .. import aircraft_class as ac
             cls = getattr(self, "_aircraft_class", "")
             vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
