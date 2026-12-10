@@ -2852,10 +2852,12 @@ class RotorcraftFlight:
             # R22 given it zoomed twenty-one feet in a second at seven
             # hundred feet a minute, energy no attitude law has the
             # first seconds to spend. Capture what the airframe itself
-            # just proved it lifts at, with the few per cent a gentle
-            # climb to hover height wants, and no more.
+            # just proved it lifts at, and hold exactly that: the wallow
+            # a ground-effect liftoff can meet above its cushion is the
+            # hover vertical loop's to answer once the capture window
+            # ends, not a margin's to pre-empt with the zoom's energy.
             self._liftoff_coll = min(64.0, max(
-                pos + 4.0, getattr(self, "_lift_coll", 0.0) or 0.0))
+                pos, getattr(self, "_lift_coll", 0.0) or 0.0))
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
