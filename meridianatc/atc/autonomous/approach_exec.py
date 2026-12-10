@@ -628,7 +628,28 @@ class ApproachExecMixin:
                 # established; seven hundred and fifty metres of
                 # reference is that, capped at thirty degrees.
                 corr = math.degrees(math.atan2(offset, 750.0))
-                corr = max(-30.0, min(30.0, corr))
+                # Thirty degrees is the cap only while thirty degrees
+                # can do the job. A visual final that joins two and a
+                # half thousand metres off the line with two miles to
+                # run cannot close it at thirty before the threshold --
+                # the live LECO circle-to-land exactly, converging
+                # gently all the way into the ground at twenty-two
+                # degrees out. The angle the geometry actually wants is
+                # the one that closes the offset over the distance
+                # there is, with margin for the rollout, bounded between
+                # the comfortable thirty and the steepest intercept a
+                # light aeroplane still holds wings-level out of.
+                cap = 30.0
+                try:
+                    dist_m = state.distance_to(
+                        self.state.runway_lat, self.state.runway_lon)                         * 1852.0
+                except Exception:
+                    dist_m = 0.0
+                if dist_m > 600.0:
+                    need = math.degrees(math.asin(min(
+                        1.0, abs(offset) / max(dist_m * 0.75, 1.0))))
+                    cap = max(30.0, min(60.0, need + 8.0))
+                corr = max(-cap, min(cap, corr))
                 heading = self._magnetic(
                     self._into_wind(state, (rwy_hdg - corr) % 360.0),
                     state)
