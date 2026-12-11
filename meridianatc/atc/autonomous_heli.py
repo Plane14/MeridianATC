@@ -2198,8 +2198,19 @@ class RotorcraftFlight:
                     # accelerate back against the drift; rate damping then
                     # captures it without the old dead handoff to a
                     # proportional-only 30-axis/kt law.
-                    desired_pitch = _clamp((measured - ias_target) * 0.9,
-                                           -15.0, 15.0)
+                    # The reference is the learned hang, not level: the
+                    # fuselage is a pendulum slung under the mast, and
+                    # every capture trace shows it wants ten-to-twenty
+                    # degrees nose-up in these airframes. Correcting the
+                    # pose toward zero is the pilot-induced oscillation
+                    # the pendulum doctrine already cost crashes to
+                    # learn -- and the handoff out of the capture was
+                    # dropping exactly that doctrine, so the fight began
+                    # precisely as the hover started. Drift offsets ride
+                    # on top of the posture the airframe itself chose.
+                    hang = float(getattr(self, "_hang_pitch", 0.0) or 0.0)
+                    desired_pitch = hang + _clamp(
+                        (measured - ias_target) * 0.9, -8.0, 8.0)
                     axis = ((desired_pitch - pitch_now) * 120.0
                             - pitch_rate * 100.0)
                 elif self._use_pids:
@@ -3277,13 +3288,13 @@ class RotorcraftFlight:
                             # correction toward it is gentle enough not to
                             # fight a lighter airframe's real posture for
                             # the second the adoption takes.
-                            quiet_att = (abs(pitch_rate) < 3.0
-                                         and abs(bank_rate) < 3.0)
+                            quiet_att = (abs(pitch_rate) < 5.0
+                                         and abs(bank_rate) < 5.0)
                             since = float(getattr(self, "_hang_quiet_since", 0.0) or 0.0)
                             if quiet_att:
                                 if not since:
                                     since = self._hang_quiet_since = now
-                                if now - since > 1.5:
+                                if now - since > 0.8:
                                     self._hang_pitch = hang_pitch = _clamp(
                                         pitch, -8.0, 22.0)
                                     self._hang_bank = _clamp(bank, -8.0, 8.0)
