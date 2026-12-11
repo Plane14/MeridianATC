@@ -691,19 +691,19 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     plant.vs = 150.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._hold_hover(plant.state())
-    # The capture holds near the proven figure for a gentle climb: the
-    # continuous climb-rate loop trims only the small excess over its
-    # +120 fpm target -- the wallow protection is the point, exactness
-    # never was the physics.
-    assert plant.coll >= 58.0
+    # The capture's climb target is an honest arrival now, not a hundred
+    # plus: already climbing at +150 against a +55 target, the correct
+    # answer is power eased back -- never collapsed, never still rising.
+    assert 40.0 < plant.coll < 60.0
     first = plant.coll
     clock[0] += 1.0
     plant.coll = 50.0
     heli._hold_hover(plant.state())
     # In the synthetic plant the climb rate never answers the lever, so
-    # the loop keeps trimming gently -- the assertion is the working band:
-    # climb power preserved, no collapse toward hover trim.
-    assert 50.0 < plant.coll <= first + 0.5
+    # the capture keeps easing the lever back against the persistent
+    # excess -- the correct answer to a climb that will not stop, bounded
+    # away from flat pitch and never rising.
+    assert 35.0 < plant.coll < first
     clock[0] += 12.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=3.0)

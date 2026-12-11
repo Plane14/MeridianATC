@@ -2052,20 +2052,21 @@ class RotorcraftFlight:
                 self._hover_vs_accel = accel
                 prop = 0.04 * rate_err
                 damp = -0.06 * accel
-                # Small and patient, the campaign's unifying lesson: a
-                # pilot hovers with the collective nearly fixed and
-                # pressures of two or three points, because the inflow
-                # lag turns authority into oscillation -- every big
-                # correction arrives in the wrong half of the cycle and
-                # the amplitude IS the loop's own making. The natural
-                # nonlinearities do the centering for free: ground
-                # effect cushions the valleys, the power deficit caps
-                # the balloons, and the trim adaptation owns the figure.
-                # What the loop owes is only to lean gently against the
-                # error and never inject energy faster than the plant
-                # can forget it.
+                # Small and patient in the nominal band, honest recovery
+                # authority below it: a pilot hovers with the collective
+                # nearly fixed and pressures of two or three points,
+                # because the inflow lag turns authority into oscillation
+                # -- but the same pilot, low and sinking, pulls the lever
+                # decisively, and the ground effect there means the pull
+                # buys climb without buying the balloon it would buy at
+                # height. The trap the campaign's last four flights died
+                # in was patient authority asked to do a recovery's work:
+                # the correction arrived two seconds of inflow after the
+                # contact it existed to prevent. Height schedules the
+                # authority; the physics decides which pilot is needed.
+                ceil = base + 18.0 if agl < 4.0 else base + 10.0
                 desired = _clamp(base + prop + damp,
-                                 base - 8.0, base + 10.0)
+                                 base - 8.0, ceil)
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
                 # Symmetric travel: faster up than down is an energy
@@ -3128,8 +3129,16 @@ class RotorcraftFlight:
                 # hover height nears and goes negative above it, so the
                 # proportional correction opposes the zoom structurally,
                 # early, and from both sides.
-                vs_target = _clamp((HOVER_AGL_FT - height) * 25.0,
-                                   -100.0, 120.0)
+                # The delivery's heat is this gain: twenty-five per foot
+                # asks a hundred-plus fpm of climb from the first inches,
+                # and inertia does not care that the target decays later
+                # -- every flight began inside the cycle because the
+                # capture itself threw the machine at the hover. A small
+                # proportional gain shapes an arrival instead: fast when
+                # honestly low, gentle as the height closes, never more
+                # than a walk.
+                vs_target = _clamp((HOVER_AGL_FT - height) * 8.0,
+                                   -100.0, 55.0)
                 vs_err = vs_target - vs_now
                 wo_at = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
                 # The hard ceiling the zoom cannot live past: power wound
