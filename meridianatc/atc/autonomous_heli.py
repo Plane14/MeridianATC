@@ -2899,6 +2899,7 @@ class RotorcraftFlight:
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+
             # The friction share vanishes in this instant: whatever part of
             # the torque reaction the loaded skids were carrying is the
             # pedal's now, and the deck-learned trim never included it.
