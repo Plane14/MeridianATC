@@ -1446,8 +1446,16 @@ class RotorcraftFlight:
             # collective, the deck's friction masked the share the trim never
             # saw, and the airborne need arrives in the first second -- a
             # pirouette at thirty degrees a second is not a patient teacher.
+            # The integrator's input is the rate error CLAMPED: the trim
+            # exists to learn the steady anti-torque, and a transient spin
+            # is not torque. Feeding it the raw error wound the trim rail
+            # to rail within a second of any violent transient -- the live
+            # S76's capture log shows the trim pinned at full travel in
+            # BOTH directions across one window -- after which the bias
+            # itself is the spin the proportional pedal cannot out-vote.
             rate_cap = 0.5 if capture_airborne else 0.2
-            trim_err = _clamp(trim_err + rate_error * min(dt_i, rate_cap),
+            trim_input = _clamp(rate_error, -12.0, 12.0)
+            trim_err = _clamp(trim_err + trim_input * min(dt_i, rate_cap),
                               -50.0, 50.0)
         # The capture window also opens the trim's travel: sixty per cent
         # of the pedal is a cruise figure, and the weight-off anti-torque
