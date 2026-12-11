@@ -1399,6 +1399,7 @@ def _ground_brain(layout=None, pending=False):
         ident="LPPR", lat=41.24, lon=-8.67)
     navdb.runways.return_value = []
     navdb.runway_ends.return_value = []
+    navdb.stations.return_value = []
     brain = ControllerBrain(navdb, Phraseology())
     brain.ground_layout = lambda ident: layout
     brain.ground_pending = lambda ident: pending
@@ -6369,6 +6370,21 @@ def test_no_ground_control_still_answers_a_pushback_ask():
     assert reply.speak
     assert "push" in reply.text.lower()
     assert reply.ground == "pushback"
+
+
+def test_controller_at_does_not_substitute_tower_for_a_missing_ground():
+    """``controller_at`` is the staffing lookup used for handoffs. NavDB's
+    pilot-facing fallback chain must not apply there: otherwise a missing
+    Ground is reported as the Tower, and the Tower never treats itself as the
+    surface authority."""
+    from meridianatc.navdata.db import Station
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    tower = Station("ELLX", "TWR", 118.1, "Luxembourg Tower")
+    brain.navdb.stations.side_effect = (
+        lambda ident, position=None: [tower] if position in (None, "TWR") else [])
+    assert brain.controller_at("ELLX", "TWR") is tower
+    assert brain.controller_at("ELLX", "GND") is None
 
 
 def test_tower_approves_pushback_where_no_ground_or_ramp_exists():
