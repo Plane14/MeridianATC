@@ -2898,6 +2898,7 @@ class RotorcraftFlight:
         if airborne and not getattr(self, "_weightoff_at", 0.0):
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
+            self._commit_done = False
             # Input continuity across the latch: on the deck the pivot
             # feedforward holds real forward cyclic -- the disc levelled
             # while the fuselage hangs. If the capture opens with zero
@@ -2986,18 +2987,25 @@ class RotorcraftFlight:
                 if lever <= 0.0:
                     lever = float(getattr(state, "collective_position", 5.0) or 5.0)
                 prev_lever = lever
-                # No target-seeking in this window: the capture figure is
-                # inherently the overshoot itself now -- it is the lever
-                # position at the end of a fast committed passage, which
-                # unloads the machine with thrust already in excess. A
-                # slew toward that figure fights the climb-rate loop for
-                # every percent it pulls down, and crash twenty-two is
-                # the outcome: four full seconds of +300 fpm never
-                # arrested because each downward percent met the slew
-                # pushing back up. The continuous loop below is the whole
-                # vertical control here -- it answers excess and deficit
-                # with the same proportional hand, and the lever's travel
-                # stays smooth because the loop's own rates are bounded.
+                # Commit with handoff, the design the series bracketed:
+                # crash twenty-two showed the slew never releasing (the
+                # zoom sustained), crash twenty-three showed no slew at
+                # all (the machine starving in semi-contact for ninety
+                # seconds). The slew toward the figure is the commit --
+                # it pushes through the flickering semi-contact regime,
+                # where the climb-rate loop cannot tell skids-holding
+                # from wallow -- and it dies the instant the machine is
+                # demonstrably flying, where the closed loop becomes the
+                # sole owner of the lever. Before that handoff the skids
+                # restrain any zoom by contact, so the two laws cannot
+                # fight; after it the slew no longer exists to fight.
+                if not getattr(self, "_commit_done", False):
+                    if height > 1.5 or vs_now > 150.0:
+                        self._commit_done = True
+                    elif lever < float(self._liftoff_coll):
+                        lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
+                    elif lever > float(self._liftoff_coll):
+                        lever = max(float(self._liftoff_coll), lever - 15.0 * dt_coll)
                 # Once the skids are a few feet clear, the capture is an
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
