@@ -70,6 +70,7 @@ class AircraftState(_ExtraEngines):
     altitude_ft: float = 0.0            # true altitude, MSL
     indicated_altitude_ft: float = 0.0  # what the altimeter reads
     altitude_agl_ft: float = 0.0
+    radio_altitude_ft: float = 0.0
     heading_true: float = 0.0
     heading_magnetic: float = 0.0
     track_true: float = 0.0
@@ -79,7 +80,14 @@ class AircraftState(_ExtraEngines):
     indicated_airspeed_kt: float = 0.0
     true_airspeed_kt: float = 0.0
     vertical_speed_fpm: float = 0.0
+    pitch_rate_degs: float = 0.0
+    roll_rate_degs: float = 0.0
+    yaw_rate_degs: float = 0.0
     on_ground: bool = True
+    # The simulator's own terminal crash latch. Spurious post-impact
+    # telemetry can still show a level parked aircraft, so downstream
+    # landing/ATC logic must treat this as terminal rather than a rollout.
+    crashed: bool = False
 
     # --- radios ---
     com1_active: float = 0.0
@@ -320,6 +328,10 @@ class AircraftState(_ExtraEngines):
     # AUTOTHROTTLE ACTIVE: whether the sim's own autothrottle is driving
     # the levers -- the FO's throttle servo reads this before touching them.
     autothrottle: bool = False
+    # X-Plane's autothrottle mode where published: -1 hard off, 0 armed
+    # but declutched, 1 airspeed hold, 2 N1 hold, 3 retard. A mode can be
+    # commanded even when ``autothrottle`` never becomes really working.
+    autothrottle_enabled: float = 0.0
     # What the first officer notices (meridianatc.atc.notices): engine 1's
     # throttle, per cent; the fuel either side, gallons; the total by
     # weight, pounds.
@@ -401,6 +413,11 @@ class AircraftState(_ExtraEngines):
     rotor_brake_handle_pos: float = 0.0
     rotor_brake_available: bool = False
     rotor_clutch_active: bool = False
+    low_rotor_rpm: bool | None = None
+    high_rotor_rpm: bool | None = None
+    is_vtol: bool = False
+    thrust_vector_ratio: float = 0.0
+    is_electric: bool = False
     # The governor switch itself, distinct from the RPM target: the R22
     # shutdown turns it off while the target percentage remains whatever
     # the governor was last demanding. None means the sim never said.

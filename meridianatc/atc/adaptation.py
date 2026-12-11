@@ -2,7 +2,7 @@
 
 Every add-on model is a little different: a collective that needs 62 %
 rather than the 55 % the gains were tuned at, a steering axis that steers
-the wrong way, a throttle that sits higher than the book figure on final.
+the wrong way, a nosewheel whose authority is nothing like the book figure.
 None of that is in any published number, so the FO measures it. What is
 learned on one flight -- a trim, a gain scale, a control polarity, a
 steering authority -- is kept per aircraft model and preloaded on the
@@ -295,6 +295,13 @@ class Adaptation:
                     except (TypeError, ValueError):
                         continue
             found.values = numbers("values")
+            # A vertical-path correction has no resting value at zero
+            # error, and an airborne throttle has no single resting value
+            # across speed/height/configuration. Stores written while either
+            # was treated as a lever trim are not merely stale, they are the
+            # wrong physical quantity.
+            for channel in TRIMLESS_CHANNELS:
+                found.trims.pop(channel, None)
             if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
                 # Schema three is the trim/scale measurement fix. Values
                 # written before it include exactly the poison seen live:
@@ -310,6 +317,19 @@ class Adaptation:
         except (TypeError, ValueError):
             return cls()
         return found
+
+
+#: Channels whose zero-error output is not one durable lever position.
+#: A path-error vertical-speed correction is zero once the aeroplane is on
+#: the path, so remembering it only invents a descent or climb. Throttle is
+#: trimless for the opposite reason: the power that holds the bug is a
+#: function of altitude, speed, configuration and vertical profile, so a
+#: cruise-lever figure carried into an approach is not a trim at all -- the
+#: live King Air opened every speed loop near the 80 per cent it had needed
+#: earlier and stayed fast around the circling pattern. The loop's online
+#: integrator still finds the present condition's power; it simply is not
+#: carried into another condition as though it were constant rigging.
+TRIMLESS_CHANNELS = {"vertical", "throttle"}
 
 
 class AdaptivePid(Pid):
@@ -342,6 +362,10 @@ class AdaptivePid(Pid):
         self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
+        self._vtime = 0.0
+        self._last_err: float | None = None
+        self._osc_samples: list[tuple[float, float]] = []
+        self._learns_trim = channel not in TRIMLESS_CHANNELS
         self._settled_t = 0.0
         if terms.ki:
             self.reset()
@@ -356,19 +380,36 @@ class AdaptivePid(Pid):
     def update(self, error: float, dt: float | None = None,
                measurement: float | None = None,
                rate: float | None = None,
-               effort: float | None = None) -> float:
-        now = self._clock()
-        if dt is None:
+               effort: float | None = None,
+               learn: bool = True) -> float:
+        explicit_dt = dt is not None
+        if explicit_dt:
+            dt = float(dt)
+            if 0.0 < dt <= self.DT_MAX:
+                self._vtime += dt
+            now = self._vtime
+        else:
+            now = self._clock()
             dt = 0.0 if self._prev_t is None else now - self._prev_t
         if effort is None:
             effort = (self._assist_for(error, dt)
-                      if self._adapt.enabled and 0.0 < dt <= self.DT_MAX
+                      if learn and self._adapt.enabled and 0.0 < dt <= self.DT_MAX
                       else 1.0)
         out = super().update(error, dt=dt, measurement=measurement,
                              rate=rate, effort=effort)
+        # Keep PID timestamp consistent with single clock source when explicit dt used.
+        self._prev_t = now if not explicit_dt else self._prev_t
+        # A deliberately non-learning pass -- the helicopter's cascade
+        # feeding a shaped demand rather than the aircraft's answer -- is
+        # not trim evidence. Keeping its error would let the next phase
+        # reset write a trim measured from the wrong signal.
+        self._last_err = error if learn else None
         if not self._adapt.enabled or not (0.0 < dt <= self.DT_MAX):
             return out
-        self._learn(error, out, dt, now)
+        if learn:
+            self._learn(error, out, dt, now)
+        else:
+            self._sat_t = max(0.0, self._sat_t - 2.0 * dt)
         return out
 
     __call__ = update
@@ -429,14 +470,10 @@ class AdaptivePid(Pid):
         err = 0.0 if abs(error) < t.deadband else error
 
         # Inside the deadband the output that is holding is the trim --
-        # holding, not crossing. A hunting throttle passes through the
-        # speed window twice a porpoise, and either lever extreme written
-        # down here becomes the next phase's pre-wound integrator. Clamp
-        # positions are disqualified for the same reason: trim is where
-        # the control rests, never where the travel stops.
-        clamped = (t.high < math.inf and out >= t.high - 1e-9) \
-            or (t.low > -math.inf and out <= t.low + 1e-9)
-        if t.ki and not err and not clamped:
+        # holding, not crossing. Clamp positions are disqualified too:
+        # trim is where the control rests, never where the travel stops.
+        clamped = (t.high < math.inf and out >= t.high - 1e-9)             or (t.low > -math.inf and out <= t.low + 1e-9)
+        if self._learns_trim and t.ki and not err and not clamped:
             self._settled_t += dt
             if self._settled_t >= TRIM_SETTLE_S:
                 self._adapt.learn_trim(self.channel, out,
@@ -462,13 +499,24 @@ class AdaptivePid(Pid):
             self._sat_t = max(0.0, self._sat_t - 2.0 * dt)
         self._learn_err = err
 
-        # An error that keeps crossing zero while the lever works
-        # past half travel is the loop chasing itself: too much
-        # gain for this model, not too little.
+        # An error that keeps crossing zero while the lever swings across
+        # meaningful amplitude is the loop chasing itself (not steady unipolar
+        # cruise/taxi holding near an edge).
+        self._osc_samples = [
+            (ts, val) for ts, val in self._osc_samples if now - ts < OSC_WINDOW_S
+        ]
+        self._osc_samples.append((now, out))
         sign = (err > t.deadband) - (err < -t.deadband)
         if sign and self._last_sign and sign != self._last_sign:
             span = t.high - t.low
-            if abs(out - (t.high + t.low) / 2.0) > 0.25 * span:
+            vals = [val for _, val in self._osc_samples]
+            swing = (max(vals) - min(vals)) if vals else 0.0
+            symmetric = t.low < 0.0 < t.high
+            working = (
+                swing > 0.25 * span
+                or (symmetric and abs(out - (t.high + t.low) / 2.0) > 0.25 * span)
+            )
+            if working:
                 self._flips = [f for f in self._flips
                                if now - f < OSC_WINDOW_S]
                 self._flips.append(now)
@@ -516,39 +564,45 @@ class AdaptivePid(Pid):
         return True
 
     def reset(self, output: float | None = None) -> None:
-        # What the loop converged to is learned before it is forgotten.
-        # A phase change is not itself convergence: only an output holding
-        # the last error inside the deadband is trim. Learning any lever
-        # position at the boundary would write the climb's transient power
-        # down as the next phase's resting trim.
+        # What the loop converged to is learned before it is forgotten,
+        # but only an open reset of a trim-learning channel can write it:
+        # an explicit output is a caller's override, not convergence, and
+        # a transient crossing of the deadband is not a resting lever.
+        t = self._base_terms
         settled = self._settled_t >= TRIM_SETTLE_S
-        if self._adapt.enabled and self._base_terms.ki \
-                and self._out is not None and settled:
+        if (
+            output is None
+            and self._adapt.enabled
+            and t.ki
+            and self._learns_trim
+            and self._out is not None
+            and not self._saturated
+            and settled
+        ):
             self._adapt.learn_trim(self.channel, self._out, blend=0.5)
         super().reset(output)
         # A phase boundary is not evidence of anything: the saturation
         # and oscillation tallies belong to the phase that made them.
         self._sat_t = 0.0
         self._flips.clear()
+        self._osc_samples.clear()
         self._last_sign = 0
         self._assist = 1.0
         self._assist_sign = 0
         self._assist_reversal_s = 0.0
         self._err_ref = 0.0
         self._learn_err = None
+        self._last_err = None
         self._settled_t = 0.0
         # The learned trim preloads the integrator only: ``_out`` stays
         # cleared so a caller's bumpless transfer still wins, and the
         # loop's first real update opens near the trim the model wants
         # rather than at zero.
-        if output is None and self._adapt.enabled and self._base_terms.ki:
+        if output is None and self._adapt.enabled \
+                and self._base_terms.ki and self._learns_trim:
             trim = self._adapt.trim(self.channel, default=0.0)
             if trim:
                 t = self.terms
-                # A trim learned under one output law is never allowed to
-                # pre-wind the integrator past the clamp of the law now
-                # using it. The output itself would be clamped on the way
-                # out, but the excess would sit in memory as wind-up.
                 trim = max(t.low, min(t.high, trim))
                 cap = t.integral_cap / t.ki
                 self._i = max(-cap, min(cap, trim / t.ki))

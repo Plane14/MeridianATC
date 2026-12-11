@@ -822,6 +822,52 @@ def _stable(*parts: str) -> int:
         hashlib.sha256("|".join(parts).encode("utf-8")).digest()[:6], "big")
 
 
+def _along_runway(line: RunwayLine, runway: str, point) -> float:
+    """Metres along the landing direction of ``runway`` for ``point``."""
+    a, b = line.a, line.b
+    if normalize_runway(runway) == line.ends[-1]:
+        a, b = b, a
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    span = math.hypot(dx, dz)
+    if not span:
+        return 0.0
+    return ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / span
+
+
+def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
+                  at) -> object | None:
+    """The taxi node a landing rollout can actually leave ``runway`` by.
+
+    apt.dat's runway connectors are runway segments ending at a taxi node
+    off the pavement. The nearest taxi node to the stopped aeroplane can
+    instead be a parallel taxiway with no connector at all; planning from
+    it was the LOWS beeline across the grass. Prefer the first connector
+    still ahead in the landing direction, then the nearest one behind.
+    """
+    line = next((one for one in lines
+                 if normalize_runway(runway) in one.ends), None)
+    if line is None:
+        return None
+    own = _along_runway(line, runway, at)
+    candidates = []
+    for node in layout.runway_nodes:
+        if node not in layout.xy or _point_to_segment(
+                layout.xy[node], line.a, line.b) > line.half_width_m + 5.0:
+            continue
+        for neighbour, _length, is_runway, _name in layout.edges.get(node, ()):
+            if not is_runway or neighbour in layout.runway_nodes \
+                    or neighbour not in layout.xy:
+                continue
+            along = _along_runway(line, runway, layout.xy[node])
+            candidates.append((along - own, neighbour))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (abs(item[0]), str(item[1])))
+    ahead = [(delta, node) for delta, node in candidates if delta >= -20.0]
+    if ahead:
+        return min(ahead, key=lambda item: (item[0], str(item[1])))[1]
+    return candidates[0][1]
+
 def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
                  lines: list[RunwayLine], *, airliner: bool, key: str,
                  occupied: list[tuple[float, float, float]] = (),
@@ -851,7 +897,7 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
         line = next((one for one in lines
                      if normalize_runway(runway) in one.ends), None)
         on_strip = line is not None and _point_to_segment(
-            (x, z), line.a, line.b) <= line.half_width_m + 10.0
+            (x, z), line.a, line.b) <= line.half_width_m + 5.0
         if not on_strip:
             return None, "the aeroplane is not on the simulator's taxiways"
     candidates = layout.free_stands(airliner, list(occupied), set(taken),
@@ -873,12 +919,16 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
         if closed else set()
     foreign_along = closed_runway_edges(layout, lines, along=foreign) \
         if closed else set()
+    exit_node = _arrival_exit(layout, lines, runway, (x, z)) if runway else None
     for stand in candidates[first:] + candidates[:first]:
-        taxi = layout.to_stand(x, z, stand, closed=closed)
+        taxi = layout.to_stand(x, z, stand, closed=closed,
+                               start_node=exit_node)
         if taxi is None and closed_along != closed:
-            taxi = layout.to_stand(x, z, stand, closed=closed_along)
+            taxi = layout.to_stand(x, z, stand, closed=closed_along,
+                                   start_node=exit_node)
         if taxi is None and foreign_along != closed_along:
-            taxi = layout.to_stand(x, z, stand, closed=foreign_along)
+            taxi = layout.to_stand(x, z, stand, closed=foreign_along,
+                                   start_node=exit_node)
         if taxi is None:
             continue
         nodes = [node for node in taxi.nodes if node is not None]
@@ -899,7 +949,7 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
 
 def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
                 ) -> list[tuple[float, float]]:
-    """The leg an arrival route owes an aeroplane still on the strip.
+    """The leg an arrival route owes an aeroplane still on the runway pavement.
 
     The graph's path starts at the nearest node -- off the runway, the
     way a taxiway has to be -- and an aeroplane handed the route on the
@@ -914,13 +964,20 @@ def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
                  if normalize_runway(runway) in l.ends), None)
     if line is None or not points:
         return []
-    if _point_to_segment(at, line.a, line.b) > line.half_width_m + 10.0:
+    if _point_to_segment(at, line.a, line.b) > line.half_width_m + 5.0:
         return []
     dx, dz = line.b[0] - line.a[0], line.b[1] - line.a[1]
     span = dx * dx + dz * dz
     if not span:
         return []
+    # A touchdown beside the centreline is still on the pavement, but it is
+    # not the exit the route leaves by. Whether or not the caller included
+    # the present position in ``points``, do not project that start point:
+    # doing so collapsed the vacate leg to the present position and turned
+    # the aeroplane straight off the runway.
     for point in points[:8]:
+        if math.dist(point, at) < 1.0:
+            continue
         if _point_to_segment(point, line.a, line.b) <= line.half_width_m:
             continue
         t = max(0.0, min(1.0, ((point[0] - line.a[0]) * dx

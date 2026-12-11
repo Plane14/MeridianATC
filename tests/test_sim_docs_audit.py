@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, PropertyMock, patch
 
 import pytest
 
 from meridianatc.atc import checklist, checklist_files, flows, procedure_legs
-from meridianatc.atc.autonomous.x_the_checklist_answered import (
-    _The_checklist_answered,
+from meridianatc.atc.autonomous import (
+    AutonomousFlight as _The_checklist_answered,
 )
 from meridianatc.integrations import (
     approaches,
@@ -75,11 +75,13 @@ def test_airliner_autobrake_and_pressurization_checks():
 
 def test_fo_autobrake_ne_1_writes_rto_zero():
     fo = _The_checklist_answered.__new__(_The_checklist_answered)
-    fo.director = MagicMock()
-    fo.director.write.return_value = True
-    state = AircraftState(on_ground=True, ground_speed_kt=0.0)
-    assert fo._switch_for(state, "autobrake_pos", 1, op="ne") is True
-    fo.director.write.assert_called_once_with("AUTO BRAKE SWITCH CB", 0.0)
+    director = MagicMock()
+    director.write.return_value = True
+    with patch.object(type(fo), "director",
+                      new_callable=PropertyMock, return_value=director):
+        state = AircraftState(on_ground=True, ground_speed_kt=0.0)
+        assert fo._switch_for(state, "autobrake_pos", 1, op="ne") is True
+    director.write.assert_called_once_with("AUTO BRAKE SWITCH CB", 0.0)
 
 
 def test_msfs_approaches_uses_dme_arc_type_field():

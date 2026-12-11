@@ -340,7 +340,8 @@ def _ground(config: Config) -> Check | None:
     from .integrations.lvars import open_bridge
 
     bridge = open_bridge(config.gsx.bridge, config.gsx.lvar_file,
-                         client=config.gsx.client)
+                         client=config.gsx.client,
+                         dll_path=config.sim.simconnect_dll)
     try:
         if not bridge.available:
             why = bridge.trouble or ("nothing is installed that can read "
@@ -483,7 +484,7 @@ def _live_traffic(config: Config) -> Check:
     from .integrations.fsltl import traffic_source
 
     live = config.traffic.live
-    source = traffic_source(config.traffic)
+    source = traffic_source(config.traffic, simulator=config.sim.simulator)
     if source == "fsltl":
         return Check("live_traffic", "Live traffic", "off",
                      "FSLTL flies the traffic (traffic.source)")

@@ -109,12 +109,18 @@ def level_for(track: float, near_ft: float, floor_ft: float,
               ceiling_ft: float) -> float:
     """The level for a direction nearest ``near_ft`` inside the sector:
     odd thousands of flight levels eastbound (track 000-179), even
-    westbound -- the ICAO semicircular rule, RVSM included."""
+    westbound -- the ICAO semicircular rule, RVSM and above-FL410 included."""
     east = (track % 360.0) < 180.0
     low = max(floor_ft, LIVE_FLOOR_FT)
-    high = min(ceiling_ft, 41_000.0)
+    high = min(ceiling_ft, 65_000.0)
     levels = [fl * 1000.0 for fl in range(10, 42)
               if (fl % 2 == 1) == east and low <= fl * 1000.0 <= high]
+    # Above FL410: 4,000 ft separation (east: FL410/450/490..., west: FL430/470/510...)
+    start_fl = 45 if east else 43
+    for fl in range(start_fl, 66, 4):
+        ft = fl * 1000.0
+        if low <= ft <= high:
+            levels.append(ft)
     if not levels:
         return round(near_ft / 1000.0) * 1000.0
     return min(levels, key=lambda ft: abs(ft - near_ft))

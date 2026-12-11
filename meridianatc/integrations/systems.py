@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -113,6 +114,8 @@ class SimSystems:
         self._refused = False
         self._plans: dict[int, Plan] = {}
         self._asked: dict[int, int] = {}
+        self._lock = threading.RLock()
+        self._deferred: list[tuple[int, int, list]] = []
         self._next_request = _REQ_BASE
         self._events: dict[str, int] = {}
         # The pilot's own aeroplane, which nothing here ever touches.
@@ -170,11 +173,31 @@ class SimSystems:
         def heard(data):
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
+            # The reply's memory belongs to the simulator's pump: what it
+            # says is copied out before anything else, because nothing else
+            # may run while the answer is still being read.
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            if reply.dwRequestID not in self._asked:
+            request_id = reply.dwRequestID
+            object_id = reply.dwObjectID
+            values = list(reply.values)
+            if request_id not in self._asked:
                 return False
-            self.on_reading(reply.dwRequestID, reply.dwObjectID,
-                            list(reply.values))
+            # This handler runs inside the serial SimConnect lock, on the
+            # dispatch thread. Taking the systems lock here while the tick
+            # holds it inside a SimConnect send of its own is the deadlock
+            # pair that froze the pushback: serial held, systems wanted, on
+            # one side; systems held, serial wanted, on the other. When the
+            # lock is not free the reading waits on the side queue and the
+            # tick applies it, rather than the pump waiting on the tick.
+            if not self._lock.acquire(blocking=False):
+                self._deferred.append((request_id, object_id, values))
+                return True
+            try:
+                self._drain_deferred()
+                if request_id in self._asked:
+                    self.on_reading(request_id, object_id, values)
+            finally:
+                self._lock.release()
             return True
 
         self._hook = install_dispatch(simconnect, heard)
@@ -183,10 +206,24 @@ class SimSystems:
     def detach(self) -> None:
         remove_dispatch(self._sim, self._hook)
         self._hook = None
-        self._plans.clear()
-        self._asked.clear()
+        with self._lock:
+            self._plans.clear()
+            self._asked.clear()
         self._ready = False
         self._sim = self._dll = self._handle = None
+
+    def _drain_deferred(self) -> None:
+        """Apply readings the pump could not take the lock for. The lock
+        is held by the caller; a reading whose request has since been
+        dropped is nothing, the way a late answer always was."""
+        pending, self._deferred = self._deferred, []
+        for request_id, object_id, values in pending:
+            if request_id in self._asked:
+                try:
+                    self.on_reading(request_id, object_id, values)
+                except Exception:
+                    log.debug("a deferred systems reading was lost",
+                              exc_info=True)
 
     # -- what the traffic asks --------------------------------------------
 
@@ -206,20 +243,22 @@ class SimSystems:
             return
         now = time.monotonic() if now is None else now
         try:
-            for object_id in [o for o in self._plans if o not in wanted]:
-                del self._plans[object_id]
-            for object_id, (key, goal) in wanted.items():
-                if self.is_the_pilot(object_id):
-                    continue
-                plan = self._plans.get(int(object_id))
-                if plan is None:
-                    plan = self._plans[int(object_id)] = Plan(int(object_id), key, goal)
-                elif plan.goal != goal:
-                    plan.goal = goal
-                    plan.tries.clear()
-                    plan.deaf.clear()
-                plan.key = key
-            self.tick(now)
+            with self._lock:
+                self._drain_deferred()
+                for object_id in [o for o in self._plans if o not in wanted]:
+                    del self._plans[object_id]
+                for object_id, (key, goal) in wanted.items():
+                    if self.is_the_pilot(object_id):
+                        continue
+                    plan = self._plans.get(int(object_id))
+                    if plan is None:
+                        plan = self._plans[int(object_id)] = Plan(int(object_id), key, goal)
+                    elif plan.goal != goal:
+                        plan.goal = goal
+                        plan.tries.clear()
+                        plan.deaf.clear()
+                    plan.key = key
+                self.tick(now)
         except Exception:
             log.info("the engines and lights could not be kept in step",
                      exc_info=True)
@@ -295,15 +334,19 @@ class SimSystems:
 
     def on_reading(self, request_id: int, object_id: int,
                    values: list[float]) -> None:
-        self._asked.pop(int(request_id), None)
-        plan = self._plans.get(int(object_id))
-        if plan is None:
-            return
-        plan.reading = read_as_systems(values)
-        plan.read_at = plan.asked_at
+        with self._lock:
+            self._asked.pop(int(request_id), None)
+            plan = self._plans.get(int(object_id))
+            if plan is None:
+                return
+            plan.reading = read_as_systems(values)
+            plan.read_at = plan.asked_at
 
     def plan(self, object_id: int | None) -> Plan | None:
-        return None if object_id is None else self._plans.get(int(object_id))
+        if object_id is None:
+            return None
+        with self._lock:
+            return self._plans.get(int(object_id))
 
     def describe(self) -> str:
         if not self.enabled:

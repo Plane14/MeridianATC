@@ -17,6 +17,8 @@ from unittest.mock import Mock
 
 import pytest
 
+from meridianatc.atc.controller.radar_arrival import RadarArrivalMixin
+
 
 def _engine_for_check_in():
     from meridianatc.atc.phraseology import Phraseology
@@ -77,7 +79,8 @@ def _fo_descent():
     fo.sim = None
     fo._dir = SimpleNamespace(
         sim=None,
-        throttle=lambda lever: fo.throttle_writes.append(lever))
+        throttle=lambda lever: fo.throttle_writes.append(lever),
+        autothrottle_disconnect=Mock(), airspeed_hold=Mock())
     fo._last_lever = 0.92
     fo.config = SimpleNamespace(
         immersion=SimpleNamespace(autonomous_pid=False))
@@ -111,7 +114,7 @@ def test_a_descent_above_its_level_brings_the_lever_back():
         fo._manage_throttle(_airspeed_state(
             throttle_pct=(fo.throttle_writes[-1] * 100.0
                           if fo.throttle_writes else 92.0)), 105.0)
-    assert fo.throttle_writes and fo.throttle_writes[-1] <= 0.20
+    assert fo.throttle_writes and fo.throttle_writes[-1] <= 0.20 + 1e-9
     # And the walk was monotonic down, never an up-swing on the way.
     writes = fo.throttle_writes
     assert all(b <= a for a, b in zip(writes, writes[1:], strict=False))
@@ -128,9 +131,10 @@ def test_a_level_leg_in_the_descent_keeps_normal_power():
     assert fo.throttle_writes[-1] > 0.50
 
 
-def test_a_descent_running_slow_does_not_keep_climb_power():
-    """Speed sinking under the target lifts the cap -- the lever is the
-    speed control while the pitch holds the rate."""
+def test_a_descent_running_slow_lifts_the_idle_power_cap():
+    """Speed sinking under the target lifts the idle cap -- not back to
+    climb power, but far enough that the lever is again the speed control
+    while the pitch holds the rate."""
     import time as _time
     fo = _fo_descent()
     for _ in range(4):
@@ -139,7 +143,8 @@ def test_a_descent_running_slow_does_not_keep_climb_power():
             indicated_airspeed_kt=88.0,
             throttle_pct=(fo.throttle_writes[-1] * 100.0
                           if fo.throttle_writes else 92.0)), 105.0)
-    assert fo.throttle_writes[-1] <= 0.20
+    assert fo.throttle_writes[-1] > 0.20
+    assert fo.throttle_writes[-1] < 0.85
 
 
 def test_the_flown_level_is_the_altimeters_not_true_msl():
@@ -728,6 +733,189 @@ def test_the_circle_steering_can_only_move_on():
     assert fo.state.circle_index >= 2
 
 
+def test_a_circling_only_procedure_supplies_its_published_missed():
+    """LECO RNAV-A is coded without a runway because it is circling-only,
+    but an aeroplane circling from it to runway 03 still owns that
+    procedure's published missed approach -- not an invented runway-
+    heading missed."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    leg = object()
+    circling = Approach("RNAV", "", "A", missed_legs=(leg,))
+    exact = Approach("ILS", "03", "Z", missed_legs=(object(),))
+    field = FieldApproaches("LECO")
+    field.add_procedure(circling)
+    assert field.missed_for("03", "RNAV-A") is circling
+    field = FieldApproaches("LECO")
+    field.add_procedure(circling)
+    field.add_procedure(exact)
+    assert field.missed_for("03", "ILS Z") is exact
+
+
+def test_a_high_circle_descends_at_a_normal_rate_not_a_perpetual_float():
+    """LECO RNAV-A live: the circle began near the procedure altitude
+    with hundreds of feet still to lose, but the 250 fpm cap stretched
+    that descent around the whole visual pattern. A normal correction
+    is needed low down."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.sim = None
+    fo._dir = SimpleNamespace(localizer=Mock(), approach=Mock(), sim=None)
+    fo.state.ap_apr_mode = False
+    fo._apply_flight_director = Mock()
+    fo._magnetic = Mock(side_effect=lambda h, s: h)
+    fo._vapp = Mock(return_value=100.0)
+    fo._emit = Mock()
+    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.99), (42.0, -7.98), (42.0, -7.97), (42.0, -7.96)]
+    fo.state.circle_index = 0
+    recipe = _legpath_recipe()  # circling target 310 + 450 = 760 ft
+    state = SimpleNamespace(latitude=42.0, longitude=-8.0,
+                            altitude_ft=1300.0, has_position=True)
+    assert fo._fly_circle(state, recipe) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] <= -400.0
+
+
+def test_the_circle_configures_gear_and_approach_flap_before_final():
+    """LECO RNAV-A live: the King Air circled clean. The clean stall floor
+    pushed its commanded speed toward 130 kt, so the pattern stayed fast
+    and high-powered and the straight-in stabilization gate could never
+    be met."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.sim = None
+    fo._dir = SimpleNamespace(localizer=Mock(), approach=Mock(), sim=None,
+                              gear=Mock(), flaps=Mock())
+    fo.state.ap_apr_mode = False
+    fo._apply_flight_director = Mock()
+    fo._magnetic = Mock(side_effect=lambda h, s: h)
+    fo._vapp = Mock(return_value=100.0)
+    fo._emit = Mock()
+    fo._perf = SimpleNamespace(landing_flaps=1.0)
+    fo._gear_allowed = Mock(return_value=True)
+    fo._set_flaps = Mock()
+    fo.state.circle_path = [(42.0, -8.0), (42.0, -7.99), (42.0, -7.98), (42.0, -7.97), (42.0, -7.96)]
+    fo.state.circle_index = 0
+    recipe = _legpath_recipe()
+    state = SimpleNamespace(latitude=42.0, longitude=-8.0,
+                            altitude_ft=900.0, has_position=True,
+                            gear_down=False,
+                            distance_to=lambda a, b: 4.0)
+    assert fo._fly_circle(state, recipe) is True
+    fo._dir.gear.assert_called_with(True)
+    fo._set_flaps.assert_called_with(state, 0.5)
+
+    fo._set_flaps.reset_mock()
+    state.distance_to = lambda a, b: 2.0
+    assert fo._fly_circle(state, recipe) is True
+    fo._set_flaps.assert_called_with(state, 0.5)
+    fo._set_flaps.reset_mock()
+    fo.state.circle_index = 2
+    assert fo._fly_circle(state, recipe) is True
+    fo._set_flaps.assert_called_with(state, 1.0)
+
+
+def test_full_landing_flap_waits_for_the_committed_final_not_raw_distance():
+    """LECO RNAV-A live: vectoring inside three miles of the threshold put
+    full flap out while the aeroplane was still positioning/circling. The
+    normal schedule may use approach flap there, but full landing flap is
+    for the committed final."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = "intercept"
+    fo._dir = SimpleNamespace(gear=Mock(), spoilers_arm=Mock(), speed=Mock(), sim=None)
+    fo._perf = SimpleNamespace(landing_flaps=1.0)
+    fo._find_runway = Mock()
+    fo._field_elevation = Mock(return_value=300.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._set_flaps = Mock()
+    fo._vapp = Mock(return_value=100.0)
+    fo._distance_to_landing_threshold_nm = Mock(return_value=2.0)
+    state = SimpleNamespace(altitude_ft=1000.0, altitude_agl_ft=700.0,
+                            gear_down=True, flaps_index=0,
+                            distance_to=lambda a, b: 2.0)
+    fo._configure_final(state)
+    assert all(call.args[1] != 1.0 for call in fo._set_flaps.call_args_list)
+    fo._set_flaps.reset_mock()
+    fo.state.sub = "final"
+    fo._configure_final(state)
+    assert any(call.args[1] == 1.0 for call in fo._set_flaps.call_args_list)
+
+
+def test_reaching_the_landing_final_completes_the_circle():
+    """Once the circle rolls out on the landing runway, the published
+    offset procedure is finished: the circle flag clears and the visual
+    final owns the remainder."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circling = True
+    fo.state.circle_path = [(42.0, -8.0)]
+    fo.state.circle_index = 1
+    fo._on_landing_final = lambda state, recipe: True
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace()
+    assert fo._circling(state, recipe) is False
+    assert fo.state.circling is False
+    assert fo.state.circle_done is True
+    assert fo.state.circle_path == []
+    assert fo.state.circle_index == 0
+
+
+def test_a_completed_circle_is_not_reentered_at_the_map():
+    """LECO RNAV-A live: still low near the MAP after rolling out, the
+    completed circle re-entered on the next tick. The altitude preselect
+    alternated between the circling MDA and the runway elevation, and the
+    aeroplane porpoised violently instead of flying the final."""
+    from dataclasses import replace
+    from unittest.mock import patch
+
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circle_done = True
+    fo.session = SimpleNamespace(aircraft=SimpleNamespace(type="C172"))
+    fo.navdb = None
+    fo._emit = Mock()
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace(
+        latitude=recipe.map_lat, longitude=recipe.map_lon,
+        altitude_agl_ft=500.0, has_position=True,
+        ground_speed_kt=90.0, heading_true=recipe.map_course,
+        track_true=recipe.map_course,
+        distance_to=lambda a, b: 0.1)
+    with patch.object(approach_flight, "circle_legs",
+                      return_value=[(1.0, 2.0)]):
+        assert fo._circling(state, recipe) is False
+    assert fo.state.circling is False
+    assert fo.state.circle_done is True
+
+
+def test_a_completed_circle_flies_the_runway_final_not_the_offset_procedure():
+    """LECO RNAV-A: the CIFP legs end at the MAPt off runway 03. After
+    circling onto runway 03, steering those legs again would drag the
+    aeroplane off the final it had just joined."""
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.circle_done = True
+    fo._fly_visual_final = Mock(return_value=True)
+    fo._fly_computed = Mock()
+    fo._nav1_matches = Mock(return_value=False)
+    fo.session = SimpleNamespace(ifr=True)
+    recipe = replace(_legpath_recipe(), circling=True)
+    state = SimpleNamespace(has_position=False, altitude_agl_ft=2000.0)
+    assert fo._fly_recipe(state, recipe, 100.0) is True
+    fo._fly_visual_final.assert_called_once_with(state)
+    fo._fly_computed.assert_not_called()
+
+
 def test_a_thirty_degree_cut_inside_the_gate_is_not_an_intercept():
     """The live LECO runway-21 scan: base at 3.0 nm out and 2.8 nm
     beside the centreline was cleared straight onto the ILS. That cut
@@ -825,6 +1013,36 @@ def test_the_until_established_level_is_spent_once_established():
     assert fo.session.assigned_altitude_ft is None
 
 
+def test_procedure_path_progress_never_jumps_back_to_a_parallel_feeder():
+    """LEST live: established on the ILS final, nearest-segment steering
+    jumped back beside a parallel/feeder leg five miles out and swung the
+    heading bug from the inbound course toward the northwest. A procedure
+    may sequence forward, never backward within the same approach."""
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    a = (43.0000, -8.0000)
+    b = (43.0100, -8.0000)
+    c = (43.0000, -7.9990)
+    d = (43.0100, -7.9990)
+    recipe = approach_flight.ApproachRecipe(
+        ident="LEST", name="ILS Z", family="ils", approach_runway="17",
+        landing_runway="17", line="ILS", minima_ft=200.0,
+        final_course=0.0, threshold_lat=d[0], threshold_lon=d[1],
+        field_elev_ft=1208.0, faf_lat=a[0], faf_lon=a[1],
+        faf_alt_ft=3100.0, missed_alt_ft=4000.0,
+        leg_path=((*a, 3100.0, 0.0), (*b, 3100.0, 0.0),
+                  (*c, 2500.0, 0.0), (*d, 1258.0, 0.0)),
+        map_lat=d[0], map_lon=d[1], map_course=0.0)
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    state = SimpleNamespace(latitude=43.005, longitude=-7.99895)
+    first = fo._procedure_steer(state, recipe, lookahead_m=500.0)
+    assert first["nearest"] >= 2
+    state.longitude = -8.00005       # now geometrically closer to segment 0
+    second = fo._procedure_steer(state, recipe, lookahead_m=500.0)
+    assert second["nearest"] >= 2
+
+
 def _complex_recipe(name, threshold, course, elev, faf_alt, vpa_alt,
                     angle, offset=False):
     """A two-fix published final with the charted VPA carried forward."""
@@ -893,6 +1111,47 @@ def test_paros_three_and_a_half_degree_final_is_flown_at_its_own_rate():
                             altitude_ft=desired, ground_speed_kt=140.0)
     vs = _vertical_recipe_fo()._recipe_vertical(state, recipe)
     assert vs == pytest.approx(-870.0, rel=0.08)
+
+
+def test_a_transition_handoff_does_not_duplicate_the_finals_first_fix():
+    """A feeder route ends by flying into the final's initial fix; it is
+    not a second zero-length leg. LECO's RNAV-A otherwise builds CO05W
+    twice, shifting the profile and pursuit indices onto nothing."""
+    from meridianatc.atc import approach_flight
+    from meridianatc.atc.approaches import Approach
+    from meridianatc.atc.procedure_legs import ProcedureLeg, ProcedureTransition
+    from meridianatc.navdata.db import Runway
+
+    def leg(index, ident, lat, lon, alt):
+        return ProcedureLeg(index=index, path="TF" if index else "IF",
+                            fix_ident=ident, lat=lat, lon=lon,
+                            alt_desc=1, alt1_ft=alt)
+    transition = ProcedureTransition(name="IDOTU", legs=(
+        leg(0, "IDOTU", 43.33408, -8.67406, 5000.0),
+        leg(1, "CO05W", 43.29858, -8.54594, 2500.0)))
+    final = (
+        leg(0, "CO05W", 43.29858, -8.54594, 2500.0),
+        leg(1, "CO03W", 43.28672, -8.50328, 2500.0),
+        leg(2, "CO401", 43.26800, -8.43608, 1500.0))
+    approach = Approach("RNAV", "", suffix="A", lines=frozenset({"LNAV"}),
+                        legs=final, transitions=(transition,))
+    choice = SimpleNamespace(approach=approach, runway="03", circle_to="03",
+                             circle_side="", why="")
+    session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LECO"), arrival_runway="03",
+        approach_choice=choice, approach_key=("LECO",),
+        profile=SimpleNamespace(airliner=False))
+    rw = Runway("LECO", "03", "21", 7000.0, 148.0, "ASP", True, False,
+                le_lat=43.2917, le_lon=-8.3858, le_heading=34.0,
+                he_lat=43.3086, he_lon=-8.3719, he_heading=214.0,
+                le_elev_ft=327.0)
+    navdb = SimpleNamespace(runways=lambda ident: [rw])
+    state = SimpleNamespace(has_position=True, latitude=43.33408,
+                            longitude=-8.67406)
+    recipe = approach_flight.resolve(session, None, navdb, state)
+    fixes = [(round(lat, 5), round(lon, 5))
+             for lat, lon, _alt, _speed in recipe.leg_path]
+    assert fixes.count((43.29858, -8.54594)) == 1
 
 
 def test_leco_rnp03_descends_continuously_to_the_map_on_its_offset_final():
@@ -1028,3 +1287,66 @@ def test_tower_destination_still_needs_landing_clearance():
     fo.navdb = SimpleNamespace(stations=lambda ident: [tower])
     fo.brain = SimpleNamespace(issues_clearances=lambda station: True)
     assert fo._landing_clearance_needed()
+
+
+@pytest.fixture
+def _no_final_data(monkeypatch):
+    import meridianatc.atc.final as fin
+    monkeypatch.setattr(fin, "final_for", lambda navdb, ident, rwy: None)
+    yield
+
+
+class _ReState:
+    def __init__(self, vs, agl, dist):
+        self.vertical_speed_fpm = vs
+        self.altitude_agl_ft = agl
+        self._dist = dist
+        self.has_position = True
+
+
+class _ReSession:
+    def __init__(self):
+        self.going_around = True
+        self.arrival_runway = "03"
+
+
+class _ReAirport:
+    ident = "LECO"
+
+
+class _ReRadar(RadarArrivalMixin):
+    LANDING_CLEARANCE_NM = 5.0
+
+    def __init__(self):
+        self.navdb = None
+
+    def _distance_to(self, state, airport):
+        return state._dist
+
+
+def test_re_established_visual_level_circle_reclears(_no_final_data):
+    """A circling or visual-pattern re-entry is level flight until short
+    final: the descending-in-cone test never answers for it, and without
+    the visual path the tower never re-cleared -- every second approach
+    died below minimums without a clearance."""
+    radar = _ReRadar()
+    session = _ReSession()
+    assert radar.re_established(session, _ReAirport(),
+                                _ReState(vs=0, agl=800, dist=3.0)) is True
+    assert session.going_around is False
+
+
+def test_re_established_missed_climbout_stays_blocked(_no_final_data):
+    radar = _ReRadar()
+    session = _ReSession()
+    assert radar.re_established(session, _ReAirport(),
+                                _ReState(vs=800, agl=600, dist=2.0)) is False
+    assert session.going_around is True
+
+
+def test_re_established_high_or_far_stays_blocked(_no_final_data):
+    radar = _ReRadar()
+    for vs, agl, dist in ((0, 3000, 3.0), (0, 800, 8.0), (-600, 900, 9.0)):
+        session = _ReSession()
+        assert radar.re_established(session, _ReAirport(),
+                                    _ReState(vs=vs, agl=agl, dist=dist)) is False

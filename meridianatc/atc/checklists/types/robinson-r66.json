@@ -1,0 +1,38 @@
+{
+  "_comment": "MSFS Robinson R66 Turbine single-engine helicopter checklists.",
+  "source": "Robinson R66 Pilot Operating Handbook operating flows",
+  "simulator": "msfs",
+  "match": ["r66", "robinson r66"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Battery and anti-collision", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Fuel cutoff valve", "response": "on", "accept": ["on", "check"] },
+        { "challenge": "Rotor brake", "response": "off", "accept": ["off"], "check": { "var": "rotor_brake_active", "op": "eq", "value": false } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Generator and avionics", "response": "on", "accept": ["on"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "avionics_master", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Throttle to 100 percent Nr", "response": "set, governor active", "accept": ["set", "check"], "check": { "var": "engines_running", "op": "eq", "value": true } }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Throttle", "response": "idle 2 minutes, cutoff", "accept": ["off", "set"] },
+        { "challenge": "Rotor brake", "response": "apply below 40 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

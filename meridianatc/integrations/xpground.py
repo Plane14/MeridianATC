@@ -73,18 +73,17 @@ _TYPE_RADIUS = {"gate": 16.0, "hangar": 12.0, "tie_down": 8.0, "misc": 10.0}
 # from the name only when the name is a stand designator, not a sentence.
 _DESIGNATOR = re.compile(r"^[A-Za-z]{0,3}\s?(\d{1,4})[A-Za-z]?$")
 
-# The apt.dat comm rows and the radio position each names: 1050-1056 are
-# 8.33 kHz (kHz, divide by 1000); 50-56 are legacy 25 kHz (10 kHz, divide
-# by 100), ignored per the apt.dat spec whenever 1050-1056 rows exist.
+# The apt.dat comm rows and the radio position each names.
+# 1050-1056 are 8.33 kHz (1 kHz integer units, e.g. 119105 -> 119.105 MHz);
+# 50-56 are legacy 25 kHz (10 kHz integer units, e.g. 11910 -> 119.10 MHz).
 _FREQ_POSITIONS = {
-    1050: "ATIS", 1051: "CTAF", 1052: "DEL", 1053: "GND",
-    1054: "TWR", 1055: "APP", 1056: "DEP",
-    50: "ATIS", 51: "CTAF", 52: "DEL", 53: "GND",
-    54: "TWR", 55: "APP", 56: "DEP",
+    50: "ATIS", 51: "CTAF", 52: "DEL", 53: "GND", 54: "TWR", 55: "APP", 56: "DEP",
+    1050: "ATIS", 1051: "CTAF", 1052: "DEL", 1053: "GND", 1054: "TWR", 1055: "APP", 1056: "DEP",
 }
 _FREQ_833_ROWS = frozenset(range(1050, 1057))
 _FREQ_LEGACY_ROWS = frozenset(range(50, 57))
-_FREQ_ROWS = _FREQ_833_ROWS | _FREQ_LEGACY_ROWS
+_FREQ_ROWS = frozenset(_FREQ_POSITIONS)
+_ICAO_SIZE_RADIUS = {"A": 9.0, "B": 12.0, "C": 16.0, "D": 20.0, "E": 24.0, "F": 28.0}
 
 # apt.dat row-100 surface codes to the database's surface names, including
 # X-Plane 12 (apt.dat 1200) asphalt (20-38) and concrete (50-57) variants.
@@ -173,13 +172,19 @@ class _AirportBlock:
         self.roads: list[tuple[int, int]] = []
         # (lat, lon, heading, kind, aircraft, name)
         self.stands: list[tuple[float, float, float, str, str, str]] = []
+        # Row-1301 metadata keyed by stand index: (size_code, op_type, airlines)
+        self.stand_meta: dict[int, tuple[str, str, tuple[str, ...]]] = {}
         # (lat, lon, lat, lon, width m) of each paved runway
         self.runways: list[tuple[float, float, float, float, float]] = []
-        # (code, mhz, name) of each comm-frequency row (1050-1056)
+        # (code, mhz, name) of each comm-frequency row (50-56, 1050-1056)
         self.frequencies: list[tuple[int, float, str]] = []
         # (num1, lat1, lon1, disp1 m, num2, lat2, lon2, disp2 m,
-        #  width m, surface code, edge lights on) per row-100 runway
+        #  width m, surface code, edge lights on) per row-100/101 runway
         self.runway_records: list[tuple] = []
+        # (ident, lat, lon, heading, length_m, width_m) per row-102 helipad
+        self.helipads: list[tuple[str, float, float, float, float, float]] = []
+        # Row-1302 metadata keys (transition_alt, transition_level, icao_code, etc.)
+        self.metadata: dict[str, str] = {}
         # Row-21 lighting objects: (lat, lon, type code, associated runway).
         # Types 1, 2, 3 and 5 are VASI/PAPI glide-slope indications; wig-wags
         # and the deprecated shuttle PAPI are not ordinary VGSI evidence.
@@ -213,8 +218,11 @@ def _parse_block(text: str) -> _AirportBlock:
                 # inherit it, apt.dat carrying no threshold heights.
                 block.elevation_ft = float(fields[1])
             elif code == "1302" and len(fields) >= 3:
-                if fields[1] in ("datum_lat", "datum_lon"):
-                    datum[fields[1][6:]] = float(fields[2])
+                key = fields[1].lower()
+                val = " ".join(fields[2:])
+                block.metadata[key] = val
+                if key in ("datum_lat", "datum_lon"):
+                    datum[key[6:]] = float(fields[2])
                 if "lat" in datum and "lon" in datum:
                     block.datum = (datum["lat"], datum["lon"])
             elif code == "1201" and len(fields) >= 5:
@@ -236,7 +244,7 @@ def _parse_block(text: str) -> _AirportBlock:
                 else:
                     continue
                 block.edges.append((int(fields[1]), int(fields[2]),
-                                    fields[3] == "twoway", name))
+                                    fields[3].lower() == "twoway", name))
                 last_edge = len(block.edges) - 1
             elif code == "1204" and last_edge >= 0:
                 a, b, _two, _name = block.edges[last_edge]
@@ -258,6 +266,21 @@ def _parse_block(text: str) -> _AirportBlock:
                         float(fields[18]), float(fields[19]),
                         float(fields[20]), float(fields[1]),
                         int(float(fields[2])), float(fields[6]) != 0))
+            elif code == "101" and len(fields) >= 9:
+                # Water runway: 101 <width m> <buoys> <num1> <lat1> <lon1> <num2> <lat2> <lon2>
+                block.runways.append((
+                    float(fields[4]), float(fields[5]),
+                    float(fields[7]), float(fields[8]),
+                    float(fields[1])))
+                block.runway_records.append((
+                    fields[3], float(fields[4]), float(fields[5]), 0.0,
+                    fields[6], float(fields[7]), float(fields[8]), 0.0,
+                    float(fields[1]), 13, False))
+            elif code == "102" and len(fields) >= 7:
+                # Helipad: 102 <ident> <lat> <lon> <hdg> <len_m> <wid_m> ...
+                block.helipads.append((
+                    fields[1], float(fields[2]), float(fields[3]),
+                    float(fields[4]) % 360.0, float(fields[5]), float(fields[6])))
             elif code == "21" and len(fields) >= 7:
                 try:
                     block.lighting.append((
@@ -313,16 +336,19 @@ def _parse_block(text: str) -> _AirportBlock:
                 flow.pattern[fields[1].upper()] = fields[2].lower()
             elif code.isdigit() and int(code) in _FREQ_ROWS \
                     and len(fields) >= 2:
-                # 1050-1056 carry kHz (6 digits, e.g. 128730 -> 128.730 MHz);
-                # 50-56 (and older 5-digit exports) carry 10 kHz (12280 -> 122.8).
-                row_code = int(code)
+                # ATC comm rows:
+                # - 1050-1056: 8.33 kHz, 6-digit 1 kHz units (119105 -> 119.105 MHz)
+                #   with a fallback to /100.0 for legacy 5-digit fixtures (<100000).
+                # - 50-56: legacy 25 kHz, 5-digit 10 kHz units (11910 -> 119.10 MHz).
+                code_i = int(code)
                 raw_freq = float(fields[1])
-                divisor = 1000.0 if (row_code in _FREQ_833_ROWS
-                                     and raw_freq >= 100000.0) else 100.0
-                mhz = raw_freq / divisor
+                if code_i >= 1050 and raw_freq >= 100000.0:
+                    mhz = round(raw_freq / 1000.0, 3)
+                else:
+                    mhz = round(raw_freq / 100.0, 3)
                 if 30.0 <= mhz <= 400.0:
                     block.frequencies.append(
-                        (row_code, mhz, " ".join(fields[2:])))
+                        (code_i, mhz, " ".join(fields[2:])))
             elif code == "1300" and len(fields) >= 6:
                 block.stands.append((
                     float(fields[1]), float(fields[2]),
@@ -330,6 +356,11 @@ def _parse_block(text: str) -> _AirportBlock:
                     fields[4].lower(),
                     fields[5] if len(fields) > 5 else "",
                     " ".join(fields[6:]) if len(fields) > 6 else ""))
+            elif code == "1301" and block.stands and len(fields) >= 3:
+                size_code = fields[1].upper()
+                op_type = fields[2].lower()
+                airlines = tuple(a.upper() for a in fields[3:] if a)
+                block.stand_meta[len(block.stands) - 1] = (size_code, op_type, airlines)
             elif code in ("1", "99") and block.nodes:
                 break
         except (ValueError, IndexError):
@@ -355,6 +386,23 @@ class XPlaneGround:
         # airport; serialize the scan so the second waits for the cache
         # instead of reading the same file in parallel.
         self._io_lock = threading.RLock()
+
+    def set_root(self, root: str | Path) -> None:
+        """Bind a live X-Plane root (for portable/unregistered installs)."""
+        if not root:
+            return
+        try:
+            roots = install_roots(root)
+        except Exception:
+            return
+        with self._io_lock:
+            existing = {str(r).casefold() for r in self._roots}
+            added = [r for r in roots if str(r).casefold() not in existing]
+            if added:
+                self._roots = added + list(self._roots)
+                self._packs = None
+                self._cache.clear()
+                self._blocks.clear()
 
     # -- which file answers ----------------------------------------------
 
@@ -532,12 +580,15 @@ class XPlaneGround:
 
         paths = []
         taxi_nodes: set[int] = set()
-        for a_id, b_id, _two, name in block.edges:
+        oneway_edges: set[tuple[object, object]] = set()
+        for a_id, b_id, twoway, name in block.edges:
             if a_id not in index or b_id not in index:
                 continue
             kind = PATH_RUNWAY if name == "runway" else PATH_TAXI
             if kind == PATH_TAXI:
                 taxi_nodes.update((index[a_id], index[b_id]))
+            if not twoway:
+                oneway_edges.add((("p", index[a_id]), ("p", index[b_id])))
             paths.append((kind, 0.0, 0, 0, index[a_id], index[b_id],
                           name_index(name)))
         for a_id, b_id in block.roads:
@@ -548,12 +599,17 @@ class XPlaneGround:
 
         parkings = []
         stand_xy: list[tuple[float, float]] = []
-        for lat, lon, heading, kind, aircraft, name in block.stands:
+        for idx, (lat, lon, heading, kind, aircraft, name) in enumerate(block.stands):
             x, z = xy(lat, lon)
             stand_xy.append((x, z))
+            radius = _stand_radius(aircraft, kind)
+            meta = block.stand_meta.get(idx)
+            if meta is not None:
+                size_code, _op_type, _airlines = meta
+                radius = max(radius, _ICAO_SIZE_RADIUS.get(size_code, 0.0))
             parkings.append((_KIND.get(kind, 4), 0, "", "",
                              _stand_number(name), 0, heading,
-                             _stand_radius(aircraft, kind), x, z))
+                             radius, x, z))
         # Each stand is joined to its nearest node that carries taxiway
         # segments -- the same thing the MSFS PATH_PARKING segments say,
         # which apt.dat does not give. Nearest-anything would do: a hold
@@ -574,6 +630,10 @@ class XPlaneGround:
                               names, flows=block.flows)
         if not layout:
             return None
+        layout.oneway_edges = frozenset(oneway_edges)
+        layout.stand_meta = dict(block.stand_meta)
+        layout.helipads = list(block.helipads)
+        layout.metadata = dict(block.metadata)
         # apt.dat's ``runway`` segments are not just the pavement: they are
         # the whole runway environment, each holding position linked to the
         # centreline by one. On the pavement is what the planner's
@@ -604,15 +664,18 @@ class XPlaneGround:
             return []
         from .facilities import Frequency
 
-        # Per apt.dat 1130/1200, legacy 50-56 rows are ignored when
-        # 8.33 kHz 1050-1056 rows are present.
-        has_833 = any(code in _FREQ_833_ROWS
-                      for code, _mhz, _name in block.frequencies)
+        # Per apt.dat 1130/1200, an 8.33 kHz 1050-1056 row supersedes the
+        # legacy 50-56 row for the same position; a position spoken only on
+        # a legacy row (delivery is the usual one) still answers.
+        rows = [row for row in block.frequencies if row[0] in _FREQ_POSITIONS]
+        positions_833 = {_FREQ_POSITIONS[code]
+                         for code, _mhz, _name in rows
+                         if code in _FREQ_833_ROWS}
         return [Frequency(position=_FREQ_POSITIONS[code], mhz=mhz,
                           name=name, kind=code)
-                for code, mhz, name in block.frequencies
-                if code in _FREQ_POSITIONS
-                and (not has_833 or code in _FREQ_833_ROWS)]
+                for code, mhz, name in rows
+                if code in _FREQ_833_ROWS
+                or _FREQ_POSITIONS[code] not in positions_833]
 
     def for_airport(self, ident: str):
         """The airport's runways as the database's Runway rows ("sim")."""
@@ -669,16 +732,17 @@ class XPlaneFixes:
         except Exception:
             log.debug("could not list X-Plane installs", exc_info=True)
         self._roots = candidates
-        self._fixes: dict[str, tuple[float, float]] | None = None
+        self._fixes: dict[str, list[tuple[float, float, int]]] | None = None
 
     def _load(self) -> None:
         if self._fixes is not None:
             return
-        found: dict[str, tuple[float, float]] = {}
+        found: dict[str, list[tuple[float, float, int]]] = {}
+        # Custom Data (priority 0) strictly takes precedence over Resources/default data (priority 1).
         for root in self._roots:
-            for path in (root / "Custom Data" / "earth_fix.dat",
-                         root / "Resources" / "default data"
-                         / "earth_fix.dat"):
+            for priority, path in (
+                    (0, root / "Custom Data" / "earth_fix.dat"),
+                    (1, root / "Resources" / "default data" / "earth_fix.dat")):
                 try:
                     text = path.read_text(encoding="utf-8",
                                           errors="replace")
@@ -696,12 +760,14 @@ class XPlaneFixes:
                     except ValueError:
                         continue
                     if -90 <= lat <= 90 and -180 <= lon <= 180:
-                        # Custom Data is read before default data; keep the
-                        # higher-priority Custom Data entry when both exist.
-                        found.setdefault(fields[2].upper(), (lat, lon))
+                        found.setdefault(fields[2].upper(), []).append(
+                            (lat, lon, priority))
+        for entries in found.values():
+            entries.sort(key=lambda item: item[2])
         self._fixes = found
 
-    def __call__(self, ident: str, region: str = "", kind: str = ""):
+    def __call__(self, ident: str, region: str = "", kind: str = "",
+                 near: tuple[float, float] | None = None):
         """The fix's position, or None where the sim's files do not name it.
 
         Answers only for waypoints: the resolver asks the simulator first,
@@ -712,7 +778,18 @@ class XPlaneFixes:
         if not ident or kind not in ("", "wpt"):
             return None
         self._load()
-        return self._fixes.get(ident)
+        candidates = self._fixes.get(ident) if self._fixes else None
+        if not candidates:
+            return None
+        # Prefer highest-priority source (Custom Data); break ties by proximity if given.
+        top_priority = candidates[0][2]
+        top = [c for c in candidates if c[2] == top_priority]
+        if near is not None and len(top) > 1:
+            nlat, nlon = near
+            cos_lat = math.cos(math.radians(nlat))
+            best = min(top, key=lambda c: (c[0] - nlat) ** 2 + ((c[1] - nlon) * cos_lat) ** 2)
+            return (best[0], best[1])
+        return (top[0][0], top[0][1])
 
 
 __all__ = ["XPlaneGround", "XPlaneFixes"]

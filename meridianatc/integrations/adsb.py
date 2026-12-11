@@ -170,23 +170,36 @@ def parse(data, now: float | None = None) -> list[Flight]:
         seen = _number(a.get("seen_pos"), _number(a.get("seen"), 0.0))
         if seen > STALE_S:
             continue
+        category = str(a.get("category") or "").strip().upper()
+        registration = str(a.get("r") or "").strip().upper()
+        type_code = str(a.get("t") or "").strip().upper()
+        squawk = str(a.get("squawk") or "").strip()
+        # Surface vehicles / test beacons / ground stations use ADS-B emitter
+        # category C0..C7, sentinel registrations, or military/test squawk 7777.
+        if category.startswith("C") or registration in {"TWR", "GND", "ATIS", "TEST"}:
+            continue
+        if squawk == "7777":
+            continue
         # alt_baro is the usual altitude; feeds that only send the
         # geometric figure still get an altitude from alt_geom.
         alt = a.get("alt_baro") or a.get("alt_geom")
         ground = alt == "ground"
+        gs_kt = _number(a.get("gs"), 0.0)
+        if ground and not type_code and gs_kt < 1.0:
+            continue
         out.append(Flight(
             hex=hex_,
             callsign=str(a.get("flight") or "").strip().upper(),
-            registration=str(a.get("r") or "").strip().upper(),
-            type=str(a.get("t") or "").strip().upper(),
-            category=str(a.get("category") or ""),
+            registration=registration,
+            type=type_code,
+            category=category,
             lat=lat, lon=lon,
             alt_ft=None if ground else _number(alt),
             on_ground=ground,
-            gs_kt=_number(a.get("gs"), 0.0),
+            gs_kt=gs_kt,
             track=_number(a.get("track"), _number(a.get("true_heading"), 0.0)),
             vs_fpm=_number(a.get("baro_rate"), _number(a.get("geom_rate"), 0.0)),
-            squawk=str(a.get("squawk") or ""),
+            squawk=squawk,
             t=clock - seen))
     return out
 

@@ -33,6 +33,8 @@ import re
 import threading
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
 
 from ..logs import decision
@@ -111,6 +113,8 @@ class Decisions:
         self._closed = threading.Event()
         self._retry_at = 0.0
         self._failures = 0
+        self._pool: ThreadPoolExecutor | None = None
+        self._pool_lock = threading.Lock()
 
     def _count(self, scope: str, key: str) -> None:
         self.scopes.setdefault(scope, Counter())[key] += 1
@@ -242,26 +246,20 @@ class Decisions:
 
     def _ask_bounded(self, prompt: str, system: str, scope: str,
                      wait_s: float) -> str | None:
-        """``_ask`` on a scratch thread, waited out for ``wait_s`` seconds.
-
-        For callers on a clock -- the situation loop cannot sit out a
-        provider timeout. The abandoned thread finishes on its own and only
-        moves the counters; its late answer is discarded.
-        """
-        box: list[str | None] = []
-
-        def run() -> None:
-            box.append(self._ask(prompt, system, scope))
-
-        worker = threading.Thread(target=run, daemon=True)
-        worker.start()
-        worker.join(wait_s)
-        if worker.is_alive():
+        """``_ask`` on a bounded executor, waited out for ``wait_s`` seconds."""
+        if self._closed.is_set():
+            return None
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ai-advisor")
+            future = self._pool.submit(self._ask, prompt, system, scope)
+        try:
+            return future.result(timeout=wait_s)
+        except FutureTimeout:
             self._count(scope, "overtime")
             log.info("AI advisor answer over %.1fs; deterministic answer",
                      wait_s)
             return None
-        return box[0] if box else None
 
     def _ask(self, prompt: str, system: str, scope: str) -> str | None:
         """One free-form model call, with the same backoff the understanding
@@ -304,6 +302,11 @@ class Decisions:
 
     def close(self) -> None:
         self._closed.set()
+        with self._pool_lock:
+            pool = self._pool
+            self._pool = None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
         if self.scopes:
             summary = {scope: {k: counts.get(k, 0) for k in _SCOPE_KEYS}
                        for scope, counts in sorted(self.scopes.items())}

@@ -118,7 +118,7 @@ AXES = {
 # leave only on the handoff itself.
 STICK_OVERRIDES = ("override_joystick_pitch", "override_joystick_roll",
                    "override_joystick_heading", "override_wheel_steer",
-                   "override_toe_brakes")
+                   "override_toe_brakes", "override_artstab")
 LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
@@ -182,16 +182,59 @@ class XPlaneControls:
         # is latched.
         self._prop_lever = {}
         self._prop_deg = {}
+        self._govern_at: float = 0.0
+        self._latched_overrides: set[str] = set()
+        self._last_collective_ratio: float | None = None
+        # Active sustained starter holds keyed by 0-based engine index -> release deadline.
+        self._starter_until: dict[int, float] = {}
 
     def clear(self):
         self.pending.clear()
         self.autothrottle = None
+        self._release_starters()
         self._release_overrides()
+
+    def release_override(self, flag: str) -> None:
+        """Release one specific override only if this controller latched it."""
+        if flag in self._latched_overrides:
+            self.source._dref(OVR + flag, 0)
+            self._latched_overrides.discard(flag)
+            if flag == "override_prop_pitch":
+                self._last_collective_ratio = None
+
+    def _release_heli_override(self, source, flag: str = "override_throttles") -> None:
+        """The helicopter's levers go in raw: the override is released
+        whether or not this controller latched it, because the sim's own
+        flags outlive a backend restart -- the override a fixed-wing
+        flight latched is still set when the helicopter loads, and with
+        it up the native lever writes bypass nothing. The throttle's
+        version idled the R22's engine against a use value nobody owns;
+        the prop pitch's version held its blades flat at a collective
+        lever drawn at eighty-five percent -- lever moving, blade angle
+        zero, no lift and no tail-rotor mixing, the slow torque-turn on
+        the deck exactly. Releasing again is a harmless write."""
+        self._latched_overrides.discard(flag)
+        source._dref(OVR + flag, 0)
+
+    def _latch_override(self, flag: str) -> None:
+        self._latched_overrides.add(flag)
+        self.source._dref(OVR + flag, 1)
+        # Artificial stability is not latched here merely because a
+        # joystick axis is: fixed-wing models rarely use it, while the
+        # helicopter's cyclic path below takes explicit control of it.
+    def _release_starters(self):
+        for index in list(self._starter_until):
+            if index < 8:
+                self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
+            self.source._dref(f"{ACT}ignition_key[{index}]", 3)
+        self._starter_until.clear()
 
     def _release_overrides(self):
         """Hand every overridden channel back to the pilot's hardware."""
         for flag in OVERRIDES:
             self.source._dref(OVR + flag, 0)
+        self._latched_overrides.clear()
+        self._last_collective_ratio = None
         self._prop_lever.clear()
         self._prop_deg.clear()
 
@@ -205,6 +248,7 @@ class XPlaneControls:
         """
         for flag in STICK_OVERRIDES:
             self.source._dref(OVR + flag, 0)
+            self._latched_overrides.discard(flag)
 
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where
@@ -276,6 +320,10 @@ class XPlaneControls:
         """
         if not self._prop_lever:
             return
+        now = time.monotonic()
+        dt_raw = now - self._govern_at if self._govern_at else 0.25
+        self._govern_at = now
+        scale_dt = 1.0 if dt_raw < 0.01 else max(0.02, min(0.5, dt_raw)) / 0.25
         with self.source._lock:
             values = dict(self.source._values)
         for index, ratio in list(self._prop_lever.items()):
@@ -295,16 +343,50 @@ class XPlaneControls:
             if abs(err) <= self._GOV_DEADBAND:
                 continue
             lo, hi = self._pitch_range(index)
-            step = max(-self._GOV_STEP, min(self._GOV_STEP,
-                                          err * self._GOV_GAIN))
+            step = max(
+                -self._GOV_STEP * scale_dt,
+                min(self._GOV_STEP * scale_dt, err * self._GOV_GAIN * scale_dt),
+            )
             # Under speed the angle fines, over speed it coarsens.
             deg = max(lo, min(hi, deg - step))
             if deg != self._prop_deg[index]:
                 self._prop_deg[index] = deg
                 self.source._dref(f"{PITCH_USE}[{index}]", deg)
 
+    def _main_rotor_indices(self) -> list[int]:
+        if hasattr(self.source, "main_rotor_indices"):
+            indices = self.source.main_rotor_indices()
+            if indices:
+                return list(indices)
+        return [0]
+
+    def _has_tail_rotor(self) -> bool:
+        with self.source._lock:
+            return any(
+                int(round(val)) == 5
+                for i in range(16)
+                if (val := self.source._values.get(f"prop_type{i}")) is not None
+            )
+
+    def tick_starters(self) -> None:
+        """Maintain active sustained starter cranks and release when running or expired."""
+        if not self._starter_until:
+            return
+        now = time.monotonic()
+        with self.source._lock:
+            values = dict(self.source._values)
+        for index, until in list(self._starter_until.items()):
+            running = bool(values.get(f"running{index}", 0))
+            if running or now >= until:
+                if index < 8:
+                    self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
+                self.source._dref(f"{ACT}ignition_key[{index}]", 3)
+                self._starter_until.pop(index, None)
+            else:
+                self.source._dref(f"{ACT}ignition_key[{index}]", 4)
+
     def _pitch_use_all(self, ratio, lever=False):
-        return all(self._pitch_use(i, ratio, lever) for i in range(16))
+        return all(self._pitch_use(i, ratio, lever) for i in self._main_rotor_indices())
 
     def _clear_axis_pending(self, axis, keep=None):
         for other, _engage, _disengage, other_axis, _threshold in MODES.values():
@@ -354,7 +436,8 @@ class XPlaneControls:
         return True if mode >= 0 else self._autothrottle(0)
 
     def set_variable(self, name, value, unit=None):
-        if unit is not None:
+        if unit is not None and str(unit).strip().lower() not in (
+                "", "percent", "number", "bool", "boolean", "position", "ratio"):
             return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
@@ -369,7 +452,7 @@ class XPlaneControls:
                 return False
             if not (0 <= index < 16 and 0 <= value <= 100):
                 return False
-            self.source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ok = self.source._dref(f"{THROTTLE}[{index}]", value / 100)
             # The override moves the engine's input from the lever to
             # ENGN_thro_use: write both or the handle moves and the
@@ -409,7 +492,7 @@ class XPlaneControls:
                 if not (0 <= index < 16 and 0 <= value <= 100):
                     return False
                 if flag:
-                    self.source._dref(OVR + flag, 1)
+                    self._latch_override(flag)
                 ok = self.source._dref(f"{path}[{index}]", value / 100)
                 # Under each flag the engine's ear is the family's
                 # "use" dataref, the way ENGN_thro_use is the
@@ -541,15 +624,50 @@ class XPlaneControls:
                     "sim/cockpit/switches/pitot_heat_on2"):
                 ok = source._dref(path, on) or ok
             return ok or source._command(COMMANDS[name])
+        if name in ("GEAR_DOWN", "GEAR_UP"):
+            # Command AND handle write together. The stock command is
+            # what most airframes honour, but a custom gear model can
+            # swallow it -- the validation C90 accepted the handle yet
+            # flew four consecutive finals with the wheels physically
+            # in the wells. The handle dataref is writable and sticks;
+            # writing it directly is what the cockpit lever itself does.
+            want = 1 if name == "GEAR_DOWN" else 0
+            wrote = source._dref("sim/cockpit2/controls/gear_handle_down",
+                                 want)
+            return source._command(COMMANDS[name]) or bool(wrote)
         if name in COMMANDS:
             return source._command(COMMANDS[name])
         # -- the hand-flown channels ----------------------------------------
+        if name in ("ROTOR_AXIS_TAIL_ROTOR_SET", "AXIS_TAIL_ROTOR_SET"):
+            # The helicopter tail rotor needs the flight model's own yaw
+            # channel, not merely the joystick axis: the stock S76 clips
+            # joystick-derived total yaw to about 0.81 while this channel
+            # accepts the full travel. The pedal writes are continuous, so
+            # the hardware input never gets a frame to add its own swing.
+            if not -16384 <= value <= 16384:
+                return False
+            ratio = max(-1.0, min(1.0, value / 16383.0))
+            self._latch_override("override_joystick_heading")
+            self._latch_override("override_artstab")
+            stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
+            direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            return stick and direct
         if name in AXES:
             axis, flag = AXES[name]
             ratio = max(-1.0, min(1.0, value / 16383.0))
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
-            source._dref(OVR + flag, 1)
+            self._latch_override(flag)
+            if name.startswith("AXIS_CYCLIC"):
+                # The stock S76's stability augmentation is additive rather
+                # than transparent: a measured +0.5 cyclic input became
+                # +0.75 after artstab. Meridian's liftoff loop is already
+                # the attitude feedback; leaving the second loop active
+                # gives the pair 1.5 times the authority each gain was
+                # tuned for and couples them into the divergent pitch
+                # rotation seen live. While the FO flies cyclic, the
+                # cyclic is the whole input.
+                self._latch_override("override_artstab")
             return source._dref(JSTICK + axis, ratio)
         if name in TRIMS:
             # No override latch: the cockpit2 trim actuators are the
@@ -561,12 +679,12 @@ class XPlaneControls:
         if name in BRAKES:
             if not -16384 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_toe_brakes", 1)
+            self._latch_override("override_toe_brakes")
             return source._dref(BRAKES[name],
-                                min(1.0, (value + 16383.0) / 32766.0))
+                                max(0.0, min(1.0, (value + 16383.0) / 32766.0)))
         if name == "BRAKES":
             # The plain event presses both pedals together.
-            source._dref(OVR + "override_toe_brakes", 1)
+            self._latch_override("override_toe_brakes")
             ok = source._dref(BRAKES["AXIS_LEFT_BRAKE_SET"], 1.0)
             return source._dref(BRAKES["AXIS_RIGHT_BRAKE_SET"], 1.0) and ok
         if name in ("STEERING_SET", "AXIS_STEERING_SET"):
@@ -574,8 +692,8 @@ class XPlaneControls:
                 return False
             with source._lock:
                 limit = source._values.get("steer_deg") or 60.0
-            degrees = value / 16383.0 * max(0.0, min(75.0, limit))
-            source._dref(OVR + "override_wheel_steer", 1)
+            degrees = max(-1.0, min(1.0, value / 16383.0)) * max(0.0, min(75.0, limit))
+            self._latch_override("override_wheel_steer")
             source._dref("sim/cockpit2/controls/nosewheel_steer_on", 1)
             ok = False
             for path in STEER_DREFS:
@@ -607,8 +725,21 @@ class XPlaneControls:
                 return False
             # X-Plane carries the collective on the prop lever. The axis
             # is signed like a joystick's; -16383 is the floor.
-            source._dref(OVR + "override_prop_pitch", 1)
-            ratio = min(1.0, (value + 16383.0) / 32766.0)
+            ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
+            self._last_collective_ratio = ratio
+            if self._has_tail_rotor():
+                # A helicopter collective is an input, not a direct blade
+                # angle. Overriding prop pitch bypasses both the model's
+                # rotor governor and its collective-to-tail-rotor mixing;
+                # the live S76 then had full correct pedal and still lost
+                # the liftoff torque. X-Plane's documented helicopter
+                # collective input is the all-engines prop handle: writing
+                # only the main-rotor index moved the cockpit indication
+                # without engaging the native collective path, so the live
+                # S76 reached high lever/pitch indications and never lifted.
+                self._release_heli_override(source, "override_prop_pitch")
+                return source._dref(ACT + "prop_ratio_all", ratio)
+            self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
             # Up on a collective is more blade angle, the prop lever's
             # other way round -- lo..hi of the rotor's own range.
@@ -617,29 +748,46 @@ class XPlaneControls:
             # The named forms are unipolar, 0..16384.
             if not 0 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_prop_pitch", 1)
-            ratio = value / 16383.0
+            ratio = max(0.0, min(1.0, value / 16383.0))
+            self._last_collective_ratio = ratio
+            if self._has_tail_rotor():
+                self._release_heli_override(source, "override_prop_pitch")
+                return source._dref(ACT + "prop_ratio_all", ratio)
+            self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
             return self._pitch_use_all(ratio, lever=False) and ok
+        if name in ("THRUST_VECTOR_SET", "NACELLE_TILT_SET", "AXIS_THRUST_VECTOR_SET"):
+            if name == "AXIS_THRUST_VECTOR_SET":
+                if not 0 <= value <= 16384:
+                    return False
+                ratio = max(0.0, min(1.0, value / 16383.0))
+            else:
+                if not 0.0 <= value <= 100.0:
+                    return False
+                ratio = float(value) / 100.0
+            return source._dref("sim/cockpit2/controls/thrust_vector_ratio", ratio)
         if name == "AXIS_HELICOPTER_THROTTLE_SET":
             if not -16384 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_throttles", 1)
-            ratio = min(1.0, (value + 16383.0) / 32766.0)
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            # Helicopter throttles are condition levers into the model's
+            # own rotor governor. Latching the override and writing
+            # ENGN_thro_use bypasses that governor, which is why the live
+            # S76 needed a fragile software fuel meter at all. Native input
+            # is the correct integration here; fixed-wing throttles below
+            # still use the override because they have no such governor.
+            ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
+            self._release_heli_override(source)
+            return source._dref(THROTTLE + "_all", ratio)
         if name == "HELICOPTER_THROTTLE_SET":
             if not 0 <= value <= 16384:
                 return False
-            source._dref(OVR + "override_throttles", 1)
-            ratio = value / 16383.0
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            ratio = max(0.0, min(1.0, value / 16383.0))
+            self._release_heli_override(source)
+            return source._dref(THROTTLE + "_all", ratio)
         if name in ("HELICOPTER_THROTTLE_FULL", "HELICOPTER_THROTTLE_CUT"):
-            source._dref(OVR + "override_throttles", 1)
             ratio = float(name.endswith("FULL"))
-            ok = source._dref(THROTTLE + "_all", ratio)
-            return self._throttle_use(ratio) and ok
+            self._release_heli_override(source)
+            return source._dref(THROTTLE + "_all", ratio)
         if name in ("ROTOR_GOV_SWITCH_SET", "ROTOR_GOV_SWITCH_ON",
                     "ROTOR_GOV_SWITCH_OFF"):
             if name == "ROTOR_GOV_SWITCH_SET":
@@ -652,10 +800,31 @@ class XPlaneControls:
         if name == "ROTOR_CLUTCH_SWITCH_SET":
             return value in (0, 1) and source._dref(
                 "sim/cockpit2/switches/clutch_engage", int(value))
-        if name in ("ROTOR_BRAKE", "ROTOR_BRAKE_ON", "ROTOR_BRAKE_OFF"):
-            on = value if name == "ROTOR_BRAKE" else int(name.endswith("_ON"))
-            return source._dref("sim/cockpit2/switches/rotor_brake",
-                                1 if on else 0)
+        if name == "ROTOR_CLUTCH_SWITCH_TOGGLE":
+            with source._lock:
+                cur = bool(source._values.get("rotor_clutch_active", 0))
+            return source._dref("sim/cockpit2/switches/clutch_engage", 0 if cur else 1)
+        if name in ("ROTOR_BRAKE", "ROTOR_BRAKE_ON", "ROTOR_BRAKE_OFF", "ROTOR_BRAKE_TOGGLE"):
+            if name == "ROTOR_BRAKE":
+                on = int(bool(value))
+            elif name == "ROTOR_BRAKE_TOGGLE":
+                with source._lock:
+                    cur = bool(source._values.get("rotor_brake_active", 0))
+                on = 0 if cur else 1
+            else:
+                on = int(name.endswith("_ON"))
+            return source._dref("sim/cockpit2/switches/rotor_brake", on)
+        if name == "ROTOR_BRAKE_SET":
+            if not 0.0 <= value <= 100.0:
+                return False
+            ratio = float(value) / 100.0
+            ok = source._dref("sim/cockpit2/switches/rotor_brake_ratio", ratio)
+            return source._dref("sim/cockpit2/switches/rotor_brake", 1 if ratio > 0.05 else 0) and ok
+        if name in ("PACK_LEFT_SET", "PACK_RIGHT_SET"):
+            if value not in (0, 1):
+                return False
+            side = "pack_left" if name == "PACK_LEFT_SET" else "pack_right"
+            return source._dref(f"sim/cockpit2/bleedair/actuators/{side}", int(value))
         # -- engine start -----------------------------------------------------
         if name in ("STARTER_SET", "TOGGLE_ALL_STARTERS"):
             if name == "TOGGLE_ALL_STARTERS" or value:
@@ -678,10 +847,17 @@ class XPlaneControls:
             if value:
                 # Commands.txt numbers starters one through eight only;
                 # engines nine up start on the spring-loaded key write.
-                ok = (index >= 8
-                      or source._command(
-                          f"sim/starters/engage_starter_{index + 1}"))
+                # Hold begin + deadline so multi-engine airframes don't
+                # stall on single-frame starter pulses.
+                self._starter_until[index] = time.monotonic() + 2.5
+                ok = True
+                if index < 8:
+                    source._command(f"sim/starters/engage_starter_{index + 1}_begin")
+                    ok = source._command(f"sim/starters/engage_starter_{index + 1}")
                 return source._dref(f"{ACT}ignition_key[{index}]", 4) and ok
+            self._starter_until.pop(index, None)
+            if index < 8:
+                source._command(f"sim/starters/engage_starter_{index + 1}_end")
             return source._dref(f"{ACT}ignition_key[{index}]", 3)
         # -- the rest ----------------------------------------------------------
         if name == "AP_MAX_BANK_ANGLE_SET":

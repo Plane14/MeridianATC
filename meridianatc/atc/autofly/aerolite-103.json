@@ -1,0 +1,24 @@
+{
+  "name": "Aero-Works Aerolite 103",
+  "titleMatches": [ "aerolite 103", "aerolite-103" ],
+  "icao": [ "A103" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 32,
+    "climbSpeedKnots": 42,
+    "cruiseSpeedKnots": 55,
+    "approachSpeedKnots": 40,
+    "touchdownSpeedKnots": 30,
+    "goAroundSpeedKnots": 42,
+    "takeoffFlaps": 1,
+    "landingFlaps": 2,
+    "maxBankDegrees": 25,
+    "climbRateFpm": 600,
+    "descentRateFpm": 500,
+    "positiveGLimit": 3.8,
+    "negativeGLimit": -1.5
+  },
+  "_source": "X-Plane 12 Aerolite 103 ultralight manual: takeoff ~32 KIAS, cruise ~55 KIAS, approach ~40 KIAS."
+}

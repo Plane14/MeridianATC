@@ -1,0 +1,930 @@
+from __future__ import annotations
+
+import contextlib
+import logging
+
+from ._shared import (
+    AutonomousPhase,
+    Phase,
+    capabilities,
+    random,
+    real_adapter,
+)
+
+log = logging.getLogger(__name__)
+
+
+class PhasesGroundMixin:
+    # -- the phase machine ----------------------------------------------------
+
+    # How far down the runway the entry is before getting to the departure
+    # end counts as a backtrack rather than a line-up -- an intersection
+    # this near the numbers is just a lineup; and how close to the end the
+    # backtrack turns round: enough pavement for the turn, none wasted.
+    BACKTRACK_MIN_M = 250.0
+    BACKTRACK_TURN_M = 60.0
+
+    # The chance this crew asks for an intersection departure rather
+    # than the full length -- a habit some pilots have and others
+    # never take up.
+    INTERSECTION_ASK = 0.30
+
+    def _phase_preflight(self, state, now: float) -> None:
+        """Preflight: aircraft configured, checks done, clearance next."""
+        d = self.director
+        sub = self.state.sub or "systems"
+
+        if sub == "systems":
+            if not getattr(self.state, "gpu_connected", False):
+                # External power before the battery does the work: the
+                # stand's cart is what a crew powers the cold aeroplane
+                # from. A sim without one answers False and nothing is
+                # lost -- the battery alone was the whole story before.
+                self.director.gpu(True)
+                self.state.gpu_connected = True
+            self._ensure_systems_on(state)
+            # The outside checks a FO runs before the before-start list:
+            # transponder on with the assigned squawk, the altimeter set,
+            # the lights that belong on for the phase.
+            if getattr(state, "transponder_state", -1) not in (3, 4):
+                d.transponder(self.session.squawk or "1200")
+                # The code is not the box: a squawk written into a
+                # standby transponder still answers nothing, so the mode
+                # goes to altitude reporting with it.
+                d.write("TRANSPONDER STATE:1", 4.0)
+            if getattr(state, "kohlsman_hpa", 0.0) > 0 and self.session.altimeter:
+                d.kohlsman(self._altimeter_hpa(self.session.altimeter))
+            d.beacon(True)
+            d.nav_lights(True)
+            # The seatbelt event is a toggle, not a set: asking for "on"
+            # where it is already on would switch it off.
+            if not getattr(state, "seatbelt_sign", False):
+                d.seatbelts(True)
+            d.parking_brake(True)
+            self._goto_sub("checklist")
+
+        elif sub == "checklist":
+            # A matched type card's exterior/interior preflight is a
+            # separate POH card before the before-start one. The type
+            # files name it "preflight"; leaving it out here meant those
+            # cards loaded but were never read. Where a type has none the
+            # runner simply has nothing to start, and the class's
+            # before-start card still follows.
+            self._run_checklist_for_phase("preflight")
+            self._run_checklist_for_phase("before_start")
+            self._goto_sub("clearance")
+
+        elif sub == "clearance":
+            # A crew's habits are settled once, the way the filing below
+            # is: this one will take an intersection entry over the long
+            # taxi to the numbers, where the runway has a legal one to
+            # give. A helicopter departs from wherever it sits and has
+            # no intersection to ask for.
+            self.session.intersection_preferred = (
+                not self._is_helicopter
+                and random.random() < self.INTERSECTION_ASK)
+            if not self.session.destination:
+                self._continue_departure_from_clearance(state)
+                return
+            # What the flight is flown under is decided here, the way a
+            # crew files it: the aircraft's operation and the weather
+            # reported at both ends. A transport files IFR whatever the
+            # sky; a light aeroplane goes VFR only where VMC lets it.
+            self.session.ifr = self._ifr_required(state)
+            flight_cfg = getattr(getattr(self, "config", None),
+                                 "flight", None)
+            if flight_cfg is not None:
+                flight_cfg.ifr = self.session.ifr
+            if self.session.ifr or self._clearance_position() is not None:
+                # IFR always has a clearance to collect -- even where the
+                # field cannot issue one, the ask is the filing. A VFR
+                # departure only needs the release where somebody can
+                # give one; on a broadcast field there is nothing to
+                # collect before the push.
+                self._transition(AutonomousPhase.REQUEST_CLEARANCE)
+            else:
+                self._continue_departure_from_clearance(state)
+
+    def _phase_request_clearance(self, state, now: float) -> None:
+        """Request the clearance or the release the rules need, and hold
+        it read back before the push."""
+        # An issued clearance is not a held one: every clearance here is
+        # written down as an instruction owed a readback, and
+        # ``clearance_read_back`` is set by the readback the controller
+        # accepts -- not by the transmission that asked. Moving on the
+        # issued flag is how a flight pushed back still owing delivery
+        # its readback. A VFR release is held to the same standard: it is
+        # remembered as the session's last instruction and its read_back
+        # is the acceptance.
+        if self._clearance_done():
+            self._continue_departure_from_clearance(state)
+            return
+        # A VFR release refused below minima is the weather changing the
+        # flight's mind for it: it re-files IFR, exactly what a pilot
+        # does who cannot have VFR -- where IFR is allowed at all.
+        last = getattr(self.session, "last_instruction", None)
+        if not self.session.ifr and self._request_ifr \
+                and getattr(last, "kind", "") == "below_minima":
+            self.session.ifr = True
+            self.state.has_ifr_clearance = False
+            self.state.clearance_asked_at = 0.0
+            self._emit("info", "VFR refused below minima; filing IFR",
+                       "autonomous.clearance.re_filed")
+        # The radio is what the ask goes out on: a flight that reached
+        # this phase still dark has nothing to call on, and the clock
+        # below must not punish silence it could not help.
+        self._ensure_systems_on(state)
+        # A call the first officer could not make is not a call made: the
+        # frequency may be busy or a readback may be owed first, so the ask
+        # is retried until one goes out -- and again after that while the
+        # answer stays away, the way a pilot repeats a call nobody heard.
+        if self._radio_quiet() and (
+                not self.state.has_ifr_clearance
+                or now - self.state.last_radio_at >= 15.0
+        ) and self._request_clearance_via_fo():
+            self.state.has_ifr_clearance = True
+            if not self.state.clearance_asked_at:
+                self.state.clearance_asked_at = now
+        if self._clearance_position() is None:
+            # Nobody here issues anything -- a broadcast frequency or an
+            # advisory service: the call is the announcement, and after a
+            # moment for it on the air the departure is the flight's own
+            # under whatever rules it is filed. A call that never goes
+            # out at all is still bounded by the phase clock.
+            if (self.state.last_radio_at > 0.0
+                    and now - self.state.last_radio_at >= 12.0) \
+                    or now - self.state.phase_entered_at > self.CLEARANCE_TIMEOUT:
+                self._emit("info",
+                           "No clearance delivery on this field; "
+                           "departing after the announcement",
+                           "autonomous.clearance.broadcast")
+                self._continue_departure_from_clearance(state)
+            return
+        if self.state.clearance_asked_at \
+                and now - self.state.clearance_asked_at > self.CLEARANCE_TIMEOUT:
+            # Somebody who issues is working the field: the wait for the
+            # paper is real, and a flight that never gets it is not
+            # quietly re-filed VFR to leave on time. The clock is the
+            # first ask's and not the phase's -- a radio that took a
+            # minute to come alive has not been refused anything yet.
+            # The asks keep going out; the wait is said about, once.
+            rules = "IFR clearance" if self.session.ifr else "VFR release"
+            self._phase_overdue(
+                "clearance", now - self.state.clearance_asked_at, 0.0,
+                f"Still waiting for the {rules}; asking again")
+
+    def _phase_pushback(self, state, now: float) -> None:
+        """Engine start, pushback, brakes back on."""
+        d = self.director
+        sub = self.state.sub or "engines"
+
+        if sub == "engines":
+            # The start happens on the brake: an idling twin creeps on
+            # its own thrust, and it stays on until the tug is attached.
+            d.parking_brake(True)
+            out, seen = self._engines_out(state)
+            if out or not seen:
+                adapter = real_adapter(d)
+                adapter_handles_start = bool(
+                    adapter is not None and getattr(adapter, "continuous_start", False))
+                if adapter_handles_start:
+                    self._start_engines(state)
+                    if self.state.engines_started_at == 0.0:
+                        self.state.engines_started_at = now
+                        self.state.start_asked_at = now
+                elif self.state.engines_started_at == 0.0:
+                    self._start_engines(state)
+                    self.state.engines_started_at = now
+                    self.state.start_asked_at = now
+                else:
+                    # No clock gives up on a start: a model that needs
+                    # its own event or a cold-soaked engine is cranked
+                    # until it lights -- said once, retried below.
+                    self._phase_overdue(
+                        "start", now - self.state.engines_started_at,
+                        self.ENGINE_START_TIMEOUT,
+                        "Engine start is taking a while; still trying")
+                    if now - self.state.start_asked_at > 30.0:
+                        # The re-ask owes only the engines still out: a
+                        # twin whose second engine never lit is cranked
+                        # again, not errored into a one-engine taxi.
+                        self._start_engines(state)
+                        self.state.start_asked_at = now
+            else:
+                self._goto_sub("after_start")
+
+        elif sub == "after_start":
+            self._run_checklist_for_phase("after_start")
+            d.parking_brake(True)  # set for the push
+            self._goto_sub("request")
+
+        elif sub == "request":
+            # The stand is let go before the aeroplane asks to be: a
+            # jetway, stairs, a hose or the cable is physically incompatible
+            # with pushback. No clock ever overrides that; the equipment is
+            # asked away and the crew waits for the stand to be clear.
+            clear, why = self._stand_clear()
+            if not clear:
+                self._free_the_stand(why)
+                return
+            if not getattr(self.state, "chocks_removed", False):
+                # Chocks off before the tug or the powerout is asked to
+                # move the aeroplane: against them the push stalls
+                # exactly as if the brake were still on, and the crew
+                # waiting on momentum that never comes is the validation
+                # reading "nothing" at the stand.
+                self.director.remove_chocks()
+                self.state.chocks_removed = True
+            if getattr(self.state, "gpu_connected", False):
+                self.director.gpu(False)
+                self.state.gpu_connected = False
+            self.state.stand_hold_said = False
+            if self._pushback_skippable() and self._sub_age() < 20.0:
+                airport = (getattr(self.session, "departure", None)
+                           or self._get_current_airport())
+                brain = getattr(self, "brain", None)
+                layout_for = getattr(brain, "ground_layout", None)
+                pending = getattr(brain, "ground_pending", None)
+                ident = getattr(airport, "ident", "")
+                if ident and callable(layout_for) and callable(pending)                         and layout_for(ident) is None and pending(ident):
+                    return
+            # Brief the direction before the radio call: where ground's
+            # approval itself dispatches the tug, the ramp needs the same
+            # plan whether or not this FO ever presses the simulator event.
+            self._plan_pushback(state)
+            if self._powerout_possible(state):
+                self._emit("info", "Powering out of the stand",
+                           "autonomous.pushback.powerout")
+                self._goto_sub("taxi")
+                self._transition(AutonomousPhase.TAXI_OUT)
+                return
+            # A stand the simulator says has no pushback will never send
+            # a tug: rather than ask into silence, an aeroplane that can
+            # drive out just does. ``pushback_available`` unread -- None
+            # -- is not a refusal.
+            if getattr(state, "pushback_available", None) is False \
+                    and self._pushback_skippable():
+                self._emit("info", "No pushback at this stand; "
+                                   "taxiing out",
+                           "autonomous.pushback.skipped")
+                self._goto_sub("taxi")
+                self._transition(AutonomousPhase.TAXI_OUT)
+                return
+            # Where somebody works the surface the push is theirs to
+            # approve: the FO asks for it, and the tug the approval sends
+            # is what the wait below watches for. The call only counts
+            # once it has gone out -- a busy frequency or an owed readback
+            # defers it. Silence never becomes permission to push at a
+            # controlled field, however long the wait.
+            self.state.push_radio = self._pushback_by_radio()
+            if self.state.push_radio:
+                if self._radio_quiet() and self._fo_say("pushback"):
+                    self.state.push_requested = True
+                    self._goto_sub("wait")
+            else:
+                self._request_pushback(state)
+                self.state.push_requested = True
+                self._goto_sub("wait")
+
+        elif sub == "wait":
+            # An open-ended tug (both sims' push events are toggles that
+            # push until told to let go) is released at the briefed point
+            # on the ground. No seconds-long shove is substituted for that
+            # judgement: a slow tug still finishes the push, and a fast one
+            # is not dragged past the taxi line. A broken stand layout must
+            # never turn that open-ended release into an unbounded backwards
+            # roll: excessive speed, travel or elapsed pushing is a rejected
+            # pushback, so the tug is stopped and the brake set directly.
+            failsafe = False
+            gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            travelled = 0.0
+            lat = getattr(state, "latitude", None)
+            lon = getattr(state, "longitude", None)
+            if lat is not None and lon is not None                     and getattr(self.state, "push_start_lat", None):
+                try:
+                    from ...navdata.build import haversine_nm
+                    travelled = haversine_nm(
+                        self.state.push_start_lat,
+                        self.state.push_start_lon,
+                        float(lat), float(lon)) * 1852.0
+                except Exception:
+                    travelled = 0.0
+            # The movement latch is only a convenience cache here, never the
+            # evidence itself: if it is missed or reset, thirty knots backwards
+            # or a hundred metres travelled is still a runaway push. Likewise
+            # use the wait's own age rather than a first-movement timestamp
+            # that depends on the same latch.
+            moving_evidence = (self.state.moved_since_push or gs > 2.0
+                               or travelled > 20.0)
+            if moving_evidence and not self.state.push_stop_sent:
+                moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
+                planned = max(12.0, float(
+                    getattr(self.state, "push_distance_m", 0.0) or 0.0))
+                failsafe = (gs > 8.0
+                            or (moved_at and now - moved_at > 90.0)
+                            or self._sub_age() > 120.0
+                            or travelled > max(80.0, planned * 2.0))
+                if failsafe:
+                    self.state.push_stop_sent = True
+                    self.director.pushback_stop()
+                    d.parking_brake(True)
+                    self._emit("warning",
+                               "Pushback rejected: excessive speed or travel",
+                               "autonomous.pushback.failsafe")
+                    log.warning(
+                        "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
+                        gs, travelled, planned, self._sub_age(),
+                        self.state.moved_since_push)
+            if self.state.moved_since_push and not self.state.push_stop_sent \
+                    and capabilities(state.source).pushback_open_ended \
+                    and now - self.state.still_since < 2.0 \
+                    and self._pushback_complete(state):
+                # The release is a toggle or tug-disable on both sims:
+                # sent only while the aeroplane still moves, so a tug
+                # already let go is not toggled back on.
+                self.state.push_stop_sent = True
+                self.director.pushback_stop()
+            # The aeroplane moved under the tug, then stopped: the push is
+            # done. The parking brake goes on before anything moves under
+            # its own power -- but not while the tug or the stand is still
+            # on the aeroplane; a push paused for the flight deck's
+            # "ready?" is a push that has not finished.
+            if self.state.moved_since_push and self.state.still_since \
+                    and now - self.state.still_since > 5.0:
+                clear, _why = self._stand_clear()
+                if clear:
+                    d.parking_brake(True)
+                    self._goto_sub("taxi")
+                    self._transition(AutonomousPhase.TAXI_OUT)
+                    return
+                self._ground_confirm_push()
+            if not self.state.moved_since_push:
+                # The tug on the nosewheel is what lets the brake off:
+                # PUSHBACK ATTACHED, or GSX's own word for "on the tug".
+                # A tug still on its way (PUSHBACK WAIT -- X-Plane never
+                # sets it) is not a reason to release, because an idling
+                # aeroplane creeps forward the moment the brake is.
+                attached = bool(getattr(state, "pushback_attached", False)
+                                or getattr(state, "better_pushback_active", False))
+                coming = attached or getattr(state, "pushback_wait", False)
+                gstate = getattr(getattr(self.brain, "ground", None),
+                                 "state", None)
+                if getattr(gstate, "being_pushed", False):
+                    attached = coming = True
+                # A dispatch that never becomes an attachment -- the
+                # tug's WAIT flag stuck on a spawn that failed -- is the
+                # tug that never came; ``being_pushed`` and ``attached``
+                # both say it is physically there, so they wait as long
+                # as they say so.
+                stale = coming and not attached and self._sub_age() > 150.0
+                if not attached and not coming and self._powerout_possible(state):
+                    self._emit("info", "Powering out of the stand",
+                               "autonomous.pushback.powerout")
+                    self._goto_sub("taxi")
+                    self._transition(AutonomousPhase.TAXI_OUT)
+                    return
+                if attached:
+                    # The tug is on the nosewheel -- including the one a
+                    # controller's approval sent: the brake that held the
+                    # start has to be off for it to push. And where GSX
+                    # asks the flight deck whether it is ready, the FO's
+                    # answer is yes: the brake is off for it.
+                    d.parking_brake(False)
+                    if self._sub_age() > 15.0:
+                        self._ground_confirm_push()
+                elif coming and not stale:
+                    # Dispatched but not on the nosewheel yet: the brake
+                    # stays on. The request event is a toggle, so asking
+                    # again while a tug is coming would cancel it -- the
+                    # wait is simply kept, brakes held.
+                    d.parking_brake(True)
+                elif stale:
+                    # A dispatch flag can be left behind by a spawn that
+                    # failed. The crew does not abandon the flight on that
+                    # evidence: the dead dispatch is cancelled and the next
+                    # pass is free to call the tug again.
+                    self.director.pushback_stop()
+                    self.state.sub_entered_at = now
+                    self.state.push_retries = 0
+                else:
+                    # A call on the frequency is repeated with patience,
+                    # not streamed. An answered call is finished being a
+                    # radio call: the session's move past "cleared" is the
+                    # approval, and a tug that never shows is pressed for
+                    # through the ground crew rather than asked for on the
+                    # radio a second time. Nothing here ever gives the push
+                    # up as a timed-out failure.
+                    if self.state.push_radio and getattr(
+                            getattr(self, "session", None), "phase", None) \
+                            not in (None, Phase.PREFLIGHT, Phase.CLEARED):
+                        self.state.push_radio = False
+                        self.state.push_retries = 0
+                    # A direct tug ask is left longer than SimConnect's own
+                    # duplicate-suppression window; otherwise every retry
+                    # could be swallowed as "already asked" and no second
+                    # dispatch would ever reach the simulator.
+                    retry_after = 40.0 if self.state.push_radio else 170.0
+                    # The request event is a toggle: a slow push under
+                    # ``moved_since_push``'s threshold that its model
+                    # never flags as attached would be toggled OFF by a
+                    # retry -- only ask again while genuinely standing.
+                    if self._sub_age() > retry_after \
+                            and abs(float(getattr(
+                                state, "ground_speed_kt", 0.0) or 0.0)) \
+                            < 0.3:
+                        if self.state.push_radio \
+                                and self.state.push_retries < 3:
+                            self._fo_say("pushback")
+                            self.state.push_retries += 1
+                        else:
+                            if self.state.push_radio:
+                                # The calls went unanswered: press for the
+                                # tug through the ground crew itself. That
+                                # channel is then re-tried up to 3 times.
+                                self.state.push_radio = False
+                                self.state.push_retries = 0
+                            if self.state.push_retries >= 3:
+                                if self._pushback_skippable():
+                                    self._emit(
+                                        "info",
+                                        "No pushback tug responded; taxiing out",
+                                        "autonomous.pushback.skipped",
+                                    )
+                                    self._goto_sub("taxi")
+                                    self._transition(AutonomousPhase.TAXI_OUT)
+                                    return
+                                if not getattr(self.state, "push_timeout_said", False):
+                                    self.state.push_timeout_said = True
+                                    self._emit(
+                                        "warn",
+                                        "Waiting on pushback tug after 3 requests",
+                                        "autonomous.pushback.waiting",
+                                    )
+                                return
+                            self._request_pushback(state)
+                            self.state.push_retries += 1
+                        self.state.sub_entered_at = now
+
+    def _phase_taxi_out(self, state, now: float) -> None:
+        """Taxi to the departure runway along the planned route."""
+        out, seen = self._engines_out(state)
+        if seen and out >= seen:
+            # A turbine lit at spawn or in the start can still die on the
+            # ramp -- fuel, a condition lever knocked to cut-off, a flameout
+            # -- and the pushback's start sub is already behind it. Nothing
+            # that taxies an aeroplane is written against dead engines: it
+            # is held where it sits and the start is run again, the way the
+            # crew would, rather than a full-throttle lever against no
+            # thrust for the rest of the day.
+            self.director.throttle(0.0)
+            if not getattr(self.state, "taxi_relight_said", False):
+                self.state.taxi_relight_said = True
+                self._emit("warning",
+                           "Engines out on the taxi; holding and re-starting",
+                           "autonomous.taxi.relight")
+            if now - getattr(self.state, "taxi_relight_at", 0.0) > 30.0:
+                self.state.taxi_relight_at = now
+                self._start_engines(state)
+            return
+        self.state.taxi_relight_said = False
+        self._run_checklist_for_phase("taxi")
+        if self._runway_crossing_ahead():
+            # A crossing runway's bars are a hold inside the taxi
+            # clearance, not the departure runway's holding point. If a
+            # position estimate already made the wrong mark, correct the
+            # session rather than hand the stop to the tower as a ready
+            # aircraft.
+            if self.session.phase is Phase.HOLDING_SHORT:
+                self.session.phase = Phase.TAXI_OUT
+        elif self.session.phase == Phase.HOLDING_SHORT:
+            self._transition(AutonomousPhase.HOLDING_SHORT)
+            return
+
+        sub = self.state.sub or "taxi"
+        if sub == "taxi":
+            # The wheels turn when the instruction to move has been
+            # issued -- or where nobody issues one, once the FO's own
+            # announcement has had its moment on the frequency.
+            if self._cleared_to_taxi():
+                self._taxi_along_path(state, outbound=True)
+            else:
+                self._stop(state)
+        elif sub == "hold_point":
+            self._stop(state)
+            if (state.ground_speed_kt or 0.0) <= 1.0:
+                if self._runway_crossing_ahead():
+                    # This hold is discharged by the crossing clearance
+                    # and its readback, after which the taxi continues.
+                    self._goto_sub("taxi")
+                    return
+                if self._held_at_split:
+                    # Held at the taxiway a cut clearance was split at,
+                    # not the runway's holding point: the rest of the
+                    # route resumes the taxi where HOLDING_SHORT would
+                    # sit waiting for a takeoff clearance instead. The
+                    # radios keep asking for it while it is owed.
+                    if self.session.taxi_split_at is not None:
+                        return
+                    self._held_at_split = False
+                    self._goto_sub("taxi")
+                    return
+                self._goto_sub("taxi")
+                self._transition(AutonomousPhase.HOLDING_SHORT)
+                return
+
+    def _departure_engines_ready(self, state, now: float) -> bool:
+        """Whether every reported engine is lit for the departure.
+
+        A runway quick-start is not necessarily a prepared aeroplane:
+        X-Plane can put a cold-and-dark model on the numbers. Treating
+        the runway spawn itself as "already prepared" skipped the whole
+        pushback phase -- the only place the engines were started -- and
+        the takeoff then correctly rejected itself below V1, forever.
+        Wherever the spawn put it, a departure does not leave the bars
+        until the engines are running.
+        """
+        out, seen = self._engines_out(state)
+        if seen and not out:
+            return True
+        d = self.director
+        d.parking_brake(True)
+        self._stop(state)
+        if self.state.engines_started_at == 0.0:
+            self._start_engines(state)
+            self.state.engines_started_at = now
+            self.state.start_asked_at = now
+            self._emit("info", "Engines cold at the runway; starting",
+                       "autonomous.departure.cold_start")
+        elif now - self.state.start_asked_at > 30.0:
+            self._start_engines(state)
+            self.state.start_asked_at = now
+        return False
+
+    def _phase_holding_short(self, state, now: float) -> None:
+        """Holding short of runway, run before-takeoff checklist."""
+        if self._runway_crossing_ahead():
+            # A crossing runway is not the strip the flight is leaving
+            # from. The hold belongs to the taxi out: ask for the crossing,
+            # read the clearance back, and continue past it before the
+            # before-takeoff checklist and the ready call belong here.
+            if self.session.phase is Phase.HOLDING_SHORT:
+                self.session.phase = Phase.TAXI_OUT
+            self._transition(AutonomousPhase.TAXI_OUT)
+            return
+        # Stopped at the bars is itself the report the session's position
+        # guess could not make: a hold reached on the route can sit far
+        # from the published end, and the tower works off the session --
+        # a flight still "taxiing" is sent the taxi instruction forever.
+        if self.session.phase in (Phase.PREFLIGHT, Phase.CLEARED,
+                                  Phase.PUSHBACK, Phase.TAXI_OUT):
+            self.session.phase = Phase.HOLDING_SHORT
+        # The clearance is the switch: a "line up and wait" or a takeoff
+        # while the nose is still at the bars is strobes on already.
+        self._clearance_strobes(state)
+        if (state.ground_speed_kt or 0.0) > 1.0:
+            self._stop(state)
+            return
+        if not self._departure_engines_ready(state, now):
+            return
+        self._run_checklist_for_phase("after_start")
+        self._run_checklist_for_phase("before_takeoff")
+
+        # "Line up and wait" puts the aeroplane on the runway; the takeoff
+        # clearance is what starts the roll. The aeroplane only goes if it
+        # is light enough and the pavement is long enough for it.
+        if self.session.lined_up or self.session.cleared_takeoff \
+                or self.session.phase in (Phase.LINED_UP, Phase.TAKEOFF):
+            pending = getattr(self.session, "pending", None)
+            if pending is not None and pending.readback_required \
+                    and not pending.read_back:
+                # The bars are crossed after the line-up or takeoff
+                # clearance has been acknowledged, not while that
+                # readback is still owed to the tower.
+                return
+            if not self._departure_possible(state):
+                return
+            self._backtrack_turned = False
+            self._transition(AutonomousPhase.LINE_UP)
+            return
+
+        # On a broadcast frequency nobody answers: the first officer's
+        # "ready" call was the announcement, and the pilot approves the
+        # departure themselves once it has had time to go out and any
+        # final to be looked at. ``cleared_takeoff`` is the state
+        # machine's name for "the runway may be taken", and on CTAF the
+        # person granting that is the one flying.
+        station = getattr(self.session, "current_station", None)
+        if getattr(station, "position", "") in (
+                "CTAF", "UNICOM", "INFO", "AFIS", "RDO") \
+                and self.state.last_radio_at >= self.state.phase_entered_at \
+                and now - self.state.phase_entered_at > 20.0:
+            if not self._departure_possible(state):
+                return
+            self.session.cleared_takeoff = True
+            self.session.cleared_takeoff_at = now
+            self._emit("info",
+                       "No tower on this frequency; departing after "
+                       "self-announcement", "autonomous.depart.broadcast")
+            self._transition(AutonomousPhase.LINE_UP)
+
+    def _departure_possible(self, state) -> bool:
+        """Whether the aeroplane may be taken onto the runway at all.
+
+        The weight the sim reports against the gross the model declares,
+        and the pavement against the takeoff run the model suggests. A
+        model that publishes neither is taken on trust; one that does is
+        held to it -- an overweight aeroplane does not get flown off.
+        """
+        mtow = float(getattr(state, "max_gross_weight_lb", 0.0) or 0.0)
+        weight = float(getattr(state, "total_weight_lb", 0.0) or 0.0)
+        if mtow > 0.0 and weight > mtow * 1.02:
+            self._set_error(f"Overweight: {weight:.0f} lb for a "
+                            f"{mtow:.0f} lb maximum takeoff weight")
+            return False
+        if self.state.runway_heading <= 0:
+            self._find_runway(state)
+        need = float(getattr(state, "suggested_runway_takeoff_ft", 0.0)
+                     or 0.0)
+        have = float(self.state.runway_length_ft or 0.0)
+        if need > 0.0 and have > 0.0 and have < need * 0.9 \
+                and not self.state.mtow_warned:
+            # Warned rather than refused: the model's suggestion is a
+            # book figure, not a measured run, and the runway data can
+            # equally be the one that is off.
+            self.state.mtow_warned = True
+            self._emit("info",
+                       f"Runway {have:.0f} ft for a suggested {need:.0f} "
+                       "ft takeoff run", "autonomous.limits.runway")
+        if self._weather_reactions and not self._departure_wind_ok(state):
+            return False
+        return self._departure_fuel_ok(state)
+
+    def _departure_fuel_ok(self, state) -> bool:
+        """Whether the tanks cover the leg with its diversion and reserve.
+
+        What a crew signs for: enough to reach the destination, divert to
+        the alternate and land with the reserve. The diversion figure is
+        the aim -- under it is said once and flown with care; under the
+        leg with the reserve alone is not a departure.
+        """
+        needed = self._fuel_needed_gal(state, estimate=True)
+        if needed is None:
+            return True
+        fuel_gal = float(getattr(state, "fuel_total_gal", 0.0) or 0.0)
+        if fuel_gal <= 0.0:
+            return True
+        if fuel_gal < needed["leg_gal"] + needed["reserve_gal"]:
+            self._set_error(
+                f"Not enough fuel: {fuel_gal:.0f} gal for a leg needing "
+                f"{needed['total_gal']:.0f} with the diversion")
+            return False
+        if fuel_gal < needed["total_gal"] \
+                and not self.state.depart_fuel_warned:
+            self.state.depart_fuel_warned = True
+            alt = needed.get("alternate")
+            self._emit("info",
+                       f"Departing short of the diversion figure: "
+                       f"{fuel_gal:.0f} gal, {needed['total_gal']:.0f} "
+                       f"planned via {alt.ident if alt else 'no alternate'}",
+                       "autonomous.fuel.short")
+        return True
+
+    def _runway_half_m(self) -> float:
+        """How far off the centreline still counts as on the pavement:
+        half the runway's own width, minus the metres the gear tracking
+        keeps in hand. Without a width -- one the database or the
+        simulator never gave -- a conservative strip's worth."""
+        width_m = (self.state.runway_width_ft or 100.0) * 0.3048
+        return max(6.0, width_m / 2.0 - 3.0)
+
+    def _phase_taxi_in(self, state, now: float) -> None:
+        """Taxi to the stand after landing."""
+        self._run_checklist_for_phase("after_landing")
+        out, seen = self._engines_out(state)
+        if seen and out >= seen:
+            # A taxi-in is not over because the engine quit at the end of
+            # the rollout. A crew whose aeroplane is still on the movement
+            # area restarts it and vacates; only PARKED begins the shutdown.
+            asked = getattr(self, "_taxi_engine_restart_at", None)
+            if asked is None or now - asked > 30.0:
+                self._taxi_engine_restart_at = now
+                self._emit("warning", "Engine out during taxi-in; restarting",
+                           "autonomous.taxi_in.engine_restart")
+                self._start_engines(state)
+        else:
+            self._taxi_engine_restart_at = 0.0
+        if self.session.phase == Phase.LANDED and (
+                getattr(self.session, "taxi_path", None)
+                or getattr(self.session, "taxi_route", None)):
+            # A path left from the departure is not a taxi-in route.
+            # Until the arrival instruction lands there is nowhere valid
+            # to follow: keeping the old line made the just-landed
+            # aeroplane measure itself against its origin airport and
+            # hold for being a hundred kilometres off that route.
+            self.session.taxi_route = []
+            self.session.taxi_nodes = []
+            self.session.taxi_path = []
+            self.session.taxi_crossings = []
+            self.session.taxi_rest = []
+            self.session.taxi_split_at = None
+            self.session.taxi_stand = None
+            self.session.hold_short_of = ""
+            self.session.crossing_index = 0
+            self.session.crossing_granted = ""
+        # Off the runway: the tower, and after it whoever the frequency
+        # belongs to, hears the vacated call it expects. It is retried
+        # until it has actually gone out -- a call marked made on a
+        # frequency that never let it through was the report nobody
+        # heard.
+        if not self.state.vacated_call and self._manage_radio \
+                and self._radio_quiet():
+            off = self._centreline_offset_m(state)
+            if off is None or abs(off) > 30.0:
+                if not self.state.vacated:
+                    # The turn-off after a backtrack lands here: the
+                    # rollout's branch only marks the runway left when
+                    # the centreline is already behind it.
+                    self.state.vacated = True
+                    self.director.strobes(False)
+                    self.director.landing_light(False)
+                # Still on the strip is not vacated, whatever the phase
+                # says -- a stopped aeroplane reporting clear is the
+                # runway left blocked with nobody told.
+                self.state.vacated_call = self._fo_say("vacated")
+        sub = self.state.sub or "taxi"
+        if sub == "taxi":
+            # The after-landing flow a pilot runs on the taxi: flaps
+            # back up once the rollout is done with them.
+            if state.flaps_index:
+                self.director.flaps(0.0)
+            self._taxi_along_path(state, outbound=False)
+        elif sub == "park":
+            self._stop(state)
+            if (state.ground_speed_kt or 0.0) <= 1.0:
+                self.director.parking_brake(True)
+                self._transition(AutonomousPhase.PARKED)
+
+        if self.session.phase == Phase.PARKED:
+            self._transition(AutonomousPhase.PARKED)
+        elif sub == "taxi" \
+                and (state.ground_speed_kt or 0.0) <= 1.0:
+            # Stopped on the movement area with nowhere left to go:
+            # the flight is done where it stands rather than held on
+            # the taxi phase for ever. A stand route that exists but
+            # never finishes -- a blocked last fifty feet, a stand the
+            # path never quite reaches -- gets a longer say before the
+            # same answer.
+            still = now - getattr(self, "_ground_still_since", 0.0) \
+                if getattr(self, "_ground_still_since", 0.0) else 0.0
+            has_path = bool(getattr(self.session, "taxi_path", None))
+            if self._sub_age() > 90.0 and (not has_path or still > 240.0):
+                off = self._centreline_offset_m(state)
+                if off is not None and abs(off) <= 30.0:
+                    # A runway is never a parking stand. Where the issued
+                    # route could not be followed, the charted layout is
+                    # used to vacate; without one the aeroplane remains a
+                    # runway blockage to be resolved, not a parked aircraft
+                    # to shut down and chain.
+                    if self._self_plan_arrival(state):
+                        return
+                    self._stop(state)
+                    return
+                self.director.parking_brake(True)
+                self._emit("info", "Parked where it stands: the stand "
+                           "route never finished" if has_path else
+                           "Parked where it stands: no stand route came",
+                           "autonomous.taxi_in.parked")
+                self._transition(AutonomousPhase.PARKED)
+
+    def _phase_parked(self, state, now: float) -> None:
+        """At parking position: the shutdown checklist, then the sequence."""
+        self.director.parking_brake(True)
+        if not getattr(self.state, "chocks_installed", False):
+            self.director.install_chocks()
+            self.state.chocks_installed = True
+        self._run_checklist_for_phase("shutdown")
+
+        if self._chained:
+            self._transition(AutonomousPhase.CHAIN_NEXT)
+        else:
+            self._transition(AutonomousPhase.SHUTDOWN)
+
+    def _phase_shutdown(self, state, now: float) -> None:
+        """Shutdown sequence: secure, cool, engines off, electrics off."""
+        d = self.director
+        sub = self.state.sub or "secure"
+
+        if sub == "secure":
+            adapter = real_adapter(d)
+            if adapter is not None:
+                with contextlib.suppress(Exception):
+                    adapter.shutdown_engines(state)
+            # The walk-around items the FO does: lights off except the
+            # beacon, pitot heat off, controls centred. The autopilot
+            # comes off too -- a parked aeroplane has no flight director.
+            d.autopilot(False)
+            d.airspeed_hold(False)
+            d.approach(False)
+            d.vs_hold(False)
+            self.state.ap_master = False
+            self.state.ap_speed_mode = False
+            self.state.ap_apr_mode = False
+            self.state.ap_vs_mode = False
+            d.strobes(False)
+            d.landing_light(False)
+            d.taxi_light(False)
+            d.nav_lights(False)
+            d.pitot_heat(False)
+            d.center_controls()
+            self.state.shutdown_at = now
+            self._goto_sub("cooldown")
+
+        elif sub == "cooldown":
+            # While the engines finish down the stand gets its asks: a
+            # bridge or the stairs to the aeroplane, then the passengers
+            # off -- one GSX ask at a time, at the menu's own pace.
+            self._ask_the_ramp(state)
+            # Turbines cool at idle before shutdown; the clock is the
+            # checklist's, not a guess at the model's temperatures.
+            if self._is_turbine(state) and \
+                    now - self.state.shutdown_at < self.SHUTDOWN_COOLDOWN_S:
+                return
+            self._goto_sub("engines_off")
+
+        elif sub == "engines_off":
+            self._ask_the_ramp(state)
+            if self._any_engine_running(state):
+                self._shutdown_engines()
+                # A lever that stays live is asked again, not errored on:
+                # the shutdown keeps cutting until the engine is out.
+                self._phase_overdue(
+                    "shutdown", self._sub_age(), 60.0,
+                    "An engine is still running; still shutting down")
+            else:
+                self._goto_sub("electrics_off")
+
+        elif sub == "electrics_off":
+            self._ask_the_ramp(state)
+            # The type's shutdown card owns the end of the flight. Do
+            # not take the battery and avionics away while an item it
+            # is still working through needs them powered.
+            if not self._checklists_settled():
+                return
+            if self._sub_age() < 5.0:
+                d.avionics(False)
+                d.battery(False)
+                d.beacon(False)
+                return
+            self._emit("info", "Autonomous flight completed",
+                       "autonomous.completed")
+            self._transition(AutonomousPhase.COMPLETE)
+
+    def _phase_chain_next(self, state, now: float) -> None:
+        """Turn the aeroplane around and load the next leg of the chain.
+
+        ``pick`` chooses the destination, ``delay`` gives the stand its
+        moment, ``service`` shuts the engines down and fuels for the leg
+        with its diversion, and ``load`` files the leg and starts it.
+        """
+        sub = self.state.sub or "pick"
+
+        if sub == "pick":
+            if self.state.chain_flight_index >= len(self.state.chain_flights):
+                self._select_next_destination()
+            if self.state.chain_flight_index >= len(self.state.chain_flights):
+                self._emit("info",
+                           "No suitable destination found for next flight",
+                           "autonomous.chain.no_destination")
+                self._transition(AutonomousPhase.SHUTDOWN)
+                return
+            self.state.plan_flight = self.state.chain_flights[
+                self.state.chain_flight_index]
+            self._goto_sub("delay")
+            return
+
+        if sub == "delay":
+            # The stand's delay is run with the engines off -- they are
+            # shut at blocks in the real job, not idled through the
+            # turnaround, and the fuelling below wants them cold anyway.
+            if self._any_engine_running(state):
+                self._shutdown_engines()
+            if now - self.state.phase_entered_at < self._chain_delay:
+                return
+            self._goto_sub("service")
+
+        if sub == "service":
+            # Fuelling and the rest of the turnaround begin after the
+            # shutdown card, not beside it: a checklist item may still
+            # need the electrics the service would otherwise secure.
+            if not self._checklists_settled():
+                return
+            if self._service_turnaround(state, now):
+                self._goto_sub("load")
+            return
+
+        if sub == "load":
+            self.state.chain_flight_index += 1
+            self._load_next_flight(self.state.plan_flight)
+            self.state.plan_flight = None
+            self._transition(AutonomousPhase.PREFLIGHT)
+

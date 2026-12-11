@@ -174,7 +174,7 @@ def test_slow_connection_never_blocks_situation_loop_or_duplicates_attempts(monk
         return connected
 
     factory = Mock(side_effect=connect)
-    monkeypatch.setattr("meridianatc.engine.x_the_simulator_link.open_source", factory)
+    monkeypatch.setattr("meridianatc.engine.sim_link.open_source", factory)
     engine._watch_simulator()
     assert entered.wait(1)
     attempt = engine._sim_attempt
@@ -204,7 +204,7 @@ def test_disabling_discards_pending_connection(monkeypatch):
         assert release.wait(2)
         return connected
 
-    monkeypatch.setattr("meridianatc.engine.x_the_simulator_link.open_source", connect)
+    monkeypatch.setattr("meridianatc.engine.sim_link.open_source", connect)
     engine._watch_simulator()
     attempt = engine._sim_attempt
     engine.want_simulator(False)
@@ -386,7 +386,7 @@ def test_msfs_attitude_arrives_on_the_pilots_convention():
 
 def test_route_from_fms_entries():
     pytest.importorskip("scipy")
-    from meridianatc.engine.x_the_plan_the import _The_plan_the
+    from meridianatc.engine.flight_plan import FlightPlanMixin as _The_plan_the
 
     planner = _The_plan_the()
     route = planner._route_from_fms([
@@ -424,7 +424,7 @@ def test_fms_cruise_is_not_the_departure_fields_height():
     legs -- the runway and anything at or under the field -- are not
     the level, so nothing was filed at all rather than 327."""
     pytest.importorskip("scipy")
-    from meridianatc.engine.x_the_plan_the import _The_plan_the
+    from meridianatc.engine.flight_plan import FlightPlanMixin as _The_plan_the
 
     planner = _The_plan_the()
     route = planner._route_from_fms([
@@ -452,7 +452,7 @@ def test_fms_cruise_takes_the_enroute_leg_levels():
     """A plan with legs genuinely up high still gets its level from
     them -- the field-elevation floor only drops departure legs."""
     pytest.importorskip("scipy")
-    from meridianatc.engine.x_the_plan_the import _The_plan_the
+    from meridianatc.engine.flight_plan import FlightPlanMixin as _The_plan_the
 
     planner = _The_plan_the()
     route = planner._route_from_fms([
@@ -656,7 +656,7 @@ def test_no_sim_start_is_moved_off_a_runway_reference_point():
     """Airport reference points often sit on the runway. A no-sim aircraft
     parked exactly there starts life on active pavement, so the fallback
     start scans to the nearest point clear of it."""
-    from meridianatc.engine.x_session import _off_runway_start
+    from meridianatc.engine.session_mgr import _off_runway_start
 
     airport = SimpleNamespace(ident="ELLX", lat=49.626845, lon=6.212134)
     navdb = Mock()
@@ -672,7 +672,9 @@ def test_no_sim_start_is_moved_off_a_runway_reference_point():
 def test_observed_traffic_log_does_not_call_live_adsb_simulator_traffic():
     """Live ADS-B aeroplanes share the observed-traffic list, but they did
     not come from the simulator -- especially in a no-sim session."""
-    from meridianatc.engine.x_the_other_aeroplanes import _The_other_aeroplanes
+    from meridianatc.engine.traffic_bridge import (
+        TrafficBridgeMixin as _The_other_aeroplanes,
+    )
 
     engine = SimpleNamespace(
         traffic=SimpleNamespace(flights=[
@@ -687,7 +689,7 @@ def test_observed_traffic_log_does_not_call_live_adsb_simulator_traffic():
 
 def test_exact_fms_cruise_probe_beats_inferred_constraint_altitudes():
     pytest.importorskip("scipy")
-    from meridianatc.engine.x_the_plan_the import _The_plan_the
+    from meridianatc.engine.flight_plan import FlightPlanMixin as _The_plan_the
 
     planner = _The_plan_the()
     route = planner._route_from_fms([
@@ -735,9 +737,9 @@ def test_fms_airport_endpoints_mistyped_as_waypoints_are_still_airports():
     ICAO ident retypes them: they are not en-route legs, and a threshold
     elevation is never the cruise level."""
     pytest.importorskip("scipy")
-    from meridianatc.engine.x_the_plan_the import _The_plan_the
+    from meridianatc.engine.flight_plan import FlightPlanMixin
 
-    planner = _The_plan_the()
+    planner = FlightPlanMixin()
     known = {"LECO": SimpleNamespace(elev_ft=327.0),
              "LECU": SimpleNamespace(elev_ft=2000.0)}
     planner.navdb = SimpleNamespace(airport=known.get)

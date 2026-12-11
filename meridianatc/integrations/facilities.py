@@ -33,6 +33,8 @@ import ctypes.wintypes as w
 import logging
 import os
 import re
+import string
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -139,6 +141,48 @@ class Frequency:
     kind: int                # the simulator's own type number
 
 
+def _discover_simconnect_paths() -> list[str]:
+    """Build dynamic candidate SimConnect.dll paths (SDK env vars, Steam VDF, Xbox/Store)."""
+    discovered: list[str] = []
+    for env_key in ("MSFS2024_SDK", "MSFS_SDK"):
+        sdk_root = os.environ.get(env_key, "").strip()
+        if sdk_root:
+            discovered.append(str(Path(sdk_root) / "SimConnect SDK" / "lib" / "SimConnect.dll"))
+    # Check Steam libraryfolders.vdf across typical Steam roots.
+    steam_roots = [
+        Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Steam",
+        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Steam",
+    ]
+    lib_roots: list[Path] = []
+    for steam in steam_roots:
+        vdf = steam / "steamapps" / "libraryfolders.vdf"
+        if steam.is_dir():
+            lib_roots.append(steam)
+        if vdf.is_file():
+            try:
+                text = vdf.read_text(encoding="utf-8", errors="replace")
+                for match in re.finditer(r'"path"\s+"([^"]+)"', text):
+                    lib_roots.append(Path(match.group(1).replace("\\\\", "\\")))
+            except OSError:
+                pass
+    for lib in lib_roots:
+        for game in ("MicrosoftFlightSimulator2024", "MicrosoftFlightSimulator", "Limitless"):
+            discovered.append(str(lib / "steamapps" / "common" / game / "SimConnect.dll"))
+    # Check XboxGames / MS Store folders across available drive letters.
+    for drive in string.ascii_uppercase:
+        root = Path(f"{drive}:\\")
+        if not root.is_dir():
+            continue
+        for folder in (
+            root / "XboxGames" / "Microsoft Flight Simulator 2024" / "Content",
+            root / "XboxGames" / "Microsoft Flight Simulator" / "Content",
+            root / "MSFS 2024 SDK" / "SimConnect SDK" / "lib",
+            root / "MSFS SDK" / "SimConnect SDK" / "lib",
+        ):
+            discovered.append(str(folder / "SimConnect.dll"))
+    return discovered
+
+
 def find_simconnect(extra: str = "") -> Path | None:
     """A SimConnect library that can answer facility questions, if there is one.
 
@@ -147,6 +191,7 @@ def find_simconnect(extra: str = "") -> Path | None:
     """
     candidates = [extra] if extra else []
     candidates += list(SEARCH)
+    candidates += _discover_simconnect_paths()
     seen = set()
     for candidate in candidates:
         if not candidate or candidate in seen:
@@ -177,6 +222,7 @@ class SimFacilities:
         self._handle = None
         self._cache: dict[str, list[Frequency]] = {}
         self._failed = False
+        self._ask_lock = threading.Lock()
 
     @property
     def available(self) -> bool:
@@ -248,20 +294,21 @@ class SimFacilities:
         icao = (icao or "").strip().upper()
         if not icao:
             return []
-        if icao in self._cache:
-            return self._cache[icao]
-        if not self.available:
-            return []
+        with self._ask_lock:
+            if icao in self._cache:
+                return self._cache[icao]
+            if not self.available:
+                return []
 
-        try:
-            found = self._ask(icao)
-        except Exception:
-            log.info("asking the simulator about %s raised", icao,
-                     exc_info=True)
-            self._failed = True
-            return []
-        self._cache[icao] = found
-        return found
+            try:
+                found = self._ask(icao)
+            except Exception:
+                log.info("asking the simulator about %s raised", icao,
+                         exc_info=True)
+                self._failed = True
+                return []
+            self._cache[icao] = found
+            return found
 
     def _ask(self, icao: str) -> list[Frequency]:
         dll, handle = self._dll, self._handle

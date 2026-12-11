@@ -1,6 +1,7 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/cessna-172.json (Cessna 172 Skyhawk). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC Cessna 172 Skyhawk checklist set",
+  "simulator": "msfs",
   "match": [
     "172",
     "cessna",

@@ -1,0 +1,22 @@
+{
+  "name": "Bell Boeing V-22 Osprey",
+  "titleMatches": [ "v-22", "v22", "mv-22", "osprey" ],
+  "icao": [ "V22" ],
+  "flightTested": false,
+  "borrowedProfile": false,
+  "canAutofly": true,
+  "performance": {
+    "rotationSpeedKnots": 60,
+    "climbSpeedKnots": 150,
+    "cruiseSpeedKnots": 240,
+    "approachSpeedKnots": 80,
+    "touchdownSpeedKnots": 55,
+    "goAroundSpeedKnots": 110,
+    "maxBankDegrees": 30,
+    "climbRateFpm": 2000,
+    "descentRateFpm": 1500,
+    "positiveGLimit": 2.5,
+    "negativeGLimit": -0.5
+  },
+  "_source": "Bell Boeing V-22 Osprey: VTOL/STOVL conversion ~60-110 KIAS, wingborne cruise ~240 KTAS."
+}

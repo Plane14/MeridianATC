@@ -1,0 +1,37 @@
+{
+  "_comment": "Zibo Mod B737-800X for X-Plane 12.",
+  "source": "Boeing 737-800 FCOM normal flows (Zibo Mod)",
+  "simulator": "xplane",
+  "match": ["zibo", "b737-800x", "737-800x"],
+  "no_check": ["pack_left_on", "pack_right_on", "apu_bleed_on"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Flight deck doors", "response": "closed and locked", "accept": ["check"] },
+        { "challenge": "Fuel pumps", "response": "on", "accept": ["on"], "check": { "var": "fuel_pump_on", "op": "eq", "value": true } },
+        { "challenge": "Anti-collision light", "response": "on", "accept": ["on"], "check": { "var": "beacon_light", "op": "eq", "value": true } }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Generators", "response": "on buses", "accept": ["on", "check"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "eng2_generator_on", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Engine anti-ice", "response": "as required", "accept": ["set", "check"] }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Flaps", "response": "takeoff detent", "accept": ["set", "check"], "check": { "var": "flaps_index", "op": "min", "value": 1 } },
+        { "challenge": "Strobes and landing lights", "response": "on", "accept": ["on"], "check": [
+          { "var": "strobe_light", "op": "eq", "value": true },
+          { "var": "landing_light", "op": "eq", "value": true }
+        ] }
+      ]
+    }
+  }
+}

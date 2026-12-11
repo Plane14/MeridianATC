@@ -154,6 +154,19 @@ def test_reset_output_is_a_bumpless_transfer():
     assert out == pytest.approx(0.6, abs=0.15)
 
 
+def test_reset_drops_the_clock_history_for_clocked_updates():
+    clock = Clock()
+    pid = Pid(PidTerms(kp=0.0, ki=1.0, low=-10.0, high=10.0), clock=clock)
+    clock.step(1.0)
+    pid.update(1.0)
+    clock.step(20.0)
+    pid.reset()
+    clock.step(0.1)
+    # A phase boundary is not five seconds of integral windup: the first
+    # clocked update after reset is a fresh first sample, not a resume.
+    assert pid.update(1.0) == pytest.approx(0.0)
+
+
 # -- the gain tables ---------------------------------------------------------
 
 def test_class_key_matches_the_performance_table():

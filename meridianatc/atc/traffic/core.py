@@ -20,32 +20,32 @@ from ._shared import (
     random,
     runway_traffic,
 )
-from .x_aeroplanes_somebody_else import _Aeroplanes_somebody_else
-from .x_an_aeroplane_asked import _An_aeroplane_asked
-from .x_arrivals import _Arrivals
-from .x_departures import _Departures
-from .x_flying_them import _Flying_them
-from .x_instructions_and_being import _Instructions_and_being
-from .x_making_aeroplanes import _Making_aeroplanes
-from .x_pilots_talking import PilotsTalking
-from .x_putting_words_together import _Putting_words_together
-from .x_running_them import _Running_them
-from .x_small_facts_about import _Small_facts_about
-from .x_test_tools_traffic import _Test_tools_traffic
-from .x_the_aeroplane_the import _The_aeroplane_the
-from .x_the_field import _The_field
-from .x_the_ground_driven import _The_ground_driven
-from .x_the_live_ones import _The_live_ones
-from .x_the_ones_standing import _The_ones_standing
-from .x_the_passing_ones import _The_passing_ones
-from .x_the_tower_watching import _The_tower_watching
-from .x_the_watchdog import _The_watchdog
-from .x_weather_avoidance import _Weather_avoidance
-from .x_what_the_pilot import _What_the_pilot
-from .x_where_it_is import _Where_it_is
+from .arrivals import ArrivalsMixin
+from .departures import DeparturesMixin
+from .enroute_traffic import EnrouteTrafficMixin
+from .external import ExternalTrafficMixin
+from .facts import FactsMixin
+from .field_state import FieldStateMixin
+from .geometry import GeometryMixin
+from .ground_ops import GroundOpsMixin
+from .instructions import InstructionsMixin
+from .kinematics import KinematicsMixin
+from .live_safety import LiveSafetyMixin
+from .live_tracker import LiveTrackerMixin
+from .parked import ParkedTrafficMixin
+from .pilot_calls import PilotsTalkingMixin
+from .pilot_poll import PilotPollMixin
+from .radio import RadioComposeMixin
+from .requests import RequestsMixin
+from .runner import RunnerMixin
+from .sim_tools import SimToolsMixin
+from .spawner import SpawnerMixin
+from .tower_watch import TowerWatchMixin
+from .watchdog import WatchdogMixin
+from .weather_avoid import WeatherAvoidMixin
 
 
-class TrafficInjector(_The_field, _Flying_them, _What_the_pilot, _Making_aeroplanes, _The_ones_standing, _The_passing_ones, _An_aeroplane_asked, _Test_tools_traffic, _The_ground_driven, _Running_them, _The_watchdog, _Weather_avoidance, _Instructions_and_being, _The_aeroplane_the, _Aeroplanes_somebody_else, _The_live_ones, _The_tower_watching, _Departures, _Where_it_is, _Arrivals, PilotsTalking, _Putting_words_together, _Small_facts_about):
+class TrafficInjector(FieldStateMixin, KinematicsMixin, PilotPollMixin, SpawnerMixin, ParkedTrafficMixin, EnrouteTrafficMixin, RequestsMixin, SimToolsMixin, GroundOpsMixin, RunnerMixin, WatchdogMixin, WeatherAvoidMixin, InstructionsMixin, ExternalTrafficMixin, LiveTrackerMixin, LiveSafetyMixin, TowerWatchMixin, DeparturesMixin, GeometryMixin, ArrivalsMixin, PilotsTalkingMixin, RadioComposeMixin, FactsMixin):
     """Runs the other aeroplanes on the frequency.
 
     The engine calls :meth:`poll` on the situation loop and speaks whatever

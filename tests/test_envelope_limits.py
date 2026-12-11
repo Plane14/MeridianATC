@@ -20,7 +20,7 @@ def _state(**kw):
         pressurization_capable=True, pressure_altitude_ft=20000.0,
         altitude_ft=20000.0, cabin_altitude_ft=5000.0,
         oxygen_capacity_liters=0.0, oxygen_remaining_liters=0.0,
-        oxygen_on=False, unavailable=(), type_code="A320", engine_type=5,
+        oxygen_on=False, unavailable=(), type_code="", engine_type=5,
         barber_pole_kt=350.0, design_vc_kt=350.0, design_vs1_kt=120.0,
         design_vs0_kt=105.0, flaps_detents=5, flaps_index=0,
         mach_max_operate=0.82, barber_pole_mach=0.82,
@@ -62,8 +62,21 @@ def test_the_reference_speed_red_line_caps_the_command_below_the_barber_pole():
     assert fo._safe_speed(state, 340.0) == pytest.approx(320.0)
 
 
+def test_the_king_air_type_stall_figures_beat_incorrect_sim_design_labels():
+    """X-Plane's C90B reports design stalls of 100/90 kt while Laminar's
+    own manual publishes 89/76. The wrong labels raised the flap-down
+    speed floor above the real 100-kt approach speed in live LECO validation."""
+    from meridianatc.atc.envelope_model import resolve_envelope
+    state = SimpleNamespace(design_vs0_kt=90.0, design_vs1_kt=100.0,
+                            total_weight_lb=0.0, max_gross_weight_lb=0.0)
+    env = resolve_envelope(icao="BE9L", state=state)
+    assert env.vs1_kt == pytest.approx(89.0)
+    assert env.vs0_kt == pytest.approx(76.0)
+
+
 def test_msfs_cruise_alt_is_the_operational_ceiling_under_the_certified_one():
     fo = _fo("airliner")
     state = _state(service_ceiling_ft=43000.0, design_cruise_alt_ft=37000.0)
     assert fo._limits(state)["ceiling_ft"] == pytest.approx(37000.0)
     assert fo._safe_altitude(state, 39000.0) == pytest.approx(37000.0)
+

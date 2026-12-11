@@ -1,0 +1,44 @@
+Versión de MSBuild 17.14.60+43b635718 para .NET Framework
+
+Versión de MSBuild 17.14.60+43b635718 para .NET Framework
+
+  1>Checking Build System
+  Building Custom Rule C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/lib/XPMP2/CMakeLists.txt
+  cmake_pch.cxx
+  2D.cpp
+  AIMultiplayer.cpp
+  Aircraft.cpp
+  Contrail.cpp
+  CSLCopy.cpp
+  CSLModels.cpp
+  Map.cpp
+  Network.cpp
+  RelatedDoc8643.cpp
+  Remote.cpp
+  Sound.cpp
+  Utilities.cpp
+  XPMPMultiplayer.cpp
+  Generando código...
+  XPMP2.vcxproj -> C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\build\lib\XPMP2\Release\XPMP2.lib
+  Building Custom Rule C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/CMakeLists.txt
+  Plugin.cpp
+C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\lib\XPMP2\inc\XPMPMultiplayer.h(848,27): warning C4996: 'XPMPRenderPlanes_f': Unsupported, will not be called [C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\build\MeridianATC.vcxproj]
+  (compilando archivo de origen "../src/Plugin.cpp")
+  
+C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\src\Plugin.cpp(596,10): warning C4459: la declaración de 'aircraft' oculta la declaración global [C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\build\MeridianATC.vcxproj]
+      C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\src\Plugin.cpp(241,57):
+      vea la declaración de '`anonymous-namespace'::aircraft'
+  
+     Creando biblioteca C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/build/Release/MeridianATC.lib y objeto C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/build/Release/MeridianATC.exp
+  MeridianATC.vcxproj -> C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\build\MeridianATC\win_x64\MeridianATC.xpl
+  Building Custom Rule C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/CMakeLists.txt
+  TrafficTests.cpp
+  meridian_protocol_tests.vcxproj -> C:\Users\marti\Downloads\Repos\MeridianATC\xplane\plugin\build\Release\meridian_protocol_tests.exe
+  Building Custom Rule C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/CMakeLists.txt
+Test project C:/Users/marti/Downloads/Repos/MeridianATC/xplane/plugin/build
+    Start 1: traffic_protocol
+1/1 Test #1: traffic_protocol .................   Passed    0.28 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Total Test time (real) =   0.39 sec

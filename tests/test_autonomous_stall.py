@@ -138,6 +138,18 @@ def test_the_recovery_pushes_powers_and_levels_the_wings():
     assert fo._dir.aileron.call_args.args[0] == pytest.approx(-0.45)
 
 
+def test_the_recovery_does_not_release_the_nose_into_a_power_balloon():
+    """LOWS/LECO live King Air: at 1.05 Vs the old recovery centred the
+    elevator and added full power; the torque/trim ballooned +40 degrees
+    into the next stall. Speed merely trending back is not license to
+    stop holding the nose down while it is still high."""
+    fo = _fo()
+    state = _airborne(stall_warning=False, indicated_airspeed_kt=200.0,
+                      pitch_deg=12.0)
+    fo._fly_stall_recovery(state, now=10.0)
+    fo._dir.elevator.assert_called_with(-0.45)
+
+
 def test_the_wings_level_ask_caps_at_a_firm_rate():
     fo = _fo()
     fo._fly_stall_recovery(_airborne(bank_deg=-80.0), now=10.0)
@@ -200,3 +212,15 @@ def test_every_trigger_kind_names_what_called_it():
         indicated_airspeed_kt=120.0, design_vs1_kt=130.0,
         altitude_agl_ft=8.0)) == ""
     assert fo._stall_trigger(_airborne()) == ""
+
+def test_the_recovery_pulls_out_of_a_dive_once_the_wing_flies():
+    """LECO live: holding the nose down until 1.15 Vs trapped the King Air
+    in a 2,400 fpm dive at 90 kt. Once the wing is flying, a steep dive is
+    eased out rather than deepened."""
+    fo = _fo()
+    fo._limits = lambda state: {"stall_kt": 80.0}
+    state = _airborne(stall_warning=False, indicated_airspeed_kt=90.0,
+                      pitch_deg=-14.0, altitude_agl_ft=1000.0)
+    fo._fly_stall_recovery(state, now=10.0)
+    assert fo._dir.elevator.call_args.args[0] > 0.0
+    fo._dir.throttle.assert_called_with(1.0)

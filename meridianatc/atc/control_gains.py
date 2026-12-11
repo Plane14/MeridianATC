@@ -70,7 +70,11 @@ class RotorGains:
 # bang-bang under a tick or two of lag, which is the apron weave.
 
 AIRLINER_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.008, ki=0.004, deadband=3.0,
+    # Speed control is a slow, lagged energy loop: a five-knot miss is a
+    # small lever change and time, not a ten-per-cent kick. The derivative
+    # damps the acceleration swing that otherwise turns that kick into a
+    # power/speed porpoise.
+    throttle=PidTerms(kp=0.005, ki=0.0015, kd=0.006, deadband=4.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.5),
     steer=PidTerms(kp=1.0 / 36.0, ki=0.002, kd=1.0 / 9.0,
                    low=-0.5, high=0.5, wrap=360.0),
@@ -86,7 +90,7 @@ AIRLINER_GAINS = FixedWingGains(
 )
 
 TURBOPROP_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.010, ki=0.005, deadband=3.0,
+    throttle=PidTerms(kp=0.006, ki=0.002, kd=0.007, deadband=4.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.6),
     steer=PidTerms(kp=1.0 / 36.0, ki=0.003, kd=1.0 / 10.0,
                    low=-0.5, high=0.5, wrap=360.0),
@@ -102,7 +106,7 @@ TURBOPROP_GAINS = FixedWingGains(
 )
 
 LIGHT_GAINS = FixedWingGains(
-    throttle=PidTerms(kp=0.012, ki=0.006, deadband=3.0,
+    throttle=PidTerms(kp=0.007, ki=0.0025, kd=0.008, deadband=3.0,
                       integral_cap=1.0, low=0.05, high=0.97, slew=0.7),
     steer=PidTerms(kp=1.0 / 60.0, ki=0.004, kd=1.0 / 14.0,
                    low=-0.5, high=0.5, wrap=360.0),
@@ -151,8 +155,8 @@ DEFAULT_ROTOR_GAINS = RotorGains(
     cyclic=PidTerms(kp=30.0, ki=2.0, kd=12.0, deadband=1.0,
                     integral_cap=2000.0, low=-6000.0, high=6000.0,
                     slew=20000.0),
-    pedals=PidTerms(kp=8.0, ki=0.4, kd=3.0, deadband=0.5,
-                    integral_cap=1500.0, low=-5000.0, high=5000.0,
+    pedals=PidTerms(kp=16.0, ki=0.25, kd=10.0, deadband=0.5,
+                    integral_cap=500.0, low=-5000.0, high=5000.0,
                     slew=20000.0, wrap=360.0),
     rotor=PidTerms(kp=2.0, ki=0.3, kd=0.5, deadband=1.5,
                    integral_cap=20.0, low=-10.0, high=35.0, slew=30.0),
@@ -167,8 +171,8 @@ _TWIN_ROTOR_GAINS = RotorGains(
     cyclic=PidTerms(kp=24.0, ki=1.6, kd=14.0, deadband=1.0,
                     integral_cap=2000.0, low=-6000.0, high=6000.0,
                     slew=18000.0),
-    pedals=PidTerms(kp=6.5, ki=0.3, kd=4.0, deadband=0.5,
-                    integral_cap=1500.0, low=-5000.0, high=5000.0,
+    pedals=PidTerms(kp=13.0, ki=0.2, kd=12.0, deadband=0.5,
+                    integral_cap=500.0, low=-5000.0, high=5000.0,
                     slew=18000.0, wrap=360.0),
     rotor=PidTerms(kp=1.8, ki=0.25, kd=0.6, deadband=1.5,
                    integral_cap=20.0, low=-10.0, high=35.0, slew=28.0),
@@ -182,12 +186,16 @@ _ROTOR_GAINS: dict[str, RotorGains] = {
     "A139": _TWIN_ROTOR_GAINS,
     "AS32": _TWIN_ROTOR_GAINS,
     "AS50": _TWIN_ROTOR_GAINS,
+    "AS55": _TWIN_ROTOR_GAINS,
     "B412": _TWIN_ROTOR_GAINS,
+    "EC25": _TWIN_ROTOR_GAINS,
     "EC30": _TWIN_ROTOR_GAINS,
     "EC35": _TWIN_ROTOR_GAINS,
     "EC45": _TWIN_ROTOR_GAINS,
     "H145": _TWIN_ROTOR_GAINS,
     "H160": _TWIN_ROTOR_GAINS,
+    "H47": _TWIN_ROTOR_GAINS,
+    "S64": _TWIN_ROTOR_GAINS,
     "S76": _TWIN_ROTOR_GAINS,
 }
 

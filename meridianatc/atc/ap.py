@@ -41,7 +41,7 @@ from __future__ import annotations
 import logging
 import time
 
-from ..sim.models import XP_READ_ALIASES
+from ..sim.adapters import adapter_for
 
 log = logging.getLogger(__name__)
 
@@ -54,7 +54,8 @@ AXIS_MAX = 16384
 
 def _axis(position: float) -> int:
     """A -1..1 control position in the simulator's axis units."""
-    return int(round(max(-1.0, min(1.0, position)) * AXIS_MAX))
+    raw = int(round(max(-1.0, min(1.0, position)) * AXIS_MAX))
+    return max(AXIS_MIN, min(-AXIS_MIN, raw))
 
 
 class FlightDirector:
@@ -84,6 +85,10 @@ class FlightDirector:
     def _model(self) -> str:
         return str(getattr(self.sim, "_model", "") or "")
 
+    @property
+    def _adapter(self):
+        return adapter_for(self._model, self)
+
     def _lvar(self, name: str, value: float) -> bool:
         """One MSFS local variable, for the add-on whose FCU is L: driven."""
         return self.write("L:" + name, float(value))
@@ -96,88 +101,19 @@ class FlightDirector:
         return values.get("alias:" + attr)
 
     def _colimata_path(self, attr: str) -> str:
+        from ..sim.models import XP_READ_ALIASES
         entry = XP_READ_ALIASES.get("colimata_concorde", {}).get(attr)
         return entry[0] if entry else ""
 
-    def _colimata_write(self, attr: str, on: bool) -> bool:
-        """Write one of Colimata's writable ``sw_`` switches directly.
-
-        Only the switch-position family is a valid direct-write target:
-        ``button_`` entries are the pushbuttons behind the toggle commands
-        and ``lgt_`` entries are read-only lamps. X-Plane cannot tell us
-        whether one fire-and-forget DREF write was accepted, so mistaking
-        either of those for a writable switch would suppress the command
-        that actually works.
-        """
-        path = self._colimata_path(attr)
-        writer = getattr(self.sim, "_dref", None)
-        if not path or "_sw_" not in path or not callable(writer):
-            return False
-        try:
-            ok = bool(writer(path, 1.0 if on else 0.0))
-        except Exception:
-            return False
-        if ok:
-            self._colimata_sent[attr] = bool(on)
-        return ok
-
-    def _colimata_target(self, path: str, value: float) -> bool:
-        """Write one Colimata selector window or instrument bug."""
-        writer = getattr(self.sim, "_dref", None)
-        if not callable(writer):
-            return False
-        try:
-            return bool(writer(path, float(value)))
-        except (TypeError, ValueError, OverflowError):
-            return False
-
-    def _colimata_toggle(self, attr: str, command: str, on: bool) -> bool:
-        """Set one Colimata latching control to ``on``.
-
-        The switch datarefs are subscribed as model aliases. A matching
-        readback needs no write; a mismatch is written directly. The
-        vendor's ``*_TOGGLE`` command remains the fallback for a control
-        whose dataref does not accept direct writes.
-        """
-        current = self._xp_alias(attr)
-        if current is not None and bool(current) == bool(on):
-            self._colimata_sent[attr] = bool(on)
-            return True
-        if self._colimata_write(attr, on):
-            return True
-        if current is None and self._colimata_sent.get(attr) == bool(on):
-            return True
-        if current is None and not on and attr not in self._colimata_sent:
-            # A blind "off" press on a toggle can be the press that turns
-            # the mode on. Until a readback or an earlier press says the
-            # mode was ever engaged, off is the safe assumption; the next
-            # tick's subscription can still correct it.
-            return True
-        return self._colimata_press(attr, command, on)
-
-    def _colimata_press(self, attr: str, command: str, on: bool) -> bool:
-        sender = getattr(self.sim, "_command", None)
-        if not callable(sender):
-            return False
-        try:
-            ok = bool(sender(command))
-        except Exception:
-            return False
-        if ok:
-            self._colimata_sent[attr] = bool(on)
-        return ok
-
-    def _dcd_mode(self, variable: str, mode: int, on: bool = True) -> bool:
-        """Set a DC Designs FCU mode variable, keeping its display in step."""
-        return self._lvar(variable, mode if on else 0)
-
-    def _dcd_write_bugs(self, *, heading=None, altitude=None, speed=None) -> None:
-        if heading is not None:
-            self._lvar("HDG_AP_VALUE", heading % 360.0)
-        if altitude is not None:
-            self._lvar("ALT_AP_VALUE", altitude)
-        if speed is not None:
-            self._lvar("IAS_AP_VALUE", speed)
+    def _engine_slots(self) -> range:
+        """1-based engine slots: at least 4 (legacy multi-engine), up to max_engines."""
+        cap = getattr(getattr(self.sim, "capabilities", None), "max_engines", 16) or 16
+        state_count = int(getattr(getattr(self.sim, "_state", None), "engine_count", 0) or 0)
+        if not state_count:
+            with_lock = getattr(self.sim, "_values", None)
+            if isinstance(with_lock, dict):
+                state_count = int(with_lock.get("engine_count", 0) or 0)
+        return range(1, max(4, min(int(cap), state_count or 4)) + 1)
 
     # The most a continuous axis may move per second. The original loop
     # ran four times a second and walked 0.2 a call; the control lane now
@@ -186,11 +122,12 @@ class FlightDirector:
     # travel at every cadence.
     _AXIS_SLEW_PER_S = 0.8
 
-    def _slewing(self, axis: bytes, position: float) -> float:
+    def _slewing(self, axis: bytes, position: float,
+                 immediate: bool = False) -> float:
         """The demand walked toward, at most the elapsed time allows."""
         now = time.monotonic()
         prev = self._axis_pos.get(axis)
-        if prev is None:
+        if immediate or prev is None:
             pos = position
         else:
             elapsed = max(0.0, now - self._axis_at.get(axis, now))
@@ -206,6 +143,12 @@ class FlightDirector:
     def reset(self) -> None:
         """A new leg: nothing is assumed engaged until it is asked for."""
         self._sent.clear()
+        self._axis_pos.clear()
+        self._axis_at.clear()
+        self._colimata_sent.clear()
+        adapter = self._adapter
+        if adapter is not None:
+            adapter.reset()
 
     def send(self, name: bytes, value: int = 0) -> bool:
         """One event, through the source's map-once-and-probe path."""
@@ -248,28 +191,11 @@ class FlightDirector:
         simulator's lever and surface variables live in named units, and
         the wrong one is a value off by a hundred.
         """
-        if self._model == "colimata_concorde":
-            # Checklist and weather code speaks the simulator-wide system
-            # names. The Colimata aircraft does not wire those stock
-            # actuators to its cockpit, so translate the system asks here
-            # before they can disappear into unused X-Plane datarefs.
-            from . import colimata
-            name = str(variable).upper().replace("_", " ")
-            base = name.rsplit(":", 1)[0] if ":" in name else name
-            on = bool(value)
-            if base in ("ENG ANTI ICE", "GENERAL ENG ANTI ICE POSITION"):
-                return colimata.engine_anti_ice(self, on)
-            if base == "WINDSHIELD DEICE SWITCH":
-                return colimata.window_heat(self, on)
-            if base in ("PANEL ANTI ICE SWITCH", "PITOT HEAT SWITCH"):
-                return colimata.probe_heat(self, on)
-            if base in ("CABIN NO SMOKING ALERT SWITCH",
-                        "CABIN SEATBELTS ALERT SWITCH"):
-                return colimata.signs(self, on)
-            if base == "OXYGEN SWITCH":
-                return colimata.oxygen(self, on)
-            if base == "HYDRAULIC SWITCH":
-                return colimata.hydraulic_pumps(self, on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.write_system(variable, value)
+            if res is not None:
+                return res
         if self.sim is None or not hasattr(self.sim, "set_variable"):
             return False
         try:
@@ -296,31 +222,22 @@ class FlightDirector:
         are the explicit setters; the toggle stands as the last fallback
         for a sim that never mapped them.
         """
-        if self._model == "dcd_concorde":
-            self._lvar("XMLVAR_Autopilot_1_Status", 1.0 if on else 0.0)
-        if self._model == "colimata_concorde":
-            if on:
-                if self._xp_alias("autopilot") or self._xp_alias("autopilot2"):
-                    return True
-                return self._colimata_toggle(
-                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", True)
-            ok = True
-            if self._xp_alias("autopilot") or self._colimata_sent.get("autopilot"):
-                ok = self._colimata_toggle(
-                    "autopilot", "Colimata/Concorde_FXP/AP/AP1_main_TOGGLE", False) and ok
-            if self._xp_alias("autopilot2") or self._colimata_sent.get("autopilot2"):
-                ok = self._colimata_toggle(
-                    "autopilot2", "Colimata/Concorde_FXP/AP/AP2_main_TOGGLE", False) and ok
-            return ok
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.autopilot(on)
+            if res is not None:
+                return res
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
         return ok or self.send(b"AP_MASTER", 0)
 
     def flight_director(self, on: bool = True) -> bool:
         """The flight director, set rather than toggled where a variable
         or explicit event exists; ``TOGGLE_FLIGHT_DIRECTOR`` last."""
-        if self._model == "colimata_concorde":
-            return self._colimata_write("con_ap_fd1", on) or self._colimata_toggle(
-                "con_ap_fd1", "Colimata/Concorde_FXP/AP/Flight_director_1", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.flight_director(on)
+            if res is not None:
+                return res
         ok = self.write("AUTOPILOT FLIGHT DIRECTOR ACTIVE", 1.0 if on else 0.0)
         return ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
 
@@ -329,40 +246,29 @@ class FlightDirector:
 
     # -- lateral -----------------------------------------------------------
 
-    def heading(self, degrees: float) -> bool:
-        """Command a heading through the heading bug and HDG hold.
-
-        ``AP_HEADING_BUG_SET_EX1`` is the MSFS 2024 setter: the parameter
-        is the heading scaled by 16384/360 with the slot index in [1],
-        which this single-DWORD send leaves at its default. The older
-        ``AP_HDG_VAR_SET`` name is tried after it for sims that still map
-        it, and ``HEADING_BUG_SET`` last of all.
-        """
-        if self._model == "dcd_concorde":
-            self._dcd_write_bugs(heading=degrees)
-            self._dcd_mode("AP_LAT_MODE", 2, True)
-        if self._model == "colimata_concorde":
-            # Selected heading is TRK/HDG with the rotary pulled to HDG;
-            # HDG HOLD only freezes the heading already being flown.
-            target = round(degrees % 360.0)
-            self._colimata_target(
-                "Colimata/CON_AP_sw_ap1_hdg_trk_DISPLAY_i", target)
-            self._colimata_target(
-                "Colimata/CON_AP_sw_ap2_hdg_trk_DISPLAY_i", target)
-            self._colimata_target(
-                "Colimata/CON_AP_sw_ap1_hdg_trk_to_i", 1.0)
-            self._colimata_target(
-                "Colimata/CON_AP_sw_ap2_hdg_trk_to_i", 1.0)
-            self._colimata_toggle(
-                "con_ap_hdg", "Colimata/Concorde_FXP/AP/AP_HDG_hold_TOGGLE", False)
-            self._colimata_toggle(
-                "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE", True)
+    def heading_bug(self, degrees: float) -> bool:
+        """Set the heading bug WITHOUT engaging HDG hold mode."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.heading_bug(degrees)
+            if res is not None:
+                return bool(res)
         bug = int(round((degrees % 360.0) * AXIS_MAX / 360.0))
         ok = self.send(b"AP_HEADING_BUG_SET_EX1", bug)
         if not ok:
             ok = self.send(b"AP_HDG_VAR_SET", int(round(degrees)) % 360)
         if not ok:
             ok = self.send(b"HEADING_BUG_SET", int(round(degrees)) % 360)
+        return ok
+
+    def heading(self, degrees: float) -> bool:
+        """Command a heading through the heading bug and HDG hold."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.heading(degrees)
+            if res is not None:
+                return bool(res)
+        ok = self.heading_bug(degrees)
         self.send(b"AP_HDG_HOLD_ON", 0)
         return ok
 
@@ -373,11 +279,11 @@ class FlightDirector:
         needle before the hold is asked to fly it."""
         if on:
             self.write("GPS DRIVES NAV1", 1.0)
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LAT_MODE", 7, on)
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_ins", "Colimata/Concorde_FXP/AP/AP_INS_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.nav(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
@@ -403,58 +309,47 @@ class FlightDirector:
 
     def altitude(self, feet: float) -> bool:
         """The altitude bug, in feet (``AP_ALT_VAR_SET_ENGLISH``)."""
-        if self._model == "dcd_concorde":
-            self._dcd_write_bugs(altitude=feet)
-        if self._model == "colimata_concorde":
-            writer = getattr(self.sim, "_dref", None)
-            if callable(writer):
-                writer("Colimata/CON_AP_sw_ALT_select_ft_i", int(round(feet)))
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.altitude(feet)
+            if res is not None:
+                return bool(res)
         self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
         return True
 
     def alt_hold(self, on: bool = True) -> bool:
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_VERT_MODE", 1, on)
-        if self._model == "colimata_concorde":
-            if on:
-                # ALT ACQ flies the selected altitude; ALT HOLD merely
-                # freezes the altitude already being flown.
-                self._colimata_toggle(
-                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE", False)
-                self._colimata_toggle(
-                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE", True)
-            else:
-                self._colimata_toggle(
-                    "con_ap_alt_acq", "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE", False)
-                self._colimata_toggle(
-                    "con_ap_alt", "Colimata/Concorde_FXP/AP/AP_ALT_hold_TOGGLE", False)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.alt_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
         """A vertical-speed command, feet a minute."""
-        if self._model == "dcd_concorde":
-            self._lvar("AP_PIT_HOLD_FPM", fpm)
-        if self._model == "colimata_concorde":
-            self._colimata_target(
-                "Colimata/CON_IP_VSI_BUG_1kft_p_min_f", fpm / 1000.0)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.vertical_speed(fpm)
+            if res is not None:
+                return bool(res)
         self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
         return True
 
     def vs_hold(self, on: bool = True) -> bool:
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_VERT_MODE", 7, on)
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_vs", "Colimata/Concorde_FXP/AP/AP_VERT_SPEED_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.vs_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
         """The managed climb/descent: power for the profile, airspeed held."""
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_VERT_MODE", 5, on)
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_max_climb", "Colimata/Concorde_FXP/AP/AP_MAX_CLIMB_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.level_change(on)
+            if res is not None:
+                return bool(res)
         name = (b"FLIGHT_LEVEL_CHANGE_ON" if on
                 else b"FLIGHT_LEVEL_CHANGE_OFF")
         return self.send(name, 0)
@@ -467,9 +362,11 @@ class FlightDirector:
         return self.send(b"AP_WING_LEVELER_ON" if on else b"AP_WING_LEVELER_OFF", 0)
 
     def pitch_leveler(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_pitch", "Colimata/Concorde_FXP/AP/AP_PITCH_hold_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.pitch_leveler(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_PITCH_LEVELER_ON" if on else b"AP_PITCH_LEVELER_OFF", 0)
 
     def radio_altitude(self, on: bool = True) -> bool:
@@ -478,40 +375,40 @@ class FlightDirector:
     # -- speed -------------------------------------------------------------
 
     def speed(self, knots: float) -> bool:
-        """Indicated airspeed bug.
-
-        The SDK documents ``AP_SPD_VAR_SET``'s value in whole knots and
-        ``AP_SPD_VAR_SET_EX1``'s in hundredths of a knot -- the EX1
-        variant keeps the decimal part the plain event would round
-        away. Both are tried, the precise one first, because a sim
-        without it should still get its 140 rather than 1.4.
-        """
-        if self._model == "dcd_concorde":
-            self._dcd_write_bugs(speed=knots)
-        if self._model == "colimata_concorde":
-            self._colimata_target(
-                "Colimata/CON_AP_sw_AT_knots_i", round(knots))
-        self.send(b"AP_SPD_VAR_SET", int(round(knots)))
-        self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
+        """Indicated airspeed bug."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.speed(knots)
+            if res is not None:
+                return bool(res)
+        if abs(knots - round(knots)) > 0.05:
+            ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
+            if not ok:
+                ok = self.send(b"AP_SPD_VAR_SET", int(round(knots)))
+            return ok
+        ok = self.send(b"AP_SPD_VAR_SET", int(round(knots)))
+        if not ok:
+            ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
         return True
 
     def airspeed_hold(self, on: bool = True) -> bool:
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LONG_MODE", 1, on)
-        if self._model == "colimata_concorde":
-            # The dialled speed is flown through the IAS hold: while the
-            # aeroplane is away from it the mode is acquisition, at the
-            # target the same control holds it.
-            self._colimata_toggle(
-                "con_ap_ias", "Colimata/Concorde_FXP/AP/AP_IAS_h_byap_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.airspeed_hold(on)
+            if res is not None:
+                return bool(res)
+        if on:
+            controls = getattr(self.sim, "_controls", None)
+            if controls is not None and hasattr(controls, "release_override"):
+                controls.release_override("override_throttles")
         return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LONG_MODE", 3, on)
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_mach", "Colimata/Concorde_FXP/AP/AP_M_h_byap_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.mach_hold(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_MACH_ON" if on else b"AP_MACH_OFF", 0)
 
     # -- approach ----------------------------------------------------------
@@ -521,11 +418,11 @@ class FlightDirector:
             # The needles, not the flight plan: a GPS still driving NAV1
             # has the hold tracking legs instead of the localizer.
             self.write("GPS DRIVES NAV1", 0.0)
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LAT_MODE", 8, on)
-        if self._model == "colimata_concorde":
-            self._colimata_toggle(
-                "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.localizer(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
 
     def approach(self, on: bool = True) -> bool:
@@ -534,26 +431,11 @@ class FlightDirector:
             # As the localizer: APR follows the CDI's source, and the
             # source is the radio, not the GPS flight plan.
             self.write("GPS DRIVES NAV1", 0.0)
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LAT_MODE", 9, on)
-            self._dcd_mode("AP_VERT_MODE", 11, on)
-        if self._model == "colimata_concorde":
-            if on:
-                # Concorde has no single modern APP mode: VOR/LOC is
-                # lateral guidance and GLIDE is the vertical half.
-                self._colimata_toggle(
-                    "con_ap_trk_hdg", "Colimata/Concorde_FXP/AP/AP_TRK_HDG_TOGGLE", False)
-                self._colimata_toggle(
-                    "con_ap_ins", "Colimata/Concorde_FXP/AP/AP_INS_TOGGLE", False)
-                self._colimata_toggle(
-                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", True)
-                self._colimata_toggle(
-                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE", True)
-            else:
-                self._colimata_toggle(
-                    "con_ap_vorloc", "Colimata/Concorde_FXP/AP/AP_VOR_LOC_TOGGLE", False)
-                self._colimata_toggle(
-                    "con_ap_glide", "Colimata/Concorde_FXP/AP/AP_GLIDE_TOGGLE", False)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.approach(on)
+            if res is not None:
+                return bool(res)
         return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------
@@ -561,20 +443,22 @@ class FlightDirector:
     def autothrottle_arm(self) -> bool:
         """Arm the autothrottle, once: ``AUTO_THROTTLE_ARM`` is a toggle,
         so asking twice is asking to disarm."""
-        if self._model == "colimata_concorde":
-            if self._xp_alias("con_ap_at1") or self._xp_alias("con_ap_at2"):
-                return True
-            return self._colimata_write("con_ap_at1", True) or self._colimata_toggle(
-                "con_ap_at1", "Colimata/Concorde_FXP/AP/AT1_main_TOGGLE", True)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.autothrottle_arm()
+            if res is not None:
+                return res
         return self.once("autothrottle_armed", b"AUTO_THROTTLE_ARM", 0)
 
     def autothrottle_disconnect(self) -> bool:
         """Disconnect, explicitly: the disconnect event only ever
         switches the autothrottle off."""
         self.forget("autothrottle_armed")
-        if self._model == "colimata_concorde":
-            ok = self._colimata_write("con_ap_at1", False)
-            return self._colimata_write("con_ap_at2", False) or ok
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.autothrottle_disconnect()
+            if res is not None:
+                return res
         return self.send(b"AUTO_THROTTLE_DISCONNECT", 0)
 
     def toga(self, on: bool = True) -> bool:
@@ -592,17 +476,11 @@ class FlightDirector:
     def go_around(self) -> bool:
         """The TO/GA press itself, where the model has the switch: the
         autopilot's go-around mode and the autothrottle's, together."""
-        if self._model == "dcd_concorde":
-            self._dcd_mode("AP_LAT_MODE", 11, True)
-            self._dcd_mode("AP_VERT_MODE", 13, True)
-            self._dcd_mode("AP_LONG_MODE", 10, True)
-        if self._model == "colimata_concorde":
-            # Go-around is the momentary mode press, not a latching
-            # selector left held down.
-            sender = getattr(self.sim, "_command", None)
-            if callable(sender) and sender(
-                    "Colimata/Concorde_FXP/AP/AP_GO_AROUND_TOGGLE"):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.go_around()
+            if res is not None:
+                return res
         return self.toga(True)
 
     def throttle(self, position: float) -> bool:
@@ -615,66 +493,43 @@ class FlightDirector:
         # per-call step here made the same lever move several times faster
         # on a fast control loop and slammed a turboprop's fuel unit.
         position = max(0.0, min(1.0, position))
-        if self._model == "colimata_concorde":
-            # The stock actuator alone leaves Colimata's own quadrant at
-            # idle; move the panel levers too, then keep the stock writes
-            # below for the engine channel X-Plane does honour.
-            from . import colimata
-            colimata.throttles(self, position)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.throttle(position)
+            if res is not None:
+                return bool(res)
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
-            # The simulator's lever variable is "Percent over 100" --
-            # the same fraction this method takes, so that unit is asked
-            # for first. A source without named units (X-Plane's table
-            # takes the 0..100 it always did) answers False and gets the
-            # percent value it expects. Guessing the scale got a 0.57
-            # lever read back as 5700% and the engine pinned to the
-            # stop on every taxi call.
+        for engine in slots:
             name = f"GENERAL ENG THROTTLE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # ``AXIS_THROTTLE_SET`` puts the engine index in parameter [0],
-        # which a one-DWORD send cannot reach -- the value would land in
-        # the index slot. ``THROTTLE_SET``'s single value is the right
-        # shape here; the numbered axes cover a model that takes only
-        # per-engine commands -- and those axes are signed like a
-        # joystick's, where the unipolar value asks 50% for idle.
         value = int(round(position * 16383.0))
         ok = self.send(b"THROTTLE_SET", value)
         axis = int(round(-16383.0 + position * 32766.0))
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"AXIS_THROTTLE{engine}_SET".encode(), axis):
                 ok = True
         return ok
 
     def prop(self, position: float) -> bool:
-        """The propeller levers, 0..1 of travel: 0 feathered, 1 full
-        forward. Written the way the throttles are -- every engine's
-        lever variable, so a twin whose second prop was left at low
-        pitch follows the first instead of governing that engine to a
-        propeller that cannot make power. A model that takes no lever
-        variable gets the events, like the throttles' fallback: without
-        them the prop levers stay wherever the pilot's quadrant is
-        parked and the engines make no thrust anyone can taxi on."""
+        """The propeller levers, 0..1 of travel: 0 feathered, 1 full forward."""
         position = max(0.0, min(1.0, position))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"GENERAL ENG PROPELLER LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # The prop events are signed like the stick's axes: -16383 the
-        # floor, +16383 full forward. At full forward -- the only place
-        # a prop lever is ever asked to go -- either scale ends at the
-        # same stop.
         axis = int(round(-16383.0 + position * 32766.0))
         ok = self.send(b"PROP_PITCH_SET", axis)
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"PROP_PITCH{engine}_SET".encode(), axis):
                 ok = True
         if self.send(b"AXIS_PROPELLER_SET", axis):
@@ -682,45 +537,30 @@ class FlightDirector:
         return ok
 
     def mixture(self, position: float) -> bool:
-        """The mixture levers, 0..1 of travel: 0 cut-off, 1 full rich.
-        Every engine -- writing only the first leaves a twin's second
-        engine on whatever the pilot's quadrant last said. The events
-        stand under the variables for the same reason the throttle's
-        do: a lever the variable cannot reach still has to move."""
+        """The mixture levers, 0..1 of travel: 0 cut-off, 1 full rich."""
         position = max(0.0, min(1.0, position))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"GENERAL ENG MIXTURE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
-        # ``MIXTURE_SET`` and its numbered forms take 0..16383.
         value = int(round(position * 16383.0))
         ok = self.send(b"MIXTURE_SET", value)
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"MIXTURE{engine}_SET".encode(), value):
                 ok = True
         return ok
 
     def condition(self, detent: float) -> bool:
-        """The condition levers, as stops: 0 cut-off, 1 low idle, 2
-        high idle -- the turboprop's third lever, fuel cock and idle
-        speed select in one handle.
-
-        Every engine, the way the throttles and mixtures do it: a twin
-        whose second lever was left at cut-off starves the engine the
-        first lever just started. The variable is an enum on the sims
-        that publish it; where it does not reach the lever -- add-ons
-        that drive it through their own variables, or models whose
-        mixture channel doubles as the condition lever -- the fallbacks
-        do the work the stop itself does: the fuel valve carries the
-        cut-off edge, and a full-rich mixture write is high idle on the
-        models where the red knob is the lever."""
+        """The condition levers, as stops: 0 cut-off, 1 low idle, 2 high idle."""
         detent = max(0.0, min(2.0, float(detent)))
+        slots = self._engine_slots()
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             name = f"TURB ENG CONDITION LEVER POSITION:{engine}"
             if self.write(name, detent, unit="Enum") \
                     or self.write(name, detent):
@@ -728,7 +568,7 @@ class FlightDirector:
         if ok:
             return True
         ok = False
-        for engine in range(1, 5):
+        for engine in slots:
             if self.send(f"SET_FUEL_VALVE_ENG{engine}".encode(),
                          1 if detent > 0 else 0):
                 ok = True
@@ -750,21 +590,34 @@ class FlightDirector:
 
     # -- flight controls, for the moments the AP cannot fly -----------------
 
-    def aileron(self, position: float) -> bool:
+    def aileron(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right."""
         return self.send(b"AILERON_SET",
-                         _axis(self._slewing(b"AILERON", position)))
+                         _axis(self._slewing(b"AILERON", position,
+                                             immediate=immediate)))
 
-    def elevator(self, position: float) -> bool:
+    def elevator(self, position: float, immediate: bool = False) -> bool:
         """-1 full down .. +1 full up (a pull is positive)."""
         return self.send(b"ELEVATOR_SET",
-                         _axis(self._slewing(b"ELEVATOR", position)))
+                         _axis(self._slewing(b"ELEVATOR", position,
+                                             immediate=immediate)))
 
-    def rudder(self, position: float) -> bool:
+    def rudder(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right; ignored where gyro controls
         are enabled, which is the pilot's own business then."""
         return self.send(b"AXIS_RUDDER_SET",
-                         _axis(self._slewing(b"RUDDER", position)))
+                         _axis(self._slewing(b"RUDDER", position,
+                                             immediate=immediate)))
+
+    def offload_elevator_trim(self, elevator_cmd: float,
+                              trim_now: float | None = None,
+                              step_scale: float = 0.15) -> bool:
+        """Gradually transfer sustained elevator stick force to pitch trim."""
+        if abs(elevator_cmd) < 0.06:
+            return False
+        base = float(trim_now) if trim_now is not None else 0.0
+        target = max(-1.0, min(1.0, base + elevator_cmd * step_scale))
+        return self.trim_elevator(target)
 
     def trim_elevator(self, position: float) -> bool:
         """-1 full nose-down .. +1 full nose-up.
@@ -814,10 +667,14 @@ class FlightDirector:
         """
         position = self._slewing(b"STEERING", position)
         value = int(round(max(-1.0, min(1.0, position)) * 16383.0))
-        ok = self.send(b"STEERING_SET", value)
-        return self.send(b"AXIS_STEERING_SET", _axis(position)) or ok
+        return (self.send(b"STEERING_SET", value)
+                or self.send(b"AXIS_STEERING_SET", _axis(position)))
 
     def center_controls(self) -> bool:
+        now = time.monotonic()
+        for axis in (b"ELEVATOR", b"AILERON", b"RUDDER", b"STEERING"):
+            self._axis_pos[axis] = 0.0
+            self._axis_at[axis] = now
         ok = self.send(b"CENTER_AILER_RUDDER", 0)
         self.send(b"ELEVATOR_SET", 0)
         return ok
@@ -832,12 +689,11 @@ class FlightDirector:
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
-        if self._model == "colimata_concorde":
-            # Concorde has no flaps. The profile's flap numbers are nose
-            # positions: 0 retracted is visor up / nose up in cruise,
-            # takeoff is visor down / nose 5°, landing is nose 12.5°.
-            from . import colimata
-            return colimata.nose_for_flap_position(self, position)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.flaps(position)
+            if res is not None:
+                return res
         position = max(0.0, min(1.0, position))
         ok = self.send(b"FLAPS_SET", int(round(position * 16383.0)))
         if not ok:
@@ -846,12 +702,11 @@ class FlightDirector:
         return ok
 
     def gear(self, down: bool) -> bool:
-        if self._model == "colimata_concorde":
-            # The plugin publishes explicit up/down commands, which
-            # cannot be misread as a toggle the way the stock events can.
-            from . import colimata
-            if colimata.gear(self, down):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.gear(down)
+            if res is not None:
+                return res
         return self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
 
     def gear_set(self, position: float) -> bool:
@@ -868,53 +723,72 @@ class FlightDirector:
         return self.send(b"SPOILERS_SET", int(round(position * 16383.0)))
 
     def cowl_flaps(self, position: float, engine: int | None = None) -> bool:
-        """The cowl-flap levers, 0 closed .. 1 full open.
-
-        Per-engine ``RECIP ENG COWL FLAP POSITION:n`` percent first --
-        the variable exists only on air-cooled piston models that carry
-        the levers, which is exactly the set the caller wants to reach --
-        then the ``COWLFLAPn_SET`` axis events (0..16383) for a model
-        that maps only those. ``engine=None`` writes all four lever
-        slots; a model with fewer engines ignores the rest.
-        """
+        """The cowl-flap levers, 0 closed .. 1 full open."""
         position = max(0.0, min(1.0, position))
         ok = False
         engines = range(engine, engine + 1) if engine is not None \
-            else range(1, 5)
+            else self._engine_slots()
         for index in engines:
             name = f"RECIP ENG COWL FLAP POSITION:{index}"
-            # MSFS publishes this one in Percent -- unlike the throttle
-            # levers' Percent over 100 -- so half-open is 50, not 0.5.
             if self.write(name, position * 100.0, unit="Percent") \
                     or self.write(name, position * 100.0):
                 ok = True
         if ok:
             return True
         value = int(round(position * 16383.0))
-        engines = range(engine, engine + 1) if engine is not None \
-            else range(1, 5)
         for index in engines:
             if self.send(f"COWLFLAP{index}_SET".encode(), value):
                 ok = True
         return ok
+
+    def collective(self, position_pct: float) -> bool:
+        """Rotorcraft collective, 0..100%."""
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.collective(position_pct)
+            if res is not None:
+                return bool(res)
+        pct = max(0.0, min(100.0, float(position_pct)))
+        signed = int(round((pct / 50.0 - 1.0) * 16383.0))
+        return (self.send(b"AXIS_COLLECTIVE_SET", signed)
+                or self.send(b"HELICOPTER_COLLECTIVE_SET", int(round(pct * 163.83))))
+
+    def thrust_vector(self, ratio: float) -> bool:
+        """Powered-lift nacelle tilt / thrust vector, 0.0 (cruise) .. 1.0 (vertical)."""
+        ratio = max(0.0, min(1.0, float(ratio)))
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.thrust_vector(ratio)
+            if res is not None:
+                return bool(res)
+        return (self.write("THRUST VECTOR RATIO", ratio)
+                or self.send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0)))
+                or self.send(b"NACELLE_TILT_SET", int(round(ratio * 100.0))))
+
+    def rotor_clutch(self, on: bool = True) -> bool:
+        return (self.send(b"ROTOR_CLUTCH_SWITCH_SET", 1 if on else 0)
+                or self.write("ROTOR CLUTCH SWITCH", 1.0 if on else 0.0))
+
+    def rotor_brake(self, on: bool = True) -> bool:
+        return (self.send(b"ROTOR_BRAKE_SET", 100 if on else 0)
+                or self.send(b"ROTOR_BRAKE", 1 if on else 0))
 
     def spoilers_arm(self, on: bool = True) -> bool:
         return self.send(b"SPOILERS_ARM_ON" if on else b"SPOILERS_ARM_OFF", 0)
 
     def colimata_control(self, selector: str, position: float) -> bool:
         """Operate a catalogued Colimata panel control by key or full path."""
-        if self._model != "colimata_concorde":
-            return False
-        from . import colimata
-        return colimata.panel_control(self, selector, position)
+        adapter = self._adapter
+        return adapter.panel_control(selector, position) if adapter is not None else False
 
     # -- ground --------------------------------------------------------------
 
     def parking_brake(self, on: bool) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.parking_brake(self, on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.parking_brake(on)
+            if res is not None:
+                return res
         return self.send(b"PARKING_BRAKE_SET", 1 if on else 0)
 
     def brakes(self, position: float) -> bool:
@@ -969,6 +843,37 @@ class FlightDirector:
                 return False
         return self.send(b"TOGGLE_PUSHBACK", 0)
 
+    def remove_chocks(self) -> bool:
+        """Chocks off before the aeroplane moves. A source without chocks
+        answers False, which is the same as never having them."""
+        method = getattr(self.sim, "remove_chocks", None)
+        if callable(method):
+            try:
+                return bool(method())
+            except Exception:
+                return False
+        return False
+
+    def install_chocks(self) -> bool:
+        """Chocks on at the stand, where the sim knows what they are."""
+        method = getattr(self.sim, "install_chocks", None)
+        if callable(method):
+            try:
+                return bool(method())
+            except Exception:
+                return False
+        return False
+
+    def gpu(self, on: bool) -> bool:
+        """Ground power connected or taken away, where the sim has one."""
+        method = getattr(self.sim, "gpu", None)
+        if callable(method):
+            try:
+                return bool(method(on))
+            except Exception:
+                return False
+        return False
+
     def pushback_stop(self) -> bool:
         """Let the tug go. A source with a push that lets go on its own
         has no stop to send and answers False; where the push is
@@ -989,10 +894,11 @@ class FlightDirector:
     def battery(self, on: bool = True) -> bool:
         """Every battery, the all-units setter first so a second bus
         is not left dead where the model has one."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.batteries(self, on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.batteries(on)
+            if res is not None:
+                return res
         ok = self.send(b"MASTER_BATTERY_SET", 1 if on else 0)
         return self.send(b"BATTERY1_SET", 1 if on else 0) or ok
 
@@ -1001,10 +907,11 @@ class FlightDirector:
 
     def pitot_heat(self, on: bool = True) -> bool:
         """Every pitot/probe heat switch, not only the pilot-side one."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.probe_heat(self, on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.pitot_heat(on)
+            if res is not None:
+                return res
         value = 1.0 if on else 0.0
         ok = self.write("PITOT HEAT SWITCH:0", value)
         for index in range(1, 5):
@@ -1012,11 +919,20 @@ class FlightDirector:
         ok = self.write("PITOT HEAT SWITCH", value) or ok
         return self.send(b"PITOT_HEAT_ON" if on else b"PITOT_HEAT_OFF", 0) or ok
 
-    def seatbelts(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.signs(self, on):
-                return True
+    def seatbelts(self, on: bool = True, current_on: bool | None = None) -> bool:
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.seatbelts(on)
+            if res is not None:
+                return res
+        if current_on is None:
+            state = getattr(self.sim, "_state", None)
+            if state is not None and hasattr(state, "seatbelt_sign"):
+                current_on = bool(state.seatbelt_sign)
+        if self.write("CABIN SEATBELTS ALERT SWITCH", 1.0 if on else 0.0):
+            return True
+        if current_on is not None and bool(current_on) == bool(on):
+            return True
         return self.send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
 
     def _light(self, variable: str, root: bytes, on: bool) -> bool:
@@ -1038,50 +954,52 @@ class FlightDirector:
         return self.send(root + (b"_ON" if on else b"_OFF"), 0) or ok
 
     def beacon(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.exterior_light(self, "beacon", on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.exterior_light("beacon", on)
+            if res is not None:
+                return res
         return self._light("LIGHT BEACON", b"BEACON_LIGHTS", on)
 
     def nav_lights(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.exterior_light(self, "nav", on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.exterior_light("nav", on)
+            if res is not None:
+                return res
         return self._light("LIGHT NAV", b"NAV_LIGHTS", on)
 
     def strobes(self, on: bool = True) -> bool:
-        # Concorde's anti-collision light is the high-intensity white
-        # flashing light; the plugin does not model a separate wingtip
-        # strobe switch, so use the anti-collision control for the
-        # simulator-facing strobe ask.
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.exterior_light(self, "beacon", on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.exterior_light("strobe", on)
+            if res is not None:
+                return res
         return self._light("LIGHT STROBE", b"STROBES", on)
 
     def taxi_light(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.exterior_light(self, "taxi", on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.exterior_light("taxi", on)
+            if res is not None:
+                return res
         return self._light("LIGHT TAXI", b"TAXI_LIGHTS", on)
 
     def landing_light(self, on: bool = True) -> bool:
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.exterior_light(self, "landing", on):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.exterior_light("landing", on)
+            if res is not None:
+                return res
         return self._light("LIGHT LANDING", b"LANDING_LIGHTS", on)
 
     def transponder(self, code: str) -> bool:
         """Squawk through the source's own BCD packing."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            if colimata.transponder(self, code=code):
-                return True
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.transponder(code)
+            if res is not None:
+                return res
         if hasattr(self.sim, "set_squawk"):
             try:
                 return bool(self.sim.set_squawk(code))
@@ -1093,44 +1011,56 @@ class FlightDirector:
 
     def transponder_mode(self, mode: int) -> bool:
         """Transponder mode on models whose panel is not the stock radio."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.transponder(self, mode=mode)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.transponder_mode(mode)
+            if res is not None:
+                return res
         return False
 
     def anti_ice(self, on: bool = True) -> bool:
         """Engine/inlet anti-ice where the add-on owns the switches."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.engine_anti_ice(self, on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.anti_ice(on)
+            if res is not None:
+                return res
         return False
 
     def window_heat(self, on: bool = True) -> bool:
         """Windshield/visor heat and demist where the add-on owns them."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.window_heat(self, on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.window_heat(on)
+            if res is not None:
+                return res
         return False
 
     def wipers(self, mode: int, side: str = "both") -> bool:
         """Windshield wipers: 0 off, 1 slow, 2 fast."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.wipers(self, mode, side)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.wipers(mode, side)
+            if res is not None:
+                return res
         return False
 
     def oxygen(self, on: bool = True) -> bool:
         """Crew oxygen supply where the add-on owns the control."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.oxygen(self, on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.oxygen(on)
+            if res is not None:
+                return res
         return False
 
     def brake_fans(self, on: bool = True) -> bool:
         """Brake cooling fans where the add-on owns the control."""
-        if self._model == "colimata_concorde":
-            from . import colimata
-            return colimata.brake_fans(self, on)
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.brake_fans(on)
+            if res is not None:
+                return res
         return False
 
     def kohlsman(self, hpa: float) -> bool:
@@ -1143,15 +1073,9 @@ class FlightDirector:
         return self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
 
     def all_starters(self, on: bool = True) -> bool:
-        """Every engine's starter, the explicit ``SET`` forms only:
-        ``TOGGLE_ALL_STARTERS`` would flip a starter already cranking
-        back off as readily as it turns stopped ones on -- never a
-        fallback for a start that has to hold. The per-engine names
-        carry the ask because ``STARTER_SET``, the old all-engines
-        name, is not on every simulator; it stays as the last resort
-        for a sim that has only the generic."""
+        """Every engine's starter, explicit per-engine SET forms across all slots."""
         ok = False
-        for engine in range(1, 5):
+        for engine in self._engine_slots():
             ok = self.starter(on, engine) or ok
         return ok or self.send(b"STARTER_SET", 1 if on else 0)
 

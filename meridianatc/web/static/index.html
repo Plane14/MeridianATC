@@ -45,6 +45,10 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M7 9 17 4"/><circle cx="8.5" cy="14.5" r="2.5"/><path d="M14 13h4"/><path d="M14 16.5h4"/></svg>
       <span data-i18n="nav.frequencies">Frequencies</span>
     </button>
+    <button class="nav-item" data-screen="checklists">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span data-i18n="nav.checklists">Checklists</span>
+    </button>
     <button class="nav-item" data-screen="settings">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1z"/></svg>
       <span data-i18n="nav.settings">Settings</span>
@@ -1148,6 +1152,37 @@
       </div>
     </section>
 
+    <!-- ============================================ checklists ========== -->
+    <section class="screen" id="screen-checklists" hidden>
+      <div class="card col-main">
+        <div class="card-head">
+          <h2 data-i18n="checklists.title">Checklists</h2>
+          <div class="note" id="cl-book-info">Loading aircraft book…</div>
+        </div>
+        <div class="cl-actions" style="margin-bottom:12px">
+          <button class="phrase primary" id="cl-run-btn" type="button">Run selected</button>
+          <button class="phrase primary" id="cl-confirm-btn" type="button">Confirm item</button>
+          <button class="phrase" id="cl-skip-btn" type="button">Skip</button>
+          <button class="phrase" id="cl-stop-btn" type="button">Stop</button>
+          <button class="phrase" id="cl-reset-btn" type="button">Reset</button>
+          <button class="phrase" id="cl-refresh-btn" type="button">Refresh</button>
+        </div>
+        <div class="banner" id="cl-active-banner" hidden>
+          <div id="cl-active-text"></div>
+        </div>
+        <div class="cl-grid">
+          <div>
+            <div class="label" style="margin-bottom:8px">Cards</div>
+            <div class="cl-list" id="cl-cards"></div>
+          </div>
+          <div>
+            <div class="label" id="cl-items-title" style="margin-bottom:8px">Items</div>
+            <div class="cl-items" id="cl-items"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </div>
 </div>
 
@@ -1608,6 +1643,9 @@
 <script src="/i18n.js"></script>
 <script src="/airspace.js"></script>
 <script type="module" src="/airspace3d.js"></script>
+<script src="/js/phrases.js"></script>
+<script src="/js/api.js"></script>
+<script src="/js/cpdlc.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

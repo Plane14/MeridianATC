@@ -49,6 +49,7 @@ issued is the descent and the clearance. The routing stays the pilot's.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import time
@@ -190,10 +191,7 @@ def _type_speed_caps_kt(aircraft) -> list[float]:
     if not code:
         return caps
     from . import autofly
-    prof, _how = autofly.nearest(code,
-                                 getattr(aircraft, "callsign", None)
-                                 and getattr(aircraft.callsign, "written", "")
-                                 or "")
+    prof, _how = autofly.nearest(code, getattr(aircraft, "title", "") or "")
     if prof is not None:
         cruise = (prof.get("performance") or {}).get("cruiseSpeedKnots")
         if isinstance(cruise, (int, float)) and cruise > 0:
@@ -337,6 +335,14 @@ class ArrivalWatch:
         # start descending an aeroplane that had only dialled the frequency,
         # and a tower cleared to land one that had never said a word to it.
         if not session.established_with(station):
+            return None
+        if (session.ifr and not session.clearance_issued
+                and not session.assigned_altitude_ft
+                and CLEARED_APPROACH_KEY not in session.advisories
+                and station.position != "TWR"):
+            return None
+        if (not session.ifr and station.position in ("APP", "DEP", "CTR")
+                and not session.radar_service and not session.flight_following):
             return None
         if state is None or previous is None or not state.has_position:
             return None
@@ -683,7 +689,8 @@ class ArrivalWatch:
         target = self.brain.out_of_the_layer(destination, weather, plan["centre"])
         late = to_go < start or float(getattr(state, "vertical_speed_fpm", 0.0)
                                       or 0.0) <= DESCENDING_FPM
-        star = getattr(route, "star", "") if route else ""
+        star = (getattr(session, "requested_star", "")
+                or (getattr(route, "star", "") if route else ""))
         idents = [f.ident for f in route.fixes] if route else []
         faa = getattr(p, "dialect", "") == "faa"
         values: dict = {"climbing": False}
@@ -695,16 +702,19 @@ class ArrivalWatch:
             form = ""
         elif star:
             star = written_procedure(star, idents)
+            # The lateral STAR is the clearance in either phraseology. Only
+            # the FAA form makes its own altitudes the descent clearance and
+            # requires the procedure in the readback; outside the US the
+            # level is still said explicitly, but the FO must know the STAR
+            # is now the lateral clearance just the same.
+            session.descend_via = star
             if faa:
-                # The STAR's own altitudes down to its last: that is where
-                # the clearance ends, and the level the session holds.
                 floor = float(getattr(route, "arrival_floor_ft", 0)
                               or plan["arrival"])
                 target = max(floor, plan["terrain"])
                 values["star"] = star
                 required = {"star"}
                 kind = "descend_via"
-                session.descend_via = star
             form = "descend via" if faa else "star named"
         elif not late and (cross := self._crossing_fix(destination, state)):
             form = "crossing"
@@ -891,6 +901,31 @@ class ArrivalWatch:
             return None
 
         now = time.monotonic()
+        if session.going_around:
+            # The circling re-approach can never reach the intercept leg
+            # this vectoring measures: the visual manoeuvre happens
+            # beside the runway, and a circling-only procedure's own
+            # frame ends off the runway the aeroplane is landing on --
+            # so the clearance leg never comes, the handoff never comes,
+            # and the tower watches a low aeroplane it has never been
+            # told about. The controller looking out of the radar room
+            # at an aeroplane back inside four miles, low and no longer
+            # climbing, re-clears it for the approach it is flying.
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            if to_run <= 5.5 and 0.0 < agl < 1800.0 and vs < 300.0:
+                from types import SimpleNamespace
+                decision("vectors", airport=destination.ident,
+                         event="visual re-clearance",
+                         to_run_nm=round(to_run, 1), agl_ft=round(agl))
+                return self._intercept(
+                    session, station, state, destination, runway, choice,
+                    SimpleNamespace(
+                        leg="final", track_nm=to_run,
+                        heading_true=float(getattr(state, "heading_true", 0.0)
+                                           or 0.0),
+                        side=0.0, join_nm=0.0),
+                    weather, p)
         heading = float(getattr(state, "heading_true", 0.0) or 0.0)
         speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         altitude = float(state.altitude_ft or 0.0)
@@ -1018,6 +1053,15 @@ class ArrivalWatch:
         session.assigned_altitude_ft = hold
         session.advise_once(CLEARED_APPROACH_KEY)
         session.advise_once("arrival:expect_approach")
+        # The missed approach ends here, not on the tower frequency. The
+        # flag that says the aeroplane is going around is what hands it
+        # back to approach the moment the tower owns it, and nothing on
+        # the radar side ever cleared it -- the re-clearance is the
+        # commit to a fresh approach, so it is where the episode closes.
+        # Left set, the LECO re-entry ping-ponged: handed to the tower
+        # at the circle and handed straight back twenty-six seconds
+        # later, over and over, never once re-cleared to land.
+        session.going_around = False
         session.phase = Phase.APPROACH
         session.vector_leg = leg.leg
         heading = int(round(self._magnetic(leg.heading_true, state))) or 360
@@ -1807,6 +1851,18 @@ class ArrivalWatch:
     # the tower: the clearance to land
     # ------------------------------------------------------------------
 
+    def _tower_gate(self, session, why: str) -> None:
+        """Narrate which gate is holding the landing clearance, once a
+        change: the live LECO circle flared healthy to a hundred feet
+        while the tower said nothing, and the gate doing the holding was
+        invisible in every log."""
+        if getattr(session, "_tower_gate_why", None) != why:
+            session._tower_gate_why = why
+            with contextlib.suppress(Exception):
+                log.info("tower clearance held: %s (%s)", why,
+                         getattr(session.aircraft, "callsign", "?")
+                         if getattr(session, "aircraft", None) else "?")
+
     def _tower(self, session, station, state, field, to_run,
                weather_for, p) -> Reply | None:
         """Clear the arrival to land, without waiting to be asked.
@@ -1822,16 +1878,28 @@ class ArrivalWatch:
             return self._runway_owed(session, station, state, field,
                                      weather_for, p)
         if session.pattern_work:
+            self._tower_gate(session, "pattern work")
             return None
         # Crossing the zone, not landing in it: nothing here is for it.
         if session.transition_approved:
+            self._tower_gate(session, "transition approved")
             return None
         # A VFR arrival joins the circuit and reports where it is in it, and
         # the tower clears it off that report. Before it has reported a leg it
         # has only been told how to join, and clearing it to land because it
         # happens to be pointing at the runway skips the circuit it was told
         # to fly.
-        if session.visual and not session.pattern_leg:
+        if session.visual and not session.pattern_leg                 and CLEARED_APPROACH_KEY not in session.advisories:
+            # Cleared the instrument approach is not in the circuit,
+            # whatever the flight's rules were when it started: the
+            # circle-to-land off the RNAV is flown beside the runway on
+            # the approach's clearance, and there is no downwind call
+            # in it for the tower to wait on. The live LECO circle was
+            # flared healthy to a hundred and fifty feet while the
+            # tower waited for a report that procedure never makes, and
+            # the clearance it should have had minutes earlier arrived
+            # two seconds after the flare gate had sent it round.
+            self._tower_gate(session, "visual-circuit awaiting a leg report")
             return None
         # A go-around nobody announced: cleared, or on the final, and now
         # climbing away low in the cone. The tower calls it as it sees it.
@@ -1844,12 +1912,14 @@ class ArrivalWatch:
                 session, station, state, field, weather_for, p)
         if session.going_around and not self.brain.re_established(
                 session, field, state):
+            self._tower_gate(session, "going around, not re-established")
             return None
         # A departure on the climb-out is filtered in :meth:`look`, but one
         # that has levelled off in the circuit is not, and the tower must not
         # clear it to land on the strength of being close and pointing the
         # right way.
         if session.phase.outbound:
+            self._tower_gate(session, "outbound phase")
             return None
         # On the final, inside the range of its threshold and pointing down
         # it. A radius round the field cleared an aeroplane nine miles the
@@ -1859,10 +1929,21 @@ class ArrivalWatch:
         final = final_for(self.navdb, field.ident, runway)
         if final is not None:
             if not final.in_cone(state, LANDING_CLEARANCE_NM):
-                return None
+                # A circling aeroplane is never in the cone: the whole
+                # visual manoeuvre happens beside the runway, not down
+                # its centreline -- the live LECO RNAV-A King Air circled
+                # four times in front of the tower and was never once
+                # cleared to land. Close in, low and arriving is the
+                # circuit the controller can see out of the window.
+                agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+                if not (final.distance(state) < 3.5
+                        and 0.0 < agl < 1500.0):
+                    self._tower_gate(session, "neither in cone nor close-low")
+                    return None
         elif to_run > LANDING_CLEARANCE_NM:
             return None
         if not self._arriving(state, field):
+            self._tower_gate(session, "not arriving")
             return None
         # Guarded by the clearance itself rather than by an advisory that
         # fires once a flight. A landing clearance is spent the moment it is

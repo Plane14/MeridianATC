@@ -127,8 +127,16 @@ class FieldApproaches:
         ``missed_legs`` is filled only where the procedure data decodes
         them (the CIFP feed); an empty one is treated as none."""
         runway = normalize_runway(runway)
-        candidates = [a for a in self.procedures
-                      if a.runway == runway and a.missed_legs]
+        exact = [a for a in self.procedures
+                 if a.runway == runway and a.missed_legs]
+        # A circling-only procedure belongs to no runway in the CIFP
+        # coding, but its missed approach is still the published missed
+        # when the aeroplane circles from it to the landing runway. LECO's
+        # RNAV-A is exactly that case: without these candidates the tower
+        # invents "fly runway heading" while a published missed exists.
+        circling = [a for a in self.procedures
+                    if not a.runway and a.missed_legs]
+        candidates = exact + circling
         if not candidates:
             return None
         kind, suffix = split_name(name)
@@ -395,14 +403,17 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
         return (height, vis, line) if line else None
 
     here = [a for a in known.procedures if a.runway == runway]
+    circling_here = [a for a in known.procedures if not a.runway]
     if requested:
-        for approach in sorted(here, key=lambda a: _letter_rank(a.suffix)):
+        for approach in sorted(here + circling_here,
+                               key=lambda a: (a.circling_only, _letter_rank(a.suffix))):
             if requested in (approach.kind, approach.name) or (
                     requested == "RNAV" and approach.kind == RNP and airliner):
                 found = usable(approach)
                 if found:
-                    return Choice(approach, runway, line=found[2],
-                                  why="asked for")
+                    circle_to = runway if approach.circling_only else ""
+                    return Choice(approach, runway, circle_to=circle_to,
+                                  line=found[2], why="asked for")
         # The approach asked for is published but this aeroplane cannot
         # fly it -- an RNP-AR in a Cessna, a procedure with no line for
         # it. Falling through gives it what the runway does have rather
@@ -424,7 +435,44 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
         (height, _vis, line), approach = min(flyable, key=lambda p: p[0][0])
         return Choice(approach, runway, line=line,
                       why=f"below minima for all; the lowest ({line} {height} ft)")
-    if not here and not _below_basic_vfr(weather):
+    if not here and circling_here:
+        # A circling-only procedure is not "nothing published". LECO is
+        # the important case: its RNP RWY 03/VPT is coded as RNAV-A
+        # because the instrument final is offset from the runway, yet it
+        # is the procedure by which runway 03 is actually landed. Such a
+        # plate can serve any landing runway, at circling minima, after
+        # every straight-in choice has been exhausted.
+        circle_height, circle_vis, _radius = CIRCLING[category]
+        candidates = []
+        for approach in circling_here:
+            found = usable(approach)
+            if not found:
+                continue
+            height, vis, line = found
+            candidates.append(((max(height, circle_height),
+                               max(vis, circle_vis), line), approach))
+        if candidates:
+            allowed = [(m, a) for m, a in candidates
+                       if _allows(weather, m[0], m[1])]
+            pool = allowed or (candidates if not _below_basic_vfr(weather)
+                               else [])
+            if pool:
+                def circle_rank(pair):
+                    (height, _vis, _line), approach = pair
+                    legacy = LEGACY_KIND.get(approach.kind, approach.kind)
+                    pref = (PREFERENCE.index(legacy)
+                            if legacy in PREFERENCE else len(PREFERENCE))
+                    return (height, pref, _letter_rank(approach.suffix))
+                (height, _vis, line), approach = min(pool, key=circle_rank)
+                why = (f"circling-only procedure published at the field, "
+                       f"category {category} minima {height} ft")
+                if not allowed and not _below_basic_vfr(weather):
+                    why = (f"below circling minima; the lowest published "
+                           f"circling-only approach ({line} {height} ft)")
+                return Choice(approach, runway, circle_to=runway,
+                              line=line, why=why)
+
+    if not here and not circling_here and not _below_basic_vfr(weather):
         return Choice(Approach(VISUAL, runway), runway,
                       why="nothing published to this runway")
 

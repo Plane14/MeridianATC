@@ -145,12 +145,21 @@ class Understanding:
                     text, result.intent.value, result.confidence,
                 )
                 enriched = to_parsed_intent(result, text, language)
-                # Values the rules did find are more trustworthy than the
-                # model's, so they win where both produced one.
-                merged = dict(parsed.values)
-                fix = enriched.values.get("fix")
-                if fix and re.search(rf"\b{re.escape(fix)}\b", text, re.I):
-                    merged.setdefault("fix", fix)
+                # Preserve grounded LLM-extracted slots when text supports them,
+                # while refusing ungrounded hallucinations; rules always win.
+                merged: dict[str, Any] = {}
+                low = text.lower()
+                for key, val in (enriched.values or {}).items():
+                    if key in parsed.values:
+                        continue
+                    if isinstance(val, str) and re.search(rf"\b{re.escape(val)}\b", text, re.I):
+                        merged[key] = val
+                    elif isinstance(val, (int, float)) and not isinstance(val, bool):
+                        num_str = str(int(val)) if float(val).is_integer() else str(val)
+                        fl_str = f"fl{int(val) // 100}" if key == "altitude_ft" and val >= 1000 else ""
+                        if (num_str in low) or (fl_str and fl_str in low):
+                            merged[key] = val
+                merged.update(parsed.values)
                 enriched.values = merged
                 enriched.readback_items = dict(merged)
                 enriched.callsign_matched = parsed.callsign_matched

@@ -2,7 +2,9 @@
 
 from types import SimpleNamespace
 
-from meridianatc.navdata.db import NavDB, Station
+import pytest
+
+from meridianatc.navdata.db import DB_PATH, NavDB, Station
 
 
 def _db(monkeypatch, stations):
@@ -51,6 +53,8 @@ def test_barcelona_preferential_runways_change_at_night(monkeypatch):
 
 def test_barcelona_filed_24r_departure_is_amended_to_the_operated_runway(monkeypatch):
     """A Baron does not open LEBL's length-restricted 24R by filing it."""
+    if not DB_PATH.exists():
+        pytest.skip("nav database is not built")
     import meridianatc.navdata.db as db_module
     from meridianatc.atc.controller.core import ControllerBrain
     from meridianatc.atc.phraseology import Phraseology, Weather

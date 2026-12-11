@@ -15,27 +15,35 @@ from ..xplane_plugin import install_roots
 log = logging.getLogger(__name__)
 
 
-def _rows(path: Path):
+def _rows(path: Path, priority: int = 0):
     try:
         lines = path.read_text(encoding="utf-8", errors="ignore").splitlines()
     except OSError:
         return
     for line in lines:
         fields = line.split()
-        if len(fields) < 11 or fields[0] not in ("3", "4", "5"):
+        if len(fields) < 9 or fields[0] not in ("2", "3", "4", "5", "12", "13"):
             continue
         try:
+            row_id = int(fields[0])
             freq_units = float(fields[4])
+            # NDB (row 2) stores kHz directly; VOR/ILS/LOC/DME store MHz * 100.
+            freq_khz = freq_units if row_id == 2 else freq_units * 10.0
+            airport = fields[8].upper() if row_id in (4, 5) else ""
+            region = fields[9].upper() if len(fields) > 9 else ""
+            runway = fields[10].upper() if (row_id in (4, 5) and len(fields) > 10) else ""
+            name = " ".join(fields[10:]) if (row_id in (2, 3, 12, 13) and len(fields) > 10) else ""
             yield {
-                "row": int(fields[0]),
+                "row": row_id,
+                "priority": priority,
                 "lat": float(fields[1]), "lon": float(fields[2]),
                 "elev_ft": float(fields[3]),
-                # VORs and localizers are both written MHz * 100.
-                "freq_khz": freq_units * 10.0,
+                "freq_khz": freq_khz,
                 "ident": fields[7].upper(),
-                "airport": fields[8].upper(),
-                "region": fields[9].upper(),
-                "runway": fields[10].upper(),
+                "airport": airport,
+                "region": region,
+                "runway": runway,
+                "name": name,
             }
         except (ValueError, IndexError):
             continue
@@ -52,17 +60,19 @@ class XPlaneNavaids:
         if self._records is not None:
             return self._records
         records = []
+        # Custom Data (priority 0) always takes precedence over Resources/default data (priority 1).
         for root in self._roots:
             # Custom Data (e.g. Navigraph AIRAC) takes precedence over
             # Resources/default data per X-Plane's navdata hierarchy.
-            for path in (
-                    root / "Custom Data" / "earth_nav.dat",
-                    root / "Resources" / "default data" / "earth_nav.dat"):
-                records.extend(_rows(path) or ())
+            for priority, path in (
+                    (0, root / "Custom Data" / "earth_nav.dat"),
+                    (1, root / "Resources" / "default data" / "earth_nav.dat")):
+                records.extend(_rows(path, priority=priority) or ())
         self._records = records
         return records
 
-    def navaid(self, ident: str, airport: str = "", runway: str = "") -> dict | None:
+    def navaid(self, ident: str, airport: str = "", runway: str = "",
+               near: tuple[float, float] | None = None) -> dict | None:
         ident = (ident or "").strip().upper()
         airport = (airport or "").strip().upper()
         runway = (runway or "").strip().upper()
@@ -79,11 +89,28 @@ class XPlaneNavaids:
                 candidates = exact
         if not candidates:
             return None
+        if near is not None:
+            import math
+            nlat, nlon = near
+            cos_lat = math.cos(math.radians(nlat))
+            candidates.sort(key=lambda r: (
+                r["priority"],
+                (r["lat"] - nlat) ** 2 + ((r["lon"] - nlon) * cos_lat) ** 2,
+            ))
+        else:
+            candidates.sort(key=lambda r: r["priority"])
         row = candidates[0]
+        kind = {
+            2: "NDB",
+            3: "VOR",
+            4: "ILS",
+            5: "LOC",
+            12: "DME",
+            13: "DME",
+        }.get(row["row"], "VOR")
         return {
-            "ident": row["ident"], "name": "",
-            "type": "ILS" if row["row"] == 4 else
-                    "LOC" if row["row"] == 5 else "VOR",
+            "ident": row["ident"], "name": row.get("name", ""),
+            "type": kind,
             "freq_khz": row["freq_khz"], "lat": row["lat"],
             "lon": row["lon"], "elev_ft": row["elev_ft"],
             "country": "", "airport": row["airport"],

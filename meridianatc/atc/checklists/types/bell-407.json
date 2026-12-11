@@ -1,9 +1,5 @@
 {
-  "_comment": "Rotorcraft type match only. The StormATC-converted card was a fixed-wing template (mixture, brakes and propeller items on turbine helicopters) and was removed so the rotorcraft class and hand-written type POH cards govern.",
+  "_comment": "Rotorcraft type match only. Hand-written Bell 407 POH flows live in bell-407-poh.json.",
   "source": "StormATC Bell 407 checklist set",
-  "match": [
-    "407",
-    "bell",
-    "bell-407"
-  ]
+  "match": ["407", "bell", "bell-407"]
 }

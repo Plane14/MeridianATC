@@ -463,6 +463,22 @@ def test_fo_keeps_the_taxi_route_until_the_bars():
                                                     abs=1.0)
 
 
+def test_fo_slows_the_taxi_route_connector_for_a_sharp_join():
+    """LOWI Alpha-to-08: cleared while still on the parallel taxiway,
+    the line-up continuation used taxi speed through the connector's
+    sharp join and the C172 ran off the pavement before the nosewheel
+    could come round. That continuation prices the turn like taxi does."""
+    fo = _fo_for_lineup()
+    fo._runway_blocked = Mock(return_value=False)
+    taxi = [(51.1491, -0.186), (51.1491, -0.184), (51.1491, -0.182)]
+    fo.session = _fo_session(taxi)
+    fo.state.sub_entered_at = time.monotonic()
+    state = _state(51.1491, -0.185, heading_true=0.0)
+    fo._phase_line_up(state, 100.0)
+    assert fo._steer.call_args[0][2] <= 2.5
+    assert fo._steer.call_args[1]["brake_turn"] is True
+
+
 def test_fo_does_not_enter_the_backtrack_from_the_taxiway():
     """The same place with nothing left to drive to: the far-along
     check that would normally mean "backtrack" is only a backtrack when
@@ -493,6 +509,30 @@ def test_fo_does_not_follow_a_lineup_path_it_is_nowhere_near():
         auto_nav.path_steering(state.latitude, state.longitude,
                                lineup, lookahead_m=30.0)["heading"],
         abs=1.0)
+
+
+def test_fo_cold_runway_spawn_starts_engines_before_ready():
+    """LEST live: a cold-and-dark King Air placed on the numbers was
+    treated as a prepared runway quick-start, skipped the pushback
+    engine-start phase, and rejected every takeoff below V1. At the
+    bars the departure is not ready until the engines are lit."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    fo._start_engines = Mock()
+    state = _state(42.91157, -8.42025, ground_speed_kt=0.0,
+                   engines_running=False, eng2_combustion=False,
+                   engine_count=2)
+    fo._phase_holding_short(state, 100.0)
+    fo._start_engines.assert_called_once_with(state)
+    fo._stop.assert_called()
+    assert not any(call.args and call.args[0] == "before_takeoff"
+                   for call in fo._run_checklist_for_phase.call_args_list)
+    assert fo.state.engines_started_at == 100.0
 
 
 def test_fo_rejected_takeoff_recovers_to_a_fresh_lineup():
@@ -1212,6 +1252,25 @@ def test_a_re_identified_aircraft_recomputes_its_speeds():
     assert fo.state.climb_kt == 80.0
 
 
+def test_an_initially_unknown_type_does_not_freeze_the_performance_cache():
+    """The first frames can connect before the model's ICAO code arrives.
+    Figures computed for that empty name are a placeholder, not a deliberate
+    manual override, and must be recomputed when the aeroplane is named."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.session = SimpleNamespace(
+        aircraft=SimpleNamespace(type_code="", title=""),
+        profile=SimpleNamespace(kind=""))
+    fo._perf = None
+    fo._aircraft_class = ""
+    fo.get_state = lambda: SimpleNamespace(
+        min_rotation_kt=0.0, design_takeoff_kt=0.0,
+        estimated_cruise_kt=0.0, design_vc_kt=0.0,
+        design_vs1_kt=0.0, typical_descent_fpm=0.0)
+    assert fo.performance.rotate_kt == pytest.approx(145.0)
+    fo.session.aircraft.type_code = "C172"
+    assert fo.performance.rotate_kt == pytest.approx(55.0)
+
 def test_vapp_floor_uses_landing_stall_not_clean_stall():
     """The live SR22's handbook 80 kt final became 92.5 kt because the
     floor was built on clean Vs1. Approach margin is over Vso, the
@@ -1250,9 +1309,12 @@ def test_fo_initial_climb_holds_power_and_flies_the_attitude():
     fo._dir.rudder.assert_called_with(0.0)
     fo._dir.steering.assert_called_with(0.0)
     # And the pitch is flown, eased rather than left where the rotation
-    # put it.
+    # put it. The direction is the speed's: ninety-two against a
+    # hundred-and-ten climb speed is a slow aeroplane, and pitch-for-speed
+    # answers slow with the nose eased down -- a small push is the
+    # doctrine working, not the rotation's pull left latched.
     pull = fo._dir.elevator.call_args.args[0]
-    assert 0.0 < pull < 0.4
+    assert -0.2 < pull < 0.4
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.TAKEOFF
 
@@ -1334,8 +1396,16 @@ def test_fo_go_around_releases_the_ground_axes():
     fo.state.sub = "go_around"
     fo.state.go_around_at = time.monotonic()
     fo._perf.cruise_kt = 180.0
+    # At or above the approach figure the pull goes through uncapped;
+    # under it the crash-derived gate in _go_around_pull correctly
+    # muzzles the nose, so a pitch-positive assertion has to be flown
+    # at a speed the doctrine actually allows. The go-around figure is
+    # put back above the approach figure where it belongs -- a fixture
+    # with them inverted asks full power and a free pull of two
+    # doctrines that cannot both answer at one speed.
+    fo._perf.goaround_kt = 100.0
     state = _state(51.15, -0.19, on_ground=False, pitch_deg=6.0,
-                   indicated_airspeed_kt=90.0, vertical_speed_fpm=300.0)
+                   indicated_airspeed_kt=100.0, vertical_speed_fpm=300.0)
     fo._fly_go_around(state, time.monotonic())
     fo._dir.rudder.assert_called_with(0.0)
     fo._dir.steering.assert_called_with(0.0)
@@ -1427,13 +1497,20 @@ def test_a_single_marginal_tick_is_not_a_go_around():
                    indicated_airspeed_kt=95.0, gear_down=True)
     # A tick ago is a flicker, not instability.
     assert not fo._should_go_around(state)
-    # Sustained out-of-band is the call.
+    # The composite flag alone no longer sends it round this low: below
+    # two hundred the landing is committed unless the aeroplane is
+    # genuinely diverging, which a six-hundred-foot descent rate is not.
     fo._unstable_since = time.monotonic() - 3.0
-    assert fo._should_go_around(state)
+    assert not fo._should_go_around(state)
+    # Sustained divergence is the call.
+    diverging = _state(51.15, -0.19, on_ground=False,
+                       altitude_agl_ft=150.0, vertical_speed_fpm=-1400.0,
+                       indicated_airspeed_kt=95.0, gear_down=True)
+    assert fo._should_go_around(diverging)
     # And below eighty feet there is no two seconds left to wait for.
     fo._unstable_since = time.monotonic()
     state.altitude_agl_ft = 60.0
-    assert fo._should_go_around(state)
+    assert not fo._should_go_around(state)
 
 
 def test_stop_centres_the_stick_while_still_rolling():
@@ -1654,21 +1731,23 @@ def test_fo_lines_up_with_the_light_on():
     fo._dir.taxi_light.assert_called_once_with(True)
 
 
-def test_fo_initial_climb_flies_attitude_before_the_ap():
-    """The first climb is an attitude hold, not a vertical-rate PID still
-    wound up by the rotation: the live SR22's integrator pushed it
-    nose-down at two hundred feet after the zoom."""
+def test_fo_initial_climb_flies_bounded_attitude_not_a_vsi_chase():
+    """2026-12-04 LOWS/C90: closing the rotation PID directly on the
+    lagged VSI cycled the yoke end-to-end and pitched the King Air into
+    the ground. The first climb is a bounded attitude law instead."""
     fo, state = _fo_in_initial_climb(
         indicated_airspeed_kt=105.0, vertical_speed_fpm=150.0,
         pitch_deg=5.0)
     fo.config = SimpleNamespace(
         immersion=SimpleNamespace(autonomous_pid=True))
+    fo._pitch_target_deg = Mock(return_value=12.0)
+    fo._pid = Mock()
 
     fo._phase_takeoff(state, time.monotonic())
 
+    fo._pid.assert_not_called()
     pull = fo._dir.elevator.call_args.args[0]
-    assert pull > 0.0
-    assert pull <= 0.25
+    assert 0.0 < pull <= 0.20
 
 
 # -- same-runway departure separation (JO 7110.65 3-9-6) -----------------

@@ -5,823 +5,351 @@
   "before_start": {
    "title": {
     "en": "before start",
-    "fr": "before start"
+    "fr": "avant démarrage"
    },
    "items": [
     {
      "challenge": "Preflight inspection",
      "response": "complete",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check", "complete"]
     },
     {
      "challenge": "Weight, balance and vertical performance",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Parking brake or rotor brake",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"],
+     "check": { "var": "parking_brake", "op": "eq", "value": true }
     },
     {
      "challenge": "Battery or energy system",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on", "check"],
+     "check": { "var": "battery_master", "op": "eq", "value": true }
     },
     {
      "challenge": "Fuel or energy quantity",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Conversion surfaces and nacelles",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Beacon",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on", "check"],
+     "check": { "var": "beacon_light", "op": "eq", "value": true }
     }
    ]
   },
   "after_start": {
    "title": {
     "en": "after start",
-    "fr": "after start"
+    "fr": "après démarrage"
    },
    "items": [
     {
      "challenge": "Engine or motor instruments",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Gearbox, transmission and conversion warnings",
      "response": "clear",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Avionics master",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on", "check"],
+     "check": { "var": "avionics_master", "op": "eq", "value": true }
     },
     {
      "challenge": "Altimeter",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "value"],
+     "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 }
     },
     {
      "challenge": "Transponder code",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "value"],
+     "check": { "var": "transponder_code", "op": "eq", "value": "$squawk" }
     },
     {
      "challenge": "Transponder",
      "response": "standby",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     }
    ]
   },
   "taxi": {
    "title": {
     "en": "taxi",
-    "fr": "taxi"
+    "fr": "roulage"
    },
    "items": [
     {
      "challenge": "Brakes or hover check",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Flight instruments",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Navigation source",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     }
    ]
   },
   "before_takeoff": {
    "title": {
     "en": "before takeoff",
-    "fr": "before takeoff"
+    "fr": "avant décollage"
    },
    "items": [
     {
      "challenge": "Conversion mode or nacelle position",
      "response": "takeoff setting",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Flaps and trim",
      "response": "takeoff setting",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Flight controls",
      "response": "free and correct",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Engine or motor limits",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Clearance",
      "response": "received",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Transponder",
      "response": "altitude",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "on"],
+     "check": { "var": "transponder_state", "op": "in", "value": [3, 4] }
     },
     {
      "challenge": "Strobes",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on"],
+     "check": { "var": "strobe_light", "op": "eq", "value": true }
     },
     {
      "challenge": "Landing light",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on"],
+     "check": { "var": "landing_light", "op": "eq", "value": true }
     }
    ]
   },
   "after_takeoff": {
    "title": {
     "en": "after takeoff",
-    "fr": "after takeoff"
+    "fr": "après décollage"
    },
    "items": [
     {
      "challenge": "Landing gear",
      "response": "up or confirmed fixed",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["up", "check"]
     },
     {
      "challenge": "Conversion sequence",
      "response": "complete",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["complete", "check"],
+     "check": { "var": "thrust_vector_ratio", "op": "min", "value": 0.9 }
     },
     {
      "challenge": "Climb power",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     }
    ]
   },
   "cruise": {
    "title": {
     "en": "cruise",
-    "fr": "cruise"
+    "fr": "croisière"
    },
    "items": [
     {
      "challenge": "Cruise configuration",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Power",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Fuel or energy",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     }
    ]
   },
   "descent": {
    "title": {
     "en": "descent",
-    "fr": "descent"
+    "fr": "descente"
    },
    "items": [
     {
      "challenge": "Conversion and landing briefing",
      "response": "complete",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["complete", "check"]
     },
     {
      "challenge": "Fuel or energy",
      "response": "checked",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check"]
     },
     {
      "challenge": "Landing data",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Next frequency",
      "response": "noted",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["check", "set"]
     }
    ]
   },
   "approach": {
    "title": {
     "en": "approach",
-    "fr": "approach"
+    "fr": "approche"
    },
    "items": [
     {
      "challenge": "Approach briefing",
      "response": "complete",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["complete", "check"]
     },
     {
      "challenge": "Minimums",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Altimeter",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "value"],
+     "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 }
     },
     {
      "challenge": "Navigation source",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     }
    ]
   },
   "before_landing": {
    "title": {
     "en": "before landing",
-    "fr": "before landing"
+    "fr": "avant atterrissage"
    },
    "items": [
     {
      "challenge": "Conversion mode or nacelle position",
      "response": "landing setting",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Landing gear",
      "response": "down or confirmed fixed",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["down", "green", "check"],
+     "check": { "var": "gear_down", "op": "eq", "value": true }
     },
     {
      "challenge": "Flaps",
      "response": "landing setting",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Landing light",
      "response": "on",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["on"],
+     "check": { "var": "landing_light", "op": "eq", "value": true }
     }
    ]
   },
   "after_landing": {
    "title": {
     "en": "after landing",
-    "fr": "after landing"
+    "fr": "après atterrissage"
    },
    "items": [
     {
      "challenge": "Conversion mode or nacelle position",
      "response": "normal ground setting",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set", "check"]
     },
     {
      "challenge": "Flaps",
      "response": "up",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["up", "set"],
+     "check": { "var": "flaps_index", "op": "eq", "value": 0 }
     },
     {
      "challenge": "Strobes",
      "response": "off",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["off"],
+     "check": { "var": "strobe_light", "op": "eq", "value": false }
     }
    ]
   },
   "shutdown": {
    "title": {
     "en": "shutdown",
-    "fr": "shutdown"
+    "fr": "arrêt"
    },
    "items": [
     {
      "challenge": "Parking brake",
      "response": "set",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["set"],
+     "check": { "var": "parking_brake", "op": "eq", "value": true }
     },
     {
      "challenge": "Power",
      "response": "idle or off",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["off", "set"]
     },
     {
      "challenge": "Avionics master",
      "response": "off",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["off"],
+     "check": { "var": "avionics_master", "op": "eq", "value": false }
     },
     {
      "challenge": "Battery or energy system",
      "response": "off",
-     "accept": [
-      "check",
-      "set",
-      "complete",
-      "on",
-      "off",
-      "up",
-      "down",
-      "green",
-      "value"
-     ]
+     "accept": ["off"],
+     "check": { "var": "battery_master", "op": "eq", "value": false }
     }
    ]
   },

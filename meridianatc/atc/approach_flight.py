@@ -376,8 +376,25 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     leg_barriers: tuple = ()
     map_lat = map_lon = map_course = 0.0
     offset_final = False
-    published = (_transition_legs(approach, state)
-                 + tuple(getattr(approach, "legs", ()) or ()))
+    transition_legs = _transition_legs(approach, state)
+    final_legs = tuple(getattr(approach, "legs", ()) or ())
+    if transition_legs and final_legs:
+        handoff = transition_legs[-1]
+        first = final_legs[0]
+        same_fix = (getattr(handoff, "fix_ident", "")
+                    and getattr(handoff, "fix_ident", "")
+                    == getattr(first, "fix_ident", ""))
+        if not same_fix and getattr(handoff, "has_fix", False)                 and getattr(first, "has_fix", False):
+            same_fix = haversine_nm(handoff.lat, handoff.lon,
+                                    first.lat, first.lon) < 0.05
+        if same_fix:
+            # The transition's last leg is the flight into the final's
+            # initial fix, not another point to steer through. Keeping
+            # both rows duplicated the fix in the built path -- LECO's
+            # RNAV-A begins CO05W twice -- which made the profile index
+            # and the pursuit point depend on a zero-length leg.
+            transition_legs = transition_legs[:-1]
+    published = transition_legs + final_legs
     if published:
         from .procedure_legs import ProcedureTransition, build_path
         try:
@@ -557,8 +574,25 @@ def circle_legs(recipe: ApproachRecipe, navdb, state) -> list | None:
     # A margin inside the radius: the aeroplane inside the area, its
     # turning circle included.
     offset_nm = min(CIRCLE_OFFSET_NM, radius_nm * 0.7)
-    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(1.0, radius_nm - 0.4))
-    downwind_nm = max(CIRCLE_DOWNWIND_NM, -base_out_nm)
+    # The final leg is where the descent off the circling MDA happens:
+    # six hundred feet at circling speed is a stabilized three-degree
+    # path only from two miles out or more. Compressing the rollout
+    # inside the protected radius (radius - 0.4) put the live LECO
+    # King Air wings-level at the MDA with barely a mile to the
+    # threshold -- a nine-hundred-foot-per-minute descent no visual
+    # segment can stabilize -- and the terrain gate rightly went around
+    # as the ground rose underneath.
+    # The rectangle's length scales with the category too, or it is no
+    # visual circuit at all: a floor of three miles out and two and a
+    # half past the threshold drew the live C172's pattern across
+    # twelve kilometres of sky -- a cat-A aeroplane at sixty-five knots
+    # minutes from the runway the whole way round, joining the final
+    # miles off the line with the descent still owed. The final keeps
+    # the two-odd miles a six-hundred-foot descent off the MDA actually
+    # takes; everything else shrinks to the area the category is
+    # protected for.
+    base_out_nm = min(CIRCLE_BASE_OUT_NM, max(2.2, radius_nm + 0.9))
+    downwind_nm = -min(2.5, max(1.0, radius_nm - 0.2))
 
     _out, side = frame(final, state.latitude, state.longitude)
     bearing = _CIRCLE_SIDES.get(recipe.circle_side)

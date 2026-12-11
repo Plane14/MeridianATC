@@ -1,0 +1,65 @@
+{
+  "_comment": "X-Plane 12 McDonnell Douglas F-4 Phantom II tactical jet checklists.",
+  "source": "McDonnell Douglas F-4 Flight Manual normal procedures",
+  "simulator": "xplane",
+  "match": ["f4", "f-4", "phantom"],
+  "checklists": {
+    "before_start": {
+      "title": { "en": "before start", "fr": "avant démarrage" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Battery and beacon", "response": "on", "accept": ["on"], "check": [
+          { "var": "battery_master", "op": "eq", "value": true },
+          { "var": "beacon_light", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "after_start": {
+      "title": { "en": "after start", "fr": "après démarrage" },
+      "items": [
+        { "challenge": "Both J79 engines", "response": "idle, normal", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Generators and avionics", "response": "on", "accept": ["on"], "check": [
+          { "var": "generator_on", "op": "eq", "value": true },
+          { "var": "avionics_master", "op": "eq", "value": true }
+        ] }
+      ]
+    },
+    "before_takeoff": {
+      "title": { "en": "before takeoff", "fr": "avant décollage" },
+      "items": [
+        { "challenge": "Flaps", "response": "half / takeoff", "accept": ["set", "check"], "check": { "var": "flaps_index", "op": "min", "value": 1 } },
+        { "challenge": "Pitot heat and strobes", "response": "on", "accept": ["on"], "check": [
+          { "var": "pitot_heat", "op": "eq", "value": true },
+          { "var": "strobe_light", "op": "eq", "value": true }
+        ] },
+        { "challenge": "Transponder", "response": "alt", "accept": ["set", "on"], "check": { "var": "transponder_state", "op": "in", "value": [3, 4] } }
+      ]
+    },
+    "after_takeoff": {
+      "title": { "en": "after takeoff", "fr": "après décollage" },
+      "items": [
+        { "challenge": "Gear and flaps", "response": "up", "accept": ["up"], "check": [
+          { "var": "gear_down", "op": "eq", "value": false },
+          { "var": "flaps_index", "op": "eq", "value": 0 }
+        ] }
+      ]
+    },
+    "before_landing": {
+      "title": { "en": "before landing", "fr": "avant atterrissage" },
+      "items": [
+        { "challenge": "Gear", "response": "down, three green", "accept": ["down", "green"], "check": { "var": "gear_down", "op": "eq", "value": true } },
+        { "challenge": "Flaps", "response": "full", "accept": ["set", "down"], "check": { "var": "flaps_index", "op": "min", "value": 1 } },
+        { "challenge": "Landing light", "response": "on", "accept": ["on"], "check": { "var": "landing_light", "op": "eq", "value": true } }
+      ]
+    },
+    "shutdown": {
+      "title": { "en": "shutdown", "fr": "arrêt" },
+      "items": [
+        { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
+        { "challenge": "Throttles", "response": "cutoff", "accept": ["off", "set"] },
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    }
+  }
+}

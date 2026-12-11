@@ -1,9 +1,5 @@
 {
-  "_comment": "Rotorcraft type match only. The StormATC-converted card was a fixed-wing template (mixture, brakes and propeller items on turbine helicopters) and was removed so the rotorcraft class and hand-written type POH cards govern.",
+  "_comment": "Rotorcraft type match only. Hand-written UH-1H POH flows live in bell-uh-1h-poh.json.",
   "source": "StormATC Bell UH-1H Huey checklist set",
-  "match": [
-    "bell",
-    "bell-uh-1h-huey",
-    "huey"
-  ]
+  "match": ["bell", "bell-uh-1h-huey", "huey"]
 }

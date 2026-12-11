@@ -129,7 +129,7 @@ class XPlaneTraffic:
 
     def __init__(self, enabled=True, limit=12, settle_s=3.0, smooth=True,
                  host="127.0.0.1", port=49020, timeout_s=.4,
-                 live_limit=300):
+                 live_limit=300, web_port=8086):
         self.enabled = enabled
         self.limit = max(0, min(512, int(limit)))
         # The live aeroplanes' own budget (traffic.live.limit), on top of
@@ -137,6 +137,7 @@ class XPlaneTraffic:
         self.live_limit = max(0, min(300, int(live_limit)))
         self.smooth, self.settle_s = smooth, settle_s
         self.host, self.port = host, int(port)
+        self.web_port = int(web_port)
         self.timeout_s = max(0, timeout_s)
         self.viewer = None
         self.lod_models = {}
@@ -190,15 +191,79 @@ class XPlaneTraffic:
         self._cruise_probe_key = None
         self._cruise_probe_running = False
         self._cruise_probe_next_at = 0.0
+        # v0.3.0 / protocol v2 state
+        self._chunk_seq = 0
+        self._chunks = {}
+        self._telemetry = {}
+        self._telemetry_at = 0.0
+        self._tcas = []
+        self._tcas_at = 0.0
+        self._weather_seq = 0
+        self._weather_replies = {}
+        self._fms_loaded = None
+        self._ground_op_reply = None
+        self._overlay_actions = deque(maxlen=32)
 
+    @property
+    def supports_v2(self) -> bool:
+        """True when the connected plugin advertises protocol v2 capabilities."""
+        return self.available and (
+            int(self._status.get("protocol", 1) or 1) >= 2
+            or bool(self._status.get("capabilities"))
+        )
 
-    def _send(self, message):
+    def _send(self, message, chunk_if_large=False):
         try:
             wire = json.dumps(message, separators=(",", ":"), allow_nan=False).encode("utf-8")
+            if chunk_if_large and len(wire) > 8192 and self.supports_v2:
+                text = wire.decode("utf-8")
+                slice_len = 7500
+                total = (len(text) + slice_len - 1) // slice_len
+                if 0 < total <= 64:
+                    self._chunk_seq += 1
+                    cid = self._chunk_seq
+                    for idx in range(total):
+                        part = text[idx * slice_len:(idx + 1) * slice_len]
+                        chunk = json.dumps(
+                            {"v": 2, "t": "chunk", "id": cid, "i": idx, "n": total, "d": part},
+                            separators=(",", ":"),
+                            allow_nan=False,
+                        ).encode("utf-8")
+                        self._socket.sendto(chunk, self._endpoint)
+                    return True
             self._socket.sendto(wire, self._endpoint)
             return True
         except (OSError, AttributeError, ValueError):
             return False
+
+    def _reassemble_chunk(self, packet, now):
+        try:
+            cid = int(packet["id"])
+            idx = int(packet["i"])
+            total = int(packet["n"])
+            data = str(packet["d"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if total <= 0 or total > 64 or not (0 <= idx < total):
+            return None
+        for k in list(self._chunks):
+            if now - self._chunks[k]["ts"] > 5.0:
+                self._chunks.pop(k, None)
+        bucket = self._chunks.get(cid)
+        if bucket is None or bucket["n"] != total:
+            bucket = {"n": total, "parts": [None] * total, "count": 0, "ts": now}
+            self._chunks[cid] = bucket
+        bucket["ts"] = now
+        if bucket["parts"][idx] is None:
+            bucket["parts"][idx] = data
+            bucket["count"] += 1
+        if bucket["count"] == total:
+            self._chunks.pop(cid, None)
+            try:
+                return json.loads("".join(bucket["parts"]))
+            except ValueError:
+                return None
+        return None
 
     def _receive(self, now):
         for _ in range(64):
@@ -210,118 +275,140 @@ class XPlaneTraffic:
                 continue
             try:
                 status = json.loads(wire)
-                if (isinstance(status, dict) and status.get("v") == 1
-                        and status.get("t") == "command"
-                        and isinstance(status.get("cmd"), str)):
-                    self._commands.append(status)
-                    continue
-                if (isinstance(status, dict) and status.get("v") == 1
-                        and status.get("t") == "metar"
-                        and isinstance(status.get("icao"), str)
-                        and len(status["icao"]) <= 8
-                        and isinstance(status.get("metar"), str)
-                        and len(status["metar"]) <= 512):
-                    # An empty report is a real answer: the sim is not in
-                    # real-weather mode, which metar() reports as no text.
-                    self._metars[status["icao"]] = (now, status["metar"] or None)
-                    continue
-                if (isinstance(status, dict) and status.get("v") == 1
-                        and status.get("t") == "match"
-                        and type(status.get("q")) is int
-                        and type(status.get("quality")) is int):
-                    # The plugin's own score for the asked-for match, or
-                    # -1 with no CSL models at all. Land it on the key the
-                    # question went out under.
-                    asked = self._match_pending.pop(status["q"], None)
-                    if asked is not None:
-                        self._match[asked] = status["quality"]
-                    continue
-                if (isinstance(status, dict) and status.get("v") == 1
-                        and status.get("t") == "nativepos"
-                        and isinstance(status.get("ac"), dict)
-                        and len(status["ac"]) <= 64):
-                    keys = ("lat", "lon", "ele", "psi", "phi", "the",
-                            "v_x", "v_y", "v_z")
-                    valid = {}
-                    for ident, row in status["ac"].items():
-                        if (not isinstance(ident, str) or not ident
-                                or len(ident.encode()) > 64
-                                or not isinstance(row, list) or len(row) != 9
-                                or any(type(value) not in (int, float)
-                                       for value in row)):
-                            continue
-                        valid[ident] = (now, dict(zip(keys, row, strict=True)))
-                    if valid:
-                        self._nativepos.update(valid)
-                        cutoff = now - 5.0
-                        self._nativepos = {
-                            ident: pair for ident, pair in self._nativepos.items()
-                            if pair[0] >= cutoff or ident in valid}
-                    continue
-                if (not isinstance(status, dict) or type(status.get("v")) is not int
-                        or status["v"] != 1 or status.get("t") != "status"
-                        or status.get("plugin") != "MeridianATC-XP"):
-                    continue
-                if any(type(status.get(k)) is not int or status[k] < 0
-                       for k in ("xplane", "csl_models", "aircraft")):
-                    continue
-                if any(not isinstance(status.get(k), str) for k in ("version", "xpmp2")):
-                    continue
-                if "sysroot" in status and not isinstance(status["sysroot"], str):
-                    continue
-                if any(not isinstance(status.get(k), list) or len(status[k]) > 512
-                       or any(not isinstance(s, str) or not s or len(s.encode()) > 64
-                              for s in status[k])
-                       for k in ("drawn", "unmatched")):
-                    continue
-                # Older plugins predate the native roster; its absence is
-                # fine, a malformed one is not.
-                native_ac = status.get("native_ac")
-                if native_ac is not None and (
-                        not isinstance(native_ac, list) or len(native_ac) > 64
-                        or any(not isinstance(s, str) or not s
-                               or len(s.encode()) > 64 for s in native_ac)):
-                    continue
-                fms = status.get("fms")
-                if fms is not None and (
-                        not isinstance(fms, list) or len(fms) > 512
-                        or any(not isinstance(e, dict)
-                               or type(e.get("t")) is not int
-                               or not isinstance(e.get("id"), str)
-                               or len(e["id"].encode()) > 64
-                               or type(e.get("lat")) not in (int, float)
-                               or type(e.get("lon")) not in (int, float)
-                               or type(e.get("alt")) not in (int, float)
-                               or not -2000 <= float(e["alt"]) <= 100000
-                               or ("active" in e
-                                   and type(e["active"]) is not bool)
-                               or ("shown" in e
-                                   and type(e["shown"]) is not bool)
-                               for e in fms)):
-                    continue
-                models = status.get("models")
-                if models is not None and (
-                        not isinstance(models, dict) or len(models) > 512
-                        or any(not isinstance(k, str) or len(k.encode()) > 64
-                               or not isinstance(v, dict)
-                               or not isinstance(v.get("m"), str)
-                               or len(v["m"].encode()) > 128
-                               or type(v.get("q")) is not int
-                               for k, v in models.items())):
-                    continue
-                self._status = status
-                self._last_status = now
-                if status.get("sysroot"):
-                    self.sysroot = status["sysroot"]
-                if fms is not None:
-                    self.fms = fms
-                if models is not None:
-                    self._models = {k: v for k, v in models.items()
-                                    if k in self._wanted}
-                self._drawn = set(status["drawn"]) & self._wanted.keys()
-                self._unmatched = set(status["unmatched"]) & self._wanted.keys()
+                if (isinstance(status, dict) and status.get("v") == 2
+                        and status.get("t") == "chunk"):
+                    status = self._reassemble_chunk(status, now)
+                    if status is None:
+                        continue
+                self._handle_packet(status, now)
             except (ValueError, TypeError, UnicodeError, RecursionError):
                 continue
+
+    def _handle_packet(self, status, now):
+        if not isinstance(status, dict):
+            return
+        ver = status.get("v")
+        kind = status.get("t")
+        if ver == 2:
+            if kind == "telemetry":
+                self._telemetry = dict(status)
+                self._telemetry_at = now
+                return
+            if kind == "tcas":
+                from .xpobserved import parse_tcas_packet
+                self._tcas = parse_tcas_packet(status, now)
+                self._tcas_at = now
+                return
+            if kind == "weather_at" and isinstance(status.get("id"), int):
+                self._weather_replies[status["id"]] = (now, dict(status))
+                return
+            if kind == "fms_loaded":
+                self._fms_loaded = dict(status)
+                return
+            if kind == "ground_op":
+                self._ground_op_reply = dict(status)
+                return
+            if kind == "overlay_action" and isinstance(status.get("action"), str):
+                self._overlay_actions.append(status["action"])
+                return
+        if (ver == 1 and kind == "command"
+                and isinstance(status.get("cmd"), str)):
+            self._commands.append(status)
+            return
+        if (ver == 1 and kind == "metar"
+                and isinstance(status.get("icao"), str)
+                and len(status["icao"]) <= 8
+                and isinstance(status.get("metar"), str)
+                and len(status["metar"]) <= 512):
+            self._metars[status["icao"]] = (now, status["metar"] or None)
+            return
+        if (ver == 1 and kind == "match"
+                and type(status.get("q")) is int
+                and type(status.get("quality")) is int):
+            asked = self._match_pending.pop(status["q"], None)
+            if asked is not None:
+                self._match[asked] = status["quality"]
+            return
+        if (ver == 1 and kind == "nativepos"
+                and isinstance(status.get("ac"), dict)
+                and len(status["ac"]) <= 64):
+            keys = ("lat", "lon", "ele", "psi", "phi", "the",
+                    "v_x", "v_y", "v_z")
+            valid = {}
+            for ident, row in status["ac"].items():
+                if (not isinstance(ident, str) or not ident
+                        or len(ident.encode()) > 64
+                        or not isinstance(row, list) or len(row) != 9
+                        or any(type(value) not in (int, float)
+                               for value in row)):
+                    continue
+                valid[ident] = (now, dict(zip(keys, row, strict=True)))
+            if valid:
+                self._nativepos.update(valid)
+                cutoff = now - 5.0
+                self._nativepos = {
+                    ident: pair for ident, pair in self._nativepos.items()
+                    if pair[0] >= cutoff or ident in valid}
+            return
+        if (type(ver) is not int or ver != 1 or kind != "status"
+                or status.get("plugin") != "MeridianATC-XP"):
+            return
+        if any(type(status.get(k)) is not int or status[k] < 0
+               for k in ("xplane", "csl_models", "aircraft")):
+            return
+        if any(not isinstance(status.get(k), str) for k in ("version", "xpmp2")):
+            return
+        if "sysroot" in status and not isinstance(status["sysroot"], str):
+            return
+        if any(not isinstance(status.get(k), list) or len(status[k]) > 512
+               or any(not isinstance(s, str) or not s or len(s.encode()) > 64
+                      for s in status[k])
+               for k in ("drawn", "unmatched")):
+            return
+        native_ac = status.get("native_ac")
+        if native_ac is not None and (
+                not isinstance(native_ac, list) or len(native_ac) > 64
+                or any(not isinstance(s, str) or not s
+                       or len(s.encode()) > 64 for s in native_ac)):
+            return
+        fms = status.get("fms")
+        if fms is not None and (
+                not isinstance(fms, list) or len(fms) > 512
+                or any(not isinstance(e, dict)
+                       or type(e.get("t")) is not int
+                       or not isinstance(e.get("id"), str)
+                       or len(e["id"].encode()) > 64
+                       or type(e.get("lat")) not in (int, float)
+                       or type(e.get("lon")) not in (int, float)
+                       or type(e.get("alt")) not in (int, float)
+                       or not -2000 <= float(e["alt"]) <= 100000
+                       or ("active" in e
+                           and type(e["active"]) is not bool)
+                       or ("shown" in e
+                           and type(e["shown"]) is not bool)
+                       for e in fms)):
+            return
+        models = status.get("models")
+        if models is not None and (
+                not isinstance(models, dict) or len(models) > 512
+                or any(not isinstance(k, str) or len(k.encode()) > 64
+                       or not isinstance(v, dict)
+                       or not isinstance(v.get("m"), str)
+                       or len(v["m"].encode()) > 128
+                       or type(v.get("q")) is not int
+                       for k, v in models.items())):
+            return
+        self._status = status
+        self._last_status = now
+        if status.get("sysroot"):
+            self.sysroot = status["sysroot"]
+        if fms is not None:
+            self.fms = fms
+        if models is not None:
+            self._models = {k: v for k, v in models.items()
+                            if k in self._wanted}
+        self._drawn = set(status["drawn"]) & self._wanted.keys()
+        self._unmatched = set(status["unmatched"]) & self._wanted.keys()
 
     def on_frame(self, now=None):
         """Poll bounded, nonblocking status reads; no simulator frame hook needed."""
@@ -403,7 +490,7 @@ class XPlaneTraffic:
         threading.Thread(target=self._probe_cruise, daemon=True).start()
 
     def _xp_api_json(self, path, payload=None, timeout=.5):
-        url = "http://127.0.0.1:8086/api/v2" + path
+        url = f"http://{self.host}:{self.web_port}/api/v2{path}"
         data = None if payload is None else json.dumps(payload).encode()
         req = urllib.request.Request(url, data=data,
             headers={"Accept": "application/json", "Content-Type": "application/json"})
@@ -414,10 +501,6 @@ class XPlaneTraffic:
         query = urllib.parse.urlencode({"filter[name]": name})
         rows = self._xp_api_json(f"/{kind}?{query}").get("data") or []
         return rows[0]["id"] if rows and rows[0].get("id") else None
-
-    def _xp_activate(self, ident):
-        if ident:
-            self._xp_api_json(f"/command/{ident}/activate", {"duration": 0})
 
     def _xp_float_dataref(self, name):
         ident = self._xp_named_id("datarefs", name)
@@ -442,49 +525,34 @@ class XPlaneTraffic:
         return lines
 
     def _probe_cruise(self):
+        """Read cruise altitude passively from CDU/VNAV datarefs without clicking CDU buttons."""
         with self._lock:
             key = tuple((e.get("id"), round(float(e.get("lat", 0) or 0), 4),
                          round(float(e.get("lon", 0) or 0), 4))
                         for e in self.fms[:64] if isinstance(e, dict))
         try:
-            fallback = 0
+            # First check if a CDU is already showing a cruise page passively (no button clicks!).
+            for cdu in (2, 1):
+                rows = self._xp_cdu_lines(cdu)
+                if rows:
+                    cruise = parse_cdu_cruise(rows)
+                    if cruise:
+                        with self._lock:
+                            self.fms_cruise_ft = cruise
+                            self._cruise_probe_key = key
+                        return
             for name in (
                     "sim/cockpit2/radios/indicators/fms_fpta_pilot",
                     "sim/cockpit2/radios/indicators/fms_fpta_copilot",
                     "sim/cockpit2/autopilot/altitude_vnav_ft"):
                 value = self._xp_float_dataref(name)
                 if 1000.0 <= value <= 59000.0:
-                    # GNS/G1000-class units have no cruise page or screen
-                    # text datarefs. On the ground their flight-plan target
-                    # altitude is the vertical profile's first level, which
-                    # is the filed cruise where the planner created one.
-                    fallback = int(round(value))
-                    break
-            for cdu in (2, 1):
-                prefix = f"sim/FMS{cdu if cdu == 2 else ''}"
-                crz = self._xp_named_id("commands", prefix + "/crz")
-                fpln = self._xp_named_id("commands", prefix + "/fpln")
-                if not crz or not fpln:
-                    continue
-                before = self._xp_cdu_lines(cdu)
-                if not any(row.strip() for row in before):
-                    continue
-                self._xp_activate(crz)
-                time.sleep(.45)
-                rows = self._xp_cdu_lines(cdu)
-                self._xp_activate(fpln)
-                cruise = parse_cdu_cruise(rows)
-                if cruise:
                     with self._lock:
-                        self.fms_cruise_ft = cruise
+                        self.fms_cruise_ft = int(round(value))
                         self._cruise_probe_key = key
                     return
-            if fallback:
-                with self._lock:
-                    self.fms_cruise_ft = fallback
-                    self._cruise_probe_key = key
         except Exception:
-            log.debug("X-Plane CDU cruise-altitude probe failed", exc_info=True)
+            log.debug("X-Plane passive cruise-altitude probe failed", exc_info=True)
         finally:
             with self._lock:
                 self._cruise_probe_running = False
@@ -639,9 +707,10 @@ class XPlaneTraffic:
                 aircraft.append(packet)
                 seen.add(packet["id"])
             message = {"v": 1, "t": "traffic", "seq": self._sequence, "ac": aircraft}
-            while len(json.dumps(message, separators=(",", ":")).encode()) > 65507:
+            while (not self.supports_v2
+                   and len(json.dumps(message, separators=(",", ":")).encode()) > 65507):
                 aircraft.pop()
-            if self._send(message):
+            if self._send(message, chunk_if_large=True):
                 self._sequence += 1
                 current = time.monotonic()
                 wanted = {a["id"]: self._wanted.get(a["id"], current) for a in aircraft}
@@ -678,6 +747,135 @@ class XPlaneTraffic:
             self._match_pending.clear()
             self._match_seq = 0
             self._sequence = 0
+            self._chunk_seq = 0
+            self._chunks.clear()
+            self._telemetry.clear()
+            self._telemetry_at = 0.0
+            self._tcas = []
+            self._tcas_at = 0.0
+            self._weather_replies.clear()
+            self._fms_loaded = None
+            self._ground_op_reply = None
+            self._overlay_actions.clear()
+
+    def send_dref(self, path: str, value, *, kind: str = "", index: int | None = None) -> bool:
+        """Write an X-Plane dataref through the v0.3.0+ plugin bridge."""
+        with self._lock:
+            if not self.supports_v2 or not path:
+                return False
+            raw_path = str(path).strip()
+            parsed_index = 0
+            if raw_path.endswith("]") and "[" in raw_path:
+                base, tail = raw_path[:-1].rsplit("[", 1)
+                if base and tail.isdigit():
+                    raw_path = base
+                    parsed_index = int(tail)
+            effective_index = parsed_index if index is None else int(index)
+            msg: dict = {
+                "v": 2,
+                "t": "set_dref",
+                "path": raw_path[:256],
+                "index": max(0, effective_index),
+            }
+            if kind:
+                msg["kind"] = str(kind)[:16]
+            if isinstance(value, (list, tuple)):
+                msg["values"] = [float(v) for v in value]
+            else:
+                msg["value"] = float(value)
+            return self._send(msg)
+
+    def send_command(self, path: str, action: str = "once") -> bool:
+        """Trigger an X-Plane command through the v0.3.0+ plugin bridge."""
+        with self._lock:
+            if not self.supports_v2 or not path or action not in ("once", "begin", "end"):
+                return False
+            return self._send({"v": 2, "t": "cmd", "path": str(path)[:256], "action": action})
+
+    def send_fms_load(self, fms_text: str, device: int = 0) -> bool:
+        """Load a v1100 FMS flight plan via XPLMLoadFMSFlightPlan in v0.3.0+."""
+        with self._lock:
+            if not self.supports_v2 or not fms_text:
+                return False
+            return self._send(
+                {"v": 2, "t": "fms_load", "device": int(device), "fms": str(fms_text)},
+                chunk_if_large=True,
+            )
+
+    def request_weather_at(self, lat: float, lon: float, alt_m: float = 0.0) -> int | None:
+        """Request XPLMGetWeatherAtLocation from v0.3.0+ and return the query id."""
+        with self._lock:
+            if not self.supports_v2:
+                return None
+            self._weather_seq += 1
+            qid = self._weather_seq
+            if self._send({
+                "v": 2, "t": "weather_at", "id": qid,
+                "lat": _number(lat, -90, 90), "lon": _number(lon, -180, 180),
+                "alt_m": _number(alt_m, -500, 30000),
+            }):
+                return qid
+            return None
+
+    def weather_at(self, query_id: int) -> dict | None:
+        """Return received weather_at payload for ``query_id``, or None."""
+        with self._lock:
+            self.on_frame()
+            pair = self._weather_replies.get(int(query_id))
+            return dict(pair[1]) if pair else None
+
+    def send_ground_op(self, op: str, direction: str = "") -> bool:
+        """Invoke BetterPushback / openSAM / X-Plane jetway ground op in v0.3.0+."""
+        with self._lock:
+            if not self.supports_v2 or op not in (
+                    "pushback_plan", "pushback_start", "pushback_stop", "jetway_toggle"):
+                return False
+            msg: dict = {"v": 2, "t": "ground_op", "op": op}
+            clean_dir = str(direction or "").strip().lower()
+            if clean_dir in ("straight", "nose_left", "nose_right"):
+                msg["direction"] = clean_dir
+            return self._send(msg)
+
+    def send_overlay(self, *, show: bool | None = None, title: str = "", freq: str = "",
+                     station: str = "", status: str = "", lines=(), actions=()) -> bool:
+        """Update the Vulkan/Metal-safe native cockpit window in X-Plane 12."""
+        with self._lock:
+            if not self.supports_v2:
+                return False
+            msg: dict = {
+                "v": 2, "t": "overlay",
+                "title": str(title)[:64], "freq": str(freq)[:24],
+                "station": str(station)[:64], "status": str(status)[:96],
+                "lines": [str(line)[:160] for line in list(lines)[:16]],
+                "actions": [str(act)[:48] for act in list(actions)[:6] if act],
+            }
+            if show is not None:
+                msg["show"] = bool(show)
+            return self._send(msg)
+
+    def latest_telemetry(self, max_age_s: float = 2.0) -> dict | None:
+        """Latest high-rate telemetry packet from v0.3.0+, or None if stale."""
+        with self._lock:
+            self.on_frame()
+            if not self._telemetry or time.monotonic() - self._telemetry_at > max_age_s:
+                return None
+            return dict(self._telemetry)
+
+    def observed_tcas(self, max_age_s: float = 5.0) -> list:
+        """Latest X-Plane TCAS targets observed by v0.3.0+."""
+        with self._lock:
+            self.on_frame()
+            if time.monotonic() - self._tcas_at > max_age_s:
+                return []
+            return list(self._tcas)
+
+    def pop_overlay_actions(self) -> list[str]:
+        """Drain clicked cockpit-window action labels from X-Plane 12."""
+        with self._lock:
+            self.on_frame()
+            items = list(self._overlay_actions)
+            self._overlay_actions.clear()
+            return items
 
     def describe(self):
         if not self.enabled:

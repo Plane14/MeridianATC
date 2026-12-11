@@ -1,8 +1,5 @@
 {
-  "_comment": "Rotorcraft type match only. The StormATC-converted card was a fixed-wing template (mixture, brakes and propeller items on turbine helicopters) and was removed so the rotorcraft class and hand-written type POH cards govern.",
+  "_comment": "Rotorcraft type match only. Hand-written H125 POH flows live in h125-poh.json.",
   "source": "StormATC Airbus H125 checklist set",
-  "match": [
-    "airbus",
-    "h125"
-  ]
+  "match": ["airbus", "h125"]
 }

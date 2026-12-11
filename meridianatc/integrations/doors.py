@@ -51,6 +51,7 @@ from __future__ import annotations
 import ctypes
 import json
 import logging
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -269,6 +270,7 @@ class SimDoors:
         self._refused = False
         self._indices: tuple[int, ...] = ()
         self._plans: dict[int, DoorPlan] = {}
+        self._lock = threading.RLock()
         # The pilot's own aeroplane, as the simulator names it (IS USER SIM,
         # read by meridianatc.integrations.simaircraft). Never registered,
         # never toggled: on 13 October its doors were opened by this layer
@@ -351,10 +353,11 @@ class SimDoors:
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            if reply.dwRequestID not in self._asked:
-                return False
-            self.on_reading(reply.dwRequestID, reply.dwObjectID,
-                            list(reply.values))
+            with self._lock:
+                if reply.dwRequestID not in self._asked:
+                    return False
+                self.on_reading(reply.dwRequestID, reply.dwObjectID,
+                                list(reply.values))
             return True
 
         self._hook = install_dispatch(simconnect, heard)
@@ -377,8 +380,9 @@ class SimDoors:
                             self._toggle(plan, index)
             except Exception:
                 log.debug("could not shut the doors", exc_info=True)
-        self._plans.clear()
-        self._asked.clear()
+        with self._lock:
+            self._plans.clear()
+            self._asked.clear()
         remove_dispatch(self._sim, self._hook)
         self._hook = None
         self._ready = False
@@ -481,19 +485,20 @@ class SimDoors:
             return
         now = time.monotonic() if now is None else now
         try:
-            for object_id, (title, key, roles) in wanted.items():
-                if self.register(object_id, title, key):
-                    self.want(object_id, set(roles), now)
-            for object_id in self._plans:
-                if object_id not in wanted:
-                    self.want(object_id, set(), now)
-            self.tick(now)
-            # Forgotten once its doors are read shut, after the tick that
-            # may have read them so.
-            for object_id, plan in list(self._plans.items()):
-                if (object_id not in wanted and plan.can_push()
-                        and not plan.opened):
-                    self._plans.pop(object_id, None)
+            with self._lock:
+                for object_id, (title, key, roles) in wanted.items():
+                    if self.register(object_id, title, key):
+                        self.want(object_id, set(roles), now)
+                for object_id in list(self._plans):
+                    if object_id not in wanted:
+                        self.want(object_id, set(), now)
+                self.tick(now)
+                # Forgotten once its doors are read shut, after the tick that
+                # may have read them so.
+                for object_id, plan in list(self._plans.items()):
+                    if (object_id not in wanted and plan.can_push()
+                            and not plan.opened):
+                        self._plans.pop(object_id, None)
         except Exception:
             log.info("the doors could not be kept in step", exc_info=True)
             self._refused = True
@@ -574,17 +579,18 @@ class SimDoors:
     def on_reading(self, request_id: int, object_id: int,
                    values: list[float]) -> None:
         """One aeroplane's interactive points, off the message pump."""
-        self._asked.pop(int(request_id), None)
-        plan = self._plans.get(int(object_id))
-        if plan is None:
-            return
-        plan.reading = {index: float(value)
-                        for index, value in zip(self._indices, values, strict=False)}
-        plan.read_at = time.monotonic() if plan.asked_at < 0 else plan.asked_at
-        if not self._seen:
-            self._seen = True
-            log.info("doors: the first aeroplane's points read back as %s",
-                     {i: round(v, 2) for i, v in plan.reading.items()})
+        with self._lock:
+            self._asked.pop(int(request_id), None)
+            plan = self._plans.get(int(object_id))
+            if plan is None:
+                return
+            plan.reading = {index: float(value)
+                            for index, value in zip(self._indices, values, strict=False)}
+            plan.read_at = time.monotonic() if plan.asked_at < 0 else plan.asked_at
+            if not self._seen:
+                self._seen = True
+                log.info("doors: the first aeroplane's points read back as %s",
+                         {i: round(v, 2) for i, v in plan.reading.items()})
 
     def _toggle(self, plan: DoorPlan, index: int) -> bool:
         if self.is_the_pilot(plan.object_id):
@@ -628,8 +634,9 @@ class SimDoors:
         """
         if object_id is None:
             return True
-        plan = self._plans.get(int(object_id))
-        return True if plan is None else plan.can_push()
+        with self._lock:
+            plan = self._plans.get(int(object_id))
+            return True if plan is None else plan.can_push()
 
     def moving(self, object_id: int | None, now: float) -> bool:
         """Whether any of this aeroplane's doors is on the move: read
@@ -639,32 +646,36 @@ class SimDoors:
         """
         if object_id is None:
             return False
-        plan = self._plans.get(int(object_id))
-        if plan is None:
+        with self._lock:
+            plan = self._plans.get(int(object_id))
+            if plan is None:
+                return False
+            for index in plan.doors.values():
+                if index in plan.deaf:
+                    continue
+                value = plan.reading.get(index)
+                if value is not None and SETTLED < value < 1.0 - SETTLED:
+                    return True
+                if now - plan.toggled_at.get(index, -1e9) < SWING_S:
+                    return True
             return False
-        for index in plan.doors.values():
-            if index in plan.deaf:
-                continue
-            value = plan.reading.get(index)
-            if value is not None and SETTLED < value < 1.0 - SETTLED:
-                return True
-            if now - plan.toggled_at.get(index, -1e9) < SWING_S:
-                return True
-        return False
 
     def open_now(self, object_id: int | None) -> bool:
         """Whether any door is open or wanted open on this aeroplane."""
         if object_id is None:
             return False
-        plan = self._plans.get(int(object_id))
-        return plan is not None and (plan.wants_open() or not plan.all_shut())
+        with self._lock:
+            plan = self._plans.get(int(object_id))
+            return plan is not None and (plan.wants_open() or not plan.all_shut())
 
     def phase(self, object_id: int) -> str | None:
-        plan = self._plans.get(int(object_id))
-        return None if plan is None else plan.phase()
+        with self._lock:
+            plan = self._plans.get(int(object_id))
+            return None if plan is None else plan.phase()
 
     def plan(self, object_id: int) -> DoorPlan | None:
-        return self._plans.get(int(object_id))
+        with self._lock:
+            return self._plans.get(int(object_id))
 
     def describe(self) -> str:
         if not self.enabled:
