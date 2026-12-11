@@ -22,7 +22,6 @@ from meridianatc.sim.state import AircraftState
 from meridianatc.sim.xplane import XPlaneSource
 from meridianatc.sim.xpweb import XPlaneWebSource
 from meridianatc.weather.metar import parse_metar
-from meridianatc.web import server as web_server
 
 
 def test_checklist_holds_handles_non_numeric_safely():
@@ -222,5 +221,8 @@ def test_metar_station_ident_does_not_trigger_clr_cloud_wipe():
 
 
 def test_web_host_name_handles_ipv6_with_port():
+    pytest.importorskip("fastapi")
+    from meridianatc.web import server as web_server
+
     assert web_server._host_name("[::1]:8765") == "::1"
     assert web_server._host_name("localhost:8765") == "localhost"
