@@ -3403,9 +3403,20 @@ class RotorcraftFlight:
             # answer to saturated forward stick is eventually correct
             # needs the stick. Aft stays narrower because the deck never
             # wants the nose higher.
+            # No positional pitch correction here, ever: the rotation to
+            # the hang is the pendulum finding its own equilibrium -- the
+            # step-response measured it stable at sixteen degrees with
+            # zero input. Correcting pitch_off toward the deck reference
+            # through the whole pull winds the pendulum up like a spring,
+            # and weight-off releases it swung -- crash fourteen's trace
+            # shows the nose pushed to half a degree below level before
+            # the explosive +45 deg/s. What the deck law owes is the DISC
+            # (the pivot feedforward tilts it forward as the fuselage
+            # hangs, so nothing drags backward) and the rates (damped) --
+            # never the fuselage's pose.
             long_axis = int(_clamp(
                 preload + forward * 350.0
-                - pitch_off * 200.0 - pitch_rate_now * 120.0,
+                - pitch_rate_now * 120.0,
                 -9000.0, 2400.0))
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
