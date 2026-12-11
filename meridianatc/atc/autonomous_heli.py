@@ -3048,28 +3048,7 @@ class RotorcraftFlight:
                 # eases -- the first sample of the zoom is already the
                 # correction, not the trigger.
                 vs_err = 120.0 - vs_now
-                adj = _clamp(vs_err * 0.10, -40.0, 5.0) * dt_coll
                 wo_at = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
-                if adj > 0.0 and on_now:
-                    # Semi-contact is not wallow: the skids are what is
-                    # holding the machine down, and pushing power against
-                    # them does not climb -- it stores. Every percent
-                    # accumulated in those seconds arrives at the release
-                    # instant as an instant zoom faster than any loop can
-                    # answer; crash twenty-one is exactly that, seven
-                    # quiet seconds spent winding up the lever against
-                    # the ground. The way up is the deck ramp's committed
-                    # passage, not an integrator leaning on the ground.
-                    adj = 0.0
-                if adj > 0.0 and wo_at and now - wo_at < 1.5:
-                    # Zero climb in the first airborne seconds is inertia,
-                    # not wallow -- the machine has not had the time to
-                    # answer the lever it already has. Adding power here is
-                    # feeding the zoom before it even shows.
-                    adj = 0.0
-                lever += adj
-                if adj < 0.0:
-                    lever = max(35.0, lever)
                 # The hard ceiling the zoom cannot live past: power wound
                 # against a low-altitude sink persists when the sink
                 # reverses, and crash twenty-five is the integrated lever
@@ -3083,22 +3062,50 @@ class RotorcraftFlight:
                 hard_cap = float(self._liftoff_coll) + 5.0
                 if hover_fig > 30.0:
                     hard_cap = min(hard_cap, hover_fig + 6.0)
-                # Anti-windup at the cap: power integrated against the cap
-                # does not disappear when the cap releases -- it is stored
-                # in the loop's own memory of what the lever should be,
-                # and crash twenty-seven is exactly that store releasing
-                # past five feet as +245 fpm. While the cap bites, the
-                # lever IS the cap; nothing accumulates behind it.
-                lever = min(lever, hard_cap)
-                if height > HOVER_AGL_FT and vs_now > 80.0:
-                    # A low-hover capture is already a flare once it is above
-                    # the target. The old five-per-cent-per-second easing let
-                    # the S76 carry a 400 fpm climb through forty feet before
-                    # the lever came back; use pilot-rate travel, still short
-                    # of a chop.
-                    lever = max(45.0, lever - 15.0 * dt_coll)
-                elif height > HOVER_AGL_FT * 0.8:
-                    lever = min(lever, prev_lever)
+                # PI, not pure I. A lever that only ever slews at a rate
+                # proportional to the error is an integrator flying an
+                # inflow-lagged plant -- a vertical phugoid by
+                # construction, the live S76's nine-second porpoise whose
+                # amplitude GREW: +45, -4, -33, -72, -46, +28. The trim
+                # still learns the hover figure slowly -- the DC the
+                # airframe needs -- but the correction is proportional
+                # and immediate: the first hundred feet per minute of
+                # error is lever movement now, not leverage accumulating
+                # across half an oscillation.
+                trim = float(getattr(self, "_capture_vs_trim", 0.0) or 0.0)
+                if trim <= 1.0:
+                    trim = float(self._liftoff_coll)
+                trim_input = _clamp(vs_err, -150.0, 150.0)
+                itrim = _clamp(trim_input * 0.02, -2.0, 2.0) * dt_coll
+                if itrim > 0.0 and on_now:
+                    # Semi-contact is not wallow: the skids are what is
+                    # holding the machine down, and power learned against
+                    # them is the release-instant zoom.
+                    itrim = 0.0
+                if itrim > 0.0 and wo_at and now - wo_at < 1.5:
+                    # Zero climb in the first airborne seconds is inertia,
+                    # not wallow -- the machine has not answered the lever
+                    # it already has.
+                    itrim = 0.0
+                if itrim > 0.0 and trim >= hard_cap - 1.0:
+                    itrim = 0.0
+                trim = _clamp(trim + itrim, 25.0, hard_cap)
+                self._capture_vs_trim = trim
+                prop = _clamp(vs_err * 0.12, -25.0, 18.0)
+                if prop > 0.0 and on_now:
+                    prop = 0.0
+                if prop > 0.0 and wo_at and now - wo_at < 1.5:
+                    prop = 0.0
+                target = max(25.0, min(hard_cap, trim + prop))
+                # The PI shapes the target; the lever still never steps.
+                # Pilot-rate travel reaches the correction in a fraction
+                # of a second -- two orders faster than the nine-second
+                # phugoid it exists to damp -- while no instantaneous
+                # jump can torque-impulse the mast.
+                slew_up = 20.0 * dt_coll
+                slew_dn = 30.0 * dt_coll
+                lever = prev_lever + _clamp(target - prev_lever,
+                                            -slew_dn, slew_up)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
                 if abs(yaw_rate_now) > 18.0 and height < 30.0:
                     self._spin_unload = True
