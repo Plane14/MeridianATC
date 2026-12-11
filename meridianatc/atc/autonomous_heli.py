@@ -3368,7 +3368,23 @@ class RotorcraftFlight:
         # let the capture -- which slews back down -- take the overshoot.
         commit_coll = max(
             35.0, float(getattr(self.state, "coll_trim", 0.0) or 0.0) * 0.8)
-        rate = 18.0 if last_coll >= commit_coll else 8.0
+        # The commit is a ratchet, not a timer: power only rises while the
+        # machine is quiet, and holds dead still while it oscillates. The
+        # semi-contact regime excites a bounce oscillation of its own --
+        # crash twenty-four is the passage driving straight through it,
+        # weight-off catching the machine mid-swing at eighteen degrees
+        # of bank, which no airborne loop can recover at one foot. Never
+        # hand the air a swung machine: the oscillation damps out under
+        # the rate damping while the lever waits, and the passage resumes
+        # the moment the machine is quiet again.
+        pitch_r = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
+        roll_r = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
+        quiet_for_commit = (abs(bank) < 6.0 and abs(pitch_r) < 5.0
+                            and abs(roll_r) < 5.0)
+        if last_coll >= commit_coll:
+            rate = 18.0 if quiet_for_commit else 0.0
+        else:
+            rate = 8.0
         opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
