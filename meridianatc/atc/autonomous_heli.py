@@ -2986,9 +2986,36 @@ class RotorcraftFlight:
                 # lever comes back at pilot rate, whatever the proven
                 # figure says. The wallow below is the hover loop's
                 # business; the zoom above is nobody's but this cap's.
-                if vs_now > 250.0:
-                    lever = max(35.0, lever - 20.0 * dt_coll)
-                elif height > HOVER_AGL_FT and vs_now > 80.0:
+                # The threshold cap reacts too late by design -- crash
+                # sixteen zoomed through +250 in the first airborne second
+                # while the cap still waited at its gate. The capture's
+                # vertical channel is a continuous loop instead: lever rate
+                # proportional to the climb-rate error against a gentle
+                # +120 fpm, so the wallow gets power exactly as fast as the
+                # zoom loses it, with no gate in between. At +500 the lever
+                # comes back at better than pilot rate; at +96 it still
+                # eases -- the first sample of the zoom is already the
+                # correction, not the trigger.
+                vs_err = 120.0 - vs_now
+                adj = _clamp(vs_err * 0.10, -40.0, 5.0) * dt_coll
+                wo_at = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
+                if adj > 0.0 and wo_at and now - wo_at < 1.5:
+                    # Zero climb in the first airborne seconds is inertia,
+                    # not wallow -- the machine has not had the time to
+                    # answer the lever it already has. Adding power here is
+                    # feeding the zoom before it even shows.
+                    adj = 0.0
+                if adj > 0.0 and lever < float(self._liftoff_coll) - 0.05:
+                    # The slew toward the capture figure is the way up;
+                    # the climb-rate loop's upward push only starts once
+                    # the lever is already there -- before that it would
+                    # outrun the gentle travel the torque impulse forbids.
+                    adj = 0.0
+                lever += adj
+                if adj < 0.0:
+                    lever = max(35.0, lever)
+                lever = min(lever, float(self._liftoff_coll) + 5.0)
+                if height > HOVER_AGL_FT and vs_now > 80.0:
                     # A low-hover capture is already a flare once it is above
                     # the target. The old five-per-cent-per-second easing let
                     # the S76 carry a 400 fpm climb through forty feet before
