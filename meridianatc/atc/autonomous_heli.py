@@ -1997,7 +1997,13 @@ class RotorcraftFlight:
                 # contact limit cycle. Shape a gentle rate from height error,
                 # correct that rate, and keep the lever inside the narrow
                 # band a pilot would use while capturing a hover.
-                want_vs = _clamp(err * 8.0, -150.0, 250.0)
+                # Gentle outer loop: in pure vertical inertia a large
+                # climb demand IS an overshoot design -- every foot of
+                # height error asking sixty-plus fpm arrives at the
+                # target with speed that cannot vanish. The hover
+                # capture is allowed to take seconds; violence is not
+                # allowed to happen at all.
+                want_vs = _clamp(err * 5.0, -100.0, 150.0)
                 base = max(self.state.coll_trim, COLL_TRIM_PCT)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
@@ -2028,7 +2034,30 @@ class RotorcraftFlight:
                     # live S76 asking for a climb at lever BELOW trim.
                     integral = _clamp(integral + rate_err * dt_coll,
                                       -250.0, 250.0)
-                desired = _clamp(base + 0.08 * rate_err + 0.025 * integral,
+                # Anticipation, the same cure family as the yaw band and
+                # the capture's PI: proportional-on-lag is a relay by
+                # construction -- the live porpoise was desired swinging
+                # rail to rail on a three-to-four-second cycle, every
+                # correction arriving half an oscillation late. Vertical
+                # acceleration is the vertical channel's rate term: it
+                # leads the speed by half a phase, so the lever starts
+                # back BEFORE the climb has grown, which is the whole
+                # job. The estimate is finite-differenced and half-
+                # filtered -- noisy but fast, and the gain only needs it
+                # directional.
+                vs_prev = getattr(self, "_hover_vs_prev", None)
+                vs_prev_at = float(getattr(self, "_hover_vs_prev_at", 0.0) or 0.0)
+                accel = float(getattr(self, "_hover_vs_accel", 0.0) or 0.0)
+                if vs_prev is not None and now_coll > vs_prev_at:
+                    raw_a = _clamp((vs - float(vs_prev))
+                                   / max(0.05, now_coll - vs_prev_at),
+                                   -500.0, 500.0)
+                    accel = 0.6 * accel + 0.4 * raw_a
+                self._hover_vs_prev = vs
+                self._hover_vs_prev_at = now_coll
+                self._hover_vs_accel = accel
+                desired = _clamp(base + 0.08 * rate_err - 0.020 * accel
+                                 + 0.025 * integral,
                                  45.0, 70.0)
                 if desired >= 70.0 and rate_err > 0.0                         or desired <= 45.0 and rate_err < 0.0:
                     integral -= rate_err * dt_coll
