@@ -16,6 +16,37 @@ from ._shared import (
 
 
 class PhasesAirMixin:
+    # Off the pavement the runway intercept is a recovery, not a final
+    # approach: pick a point close ahead and walk back at the speed a
+    # stopped nosewheel can still answer. On the planner's paved
+    # connector this cap does not apply -- that path is the plan, not
+    # an excursion.
+    RUNWAY_REJOIN_LOOKAHEAD_M = 35.0
+    RUNWAY_REJOIN_KT = 4.0
+
+    def _lineup_alignment(self, state, course: float,
+                          lookahead_m: float) -> tuple[dict, bool]:
+        """Centreline geometry for a line-up manoeuvre.
+
+        Outside the strip the ordinary speed-scaled lookahead is too far
+        ahead: twenty metres of offset becomes a few degrees of rejoin,
+        which is how an aeroplane parallels the runway in the grass for
+        hundreds of metres. Recompute the same geometry against a short
+        paved-width recovery point whenever the tyres are outside the
+        edge. The offset/along figures themselves do not depend on the
+        lookahead, so the rest of the phase keeps one geometry truth.
+        """
+        err = auto_nav.align(state.latitude, state.longitude,
+                             self.state.runway_lat, self.state.runway_lon,
+                             course, lookahead_m=lookahead_m)
+        off_pavement = abs(err["offset_m"]) > self._runway_half_m()
+        if off_pavement:
+            err = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon, course,
+                lookahead_m=self.RUNWAY_REJOIN_LOOKAHEAD_M)
+        return err, off_pavement
+
     def _phase_line_up(self, state, now: float) -> None:
         """Line up on runway and prepare for takeoff."""
         d = self.director
@@ -86,10 +117,8 @@ class PhasesAirMixin:
             lineup_look_m = max(30.0, min(
                 120.0, float(getattr(state, "ground_speed_kt", 0.0)
                              or 0.0) * 12.0))
-            err = auto_nav.align(state.latitude, state.longitude,
-                                 self.state.runway_lat, self.state.runway_lon,
-                                 self.state.runway_heading,
-                                 lookahead_m=lineup_look_m)
+            err, off_pavement = self._lineup_alignment(
+                state, self.state.runway_heading, lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -313,6 +342,11 @@ class PhasesAirMixin:
                 # further on at taxi speed, where the roll then starts
                 # with the pavement the departure was promised gone.
                 lineup_kt = min(lineup_kt, 4.0)
+            # Off the pavement the recovery is walked back to the strip.
+            # A paved connector is exempt because it is the cleared way
+            # onto the runway, not grass being crossed at taxi speed.
+            if off_pavement and not on_path:
+                lineup_kt = min(lineup_kt, self.RUNWAY_REJOIN_KT)
             # The corner's price is the turn the steering asks for and
             # the sharp vertex the path still turns at -- the swing
             # onto the runway heading is made at the join, where the
@@ -404,10 +438,8 @@ class PhasesAirMixin:
             # direction being driven: the correction is applied at
             # every offset -- it self-nulls on the paint -- so the
             # backtrack is down the centreline, not a parallel track.
-            steer_err = auto_nav.align(
-                state.latitude, state.longitude,
-                self.state.runway_lat, self.state.runway_lon, back_hdg,
-                lookahead_m=120.0)
+            steer_err, back_off_pavement = self._lineup_alignment(
+                state, back_hdg, 120.0)
             steer_hdg = (back_hdg + steer_err["correction_deg"]) % 360.0
             # The end of the drive is a 180 on the pavement that is
             # left: slow toward it the way a crew does, and slower
@@ -417,6 +449,8 @@ class PhasesAirMixin:
                             max(4.0, 3.0 + to_turn_m * 0.05))
             if abs(steer_err["offset_m"]) > 20.0:
                 target_kt = min(target_kt, 6.0)
+            if back_off_pavement:
+                target_kt = min(target_kt, self.RUNWAY_REJOIN_KT)
             d.parking_brake(False)
             self._steer(state, steer_hdg, target_kt)
             if err["along_m"] <= self.BACKTRACK_TURN_M:
@@ -439,10 +473,8 @@ class PhasesAirMixin:
                           % 360.0 - 180.0)
             steer_hdg = self.state.runway_heading
             if hdg_err < 60.0:
-                err = auto_nav.align(
-                    state.latitude, state.longitude,
-                    self.state.runway_lat, self.state.runway_lon,
-                    self.state.runway_heading, lookahead_m=60.0)
+                err, _off_pavement = self._lineup_alignment(
+                    state, self.state.runway_heading, 60.0)
                 steer_hdg = (steer_hdg + err["correction_deg"]) % 360.0
             self._steer(state, steer_hdg, 3.0)
             if hdg_err < 15.0:

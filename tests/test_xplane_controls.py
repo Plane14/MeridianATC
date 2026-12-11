@@ -651,7 +651,9 @@ def test_helicopter_collective_uses_the_native_all_engines_handle(xp):
     # A helicopter collective is the native input handle. Overriding prop
     # pitch bypasses both X-Plane's rotor governor and the model's
     # collective-to-tail-rotor mixing.
-    assert "sim/operation/override/override_prop_pitch" not in writes
+    # Releasing a stale override is required before the native handle can
+    # work; the invariant is that the override is never latched back on.
+    assert writes.get("sim/operation/override/override_prop_pitch", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
                    for path in writes)
 
@@ -667,6 +669,8 @@ def test_helicopter_throttle_is_the_native_condition_lever(xp):
                            for path, _ in peer.writes))
     writes = dict(peer.writes)
     assert writes[act + "throttle_ratio_all"] == pytest.approx(8192 / 16383.0)
-    assert "sim/operation/override/override_throttles" not in writes
+    # A stale fixed-wing throttle override must be released before the
+    # native governor can own the condition lever; it is never relatched.
+    assert writes.get("sim/operation/override/override_throttles", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
                    for path in writes)

@@ -1159,7 +1159,12 @@ class SharedHelpersMixin:
             err = ias - target_kt
             if err > 8.0:
                 lever -= min(0.06, 0.02 + err * 0.003)
-            elif err < -15.0:
+            elif err < -8.0:
+                # Ten knots low on final is already an energy state a crew
+                # corrects; a fifteen-knot deadband leaves the open-loop
+                # servo watching a persistent underspeed as if it were a
+                # gust. Keep enough deadband for noise, not for a real
+                # speed deviation.
                 lever += min(0.06, 0.02 + (-err) * 0.003)
             elif limit_cap >= 1.0 \
                     and (not descent_cap or lever <= descent_cap) \

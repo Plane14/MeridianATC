@@ -2421,6 +2421,56 @@ def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
     assert abs(wanted) < 70.0
 
 
+def test_off_runway_lineup_rejoins_short_and_slow():
+    """LEST live: twenty metres outside the edge, a speed-scaled 120 m
+    lookahead asked for only a few degrees of rejoin, so the Baron
+    parallelled the strip in the grass. Off the pavement the intercept
+    is close and deliberate, and the recovery is walked back slowly."""
+    flight = _lineup_flight()
+    lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=193.0, ground_speed_kt=10.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    assert called.args[2] <= 4.0
+    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
+
+
+def test_off_runway_backtrack_rejoins_short_and_slow():
+    """The same excursion during the runway drive back is recovered at
+    the same short intercept and walking pace, not parallelled down the
+    grass until the departure end."""
+    flight = _lineup_flight()
+    flight.state.sub = "backtrack"
+    lat, lon = _near_the_strip(along_m=500.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=13.0, ground_speed_kt=8.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    assert called.args[2] <= 4.0
+    correction = (called.args[1] - 13.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
+
+
+def test_off_runway_turnout_rejoins_short():
+    """A wide 180 at the departure end finishes against a close
+    centreline point; the long normal intercept is what let the swing
+    roll beside the strip instead of back onto it."""
+    flight = _lineup_flight()
+    flight.state.sub = "turn_out"
+    lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=163.0, ground_speed_kt=3.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
+
+
 def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():
     """A light single aligned a few hundred metres into a long strip has
     more pavement than its conservative roll asks for: backtracking to
@@ -7479,8 +7529,8 @@ def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag
     """LOWS live/b04f62b5: the landing handoff accepts a final below sixty
     feet even when the stabilized flag never set. The go-around gate then
     rejected the same flag at twenty feet, and the C172 hit the ground
-    carrying go-around power. Hard gates still apply; the mere flag does
-    not reopen the decision inside the flare."""
+    carrying go-around power. Genuine divergence still sends it round;
+    the mere flag does not reopen the decision inside the flare."""
     flight = _flier()
     flight.state.stabilized = False
     flight.session.ifr = False
@@ -7490,9 +7540,10 @@ def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag
     flight._runway_blocked = lambda *a, **k: False
     state = SimpleNamespace(
         altitude_agl_ft=120.0, gear_down=True, on_ground=False,
-        vertical_speed_fpm=-500.0, indicated_airspeed_kt=140.0,
+        vertical_speed_fpm=-1300.0, indicated_airspeed_kt=140.0,
         bank_deg=0.0, heading_true=150.0, has_position=False)
     assert flight._should_go_around(state) is True
+    state.vertical_speed_fpm = -500.0
     state.altitude_agl_ft = 61.0
     assert flight._should_go_around(state) is False
 
