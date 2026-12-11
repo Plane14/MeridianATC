@@ -331,52 +331,19 @@ def _cyclic_dir(self) -> int:
 
 
 def _cyclic_check(self, demand: int, pitch_deg: float) -> None:
-    """Flip the longitudinal cyclic's sign when the axis answers
-    backwards.
+    """Dead, kept for call-site compatibility.
 
-    The same scheme as the pedal check: aft cyclic is a positive axis
-    and raises the nose, so a sustained demand answered by the opposite
-    pitch rate is the inverted-axis model -- the UNVERIFIED cyclic sign
-    made self-correcting, the way the pedal's already is.
+    Sign voting was killed by its own evidence: the only environments a
+    helicopter offers the probe are the constrained deck and the
+    pendulum's chaos, and neither measures the axis -- every documented
+    flip fired inside a divergence the loop was already losing for other
+    reasons, inverted a correct channel, and turned a difficult moment
+    into the crash (the live S76's cycle one converged on the standard
+    sign and died five seconds after the noise vote toggled it). XP12's
+    yoke axes are standard across the fleet; a genuinely inverted addon
+    model is a manual entry in the adaptation store, not a coin toss
+    banked in flight.
     """
-    prev = getattr(self, "_cyc_demand", None)
-    prev_pitch = getattr(self, "_cyc_pitch", None)
-    prev_at = getattr(self, "_cyc_at", 0.0)
-    now = time.monotonic()
-    streak = getattr(self, "_cyc_streak", 0)
-    streak = streak + 1 if prev and (demand > 0) == (prev > 0) else 0
-    self._cyc_streak = streak
-    if prev is None or prev_pitch is None or not prev_at:
-        self._cyc_demand = demand
-        self._cyc_pitch = pitch_deg
-        self._cyc_at = now
-        return
-    dt = now - prev_at
-    if dt <= 0.5:
-        self._cyc_demand = demand
-        return
-    self._cyc_demand = demand
-    self._cyc_pitch = pitch_deg
-    self._cyc_at = now
-    rate = (pitch_deg - prev_pitch) / dt
-    if abs(prev) < CYCLIC_MAX * 0.3 or abs(rate) < 1.5 or streak < 3:
-        return
-    votes = getattr(self, "_cyclic_votes", 0)
-    votes += 1 if (rate > 0.0) == (prev > 0) else -1
-    adapt = getattr(self, "_adapt", None)
-    if votes <= -5:
-        self._cyclic_flip = not getattr(self, "_cyclic_flip", False)
-        votes = 3
-        log.warning("cyclic axis answers backwards on this model; "
-                    "cyclic sign flipped")
-        if adapt is not None:
-            adapt.set("cyclic.flip", 1.0 if self._cyclic_flip else 0.0)
-            # The same verdict the pedals bank immediately.
-            from . import adaptation
-            adaptation.save(force=True)
-    self._cyclic_votes = votes
-    if adapt is not None:
-        adapt.learn_votes("cyclic", votes)
 
 
 #: The yaw figure the tuned gains assume a full pedal buys: the store
@@ -497,26 +464,15 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
         if adapt is not None:
             adapt.learn(f"pedals.authority.{band}", learned, blend=0.5)
             adapt.learn("pedals.authority", learned, blend=0.5)
-    if abs(prev) < PEDAL_MAX * 0.3 or abs(rate) < 5.0 or streak < 3:
-        return
-    votes = getattr(self, "_pedal_votes", 0)
-    votes += 1 if (rate > 0.0) == (prev > 0) else -1
-    adapt = getattr(self, "_adapt", None)
-    if votes <= -5:
-        self._pedal_flip = not getattr(self, "_pedal_flip", False)
-        votes = 3
-        log.warning("pedal axis answers backwards on this model; "
-                    "pedal sign flipped")
-        if adapt is not None:
-            adapt.set("pedals.flip", 1.0 if self._pedal_flip else 0.0)
-            # The same verdict the fixed wing banks immediately: a
-            # polarity that dies with a crash is re-learned by flying
-            # backwards first.
-            from . import adaptation
-            adaptation.save(force=True)
-    self._pedal_votes = votes
-    if adapt is not None:
-        adapt.learn_votes("pedals", votes)
+    # Sign voting is dead here too, by the same evidence as the cyclic's:
+    # the only environments the helicopter offers the probe are the
+    # constrained deck and the pendulum's chaos, and neither measures the
+    # axis -- every documented flip inverted a correct channel inside a
+    # divergence the loop was losing for other reasons. XP12's pedal axis
+    # is standard across the fleet and probe-verified on both the R22 and
+    # the S76; a genuinely inverted addon model is a manual entry in the
+    # adaptation store, not a coin toss banked in flight.
+    return
 
 
 def _committed_error(err: float, commit: int) -> tuple[float, int]:
@@ -2060,8 +2016,18 @@ class RotorcraftFlight:
                     integral = _clamp((seed - base) / 0.025,
                                       -500.0, 500.0)
                 integral = float(integral)
-                integral = _clamp(integral + rate_err * dt_coll,
-                                  -500.0, 500.0)
+                if airborne:
+                    # Integration on the ground is windup by construction:
+                    # the machine cannot answer the lever there, so the
+                    # rate error is not the loop's failure -- it is the
+                    # earth's. And the integral's authority is bounded
+                    # well under the proportional's: at the old five
+                    # hundred the wound term was twelve lever points
+                    # against the proportional's eight -- enough to
+                    # reverse the correction's direction outright, the
+                    # live S76 asking for a climb at lever BELOW trim.
+                    integral = _clamp(integral + rate_err * dt_coll,
+                                      -250.0, 250.0)
                 desired = _clamp(base + 0.08 * rate_err + 0.025 * integral,
                                  45.0, 70.0)
                 if desired >= 70.0 and rate_err > 0.0                         or desired <= 45.0 and rate_err < 0.0:
