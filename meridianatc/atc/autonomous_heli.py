@@ -130,7 +130,7 @@ def _engines_turning(state) -> bool:
 COLL_KP_PER_FT = 0.12          # per cent collective per foot of error
 COLL_KD_PER_FPM = 0.04         # per cent collective per fpm of sink/climb
 COLL_TRIM_PCT = 55.0           # the hover collective, guessed then adapted
-COLL_ADAPT = 0.005             # how fast the trim learns, per second
+COLL_ADAPT = 0.015             # how fast the trim learns, per second
 # Cyclic longitudinal: axis units per knot of airspeed error. Positive
 # axis is aft cyclic (nose up), as on the elevator; on MSFS the axis
 # sign is UNVERIFIED against a live model.
@@ -2042,9 +2042,22 @@ class RotorcraftFlight:
                 self._hover_vs_prev = vs
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
-                prop = 0.08 * rate_err
-                damp = -0.10 * accel
-                desired = _clamp(base + prop + damp, 40.0, 75.0)
+                prop = 0.04 * rate_err
+                damp = -0.06 * accel
+                # Small and patient, the campaign's unifying lesson: a
+                # pilot hovers with the collective nearly fixed and
+                # pressures of two or three points, because the inflow
+                # lag turns authority into oscillation -- every big
+                # correction arrives in the wrong half of the cycle and
+                # the amplitude IS the loop's own making. The natural
+                # nonlinearities do the centering for free: ground
+                # effect cushions the valleys, the power deficit caps
+                # the balloons, and the trim adaptation owns the figure.
+                # What the loop owes is only to lean gently against the
+                # error and never inject energy faster than the plant
+                # can forget it.
+                desired = _clamp(base + prop + damp,
+                                 base - 8.0, base + 10.0)
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
                 # Symmetric travel: faster up than down is an energy
@@ -2208,6 +2221,8 @@ class RotorcraftFlight:
                     # dropping exactly that doctrine, so the fight began
                     # precisely as the hover started. Drift offsets ride
                     # on top of the posture the airframe itself chose.
+                    if getattr(self, "_hang_pitch", None) is None:
+                        self._hang_pitch = _clamp(pitch_now, -8.0, 22.0)
                     hang = float(getattr(self, "_hang_pitch", 0.0) or 0.0)
                     desired_pitch = hang + _clamp(
                         (measured - ias_target) * 0.9, -8.0, 8.0)
