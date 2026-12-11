@@ -3053,7 +3053,20 @@ class RotorcraftFlight:
                 lever += adj
                 if adj < 0.0:
                     lever = max(35.0, lever)
-                lever = min(lever, float(self._liftoff_coll) + 5.0)
+                # The hard ceiling the zoom cannot live past: power wound
+                # against a low-altitude sink persists when the sink
+                # reverses, and crash twenty-five is the integrated lever
+                # arriving as +518 fpm in one second -- faster than any
+                # slew can pull back. The proven hover figure is in the
+                # trim: nothing below a few feet may exceed it by more
+                # than a small margin, whatever the loop asks. A zoom is
+                # physically impossible when the power for it does not
+                # exist.
+                hover_fig = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+                hard_cap = float(self._liftoff_coll) + 5.0
+                if hover_fig > 30.0:
+                    hard_cap = min(hard_cap, hover_fig + 6.0)
+                lever = min(lever, hard_cap)
                 if height > HOVER_AGL_FT and vs_now > 80.0:
                     # A low-hover capture is already a flare once it is above
                     # the target. The old five-per-cent-per-second easing let
