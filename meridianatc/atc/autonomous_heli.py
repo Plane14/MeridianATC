@@ -2898,6 +2898,20 @@ class RotorcraftFlight:
         if airborne and not getattr(self, "_weightoff_at", 0.0):
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
+            # Input continuity across the latch: on the deck the pivot
+            # feedforward holds real forward cyclic -- the disc levelled
+            # while the fuselage hangs. If the capture opens with zero
+            # trim, that input vanishes in one tick and the disc swings
+            # back to mast-perpendicular, sixteen degrees aft: the
+            # impulsive pitch-up plus backward shove every crash trace
+            # shows in the first airborne second, with everything quiet
+            # before. Disc leveling is not a deck need -- it is a
+            # permanent need -- so the capture's trim starts where the
+            # deck's hand actually was.
+            if not getattr(self, "_capture_pitch_trim", 0.0):
+                self._capture_pitch_trim = _clamp(
+                    float(getattr(self, "_deck_long_axis", 0.0) or 0.0),
+                    -6500.0, 1000.0)
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
 
             # The friction share vanishes in this instant: whatever part of
@@ -3197,7 +3211,7 @@ class RotorcraftFlight:
                         # to become a second fast loop.
                         pitch_trim = _clamp(
                             pitch_trim + (desired_pitch - pitch) * 45.0 * trim_dt,
-                            -3000.0, 1000.0)
+                            -6500.0, 1000.0)
                     self._capture_pitch_trim = pitch_trim
                     self._capture_pitch_trim_at = now
                     if pitch > 18.0:
@@ -3487,6 +3501,7 @@ class RotorcraftFlight:
                 preload + forward * 350.0
                 - pitch_rate_now * 120.0,
                 -9000.0, 2400.0))
+            self._deck_long_axis = long_axis
             self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
