@@ -2003,7 +2003,7 @@ class RotorcraftFlight:
                 # target with speed that cannot vanish. The hover
                 # capture is allowed to take seconds; violence is not
                 # allowed to happen at all.
-                want_vs = _clamp(err * 5.0, -100.0, 150.0)
+                want_vs = _clamp(err * 3.5, -60.0, 90.0)
                 base = max(self.state.coll_trim, COLL_TRIM_PCT)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
@@ -2038,12 +2038,12 @@ class RotorcraftFlight:
                     raw_a = _clamp((vs - float(vs_prev))
                                    / max(0.05, now_coll - vs_prev_at),
                                    -500.0, 500.0)
-                    accel = 0.6 * accel + 0.4 * raw_a
+                    accel = 0.5 * accel + 0.5 * raw_a
                 self._hover_vs_prev = vs
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
                 prop = 0.08 * rate_err
-                damp = -0.045 * accel
+                damp = -0.10 * accel
                 desired = _clamp(base + prop + damp, 40.0, 75.0)
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
@@ -2053,8 +2053,8 @@ class RotorcraftFlight:
                 # it began. A pilot's lever moves at the same rate both
                 # ways, and at half the porpoise's period even this is
                 # the difference between correction and commentary.
-                up_slew = 25.0 * dt_coll
-                down_slew = 25.0 * dt_coll
+                up_slew = 35.0 * dt_coll
+                down_slew = 35.0 * dt_coll
                 delta = desired - last_coll
                 slew = up_slew if delta > 0.0 else down_slew
                 coll = last_coll + _clamp(delta, -slew, slew)
