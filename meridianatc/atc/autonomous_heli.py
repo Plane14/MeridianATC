@@ -3023,7 +3023,17 @@ class RotorcraftFlight:
                 # and nothing can climb; the height-aware loop and
                 # the hard cap are the zoom's keepers now, so the
                 # margin buys the exit speed instead of the zoom.
-                commit_fig = float(self._liftoff_coll) + 8.0
+                # The margin tapers with height: full at the weight-off
+                # moment, where crossing into real air is the whole job,
+                # fading to nothing by four feet so the machine arrives at
+                # the handoff flying the loop's own figure rather than
+                # coasting on the commit's. Held flat it fed the lever for
+                # the whole window -- the yield condition almost never
+                # trips because the low-height climb target is hot -- and
+                # the machine crossed into free air at a hundred seventy
+                # feet a minute: a rocket no loop can inherit.
+                margin = 8.0 * max(0.0, 1.0 - height / 4.0)
+                commit_fig = float(self._liftoff_coll) + margin
                 if not getattr(self, "_commit_done", False)                         and height > 4.0:
                     self._commit_done = True
                 # Once the skids are a few feet clear, the capture is an
