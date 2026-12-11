@@ -1376,25 +1376,17 @@ class RotorcraftFlight:
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
         rate_error = want_rate - rate
-        # A helicopter at flat pitch does not need the pedal to sit still:
-        # the skids' friction holds it, the way it does for every pilot
-        # warming up on a ramp. Feeding back every twitch of measured rate
-        # through a violently asymmetric channel -- the live R22 answers a
-        # strong negative pedal at seventy-five times the rate of the weak
-        # positive one -- pumps the rotation it is meant to damp: the weak
-        # direction cannot stop the drift, the strong one reverses it into
-        # a spin, and the integral winds the whole way round. Friction is
-        # the damper for small rates; the pedal answers only a rotation
-        # that is genuinely running away, and not with full travel against
-        # the loaded skids.
-        on_deck = bool(getattr(state, "on_ground", True))
-        # The deadband is friction's deputy, and friction is already gone
-        # once the pull commits: past the commitment lever the skids carry
-        # almost nothing, so every degree of rate is the torque's own and
-        # the pedal must answer all of it.
-        committed = float(getattr(self, "_lift_coll", 0.0) or 0.0) >= 35.0
-        if on_deck and not committed and abs(rate_error) < 2.5:
-            rate_error = 0.0
+        # The friction-holds doctrine is dead, killed by the cleanest
+        # experiment of the series: with the heading target honestly fixed
+        # the deck sat silent for seventy seconds -- and then, control
+        # inputs pinned at zero, the airframe wound itself through nearly
+        # a full turn. XP12's R22 makes enough residual torque at flat
+        # pitch to beat the skids' friction outright. The pump the
+        # deadband was built against was never the feedback: it was the
+        # re-capturing heading target, fixed elsewhere. What the model
+        # actually needs is what a pilot's feet do -- anti-torque alive
+        # from the first moment, small early corrections while the rate
+        # is small, never the deadband's permission to wind up.
         # The stock S76's pedal authority is strongly asymmetric: about
         # 97 deg/s left at full left pedal but only 51 deg/s right at full
         # right. Normalizing both directions with one figure doubles the
