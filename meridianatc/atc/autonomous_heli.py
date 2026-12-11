@@ -3091,23 +3091,49 @@ class RotorcraftFlight:
                             desired_pitch = float(hang_pitch)
                             desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
                     else:
-                        # The hang window is narrow: a few degrees of
-                        # nose-up is a hanging fuselage, but ten is a
-                        # pitch-up in progress -- accepting it as the
-                        # reference would bless the rotation the capture
-                        # exists to stop.
+                        # The hang window is the physics, measured: the
+                        # step-response on the live airframe shows the
+                        # fuselage rotating to sixteen degrees nose-up on
+                        # the skids and STOPPING there, pitch rate zero,
+                        # stable through the whole pull -- it is the
+                        # pendulum equilibrium of this airframe, not a
+                        # divergence. A six-degree acceptance fights the
+                        # airframe's own posture for the whole capture.
+                        # What the control owes is the DISC, not the
+                        # fuselage: the rates stay damped hard, and only a
+                        # rotation past the low twenties is a departure
+                        # rather than a hang.
                         if hang_pitch is None:
-                            self._hang_pitch = hang_pitch = _clamp(pitch, -6.0, 6.0)
-                            self._hang_bank = _clamp(bank, -6.0, 6.0)
-                        else:
+                            # The first quiet sample is not yet a hang:
+                            # adopt the settled attitude only after the
+                            # rates have stayed quiet long enough that the
+                            # pendulum itself is what is being measured.
+                            # Until then the reference is level -- the
+                            # heavy twin's hang is nearly there, and the
+                            # correction toward it is gentle enough not to
+                            # fight a lighter airframe's real posture for
+                            # the second the adoption takes.
+                            quiet_att = (abs(pitch_rate) < 3.0
+                                         and abs(bank_rate) < 3.0)
+                            since = float(getattr(self, "_hang_quiet_since", 0.0) or 0.0)
+                            if quiet_att:
+                                if not since:
+                                    since = self._hang_quiet_since = now
+                                if now - since > 1.5:
+                                    self._hang_pitch = hang_pitch = _clamp(
+                                        pitch, -8.0, 22.0)
+                                    self._hang_bank = _clamp(bank, -8.0, 8.0)
+                            else:
+                                self._hang_quiet_since = 0.0
+                        if hang_pitch is not None:
                             self._hang_pitch = hang_pitch = _clamp(
                                 float(hang_pitch) + (pitch - float(hang_pitch)) * 0.02,
-                                -6.0, 6.0)
+                                -8.0, 22.0)
                             self._hang_bank = _clamp(
                                 float(getattr(self, "_hang_bank", 0.0) or 0.0)
                                 + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
-                                -6.0, 6.0)
-                        desired_pitch = float(hang_pitch) + _clamp(forward * 0.9, -6.0, 6.0)
+                                -8.0, 8.0)
+                        desired_pitch = float(hang_pitch or 0.0)                             + _clamp(forward * 0.9, -6.0, 6.0)
                         desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)                             + _clamp(-sideways * 1.8, -6.0, 6.0)
                     trim_at = float(getattr(self, "_capture_pitch_trim_at", 0.0) or 0.0)
                     trim_dt = max(0.0, min(0.2, now - trim_at)) if trim_at else 0.0
