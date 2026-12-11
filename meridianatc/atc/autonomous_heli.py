@@ -1376,6 +1376,20 @@ class RotorcraftFlight:
         self._deck_yaw_rate = rate
         want_rate = _clamp(err * 0.7, -12.0, 12.0)
         rate_error = want_rate - rate
+        # A helicopter at flat pitch does not need the pedal to sit still:
+        # the skids' friction holds it, the way it does for every pilot
+        # warming up on a ramp. Feeding back every twitch of measured rate
+        # through a violently asymmetric channel -- the live R22 answers a
+        # strong negative pedal at seventy-five times the rate of the weak
+        # positive one -- pumps the rotation it is meant to damp: the weak
+        # direction cannot stop the drift, the strong one reverses it into
+        # a spin, and the integral winds the whole way round. Friction is
+        # the damper for small rates; the pedal answers only a rotation
+        # that is genuinely running away, and not with full travel against
+        # the loaded skids.
+        on_deck = bool(getattr(state, "on_ground", True))
+        if on_deck and abs(rate_error) < 2.5:
+            rate_error = 0.0
         # The stock S76's pedal authority is strongly asymmetric: about
         # 97 deg/s left at full left pedal but only 51 deg/s right at full
         # right. Normalizing both directions with one figure doubles the
