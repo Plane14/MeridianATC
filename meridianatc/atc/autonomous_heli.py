@@ -3066,6 +3066,12 @@ class RotorcraftFlight:
                 hard_cap = float(self._liftoff_coll) + 5.0
                 if hover_fig > 30.0:
                     hard_cap = min(hard_cap, hover_fig + 6.0)
+                # Anti-windup at the cap: power integrated against the cap
+                # does not disappear when the cap releases -- it is stored
+                # in the loop's own memory of what the lever should be,
+                # and crash twenty-seven is exactly that store releasing
+                # past five feet as +245 fpm. While the cap bites, the
+                # lever IS the cap; nothing accumulates behind it.
                 lever = min(lever, hard_cap)
                 if height > HOVER_AGL_FT and vs_now > 80.0:
                     # A low-hover capture is already a flare once it is above
@@ -3291,7 +3297,16 @@ class RotorcraftFlight:
                     # loop closing on a still-swinging pendulum is a pump
                     # regardless of what it references.
                     wo_at2 = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
-                    settle = max(0.0, min(1.0, (now - wo_at2 - 1.0) / 3.0))                         if wo_at2 else 1.0
+                    # The fade-in timing is the incriminating evidence:
+                    # crash twenty-seven's delivery was perfect -- bank
+                    # minus two and a half, the best ever -- and the
+                    # explosion arrived in the same seconds the positional
+                    # answers used to engage. The pendulum is not settled
+                    # in four seconds; the positional loop closing on a
+                    # still-settling pendulum is the pump the series keeps
+                    # measuring. Double the quiet the capture owes before
+                    # positional authority exists at all.
+                    settle = max(0.0, min(1.0, (now - wo_at2 - 3.0) / 5.0))                         if wo_at2 else 1.0
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
                         + (desired_bank - bank) * 70.0 * settle
