@@ -49,6 +49,7 @@ issued is the descent and the clearance. The routing stays the pilot's.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import math
 import time
@@ -1857,12 +1858,10 @@ class ArrivalWatch:
         invisible in every log."""
         if getattr(session, "_tower_gate_why", None) != why:
             session._tower_gate_why = why
-            try:
+            with contextlib.suppress(Exception):
                 log.info("tower clearance held: %s (%s)", why,
                          getattr(session.aircraft, "callsign", "?")
                          if getattr(session, "aircraft", None) else "?")
-            except Exception:
-                pass
 
     def _tower(self, session, station, state, field, to_run,
                weather_for, p) -> Reply | None:

@@ -3419,10 +3419,7 @@ class RotorcraftFlight:
         roll_r = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
         quiet_for_commit = (abs(bank) < 6.0 and abs(pitch_r) < 5.0
                             and abs(roll_r) < 5.0)
-        if last_coll >= commit_coll:
-            rate = 18.0 if quiet_for_commit else 0.0
-        else:
-            rate = 8.0
+        rate = (18.0 if quiet_for_commit else 0.0)             if last_coll >= commit_coll else 8.0
         opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
