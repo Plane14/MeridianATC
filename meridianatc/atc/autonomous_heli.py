@@ -130,7 +130,7 @@ def _engines_turning(state) -> bool:
 COLL_KP_PER_FT = 0.12          # per cent collective per foot of error
 COLL_KD_PER_FPM = 0.04         # per cent collective per fpm of sink/climb
 COLL_TRIM_PCT = 55.0           # the hover collective, guessed then adapted
-COLL_ADAPT = 0.002             # how fast the trim learns, per second
+COLL_ADAPT = 0.005             # how fast the trim learns, per second
 # Cyclic longitudinal: axis units per knot of airspeed error. Positive
 # axis is aft cyclic (nose up), as on the elevator; on MSFS the axis
 # sign is UNVERIFIED against a live model.
@@ -2056,16 +2056,22 @@ class RotorcraftFlight:
                 self._hover_vs_prev = vs
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
-                desired = _clamp(base + 0.08 * rate_err - 0.020 * accel
+                desired = _clamp(base + 0.08 * rate_err - 0.045 * accel
                                  + 0.025 * integral,
-                                 45.0, 70.0)
-                if desired >= 70.0 and rate_err > 0.0                         or desired <= 45.0 and rate_err < 0.0:
+                                 40.0, 75.0)
+                if desired >= 75.0 and rate_err > 0.0                         or desired <= 40.0 and rate_err < 0.0:
                     integral -= rate_err * dt_coll
                 self._hover_vs_integral = integral
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
-                up_slew = 18.0 * dt_coll
-                down_slew = 12.0 * dt_coll
+                # Symmetric travel: faster up than down is an energy
+                # ratchet in an oscillation -- power arrives fast and
+                # leaves slow, so each cycle ends with more energy than
+                # it began. A pilot's lever moves at the same rate both
+                # ways, and at half the porpoise's period even this is
+                # the difference between correction and commentary.
+                up_slew = 25.0 * dt_coll
+                down_slew = 25.0 * dt_coll
                 delta = desired - last_coll
                 slew = up_slew if delta > 0.0 else down_slew
                 coll = last_coll + _clamp(delta, -slew, slew)
@@ -2092,7 +2098,15 @@ class RotorcraftFlight:
                 coll = self.state.coll_trim + COLL_KP_PER_FT * err \
                     + COLL_KD_PER_FPM * ((vs_target or 0.0) - vs)
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
-            if airborne and abs(vs) < 150.0 and abs(err) < 40.0 \
+            # The mean collective IS the hover figure even inside the
+            # porpoise: mean vertical acceleration over a cycle is zero,
+            # so mean rotor thrust is the weight, and mean lever is the
+            # figure that makes it. Gating the learning on small vertical
+            # speed was the circular trap exactly backwards -- the
+            # oscillation locked the gate, so the trim could never learn
+            # because the machine oscillated, and it oscillated because
+            # the trim was wrong.
+            if airborne and abs(err) < 40.0 \
                     and pos > 5.0 and self.state.stage == "hover":
                 self.state.coll_trim += COLL_ADAPT * (
                     pos - self.state.coll_trim) * 0.25
