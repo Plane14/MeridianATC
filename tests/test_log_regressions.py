@@ -6368,6 +6368,31 @@ def test_no_ground_control_still_answers_a_pushback_ask():
     reply = brain.respond(parsed, session, station, weather)
     assert reply.speak
     assert "push" in reply.text.lower()
+    assert reply.ground == "pushback"
+
+
+def test_tower_approves_pushback_where_no_ground_or_ramp_exists():
+    """ELLX live: Delivery handed the Baron directly to Tower and the field
+    publishes no GND/RMP. The tower is then the surface authority; treating
+    the global ground-control switch as proof of a ground position left the
+    request answered only by 'expecting ready for departure'."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.navdata.db import Station
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    brain.navdb.station_for.side_effect = lambda ident, pos: None
+    brain.ground_control = True
+    station = Station("ELLX", "TWR", 118.1, "Luxembourg Tower")
+    session = _talk_session()
+    weather = SimpleNamespace(qnh_hpa=1013, altimeter_inhg=29.92,
+                              wind_kt=5.0)
+    parsed = SimpleNamespace(intent=Intent.REQUEST_PUSHBACK,
+                             normalized="request pushback",
+                             callsign_matched=True, items={})
+    reply = brain.respond(parsed, session, station, weather)
+    assert reply.speak
+    assert "push" in reply.text.lower()
+    assert reply.ground == "pushback"
 
 
 def test_king_air_short_leg_is_not_priced_as_two_heavy_turboprops():
