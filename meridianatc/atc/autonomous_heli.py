@@ -3003,7 +3003,6 @@ class RotorcraftFlight:
                 dt_coll = max(0.0, now - lever_at) if lever_at else 0.0
                 if lever <= 0.0:
                     lever = float(getattr(state, "collective_position", 5.0) or 5.0)
-                prev_lever = lever
                 # Commit with handoff, the design the series bracketed:
                 # crash twenty-two showed the slew never releasing (the
                 # zoom sustained), crash twenty-three showed no slew at
@@ -3016,13 +3015,24 @@ class RotorcraftFlight:
                 # sole owner of the lever. Before that handoff the skids
                 # restrain any zoom by contact, so the two laws cannot
                 # fight; after it the slew no longer exists to fight.
-                if not getattr(self, "_commit_done", False):
-                    if height > 1.5 or vs_now > 150.0:
-                        self._commit_done = True
-                    elif lever < float(self._liftoff_coll):
-                        lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
-                    elif lever > float(self._liftoff_coll):
-                        lever = max(float(self._liftoff_coll), lever - 15.0 * dt_coll)
+                # The handoff at a foot and a half is the flicker
+                # trap: h1.5 is exactly the semi-contact band, and
+                # once the commit dies there the guards zero every
+                # upward correction the loop owns -- crash five's
+                # machine peeked at h2, lost the slew, and settled
+                # back into the band it could never leave: unable
+                # to climb because it is low, low because it cannot
+                # climb. The commit owes the machine a real exit:
+                # clear of the contact regime entirely, where the
+                # closed loop's authority actually exists.
+                # The commit figure aims a margin PAST the bare liftoff
+                # figure: at the exact figure thrust equals weight
+                # and nothing can climb; the height-aware loop and
+                # the hard cap are the zoom's keepers now, so the
+                # margin buys the exit speed instead of the zoom.
+                commit_fig = float(self._liftoff_coll) + 4.0
+                if not getattr(self, "_commit_done", False)                         and height > 4.0:
+                    self._commit_done = True
                 # Once the skids are a few feet clear, the capture is an
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
@@ -3115,8 +3125,22 @@ class RotorcraftFlight:
                 # jump can torque-impulse the mast.
                 slew_up = 20.0 * dt_coll
                 slew_dn = 30.0 * dt_coll
-                lever = prev_lever + _clamp(target - prev_lever,
-                                            -slew_dn, slew_up)
+                # The commit is a floor on the target, not a second
+                # slew: the rate limit governs the lever's total motion,
+                # so the push through semi-contact and the loop's own
+                # answer never add up to more than pilot-rate travel.
+                # The floor is self-yielding: it exists to push a machine
+                # that cannot climb, and a machine already climbing at
+                # its target rate has no use for it -- holding it there
+                # is zoom feed. No vertical-speed binary release: a
+                # flicker-spike release is the starvation trap again,
+                # and the gated floor re-engages the moment the climb
+                # falters while the machine is still low.
+                if not getattr(self, "_commit_done", False) \
+                        and lever < commit_fig and vs_now < vs_target:
+                    target = max(target, commit_fig)
+                lever = lever + _clamp(target - lever,
+                                       -slew_dn, slew_up)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
                 if abs(yaw_rate_now) > 18.0 and height < 30.0:
                     self._spin_unload = True
