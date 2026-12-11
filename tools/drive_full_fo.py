@@ -112,6 +112,8 @@ class SimAdapter:
             p.gear = v >= 0.5
         elif n == "TOGGLE_PUSHBACK":
             p.pushing = True
+        elif n == "THROTTLE_REVERSE_THRUST_TOGGLE":
+            p.reverse = not getattr(p, "reverse", False)
         return True
 
     def set_variable(self, name, value, *a, **k):
@@ -335,8 +337,9 @@ def main():
                 # brakes and creeps. give it car-like dynamics instead:
                 # lever pulls, drag bites, brakes bite harder.
                 dt = dt_for(phase)
+                thrust = -p.lever if getattr(p, "reverse", False) else p.lever
                 accel = 0.0 if p.parking else \
-                    p.lever * 10.0 - 0.05 * p.ias - p.brake * 8.0
+                    thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0
                 p.ias = max(0.0, p.ias + accel * dt)
                 # track the heading the FO's steering law is asking
                 # for -- a synthetic nosewheel servo kept hunting into
