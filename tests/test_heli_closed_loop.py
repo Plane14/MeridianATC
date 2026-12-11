@@ -723,14 +723,19 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     state.pitch_deg = 10.0
     state.bank_deg = 0.0
     state.yaw_rate_degs = -5.0
+    # Anti-torque trim is part of what the capture flies: the airframe has
+    # been on the deck learning its torque reaction before the skids leave.
+    heli._yaw_trim_err = 20.0
     heli._hold_hover(state)
     # Anti-torque direction is not a fixed assumption: left yaw rate is met
     # with right/positive pedal while the adaptive trim learns the airframe.
     assert plant.pedal > 0
     assert plant.cyc_long < 0
-    # Positive anti-torque pedal also creates tail-rotor side force; the
-    # lateral correction follows that pedal rather than a fixed rotor-
-    # direction assumption.
+    # Positive anti-torque trim also creates tail-rotor side force; the
+    # lateral correction follows that trim rather than a fixed rotor-
+    # direction assumption. The trim, not the instantaneous pedal, is the
+    # feedforward: in a yaw limit cycle the pedal swings rail to rail and
+    # would inject the oscillation straight into the roll axis.
     assert plant.cyc_lat > 0
 
 

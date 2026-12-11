@@ -1392,7 +1392,16 @@ class RotorcraftFlight:
         # right. Normalizing both directions with one figure doubles the
         # physical gain of every left/negative correction.
         authority = 95.0 if rate_error < 0.0 else 50.0
-        demand = int(_clamp(rate_error / authority * PEDAL_MAX * 3.0,
+        # The demand is a proportional band, not a bang-bang: the authority
+        # figure is the rate a FULL pedal produces, so a rate error equal
+        # to it is exactly when full pedal is the answer. The series'
+        # times-three multiplier made the pedal saturate at a few degrees
+        # per second of error -- a relay, not a controller -- and a relay
+        # across a pure-inertia plant with actuator slew is a limit cycle
+        # by construction: the live capture shows the pedal pinned rail to
+        # rail every half second while the yaw rate swings through a
+        # hundred degrees either way.
+        demand = int(_clamp(rate_error / authority * PEDAL_MAX,
                             -PEDAL_MAX, PEDAL_MAX))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
@@ -3281,7 +3290,14 @@ class RotorcraftFlight:
                     # collective-torque assumption: the S76's anti-torque
                     # pedal is positive, so the old negative collective-based
                     # lateral bias actively rolled it into the drift.
-                    pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
+                    # The compensation must be the anti-torque TRIM -- the
+                    # steady pedal the rotor torque actually needs -- never
+                    # the instantaneous pedal: in a yaw limit cycle that
+                    # signal swings rail to rail twice a second, and
+                    # feeding it into the lateral channel is injecting the
+                    # cycle directly into the roll axis, a thousand axis
+                    # units of oscillating pump.
+                    pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[1])
                     # The channel probes closed every hardware question:
                     # connectivity exact both directions, sign standard --
                     # so the instability is the loop itself, and the
@@ -3490,7 +3506,7 @@ class RotorcraftFlight:
         # had quite properly held the lever low, so the gate then removed the
         # one input that could have put the bank back. Low collective makes
         # the cyclic less effective, not irrelevant.
-        pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
+        pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[1])
         roll_rate_now = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
         # The rejection logic above keeps a skate from becoming a liftoff;
         # it is not a substitute for cyclic. Fifteen degrees of bank needs a
