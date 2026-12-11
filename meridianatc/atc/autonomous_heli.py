@@ -3307,8 +3307,18 @@ class RotorcraftFlight:
                     # measuring. Double the quiet the capture owes before
                     # positional authority exists at all.
                     settle = max(0.0, min(1.0, (now - wo_at2 - 3.0) / 5.0))                         if wo_at2 else 1.0
+                    # The leak and the full positional are different
+                    # mechanisms on different clocks -- crash twenty-eight
+                    # is the regression their coupling caused. The leak is
+                    # anti-drift pure: slow enough never to pump, needed
+                    # from the first airborne flicker because the deck
+                    # law's leak stops exactly when the capture begins,
+                    # and the flickering semi-contact machine lives in
+                    # both at once. The full positional stays on the
+                    # settle clock, the pendulum question.
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
+                        - bank * 55.0
                         + (desired_bank - bank) * 70.0 * settle
                         - bank_rate * 110.0,
                         -4500.0, 4500.0))
