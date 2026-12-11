@@ -1388,7 +1388,12 @@ class RotorcraftFlight:
         # that is genuinely running away, and not with full travel against
         # the loaded skids.
         on_deck = bool(getattr(state, "on_ground", True))
-        if on_deck and abs(rate_error) < 2.5:
+        # The deadband is friction's deputy, and friction is already gone
+        # once the pull commits: past the commitment lever the skids carry
+        # almost nothing, so every degree of rate is the torque's own and
+        # the pedal must answer all of it.
+        committed = float(getattr(self, "_lift_coll", 0.0) or 0.0) >= 35.0
+        if on_deck and not committed and abs(rate_error) < 2.5:
             rate_error = 0.0
         # The stock S76's pedal authority is strongly asymmetric: about
         # 97 deg/s left at full left pedal but only 51 deg/s right at full
@@ -3211,7 +3216,20 @@ class RotorcraftFlight:
         # same lever travel spread over about ten seconds. Half that rate
         # is the difference between flying off vertically and going light
         # enough to skate sideways on the skids.
-        opening = min(target, last_coll + 8.0 * dt)
+        # The committed liftoff: the partial-weight regime is unwinnable.
+        # Near the hover figure the rotor makes full torque while the
+        # unloaded skids give up their friction, and the aerodynamic pedal
+        # has nothing to bite -- the live probe showed full correct pedal
+        # pinned while the spin accelerated past it. No control law wins
+        # in that zone; the only move a pilot has is not to dwell in it.
+        # The lever comes up gently while the skids are honestly loaded,
+        # but once the pull approaches the hover figure the liftoff is
+        # committed: raise decisively through the frictionless band and
+        # let the capture -- which slews back down -- take the overshoot.
+        commit_coll = max(
+            35.0, float(getattr(self.state, "coll_trim", 0.0) or 0.0) * 0.8)
+        rate = 18.0 if last_coll >= commit_coll else 8.0
+        opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
         if rpm > 1.0:
