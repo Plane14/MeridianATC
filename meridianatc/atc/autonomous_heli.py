@@ -2126,13 +2126,18 @@ class RotorcraftFlight:
         else:
             coll = self.state.coll_trim
         if self.state.stage == "hover" and agl_target is not None \
-                and agl < agl_target:
-            # Going light is not a reason to dump the lever. The vertical-
-            # speed damper sees the skids unloading as a large positive rate;
-            # on the live S76 it cut collective back to flat within one pass,
-            # unloading Nr into an overspeed and dropping the helicopter.
-            # Until the hover height is established, never ask for less than
-            # the hover trim that made it light.
+                and agl < agl_target and agl < 1.5:
+            # The floor's only honest domain is the inch above the deck:
+            # power below trim there is an arrival, not a correction.
+            # Everywhere else it is the porpoise's pump, verbatim in the
+            # live telemetry -- the height band of the whole oscillation
+            # sits under the hover target, so the floor applied through
+            # every peak exactly when the loop was asking to shed energy:
+            # power added freely in the valleys, never removed at the
+            # peaks, net energy in, every cycle, forever. The dump it once
+            # protected against was the wound integral of the old loop;
+            # the PD has no integral to wind down, and its downward
+            # corrections in real air are the control, not the failure.
             coll = max(coll, max(COLL_TRIM_PCT, self.state.coll_trim))
         self._prev_coll = coll
         self._collective_demand_pct = coll
