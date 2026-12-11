@@ -674,7 +674,7 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     window; hover-trim power wallowed in ground effect."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
     plant.coll = 60.0
-    plant.vs = 700.0
+    plant.vs = 150.0
     heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._hold_hover(plant.state())
     assert plant.coll >= 59.9
@@ -686,6 +686,23 @@ def test_collective_holds_climb_power_after_weight_off(monkeypatch):
     clock[0] += 12.0
     heli._hold_hover(plant.state())
     assert plant.coll != pytest.approx(first, abs=0.05)
+
+
+def test_capture_caps_the_zoom(monkeypatch):
+    """XP12 R22 crash series: every weight-off crash showed +200 to +850
+    fpm in the first airborne seconds — the violent vertical acceleration
+    yanks the mast while the pendulum mass lags, a direct pitch-up
+    injection no attitude law can out-vote. The capture hold must yield
+    to a vertical-acceleration cap."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 60.0
+    plant.vs = 700.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._hold_hover(plant.state())
+    held = plant.coll
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
+    assert plant.coll < held - 5.0
 
 def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     """LOWS live/S76: the collective-only capture window stopped writing

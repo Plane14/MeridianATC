@@ -2976,7 +2976,19 @@ class RotorcraftFlight:
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
                 # the transition tumble out of the first correction.
-                if height > HOVER_AGL_FT and vs_now > 80.0:
+                # The zoom is the series' killer, and it is born in this
+                # window: violent vertical acceleration yanks the mast
+                # upward while the pendulum's mass lags, and that is a
+                # direct pitch-up injection no attitude law can out-vote
+                # -- every crash trace shows +200 to +850 fpm in the first
+                # airborne seconds before the rotation. The capture's hold
+                # is therefore not unconditional: above a gentle climb the
+                # lever comes back at pilot rate, whatever the proven
+                # figure says. The wallow below is the hover loop's
+                # business; the zoom above is nobody's but this cap's.
+                if vs_now > 250.0:
+                    lever = max(35.0, lever - 20.0 * dt_coll)
+                elif height > HOVER_AGL_FT and vs_now > 80.0:
                     # A low-hover capture is already a flare once it is above
                     # the target. The old five-per-cent-per-second easing let
                     # the S76 carry a 400 fpm climb through forty feet before
