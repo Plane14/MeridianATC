@@ -2889,6 +2889,7 @@ class RotorcraftFlight:
         if airborne and not getattr(self, "_weightoff_at", 0.0):
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
+            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # The friction share vanishes in this instant: whatever part of
             # the torque reaction the loaded skids were carrying is the
             # pedal's now, and the deck-learned trim never included it.
@@ -2899,7 +2900,6 @@ class RotorcraftFlight:
             if abs(learned) > 1.0:
                 bump = min(15.0, abs(learned) * 0.5)                     * (1.0 if learned > 0.0 else -1.0)                     * max(0.4, min(1.2, pos / 50.0))
                 self._yaw_trim_err = _clamp(learned + bump, -50.0, 50.0)
-            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
             # The lever at weight-off IS the hover figure -- the skids
             # leave exactly when the rotor thrust equals the weight, and
             # physics does not permit otherwise. A hard floor at 58 is
@@ -3175,15 +3175,12 @@ class RotorcraftFlight:
         # skids with the lever frozen. Fly through ground effect before
         # handing the collective to the hover loop.
         now = time.monotonic()
-        if not airborne:
-            # Torque can turn a flat-pitch helicopter slowly even when no
-            # pedal correction is being made. Chasing that large accumulated
-            # error during the lever raise makes the liftoff a turn; capture
-            # the settled heading the aircraft actually has before pitch is
-            # raised, then hold that heading through weight-off.
-            lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-            if not getattr(self, "_weightoff_at", 0.0) and lever <= 15.0:
-                self._deck_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        # The deck heading is captured once, at spool, and never again:
+        # re-reading it through the lever raise meant the target followed
+        # any drift that developed, so the steering law legitimised the
+        # spin instead of opposing it -- the live log watched the target
+        # swing sixty degrees as the aircraft pirouetted. A liftoff does
+        # not need a particular heading; it needs a fixed one.
         if not getattr(self, "_lift_at", 0.0):
             self._lift_at = now
         # No floor under the ramp base: the heavy twin's fifty-eight was
