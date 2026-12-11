@@ -3449,6 +3449,17 @@ class RotorcraftFlight:
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         light_contact = not airborne or agl < 1.0
         if light_contact:
+            # Wheels roll. On a wheeled machine the first unloading of the
+            # gear is fore-aft rolling at a fraction of a knot -- exactly
+            # what the wheels are for -- and the live S76 sat for twenty
+            # minutes in a war with this reject: the lever opened, the
+            # wheels rolled half a knot forward, the reject slammed the
+            # lever back to twenty, friction stopped the roll, repeat
+            # forever. Sideways motion is a different matter on any gear:
+            # it pivots the machine into a rollover whether the contact
+            # points slide or roll.
+            skating = (abs(sideways) > 0.4) if self._is_wheeled() \
+                else (gs > 0.5)
             if abs(bank) > 10.0:
                 # A helicopter rolling onto one wheel is not flown off by
                 # more pitch: the pilot lowers the lever gently and puts
@@ -3456,15 +3467,13 @@ class RotorcraftFlight:
                 # wheel contact was held open by the ramp until the machine
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
-            elif abs(bank) > 4.0 or gs > 0.5:
-                # Any horizontal motion during a vertical liftoff is rejected
-                # liftoff evidence. Ground track is meaningless at a fraction
-                # of a knot, so the abort watches total ground speed rather
-                # than the sideways decomposition that missed the live skate.
-                # Lower the lever back out of the light-skid regime and let
-                # friction stop the motion; once the drift is gone the normal
-                # ramp can open again for another attempt.
-                if gs > 0.5:
+            elif abs(bank) > 4.0 or skating:
+                # Sideways motion during a vertical liftoff is rejected
+                # liftoff evidence on any gear. Lower the lever back out of
+                # the light regime and let friction stop the motion; once
+                # the drift is gone the normal ramp can open again for
+                # another attempt.
+                if skating:
                     coll = min(coll, max(20.0, last_coll - 20.0 * dt))
                     if now - float(getattr(self, "_skate_log_at", 0.0) or 0.0) > 0.5:
                         self._skate_log_at = now
