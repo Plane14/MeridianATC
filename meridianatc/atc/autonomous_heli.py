@@ -3336,7 +3336,18 @@ class RotorcraftFlight:
                     self._deck_pitch = rest + (pitch_now - rest) * 0.05
             deck_pitch = float(getattr(self, "_deck_pitch", 0.0) or 0.0)
             pitch_off = pitch_now - deck_pitch
-            preload = -1600.0 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            # The pivot answer is proportional feedforward, not a bigger
+            # static preload: as thrust builds, the rotor lifts ahead of
+            # the aft skid contact and the fuselage pivots nose-up -- the
+            # live R22 rotated twenty-one degrees in 1.2 seconds on the
+            # skids. Forward tilt puts a horizontal thrust component ahead
+            # of the pivot, the nose-down moment that answers it; but a
+            # fixed large preload is pure horizontal push on every skids
+            # that does not pivot, and the plant shows the skate it makes.
+            # Scale the answer with the rotation actually measured, so it
+            # arrives in the first degrees rather than after saturation.
+            pivot = max(0.0, pitch_off - 1.5)
+            preload = -(1600.0 + 700.0 * min(7.0, pivot))                 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             # Forward preload is only there to pre-empt flapback in a clean
             # vertical liftoff. Once the airframe is already sliding, that
             # same nose-down stick is a horizontal thrust component and feeds
