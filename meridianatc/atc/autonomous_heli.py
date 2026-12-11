@@ -3021,6 +3021,17 @@ class RotorcraftFlight:
                 vs_err = 120.0 - vs_now
                 adj = _clamp(vs_err * 0.10, -40.0, 5.0) * dt_coll
                 wo_at = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
+                if adj > 0.0 and on_now:
+                    # Semi-contact is not wallow: the skids are what is
+                    # holding the machine down, and pushing power against
+                    # them does not climb -- it stores. Every percent
+                    # accumulated in those seconds arrives at the release
+                    # instant as an instant zoom faster than any loop can
+                    # answer; crash twenty-one is exactly that, seven
+                    # quiet seconds spent winding up the lever against
+                    # the ground. The way up is the deck ramp's committed
+                    # passage, not an integrator leaning on the ground.
+                    adj = 0.0
                 if adj > 0.0 and wo_at and now - wo_at < 1.5:
                     # Zero climb in the first airborne seconds is inertia,
                     # not wallow -- the machine has not had the time to
