@@ -5404,6 +5404,12 @@ def test_pushback_is_not_asked_of_the_tower():
     engine.navdb = SimpleNamespace(stations=lambda ident: [])
     text, _why = engine.first_officer_call("pushback")
     assert "pushback" in text
+    # Delivery is a clearance position, not a ground authority: its
+    # presence must not make Tower unaskable at a field with no GND/RMP.
+    engine.navdb = SimpleNamespace(
+        stations=lambda ident: [SimpleNamespace(position="DEL")])
+    text, _why = engine.first_officer_call("pushback")
+    assert "pushback" in text
 
 
 def test_an_approved_push_calls_the_sim_tug_when_the_ramp_is_silent():
