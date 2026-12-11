@@ -2004,7 +2004,15 @@ class RotorcraftFlight:
                 # capture is allowed to take seconds; violence is not
                 # allowed to happen at all.
                 want_vs = _clamp(err * 3.5, -60.0, 90.0)
-                base = max(self.state.coll_trim, COLL_TRIM_PCT)
+                # The learned figure, not the book figure: the adaptation
+                # exists to refine the guess, and flooring it at the heavy
+                # twin's number discards the refinement exactly when the
+                # airframe hovers lower -- the constant excess power a
+                # balloon is made of. The sane band only guards against a
+                # corrupt store; inside it the loop is self-correcting,
+                # because a figure too low presses the correction upward
+                # and the mean-collective learning follows the need.
+                base = _clamp(self.state.coll_trim, 42.0, 70.0)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
