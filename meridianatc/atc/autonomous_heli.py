@@ -3173,7 +3173,19 @@ class RotorcraftFlight:
                                 + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
                                 -8.0, 8.0)
                         desired_pitch = float(hang_pitch or 0.0)                             + _clamp(forward * 0.9, -6.0, 6.0)
-                        desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)                             + _clamp(-sideways * 1.8, -6.0, 6.0)
+                        # The lateral reference while the hang is still
+                        # unknown is the pose the machine is already in --
+                        # never zero. A single-rotor fuselage hangs tilted
+                        # a few degrees by physics, and correcting that
+                        # toward level before the adoption has measured it
+                        # is the same swing injector the deck law had,
+                        # airborne: crash seventeen is the lateral pendulum
+                        # pumped to twenty-three degrees per second in one
+                        # second, sign flipping between runs because a
+                        # positive-feedback pump has no preferred direction.
+                        hang_bank_now = getattr(self, "_hang_bank", None)
+                        lateral_ref = float(hang_bank_now) if hang_bank_now is not None else bank
+                        desired_bank = lateral_ref                             + _clamp(-sideways * 1.8, -6.0, 6.0)
                     trim_at = float(getattr(self, "_capture_pitch_trim_at", 0.0) or 0.0)
                     trim_dt = max(0.0, min(0.2, now - trim_at)) if trim_at else 0.0
                     pitch_trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
@@ -3212,9 +3224,13 @@ class RotorcraftFlight:
                     # pedal is positive, so the old negative collective-based
                     # lateral bias actively rolled it into the drift.
                     pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
+                    # The capture's lateral loop flies a pendulum, not a
+                    # stiff airframe: positional authority is halved from
+                    # the fixed-wing-flavoured gains -- the pendulum's own
+                    # frequency is low and a fast positional loop is a pump.
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
-                        + (desired_bank - bank) * 130.0 - bank_rate * 100.0,
+                        + (desired_bank - bank) * 70.0 - bank_rate * 110.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
