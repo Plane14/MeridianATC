@@ -2909,8 +2909,16 @@ class RotorcraftFlight:
             # permanent need -- so the capture's trim starts where the
             # deck's hand actually was.
             if not getattr(self, "_capture_pitch_trim", 0.0):
+                # Half the deck's hand, not all of it: the deck
+                # equilibrium includes the skid contact reacting part of
+                # the moment, so the full preload overcorrects a free
+                # pendulum -- crash twenty's violent nose-down oscillation
+                # -- while zero input is the disc swinging aft -- crash
+                # nineteen's pitch-up explosion. The series brackets the
+                # answer between the two; the adaptation refines from
+                # wherever it starts, so start in the middle.
                 self._capture_pitch_trim = _clamp(
-                    float(getattr(self, "_deck_long_axis", 0.0) or 0.0),
+                    float(getattr(self, "_deck_long_axis", 0.0) or 0.0) * 0.5,
                     -6500.0, 1000.0)
             pos = float(getattr(state, "collective_position", 0.0) or 0.0)
 
