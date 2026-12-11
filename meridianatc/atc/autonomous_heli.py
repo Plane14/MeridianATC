@@ -3047,7 +3047,18 @@ class RotorcraftFlight:
                 # comes back at better than pilot rate; at +96 it still
                 # eases -- the first sample of the zoom is already the
                 # correction, not the trigger.
-                vs_err = 120.0 - vs_now
+                # The vertical target is a height-aware approach profile,
+                # never a bare climb rate: a constant +120 demand has no
+                # answer to the overshoot because the error stays positive
+                # the whole way up -- the live S76's seven-second unopposed
+                # zoom to +161 fpm and h14.6 was the loop OBEYING its
+                # target, not failing it. The climb demand tapers as the
+                # hover height nears and goes negative above it, so the
+                # proportional correction opposes the zoom structurally,
+                # early, and from both sides.
+                vs_target = _clamp((HOVER_AGL_FT - height) * 25.0,
+                                   -100.0, 120.0)
+                vs_err = vs_target - vs_now
                 wo_at = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
                 # The hard ceiling the zoom cannot live past: power wound
                 # against a low-altitude sink persists when the sink
