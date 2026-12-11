@@ -2986,14 +2986,18 @@ class RotorcraftFlight:
                 if lever <= 0.0:
                     lever = float(getattr(state, "collective_position", 5.0) or 5.0)
                 prev_lever = lever
-                # Slew toward the capture in either direction: if the
-                # command raced ahead of the actuator and weight-off
-                # happened at a lower physical figure, the lever must come
-                # back down to it -- holding the overshoot is the zoom.
-                if lever < float(self._liftoff_coll):
-                    lever = min(float(self._liftoff_coll), lever + 10.0 * dt_coll)
-                else:
-                    lever = max(float(self._liftoff_coll), lever - 15.0 * dt_coll)
+                # No target-seeking in this window: the capture figure is
+                # inherently the overshoot itself now -- it is the lever
+                # position at the end of a fast committed passage, which
+                # unloads the machine with thrust already in excess. A
+                # slew toward that figure fights the climb-rate loop for
+                # every percent it pulls down, and crash twenty-two is
+                # the outcome: four full seconds of +300 fpm never
+                # arrested because each downward percent met the slew
+                # pushing back up. The continuous loop below is the whole
+                # vertical control here -- it answers excess and deficit
+                # with the same proportional hand, and the lever's travel
+                # stays smooth because the loop's own rates are bounded.
                 # Once the skids are a few feet clear, the capture is an
                 # attitude capture, not a continued zoom climb. Holding or
                 # slightly easing the lever there keeps torque, drift and
@@ -3037,12 +3041,6 @@ class RotorcraftFlight:
                     # not wallow -- the machine has not had the time to
                     # answer the lever it already has. Adding power here is
                     # feeding the zoom before it even shows.
-                    adj = 0.0
-                if adj > 0.0 and lever < float(self._liftoff_coll) - 0.05:
-                    # The slew toward the capture figure is the way up;
-                    # the climb-rate loop's upward push only starts once
-                    # the lever is already there -- before that it would
-                    # outrun the gentle travel the torque impulse forbids.
                     adj = 0.0
                 lever += adj
                 if adj < 0.0:
