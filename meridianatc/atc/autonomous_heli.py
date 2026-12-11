@@ -3479,8 +3479,18 @@ class RotorcraftFlight:
         # is the drift answer (the channel that actually matters), the
         # tail-rotor-thrust compensation, and hard rate damping.
         gear_hold = max(0.0, min(1.0, (50.0 - coll) / 20.0))
+        # The fade does not reach zero: rate damping cannot correct a slow
+        # drift by construction -- it answers rates, and a drift of
+        # three-quarters of a degree per second is no rate at all. Crash
+        # twenty-six is exactly that: nineteen seconds of near-zero rate
+        # while the bank slid monotonically to thirteen degrees, the
+        # weight-off catching the machine mid-drift. A gentle positional
+        # leak -- one seventh of the constrained-gain -- is slow enough
+        # never to pump the pendulum and present enough that the drift
+        # finds an equilibrium in single digits.
+        leak = 420.0 * gear_hold + 60.0 * (1.0 - gear_hold)
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * 420.0 * gear_hold - sideways * 700.0
+            pedal_now * 0.06 - bank * leak - sideways * 700.0
             - roll_rate_now * 120.0,
             -4500.0, 4500.0))
         if not afcs_hover:
