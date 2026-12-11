@@ -3224,13 +3224,26 @@ class RotorcraftFlight:
                     # pedal is positive, so the old negative collective-based
                     # lateral bias actively rolled it into the drift.
                     pedal_now = float(getattr(self, "_yaw_dbg", (0, 0, 0, 0, 0))[3])
-                    # The capture's lateral loop flies a pendulum, not a
-                    # stiff airframe: positional authority is halved from
-                    # the fixed-wing-flavoured gains -- the pendulum's own
-                    # frequency is low and a fast positional loop is a pump.
+                    # The channel probes closed every hardware question:
+                    # connectivity exact both directions, sign standard --
+                    # so the instability is the loop itself, and the
+                    # physics prescribes the cure. The fuselage hangs BELOW
+                    # the mast: it is a pendulum, not an inverted one --
+                    # passively stable in roll for small angles, needing
+                    # no positional correction at all if nothing pumps it.
+                    # And every positional correction in the series has
+                    # been the pump. The first airborne seconds therefore
+                    # fly rate damping and the tail-rotor compensation
+                    # only; the positional and drift answers fade in over
+                    # the seconds the pendulum takes to settle, because a
+                    # loop closing on a still-swinging pendulum is a pump
+                    # regardless of what it references.
+                    wo_at2 = float(getattr(self, "_weightoff_at", 0.0) or 0.0)
+                    settle = max(0.0, min(1.0, (now - wo_at2 - 1.0) / 3.0))                         if wo_at2 else 1.0
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
                         pedal_now * 0.06
-                        + (desired_bank - bank) * 70.0 - bank_rate * 110.0,
+                        + (desired_bank - bank) * 70.0 * settle
+                        - bank_rate * 110.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
