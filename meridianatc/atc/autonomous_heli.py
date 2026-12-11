@@ -3327,9 +3327,9 @@ class RotorcraftFlight:
                         log.info(
                             "lift capture: h %.1f vs %.0f pitch %.1f pr %.1f "
                             "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d "
-                            "ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
+                            "lever %.1f ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
                             height, vs_now, pitch, pitch_rate, bank, bank_rate,
-                            forward, sideways, long_axis, lat_axis,
+                            forward, sideways, long_axis, lat_axis, lever,
                             *getattr(self, "_yaw_dbg", (0.0, 0.0, 0, 0, 0.0)))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
