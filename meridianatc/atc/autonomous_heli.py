@@ -3000,7 +3000,19 @@ class RotorcraftFlight:
             # lever ramp forever. If the supposed weight-off settles back at
             # deck height without a climb, abandon the latch and let the ramp
             # resume; a real liftoff will re-latch as height and climb build.
-            if now - self._weightoff_at < 5.0 and height < 0.4                     and abs(vs_now) < 80.0:
+            if height > 2.5:
+                self._weightoff_confirmed = True
+            # Once height has genuinely been achieved the machine is a
+            # flying machine for good: the porpoise valleys were cycling
+            # the latch, and the deck ramp, the capture and the hover took
+            # turns writing the lever -- every writer's input discarded by
+            # the next one's initialization, the exact gap the telemetry
+            # shows between the loop's desire and the lever the sim
+            # receives. A valley's intermittent contact is a flying
+            # machine touching down, and the flying law owns the lever.
+            if not getattr(self, "_weightoff_confirmed", False) \
+                    and now - self._weightoff_at < 5.0 and height < 0.4 \
+                    and abs(vs_now) < 80.0:
                 low_since = float(getattr(self, "_weightoff_low_since", 0.0) or 0.0)
                 if not low_since:
                     low_since = self._weightoff_low_since = now
@@ -3013,8 +3025,16 @@ class RotorcraftFlight:
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
-            if now - self._weightoff_at < 8.0 \
-                    or (capture_pending and now - self._weightoff_at < 15.0):
+            in_window = now - self._weightoff_at < 8.0 \
+                or (capture_pending and now - self._weightoff_at < 15.0)
+            if not in_window:
+                # Once the capture is handed off it stays handed off: in
+                # the porpoise the attitude wandered across the pending
+                # thresholds and the machine churned between the capture's
+                # PI and the hover's PD, two compositions trading the
+                # lever mid-cycle. One owner, decisively.
+                self._capture_done = True
+            if in_window and not getattr(self, "_capture_done", False):
                 # ``_liftoff_coll`` is where the lever is going, not a step
                 # to apply at the first airborne inch. The deck ramp may
                 # only have reached the twenties when the skids unload;
