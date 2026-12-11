@@ -506,14 +506,24 @@ def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
 def test_going_light_does_not_dump_collective_below_hover_trim(monkeypatch):
     """LOWS live/S76: the first weight-off-wheels vertical rate made the
     height loop cut collective to flat, unloading Nr into overspeed and
-    dropping the helicopter back onto the skids."""
-    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    dropping the helicopter back onto the skids. The protection is the
+    inch above the deck: in real air a +1000 fpm zoom is exactly when
+    the lever must come back, and holding trim there is the porpoise's
+    pump -- but nowhere may the correction fall to flat pitch."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.8, 90.0)
     plant.coll = 42.0
     plant.vs = 1000.0
     heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
     heli._fly(plant.state(), agl_target=30.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
     assert plant.coll >= 54.9
+    plant2 = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    plant2.coll = 42.0
+    plant2.vs = 1000.0
+    heli2, _owner2, _clock2 = _heli(plant2, "hover", monkeypatch)
+    heli2._fly(plant2.state(), agl_target=30.0, ias_target=0.0,
+               vs_target=0.0, throttle=10000)
+    assert plant2.coll > 25.0
 
 
 def test_weightoff_capture_slews_the_collective_not_steps_it(monkeypatch):
