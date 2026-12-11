@@ -7639,3 +7639,13 @@ def test_the_fuel_transfer_pumps_are_put_in_auto():
     calls = flight._dir.write.call_args_list
     assert any(c.args == ("FUEL TRANSFER PUMP LEFT", 1.0) for c in calls)
     assert any(c.args == ("FUEL TRANSFER PUMP RIGHT", 1.0) for c in calls)
+
+
+def test_no_current_station_makes_the_phase_handoff_a_noop():
+    """Before the first frequency is established there is no controller to
+    hand the flight on; startup must not throw inside the situation tick."""
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin
+
+    engine = HandoffCpdlcMixin.__new__(HandoffCpdlcMixin)
+    engine.station = None
+    engine._hand_off_on_phase(SimpleNamespace(on_ground=True), SimpleNamespace())

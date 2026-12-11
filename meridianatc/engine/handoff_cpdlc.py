@@ -59,6 +59,8 @@ class HandoffCpdlcMixin:
         the flight sat on one frequency from the climb to the flare.
         """
         station = self.station
+        if station is None:
+            return
         # The upstream probe: the re-entry silence had zero downstream
         # probes at all, which means the evaluation itself never ran.
         # A low close-in arrival on a radar frequency now says which of
