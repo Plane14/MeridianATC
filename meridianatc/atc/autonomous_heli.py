@@ -2010,30 +2010,16 @@ class RotorcraftFlight:
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
                 self._vertical_coll_at = now_coll
                 rate_err = want_vs - vs
-                integral = getattr(self, "_hover_vs_integral", None)
-                if integral is None:
-                    # Enter the hover with the collective that actually made
-                    # the aircraft fly, not the book trim. The S76 needs
-                    # low-sixties lever through the capture; re-basing the
-                    # loop at 55% for one pass cuts the rotor thrust exactly
-                    # as ground effect is left and drops it back onto the
-                    # skids before the integrator can learn anything.
-                    seed = float(getattr(self, "_liftoff_coll", base) or base)
-                    integral = _clamp((seed - base) / 0.025,
-                                      -500.0, 500.0)
-                integral = float(integral)
-                if airborne:
-                    # Integration on the ground is windup by construction:
-                    # the machine cannot answer the lever there, so the
-                    # rate error is not the loop's failure -- it is the
-                    # earth's. And the integral's authority is bounded
-                    # well under the proportional's: at the old five
-                    # hundred the wound term was twelve lever points
-                    # against the proportional's eight -- enough to
-                    # reverse the correction's direction outright, the
-                    # live S76 asking for a climb at lever BELOW trim.
-                    integral = _clamp(integral + rate_err * dt_coll,
-                                      -250.0, 250.0)
+                # PD, not PID. A fast integral inside this loop is the
+                # porpoise's energy pump, verbatim in the live telemetry:
+                # it charges to its rail through every valley and cannot
+                # unwind through the peak, so the lever stays high exactly
+                # when the machine needs it low -- net energy in, every
+                # cycle, forever. The DC hover figure already has an
+                # owner honest to the physics: the slow mean-collective
+                # adaptation below, which learns the right statistic even
+                # inside the oscillation. Fast loop for stability, slow
+                # loop for trim; nothing in between is anything but pump.
                 # Anticipation, the same cure family as the yaw band and
                 # the capture's PI: proportional-on-lag is a relay by
                 # construction -- the live porpoise was desired swinging
@@ -2056,12 +2042,9 @@ class RotorcraftFlight:
                 self._hover_vs_prev = vs
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
-                desired = _clamp(base + 0.08 * rate_err - 0.045 * accel
-                                 + 0.025 * integral,
-                                 40.0, 75.0)
-                if desired >= 75.0 and rate_err > 0.0                         or desired <= 40.0 and rate_err < 0.0:
-                    integral -= rate_err * dt_coll
-                self._hover_vs_integral = integral
+                prop = 0.08 * rate_err
+                damp = -0.045 * accel
+                desired = _clamp(base + prop + damp, 40.0, 75.0)
                 last_coll = float(getattr(self, "_collective_last_pct", desired)
                                   or desired)
                 # Symmetric travel: faster up than down is an energy
@@ -2081,10 +2064,11 @@ class RotorcraftFlight:
                     log.info(
                         "hover vertical: agl %.1f y %.1f ra %.1f vs %.0f "
                         "err %.1f want %.0f trim %.1f desired %.1f coll %.1f "
-                        "ground %s release %s",
+                        "prop %.1f damp %.1f acc %.0f ground %s release %s",
                         agl, float(getattr(state, "altitude_agl_ft", 0.0) or 0.0),
                         float(getattr(state, "radio_altitude_ft", 0.0) or 0.0),
                         vs, err, want_vs, self.state.coll_trim, desired, coll,
+                        prop, damp, accel,
                         bool(getattr(state, "on_ground", True)),
                         bool(getattr(self, "_departure_release", False)))
             elif self._use_pids:
@@ -3039,7 +3023,7 @@ class RotorcraftFlight:
                 # and nothing can climb; the height-aware loop and
                 # the hard cap are the zoom's keepers now, so the
                 # margin buys the exit speed instead of the zoom.
-                commit_fig = float(self._liftoff_coll) + 4.0
+                commit_fig = float(self._liftoff_coll) + 8.0
                 if not getattr(self, "_commit_done", False)                         and height > 4.0:
                     self._commit_done = True
                 # Once the skids are a few feet clear, the capture is an
