@@ -1495,6 +1495,23 @@ class RotorcraftFlight:
             self._govern_deck_throttle(state)
         rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
         ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
+        # The hover gate is a chain of independent yes/no questions, and a
+        # silent no costs a whole validation run: the live R22 sat cleared,
+        # spooled and stable for eight minutes without a single lever write
+        # because one of them was unanswered and nothing said which. Name
+        # the blocking gate every few seconds until it passes.
+        now_g = time.monotonic()
+        if now_g - float(getattr(self, "_gate_log_at", 0.0) or 0.0) > 10.0:
+            self._gate_log_at = now_g
+            log.info(
+                "hover gates: rotor_ok %s (rpm %.0f) ready %s elapsed %.0f "
+                "checklist %s release %s cleared %s phase %s readback %s",
+                rotor_ok, rpm, ready, self._elapsed(),
+                self._checklist_ready("before_takeoff"),
+                getattr(self, "_departure_release", False),
+                getattr(self.session, "cleared_takeoff", False),
+                getattr(self.session, "phase", None),
+                self._readback_pending())
         if not ready:
             return
         self._checklist("before_takeoff")
