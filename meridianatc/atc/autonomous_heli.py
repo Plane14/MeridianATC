@@ -3342,8 +3342,21 @@ class RotorcraftFlight:
         # decisive input even at low collective, but rate damping keeps that
         # authority from pumping the roll while the skids still react against
         # it. The deck cap stays well below full lateral travel.
+        # The lateral channel gets the pitch channel's cure, validated in
+        # the same series, with the refinement the S76's gear-trap history
+        # teaches: the positional bank correction is legitimate exactly as
+        # long as the gear firmly constrains the airframe -- a machine
+        # resting banked on its gear is not a pendulum, and the correction
+        # there is what unloads the skids. As the rotor carries the weight
+        # the pendulum frees, and the same correction becomes the swing
+        # injector: crash fifteen is twenty degrees of bank in the first
+        # airborne instant, the lateral pendulum released wound-up. Fade
+        # the positional term out across the pull; what remains at liftoff
+        # is the drift answer (the channel that actually matters), the
+        # tail-rotor-thrust compensation, and hard rate damping.
+        gear_hold = max(0.0, min(1.0, (50.0 - coll) / 20.0))
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * 420.0 - sideways * 700.0
+            pedal_now * 0.06 - bank * 420.0 * gear_hold - sideways * 700.0
             - roll_rate_now * 120.0,
             -4500.0, 4500.0))
         if not afcs_hover:
