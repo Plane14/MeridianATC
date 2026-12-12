@@ -688,9 +688,18 @@ class PhasesGroundMixin:
                 f"leg needing {needed['leg_gal'] + needed['reserve_gal']:.0f} "
                 "with the reserve")
             return False
+        # A crew facing a leg priced anywhere near the tanks does not
+        # fuel to the figure: they fill them. The estimate is a planning
+        # number with the weather and the routing folded flat -- the live
+        # Baron was written exactly its computed need, a hundred and four
+        # gallons, and the reality of the leg was worse than the
+        # estimate, which is what estimates are. Fuelling to the figure
+        # designs the mayday in; the margin IS the fuel.
         target = needed["total_gal"]
-        if capacity > 0.0:
-            target = min(target, capacity)
+        if capacity > 0.0 and target > capacity * 0.35:
+            target = capacity
+        elif capacity > 0.0:
+            target = min(target * 1.2, capacity)
         if fuel_gal < target - 0.5:
             wrote = getattr(self, "_depart_fuel_wrote_at", 0.0)
             if not wrote:
