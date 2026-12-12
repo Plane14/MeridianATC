@@ -526,6 +526,10 @@ class EntryMixin:
         self._pickup_announced = False
         self._taxi_reask = False
         self._taxi_reasks = 0
+        # The once-per-arrival stale-route cleanup is once per leg, not
+        # once per process: a chained arrival otherwise keeps the previous
+        # airport's taxi route because the cleanup was spent on leg one.
+        self._arrival_taxi_reset = False
         self._off_path_since = 0.0
         self._self_plan_at = float("-inf")
         # The brake check belongs to a leg's first roll: a new flight

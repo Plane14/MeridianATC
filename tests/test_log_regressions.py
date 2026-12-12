@@ -7372,6 +7372,20 @@ def test_taxi_in_clears_only_the_inherited_departure_route_once():
     assert flight.session.taxi_path == arrival_path
 
 
+def test_a_new_leg_rearms_the_arrival_taxi_cleanup():
+    """The EBSH return leg of the no-sim chain parked with the outbound
+    airport's taxi route still loaded: leg one had spent the one-shot
+    cleanup, so leg two never cleared its own inherited departure path."""
+    flight = _flier()
+    flight._arrival_taxi_reset = True
+    flight._wind_z_hist = {}
+    flight._adapt = None
+
+    flight._reset_scratch()
+
+    assert flight._arrival_taxi_reset is False
+
+
 def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
     """LECO live: no usable stand route came after the landing, so the
     ninety-second fallback called the runway parking and the chained leg
