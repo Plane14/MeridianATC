@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import math
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -504,6 +505,13 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
         ready = intent is Intent.REQUEST_TAKEOFF or bool(_READY.search(said))
         if ready and not traffic and not occupied:
             session.phase = Phase.LINED_UP
+            # Not a clearance -- an AFIS cannot issue one -- but the
+            # discretion is the authority to take the runway once lined
+            # up. Internally that is the same release a CTAF self-
+            # announcement creates; without it the FO lined up and then
+            # asked ready-for-departure for ever.
+            session.cleared_takeoff = True
+            session.cleared_takeoff_at = time.monotonic()
             decision("afis", wind_from=weather.wind_from or None,
                      airport=station.ident, said="takeoff", runway=runway,
                      occupied=False, why="ready, nothing on final")
@@ -520,6 +528,9 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
         text = (p.afis_runway_occupied(aircraft, traffic) if occupied
                 else p.afis_takeoff(aircraft, weather))
         session.phase = Phase.LINED_UP
+        if not occupied:
+            session.cleared_takeoff = True
+            session.cleared_takeoff_at = time.monotonic()
         decision("afis", wind_from=weather.wind_from or None,
                  airport=station.ident, said="takeoff", runway=runway,
                  occupied=occupied)
