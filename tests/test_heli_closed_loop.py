@@ -998,3 +998,42 @@ def test_capture_yaw_trim_does_not_chase_a_spin(monkeypatch):
 
     assert heli._yaw_trim_err == pytest.approx(-15.0)
     assert abs(plant.pedal) < 11500
+
+
+def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
+    """The first airborne flicker latches while the ramp is still low; it is
+    not a torque measurement. The live R22 captured a 30% 'hover' figure
+    there and lowered the lever back into the semi-contact band."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.2, 90.0)
+    plant.coll = 30.0
+    plant.on_ground = False
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 51.15
+
+    heli._hold_hover(plant.state())
+
+    assert heli._liftoff_coll == pytest.approx(51.15)
+
+
+def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):
+    """Twenty degrees a second for one sample is a capture transient the
+    rate damper is already answering, not a developed spin. The live R22
+    was descending safely from it when the instantaneous eighteen-degree
+    trigger starved the hover into a firm touchdown."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.yaw_rate_degs = 20.0
+    heli._weightoff_at = clock[0] - 2.0
+    heli._liftoff_coll = 50.0
+
+    heli._hold_hover(state)
+    assert not getattr(heli, "_spin_unload", False)
+
+    state.yaw_rate_degs = 40.0
+    heli._hold_hover(state)
+    assert not getattr(heli, "_spin_unload", False)
+
+    clock[0] += 0.4
+    heli._hold_hover(state)
+    assert heli._spin_unload

@@ -3075,15 +3075,22 @@ class RotorcraftFlight:
             # a ground-effect liftoff can meet above its cushion is the
             # hover vertical loop's to answer once the capture window
             # ends, not a margin's to pre-empt with the zoom's energy.
-            # ``pos`` is the physical blade angle at the instant thrust
-            # equalled weight -- the true hover figure. ``_lift_coll`` is
-            # the lever command, which races ahead of the sim's actuator
-            # slew during the ramp: including it in the capture inflates
-            # the target to wherever the command had already reached,
-            # which is the zoom the live R22 showed inside the capture
-            # window. The floor only prevents a transient bump at near-flat
-            # pitch from latching a degenerate figure.
-            self._liftoff_coll = min(64.0, max(pos, 30.0))
+            # The first airborne flicker is not proof of the hover figure:
+            # it often arrives while the ramp is still in the thirties, and
+            # X-Plane's collective telemetry is the commanded actuator
+            # position under Meridian's own override rather than a torque/
+            # thrust measurement. Treat it only as lower evidence. The slow
+            # mean-collective adaptation is the better DC estimate: it was
+            # learned airborne, where mean rotor thrust really is weight.
+            # Without that floor the live R22 captured a 30-per-cent
+            # "hover" figure from the flicker, spent the next seconds
+            # lowering the lever toward it, and settled back into the
+            # semi-contact band it had just left.
+            proven = max(pos, 30.0)
+            learned = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+            if 30.0 < learned < 65.0:
+                proven = max(proven, learned)
+            self._liftoff_coll = min(64.0, proven)
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
@@ -3294,8 +3301,14 @@ class RotorcraftFlight:
                 lever = lever + _clamp(target - lever,
                                        -slew_dn, slew_up)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
-                if abs(yaw_rate_now) > 18.0 and height < 30.0:
-                    self._spin_unload = True
+                if abs(yaw_rate_now) > 35.0 and height < 30.0:
+                    fast_since = float(getattr(self, "_spin_fast_since", 0.0) or 0.0)
+                    if not fast_since:
+                        fast_since = self._spin_fast_since = now
+                    if now - fast_since > 0.35:
+                        self._spin_unload = True
+                else:
+                    self._spin_fast_since = 0.0
                 if getattr(self, "_spin_unload", False):
                     # Torque is part of the spin feedback once the fuselage is
                     # rotating. The unload must latch: releasing it as soon as
