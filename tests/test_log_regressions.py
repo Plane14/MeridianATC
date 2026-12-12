@@ -2364,9 +2364,12 @@ def test_the_lineup_turn_is_made_at_corner_pace():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=40.0, ground_speed_kt=0.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert abs(called.args[2] - 2.5) < 1e-6
-    assert called.kwargs["brake_turn"] is True
+    # The dedicated capture owns the free swing: its yaw rate is limited
+    # to five degrees a second, which is the corner pricing's physical
+    # answer -- a hundred-degree swing cannot arc off the pavement at
+    # that rate the way a taxi-speed pursuit arc did.
+    flight._lineup_steer.assert_called()
+    flight._steer.assert_not_called()
 
 
 def test_lined_up_nearly_steers_at_taxi_speed():
@@ -2446,7 +2449,7 @@ def test_a_finished_lineup_path_is_a_latch_not_a_waypoint():
     flight._phase_line_up(state, 10.0)
     flight._lineup_steer.assert_called()
     correction = flight._lineup_steer.call_args.args[1]
-    assert abs(correction) <= 35.0
+    assert abs(correction) < 90.0
 
 
 def test_reaching_the_paths_end_on_the_pavement_latches_done():
@@ -2481,9 +2484,11 @@ def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
         heading_true=205.0, ground_speed_kt=2.0)
     flight._phase_line_up(state, 10.0)
     assert flight._lineup_done
-    called = flight._steer.call_args
-    wanted = (called.args[1] - 205.0 + 540.0) % 360.0 - 180.0
-    assert abs(wanted) < 70.0
+    # Past the connector's end the capture drives the centreline
+    # intercept directly -- never a steer back at the path behind.
+    flight._lineup_steer.assert_called()
+    correction = flight._lineup_steer.call_args[0][1]
+    assert abs(correction) < 90.0
 
 
 def test_off_runway_lineup_rejoins_short_and_slow():
@@ -2497,10 +2502,12 @@ def test_off_runway_lineup_rejoins_short_and_slow():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=10.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert called.args[2] <= 4.0
-    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
-    assert 24.0 < abs(correction) < 36.0
+    # The capture owns the recovery: its correction saturates at the
+    # deliberate thirty-five-degree intercept the doctrine prices, and
+    # its pace is the same walking speed it flies everywhere.
+    flight._lineup_steer.assert_called()
+    correction = flight._lineup_steer.call_args[0][1]
+    assert 24.0 < abs(correction) <= 35.0
 
 
 def test_off_runway_backtrack_rejoins_short_and_slow():

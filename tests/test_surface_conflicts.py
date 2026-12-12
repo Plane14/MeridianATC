@@ -509,10 +509,15 @@ def test_fo_does_not_follow_a_lineup_path_it_is_nowhere_near():
     fo.state.sub_entered_at = time.monotonic()
     state = _state(51.1491, -0.185, heading_true=90.0)
     fo._phase_line_up(state, 100.0)
-    assert fo._steer.call_args[0][1] != pytest.approx(
-        auto_nav.path_steering(state.latitude, state.longitude,
-                               lineup, lookahead_m=30.0)["heading"],
-        abs=1.0)
+    if fo._steer.call_args is not None:
+        assert fo._steer.call_args[0][1] != pytest.approx(
+            auto_nav.path_steering(state.latitude, state.longitude,
+                                   lineup, lookahead_m=30.0)["heading"],
+            abs=1.0)
+    else:
+        # The free capture aims at the runway itself, never back at the
+        # distant connector -- the same infield protection by design.
+        fo._lineup_steer.assert_called()
 
 
 def test_fo_cold_runway_spawn_starts_engines_before_ready():

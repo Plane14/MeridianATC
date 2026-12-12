@@ -388,13 +388,21 @@ class PhasesAirMixin:
                             break
             d.parking_brake(False)
             from .. import tailwheel as _tw
-            if not _tw.is_castoring(state) \
-                    and abs(err["offset_m"]) <= self._runway_half_m() + 5.0:
-                # On or near the pavement the line-up belongs to the
-                # dedicated capture controller: two fixed references --
-                # the runway heading and the centreline -- rather than
-                # the pursuit point the general servo orbits inside the
-                # runway's width. Castering gear keeps the servo its
+            if not _tw.is_castoring(state) and not on_path:
+                # Free capture belongs to the dedicated controller at any
+                # offset: two fixed references -- the runway heading and
+                # the centreline -- rather than the pursuit point the
+                # general servo orbits. The live Baron proved the orbit
+                # is not a near-pavement edge case: cleared at the India
+                # intersection forty metres off the paint, it circled the
+                # pursuit point at a constant fifteen degrees of error
+                # for two minutes without moving. The capture's
+                # correction saturates at a thirty-five degree intercept,
+                # which is the deliberate rejoin the excursion doctrine
+                # asks for, and its pace is the same walking speed. A
+                # paved connector under the tyres is different business:
+                # the pursuit follows the planned route's own corners,
+                # priced like taxi. Castering gear keeps the servo its
                 # brake-and-override technique was written for.
                 self._lineup_steer(state, err["correction_deg"])
             else:
