@@ -551,11 +551,10 @@ def test_weightoff_capture_slews_the_collective_not_steps_it(monkeypatch):
     assert plant.coll < 24.5
     clock[0] += 1.0
     heli._hold_hover(plant.state())
-    # Rate-limited travel, never a step: at twenty per cent per second the
-    # lever reaches the commit figure -- liftoff plus the out-of-ground-
-    # effect margin, thirty-eight for this synthetic plant -- smoothly,
-    # and never snaps toward the capture figures the impulse crashes flew.
-    assert plant.coll < 39.0
+    # Rate-limited travel, never a step: even with the learned hover
+    # figure flooring the commit, twenty per cent per second from the
+    # low twenties cannot legitimately be near the capture figure yet.
+    assert plant.coll < 45.0
 
 
 def test_departure_release_latches_after_the_readback(monkeypatch):
