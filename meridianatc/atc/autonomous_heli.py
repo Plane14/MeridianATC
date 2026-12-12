@@ -3271,7 +3271,16 @@ class RotorcraftFlight:
                     itrim = 0.0
                 trim = _clamp(trim + itrim, 25.0, hard_cap)
                 self._capture_vs_trim = trim
-                prop = _clamp(vs_err * 0.12, -25.0, 18.0)
+                # Rotor collective is not a speed brake: most of the
+                # vertical-speed error is energy already in the airframe,
+                # and removing twenty-five per cent of blade pitch for a
+                # one-hundred-and-fifty fpm error simply unloads the rotor
+                # into the opposite half of the phugoid. The live R22 did
+                # exactly that -- +300 fpm became -292 fpm in two seconds
+                # after the lever collapsed from fifty-eight to twenty-five.
+                # A few per cent of collective is a pilot-sized correction;
+                # the height-shaped target and the trim own the rest.
+                prop = _clamp(vs_err * 0.05, -8.0, 8.0)
                 if prop > 0.0 and on_now:
                     prop = 0.0
                 if prop > 0.0 and wo_at and now - wo_at < 1.5:
