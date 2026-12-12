@@ -790,6 +790,7 @@ class PhasesGroundMixin:
                     self._stop(state)
                     return
                 self.director.parking_brake(True)
+                self.state.parked_off_stand = True
                 self._emit("info", "Parked where it stands: the stand "
                            "route never finished" if has_path else
                            "Parked where it stands: no stand route came",

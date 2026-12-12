@@ -324,6 +324,7 @@ class ChainMixin:
         aircraft_type = self.state.aircraft_type
         aircraft_range_nm = self.state.aircraft_range_nm
         aircraft_floats = self.state.aircraft_floats
+        parked_off_stand = self.state.parked_off_stand
         self.state = AutonomousState()
         self.state.chain_flights = chain_flights
         self.state.chain_flight_index = chain_index
@@ -333,6 +334,7 @@ class ChainMixin:
         # next leg still lands on water, which the fresh state would
         # have forgotten.
         self.state.aircraft_floats = aircraft_floats
+        self.state.parked_off_stand = parked_off_stand
         self._reset_scratch()
         if self._dir is not None:
             self._dir.reset()

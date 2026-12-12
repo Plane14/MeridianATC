@@ -5566,6 +5566,30 @@ def test_a_stand_spawn_still_leaves_clearance_for_pushback():
     assert moved == [AutonomousPhase.PUSHBACK]
 
 
+def test_a_chain_parked_off_stand_skips_the_tug_deadlock():
+    """The live LIRF chain parked on a taxiway when no stand route arrived,
+    then asked a nonexistent tug for pushback forever. The next leg taxies
+    from where it actually stands."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: None,
+        runways=lambda ident: [])
+    flight.state.parked_off_stand = True
+    moved = []
+    flight._transition = lambda phase: moved.append(phase)
+    flight.session = SimpleNamespace(
+        departure=SimpleNamespace(ident="LIRF"),
+        destination=SimpleNamespace(ident="LFSB"), departure_runway="")
+    state = SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=41.81, longitude=12.23, heading_true=100.0,
+        ground_speed_kt=0.0)
+    flight._continue_departure_from_clearance(state)
+    assert moved == [AutonomousPhase.TAXI_OUT]
+
+
 def test_first_live_telemetry_joins_runway_preflight_at_clearance():
     """A manual-source start has not run any checklist yet, so its first
     live runway read joins the same abbreviated clearance step as a live

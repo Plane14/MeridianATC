@@ -311,7 +311,13 @@ class EntryMixin:
         spawn = (self._runway_spawn(state, session)
                  if session is not None else None)
         if spawn is None:
-            self._transition(AutonomousPhase.PUSHBACK)
+            if getattr(self.state, "parked_off_stand", False):
+                self._transition(AutonomousPhase.TAXI_OUT)
+                self._emit("info", "No stand pushback needed; taxiing from "
+                           "where the last leg parked",
+                           "autonomous.chain.off_stand")
+            else:
+                self._transition(AutonomousPhase.PUSHBACK)
             return
         if not getattr(session, "departure_runway", ""):
             session.departure_runway = spawn["runway"]
