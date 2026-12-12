@@ -736,6 +736,30 @@ def test_capture_caps_the_zoom(monkeypatch):
     heli._hold_hover(plant.state())
     assert plant.coll < held - 5.0
 
+def test_the_deck_corrects_a_nose_down_drop_but_not_the_nose_up_hang(monkeypatch):
+    """The live R22's forward flapback preload won on the skids: the nose
+    was sixteen degrees down before the first capture sample, buying the
+    forward speed whose later flare became the zoom. Nose-up pendulum hang
+    is equilibrium; nose-down below the deck reference is not."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 50.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_pitch = 0.0
+    state = plant.state()
+    state.pitch_deg = -5.0
+    state.pitch_rate_degs = 0.0
+    state.on_ground = True
+
+    heli._hold_hover(state)
+    nose_down_axis = plant.cyc_long
+    assert nose_down_axis > 0
+
+    plant.cyc_long = 0
+    state.pitch_deg = 8.0
+    heli._hold_hover(state)
+    assert plant.cyc_long < nose_down_axis
+
+
 def test_hover_does_not_cut_the_power_once_the_sink_is_answering(monkeypatch):
     """Live R22: at -147 fpm against a -60 fpm target, the positive
     acceleration bought by the pull subtracted fifteen per cent of collective.

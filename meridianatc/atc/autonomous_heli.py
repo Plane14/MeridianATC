@@ -3866,19 +3866,21 @@ class RotorcraftFlight:
             # answer to saturated forward stick is eventually correct
             # needs the stick. Aft stays narrower because the deck never
             # wants the nose higher.
-            # No positional pitch correction here, ever: the rotation to
-            # the hang is the pendulum finding its own equilibrium -- the
-            # step-response measured it stable at sixteen degrees with
-            # zero input. Correcting pitch_off toward the deck reference
-            # through the whole pull winds the pendulum up like a spring,
-            # and weight-off releases it swung -- crash fourteen's trace
-            # shows the nose pushed to half a degree below level before
-            # the explosive +45 deg/s. What the deck law owes is the DISC
-            # (the pivot feedforward tilts it forward as the fuselage
-            # hangs, so nothing drags backward) and the rates (damped) --
-            # never the fuselage's pose.
+            # No positional correction of a nose-up rotation: that is the
+            # pendulum finding its hang -- the step-response measured it
+            # stable at sixteen degrees with zero input, and correcting it
+            # through the pull winds the pendulum up like a spring. The
+            # asymmetry matters: the same freedom cannot apply nose-DOWN
+            # of the deck reference. That is not the hang; it is the
+            # forward preload winning, and in the live R22 it put the nose
+            # sixteen degrees down before the first capture sample. The
+            # forward speed that dive bought then had to be flared out,
+            # which is where the zoom climb came from. Correct only the
+            # unsafe side of the reference.
+            nose_down = max(0.0, -pitch_off)
             long_axis = int(_clamp(
                 preload + forward * 350.0
+                + nose_down * 300.0
                 - pitch_rate_now * 120.0,
                 -9000.0, 2400.0))
             self._deck_long_axis = long_axis
