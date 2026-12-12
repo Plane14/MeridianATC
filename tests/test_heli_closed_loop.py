@@ -934,3 +934,48 @@ def test_the_pedal_is_slewed_like_a_physical_control(monkeypatch):
     assert first == 10000
     assert plant.pedal > 8000
     assert plant.pedal < 9200
+
+
+def test_the_hover_keeps_the_capture_antitorque_trim(monkeypatch):
+    """The live R22's capture found the pedal, then the hover handoff
+    dropped the feedforward to zero and the aircraft yawed through sixty
+    degrees in five seconds."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._yaw_trim_err = -15.0
+    heli._deck_hdg = 90.0
+    heli.state.dest_lat, heli.state.dest_lon = project(
+        SPOT_LAT, SPOT_LON, 90.0, 20.0)
+    state = plant.state()
+    state.on_ground = False
+
+    heli._fly(state, agl_target=10.0, ias_target=0.0, vs_target=0.0,
+              throttle=10000)
+
+    assert plant.pedal < -3000
+    assert plant.cyc_lat < -500
+
+
+def test_the_r22_waits_for_a_sustained_green_rotor_before_lifting(monkeypatch):
+    """The live R22 left at 100.3% Nr with a 101% power-on floor. The
+    first pull drooped the rotor, the protection cut the lever back out,
+    and the aircraft fell in while still trying to hover."""
+    from meridianatc.atc.aircraft_class import HELICOPTER
+    from meridianatc.atc.powerplant import limits_for
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 101.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._limits = limits_for("R22", HELICOPTER)
+    heli._checklist_ready = lambda _name: True
+    heli.state.stage_entered_at = clock[0] - 10.0
+    called = []
+    heli._hold_hover = lambda _state: called.append(clock[0])
+
+    heli._hover(plant.state())
+    clock[0] += 0.6
+    heli._hover(plant.state())
+    assert not called
+
+    clock[0] += 0.5
+    heli._hover(plant.state())
+    assert called

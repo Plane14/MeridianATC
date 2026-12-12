@@ -1489,8 +1489,29 @@ class RotorcraftFlight:
             # pivot the helicopter back to a heading on the apron.
             self._hold_deck_heading(state, damp_only=True)
             self._govern_deck_throttle(state)
-        rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
-        ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
+        # "Rotor turning" is not takeoff evidence. A power-on liftoff is
+        # made only after corrected Nr has been continuously inside the
+        # type's green band long enough to prove the governor, not merely
+        # after the generic spool floor is crossed. The live R22 left the
+        # deck at 100.3% with a 101% power-on floor: the first collective
+        # pull drooped the rotor, the protection cut the lever back out,
+        # and the aircraft fell into the ground while still trying to
+        # hover. An unpublished zero remains "no sensor" for models that
+        # do not export corrected Nr; a published rotor that cannot reach
+        # its own green band is a reason to stay on the deck, not a reason
+        # for the two-minute timeout to lower the standard.
+        nr_min = self._limits.nr_min_pct or ROTOR_MIN_PCT
+        nr_max = self._limits.nr_max_pct or 999.0
+        now_rotor = time.monotonic()
+        if nr_min <= rpm <= nr_max:
+            if not getattr(self, "_rotor_green_since", 0.0):
+                self._rotor_green_since = now_rotor
+        else:
+            self._rotor_green_since = 0.0
+        green_for = (now_rotor - float(getattr(self, "_rotor_green_since", 0.0) or 0.0)
+                     if getattr(self, "_rotor_green_since", 0.0) else 0.0)
+        rotor_ok = green_for >= 1.0 or (rpm == 0.0 and self._elapsed() > 30.0)
+        ready = rotor_ok and self._elapsed() > 8.0
         # The hover gate is a chain of independent yes/no questions, and a
         # silent no costs a whole validation run: the live R22 sat cleared,
         # spooled and stable for eight minutes without a single lever write
@@ -2312,9 +2333,17 @@ class RotorcraftFlight:
                 else:
                     sideways = 0.0
                 sideways -= getattr(self, "_side_want_kt", 0.0)
-                desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
+                hang_bank = _clamp(float(getattr(self, "_hang_bank", 0.0) or 0.0),
+                                   -8.0, 8.0)
+                desired_bank = _clamp(
+                    hang_bank - sideways * 1.8, -15.0, 15.0)
+                anti_torque = _clamp(
+                    float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+                    / 50.0 * PEDAL_MAX,
+                    -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                 lat += int(_clamp(
-                    (desired_bank - bank_now) * 130.0 - bank_rate * 100.0,
+                    anti_torque * 0.15
+                    + (desired_bank - bank_now) * 130.0 - bank_rate * 100.0,
                     -4000.0, 4000.0))
             self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
 
@@ -2331,6 +2360,15 @@ class RotorcraftFlight:
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 ff_pedal = 0.0
                 if airborne and self.state.stage in ("hover", "approach", "landing"):
+                    # The capture's learned anti-torque trim remains the
+                    # steady pedal the rotor needs after the capture ends.
+                    # Dropping it at the hover handoff made the post-liftoff
+                    # R22 yaw through sixty degrees in five seconds even
+                    # though the capture itself had just found the trim.
+                    ff_pedal = _clamp(
+                        float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+                        / 50.0 * PEDAL_MAX,
+                        -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                     last_yaw_hdg = getattr(self, "_air_yaw_hdg", None)
                     last_yaw_at = float(getattr(self, "_air_yaw_at", 0.0) or 0.0)
                     yaw_rate = 0.0
@@ -3505,9 +3543,10 @@ class RotorcraftFlight:
                         log.info(
                             "lift capture: h %.1f vs %.0f pitch %.1f pr %.1f "
                             "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d "
-                            "lever %.1f ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
+                            "lever %.1f rpm %.1f ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
                             height, vs_now, pitch, pitch_rate, bank, bank_rate,
                             forward, sideways, long_axis, lat_axis, lever,
+                            float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0),
                             *getattr(self, "_yaw_dbg", (0.0, 0.0, 0, 0, 0.0)))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
