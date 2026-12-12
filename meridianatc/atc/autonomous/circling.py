@@ -697,22 +697,50 @@ class CirclingMixin:
                             or 0.0)
             last_at = float(getattr(self.state, "terrain_last_at", 0.0)
                             or 0.0)
+            last_lat = float(getattr(self.state, "terrain_last_lat", 0.0)
+                             or 0.0)
+            last_lon = float(getattr(self.state, "terrain_last_lon", 0.0)
+                             or 0.0)
             if terrain > 0.0 and last_ft > 0.0 and last_at > 0.0:
                 dt = now - last_at
-                if 0.2 < dt < 5.0:
-                    drop_fpm = (last_ft - terrain) / dt * 60.0
-                    descent_fpm = max(
-                        0.0,
-                        -float(getattr(state, "vertical_speed_fpm", 0.0)
-                               or 0.0))
-                    closure_fpm = drop_fpm - descent_fpm
-                    closing = closure_fpm > 300.0
+                if 0.2 < dt < 5.0 and last_lat and last_lon:
+                    # Closure over the ground, not per wall-clock second:
+                    # under simulator time acceleration the radio-height
+                    # drop per real second is multiplied while the vertical
+                    # speed still reads per simulated minute, so the old
+                    # subtraction invented rising terrain on every flat final.
+                    travelled_nm = auto_nav.haversine_nm(
+                        last_lat, last_lon, state.latitude, state.longitude)
+                    speed_kt = float(getattr(state, "ground_speed_kt", 0.0)
+                                     or getattr(state, "indicated_airspeed_kt", 0.0)
+                                     or 0.0)
+                    if travelled_nm > 0.012 and speed_kt > 20.0:
+                        minutes = travelled_nm / speed_kt * 60.0
+                        drop_fpm = (last_ft - terrain) / minutes
+                        descent_fpm = max(
+                            0.0,
+                            -float(getattr(state, "vertical_speed_fpm", 0.0)
+                                   or 0.0))
+                        closure_fpm = drop_fpm - descent_fpm
+                        closing = closure_fpm > 300.0
             if terrain > 0.0:
-                self.state.terrain_last_ft = terrain
-                self.state.terrain_last_at = now
+                travelled_nm = 0.0
+                if last_lat and last_lon:
+                    travelled_nm = auto_nav.haversine_nm(
+                        last_lat, last_lon, state.latitude, state.longitude)
+                # Keep one reference long enough for a usable horizontal
+                # gradient. Replacing it every tick measured only timer and
+                # quantisation noise, especially in a slow light aeroplane.
+                if not last_at or travelled_nm > 0.012 or now - last_at >= 5.0:
+                    self.state.terrain_last_ft = terrain
+                    self.state.terrain_last_at = now
+                    self.state.terrain_last_lat = state.latitude
+                    self.state.terrain_last_lon = state.longitude
             else:
                 self.state.terrain_last_ft = 0.0
                 self.state.terrain_last_at = 0.0
+                self.state.terrain_last_lat = 0.0
+                self.state.terrain_last_lon = 0.0
             aligned = abs(where["offset_m"]) < 1000.0
             hard_low = 0.0 < terrain < 300.0 and distance > 1.0
             closure_fps = closure_fpm / 60.0 if closing else 0.0
