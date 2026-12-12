@@ -147,8 +147,28 @@ class PhasesAirMixin:
             lineup = list(getattr(self.session, "lineup_path", None) or [])
             lineup_is_synth = False
             taxi_route = list(getattr(self.session, "taxi_path", None) or [])
-            far_with_a_route = len(taxi_route) >= 2 \
-                and abs(err["offset_m"]) > 45.0
+            # The paint is lazy in exactly the way the taxi continuation
+            # is live: while the route to the bars is still being flown
+            # there is nothing to lead in from -- the lead-in starts
+            # where the taxiway ends. A hold short fifty metres off the
+            # paint with the route already complete has no route left
+            # to prefer, whatever the distance: the paint is for him.
+            route_live = False
+            if len(taxi_route) >= 2 \
+                    and abs(auto_nav.align(
+                        *taxi_route[-1], self.state.runway_lat,
+                        self.state.runway_lon,
+                        self.state.runway_heading)["offset_m"]) > 15.0:
+                at = min(getattr(self, "_taxi_progress", 0),
+                         len(taxi_route) - 2)
+                probe = auto_nav.path_steering(
+                    state.latitude, state.longitude, taxi_route[at:],
+                    lookahead_m=30.0)
+                route_live = bool(probe
+                                  and probe.get("heading") is not None
+                                  and not probe.get("done"))
+            far_with_a_route = route_live \
+                and abs(err["offset_m"]) > 40.0
             if not lineup and not far_with_a_route:
                 # No paved connector in the plan -- an intersection
                 # joining the runway straight off the taxiway. Painted
