@@ -171,7 +171,7 @@ class AutonomousEmergenciesMixin:
         if self.state.phase in (AutonomousPhase.TAKEOFF,
                                 AutonomousPhase.CLIMB):
             return
-        needed = self._fuel_needed_gal(state)
+        needed = self._fuel_needed_gal(state, now=now)
         if needed is None or fuel_gal <= 0.0:
             self._fuel_leg_since = self._fuel_min_since = 0.0
             flow = self._fuel_flow_pph(state)

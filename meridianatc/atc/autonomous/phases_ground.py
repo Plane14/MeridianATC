@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import time
 
 from ._shared import (
     AutonomousPhase,
@@ -674,9 +675,41 @@ class PhasesGroundMixin:
         if fuel_gal <= 0.0:
             return True
         if fuel_gal < needed["leg_gal"] + needed["reserve_gal"]:
+            # A crew does not sign for a leg the tanks cannot cover: they
+            # fuel the aeroplane first. Only a leg the airframe cannot
+            # physically carry is refused -- the live Baron maydayed two
+            # minutes after takeoff because the sim loaded a hundred
+            # gallons against a hundred-and-thirteen-gallon leg, and the
+            # departure check waved it through with the fuel it had.
+            capacity = float(getattr(state, "fuel_capacity_gal", 0.0)
+                             or 0.0)
+            target = needed["total_gal"]
+            if capacity > 0.0:
+                target = min(target, capacity)
+            if capacity > 0.0 and capacity < needed["leg_gal"] \
+                    + needed["reserve_gal"]:
+                self._set_error(
+                    f"Not enough fuel capacity: {capacity:.0f} gal for a "
+                    f"leg needing {needed['leg_gal'] + needed['reserve_gal']:.0f} "
+                    "with the reserve")
+                return False
+            wrote = getattr(self, "_depart_fuel_wrote_at", 0.0)
+            if not wrote:
+                if self._write_fuel(target):
+                    self._depart_fuel_wrote_at = time.monotonic()
+                    return False
+                # The model takes no write: go with what is aboard only
+                # when the leg with reserve fits, which it does not --
+                # so this is not a departure.
+                self._set_error(
+                    f"Not enough fuel: {fuel_gal:.0f} gal for a leg needing "
+                    f"{needed['total_gal']:.0f} with the diversion")
+                return False
+            if time.monotonic() - wrote < 30.0:
+                return False
             self._set_error(
-                f"Not enough fuel: {fuel_gal:.0f} gal for a leg needing "
-                f"{needed['total_gal']:.0f} with the diversion")
+                f"Not enough fuel: {fuel_gal:.0f} gal aboard after "
+                f"fuelling for a leg needing {needed['total_gal']:.0f}")
             return False
         if fuel_gal < needed["total_gal"] \
                 and not self.state.depart_fuel_warned:
