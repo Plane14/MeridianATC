@@ -1112,6 +1112,15 @@ class WeatherOpsMixin:
         cls = getattr(self, "_aircraft_class", "") or ac.AIRLINER
         if cls in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN):
             return True
+        # An explicit VFR filing is a filing too. The leg validation's
+        # C172 had ``ifr_setting`` false, yet the night heuristic silently
+        # rewrote it into an IFR clearance at an uncontrolled field. Night
+        # VFR is a qualification question, not an automatic IFR filing;
+        # where the reported weather is VMC the crew's chosen rules stand.
+        # Actual IMC still files IFR rather than inventing a VFR release.
+        explicit_vfr = getattr(self.session, "ifr_setting", True) is False
+        if explicit_vfr and self._vmc_for_vfr(state):
+            return False
         # Night is the other thing a light pilot files around: outside
         # the US the rating to fly VFR in the dark is its own paper
         # (SERA.5010 -- the FAA's 91.155 keeps night VFR ordinary), so

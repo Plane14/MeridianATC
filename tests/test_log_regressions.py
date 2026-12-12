@@ -6572,6 +6572,34 @@ def test_night_files_the_light_aeroplane_ifr_outside_the_faa():
         svfr.is_night = old
 
 
+def test_an_explicitly_filed_vfr_leg_stays_vfr_in_vmc_at_night(monkeypatch):
+    """The EBSH uncontrolled chain filed VFR, but the night heuristic rewrote
+    it into an IFR clearance even though the sky was VMC. A crew that filed
+    VFR keeps those rules when VFR is legal; IMC still files IFR."""
+    monkeypatch.setattr("meridianatc.atc.svfr.is_night", lambda *a: True)
+    flight = _flier()
+    flight._aircraft_class = "piston_single"
+    flight._is_helicopter = False
+    flight._request_ifr = True
+    flight.session.ifr = False
+    flight.session.ifr_setting = False
+    flight.session.departure = SimpleNamespace(
+        ident="EBSH", lat=50.03, lon=5.40)
+    flight.session.destination = SimpleNamespace(
+        ident="EBSP", lat=50.48, lon=5.91)
+    wx = SimpleNamespace(raw="METAR", clouds=[("BKN", 3000)],
+                         visibility_sm=10.0, source="metar")
+    flight.brain = SimpleNamespace(
+        weather_for=lambda ident: wx,
+        region_for=lambda ident: "icao",
+        realism=SimpleNamespace(special_vfr=True))
+    flight._get_current_airport = lambda: flight.session.departure
+
+    assert flight._ifr_required(SimpleNamespace()) is False
+    wx.clouds = [("OVC", 400)]
+    assert flight._ifr_required(SimpleNamespace()) is True
+
+
 def test_a_taxi_readback_includes_the_icao_pressure_setting():
     """The LECO live loop: the ICAO taxi instruction required QNH readback,
     the FO never said it, and the controller kept answering an unhelpful
