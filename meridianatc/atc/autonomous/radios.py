@@ -286,9 +286,79 @@ class RadiosMixin:
             self._dial_com1(state, float(handed.mhz), now, 6.0,
                             getattr(handed, "callsign", ""))
             return self._on_channel(state, handed.mhz)
+        controlled = self._destination_controlled(state, session)
+        if controlled is not None:
+            self._dial_com1(state, float(controlled.mhz), now, 6.0,
+                            getattr(controlled, "callsign", ""))
+            return self._on_channel(state, controlled.mhz)
         # In the air with nobody sending the flight anywhere, COM1 is
         # where the last handoff left it -- there is nothing to settle.
         return True
+
+    def _destination_controlled(self, state, session):
+        """The destination's approach or tower frequency once a controlled
+        arrival is close.
+
+        A VFR flight is not handed safely down the airway the way an IFR
+        one is: departing a non-towered field it can still be sitting on
+        the departure CTAF five miles from a controlled destination. A
+        real crew calls the destination approach or tower before entering
+        its airspace; nobody on that frequency is how the PA28 reached
+        the Mulhouse flare without a landing clearance. The handoff claim
+        still outranks this default wherever one exists.
+        """
+        if self.state.phase not in (AutonomousPhase.DESCENT,
+                                    AutonomousPhase.APPROACH,
+                                    AutonomousPhase.LANDING):
+            return None
+        destination = getattr(session, "destination", None)
+        if destination is None or not getattr(destination, "ident", ""):
+            return None
+        close = self.state.phase in (AutonomousPhase.APPROACH,
+                                     AutonomousPhase.LANDING)
+        if not close:
+            try:
+                distance = self._distance_to_destination_nm(state)
+            except Exception:
+                distance = None
+            close = distance is not None and distance <= 20.0
+        if not close:
+            return None
+        try:
+            rows = list(self.navdb.stations(destination.ident) or ())
+        except Exception:
+            return None
+        staffed = getattr(getattr(self, "brain", None), "staffed", None)
+        try:
+            active = float(getattr(state, "com1_active", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            active = 0.0
+        controlled_rows = [station for station in rows
+                           if getattr(station, "position", "") in ("APP", "TWR")
+                           and getattr(station, "mhz", 0.0)]
+        if active and any(abs(active - float(station.mhz)) <= 0.004
+                          for station in controlled_rows):
+            # A handoff already flown is not revised backwards because a
+            # newer clearance replaced the handoff as the session's latest
+            # instruction. The PA28 was correctly sent to Mulhouse Tower,
+            # then this default retuned it to Approach and stole the tower
+            # frequency the landing clearance was due on.
+            return None
+        for position in ("APP", "TWR"):
+            candidates = [station for station in rows
+                          if getattr(station, "position", "") == position
+                          and getattr(station, "mhz", 0.0)]
+            if not candidates:
+                continue
+            if staffed is None:
+                return candidates[0]
+            for station in candidates:
+                try:
+                    if staffed(station):
+                        return station
+                except Exception:
+                    continue
+        return None
 
     def _destination_broadcast(self, state, session):
         """The destination's traffic frequency once the arrival is close.

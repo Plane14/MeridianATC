@@ -6674,6 +6674,33 @@ def test_an_explicitly_filed_vfr_leg_stays_vfr_in_vmc_at_night(monkeypatch):
     assert flight._ifr_required(SimpleNamespace()) is True
 
 
+def test_a_nearest_metar_does_not_refile_an_unreported_vfr_field(monkeypatch):
+    """EBSH/EBSP publish no METAR. ``weather_for`` may borrow the nearest
+    report for situational weather, but that borrowed ceiling is not the
+    field's own observation and cannot turn an explicitly-VFR leg IFR."""
+    monkeypatch.setattr("meridianatc.atc.svfr.is_night", lambda *a: False)
+    flight = _flier()
+    flight._aircraft_class = "piston_single"
+    flight._is_helicopter = False
+    flight._request_ifr = True
+    flight.session.ifr = False
+    flight.session.ifr_setting = False
+    flight.session.departure = SimpleNamespace(
+        ident="EBSH", lat=50.03, lon=5.40)
+    flight.session.destination = SimpleNamespace(
+        ident="EBSP", lat=50.48, lon=5.91)
+    borrowed = SimpleNamespace(raw="METAR EBBR 120000Z",
+                               clouds=[("OVC", 400)], visibility_sm=1.0,
+                               source="nearest EBBR")
+    flight.brain = SimpleNamespace(
+        weather_for=lambda ident: borrowed,
+        region_for=lambda ident: "icao",
+        realism=SimpleNamespace(special_vfr=True))
+    flight._get_current_airport = lambda: flight.session.departure
+
+    assert flight._ifr_required(SimpleNamespace()) is False
+
+
 def test_a_taxi_readback_includes_the_icao_pressure_setting():
     """The LECO live loop: the ICAO taxi instruction required QNH readback,
     the FO never said it, and the controller kept answering an unhelpful
@@ -7925,3 +7952,36 @@ def test_a_towered_arrival_does_not_jump_to_a_broadcast_channel():
     flight.state.phase = AutonomousPhase.APPROACH
 
     assert flight._destination_broadcast(SimpleNamespace(), flight.session) is None
+
+
+def test_a_vfr_arrival_tunes_the_controlled_destination_itself():
+    """The LFQU-LFSB no-sim PA28 stayed on Sarre Union Traffic all the
+    way into the Mulhouse flare, so nobody ever issued a landing
+    clearance. A controlled destination is contacted before its circuit,
+    not treated like a broadcast field."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    from meridianatc.navdata.db import Station
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight.state.phase = AutonomousPhase.DESCENT
+    flight.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LFSB", lat=47.600, lon=7.521))
+    stations = [Station("LFSB", "TWR", 118.300, "Mulhouse Freiburg Tower"),
+                Station("LFSB", "APP", 118.575, "Mulhouse Freiburg Approach")]
+    flight.navdb = SimpleNamespace(
+        stations=lambda ident, position=None: [
+            s for s in stations if position is None or s.position == position])
+    flight.brain = SimpleNamespace(staffed=lambda station: True)
+    flight._distance_to_destination_nm = lambda state: 18.0
+
+    station = flight._destination_controlled(SimpleNamespace(), flight.session)
+
+    assert station is not None and station.position == "APP"
+    assert station.mhz == 118.575
+
+    # Once approach has handed the flight to tower and the radio is there,
+    # the fallback must not keep preferring APP and drag COM1 backwards.
+    on_tower = SimpleNamespace(com1_active=118.300)
+    assert flight._destination_controlled(on_tower, flight.session) is None
