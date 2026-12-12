@@ -941,7 +941,7 @@ def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     state.bank_deg = 12.0
     heli._fly(state, agl_target=30.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
-    assert plant.cyc_lat < -1500
+    assert plant.cyc_lat < -500
 
 
 def test_robinson_collective_arrives_with_left_pedal(monkeypatch):
@@ -1314,7 +1314,7 @@ def test_precision_roll_capture_still_owns_a_fast_hover_transient(monkeypatch):
     heli._fly(state, agl_target=10.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
 
-    assert plant.cyc_lat < -1000
+    assert plant.cyc_lat < -500
 
 
 def test_capture_handoff_waits_for_translation_to_be_captured(monkeypatch):

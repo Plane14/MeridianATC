@@ -2497,8 +2497,8 @@ class RotorcraftFlight:
                     # it a second time.
                     trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
                     axis = (trim
-                            + (desired_pitch - pitch_now) * 120.0
-                            - pitch_rate * 100.0)
+                            + (desired_pitch - pitch_now) * 55.0
+                            - pitch_rate * 50.0)
                     trim_dt = max(0.0, min(0.2, dt_att)) if dt_att else 0.0
                     if trim_dt and abs(pitch_rate) < 10.0:
                         self._capture_pitch_trim = _clamp(
@@ -2570,7 +2570,7 @@ class RotorcraftFlight:
                     -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                 lat += int(_clamp(
                     anti_torque * 0.15
-                    + (desired_bank - bank_now) * 130.0 - bank_rate * 100.0,
+                    + (desired_bank - bank_now) * 60.0 - bank_rate * 50.0,
                     -4000.0, 4000.0))
             elif airborne and ias >= 15.0:
                 drift = _heading_error(
