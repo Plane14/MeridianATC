@@ -214,6 +214,15 @@ def parse_legs(text: str) -> list[dict]:
     return legs
 
 
+TYPE_POWER_SCALE = {
+    # The point-mass plant's unity thrust is a light transport's. A
+    # four-engine SST rotates at jet speed and still has the energy to
+    # climb away; without the scale it ballooned off the runway and
+    # settled back onto it at full power.
+    "B2707": 1.8,
+}
+
+
 # Stall/rotation and approach figures good enough for the scripted plant;
 # the ATC code still uses its own type table. Fuel is only a fixture so the
 # turnaround check has enough for the leg.
@@ -223,6 +232,7 @@ TYPE_FIXTURES = {
     "TBM9": (75.0, 85.0, 1200.0), "PC12": (75.0, 90.0, 1500.0),
     "C25C": (90.0, 110.0, 2500.0), "C700": (100.0, 125.0, 3500.0),
     "A320": (115.0, 145.0, 6400.0), "B738": (115.0, 145.0, 6400.0),
+    "B2707": (150.0, 165.0, 30000.0),
     "V22": (50.0, 70.0, 2000.0), "HAR": (90.0, 135.0, 2500.0),
 }
 
@@ -274,7 +284,7 @@ def main():
     config.flight.destination = first["destination"]
     config.flight.cruise_altitude_ft = first["cruise_altitude_ft"]
     config.flight.ifr = first["ifr"]
-    config.flight.profile = ("airliner" if type_code in ("A320", "B738")
+    config.flight.profile = ("airliner" if type_code in ("A320", "B738", "B2707")
                              else "general_aviation")
     navdb = NavDB()
     engine = Engine(config, navdb, sink)
@@ -328,6 +338,7 @@ def main():
     p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
               field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
     p.vref = vref_kt
+    p.power_scale = TYPE_POWER_SCALE.get(type_code, 1.0)
     p.on_ground = True
     p.type_code = type_code
     p.pushing = False
