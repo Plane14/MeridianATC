@@ -87,7 +87,15 @@ class RotorSpeedGovernor:
                        * clamp((collective_pct - 5.0) / 10.0, 0.0, 3.0))
         prev_trim = self.trim
         integrated = False
-        if feedback_error and rpm < self.max_pct and rpm > self.min_pct:
+        # Integration is the convergence mechanism wherever a sustained
+        # error exists; the strict band edges it once required locked it
+        # out exactly where it was needed most -- the live R22's rotor
+        # flapped across the 101-per-cent green edge with the integrator
+        # frozen at the boundary, proportional alone too weak to pull the
+        # rotor the last point up, forever. Overspeed still does not grow
+        # the opening trim: positive error at high rpm is transient by
+        # construction, and the trim clamp bounds everything else.
+        if feedback_error and not (rpm > self.max_pct and feedback_error > 0.0):
             self.trim = clamp(self.trim + feedback_error * self.trim_rate * dt,
                               -self.max_corr, self.max_corr)
             integrated = self.trim != prev_trim
