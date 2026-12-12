@@ -1530,3 +1530,25 @@ def test_a_collapsed_rejoin_is_not_a_final():
     assert fo._join_final(state, None) is True
     assert fo._rejoin_path == []
     fo._hold_level.assert_not_called()
+
+
+def test_the_final_intercept_is_not_dropped_in_the_base_turn():
+    """The intercept is meant to be behind the wing for part of the
+    base-to-final turn. Treating that as a stale point leaves only the
+    threshold, which immediately collapses back into another circuit."""
+    from meridianatc.navdata.build import project
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=209.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 1400.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 1400.0
+    state.distance_to = lambda lat, lon: 2.0
+    state.ground_speed_kt = 70.0
+    intercept = project(state.latitude, state.longitude, 29.0, 2.0)
+    fo._rejoin_path = [intercept, (43.295, -8.377)]
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is True
+    assert len(fo._rejoin_path) == 2
+    assert abs(fo._hold_level.call_args.args[2] - 29.0) < 1.0

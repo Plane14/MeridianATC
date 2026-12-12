@@ -982,7 +982,19 @@ class ApproachExecMixin:
                     path.append(point(t_lat, t_lon, course, 0.0,
                                       way * width))
                 path.append(point(t_lat, t_lon, course, base, way * width))
-                path.append(point(t_lat, t_lon, course, base, 0.0))
+                # The centreline point itself is not a fly-by waypoint:
+                # steering at it until inside the reach radius flies the
+                # whole base leg perpendicular to the final, then asks the
+                # final guidance to make a ninety-degree turn at the line.
+                # A pilot rolls the base-to-final turn in before the line.
+                # Put the last circuit point one standard-rate turn radius
+                # short of it instead; the final's intercept law owns the
+                # rest of the capture. Speed is knots, the radius is its
+                # nautical miles in a three-degree-per-second turn.
+                turn_radius_nm = speed / 188.5
+                lead_nm = min(abs(way * width) * 0.8, turn_radius_nm)
+                path.append(point(t_lat, t_lon, course, base,
+                                  way * lead_nm))
             else:
                 path.append(point(t_lat, t_lon, course,
                                   min(out, 10.0), 0.0))
@@ -1069,9 +1081,13 @@ class ApproachExecMixin:
             # stale geometry wherever it sits: the path was built for a
             # circuit entry the aeroplane never flew, and turning right
             # round for it is the two-minute wander away from the course
-            # the live LECO re-entry traced verbatim. The points ahead
-            # are the ones that matter; the last is never dropped.
-            if len(path) > 1 and off > 120.0:
+            # the live LECO re-entry traced verbatim. The final-intercept
+            # point is the exception: it is deliberately behind the wing
+            # through the base-to-final turn, and dropping it leaves only
+            # the threshold, which collapses every circuit into another
+            # repositioning loop. If the intercept is genuinely wrong the
+            # orbit timer above abandons it after a full turn instead.
+            if len(path) > 2 and off > 120.0:
                 path.pop(0)
                 log.info("circuit point behind the nose, sequenced "
                          "past, %d to go", len(path))
