@@ -404,7 +404,15 @@ class PhasesAirMixin:
                 # the pursuit follows the planned route's own corners,
                 # priced like taxi. Castering gear keeps the servo its
                 # brake-and-override technique was written for.
-                self._lineup_steer(state, err["correction_deg"])
+                # The correction the alignment geometry computes is the
+                # angle to a point ahead on the line -- a moving
+                # reference, and the chase the live Baron flew at India:
+                # the swing translated it sideways faster than the angle
+                # closed, the intercept flipped size and side, and the
+                # capture hunted a full circle. A line capture has no
+                # business referencing anything but the line: offset
+                # times a gain, saturated, the localizer law.
+                self._lineup_steer(state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)))
             else:
                 self._steer(state, steer_hdg, lineup_kt,
                             brake_turn=turn_need > 45.0)
