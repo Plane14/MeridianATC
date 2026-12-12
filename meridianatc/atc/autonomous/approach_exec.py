@@ -604,6 +604,7 @@ class ApproachExecMixin:
             return False
         rwy_hdg = self.state.runway_heading
         heading = self._magnetic(rwy_hdg, state)
+        offset = None
         if getattr(state, "has_position", False):
             # The centreline is flown the way a localizer is flown:
             # the correction is the angle that closes the cross-track
@@ -714,12 +715,40 @@ class ApproachExecMixin:
             # idempotent, and a stale True default would otherwise keep
             # the command from ever firing.
             self.director.gear(True)
+        field_elev = self._field_elevation(state)
+        vs_fpm = self._three_degree_vs(
+            state, self.state.runway_lat, self.state.runway_lon,
+            field_elev, rwy_hdg)
+        if offset is not None and getattr(state, "has_position", False):
+            # Do not come down off the circuit while still turning onto
+            # the final. At a light-aircraft pattern height the old path
+            # law descended through the thousand-foot gate during the
+            # intercept itself, so a normal visual join was a mandatory
+            # go-around before the centreline had ever been reached.
+            # Hold what height remains until the line is made; above the
+            # gate the descent continues while the intercept is flown.
+            track = (getattr(state, "track_true", None)
+                     or getattr(state, "heading_true", 0.0) or 0.0)
+            course_err = abs((rwy_hdg - track + 540.0) % 360.0 - 180.0)
+            try:
+                to_go_m = state.distance_to(
+                    self.state.runway_lat, self.state.runway_lon) * 1852.0
+            except Exception:
+                to_go_m = 0.0
+            line_limit = max(50.0, to_go_m * 0.06)
+            established = course_err <= 20.0 and abs(offset) <= line_limit
+            height_above_field = (getattr(state, "altitude_ft", 0.0)
+                                  or 0.0) - field_elev
+            if height_above_field <= 0.0:
+                height_above_field = float(
+                    getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            gate = 1000.0 if getattr(self.session, "ifr", True) else 500.0
+            if not established and height_above_field <= gate + 200.0:
+                vs_fpm = max(0.0, vs_fpm)
         self._apply_flight_director(
             state,
-            altitude=self._final_alt_bug(self._field_elevation(state)),
-            vs_fpm=self._three_degree_vs(
-                state, self.state.runway_lat, self.state.runway_lon,
-                self._field_elevation(state), rwy_hdg),
+            altitude=self._final_alt_bug(field_elev),
+            vs_fpm=vs_fpm,
             heading=heading,
             speed_kt=self._approach_speed(state),
             # The path law already presses to a thousand a minute when

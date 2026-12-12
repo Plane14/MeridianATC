@@ -250,6 +250,59 @@ def test_positioning_for_final_does_not_chase_a_sinking_altitude():
     assert fo._hold_level.call_args.args[1] == 1310.0
 
 
+def _visual_final_fixture(*, height_above_field=1000.0, course_err=30.0):
+    """A visual final four miles out, ready for its vertical command."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.runway_lat = 50.0
+    fo.state.runway_lon = 6.0
+    fo.state.runway_heading = 228.0
+    fo.session = SimpleNamespace(ifr=True)
+    fo._dir = SimpleNamespace(gear=Mock())
+    fo._find_runway = Mock()
+    fo._centreline_offset_m = Mock(return_value=100.0)
+    fo._field_elevation = Mock(return_value=1500.0)
+    fo._final_alt_bug = Mock(return_value=1500.0)
+    fo._three_degree_vs = Mock(return_value=-600.0)
+    fo._approach_speed = Mock(return_value=65.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._magnetic = lambda heading, state: heading
+    fo._into_wind = lambda state, heading: heading
+    fo._apply_flight_director = Mock()
+    state = SimpleNamespace(
+        latitude=50.02, longitude=6.02, has_position=True,
+        track_true=(228.0 + course_err) % 360.0,
+        heading_true=(228.0 + course_err) % 360.0,
+        altitude_ft=1500.0 + height_above_field,
+        altitude_agl_ft=height_above_field,
+        ground_speed_kt=65.0, on_ground=False,
+        distance_to=lambda lat, lon: 4.0)
+    return fo, state
+
+
+def test_a_visual_final_holds_circuit_height_until_the_line_is_made():
+    """The uncontrolled EBSP join descended through the IFR stabilization
+    gate while still thirty degrees off the runway track. The intercept is
+    finished level first; the descent resumes once the final is made."""
+    fo, state = _visual_final_fixture(course_err=30.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == 0.0
+
+
+def test_a_visual_final_descends_once_established():
+    fo, state = _visual_final_fixture(course_err=8.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -600.0
+
+
+def test_a_high_visual_intercept_still_comes_down_before_the_gate():
+    fo, state = _visual_final_fixture(height_above_field=1800.0,
+                                      course_err=30.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -600.0
+
+
 def _engine_for_reports():
     """An engine answered the tower's verify calls: same bones as the
     check-in fixture, with the session carrying the flags "say your
