@@ -861,9 +861,6 @@ class RotorcraftFlight:
         bank = float(snap.get("bank_deg", 0.0) or 0.0)
         pr = float(snap.get("pitch_rate_degs", 0.0) or 0.0)
         br = float(snap.get("roll_rate_degs", 0.0) or 0.0)
-        gs = float(snap.get("ground_speed_kt", 0.0) or 0.0) * 1.943844492
-        track = float(snap.get("track_true", 0.0) or 0.0)
-        hdg = float(snap.get("heading_true", 0.0) or 0.0)
         # A pure attitude-rate servo: the slow laws -- capture, hover,
         # departure precision -- own every velocity and drift decision
         # and publish the attitude they want held; this loop owes only
@@ -883,6 +880,16 @@ class RotorcraftFlight:
             -4500.0, 4500.0))
         self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
         self._send(CYCLIC_LAT_SET, lat_axis)
+        # The zoom is a seconds-scale event invisible to a two-hertz
+        # vertical loop: by the first slow sample the liftoff has the
+        # energy, and buying it back is the translation every bad run
+        # dies in. Damping vertical speed here costs nothing in the
+        # steady hover -- the term vanishes at zero rate -- and taxes
+        # only the fast motion that is the zoom itself.
+        coll = float(getattr(self, "_fast_coll", 0.0) or 0.0)
+        if coll > 5.0:
+            vs = float(snap.get("vertical_speed_fpm", 0.0) or 0.0)
+            self._collective(_clamp(coll - vs * 0.012, 10.0, 65.0))
 
     def _send_tail_rotor(self, pedal: int) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
@@ -1611,7 +1618,7 @@ class RotorcraftFlight:
             # pilot's feet do: mostly rate damping, the position pulled
             # back gently enough that the correction is done before the
             # swing it makes has anywhere to go.
-            want_rate = _clamp(err * 0.2, -4.0, 4.0)
+            want_rate = _clamp(err * 0.35, -6.0, 6.0)
         else:
             want_rate = _clamp(err * 0.7, -12.0, 12.0)
         rate_error = want_rate - rate
@@ -2587,7 +2594,9 @@ class RotorcraftFlight:
         # mode does not own the collective: the experiment kept climbing on
         # the manual lever and descended into the ground when it was cut.
         # Meridian therefore always keeps the vertical/guidance layer.
-        self._collective(coll)
+        self._fast_coll = coll
+        if not getattr(self, "_fast_active", False):
+            self._collective(coll)
 
         # Attitude rates for inner-loop pitch/roll damping.
         now_att = time.monotonic()
