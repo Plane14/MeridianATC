@@ -57,6 +57,11 @@ class RuntimeMixin:
                     self._publish_state(state)
             interval = max(self.TELEMETRY_MIN_INTERVAL_S,
                            float(self.config.sim.poll_interval_s))
+            if self.autonomous_flight is not None:
+                # Closed-loop control may not fly quarter-second-old
+                # measurements. The simulator subscription is opened at the
+                # same cadence; this lane must not then sit on the reads.
+                interval = min(interval, self.CONTROL_INTERVAL_S)
             elapsed = time.monotonic() - started
             self._stop.wait(max(self.TELEMETRY_MIN_INTERVAL_S,
                                 interval - elapsed))

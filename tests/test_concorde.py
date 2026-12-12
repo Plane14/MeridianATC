@@ -107,8 +107,8 @@ def test_colimata_throttle_moves_the_panel_levers_as_well_as_stock(xp):
         for n in (1, 2, 3, 4)
     ] + [("Colimata/CON_CC_THRO_position_pct_f", 50.0)]
     eventually(lambda: all(write in peer.writes for write in expected))
-    assert any(path == "sim/flightmodel/engine/ENGN_thro_use[0]"
-               for path, _ in peer.writes)
+    eventually(lambda: any(path == "sim/flightmodel/engine/ENGN_thro_use[0]"
+                           for path, _ in peer.writes))
 
 
 def test_colimata_normal_systems_use_the_panel_not_stock_actuators(xp):

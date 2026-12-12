@@ -207,6 +207,7 @@ def _fo(**attrs):
     fo._dir.sim = fo.sim
     fo._stop = Mock()
     fo._steer = Mock()
+    fo._lineup_steer = Mock()
     fo._ground_still = Mock(return_value=False)
     fo._find_runway = Mock()
     fo._configure_for_takeoff = Mock()
@@ -439,7 +440,11 @@ def test_fo_on_the_strip_never_bounces_to_holding_short():
     fo._phase_line_up(state, 100.0)
     assert fo.state.phase == AutonomousPhase.LINE_UP
     assert fo.state.sub == "align"
+    # On the pavement the painted lead-in owns the steering: the same
+    # pursuit that taxis the aeroplane, following the line synthesised
+    # at entry -- not a free capture chasing moving geometry.
     fo._steer.assert_called()
+    fo._lineup_steer.assert_not_called()
 
 
 def test_fo_keeps_the_taxi_route_until_the_bars():
@@ -505,10 +510,15 @@ def test_fo_does_not_follow_a_lineup_path_it_is_nowhere_near():
     fo.state.sub_entered_at = time.monotonic()
     state = _state(51.1491, -0.185, heading_true=90.0)
     fo._phase_line_up(state, 100.0)
-    assert fo._steer.call_args[0][1] != pytest.approx(
-        auto_nav.path_steering(state.latitude, state.longitude,
-                               lineup, lookahead_m=30.0)["heading"],
-        abs=1.0)
+    if fo._steer.call_args is not None:
+        assert fo._steer.call_args[0][1] != pytest.approx(
+            auto_nav.path_steering(state.latitude, state.longitude,
+                                   lineup, lookahead_m=30.0)["heading"],
+            abs=1.0)
+    else:
+        # The free capture aims at the runway itself, never back at the
+        # distant connector -- the same infield protection by design.
+        fo._lineup_steer.assert_called()
 
 
 def test_fo_cold_runway_spawn_starts_engines_before_ready():

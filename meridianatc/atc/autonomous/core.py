@@ -176,6 +176,7 @@ class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin,
         # has been), when the off-route hold began, and when a self-planned
         # taxi was last tried where nobody gives one.
         self._taxi_announced = False
+        self._taxi_in_announced = False
         self._taxi_reask = False
         self._taxi_reasks = 0
         self._off_path_since = 0.0

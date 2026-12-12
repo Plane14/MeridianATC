@@ -108,8 +108,11 @@ class ControllerBrain(DispatchMixin, EmergenciesMixin, AdvisoriesMixin, Readback
         their descriptions say which runways each works.
         """
         found = (self.navdb.station_for_runway(ident, position, runway)
-                 if runway else None) or self.navdb.station_for(ident, position)
-        if not self.staffed(found) or not found.mhz:
+                 if runway else None)
+        if found is None:
+            rows = self.navdb.stations(ident, position) or ()
+            found = rows[0] if rows else None
+        if found is None or not self.staffed(found) or not found.mhz:
             return None
         return found
 

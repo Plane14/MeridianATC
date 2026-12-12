@@ -284,8 +284,18 @@ class GroundControlMixin:
         # redoubles as the slipstream builds. Halved back, with the
         # damping kept, the error term is the trim on the feedforward's
         # answer rather than a second steering input of its own.
-        logical = err * 0.018 - rate * 0.050
-        logical += self._right_foot(state)
+        # Rudder authority is dynamic pressure: the correction that is
+        # plenty at eighty knots is a whisper at five, which is exactly
+        # where torque, swirl and the crosswind are spent dragging the
+        # nose off the centreline. The live Baron veered off the side of
+        # 24 at ELLX with the pedal never asked for more than a tenth of
+        # its travel. Gain therefore tapers with speed -- full strength
+        # at walking pace where the nosewheel does the work, one times
+        # once the slipstream has built -- and the damping, which is a
+        # ratio, not an authority, is left alone.
+        authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
+        logical = err * 0.018 * authority - rate * 0.050
+        logical += self._right_foot(state) * authority
         self._roll_err = err
         self._roll_rate = rate
         limit = 0.60 if gs < 30.0 else 0.50
@@ -731,11 +741,16 @@ class GroundControlMixin:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
         if state.on_ground and not castor \
-                and not (brake_turn or commit or abs(err) >= 45.0):
+                and not (brake_turn or commit or abs(err) >= 45.0
+                         or (abs(err) >= 20.0 and gs < 8.0)):
             # Straight and gently curved taxiway does not take large
             # nosewheel angles. At ten knots 0.18 of the Baron's
             # forty-degree steering is already seven degrees at the
-            # wheel; the old law could command twice that for a
+            # wheel; a walking-pace error past twenty degrees is not
+            # tracking though -- it is the corner itself, and capping
+            # the wheel there is what wedged the live Baron in the
+            # 24/India line-up pivot for five minutes.
+            # The old law could command twice that for a
             # twenty-degree correction and start the next overshoot.
             tracking_cap = max(
                 0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
@@ -943,15 +958,36 @@ class GroundControlMixin:
                 # breakaway power the type actually asks for.
                 breakaway = min(breakaway, 0.25 if castor else 0.40)
             want = max(want, breakaway)
+        # The pivot deadlock, watched live on the Baron at ELLX 24/India
+        # and on the C750 in the plant: nosewheel cocked for the turn,
+        # power capped for the corner, speed target a crawl -- and the
+        # sideways scrub of the steered tyre at walking pace exactly
+        # balances the little power the turn is allowed. The airframe
+        # rotates at a tenth of a degree a second for ever, every
+        # protection satisfied: it is not soft ground, not a swing, not
+        # a pivot fast enough to reset the stuck clock. A pilot does not
+        # balance there -- the power comes in, the aeroplane rolls at a
+        # brisk walk, and the momentum is what the steering answers to.
+        # When the turn measurably is not happening -- error held, no
+        # yaw rate, no roll, all sustained -- the floor is rolling speed
+        # and the ceiling comes off until the nose is moving again.
+        turn_stalled = False
+        if state.on_ground and not castor and target_kt > 0.0 \
+                and abs(err) > 15.0 and gs < 2.0:
+            if abs(rate) < 0.6:
+                since = getattr(self, "_turn_stall_since", 0.0)
+                if not since:
+                    self._turn_stall_since = time.monotonic()
+                elif time.monotonic() - since > 8.0:
+                    turn_stalled = True
+            else:
+                self._turn_stall_since = 0.0
+        else:
+            self._turn_stall_since = 0.0
+        if turn_stalled:
+            target_kt = max(target_kt, 5.5)
+            want = max(want, 0.55)
         if probe:
-            # A lever that already failed to move the aeroplane is not
-            # asked again: each probe wants more, walked up faster than
-            # a pull-away's hand would move it, so a heavy or a sticky
-            # pair of tyres finds its breakaway rather than dying at the
-            # same setting every half minute. Bogged on a corner or off
-            # the pavement's edge the ask climbs to the stop itself --
-            # a probe that never reaches full travel is a mired
-            # aeroplane kept for ever.
             probe_want = self._breakaway_lever() + 0.15 * probe
             if tight_turn:
                 # The tight-turn ceiling is the first ask, not the answer
@@ -1077,6 +1113,89 @@ class GroundControlMixin:
             else:
                 d.brakes(brake)
 
+
+    def _lineup_steer(self, state, correction_deg: float) -> None:
+        """Confined-area line-up controller for steerable-gear aircraft.
+
+        The general taxi servo cannot close this capture: its pursuit
+        target keeps moving as the airframe rotates beside the line, the
+        patchwork of corner, weave, commit and soft-ground protections
+        then balances power against the scrub of the cocked nosewheel,
+        and the aeroplane either pivots at a tenth of a degree a second
+        for ever -- the live Baron at ELLX 24/India -- or spins through
+        the runway heading once the deadlock breaks. A pilot lines up on
+        two fixed references, not a moving point: the runway heading,
+        and the centreline drifting closer under the wing. This is that
+        controller. The heading capture is a proportional rate command:
+        the ask bleeds away as the error closes, so the nose arrives
+        without the overshoot the bang-bang laws buy.
+        """
+        d = self.director
+        d.parking_brake(False)
+        # Brake writes are latched state in the simulator, not impulses:
+        # a split the pursuit or the pivot breaker pressed earlier is
+        # still pressed now, and a controller that never touches the
+        # pedals holds the aeroplane against its own throttle forever --
+        # the live Baron at India, throttle at a third on both engines,
+        # left brake still thirteen per cent from the turn in. This
+        # capture never wants the brakes; say so every tick.
+        d.brakes(0.0)
+        self._prop_levers()
+        hdg = state.heading_true or 0.0
+        rwy = float(self.state.runway_heading or 0.0)
+        gs = float(state.ground_speed_kt or 0.0)
+        err_rwy = heading_error_deg(rwy, hdg)
+        corr = max(-35.0, min(35.0, correction_deg))
+        if abs(err_rwy) > 20.0:
+            # Capture the runway heading first; the centreline offset is
+            # bought after the nose points down the pavement, exactly as
+            # a pilot squares the turn before drifting to the line.
+            corr *= 0.3
+        want_hdg = (rwy + corr) % 360.0
+        # The no-sim plant steers to the published demand, exactly as it
+        # does for the taxi servo: the orbit its stale read drew around
+        # the live capture was the harness steering to the last taxi
+        # want while the capture pedalled into a servo that was not
+        # listening.
+        self._steer_want = want_hdg
+        err = heading_error_deg(want_hdg, hdg)
+        rate = self._turn_rate(hdg)
+        # Proportional rate command, capped at a brisk walking turn: the
+        # capture exponential is built in -- a small error is a small
+        # rate ask, so the swing dies on the mark instead of crossing
+        # it. The counter-pedal falls out of the same equation: error
+        # nearly closed but still swinging is a negative rate error.
+        want_rate = max(-9.0, min(9.0, err * 0.5))
+        authority = max(4.0, self._yaw_authority_at(gs))
+        pedal = max(-0.5, min(0.5, (want_rate - rate) * 1.5 / authority))
+        if abs(err) < 1.2 and abs(rate) < 1.0:
+            pedal = 0.0
+        prev_pedal = getattr(self, "_pedal_out", 0.0)
+        step = max(-self._PEDAL_SLEW * 2.0,
+                   min(self._PEDAL_SLEW * 2.0, pedal - prev_pedal))
+        pedal = self._pedal_out = prev_pedal + step
+        sent = pedal * self._pedal_dir()
+        d.rudder(sent)
+        d.steering(sent * _nws_fade(gs))
+        # Rolling speed is the steering's authority: too slow and the
+        # nosewheel's scrub is a brake, which is the deadlock this
+        # controller exists to end. The capture gets a brisk walk;
+        # nearly squared away the speed comes back to a creep so the
+        # numbers are not run through.
+        target_kt = (3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0
+                     else 7.0 if abs(err_rwy) > 30.0 else 5.0)
+        if gs < target_kt - 1.0:
+            want = 0.35
+        elif gs > target_kt + 2.0:
+            want = 0.0
+        else:
+            want = 0.18
+        lever = self._slew_lever(want, up_per_s=0.20, down_per_s=0.40)
+        d.throttle(lever)
+        log.info(
+            "lineup steer: hdg %.0f want %.0f err %+.0f rate %+.1f "
+            "pedal %+.2f gs %.1f corr %+.0f",
+            hdg, want_hdg, err, rate, sent, gs, corr)
 
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""

@@ -400,8 +400,18 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     prev_hdg = getattr(self, "_pedal_hdg", None)
     prev_at = getattr(self, "_pedal_at", 0.0)
     now = time.monotonic()
+    demand_sign = 1 if demand > 0 else (-1 if demand < 0 else 0)
+    prev_sign = 1 if prev and prev > 0 else (-1 if prev and prev < 0 else 0)
+    if demand_sign != prev_sign:
+        # System identification starts at the demand edge, with the yaw
+        # rate the airframe already carried into it. The raw rate later is
+        # torque, pendulum motion and pedal together; only the change from
+        # this entry rate is evidence the pedal itself bought.
+        self._demand_held = 0.0
+        self._demand_entry_rate = float(
+            getattr(self, "_pedal_rate", 0.0) or 0.0)
     streak = getattr(self, "_demand_streak", 0)
-    streak = streak + 1 if prev and (demand > 0) == (prev > 0) else 0
+    streak = streak + 1 if prev and demand_sign == prev_sign else 0
     self._demand_streak = streak
     if prev is None or prev_hdg is None or not prev_at:
         self._pedal_demand = demand
@@ -416,35 +426,44 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     self._pedal_hdg = hdg
     self._pedal_at = now
     rate = _heading_error(hdg, prev_hdg) / dt
-    # Gain autoadjust, the way the fixed-wing steering learns it: the
-    # yaw a full pedal buys on this model, kept per speed band -- the
-    # tail rotor's answer in a hover is not its answer at eighty
-    # knots, and the wheel's on a runway taxi is neither's.
-    if abs(prev) >= PEDAL_MAX * 0.15 and abs(rate) >= 3.0:
-        sample = abs(rate) / (abs(prev) / PEDAL_MAX)
-        if 5.0 <= sample <= 300.0:
+    response = rate - float(getattr(self, "_demand_entry_rate", 0.0) or 0.0)
+    self._pedal_rate = rate
+    held_for = float(getattr(self, "_demand_held", 0.0) or 0.0)
+    if demand_sign == prev_sign:
+        held_for += dt
+    self._demand_held = held_for
+    # Gain autoadjust, the way the fixed-wing steering learns it: the yaw
+    # a full pedal buys on this model, kept per speed band. A decisive
+    # demand has to have been held long enough for the tail rotor to be
+    # the thing that changed the rate; otherwise the oscillation's own
+    # zero-crossing is written down as a tiny authority and every later
+    # anti-torque correction is scaled into a whisper.
+    qualified = streak >= 1 and held_for >= 1.0 \
+        and abs(prev) >= PEDAL_MAX * 0.25
+    if qualified and abs(response) >= 3.0 and response * prev > 0.0:
+        sample = abs(response) / (abs(prev) / PEDAL_MAX)
+        if 8.0 <= sample <= 300.0:
             band = _gs_band(gs)
             bands = getattr(self, "_pedal_authority_b", None)
             if bands is None:
                 bands = self._pedal_authority_b = {}
             learned = bands.get(band, 0.0)
-            bands[band] = sample if learned <= 0.0 \
-                else 0.5 * learned + 0.5 * sample
+            bands[band] = max(15.0, sample) if learned <= 0.0 \
+                else max(15.0, 0.5 * learned + 0.5 * sample)
             adapt = getattr(self, "_adapt", None)
             if adapt is not None:
                 adapt.learn(f"pedals.authority.{band}",
                             bands[band], blend=0.5)
                 adapt.learn("pedals.authority", bands[band], blend=0.5)
-    # The direction the samples never see: a demand answered by much
-    # less rate than the figure predicts means the figure flatters the
-    # model, and every ask scaled against it stays a whisper. Weak is
-    # counted the fixed-wing way -- only while the answer is absent or
-    # opposing, never while it swings the demand's own way, so a hunt
-    # crossing zero cannot pass for the shortfall it causes.
+    # The direction the samples never see: a steady demand answered by much
+    # less same-direction response than the figure predicts means the figure
+    # flatters the model, and every ask scaled against it stays a whisper.
+    # An opposing swing is not weakness evidence in a helicopter: torque or
+    # a pendulum swing can own that sign while the pedal is already helping.
     est = _pedal_authority_at(self, gs)
-    if abs(prev) >= PEDAL_MAX * 0.15 \
-            and abs(rate) < 0.30 * (abs(prev) / PEDAL_MAX) * est \
-            and (rate * prev <= 0.0 or abs(rate) <= 0.5):
+    if qualified and held_for >= 1.5 \
+            and abs(response) < 0.30 * (abs(prev) / PEDAL_MAX) * est \
+            and response * prev >= 0.0:
         weak = getattr(self, "_weak_streak", 0) + 1
     else:
         weak = 0
@@ -454,10 +473,10 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
         band = _gs_band(gs)
         bands = getattr(self, "_pedal_authority_b", None)
         if bands is not None and bands.get(band, 0.0) > 0.0:
-            bands[band] = max(5.0, bands[band] * 0.85)
+            bands[band] = max(15.0, bands[band] * 0.85)
             learned = bands[band]
         else:
-            learned = max(5.0, getattr(
+            learned = max(15.0, getattr(
                 self, "_pedal_authority", 0.0) * 0.85 or PEDAL_AUTH_NOMINAL)
         self._pedal_authority = learned
         adapt = getattr(self, "_adapt", None)
@@ -585,10 +604,109 @@ class RotorcraftFlight:
         # second of yaw/roll between corrections.
         self.TICK_S = 0.05
 
+    def _configure_xplane_artstab(self, icao: str) -> None:
+        """Give a stability-bare airframe the inner loop a pilot's hands are.
+
+        XP12 flies the stock R22 exactly as bare as the real machine: every
+        artificial-stability gain is zero and the speed band is a knot wide,
+        so the airframe is divergent in the hover and the only damping in
+        the loop is whatever the control law writes. Meridian's outer loops
+        sample a few times a second; the R22's roll/pitch modes need
+        correction an order of magnitude faster, and twenty-five liftoffs
+        of gain tuning have been the empirical proof that no outer-loop
+        composition survives that phase lag. X-Plane's artificial stability
+        IS the missing inner loop: it runs inside the flight model at frame
+        rate, which is the whole argument. A helicopter with a real AFCS
+        arrives with these gains non-zero; writing them only where they are
+        absent models the pilot's hands, not a fictitious autopilot, so the
+        authority stays small and the speed band wide open.
+        """
+        sim = getattr(self.owner, "sim", None)
+        if getattr(self, "_artstab_done", False):
+            return
+        if not getattr(sim, "connected", False):
+            # The first begin fires before the sim link exists; the writes
+            # would vanish and the done flag would eat the retry. The
+            # flight-start re-plan calls begin again once connected.
+            return
+        self._artstab_done = True
+        try:
+            have = float(sim.value("acf_ASr_lo_rate") or 0.0)
+        except Exception:
+            have = 0.0
+        if abs(have) > 0.01:
+            self._artstab_active = True
+            return
+        writes = (
+            ("sim/aircraft/artstability/acf_ASp_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASr_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASh_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASmaxp_lo", 0.45),
+            ("sim/aircraft/artstability/acf_ASmaxr_lo", 0.45),
+            ("sim/aircraft/artstability/acf_ASmaxh_lo", 0.45),
+            # Rate damping, not attitude capture: the position channels
+            # would fight the outer loop's own attitude commands, so the
+            # hi-speed position gains stay at the airframe's zero. The
+            # band is opened to the whole envelope -- the damping is as
+            # welcome in the cruise as in the hover.
+            ("sim/aircraft/artstability/acf_ASloV", 0.0),
+            ("sim/aircraft/artstability/acf_AShiV", 200.0),
+            ("sim/cockpit/switches/art_stab_on", 1.0),
+        )
+        for path, value in writes:
+            sim._dref(path, value)
+        controls = getattr(sim, "_controls", None)
+        if controls is not None and hasattr(controls, "enable_xplane_artstab"):
+            # Writing the gains is only half the inner loop: the cyclic
+            # path's artstab override silences X-Plane's own augmentation
+            # the first time the stick moves, which is why every cascade
+            # since has really been the outer loop flying bare.
+            controls.enable_xplane_artstab()
+        self._artstab_active = True
+        log.info("rotorcraft %s: frame-rate stability inner loop written "
+                 "(bare-airframe pilot hands)", icao or "?")
+
+    @property
+    def _rate_inner_owned(self) -> bool:
+        return bool(getattr(self, "_artstab_active", False))
+
+    def _out_rate(self, rate: float, gain: float) -> float:
+        """Outer-loop rate damping, zero where a frame-rate inner loop owns it.
+
+        Cascaded control assigns rate to the fast loop and position to the
+        slow one. While every write decayed in a frame there WAS no inner
+        loop and the outer gains grew their own rate terms to compensate;
+        with artificial stability running inside the flight model those
+        terms arrive a hundred milliseconds late on top of damping that is
+        already applied, and a doubly-damped late cascade is the oscillation
+        the live R22 keeps dying in.
+        """
+        if self._rate_inner_owned:
+            return 0.0
+        return rate * gain
+
     @property
     def _use_pids(self) -> bool:
         """The owner's switch, read live."""
         return bool(getattr(self.owner, "_use_pids", True))
+
+    def _type_code_now(self, state=None) -> str:
+        """The rotorcraft type, with the filed type as identification fallback.
+
+        X-Plane does not always expose an ICAO type or useful title for its
+        own aircraft through the telemetry lane. A silent empty string would
+        otherwise throw away the type-specific envelope, powerplant limits,
+        control gains and anti-torque direction for the exact light types
+        that need them most.
+        """
+        aircraft = getattr(getattr(self, "session", None), "aircraft", None)
+        code = getattr(aircraft, "type_code", "") or ""
+        if not code and state is not None:
+            code = getattr(state, "type_code", "") or ""
+        if not code:
+            flight = getattr(getattr(self, "config", None), "flight", None)
+            code = getattr(flight, "aircraft_type", "") or ""
+        return code.strip().upper()
 
     def _pid(self, channel: str):
         """The loop on one axis, made on first use, gains the type's (or autofly handling override)."""
@@ -601,8 +719,7 @@ class RotorcraftFlight:
             if getattr(self, "_gains", None) is None:
                 from . import autofly
                 from .control_gains import rotor_gains
-                code = getattr(getattr(self.session, "aircraft", None),
-                               "type_code", "") or ""
+                code = self._type_code_now()
                 title = getattr(getattr(self.session, "aircraft", None),
                                 "title", "") or ""
                 gains = rotor_gains(code)
@@ -667,6 +784,24 @@ class RotorcraftFlight:
 
     def _send_tail_rotor(self, pedal: int) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
+        pedal = int(_clamp(int(pedal), -AXIS_MAX, AXIS_MAX))
+        # The pedal is a physical control, not a relay: the capture loop
+        # can legitimately ask for a large correction, but reversing most
+        # of the pedal travel inside one 50 ms tick only excites the yaw
+        # axis it is trying to damp. The first command in a run is
+        # allowed through whole (it carries the anti-torque feedforward);
+        # subsequent travel is slewed at roughly three quarters of full
+        # pedal per second, still brisk for a pilot's foot but no longer
+        # a bang-bang input.
+        now = time.monotonic()
+        last = getattr(self, "_pedal_output", None)
+        last_at = getattr(self, "_pedal_output_at", None)
+        if last is not None and last_at is not None:
+            travel = int(24000.0 * max(0.01, min(0.2, now - float(last_at))))
+            pedal = int(_clamp(pedal, int(last) - travel,
+                               int(last) + travel))
+        self._pedal_output = pedal
+        self._pedal_output_at = now
         if self._send(PEDAL_SET, pedal):
             return
         if isinstance(getattr(self, "sim", None), SimConnectSource):
@@ -766,7 +901,10 @@ class RotorcraftFlight:
             # Bands with no evidence yet read the figure a whole-speed
             # measurement left behind.
             self._pedal_authority = adapt.value("pedals.authority", 0.0)
+            self._yaw_trim_err = _clamp(
+                adapt.value("pedals.anti_torque", 0.0), -50.0, 50.0)
         else:
+            self._yaw_trim_err = 0.0
             self._pedal_flip = False
             self._pedal_votes = 0
             self._pedal_authority_b = {}
@@ -775,11 +913,11 @@ class RotorcraftFlight:
             self._cyclic_votes = 0
         from . import aircraft_catalog
 
-        icao = getattr(getattr(session, "aircraft", None), "type_code", "") or ""
         try:
             state_now = self.owner.get_state()
         except Exception:
             state_now = None
+        icao = self._type_code_now(state_now)
         title = getattr(getattr(session, "aircraft", None), "title", "") or (
             getattr(state_now, "title", "") if state_now is not None else ""
         )
@@ -791,6 +929,8 @@ class RotorcraftFlight:
             # artificial-stability loop and the collective step, not reverse
             # actuator wiring, so no type-specific flip belongs here.
             self._cyclic_flip = False
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
+            self._configure_xplane_artstab(icao)
         self._profile = heli_profile_for(icao)
         self._limits = limits_for(icao, HELICOPTER)
         self._governor = None
@@ -848,12 +988,26 @@ class RotorcraftFlight:
         self.state.ias_approach_kt = (
             float(speeds.vapp or 0.0) or self._profile.ias_approach_kt)
         self.state.ias_cruise_kt = self._profile.ias_cruise_kt
+        # The airborne hand-off needs positive evidence of flight, not the
+        # absence of a ground flag: the simulator link reports connected
+        # before the first telemetry streams in, and the all-zeroes picture
+        # that arrives first -- no airspeed, no height, no weight-on-wheels
+        # answer -- matches the low-and-slow branch below. A flight begun
+        # against that picture skipped preflight, start and hover for a
+        # helicopter sitting dark on the ramp. Height or speed is what a
+        # hovering machine still owes the air; zero of both is the deck.
+        agl_now = float(getattr(state_now, "altitude_agl_ft", 0.0) or 0.0) \
+            if state_now is not None else 0.0
+        ias_now = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0) \
+            if state_now is not None else 0.0
+        airborne_evidence = agl_now > 1.0 or ias_now > 20.0
         if state_now is not None and getattr(state_now, "connected", False) \
-                and getattr(state_now, "on_ground", True) is False:
+                and getattr(state_now, "on_ground", True) is False \
+                and airborne_evidence:
             s_phase = str(getattr(getattr(session, "phase", None), "value", "") or "").lower()
             alt = float(getattr(state_now, "altitude_ft", 0.0) or 0.0)
-            agl = float(getattr(state_now, "altitude_agl_ft", 0.0) or 0.0)
-            ias = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0)
+            agl = agl_now
+            ias = ias_now
             if s_phase in ("approach", "landing"):
                 self._goto("approach")
             elif s_phase == "descent" or alt > self.state.cruise_alt_ft + 400.0:
@@ -1098,7 +1252,8 @@ class RotorcraftFlight:
                 self._clutch_asked_at = now_c
                 self._send(ROTOR_CLUTCH_SET, 1)
                 self.state.clutch_sent = True
-        elif getattr(state, "rotor_clutch_active", None) is None                 and _engines_turning(state) and not self.state.clutch_sent:
+        elif getattr(state, "rotor_clutch_active", None) is None \
+                and _engines_turning(state) and not self.state.clutch_sent:
             # No telemetry either way: the belts are asked for once the
             # engine is up, the same blind write the turbine gets.
             self.state.clutch_sent = True
@@ -1269,8 +1424,7 @@ class RotorcraftFlight:
         speed show the gear unloading, so the first airborne sample is not
         already carrying opposite yaw momentum.
         """
-        height = max(self._height_agl(state),
-                     float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
+        height = self._height_agl(state)
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         # Height above the surface is not zero with the gear compressed:
         # the live S76 rests around 0.2 ft on its own datum. Capture that
@@ -1306,6 +1460,15 @@ class RotorcraftFlight:
                 return
             self._deck_hdg = hdg
             log.info("rotorcraft deck heading target: %.0f", hdg)
+        lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
+                    float(getattr(state, "collective_position", 0.0) or 0.0))
+        if damp_only and lever > 20.0:
+            # Flat pitch is damped rather than steered because pedal
+            # position corrections scrub the loaded gear sideways. Once
+            # the lever is genuinely coming up that consideration is gone:
+            # the pull itself is the torque event, and a pilot's feet hold
+            # the nose on the deck heading through it.
+            damp_only = False
         err = 0.0 if damp_only else _heading_error(float(self._deck_hdg), hdg)
         # On the deck there is no weathercock stability and the gear's
         # friction resists the first correction, so the airborne pedal gain
@@ -1348,17 +1511,32 @@ class RotorcraftFlight:
         # right. Normalizing both directions with one figure doubles the
         # physical gain of every left/negative correction.
         authority = 95.0 if rate_error < 0.0 else 50.0
-        # The demand is a proportional band, not a bang-bang: the authority
-        # figure is the rate a FULL pedal produces, so a rate error equal
-        # to it is exactly when full pedal is the answer. The series'
-        # times-three multiplier made the pedal saturate at a few degrees
-        # per second of error -- a relay, not a controller -- and a relay
-        # across a pure-inertia plant with actuator slew is a limit cycle
-        # by construction: the live capture shows the pedal pinned rail to
-        # rail every half second while the yaw rate swings through a
-        # hundred degrees either way.
-        demand = int(_clamp(rate_error / authority * PEDAL_MAX,
-                            -PEDAL_MAX, PEDAL_MAX))
+        # The demand is a proportional rate correction, not a bang-bang.
+        # X-Plane's R22 answers a fifth of pedal travel by reversing its
+        # rotation inside a second, while this loop's samples arrive late;
+        # at that phase lag the full-authority gain is itself the limit
+        # cycle. Small corrections therefore use a third of the authority
+        # figure. A large rate error is no longer small-signal motion,
+        # though: it is the developed spin the pilot's foot answers now,
+        # so the gain schedules back toward the physical authority as the
+        # rate leaves the fine band. Torque still belongs to the trim
+        # integrator below.
+        fine = rate_error / (authority * 3.0)
+        coarse = rate_error / authority
+        urgency = _clamp((abs(rate_error) - 6.0) / 6.0, 0.0, 1.0)
+        demand = int(_clamp((fine * (1.0 - urgency) + coarse * urgency)
+                            * PEDAL_MAX, -PEDAL_MAX, PEDAL_MAX))
+        capture_airborne = bool(getattr(self, "_weightoff_at", 0.0)) \
+            and (now - self._weightoff_at) < 12.0
+        if capture_airborne:
+            # Free-air yaw damping is a rate damper around the anti-torque
+            # trim. Ordinary corrections stay in a pilot-sized band; a
+            # genuinely developed spin earns most of the pedal, because a
+            # twenty-degree-per-second rotation is already the emergency.
+            # The slew rate, not the size of the demand alone, shapes the
+            # correction the airframe sees.
+            demand_limit = PEDAL_MAX * (0.68 if abs(rate) > 25.0 else 0.50)
+            demand = int(_clamp(demand, -demand_limit, demand_limit))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
         # S76 "learned" a reversal merely because its spool torque was
@@ -1373,8 +1551,6 @@ class RotorcraftFlight:
         # integral converges to whichever pedal direction that airframe's
         # torque actually needs, without baking a rotor-direction assumption
         # into the controller.
-        lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
-                    float(getattr(state, "collective_position", 0.0) or 0.0))
         last_i_at = float(getattr(self, "_yaw_trim_at", 0.0) or 0.0)
         dt_i = max(0.0, now - last_i_at) if last_i_at else 0.0
         self._yaw_trim_at = now
@@ -1391,17 +1567,43 @@ class RotorcraftFlight:
         # disturbance IS the torque at work, and the quarter-strength trim
         # the level-only law leaves there is the weight-off pirouette the
         # live R22 repeated three times.
-        capture_airborne = bool(getattr(self, "_weightoff_at", 0.0))             and (now - self._weightoff_at) < 12.0
-        if dt_i and abs(rate_error) > 0.3 and (attitude_level or capture_airborne):
+        capture_airborne = bool(getattr(self, "_weightoff_at", 0.0)) \
+            and (now - self._weightoff_at) < 12.0
+        large_sign = 0
+        if abs(rate_error) > 10.0:
+            large_sign = 1 if rate_error > 0.0 else -1
+        if large_sign and large_sign == int(getattr(
+                self, "_large_yaw_sign", 0) or 0):
+            large_since = float(getattr(self, "_large_yaw_since", 0.0) or 0.0) \
+                + min(dt_i, 0.2)
+        elif large_sign:
+            large_since = 0.0
+        else:
+            large_since = 0.0
+        self._large_yaw_sign = large_sign
+        self._large_yaw_since = large_since
+        # One violent sample is a transient for the proportional damper,
+        # not torque evidence. The same large error still there a second
+        # later is not a transient either: it is a persistent disturbance
+        # the trim is exactly there to carry. That persistence test keeps
+        # the integrator out of an oscillation without leaving it out of
+        # the torque spiral the clean R22 liftoff showed.
+        large_persistent = large_since >= 1.0
+        small_error = 0.3 < abs(rate_error) <= 10.0
+        if dt_i and (small_error or large_persistent) \
+                and (attitude_level or capture_airborne or large_persistent):
             # Torque reaction is present while the skids are still on the
             # deck; waiting for weight-off before learning the opposing pedal
             # means the first two seconds of the liftoff are already a
             # pirouette. The integral is the airframe-specific anti-torque
             # trim, so let it converge through the lever raise as well.
-            # The capture window charges it faster: torque scales with the
-            # collective, the deck's friction masked the share the trim never
-            # saw, and the airborne need arrives in the first second -- a
-            # pirouette at thirty degrees a second is not a patient teacher.
+            # The pull itself is the teacher: torque rises with collective,
+            # and a pilot's feet arrive with the lever rather than after the
+            # nose has already swung. Charge the trim decisively during that
+            # loaded/semi-contact pull, where the measured rate is the torque
+            # onset. Once airborne the same large rate is ambiguous with a
+            # spin transient, so only a persistent large rate is allowed to
+            # charge it there, and more slowly.
             # The integrator's input is the rate error CLAMPED: the trim
             # exists to learn the steady anti-torque, and a transient spin
             # is not torque. Feeding it the raw error wound the trim rail
@@ -1410,9 +1612,16 @@ class RotorcraftFlight:
             # BOTH directions across one window -- after which the bias
             # itself is the spin the proportional pedal cannot out-vote.
             rate_cap = 0.5 if capture_airborne else 0.2
+            torque_onset = not capture_airborne and lever > 20.0
+            if torque_onset:
+                trim_rate = 3.0
+            elif large_persistent:
+                trim_rate = 0.35
+            else:
+                trim_rate = 0.1
             trim_input = _clamp(rate_error, -12.0, 12.0)
-            trim_err = _clamp(trim_err + trim_input * min(dt_i, rate_cap),
-                              -50.0, 50.0)
+            trim_err = _clamp(trim_err + trim_input * trim_rate
+                              * min(dt_i, rate_cap), -50.0, 50.0)
         # The capture window also opens the trim's travel: sixty per cent
         # of the pedal is a cruise figure, and the weight-off anti-torque
         # is the flight's largest demand short of the climb.
@@ -1420,14 +1629,36 @@ class RotorcraftFlight:
         trim_axis = trim_err / 50.0 * PEDAL_MAX * travel
         if not attitude_level and not capture_airborne:
             trim_axis *= 0.25
-        raw_pedal = (demand + trim_axis) * _pedal_dir(self)
+        # Robinson's rotor torque direction is type knowledge, not a
+        # fleet-wide assumption: the R22/R44 need left pedal increasingly
+        # as blade pitch comes in. Waiting for yaw rate before any of that
+        # pedal exists hands the light airframe a several-degree-per-second
+        # rotational transient at exactly the same moment the skids unload.
+        # The feedback trim still owns the residual and every other type.
+        torque_axis = 0.0
+        icao = self._type_code_now(state)
+        if icao in ("R22", "R44"):
+            torque_load = _clamp((lever - 20.0) / 20.0, 0.0, 1.0)
+            torque_axis = -0.35 * PEDAL_MAX * torque_load
+        raw_pedal = (demand + trim_axis + torque_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
         # Anti-windup: once the pedal is on its stop, do not keep charging
         # the trim in the direction that is already saturated.
         if abs(pedal) >= PEDAL_MAX * 0.98 and pedal * rate_error > 0.0:
-            trim_err -= rate_error * min(dt_i, 0.2)
+            trim_err -= rate_error * 0.2 * min(dt_i, 0.2)
         self._yaw_trim_err = trim_err
-        self._yaw_dbg = (lever, trim_axis, demand, pedal, rate)
+        if capture_airborne and attitude_level and abs(rate) < 3.0:
+            # A quiet capture is the one unambiguous anti-torque measurement:
+            # the pedal holding the nose still at flight collective is the
+            # trim the next liftoff should start with. Transient spins are
+            # deliberately not written down.
+            adapt = getattr(self, "_adapt", None)
+            if adapt is not None:
+                adapt.learn("pedals.anti_torque", trim_err, blend=0.2)
+        # The lateral channel needs the steady tail-rotor force, which is
+        # the learned trim plus the type feedforward -- not the fast demand
+        # term and not the learned trim alone.
+        self._yaw_dbg = (lever, trim_axis + torque_axis, demand, pedal, rate)
         self._send_tail_rotor(pedal)
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor
@@ -1436,6 +1667,8 @@ class RotorcraftFlight:
 
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
+            self._configure_xplane_artstab(self._type_code_now(state))
         self._send(b"PARKING_BRAKE_SET", 0)
         if not self.state.rotor_brake_released:
             self.state.rotor_brake_released = True
@@ -1452,6 +1685,11 @@ class RotorcraftFlight:
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
             self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
             self._hold_deck_heading(state)
+            # Low Nr is exactly when the software governor must keep running.
+            # Returning without it left the one-shot start throttle frozen:
+            # the R22 sat at 99% forever, and any droop that re-entered this
+            # branch switched its own corrective power off.
+            self._govern_deck_throttle(state)
             return
         self._checklist("taxi")
         if on_ground:
@@ -1466,8 +1704,29 @@ class RotorcraftFlight:
             # pivot the helicopter back to a heading on the apron.
             self._hold_deck_heading(state, damp_only=True)
             self._govern_deck_throttle(state)
-        rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and self._elapsed() > 30.0)
-        ready = (rotor_ok and self._elapsed() > 8.0) or self._elapsed() > 120.0
+        # "Rotor turning" is not takeoff evidence. A power-on liftoff is
+        # made only after corrected Nr has been continuously inside the
+        # type's green band long enough to prove the governor, not merely
+        # after the generic spool floor is crossed. The live R22 left the
+        # deck at 100.3% with a 101% power-on floor: the first collective
+        # pull drooped the rotor, the protection cut the lever back out,
+        # and the aircraft fell into the ground while still trying to
+        # hover. An unpublished zero remains "no sensor" for models that
+        # do not export corrected Nr; a published rotor that cannot reach
+        # its own green band is a reason to stay on the deck, not a reason
+        # for the two-minute timeout to lower the standard.
+        nr_min = self._limits.nr_min_pct or ROTOR_MIN_PCT
+        nr_max = self._limits.nr_max_pct or 999.0
+        now_rotor = time.monotonic()
+        if nr_min <= rpm <= nr_max:
+            if not getattr(self, "_rotor_green_since", 0.0):
+                self._rotor_green_since = now_rotor
+        else:
+            self._rotor_green_since = 0.0
+        green_for = (now_rotor - float(getattr(self, "_rotor_green_since", 0.0) or 0.0)
+                     if getattr(self, "_rotor_green_since", 0.0) else 0.0)
+        rotor_ok = green_for >= 1.0 or (rpm == 0.0 and self._elapsed() > 30.0)
+        ready = rotor_ok and self._elapsed() > 8.0
         # The hover gate is a chain of independent yes/no questions, and a
         # silent no costs a whole validation run: the live R22 sat cleared,
         # spooled and stable for eight minutes without a single lever write
@@ -1509,10 +1768,20 @@ class RotorcraftFlight:
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        yaw_rate = abs(float(getattr(state, "yaw_rate_degs", 0.0) or 0.0))
+        yaw_err = 0.0
+        if getattr(self, "_deck_hdg", None) is not None:
+            yaw_err = abs(_heading_error(
+                float(self._deck_hdg),
+                float(getattr(state, "heading_true", 0.0) or 0.0)))
+        pitch_rate = abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0))
+        roll_rate = abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0))
         hovering = not on_ground \
             and agl >= HOVER_AGL_FT * 0.5 \
             and abs(vs) <= 50.0 and gs <= 20.0 \
-            and abs(pitch) <= 15.0 and abs(bank) <= 10.0
+            and abs(pitch) <= 15.0 and abs(bank) <= 10.0 \
+            and pitch_rate <= 5.0 and roll_rate <= 5.0 \
+            and yaw_rate <= 8.0 and yaw_err <= 15.0
         now = time.monotonic()
         if not hovering:
             self._hover_stable_at = 0.0
@@ -2012,7 +2281,7 @@ class RotorcraftFlight:
                 # corrupt store; inside it the loop is self-correcting,
                 # because a figure too low presses the correction upward
                 # and the mean-collective learning follows the need.
-                base = _clamp(self.state.coll_trim, 42.0, 70.0)
+                base = _clamp(self.state.coll_trim, 18.0, 70.0)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
@@ -2051,7 +2320,19 @@ class RotorcraftFlight:
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
                 prop = 0.04 * rate_err
+                # Vertical acceleration is useful only while it is making
+                # the rate error worse. Once the pull has started working,
+                # the same sign-reversed term becomes a premature power cut:
+                # the live R22 was still 87 fpm below its target rate yet
+                # the positive acceleration it had just bought subtracted
+                # fifteen per cent of collective, reversing the recovery
+                # before the rate reached target. Worsening acceleration is
+                # anticipation; improving acceleration is the recovery
+                # itself and must not be fought.
                 damp = -0.06 * accel
+                if rate_err * accel >= 0.0:
+                    damp = 0.0
+                damp = _clamp(damp, -4.0, 4.0)
                 # Small and patient in the nominal band, honest recovery
                 # authority below it: a pilot hovers with the collective
                 # nearly fixed and pressures of two or three points,
@@ -2182,6 +2463,7 @@ class RotorcraftFlight:
         prev_att = getattr(self, "_att_at", 0.0)
         pitch_rate = 0.0
         bank_rate = 0.0
+        dt_att = 0.0
         if prev_att and now_att > prev_att:
             dt_att = max(0.05, now_att - prev_att)
             if getattr(self, "_pitch_last", None) is not None:
@@ -2211,8 +2493,10 @@ class RotorcraftFlight:
                 err = ias_target - measured
                 if arriving and err < -4.0:
                     err = -4.0 + (err + 4.0) * 3.0
-                precision = slow and self.state.stage in (
+                low_speed = measured < 30.0 or slow
+                precision = low_speed and (self.state.stage in (
                     "hover", "approach", "landing")
+                    or (self.state.stage == "departure" and measured < 30.0))
                 if precision:
                     # Low-speed translation is flown as a small attitude
                     # target, exactly as in the weight-off capture. The
@@ -2220,23 +2504,34 @@ class RotorcraftFlight:
                     # accelerate back against the drift; rate damping then
                     # captures it without the old dead handoff to a
                     # proportional-only 30-axis/kt law.
-                    # The reference is the learned hang, not level: the
-                    # fuselage is a pendulum slung under the mast, and
-                    # every capture trace shows it wants ten-to-twenty
-                    # degrees nose-up in these airframes. Correcting the
-                    # pose toward zero is the pilot-induced oscillation
-                    # the pendulum doctrine already cost crashes to
-                    # learn -- and the handoff out of the capture was
-                    # dropping exactly that doctrine, so the fight began
-                    # precisely as the hover started. Drift offsets ride
-                    # on top of the posture the airframe itself chose.
-                    if getattr(self, "_hang_pitch", None) is None:
-                        self._hang_pitch = _clamp(pitch_now, -8.0, 22.0)
-                    hang = float(getattr(self, "_hang_pitch", 0.0) or 0.0)
-                    desired_pitch = hang + _clamp(
-                        (measured - ias_target) * 0.9, -8.0, 8.0)
-                    axis = ((desired_pitch - pitch_now) * 120.0
-                            - pitch_rate * 100.0)
+                    # The reference is the learned hover posture, bounded to
+                    # the few degrees of nose-up a light helicopter actually
+                    # carries in a hover. The deck pivot's fifteen-to-twenty
+                    # degree pose is not that posture: the skids are reacting
+                    # much of the moment there. Adopting it airborne leaves
+                    # the disc pointed aft even with forward cyclic, which is
+                    # precisely the backward-accelerating liftoff the live R22
+                    # showed. Drift offsets ride on the bounded posture.
+                    desired_pitch = _clamp(
+                        (measured - ias_target) * 0.9 + 1.0, -6.0, 5.0)
+                    # Flapback is a continuous moment, so the hover owes a
+                    # continuous forward-stick DC. A pure proportional loop
+                    # can only make that DC out of steady-state error: the
+                    # live handoff equilibrium was thirty-to-fifty degrees
+                    # nose-up because that is the error a gain of a
+                    # hundred-twenty needs to equal the trim. The capture
+                    # already learned the figure -- carry it in and keep
+                    # integrating it here, instead of paying the nose for
+                    # it a second time.
+                    trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
+                    axis = (trim
+                            + (desired_pitch - pitch_now) * 55.0
+                            - self._out_rate(pitch_rate, 50.0))
+                    trim_dt = max(0.0, min(0.2, dt_att)) if dt_att else 0.0
+                    if trim_dt and abs(pitch_rate) < 10.0:
+                        self._capture_pitch_trim = _clamp(
+                            trim + (desired_pitch - pitch_now) * 45.0 * trim_dt,
+                            -6500.0, 1000.0)
                 elif self._use_pids:
                     axis = (base - self._pid("cyclic")
                             .update(err, measurement=measured))
@@ -2261,6 +2556,7 @@ class RotorcraftFlight:
                         self.state.cyclic_trim - _clamp(err, -20.0, 20.0) * 1.5,
                         -CYCLIC_MAX * 0.8, CYCLIC_MAX * 0.8)
                 demand = int(_clamp(axis, -axis_max, axis_max))
+                self._axis_long_dbg = demand
                 _cyclic_check(self, demand, pitch_now)
                 self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
             elif not airborne:
@@ -2278,12 +2574,13 @@ class RotorcraftFlight:
                 lat += int(_clamp((bank_want - bank_now) * 140.0 - bank_rate * 35.0
                                   + _clamp(drift * 80.0, -1000.0, 1000.0),
                                   -2500.0, 2500.0))
-            elif airborne and ias >= 15.0:
-                drift = _heading_error(
-                    float(getattr(state, "heading_true", 0.0) or 0.0),
-                    float(getattr(state, "track_true", 0.0) or 0.0))
-                lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
-            elif airborne and self.state.stage in ("hover", "approach", "landing"):
+            elif airborne and (self.state.stage in ("hover", "approach", "landing")
+                               or (self.state.stage == "departure" and ias < 30.0)):
+                # Precision flight keeps its own lateral loop even when a
+                # capture transient has already bought fifteen knots. The
+                # generic moderate-speed branch below has no bank-position
+                # term at all; choosing it merely because the divergence is
+                # fast abandons the roll capture exactly when it is needed.
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 track = getattr(state, "track_true", None)
                 if track is not None and gs >= 1.0:
@@ -2291,15 +2588,33 @@ class RotorcraftFlight:
                 else:
                     sideways = 0.0
                 sideways -= getattr(self, "_side_want_kt", 0.0)
-                desired_bank = _clamp(-sideways * 1.8, -15.0, 15.0)
+                hang_bank = _clamp(float(getattr(self, "_hang_bank", 0.0) or 0.0),
+                                   -8.0, 8.0)
+                desired_bank = _clamp(
+                    hang_bank - sideways * 1.8, -15.0, 15.0)
+                anti_torque = _clamp(
+                    float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+                    / 50.0 * PEDAL_MAX,
+                    -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                 lat += int(_clamp(
-                    (desired_bank - bank_now) * 130.0 - bank_rate * 100.0,
+                    anti_torque * 0.15
+                    + (desired_bank - bank_now) * 60.0
+                    - self._out_rate(bank_rate, 50.0),
                     -4000.0, 4000.0))
-            self._send(CYCLIC_LAT_SET, int(_clamp(lat, -axis_max, axis_max)))
+            elif airborne and ias >= 15.0:
+                drift = _heading_error(
+                    float(getattr(state, "heading_true", 0.0) or 0.0),
+                    float(getattr(state, "track_true", 0.0) or 0.0))
+                lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
+            lat_demand = int(_clamp(lat, -axis_max, axis_max))
+            self._axis_lat_dbg = lat_demand
+            self._send(CYCLIC_LAT_SET, lat_demand)
 
             # -- pedals: heading (+ right yaw) + collective torque feedforward ----
             if want_hdg:
-                if self.state.stage == "hover"                         and getattr(self, "_deck_hdg", None) is not None:
+                if (self.state.stage == "hover"
+                        or (self.state.stage == "departure" and ias < 30.0)) \
+                        and getattr(self, "_deck_hdg", None) is not None:
                     # A liftoff is a heading hold, not a turn toward the
                     # destination: the live S76's proportional pursuit let
                     # the torque swing become the shortest-way-round chase.
@@ -2309,13 +2624,25 @@ class RotorcraftFlight:
                     err, getattr(self, "_turn_commit", 0))
                 gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                 ff_pedal = 0.0
-                if airborne and self.state.stage in ("hover", "approach", "landing"):
+                if airborne and (self.state.stage in ("hover", "approach", "landing")
+                                 or (self.state.stage == "departure" and ias < 30.0)):
+                    # The capture's learned anti-torque trim remains the
+                    # steady pedal the rotor needs after the capture ends.
+                    # Dropping it at the hover handoff made the post-liftoff
+                    # R22 yaw through sixty degrees in five seconds even
+                    # though the capture itself had just found the trim.
+                    ff_pedal = _clamp(
+                        float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+                        / 50.0 * PEDAL_MAX,
+                        -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                     last_yaw_hdg = getattr(self, "_air_yaw_hdg", None)
                     last_yaw_at = float(getattr(self, "_air_yaw_at", 0.0) or 0.0)
                     yaw_rate = 0.0
                     if last_yaw_hdg is not None and now_att > last_yaw_at:
-                        raw_rate = heading_error_deg(hdg, float(last_yaw_hdg))                             / max(0.05, now_att - last_yaw_at)
-                        yaw_rate = 0.65 * float(getattr(self, "_air_yaw_rate", 0.0) or 0.0)                             + 0.35 * _clamp(raw_rate, -120.0, 120.0)
+                        raw_rate = heading_error_deg(hdg, float(last_yaw_hdg)) \
+                            / max(0.05, now_att - last_yaw_at)
+                        yaw_rate = 0.65 * float(getattr(self, "_air_yaw_rate", 0.0) or 0.0) \
+                            + 0.35 * _clamp(raw_rate, -120.0, 120.0)
                     self._air_yaw_hdg = hdg
                     self._air_yaw_at = now_att
                     self._air_yaw_rate = yaw_rate
@@ -2325,7 +2652,7 @@ class RotorcraftFlight:
                     # while the live S76 continued round the circle.
                     want_rate = _clamp(err * 0.8, -20.0, 20.0)
                     demand = int(_clamp((want_rate - yaw_rate) / 20.0
-                                        * PEDAL_MAX * 0.9 + ff_pedal,
+                                        * PEDAL_MAX * 0.35 + ff_pedal,
                                         -pedal_max, pedal_max))
                 else:
                     auth_scale = _clamp(PEDAL_AUTH_NOMINAL
@@ -2341,22 +2668,39 @@ class RotorcraftFlight:
                 _pedal_check(self, demand, hdg, gs)
                 pedal = demand * _pedal_dir(self)
                 measured_yaw = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
-                if self.state.stage in ("hover", "approach", "landing")                         and abs(measured_yaw) > 3.0:
+                if (self.state.stage in ("hover", "approach", "landing")
+                        or (self.state.stage == "departure" and ias < 30.0)) \
+                        and abs(measured_yaw) > 3.0:
                     # Rate damping is a safety inner loop even when a skid
                     # touch or capture-window edge changes the outer mode:
                     # the live S76 released the pedals while still spinning
                     # at more than 100 deg/s. Never do that.
                     rate_pedal = int(_clamp(
                         -measured_yaw / DECK_PEDAL_AUTHORITY
-                        * PEDAL_MAX * 1.2 * _pedal_dir(self),
+                        * PEDAL_MAX * 0.6 * _pedal_dir(self),
                         -PEDAL_MAX, PEDAL_MAX))
                     if (rate_pedal < 0) == (pedal < 0) or abs(rate_pedal) > abs(pedal):
                         pedal = rate_pedal if abs(rate_pedal) > abs(pedal) else pedal
+                self._axis_pedal_dbg = pedal
                 self._send_tail_rotor(pedal)
                 if not airborne and self._is_wheeled():
                     self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
                 else:
                     self._send(STEERING_SET, 0)
+
+        now_axis_log = time.monotonic()
+        if now_axis_log - float(getattr(self, "_axis_diag_at", 0.0) or 0.0) >= 0.5:
+            self._axis_diag_at = now_axis_log
+            log.info(
+                "fly axes: stage %s long %s lat %s pedal %s ias %.1f/%.1f "
+                "pitch %.1f bank %.1f hdg %.1f yr %.1f afcs %s airborne %s",
+                self.state.stage,
+                getattr(self, "_axis_long_dbg", None),
+                getattr(self, "_axis_lat_dbg", None),
+                getattr(self, "_axis_pedal_dbg", None),
+                ias, float(ias_target or -1.0), pitch_now, bank_now,
+                hdg, float(getattr(state, "yaw_rate_degs", 0.0) or 0.0),
+                afcs_owning, airborne)
 
         # -- throttle ---------------------------------------------------------
         if throttle is not None:
@@ -2377,7 +2721,8 @@ class RotorcraftFlight:
         is loaded, the throttle itself is the governor.
         """
         rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-        if not getattr(state, "on_ground", True)                 or not (_engines_turning(state) or rpm > 1.0):
+        if not getattr(state, "on_ground", True) \
+                or not (_engines_turning(state) or rpm > 1.0):
             return
         collective = float(getattr(self, "_collective_last_pct", 5.0) or 5.0)
         # Scheduled feedforward: power must arrive with blade pitch, not
@@ -2411,9 +2756,9 @@ class RotorcraftFlight:
                 # five times the flat-pitch figure before the skids unloaded,
                 # beyond any tail rotor. Keep the correction bounded in the
                 # band where a real governor is progressive.
-                proportional=0.006, trim_rate=0.001,
-                feedforward=0.010, max_corr=0.25,
-                correction_rate=0.03)
+                proportional=0.018, trim_rate=0.004,
+                feedforward=0.020, max_corr=0.30,
+                correction_rate=0.08)
         return self._governor
 
     def _is_turbine(self, state) -> bool:
@@ -2443,7 +2788,8 @@ class RotorcraftFlight:
         """
         if self.state.stage in ("autorotate", "shutdown", "done"):
             return base_axis
-        if isinstance(getattr(self.owner, "sim", None), XPlaneSource)                 and self._is_turbine(state):
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource) \
+                and self._is_turbine(state):
             # X-Plane's turbine helicopters already have a rotor governor
             # behind the condition lever. The live S76 held 99-100% Nr
             # through a full collective ramp only after Meridian stopped
@@ -2538,7 +2884,17 @@ class RotorcraftFlight:
         nr_min = self._limits.nr_min_pct or 90.0
         nr_max = self._limits.nr_max_pct or 104.0
         if self.state.stage != "autorotate" and 40.0 < rpm < nr_min:
-            self._collective(max(0.0, self.state.coll_trim - 12.0))
+            # Down-collective is the right answer to a bogging rotor, but
+            # a fixed twelve-point step for being a fraction below the
+            # power-on floor is an envelope oscillation of its own: the
+            # hover loop immediately asks for the pitch back, the droop
+            # watch strips it again, and the aircraft porpoises into the
+            # ground while the slower throttle governor never gets a clean
+            # rotor to recover. Scale the unload to the deficit: a deep
+            # droop still gets the full step, a marginal one only relief.
+            deficit = nr_min - rpm
+            relief = min(12.0, max(2.0, deficit * 3.0))
+            self._collective(max(0.0, self.state.coll_trim - relief))
             coll_overrode = True
             if self._nr_warned != "droop":
                 self._nr_warned = "droop"
@@ -2657,7 +3013,14 @@ class RotorcraftFlight:
         if isinstance(getattr(self.owner, "sim", None), XPlaneSource) and (
                 radio > 0.0 or y_agl < 100.0
                 or bool(getattr(state, "on_ground", True))):
-            return min(y_agl, radio) if radio > 0.0 else radio
+            if radio > 0.0:
+                return min(y_agl, radio)
+            # No radio altimeter is not a zero-height measurement. X-Plane
+            # publishes zero forever on airframes without the sensor; treating
+            # that as truth suppressed y_agl entirely, so the live R22 climbed
+            # hundreds of feet while the liftoff logic still believed it was
+            # on the deck and never entered the capture.
+            return y_agl
         return y_agl
 
     # -- navigation ---------------------------------------------------------
@@ -2849,7 +3212,8 @@ class RotorcraftFlight:
             return True
         sim = getattr(self.owner, "sim", None)
         cat = getattr(self, "_cat_profile", None)
-        if not isinstance(sim, XPlaneSource)                 or not getattr(cat, "afcs_capable", False):
+        if not isinstance(sim, XPlaneSource) \
+                or not getattr(cat, "afcs_capable", False):
             return False
         now = time.monotonic()
         stage = int(getattr(self, "_xp_afcs_stage", 0) or 0)
@@ -2894,9 +3258,7 @@ class RotorcraftFlight:
 
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
-        agl = self._height_agl(state)
-        radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
-        height = max(agl, radio)
+        height = self._height_agl(state)
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         # XP12's legacy UDP stream has no reliable per-wheel contact or
         # gear-force telemetry on the S76: both can report weight-on-wheels
@@ -2915,7 +3277,34 @@ class RotorcraftFlight:
         # flickers, but a sustained absence of contact is not flicker:
         # debounce it and let it be the weight-off evidence it is.
         on_now = bool(getattr(state, "on_ground", True))
-        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)             or (not on_now and height > 0.15)
+        # A momentary contact-flag flicker is not weight-off. The live R22
+        # lost the flag at one inch while still sliding on a skid; treating
+        # that as flight handed the lever to the capture exactly when the
+        # deck skate rejection was supposed to lower it. Only physical
+        # height/climb evidence may latch the capture.
+        # Latch as soon as the machine is demonstrably going up, not after
+        # a foot of height: the gentle R22 liftoff skates light-on-skids
+        # for seconds below the old threshold while the deck ramp keeps
+        # opening the lever, and every foot of the delay is overpower the
+        # capture then has to buy back. Sustained positive rate with the
+        # contact flag gone is physically unambiguous; the capture's own
+        # commit logic exists for exactly the semi-contact regime it is
+        # being handed, and the ramp's overshoot is the zoom every crash
+        # trace shows in the first airborne seconds.
+        # The skate is weight-off evidence too. A light machine goes
+        # light-on-skids for whole seconds below every height and rate
+        # threshold above, and the deck ramp keeps opening the lever for
+        # the entire skate -- the live R22 left the ground effect band
+        # at better than thirty per cent against a seventeen-per-cent
+        # hover, which is the zoom no capture can buy back. The latch
+        # cost of a false positive is already owned below: a machine
+        # that settles back to the deck without a climb abandons the
+        # latch and the ramp resumes, so the only thing an early latch
+        # can waste is a second of pull.
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0) \
+            or (not on_now and vs_now > 40.0) \
+            or (height > 0.3 and vs_now > 30.0) \
+            or (not on_now and height > 0.05)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -2945,10 +3334,26 @@ class RotorcraftFlight:
             afcs_ready = False
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
-        if airborne and not getattr(self, "_weightoff_at", 0.0):
+        if airborne:
+            since = float(getattr(self, "_weightless_since", 0.0) or 0.0)
+            if not since:
+                since = self._weightless_since = time.monotonic()
+            sustained = time.monotonic() - since > 0.8
+        else:
+            self._weightless_since = 0.0
+            sustained = False
+        if sustained and not getattr(self, "_weightoff_at", 0.0):
+            # First flicker is not liftoff: a semi-contact bounce reads
+            # airborne for tenths at a lever the machine cannot fly at,
+            # and inferring the hover power there floors the commit
+            # several points low -- the live R22's lever then sagged
+            # through its own climb and slapped back down. The figure
+            # physics vouches for is the lever at SUSTAINED weight-off.
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
             self._commit_done = False
+            self._capture_done = False
+            self._capture_quiet_at = 0.0
             # Input continuity across the latch: on the deck the pivot
             # feedforward holds real forward cyclic -- the disc levelled
             # while the fuselage hangs. If the capture opens with zero
@@ -2981,7 +3386,9 @@ class RotorcraftFlight:
             # leave -- scaled by how much lever the capture is flying.
             learned = float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
             if abs(learned) > 1.0:
-                bump = min(15.0, abs(learned) * 0.5)                     * (1.0 if learned > 0.0 else -1.0)                     * max(0.4, min(1.2, pos / 50.0))
+                bump = min(15.0, abs(learned) * 0.5) \
+                    * (1.0 if learned > 0.0 else -1.0) \
+                    * max(0.4, min(1.2, pos / 50.0))
                 self._yaw_trim_err = _clamp(learned + bump, -50.0, 50.0)
             # The lever at weight-off IS the hover figure -- the skids
             # leave exactly when the rotor thrust equals the weight, and
@@ -2994,15 +3401,60 @@ class RotorcraftFlight:
             # a ground-effect liftoff can meet above its cushion is the
             # hover vertical loop's to answer once the capture window
             # ends, not a margin's to pre-empt with the zoom's energy.
-            # ``pos`` is the physical blade angle at the instant thrust
-            # equalled weight -- the true hover figure. ``_lift_coll`` is
-            # the lever command, which races ahead of the sim's actuator
-            # slew during the ramp: including it in the capture inflates
-            # the target to wherever the command had already reached,
-            # which is the zoom the live R22 showed inside the capture
-            # window. The floor only prevents a transient bump at near-flat
-            # pitch from latching a degenerate figure.
-            self._liftoff_coll = min(64.0, max(pos, 30.0))
+            # The first airborne flicker is not proof of the hover figure:
+            # it often arrives while the ramp is still in the thirties, and
+            # X-Plane's collective telemetry is the commanded actuator
+            # position under Meridian's own override rather than a torque/
+            # thrust measurement. Treat it only as lower evidence. The slow
+            # mean-collective adaptation is the better DC estimate: it was
+            # learned airborne, where mean rotor thrust really is weight.
+            # Without that floor the live R22 captured a 30-per-cent
+            # "hover" figure from the flicker, spent the next seconds
+            # lowering the lever toward it, and settled back into the
+            # semi-contact band it had just left.
+            # The learned figure cannot outrank the lever the airframe
+            # has just proven: the store's R22 figure was learned inside
+            # the porpoise, where the up-ratchet biased the mean high, and
+            # flooring the capture at it zoomed the live machine through
+            # its ten-foot target at nine hundred feet a minute. The
+            # skids leave at exactly the in-ground-effect hover lever --
+            # physics admits no other reading -- so the capture holds that
+            # lever plus the few points the climb out of the cushion
+            # costs, and the hover trim is re-seeded from the same honest
+            # number. The slow adaptation refines from there; a porpoise-
+            # poisoned store no longer survives first contact with the
+            # airframe it claims to describe.
+            learned = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+            # The learned figure is trusted only inside the physically
+            # honest band above the liftoff lever: ground effect is worth
+            # a handful of points, never twenty-five. A store that claims
+            # the machine hovers twenty-five points above the lever it
+            # just left the skids at was learned inside the porpoise,
+            # where the up-ratchet biases every mean high, and reflooring
+            # the capture at it is the zoom the live R22 keeps dying in.
+            # The margin above the lever the machine just went light at
+            # is the zoom's seed corn: a machine light on its skids has
+            # BY PHYSICS already reached the in-ground-effect hover
+            # figure, and anything above it is overpower the capture then
+            # owns. The few points the climb out of the cushion costs is
+            # all the margin physics admits; the rest is what the trim
+            # integrator is for. The live R22's capture proved the shape
+            # of the failure: a poisoned forty-per-cent inference floored
+            # the power band at thirty-four, and the machine climbed for
+            # twenty minutes at +400 fpm with the lever frozen on it.
+            proven = learned if 15.0 < learned < pos + 4.0 else pos + 2.0
+            proven = _clamp(proven, 15.0, 55.0)
+            self._liftoff_coll = proven
+            # The poisoned store is corrected, the honest one is not
+            # touched: a learned figure inside the ground-effect band of
+            # the proven lever is real knowledge from prior flight, and
+            # overwriting it re-learns the same lesson every leg. Only a
+            # trim physically inconsistent with the lever the machine has
+            # just flown off the skids is rewritten -- the porpoise-biased
+            # mean the live R22 kept re-importing.
+            learned_trim = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+            if learned_trim > pos + 10.0 or learned_trim < 18.0:
+                self.state.coll_trim = proven
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
@@ -3033,9 +3485,32 @@ class RotorcraftFlight:
                 self._weightoff_low_since = 0.0
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
-            capture_pending = abs(pitch) > 15.0 or abs(bank) > 10.0
-            in_window = now - self._weightoff_at < 8.0 \
-                or (capture_pending and now - self._weightoff_at < 15.0)
+            yaw_now = abs(float(getattr(state, "yaw_rate_degs", 0.0) or 0.0))
+            capture_pending = (abs(pitch) > 15.0 or abs(bank) > 10.0
+                               or gs_now > 8.0 or yaw_now > 15.0)
+            # The first seconds always belong to the capture. After that the
+            # handoff is earned by a quiet machine, not granted by a clock:
+            # the live R22 reached fifteen seconds still translating at
+            # twenty-three knots with eighteen degrees of bank, and the
+            # timeout handed that divergence to the gentler hover loops.
+            # Seven knots at the eighth second is not quiet either: it is
+            # merely under the emergency threshold for one sample, and the
+            # tail-rotor sideways force keeps accelerating it after the
+            # capture has been retired. Quiet means slow as well as level,
+            # sustained long enough not to be a threshold crossing.
+            quiet_capture = (abs(pitch) < 10.0 and abs(bank) < 8.0
+                             and gs_now < 4.0 and yaw_now < 8.0
+                             and abs(vs_now) < 200.0)
+            if quiet_capture:
+                quiet_at = float(getattr(self, "_capture_quiet_at", 0.0) or 0.0)
+                if not quiet_at:
+                    quiet_at = self._capture_quiet_at = now
+                quiet_for = now - quiet_at
+            else:
+                self._capture_quiet_at = 0.0
+                quiet_for = 0.0
+            in_window = now - self._weightoff_at < 8.0 or capture_pending \
+                or quiet_for < 1.0
             if not in_window:
                 # Once the capture is handed off it stays handed off: in
                 # the porpoise the attitude wandered across the pending
@@ -3094,7 +3569,8 @@ class RotorcraftFlight:
                 # feet a minute: a rocket no loop can inherit.
                 margin = 8.0 * max(0.0, 1.0 - height / 4.0)
                 commit_fig = float(self._liftoff_coll) + margin
-                if not getattr(self, "_commit_done", False)                         and height > 4.0:
+                if not getattr(self, "_commit_done", False) \
+                        and height > 4.0:
                     self._commit_done = True
                 # Once the skids are a few feet clear, the capture is an
                 # attitude capture, not a continued zoom climb. Holding or
@@ -3168,7 +3644,17 @@ class RotorcraftFlight:
                 if trim <= 1.0:
                     trim = float(self._liftoff_coll)
                 trim_input = _clamp(vs_err, -150.0, 150.0)
-                itrim = _clamp(trim_input * 0.02, -2.0, 2.0) * dt_coll
+                # The trim is the slow DC estimate only. Two per cent a
+                # second is not slow: the live R22 arrived above the
+                # hover gate with energy already in the airframe, the
+                # saturated error held the integrator against it for the
+                # whole capture, and the learned 51-per-cent hover figure
+                # became thirty before the handoff. The machine then
+                # descended into the ground while its attitude capture
+                # was otherwise converging. Proportional correction owns
+                # the immediate energy error; this term may only wander
+                # toward the power the airframe proves over many seconds.
+                itrim = _clamp(trim_input * 0.002, -0.2, 0.2) * dt_coll
                 if itrim > 0.0 and on_now:
                     # Semi-contact is not wallow: the skids are what is
                     # holding the machine down, and power learned against
@@ -3181,14 +3667,61 @@ class RotorcraftFlight:
                     itrim = 0.0
                 if itrim > 0.0 and trim >= hard_cap - 1.0:
                     itrim = 0.0
-                trim = _clamp(trim + itrim, 25.0, hard_cap)
+                # The floor is a share under the liftoff figure, not a
+                # constant: twenty-five per cent is below the hover power
+                # of the heavy types the starvation rule was written from,
+                # but the R22 flies the hover at seventeen-to-twenty -- a
+                # 25% floor IS five-to-eight per cent of permanent excess
+                # power there, which is a +300 fpm climb that no vertical
+                # loop can ever capture against. The live flight proved it:
+                # lever frozen at the floor, still climbing through six
+                # hundred feet with the attitude capture otherwise stable.
+                # Six under the proven liftoff figure still sells no
+                # starvation: ground effect is worth a couple per cent,
+                # never six.
+                # Nor may the floor itself be the overpower: a liftoff
+                # figure captured late in the ramp is a machine already
+                # sliding or climbing at too much lever, and flooring the
+                # band just under it is the zoom with a legalistic face.
+                # Fifteen per cent is below every airframe's honest hover
+                # and high enough that the rotor is never unloaded in
+                # flight; the trim integrator owns everything above it,
+                # which is what proportional-integral control is for.
+                # A floor capped at fifteen per cent is no floor at all
+                # for a machine that flies at twenty-five: the live R22's
+                # lever sagged under its own climb at two and a half feet
+                # and the slap followed, with the band 'floor' eleven
+                # points under the sustentation figure. Once sustained
+                # weight-off has proven what flight costs, an airborne
+                # machine low to the ground never goes below it bar the
+                # couple of points a pilot-sized correction is; before
+                # the proof the floor stays at the deck's number, which
+                # is what the zero liftoff figure yields here.
+                if height < 15.0 and vs_now < 300.0:
+                    power_floor = max(10.0, float(self._liftoff_coll) - 2.0)
+                else:
+                    # High up, or genuinely zooming, the energy trade is
+                    # the correct answer and the lever travels free: the
+                    # floor exists only for a low machine drifting toward
+                    # the slap, never as a cage on the capture.
+                    power_floor = 10.0
+                trim = _clamp(trim + itrim, power_floor, hard_cap)
                 self._capture_vs_trim = trim
-                prop = _clamp(vs_err * 0.12, -25.0, 18.0)
+                # Rotor collective is not a speed brake: most of the
+                # vertical-speed error is energy already in the airframe,
+                # and removing twenty-five per cent of blade pitch for a
+                # one-hundred-and-fifty fpm error simply unloads the rotor
+                # into the opposite half of the phugoid. The live R22 did
+                # exactly that -- +300 fpm became -292 fpm in two seconds
+                # after the lever collapsed from fifty-eight to twenty-five.
+                # A few per cent of collective is a pilot-sized correction;
+                # the height-shaped target and the trim own the rest.
+                prop = _clamp(vs_err * 0.05, -8.0, 8.0)
                 if prop > 0.0 and on_now:
                     prop = 0.0
                 if prop > 0.0 and wo_at and now - wo_at < 1.5:
                     prop = 0.0
-                target = max(25.0, min(hard_cap, trim + prop))
+                target = max(power_floor, min(hard_cap, trim + prop))
                 # The PI shapes the target; the lever still never steps.
                 # Pilot-rate travel reaches the correction in a fraction
                 # of a second -- two orders faster than the nine-second
@@ -3207,14 +3740,58 @@ class RotorcraftFlight:
                 # flicker-spike release is the starvation trap again,
                 # and the gated floor re-engages the moment the climb
                 # falters while the machine is still low.
+                # A machine already climbing at its target has no use for
+                # the commit -- the floor exists for a machine that cannot
+                # climb, and pushing power into one already rising is the
+                # zoom's feed. The release must be EARNED over a full
+                # second: the semi-contact porpoise spikes through the
+                # target for tenths at a time, and releasing on the flicker
+                # is the starvation trap back again.
+                if not getattr(self, "_commit_done", False)                         and vs_now >= vs_target:
+                    # The commit only exists past the sustained-weight-off
+                    # latch, and a machine that far is genuinely airborne:
+                    # climbing at its target is proof, not noise. The
+                    # flicker trap the proof interval guarded against was
+                    # the semi-contact porpoise, which the latch itself now
+                    # owns -- a commit that cannot release against a real
+                    # climb is the zoom's feed all over again.
+                    self._commit_done = True
+                # The vertical-speed gate this line used to carry was the
+                # flicker-release the paragraph above forbids: the live R22
+                # climbed through the light point, the first genuine climb
+                # spike tripped the gate, the floor vanished and the lever
+                # fell back into semi-contact -- fifteen samples of sledding
+                # at five knots sideways, which is where the skid trip that
+                # killed it was born. The zoom is a height question, not a
+                # vertical-speed one: the four-foot release and the easing
+                # above it own that answer, and the transit owes the machine
+                # an unbroken floor.
                 if not getattr(self, "_commit_done", False) \
-                        and lever < commit_fig and vs_now < vs_target:
+                        and lever < commit_fig:
                     target = max(target, commit_fig)
                 lever = lever + _clamp(target - lever,
                                        -slew_dn, slew_up)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
-                if abs(yaw_rate_now) > 18.0 and height < 30.0:
-                    self._spin_unload = True
+                # Unloading the rotor is the last resort for a developed
+                # spin, not the answer to the ordinary torque transient of
+                # the skids coming free. That transient can exceed fifty
+                # degrees a second for a few tenths even while the pedal
+                # loop is already halving it; cutting collective there is
+                # what dropped the otherwise converging live R22 back onto
+                # the skids. Demand either truly violent rate immediately
+                # or a high rate sustained long enough to prove the damper
+                # is losing it.
+                spin_rate = abs(yaw_rate_now)
+                spin_fast = spin_rate > 45.0 and height < 30.0
+                if spin_fast:
+                    fast_since = float(getattr(self, "_spin_fast_since", 0.0) or 0.0)
+                    if not fast_since:
+                        fast_since = self._spin_fast_since = now
+                    sustain = 0.2 if spin_rate > 90.0 else 1.0
+                    if now - fast_since > sustain:
+                        self._spin_unload = True
+                else:
+                    self._spin_fast_since = 0.0
                 if getattr(self, "_spin_unload", False):
                     # Torque is part of the spin feedback once the fuselage is
                     # rotating. The unload must latch: releasing it as soon as
@@ -3227,8 +3804,17 @@ class RotorcraftFlight:
                     # is what turns a firm arrival into dynamic rollover.
                     floor = 5.0 if height < 1.5 else 25.0
                     lever = min(lever, max(floor, lever - 25.0 * dt_coll))
-                    quiet = (abs(yaw_rate_now) < 5.0 and abs(pitch) < 8.0
-                             and abs(bank) < 8.0)
+                    # The unload exists to stop feeding a spin. Requiring
+                    # the fuselage already to be level before reopening the
+                    # lever is a catch-22: at flat pitch the rotor has no
+                    # cyclic authority with which to level it. The live R22
+                    # stopped translating, then rolled over at five per cent
+                    # collective while the latch waited for the bank the dead
+                    # rotor could not correct. Rotational quiet is the release;
+                    # the attitude itself is corrected once power returns.
+                    quiet = (abs(yaw_rate_now) < 5.0
+                             and abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)) < 5.0
+                             and abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0)) < 5.0)
                     if quiet:
                         since = float(getattr(self, "_spin_quiet_since", 0.0) or 0.0)
                         if not since:
@@ -3280,7 +3866,7 @@ class RotorcraftFlight:
                     track = float(getattr(state, "track_true", 0.0) or 0.0)
                     hdg_now = float(getattr(state, "heading_true", 0.0) or 0.0)
                     gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                    rel = math.radians(track - hdg_now)
+                    rel = math.radians(_heading_error(track, hdg_now))
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     # Rotor flapback is partly self-correcting once the
@@ -3297,39 +3883,49 @@ class RotorcraftFlight:
                     unstable = (abs(pitch_rate) > 8.0 or abs(bank_rate) > 8.0
                                 or abs(yaw_rate_now) > 8.0
                                 or getattr(self, "_spin_unload", False))
-                    # The fuselage hangs from the mast: at weight-off it
-                    # rotates to whatever attitude the CG dictates, and
-                    # that rotation is not a disturbance to correct -- it
-                    # is the pendulum finding its hang angle. Forcing the
-                    # deck attitude (or zero) in these seconds means tilting
-                    # the disc against the swing, which is the pilot-induced
-                    # oscillation every crash trace shows. While the rates
-                    # are large, damp the rates only -- zero position
-                    # correction -- and once the disc is quiet, learn the
-                    # attitude the airframe settled at as the hang reference
-                    # and fly drift offsets from there. The R22 hangs
-                    # nose-up; the correct answer is to let it.
+                    # The fuselage hangs from the mast, so ordinary small-angle
+                    # swing is damped rather than position-corrected. That is
+                    # not licence to adopt the deck pivot's large nose-up pose:
+                    # once airborne, that pose points the disc aft and is the
+                    # backward acceleration itself. Rates still lead, but the
+                    # reference is bounded to a real hover posture.
                     hang_pitch = getattr(self, "_hang_pitch", None)
                     if unstable:
                         if hang_pitch is None:
-                            desired_pitch = pitch
-                            desired_bank = bank
+                            # Rate damping owns the ordinary swing, but an
+                            # attitude already outside the bounded hover
+                            # posture is not a swing to tolerate: it is the
+                            # disc accelerating the machine sideways or aft.
+                            base_pitch = _clamp(pitch, -4.0, 8.0)
+                            base_bank = _clamp(bank, -8.0, 8.0)
                         else:
-                            desired_pitch = float(hang_pitch)
-                            desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
+                            base_pitch = float(hang_pitch)
+                            base_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
+                        # The unstable branch is exactly where translation
+                        # is born: rates are high because the machine is
+                        # swinging, and the swing is the translation's first
+                        # seconds. Dropping the drift terms here -- the
+                        # doctrine this replaces -- damps the swing while
+                        # the backward slide it is swinging from runs free,
+                        # and by the first quiet sample the flapback is
+                        # established past what any gentle outer loop can
+                        # buy back. The drift ask rides on the damped
+                        # reference throughout: nose down against backward
+                        # motion even mid-swing, the way a pilot shoves
+                        # through the swing to kill the slide.
+                        desired_pitch = base_pitch \
+                            + _clamp(forward * 1.5, -8.0, 8.0)
+                        desired_bank = base_bank \
+                            + _clamp(-sideways * 1.8, -6.0, 6.0)
                     else:
-                        # The hang window is the physics, measured: the
-                        # step-response on the live airframe shows the
-                        # fuselage rotating to sixteen degrees nose-up on
-                        # the skids and STOPPING there, pitch rate zero,
-                        # stable through the whole pull -- it is the
-                        # pendulum equilibrium of this airframe, not a
-                        # divergence. A six-degree acceptance fights the
-                        # airframe's own posture for the whole capture.
-                        # What the control owes is the DISC, not the
-                        # fuselage: the rates stay damped hard, and only a
-                        # rotation past the low twenties is a departure
-                        # rather than a hang.
+                        # The deck pivot's fifteen-to-twenty degree pose is
+                        # contact physics, not the free hover: the skids are
+                        # reacting much of the moment. Treating it as the
+                        # airborne hang leaves the mast/disc pointed aft and
+                        # the machine accelerating backwards even while the
+                        # cyclic is already forward. The learned airborne
+                        # posture is therefore bounded to the few degrees a
+                        # light helicopter actually carries in a hover.
                         if hang_pitch is None:
                             # The first quiet sample is not yet a hang:
                             # adopt the settled attitude only after the
@@ -3348,19 +3944,20 @@ class RotorcraftFlight:
                                     since = self._hang_quiet_since = now
                                 if now - since > 0.8:
                                     self._hang_pitch = hang_pitch = _clamp(
-                                        pitch, -8.0, 22.0)
+                                        pitch, -4.0, 8.0)
                                     self._hang_bank = _clamp(bank, -8.0, 8.0)
                             else:
                                 self._hang_quiet_since = 0.0
                         if hang_pitch is not None:
                             self._hang_pitch = hang_pitch = _clamp(
                                 float(hang_pitch) + (pitch - float(hang_pitch)) * 0.02,
-                                -8.0, 22.0)
+                                -4.0, 8.0)
                             self._hang_bank = _clamp(
                                 float(getattr(self, "_hang_bank", 0.0) or 0.0)
                                 + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
                                 -8.0, 8.0)
-                        desired_pitch = float(hang_pitch or 0.0)                             + _clamp(forward * 0.9, -6.0, 6.0)
+                        desired_pitch = (float(hang_pitch or 0.0)
+                                         + _clamp(forward * 1.5, -8.0, 8.0))
                         # The lateral reference while the hang is still
                         # unknown is the pose the machine is already in --
                         # never zero. A single-rotor fuselage hangs tilted
@@ -3373,11 +3970,13 @@ class RotorcraftFlight:
                         # positive-feedback pump has no preferred direction.
                         hang_bank_now = getattr(self, "_hang_bank", None)
                         lateral_ref = float(hang_bank_now) if hang_bank_now is not None else bank
-                        desired_bank = lateral_ref                             + _clamp(-sideways * 1.8, -6.0, 6.0)
+                        desired_bank = lateral_ref \
+                            + _clamp(-sideways * 1.8, -6.0, 6.0)
                     trim_at = float(getattr(self, "_capture_pitch_trim_at", 0.0) or 0.0)
                     trim_dt = max(0.0, min(0.2, now - trim_at)) if trim_at else 0.0
                     pitch_trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
-                    if trim_dt and abs(pitch_rate) < 10.0                             and not getattr(self, "_spin_unload", False):
+                    if trim_dt and abs(pitch_rate) < 10.0 \
+                            and not getattr(self, "_spin_unload", False):
                         # Flapback is a continuous moment at climb power, not a
                         # transient disturbance. Proportional capture therefore
                         # parks at a constant nose-up equilibrium. Learn the
@@ -3398,13 +3997,13 @@ class RotorcraftFlight:
                         long_axis = int(_clamp(
                             pitch_trim
                             + (desired_pitch - pitch) * 180.0
-                            - pitch_rate * 180.0,
+                            - self._out_rate(pitch_rate, 180.0),
                             -9000.0, 4500.0))
                     else:
                         long_axis = int(_clamp(
                             pitch_trim
                             + (desired_pitch - pitch) * 120.0
-                            - pitch_rate * 100.0,
+                            - self._out_rate(pitch_rate, 100.0),
                             -7000.0, 4500.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
@@ -3443,7 +4042,8 @@ class RotorcraftFlight:
                     # still-settling pendulum is the pump the series keeps
                     # measuring. Double the quiet the capture owes before
                     # positional authority exists at all.
-                    settle = max(0.0, min(1.0, (now - wo_at2 - 3.0) / 5.0))                         if wo_at2 else 1.0
+                    settle = max(0.0, min(1.0, (now - wo_at2 - 3.0) / 5.0)) \
+                        if wo_at2 else 1.0
                     # The leak and the full positional are different
                     # mechanisms on different clocks -- crash twenty-eight
                     # is the regression their coupling caused. The leak is
@@ -3454,19 +4054,26 @@ class RotorcraftFlight:
                     # both at once. The full positional stays on the
                     # settle clock, the pendulum question.
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        pedal_now * 0.06
-                        - bank * 55.0
+                        pedal_now * 0.25
+                        - bank * 65.0
+                        # Anti-drift is needed from the first airborne
+                        # flicker, before the pendulum-attitude answer is
+                        # allowed to close. The live R22 otherwise had
+                        # eight knots of sideways motion by the time the
+                        # fade-in let the loop see it.
+                        + _clamp(-sideways * 220.0, -2500.0, 2500.0)
                         + (desired_bank - bank) * 70.0 * settle
-                        - bank_rate * 110.0,
+                        - self._out_rate(bank_rate, 125.0),
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
                         log.info(
                             "lift capture: h %.1f vs %.0f pitch %.1f pr %.1f "
                             "bank %.1f br %.1f fwd %.1f side %.1f long %d lat %d "
-                            "lever %.1f ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
+                            "lever %.1f rpm %.1f ycoll %.1f yff %.0f yfb %d ycmd %d yr %.1f",
                             height, vs_now, pitch, pitch_rate, bank, bank_rate,
                             forward, sideways, long_axis, lat_axis, lever,
+                            float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0),
                             *getattr(self, "_yaw_dbg", (0.0, 0.0, 0, 0, 0.0)))
                     self._send(CYCLIC_LONG_SET,
                                long_axis * _cyclic_dir(self))
@@ -3554,8 +4161,9 @@ class RotorcraftFlight:
         # the moment the machine is quiet again.
         pitch_r = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
         roll_r = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
-        quiet_for_commit = (abs(bank) < 6.0 and abs(pitch_r) < 5.0
-                            and abs(roll_r) < 5.0)
+        yaw_r = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+        quiet_for_commit = (abs(bank) < 8.0 and abs(pitch_r) < 5.0
+                            and abs(roll_r) < 5.0 and abs(yaw_r) < 5.0)
         rate = (18.0 if quiet_for_commit else 0.0)             if last_coll >= commit_coll else 8.0
         opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
@@ -3580,11 +4188,11 @@ class RotorcraftFlight:
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         track = float(getattr(state, "track_true", hdg) or hdg)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-        rel_track = math.radians(track - hdg)
+        rel_track = math.radians(_heading_error(track, hdg))
         forward = gs * math.cos(rel_track) if gs > 0.3 else 0.0
         sideways = gs * math.sin(rel_track) if gs > 0.3 else 0.0
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-        light_contact = not airborne or agl < 1.0
+        light_contact = not airborne or height < 1.0
         if light_contact:
             # Wheels roll. On a wheeled machine the first unloading of the
             # gear is fore-aft rolling at a fraction of a knot -- exactly
@@ -3605,13 +4213,22 @@ class RotorcraftFlight:
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
             elif abs(bank) > 4.0 or skating:
-                # Sideways motion during a vertical liftoff is rejected
-                # liftoff evidence on any gear. Lower the lever back out of
-                # the light regime and let friction stop the motion; once
-                # the drift is gone the normal ramp can open again for
-                # another attempt.
+                # A small skid as the machine comes light is for the cyclic
+                # and pedals to answer while the pull continues. Chopping or
+                # even pausing the lever there leaves the helicopter in the
+                # frictionless band: enough thrust to keep sliding, not
+                # enough to fly. Only a runaway slide or bank costs power.
                 if skating:
-                    coll = min(coll, max(20.0, last_coll - 20.0 * dt))
+                    # A skid at partial pitch is not a reason to stop the
+                    # pull. Pausing there is the worst of both worlds: the
+                    # rotor has unloaded enough weight for the skid to keep
+                    # sliding, but not enough lift for the helicopter to fly
+                    # out of it. The cyclic answers the drift while the pull
+                    # continues through the frictionless band; only runaway
+                    # translation or rollover evidence costs power.
+                    runaway = gs > 6.0 or abs(bank) > 8.0
+                    if runaway:
+                        coll = min(coll, max(20.0, last_coll - 8.0 * dt))
                     if now - float(getattr(self, "_skate_log_at", 0.0) or 0.0) > 0.5:
                         self._skate_log_at = now
                         log.info("deck skate reject: gs %.2f side %.2f bank %.1f coll %.1f",
@@ -3658,7 +4275,7 @@ class RotorcraftFlight:
         # finds an equilibrium in single digits.
         leak = 420.0 * gear_hold + 60.0 * (1.0 - gear_hold)
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * leak - sideways * 700.0
+            pedal_now * 0.25 - bank * leak - sideways * 700.0
             - roll_rate_now * 120.0,
             -4500.0, 4500.0))
         if not afcs_hover:
@@ -3701,7 +4318,15 @@ class RotorcraftFlight:
             # Scale the answer with the rotation actually measured, so it
             # arrives in the first degrees rather than after saturation.
             pivot = max(0.0, pitch_off - 1.5)
-            preload = -(1600.0 + 700.0 * min(7.0, pivot))                 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            # A small static hand is enough for the clean case; the rest
+            # must be measured pivot response. Sixteen hundred units was
+            # not a little forward cyclic on the light R22: it was a
+            # horizontal thrust component the loaded skids could not
+            # answer, and every capture opened already diving and
+            # translating forward. The pivot-proportional term remains
+            # the large authority when flapback is real.
+            preload = -(400.0 + 700.0 * min(7.0, pivot)) \
+                * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             # Forward preload is only there to pre-empt flapback in a clean
             # vertical liftoff. Once the airframe is already sliding, that
             # same nose-down stick is a horizontal thrust component and feeds
@@ -3718,19 +4343,21 @@ class RotorcraftFlight:
             # answer to saturated forward stick is eventually correct
             # needs the stick. Aft stays narrower because the deck never
             # wants the nose higher.
-            # No positional pitch correction here, ever: the rotation to
-            # the hang is the pendulum finding its own equilibrium -- the
-            # step-response measured it stable at sixteen degrees with
-            # zero input. Correcting pitch_off toward the deck reference
-            # through the whole pull winds the pendulum up like a spring,
-            # and weight-off releases it swung -- crash fourteen's trace
-            # shows the nose pushed to half a degree below level before
-            # the explosive +45 deg/s. What the deck law owes is the DISC
-            # (the pivot feedforward tilts it forward as the fuselage
-            # hangs, so nothing drags backward) and the rates (damped) --
-            # never the fuselage's pose.
+            # No positional correction of a nose-up rotation: that is the
+            # pendulum finding its hang -- the step-response measured it
+            # stable at sixteen degrees with zero input, and correcting it
+            # through the pull winds the pendulum up like a spring. The
+            # asymmetry matters: the same freedom cannot apply nose-DOWN
+            # of the deck reference. That is not the hang; it is the
+            # forward preload winning, and in the live R22 it put the nose
+            # sixteen degrees down before the first capture sample. The
+            # forward speed that dive bought then had to be flared out,
+            # which is where the zoom climb came from. Correct only the
+            # unsafe side of the reference.
+            nose_down = max(0.0, -pitch_off)
             long_axis = int(_clamp(
                 preload + forward * 350.0
+                + nose_down * 300.0
                 - pitch_rate_now * 120.0,
                 -9000.0, 2400.0))
             self._deck_long_axis = long_axis

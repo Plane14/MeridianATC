@@ -78,6 +78,20 @@ def test_telemetry_lane_publishes_while_control_lane_ticks_independently():
     assert not engine.runtime_threads()["controls"]
 
 
+def test_autonomous_flight_opens_telemetry_at_control_cadence():
+    """A quarter-second telemetry stream is a sample-and-hold helicopter
+    loop: the live R22's yaw and vertical corrections were acting on stale
+    attitude and rate evidence. The FO's twenty-hertz control cadence must
+    have twenty-hertz measurements."""
+    engine = _runtime_engine()
+    engine.config.sim.poll_interval_s = 0.25
+    engine.config.immersion.autonomous_flight = False
+    assert engine._simulator_options()["poll_interval"] == 0.25
+
+    engine.config.immersion.autonomous_flight = True
+    assert engine._simulator_options()["poll_interval"] == 0.05
+
+
 def test_manual_source_updates_are_serialized_against_reads():
     source = ManualSource()
     entered = threading.Event()

@@ -88,6 +88,15 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._ws_set_probe_req_id: int | None = None
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
+        # X-Plane zeroes the joystick input and override datarefs every
+        # flight frame: an override or axis written once is gone within a
+        # frame or two, which is exactly long enough to read back as written
+        # yet never act on the controls. Every write to those channels is
+        # therefore remembered here and rebroadcast continuously for as long
+        # as the session lives.
+        self._sticky: dict[int, dict] = {}
+        self._sticky_lock = threading.Lock()
+        self._sticky_thread = None
 
     @property
     def connected(self):
@@ -430,6 +439,29 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         except requests.RequestException:
             return False
 
+    def _stick(self, ident: int, element, encoded, path: str) -> None:
+        if not (path.startswith("sim/joystick/") or path.startswith(OVR)):
+            return
+        entry = {"id": ident, "value": encoded}
+        if element is not None:
+            entry["index"] = element
+        with self._sticky_lock:
+            self._sticky[ident] = entry
+            if self._sticky_thread is None or not self._sticky_thread.is_alive():
+                self._sticky_thread = threading.Thread(
+                    target=self._sticky_loop, daemon=True,
+                    name="xpweb-sticky")
+                self._sticky_thread.start()
+
+    def _sticky_loop(self) -> None:
+        while not self._stop.is_set():
+            with self._sticky_lock:
+                entries = list(self._sticky.values())
+            if entries and self._ws_ready.is_set() \
+                    and not self._ws_failed.is_set():
+                self._send_ws("dataref_set_values", {"datarefs": entries})
+            time.sleep(1.0 / 30.0)
+
     def _dref(self, path, value):
         try:
             if not self.connected or not math.isfinite(float(value)):
@@ -446,6 +478,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 self._send_ws("dataref_set_values", {"datarefs": [entry]})
                 if path.startswith(OVR):
                     self._override_state[path] = bool(float(value))
+                self._stick(ident, element, encoded, path)
                 return True
             params = {"index": element} if element is not None else None
             answer = self._http.patch(f"{self._api}/datarefs/{ident}/value",
@@ -454,6 +487,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             written = 200 <= answer.status_code < 300
             if written and path.startswith(OVR):
                 self._override_state[path] = bool(float(value))
+            if written:
+                self._stick(ident, element, encoded, path)
             return written
         except (OSError, ValueError, TypeError, OverflowError,
                 requests.RequestException):
@@ -485,6 +520,11 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         """
         if not self._api:
             return
+        # Handing the stick back ends the pilot-in-the-loop rewrite duty as
+        # well: the sim owns the channels again, and a stale rebroadcast
+        # would fight the hardware it was just returned to.
+        with self._sticky_lock:
+            self._sticky.clear()
         # Unconditional on purpose: a restarted backend inherits latches its
         # fresh cache never saw, and releasing only cached flags strands a
         # stale stick or lever into the next flight.

@@ -311,7 +311,13 @@ class EntryMixin:
         spawn = (self._runway_spawn(state, session)
                  if session is not None else None)
         if spawn is None:
-            self._transition(AutonomousPhase.PUSHBACK)
+            if getattr(self.state, "parked_off_stand", False):
+                self._transition(AutonomousPhase.TAXI_OUT)
+                self._emit("info", "No stand pushback needed; taxiing from "
+                           "where the last leg parked",
+                           "autonomous.chain.off_stand")
+            else:
+                self._transition(AutonomousPhase.PUSHBACK)
             return
         if not getattr(session, "departure_runway", ""):
             session.departure_runway = spawn["runway"]
@@ -517,9 +523,14 @@ class EntryMixin:
         self._ground_still_since = 0.0
         self._held_at_split = False
         self._taxi_announced = False
+        self._taxi_in_announced = False
         self._pickup_announced = False
         self._taxi_reask = False
         self._taxi_reasks = 0
+        # The once-per-arrival stale-route cleanup is once per leg, not
+        # once per process: a chained arrival otherwise keeps the previous
+        # airport's taxi route because the cleanup was spent on leg one.
+        self._arrival_taxi_reset = False
         self._off_path_since = 0.0
         self._self_plan_at = float("-inf")
         # The brake check belongs to a leg's first roll: a new flight
@@ -559,6 +570,7 @@ class EntryMixin:
         self._off_ground_since = 0.0
         self._lineup_done = False
         self._lineup_on = None
+        self._lineup_synth = None
         self._lineup_progress = 0.0
         self._taxi_route = None
         self._taxi_progress = 0.0
@@ -668,6 +680,19 @@ class EntryMixin:
         self._heli = None
         self._powered_lift = None
         self._reset_scratch()
+        # A new ownership boundary starts from a clean control ownership
+        # boundary too. X-Plane's joystick override flags are simulator
+        # state, not process state: a killed or crashed prior backend can
+        # leave them latched into the next flight, where the "fresh" run
+        # is secretly flown by the last run's frozen stick positions.
+        # Physical joystick input is not an override; releasing these is
+        # exactly the handoff the old process never got to make.
+        sim = getattr(self, "sim", None)
+        if sim is not None and hasattr(sim, "release_overrides"):
+            try:
+                sim.release_overrides()
+            except Exception:
+                log.debug("begin-flight override release raised", exc_info=True)
         # Compute aircraft performance for chain planning
         self._compute_aircraft_performance(session)
         if aircraft is not None:

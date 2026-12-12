@@ -1212,11 +1212,14 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
     final = Final("21", 42.0, -8.0, 210.0)
     monkeypatch.setattr(arrival, "final_for", lambda *a, **k: final)
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
     watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
     watch.navdb = SimpleNamespace()
     watch.brain = SimpleNamespace(
         realism=SimpleNamespace(vectors=True, speed_control=False),
         controller_at=lambda ident, position: False,
+        intercept_altitude=lambda *a, **k: 2000.0,
+        descent_terms=lambda *a, **k: {},
         approach_choice=lambda *a, **k: SimpleNamespace(
             kind="ILS", approach=SimpleNamespace(runway="21",
                                                  name="ILS Z 21"),
@@ -1246,12 +1249,13 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
 def test_a_flight_too_high_for_the_gate_is_sent_back_out(monkeypatch):
     """Arriving at the intercept still high is not an approach clearance:
-    the controller sends it round again to make the room -- the real
-    "unable, maintain heading, expect a re-sequence"."""
+    the controller first descends it on the vector it already has, then
+    re-sequences it once there is room to turn back in."""
     watch, session, reply = _arrival_watch(monkeypatch, 9000.0)
     watch._intercept.assert_not_called()
-    assert session.vector_leg == "downwind"
     assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert session.vector_leg == "base"
 
 
 def test_a_flight_low_enough_for_the_gate_is_cleared(monkeypatch):
@@ -2359,6 +2363,35 @@ def test_the_heli_pedal_check_learns_authority_per_band():
     assert heli._pedal_authority_b[1] == pytest.approx(20.0, rel=1e-3)
     assert learned["pedals.authority.1"] == pytest.approx(20.0, rel=1e-3)
     assert "pedals.authority" in learned
+
+
+def test_the_heli_pedal_check_does_not_learn_a_decelerating_swing():
+    """A nose already rotating the demand's way but slowing down is not
+    pedal authority. Writing that raw rate down as a tiny sample collapsed
+    the live R22's learned full-pedal figure from tens of degrees a second
+    to five, after which anti-torque demands were metered into a pirouette."""
+    from meridianatc.atc.autonomous_heli import PEDAL_MAX, _pedal_check
+    heli = SimpleNamespace(
+        _pedal_demand=None, _pedal_hdg=None, _pedal_at=0.0,
+        _demand_streak=0, _pedal_votes=0, _pedal_flip=False,
+        _pedal_authority_b={})
+    heli._adapt = SimpleNamespace(
+        learn=lambda key, value, blend=0.0: None,
+        learn_votes=lambda key, votes: None,
+        set=lambda key, value: None,
+    )
+    # Let a positive swing develop before the positive pedal demand begins.
+    _pedal_check(heli, 0, 100.0, gs=0.0)
+    heli._pedal_at -= 0.6
+    _pedal_check(heli, 0, 104.0, gs=0.0)       # +6.7 deg/s carried in
+    _pedal_check(heli, PEDAL_MAX // 2, 104.0, gs=0.0)
+    heli._pedal_at -= 1.2
+    _pedal_check(heli, PEDAL_MAX // 2, 107.0, gs=0.0)
+
+    # Still moving the demand's way, but slower than the entry rate: the
+    # pedal is decelerating that swing, not causing it, so there is no
+    # authority sample at all.
+    assert heli._pedal_authority_b == {}
 
 
 def test_the_heli_authority_figure_falls_back_through_the_bands():

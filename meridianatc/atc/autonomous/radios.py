@@ -276,13 +276,182 @@ class RadiosMixin:
             if self._ground_handoff(state, session, handed, now):
                 return self._on_channel(state, handed.mhz)
             return self._tune_for_phase(state, session, now)
+        broadcast = self._destination_broadcast(state, session)
+        if broadcast is not None:
+            self._choose_broadcast_runway(state, session)
+            self._dial_com1(state, float(broadcast.mhz), now, 6.0,
+                            getattr(broadcast, "callsign", ""))
+            return self._on_channel(state, broadcast.mhz)
         if handed is not None and getattr(handed, "mhz", 0.0):
             self._dial_com1(state, float(handed.mhz), now, 6.0,
                             getattr(handed, "callsign", ""))
             return self._on_channel(state, handed.mhz)
+        controlled = self._destination_controlled(state, session)
+        if controlled is not None:
+            self._dial_com1(state, float(controlled.mhz), now, 6.0,
+                            getattr(controlled, "callsign", ""))
+            return self._on_channel(state, controlled.mhz)
         # In the air with nobody sending the flight anywhere, COM1 is
         # where the last handoff left it -- there is nothing to settle.
         return True
+
+    def _destination_controlled(self, state, session):
+        """The destination's approach or tower frequency once a controlled
+        arrival is close.
+
+        A VFR flight is not handed safely down the airway the way an IFR
+        one is: departing a non-towered field it can still be sitting on
+        the departure CTAF five miles from a controlled destination. A
+        real crew calls the destination approach or tower before entering
+        its airspace; nobody on that frequency is how the PA28 reached
+        the Mulhouse flare without a landing clearance. The handoff claim
+        still outranks this default wherever one exists.
+        """
+        if self.state.phase not in (AutonomousPhase.DESCENT,
+                                    AutonomousPhase.APPROACH,
+                                    AutonomousPhase.LANDING):
+            return None
+        destination = getattr(session, "destination", None)
+        if destination is None or not getattr(destination, "ident", ""):
+            return None
+        close = self.state.phase in (AutonomousPhase.APPROACH,
+                                     AutonomousPhase.LANDING)
+        if not close:
+            try:
+                distance = self._distance_to_destination_nm(state)
+            except Exception:
+                distance = None
+            close = distance is not None and distance <= 20.0
+        if not close:
+            return None
+        try:
+            rows = list(self.navdb.stations(destination.ident) or ())
+        except Exception:
+            return None
+        staffed = getattr(getattr(self, "brain", None), "staffed", None)
+        try:
+            active = float(getattr(state, "com1_active", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            active = 0.0
+        controlled_rows = [station for station in rows
+                           if getattr(station, "position", "") in ("APP", "TWR")
+                           and getattr(station, "mhz", 0.0)]
+        if active and any(abs(active - float(station.mhz)) <= 0.004
+                          for station in controlled_rows):
+            # A handoff already flown is not revised backwards because a
+            # newer clearance replaced the handoff as the session's latest
+            # instruction. The PA28 was correctly sent to Mulhouse Tower,
+            # then this default retuned it to Approach and stole the tower
+            # frequency the landing clearance was due on.
+            return None
+        for position in ("APP", "TWR"):
+            candidates = [station for station in rows
+                          if getattr(station, "position", "") == position
+                          and getattr(station, "mhz", 0.0)]
+            if not candidates:
+                continue
+            if staffed is None:
+                return candidates[0]
+            for station in candidates:
+                try:
+                    if staffed(station):
+                        return station
+                except Exception:
+                    continue
+        return None
+
+    def _destination_broadcast(self, state, session):
+        """The destination's traffic frequency once the arrival is close.
+
+        Nobody hands an arrival off to an uncontrolled field: the radar or
+        FIS frequency simply has no further handoff to give. A crew leaves
+        it for the field's channel before the circuit, chooses the runway
+        itself there, and self-announces. Doing nothing left the no-sim
+        EBSH--EBSP leg on Saint Hubert Information forever, still flying
+        the departure field's runway 14 at a destination that has only
+        05/23.
+        """
+        if self.state.phase not in (AutonomousPhase.DESCENT,
+                                    AutonomousPhase.APPROACH,
+                                    AutonomousPhase.LANDING):
+            return None
+        destination = getattr(session, "destination", None)
+        if destination is None or not getattr(destination, "ident", ""):
+            return None
+        close = self.state.phase in (AutonomousPhase.APPROACH,
+                                     AutonomousPhase.LANDING)
+        if not close:
+            try:
+                distance = self._distance_to_destination_nm(state)
+            except Exception:
+                distance = None
+            close = distance is not None and distance <= 20.0
+        if not close:
+            return None
+        try:
+            rows = list(self.navdb.stations(destination.ident) or ())
+        except Exception:
+            return None
+        staffed = getattr(getattr(self, "brain", None), "staffed", None)
+        for station in rows:
+            if getattr(station, "position", "") != "TWR":
+                continue
+            try:
+                towered = staffed(station) if staffed is not None else True
+            except Exception:
+                towered = True
+            if towered:
+                return None
+        for position in ("CTAF", "INFO", "UNICOM", "AFIS", "RDO"):
+            for station in rows:
+                if getattr(station, "position", "") == position \
+                        and getattr(station, "mhz", 0.0):
+                    return station
+        return None
+
+    def _choose_broadcast_runway(self, state, session) -> None:
+        """Pick the landing runway a pilot picks at a non-towered field.
+
+        A valid assignment already made stands. A stale departure runway
+        or an empty one does not: the wind runway is chosen from the
+        destination's own rows, with the longest strip as the calm/unknown
+        fallback rather than the invented ``01`` the controller helper
+        returns when it has no weather at all.
+        """
+        destination = getattr(session, "destination", None)
+        if destination is None:
+            return
+        from ...navdata.db import normalize_runway
+        try:
+            rows = list(self.navdb.runways(destination.ident) or ())
+        except Exception:
+            rows = []
+        valid = {normalize_runway(getattr(row, "le_ident", "") or "")
+                 for row in rows}
+        valid.update(normalize_runway(getattr(row, "he_ident", "") or "")
+                     for row in rows)
+        valid.discard("")
+        current = normalize_runway(
+            getattr(session, "arrival_runway", "") or "")
+        if current in valid:
+            return
+        weather = self._field_weather(destination)
+        picked = ""
+        chooser = getattr(getattr(self, "brain", None), "_arrival_runway", None)
+        if chooser is not None:
+            try:
+                picked = normalize_runway(
+                    chooser(destination, weather, allow_ai=False) or "")
+            except Exception:
+                picked = ""
+        if picked not in valid and rows:
+            longest = max(rows, key=lambda row: row.length_ft or 0.0)
+            picked = normalize_runway(getattr(longest, "le_ident", "") or "")
+        if picked:
+            session.arrival_runway = picked
+            self._emit("info",
+                       f"Uncontrolled arrival: runway {picked} selected",
+                       "autonomous.arrival.broadcast_runway")
 
     def _handoff_claim(self, session, handed):
         """The station the last handoff sends the flight to.
@@ -575,6 +744,14 @@ class RadiosMixin:
                     session.phase not in (Phase.LANDED,)
                     or getattr(session, "taxi_path", None)):
                 return
+            if (not getattr(self, "_taxi_reask", False)
+                    and getattr(self, "_taxi_in_announced", False)
+                    and self._taxi_issuing_position() is None):
+                # At an uncontrolled field the first call is the taxi
+                # broadcast. Nobody answers it with a stand, so repeating
+                # it forever only jams the frequency while the crew already
+                # owns the navigation to parking.
+                return
             kind = "taxi"
         elif phase == AutonomousPhase.HOLDING_SHORT:
             out, seen = self._engines_out(state)
@@ -680,7 +857,10 @@ class RadiosMixin:
         if kind == "taxi":
             # The taxi call went out: on an unanswered frequency it is
             # the announcement, not something to keep asking for.
-            self._taxi_announced = True
+            if phase == AutonomousPhase.TAXI_IN:
+                self._taxi_in_announced = True
+            else:
+                self._taxi_announced = True
             self._taxi_reask = False
         elif kind == "clearance":
             self._pickup_announced = True

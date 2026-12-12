@@ -227,6 +227,12 @@ class FlightDirector:
             res = adapter.autopilot(on)
             if res is not None:
                 return res
+        if on:
+            # X-Plane's servos refuse to engage while its flight-director
+            # mode is fully off; the FD is the mode's prerequisite, not a
+            # cosmetic pair of bars. On the other sims this is the normal
+            # engagement state as well.
+            self.flight_director(True)
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
         return ok or self.send(b"AP_MASTER", 0)
 
@@ -676,7 +682,12 @@ class FlightDirector:
             self._axis_pos[axis] = 0.0
             self._axis_at[axis] = now
         ok = self.send(b"CENTER_AILER_RUDDER", 0)
-        self.send(b"ELEVATOR_SET", 0)
+        if not ok:
+            # X-Plane's centre event already zeroes and releases the
+            # stick axes. Sending the elevator afterwards relatches its
+            # pitch override at zero and leaves the autopilot fighting a
+            # frozen elevator through the handover.
+            self.send(b"ELEVATOR_SET", 0)
         return ok
 
     # -- configuration ------------------------------------------------------

@@ -250,6 +250,67 @@ def test_positioning_for_final_does_not_chase_a_sinking_altitude():
     assert fo._hold_level.call_args.args[1] == 1310.0
 
 
+def _visual_final_fixture(*, height_above_field=1000.0, course_err=30.0):
+    """A visual final four miles out, ready for its vertical command."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.runway_lat = 50.0
+    fo.state.runway_lon = 6.0
+    fo.state.runway_heading = 228.0
+    fo.session = SimpleNamespace(ifr=True)
+    fo._dir = SimpleNamespace(gear=Mock())
+    fo._find_runway = Mock()
+    fo._centreline_offset_m = Mock(return_value=100.0)
+    fo._field_elevation = Mock(return_value=1500.0)
+    fo._final_alt_bug = Mock(return_value=1500.0)
+    fo._three_degree_vs = Mock(return_value=-600.0)
+    fo._approach_speed = Mock(return_value=65.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._magnetic = lambda heading, state: heading
+    fo._into_wind = lambda state, heading: heading
+    fo._apply_flight_director = Mock()
+    state = SimpleNamespace(
+        latitude=50.02, longitude=6.02, has_position=True,
+        track_true=(228.0 + course_err) % 360.0,
+        heading_true=(228.0 + course_err) % 360.0,
+        altitude_ft=1500.0 + height_above_field,
+        altitude_agl_ft=height_above_field,
+        ground_speed_kt=65.0, on_ground=False,
+        distance_to=lambda lat, lon: 4.0)
+    return fo, state
+
+
+def test_a_visual_final_holds_circuit_height_until_the_line_is_made():
+    """The uncontrolled EBSP join descended through the IFR stabilization
+    gate while still thirty degrees off the runway track. The intercept is
+    finished level first; the descent resumes once the final is made."""
+    fo, state = _visual_final_fixture(course_err=30.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == 0.0
+
+
+def test_a_visual_final_waits_out_the_last_intercept_degrees():
+    """Twenty degrees is close enough to be joining, but not close enough
+    to satisfy the fifteen-degree stabilized-approach alignment check."""
+    fo, state = _visual_final_fixture(course_err=12.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == 0.0
+
+
+def test_a_visual_final_descends_once_established():
+    fo, state = _visual_final_fixture(course_err=8.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -600.0
+
+
+def test_a_high_visual_intercept_still_comes_down_before_the_gate():
+    fo, state = _visual_final_fixture(height_above_field=1800.0,
+                                      course_err=30.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == -600.0
+
+
 def _engine_for_reports():
     """An engine answered the tower's verify calls: same bones as the
     check-in fixture, with the session carrying the flags "say your
@@ -956,6 +1017,31 @@ def test_the_height_check_counts_only_the_final_left_after_capture():
     assert not vec.too_high(long_enough, 3000.0, 175.0, slow=True)
 
 
+def test_a_too_high_arrival_is_not_sawed_between_base_and_downwind():
+    """The TBM at Salzburg was still at FL140, so each base vector was
+    cancelled back into a downwind before a descent step could be issued.
+    Once established outbound, the height-recovery vector stays outbound."""
+    from meridianatc.atc import vectors as vec
+    from meridianatc.atc.arrival import _height_recovery_vector
+    from meridianatc.atc.final import Final
+
+    final = Final("15", 47.8056297, 12.9961891, 157.0)
+    session = SimpleNamespace(vector_leg="downwind", vector_side=1.0)
+    proposed = vec.Vector(62.0, "base", 24.0, 1.0)
+    leg = _height_recovery_vector(
+        final, 48.0080, 12.5033, 332.0, session, proposed)
+    assert leg.leg == "downwind"
+    assert leg.heading_true == 337.0
+
+    # Not yet outbound: the first correction still turns the aeroplane
+    # onto the downwind rather than freezing the base vector.
+    session.vector_leg = "base"
+    leg = _height_recovery_vector(
+        final, 48.0080, 12.5033, 62.0, session, proposed)
+    assert leg.leg == "downwind"
+    assert leg.heading_true == 337.0
+
+
 def _fo_for_computed_floor(out_nm=7.0, side_nm=1.0, altitude=3150.0):
     """An FO on a straight final, with the moving parts spied."""
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
@@ -1350,3 +1436,119 @@ def test_re_established_high_or_far_stays_blocked(_no_final_data):
         session = _ReSession()
         assert radar.re_established(session, _ReAirport(),
                                     _ReState(vs=vs, agl=agl, dist=dist)) is False
+
+
+def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
+    """The Salzburg TBM failure was circular: too high triggered a recovery
+    vector, the recovery changed the leg before the same-leg step-down gate
+    could run, and no descent was ever issued. Height recovery must first
+    descend on the heading the aircraft already has."""
+    import meridianatc.atc.arrival as arrival
+    from meridianatc.atc import vectors as vec
+    from meridianatc.atc.final import Final
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
+    final = Final("33", 47.7820587, 13.0110893, 337.0)
+    choice = SimpleNamespace(
+        kind="ILS", runway="33",
+        approach=SimpleNamespace(runway="33", name="ILS 33"))
+    watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
+    watch.brain = SimpleNamespace(
+        realism=SimpleNamespace(vectors=True),
+        approach_choice=lambda *a: choice,
+        intercept_altitude=lambda *a: 3000.0,
+        descent_terms=lambda *a, **k: {})
+    watch._runway = lambda *a: "33"
+    watch._weather = lambda *a: None
+    watch._vector_final = lambda *a: final
+    watch._on_a_star_to_the_final = lambda *a: None
+    watch._still_on_star = lambda *a: False
+
+    session = FlightSession(Aircraft(parse_callsign("N45XS")))
+    session.ifr = True
+    session.vector_leg = "base"
+    session.vector_side = -1.0
+    session.assigned_altitude_ft = 14000.0
+    session.assigned_heading = 62.0
+    state = SimpleNamespace(
+        latitude=47.3947, longitude=12.5673, altitude_ft=14000.0,
+        heading_true=156.0, ground_speed_kt=139.0)
+    monkeypatch.setattr(
+        arrival.vec, "vector",
+        lambda *a, **k: vec.Vector(62.0, "base", 30.0, -1.0))
+    monkeypatch.setattr(arrival.vec, "too_high", lambda *a, **k: True)
+
+    reply = watch._radar_vectors(
+        session, Station("LOWS", "APP", 123.7, "Salzburg"), state,
+        SimpleNamespace(ident="LOWS", elev_ft=1411.0), 30.0, None,
+        Phraseology())
+
+    assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert reply.instruction.values["altitude_ft"] == 5500
+
+
+def test_a_close_final_reentered_far_too_high_positions_again():
+    """The EBSP no-sim chain climbed away from a missed approach, turned
+    back onto the centreline only a mile out still 2,200 ft above the
+    field, and then crossed the threshold hundreds high on every circuit.
+    Centreline geometry alone is not a final: there must be a flyable
+    descent path from here."""
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=29.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is True
+    fo._hold_level.assert_called_once()
+
+
+def test_a_collapsed_rejoin_is_not_a_final():
+    """The EBSP no-sim chain sequenced away every circuit point, declared
+    the positioning complete for one tick, and the final phase then owned
+    the aeroplane all the way over the threshold still thousands high.
+    A collapsed circuit is more positioning, not permission to descend."""
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=209.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
+    state.ground_speed_kt = 70.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+    fo._rejoin_path = [(43.295, -8.377)]
+
+    assert fo._join_final(state, None) is True
+    assert fo._rejoin_path == []
+    fo._hold_level.assert_not_called()
+
+
+def test_the_final_intercept_is_not_dropped_in_the_base_turn():
+    """The intercept is meant to be behind the wing for part of the
+    base-to-final turn. Treating that as a stale point leaves only the
+    threshold, which immediately collapses back into another circuit."""
+    from meridianatc.navdata.build import project
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=209.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 1400.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 1400.0
+    state.distance_to = lambda lat, lon: 2.0
+    state.ground_speed_kt = 70.0
+    intercept = project(state.latitude, state.longitude, 29.0, 2.0)
+    fo._rejoin_path = [intercept, (43.295, -8.377)]
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is True
+    assert len(fo._rejoin_path) == 2
+    assert abs(fo._hold_level.call_args.args[2] - 29.0) < 1.0

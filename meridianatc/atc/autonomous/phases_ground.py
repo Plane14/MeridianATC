@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import time
 
 from ._shared import (
     AutonomousPhase,
@@ -673,13 +674,43 @@ class PhasesGroundMixin:
         fuel_gal = float(getattr(state, "fuel_total_gal", 0.0) or 0.0)
         if fuel_gal <= 0.0:
             return True
-        if fuel_gal < needed["leg_gal"] + needed["reserve_gal"]:
+        # A crew does not sign for the bare legal minimum: they fuel the
+        # aeroplane to the dispatch figure -- the leg, the diversion, the
+        # reserve -- and only a leg the airframe cannot physically carry
+        # is refused. The live Baron maydayed two minutes after takeoff
+        # because the sim loaded a hundred gallons against a
+        # hundred-and-thirteen-gallon leg, and the departure check waved
+        # it through with a hair over the leg-and-reserve floor.
+        capacity = float(getattr(state, "fuel_capacity_gal", 0.0) or 0.0)
+        if capacity > 0.0 and capacity < needed["leg_gal"]                 + needed["reserve_gal"]:
+            self._set_error(
+                f"Not enough fuel capacity: {capacity:.0f} gal for a "
+                f"leg needing {needed['leg_gal'] + needed['reserve_gal']:.0f} "
+                "with the reserve")
+            return False
+        target = needed["total_gal"]
+        if capacity > 0.0:
+            target = min(target, capacity)
+        if fuel_gal < target - 0.5:
+            wrote = getattr(self, "_depart_fuel_wrote_at", 0.0)
+            if not wrote:
+                if self._write_fuel(target):
+                    self._depart_fuel_wrote_at = time.monotonic()
+                    return False
+                # A negative stamp is the write the model never takes:
+                # it is not asked again every tick.
+                self._depart_fuel_wrote_at = -1.0
+            elif wrote > 0.0 and time.monotonic() - wrote < 30.0:
+                # The write is on its way to the gauges: hold the
+                # departure for the tanks to say so.
+                return False
+        floor = needed["leg_gal"] + needed["reserve_gal"]
+        if fuel_gal < floor:
             self._set_error(
                 f"Not enough fuel: {fuel_gal:.0f} gal for a leg needing "
                 f"{needed['total_gal']:.0f} with the diversion")
             return False
-        if fuel_gal < needed["total_gal"] \
-                and not self.state.depart_fuel_warned:
+        if fuel_gal < needed["total_gal"]                 and not self.state.depart_fuel_warned:
             self.state.depart_fuel_warned = True
             alt = needed.get("alternate")
             self._emit("info",
@@ -713,24 +744,26 @@ class PhasesGroundMixin:
                 self._start_engines(state)
         else:
             self._taxi_engine_restart_at = 0.0
-        if self.session.phase == Phase.LANDED and (
-                getattr(self.session, "taxi_path", None)
-                or getattr(self.session, "taxi_route", None)):
-            # A path left from the departure is not a taxi-in route.
-            # Until the arrival instruction lands there is nowhere valid
-            # to follow: keeping the old line made the just-landed
-            # aeroplane measure itself against its origin airport and
-            # hold for being a hundred kilometres off that route.
-            self.session.taxi_route = []
-            self.session.taxi_nodes = []
-            self.session.taxi_path = []
-            self.session.taxi_crossings = []
-            self.session.taxi_rest = []
-            self.session.taxi_split_at = None
-            self.session.taxi_stand = None
-            self.session.hold_short_of = ""
-            self.session.crossing_index = 0
-            self.session.crossing_granted = ""
+        if self.session.phase == Phase.LANDED and not getattr(
+                self, "_arrival_taxi_reset", False):
+            # A path left from the departure is not a taxi-in route. Clear
+            # that inheritance exactly once: the self-planned vacate the
+            # crew then builds is an arrival route, and clearing it again
+            # on the next tick made an uncontrolled-field arrival replan
+            # the same few metres forever without releasing the brake.
+            self._arrival_taxi_reset = True
+            if (getattr(self.session, "taxi_path", None)
+                    or getattr(self.session, "taxi_route", None)):
+                self.session.taxi_route = []
+                self.session.taxi_nodes = []
+                self.session.taxi_path = []
+                self.session.taxi_crossings = []
+                self.session.taxi_rest = []
+                self.session.taxi_split_at = None
+                self.session.taxi_stand = None
+                self.session.hold_short_of = ""
+                self.session.crossing_index = 0
+                self.session.crossing_granted = ""
         # Off the runway: the tower, and after it whoever the frequency
         # belongs to, hears the vacated call it expects. It is retried
         # until it has actually gone out -- a call marked made on a
@@ -790,6 +823,7 @@ class PhasesGroundMixin:
                     self._stop(state)
                     return
                 self.director.parking_brake(True)
+                self.state.parked_off_stand = True
                 self._emit("info", "Parked where it stands: the stand "
                            "route never finished" if has_path else
                            "Parked where it stands: no stand route came",

@@ -847,8 +847,22 @@ class TaxiMixin:
                 if off is not None and abs(off) <= 30.0 \
                         and self._self_plan_arrival(state):
                     return
-                # With no layout honest enough to plan on, stop and wait
-                # rather than roll blindly across the field.
+                # With no layout honest enough to plan on, an uncontrolled
+                # aeroplane still may not park on the runway. A grass field
+                # is exactly the case the database cannot describe: vacate
+                # to the nearest side at walking pace, then sort out parking
+                # once the strip is behind. At a staffed field the missing
+                # route is the controller's answer to wait for, so the old
+                # stop-and-wait rule remains.
+                if self._taxi_issuing_position() is None and off is not None:
+                    width_m = (self.state.runway_width_ft or 100.0) * 0.3048
+                    clear_m = max(30.0, width_m * 0.5 + 10.0)
+                    if abs(off) < clear_m:
+                        side = 1.0 if off >= 0.0 else -1.0
+                        vacate_hdg = (self.state.runway_heading
+                                      + 90.0 * side) % 360.0
+                        self._steer(state, vacate_hdg, 4.0)
+                        return
                 self._stop(state)
 
     # A failed self-plan is not retried every tick -- the answer is the

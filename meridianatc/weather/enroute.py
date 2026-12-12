@@ -542,9 +542,11 @@ def _course_geometry_cost(cell: HazardCell, lat: float, lon: float,
 
 
 def avoidance_plan(cells, lat: float, lon: float, course_true: float,
-                   altitude_ft: float = 0.0) -> AvoidancePlan:
+                   altitude_ft: float = 0.0,
+                   ahead_nm: float = SCAN_AHEAD_NM) -> AvoidancePlan:
     """Choose the safer side and magnitude of a lateral weather deviation."""
-    hits, coverage = scan_route(cells, lat, lon, course_true, altitude_ft)
+    hits, coverage = scan_route(cells, lat, lon, course_true, altitude_ft,
+                                ahead_nm=ahead_nm)
     if not hits:
         return AvoidancePlan(False, coverage=coverage)
     nearest = min(h.distance_nm(lat, lon) for h in hits)
@@ -575,7 +577,7 @@ def avoidance_plan(cells, lat: float, lon: float, course_true: float,
 
     def course_cost(course: float) -> float:
         """Weighted penetration if the proposed deviation heading were flown."""
-        return sum(_course_geometry_cost(cell, lat, lon, course, SCAN_AHEAD_NM)
+        return sum(_course_geometry_cost(cell, lat, lon, course, ahead_nm)
                    for cell in cells or ())
 
     courses = {

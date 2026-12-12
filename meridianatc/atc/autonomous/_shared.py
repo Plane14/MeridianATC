@@ -162,7 +162,10 @@ class AutonomousState:
     # Whether the push is being asked for on the frequency -- an approval
     # that sends the tug -- rather than pressed for on the simulator.
     push_radio: bool = False
-    # Taxi: progress along session.taxi_path and where it is held.
+    # Taxi: progress along session.taxi_path and where it is held. An
+    # arrival forced to park wherever the route ended is not a stand for
+    # the next leg: there is no pushback to ask for from a taxiway.
+    parked_off_stand: bool = False
     taxi_index: int = 0
     hold_point_m: float = 0.0
     # Line up: the runway's own numbers, once found.

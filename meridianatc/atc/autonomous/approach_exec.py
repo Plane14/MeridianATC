@@ -604,6 +604,7 @@ class ApproachExecMixin:
             return False
         rwy_hdg = self.state.runway_heading
         heading = self._magnetic(rwy_hdg, state)
+        offset = None
         if getattr(state, "has_position", False):
             # The centreline is flown the way a localizer is flown:
             # the correction is the angle that closes the cross-track
@@ -714,12 +715,41 @@ class ApproachExecMixin:
             # idempotent, and a stale True default would otherwise keep
             # the command from ever firing.
             self.director.gear(True)
+        field_elev = self._field_elevation(state)
+        vs_fpm = self._three_degree_vs(
+            state, self.state.runway_lat, self.state.runway_lon,
+            field_elev, rwy_hdg)
+        if offset is not None and getattr(state, "has_position", False):
+            # Do not come down off the circuit while still turning onto
+            # the final. At a light-aircraft pattern height the old path
+            # law descended through the thousand-foot gate during the
+            # intercept itself, so a normal visual join was a mandatory
+            # go-around before the centreline had ever been reached.
+            # Hold what height remains until the line is made to the
+            # stabilized-approach tolerance, with margin; above the gate
+            # the descent continues while the intercept is flown.
+            track = (getattr(state, "track_true", None)
+                     or getattr(state, "heading_true", 0.0) or 0.0)
+            course_err = abs((rwy_hdg - track + 540.0) % 360.0 - 180.0)
+            try:
+                to_go_m = state.distance_to(
+                    self.state.runway_lat, self.state.runway_lon) * 1852.0
+            except Exception:
+                to_go_m = 0.0
+            line_limit = max(25.0, to_go_m * 0.05)
+            established = course_err <= 10.0 and abs(offset) <= line_limit
+            height_above_field = (getattr(state, "altitude_ft", 0.0)
+                                  or 0.0) - field_elev
+            if height_above_field <= 0.0:
+                height_above_field = float(
+                    getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            gate = 1000.0 if getattr(self.session, "ifr", True) else 500.0
+            if not established and height_above_field <= gate + 200.0:
+                vs_fpm = max(0.0, vs_fpm)
         self._apply_flight_director(
             state,
-            altitude=self._final_alt_bug(self._field_elevation(state)),
-            vs_fpm=self._three_degree_vs(
-                state, self.state.runway_lat, self.state.runway_lon,
-                self._field_elevation(state), rwy_hdg),
+            altitude=self._final_alt_bug(field_elev),
+            vs_fpm=vs_fpm,
             heading=heading,
             speed_kt=self._approach_speed(state),
             # The path law already presses to a thousand a minute when
@@ -857,6 +887,23 @@ class ApproachExecMixin:
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         length_nm = (self.state.runway_length_ft or 0.0) / 6076.0
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
+        if on_final and out > 0.0:
+            # Lateral alignment is not an approach by itself. After a
+            # missed approach the aeroplane can re-enter the centreline
+            # only a mile out still thousands of feet up: geometrically
+            # "on final", physically a guaranteed dive at the threshold.
+            # The EBSP no-sim chain did exactly that, rejoined inside a
+            # mile at 2,200 ft above the field, then crossed the fence
+            # hundreds high on every circuit. Such an arrival is not yet
+            # a final; it positions again while there is still room.
+            height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
+            if height_agl <= 0.0:
+                height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            path_agl = (approach_flight.TCH_FT
+                        + out * approach_flight.ft_per_nm())
+            margin = max(500.0, out * 200.0)
+            if height_agl > path_agl + margin:
+                on_final = False
 
         light = self.performance.cruise_kt < 140.0
         fast = self.performance.cruise_kt >= 230.0
@@ -935,7 +982,19 @@ class ApproachExecMixin:
                     path.append(point(t_lat, t_lon, course, 0.0,
                                       way * width))
                 path.append(point(t_lat, t_lon, course, base, way * width))
-                path.append(point(t_lat, t_lon, course, base, 0.0))
+                # The centreline point itself is not a fly-by waypoint:
+                # steering at it until inside the reach radius flies the
+                # whole base leg perpendicular to the final, then asks the
+                # final guidance to make a ninety-degree turn at the line.
+                # A pilot rolls the base-to-final turn in before the line.
+                # Put the last circuit point one standard-rate turn radius
+                # short of it instead; the final's intercept law owns the
+                # rest of the capture. Speed is knots, the radius is its
+                # nautical miles in a three-degree-per-second turn.
+                turn_radius_nm = speed / 188.5
+                lead_nm = min(abs(way * width) * 0.8, turn_radius_nm)
+                path.append(point(t_lat, t_lon, course, base,
+                                  way * lead_nm))
             else:
                 path.append(point(t_lat, t_lon, course,
                                   min(out, 10.0), 0.0))
@@ -969,7 +1028,7 @@ class ApproachExecMixin:
                 self._rejoin_path = []
                 log.info("last circuit point behind the nose; "
                          "repositioning")
-                return False
+                return True
         # A point inside the turn circle is never reached and never
         # passed abeam: the bearing sits a constant few tens of degrees
         # off the nose while the aeroplane flies the circle round it --
@@ -995,7 +1054,7 @@ class ApproachExecMixin:
                      len(path))
             if not path:
                 self._rejoin_path = []
-                return False
+                return True
         while len(path) > 1:
             near = state.distance_to(*path[0])
             if near < reach:
@@ -1022,9 +1081,13 @@ class ApproachExecMixin:
             # stale geometry wherever it sits: the path was built for a
             # circuit entry the aeroplane never flew, and turning right
             # round for it is the two-minute wander away from the course
-            # the live LECO re-entry traced verbatim. The points ahead
-            # are the ones that matter; the last is never dropped.
-            if len(path) > 1 and off > 120.0:
+            # the live LECO re-entry traced verbatim. The final-intercept
+            # point is the exception: it is deliberately behind the wing
+            # through the base-to-final turn, and dropping it leaves only
+            # the threshold, which collapses every circuit into another
+            # repositioning loop. If the intercept is genuinely wrong the
+            # orbit timer above abandons it after a full turn instead.
+            if len(path) > 2 and off > 120.0:
                 path.pop(0)
                 log.info("circuit point behind the nose, sequenced "
                          "past, %d to go", len(path))

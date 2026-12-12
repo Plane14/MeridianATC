@@ -71,6 +71,30 @@ from .session import FlightSession, Instruction, Phase, station_key
 
 log = logging.getLogger(__name__)
 
+
+def _height_recovery_vector(final, lat: float, lon: float,
+                            heading_true: float, session,
+                            leg: vec.Vector) -> vec.Vector:
+    """The downwind a too-high arrival is held on while it is descended.
+
+    Re-running the pattern every few seconds turns base one way and back
+    out the other, so the level step that would fix the height is never
+    issued. Once the aeroplane is established outbound, keep that vector
+    until the height check passes; the next normal pattern calculation
+    sequences it back in from wherever the descent ends.
+    """
+    outbound = (final.course + 180.0) % 360.0
+    away = abs((heading_true - outbound + 540.0) % 360.0 - 180.0)
+    if getattr(session, "vector_leg", "") == "downwind" and away <= 45.0:
+        out, lateral = frame(final, lat, lon)
+        side = float(getattr(session, "vector_side", 0.0)
+                     or (1.0 if lateral >= 0.0 else -1.0))
+        return vec.Vector(outbound, "downwind",
+                          max(float(leg.track_nm), math.hypot(out, lateral)),
+                          side)
+    return vec.extended(final, lat, lon)
+
+
 # Three miles per thousand feet is what a jet descends at and close enough for
 # everything slower. The margin is where the profile reaches the intercept
 # altitude, short of the field: the level segment before the approach, and
@@ -944,9 +968,22 @@ class ArrivalWatch:
         # base or intercept it has not made gets sent round again. A
         # controller does this on every leg, not only the first.
         if vec.too_high(leg, altitude, elevation, slow):
-            leg = vec.extended(final, state.latitude, state.longitude)
+            leg = _height_recovery_vector(
+                final, state.latitude, state.longitude, heading, session, leg)
             decision("vectors", airport=destination.ident, event="too high",
                      altitude_ft=round(altitude), track_nm=round(leg.track_nm, 1))
+            # Height is the problem to solve before the next turn matters.
+            # Waiting for the same vector to repeat before stepping down is
+            # circular exactly here: the recovery geometry changes the leg
+            # first, so the level is never issued and the height check keeps
+            # sawing base against downwind forever -- the live TBM left
+            # Salzburg still at FL140 and simply flew on across Europe.
+            # Give the descent on the heading the aircraft already has;
+            # vectoring resumes once that descent is underway.
+            step = self._vector_step(session, station, state, destination,
+                                     leg, choice, weather, p, now)
+            if step is not None:
+                return step
 
         # A visual is cleared only with the field in sight: asked once, in
         # time, and the instrument approach carried by the intercept if the

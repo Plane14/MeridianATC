@@ -16,6 +16,37 @@ from ._shared import (
 
 
 class PhasesAirMixin:
+    # Off the pavement the runway intercept is a recovery, not a final
+    # approach: pick a point close ahead and walk back at the speed a
+    # stopped nosewheel can still answer. On the planner's paved
+    # connector this cap does not apply -- that path is the plan, not
+    # an excursion.
+    RUNWAY_REJOIN_LOOKAHEAD_M = 35.0
+    RUNWAY_REJOIN_KT = 4.0
+
+    def _lineup_alignment(self, state, course: float,
+                          lookahead_m: float) -> tuple[dict, bool]:
+        """Centreline geometry for a line-up manoeuvre.
+
+        Outside the strip the ordinary speed-scaled lookahead is too far
+        ahead: twenty metres of offset becomes a few degrees of rejoin,
+        which is how an aeroplane parallels the runway in the grass for
+        hundreds of metres. Recompute the same geometry against a short
+        paved-width recovery point whenever the tyres are outside the
+        edge. The offset/along figures themselves do not depend on the
+        lookahead, so the rest of the phase keeps one geometry truth.
+        """
+        err = auto_nav.align(state.latitude, state.longitude,
+                             self.state.runway_lat, self.state.runway_lon,
+                             course, lookahead_m=lookahead_m)
+        off_pavement = abs(err["offset_m"]) > self._runway_half_m()
+        if off_pavement:
+            err = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon, course,
+                lookahead_m=self.RUNWAY_REJOIN_LOOKAHEAD_M)
+        return err, off_pavement
+
     def _phase_line_up(self, state, now: float) -> None:
         """Line up on runway and prepare for takeoff."""
         d = self.director
@@ -86,10 +117,8 @@ class PhasesAirMixin:
             lineup_look_m = max(30.0, min(
                 120.0, float(getattr(state, "ground_speed_kt", 0.0)
                              or 0.0) * 12.0))
-            err = auto_nav.align(state.latitude, state.longitude,
-                                 self.state.runway_lat, self.state.runway_lon,
-                                 self.state.runway_heading,
-                                 lookahead_m=lineup_look_m)
+            err, off_pavement = self._lineup_alignment(
+                state, self.state.runway_heading, lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -116,6 +145,70 @@ class PhasesAirMixin:
             # on the connector, and neither the intercept below nor a
             # backtrack's reciprocal heading is the way there.
             lineup = list(getattr(self.session, "lineup_path", None) or [])
+            lineup_is_synth = False
+            taxi_route = list(getattr(self.session, "taxi_path", None) or [])
+            # The paint is lazy in exactly the way the taxi continuation
+            # is live: while the route to the bars is still being flown
+            # there is nothing to lead in from -- the lead-in starts
+            # where the taxiway ends. A hold short fifty metres off the
+            # paint with the route already complete has no route left
+            # to prefer, whatever the distance: the paint is for him.
+            route_live = False
+            if len(taxi_route) >= 2 \
+                    and abs(auto_nav.align(
+                        *taxi_route[-1], self.state.runway_lat,
+                        self.state.runway_lon,
+                        self.state.runway_heading)["offset_m"]) > 15.0:
+                at = min(getattr(self, "_taxi_progress", 0),
+                         len(taxi_route) - 2)
+                probe = auto_nav.path_steering(
+                    state.latitude, state.longitude, taxi_route[at:],
+                    lookahead_m=30.0)
+                route_live = bool(probe
+                                  and probe.get("heading") is not None
+                                  and not probe.get("done"))
+            far_with_a_route = route_live \
+                and abs(err["offset_m"]) > 40.0
+            if not lineup and far_with_a_route                     and getattr(self, "_lineup_synth", None) is None                     and not getattr(self, "_paint_wait_logged", False):
+                self._paint_wait_logged = True
+                log.info("lineup paint waiting: off %.0f route_live %s",
+                         err["offset_m"], route_live)
+            if not lineup and not far_with_a_route:
+                # No paved connector in the plan -- an intersection
+                # joining the runway straight off the taxiway. Painted
+                # only once the taxi route is behind: cleared while
+                # still on the parallel, the way to the bars is the
+                # taxiway -- the lead-in starts where it is used. The free
+                # capture that then steered this phase hunted the moving
+                # intercept geometry in circles (the live Baron at
+                # India, four minutes cancelled off the runway twice),
+                # because a capture whose references recompute from the
+                # aircraft's own swinging position is not a capture at
+                # all. A real crew neither computes nor needs one: they
+                # follow the painted lead-in onto the centreline. Paint
+                # it once, at entry, from fixed geometry: a run-in from
+                # where the aeroplane sits to the centreline far enough
+                # ahead for a deliberate intercept, then a straight
+                # final segment to square away on. The taxi pursuit
+                # already flies paths well; the line-up is a path.
+                synth = getattr(self, "_lineup_synth", None)
+                if synth is None:
+                    intercept_m = max(40.0, abs(err["offset_m"]) * 1.5)
+                    rwy_hdg = float(self.state.runway_heading or 0.0)
+                    base = max(0.0, err["along_m"])
+                    join = auto_nav.project(
+                        self.state.runway_lat, self.state.runway_lon,
+                        rwy_hdg, (base + intercept_m) / 1852.0)
+                    down = auto_nav.project(
+                        self.state.runway_lat, self.state.runway_lon,
+                        rwy_hdg, (base + intercept_m + 60.0) / 1852.0)
+                    synth = [(state.latitude, state.longitude),
+                             join, down]
+                    self._lineup_synth = synth
+                    log.info("lineup paint: off %.0f along %.0f intercept %.0f",
+                             err["offset_m"], err["along_m"], intercept_m)
+                lineup = list(synth)
+                lineup_is_synth = True
             on_path = False
             if len(lineup) >= 2:
                 # The walk only moves forward, the way the taxi pursuit
@@ -138,7 +231,19 @@ class PhasesAirMixin:
                     lineup[-1][0], lineup[-1][1],
                     self.state.runway_lat, self.state.runway_lon,
                     self.state.runway_heading)["along_m"]
-                if err["along_m"] > end_along + 20.0:
+                near_start = auto_nav.haversine_nm(
+                    state.latitude, state.longitude,
+                    lineup[0][0], lineup[0][1]) * 1852.0 < 100.0
+                if err["along_m"] > end_along + 20.0 and not near_start:
+                    # ...but never an aeroplane still at the path's own
+                    # start. The hold short stands where the connector
+                    # begins, and a taxiway joining at an angle projects
+                    # its waiting point past the connector's end on the
+                    # centreline however little runway it has ever
+                    # touched -- the live Baron at India projected
+                    # ninety metres past from the bars, latched this
+                    # done the moment the line-up opened, and the paved
+                    # way in was never walked at all.
                     self._lineup_done = True
                 at = min(getattr(self, "_lineup_progress", 0),
                          len(lineup) - 2)
@@ -162,6 +267,20 @@ class PhasesAirMixin:
                     paved = auto_nav.path_steering(
                         state.latitude, state.longitude, lineup[at:],
                         lookahead_m=lookahead)
+                walk_key = (round(lineup[0][0], 5), round(lineup[0][1], 5),
+                            len(lineup), lineup_is_synth)
+                if getattr(self, "_walk_logged_on", None) != walk_key:
+                    self._walk_logged_on = walk_key
+                    log.info(
+                        "lineup walk: n %d synth %s hdg %s xt %s done %s "
+                        "along %.0f endalong %.0f ld %s",
+                        len(lineup), lineup_is_synth,
+                        paved.get("heading") if paved else None,
+                        round(paved.get("cross_track_m") or 0.0, 1)
+                        if paved else None,
+                        paved.get("done") if paved else None,
+                        err["along_m"], end_along,
+                        getattr(self, "_lineup_done", False))
                 if paved is not None \
                         and paved.get("heading") is not None \
                         and not paved.get("done") \
@@ -219,7 +338,8 @@ class PhasesAirMixin:
             close_to_the_join = bool(lineup) and auto_nav.haversine_nm(
                 state.latitude, state.longitude,
                 lineup[-1][0], lineup[-1][1]) * 1852.0 < 100.0
-            if not on_path and abs(err["offset_m"]) > 40.0 \
+            if (not on_path or lineup_is_synth) \
+                    and abs(err["offset_m"]) > 40.0 \
                     and not close_to_the_join:
                 taxi = list(getattr(self.session, "taxi_path", None) or [])
                 if len(taxi) >= 2:
@@ -268,7 +388,7 @@ class PhasesAirMixin:
                         self._steer(state, on_taxi["heading"], taxi_kt,
                                     brake_turn=ask > 45.0)
                         return
-            if not on_path and err["along_m"] > self.BACKTRACK_MIN_M \
+            if (not on_path or lineup_is_synth)                     and err["along_m"] > self.BACKTRACK_MIN_M \
                     and abs(err["offset_m"]) <= 60.0 \
                     and not getattr(self, "_backtrack_turned", False) \
                     and not getattr(self.session,
@@ -300,6 +420,7 @@ class PhasesAirMixin:
                 needed_m = roll_m * 1.25 + 500.0
                 remaining_m = runway_m - max(0.0, err["along_m"])
                 if runway_m <= 0.0 or remaining_m < needed_m:
+                    self._lineup_synth = None
                     self._goto_sub("backtrack")
                     return
             if not on_path and hdg_err < 30.0 \
@@ -313,6 +434,11 @@ class PhasesAirMixin:
                 # further on at taxi speed, where the roll then starts
                 # with the pavement the departure was promised gone.
                 lineup_kt = min(lineup_kt, 4.0)
+            # Off the pavement the recovery is walked back to the strip.
+            # A paved connector is exempt because it is the cleared way
+            # onto the runway, not grass being crossed at taxi speed.
+            if off_pavement and (not on_path or lineup_is_synth):
+                lineup_kt = min(lineup_kt, self.RUNWAY_REJOIN_KT)
             # The corner's price is the turn the steering asks for and
             # the sharp vertex the path still turns at -- the swing
             # onto the runway heading is made at the join, where the
@@ -353,8 +479,35 @@ class PhasesAirMixin:
                                             * self.CORNER_BRAKE_KT_M)
                             break
             d.parking_brake(False)
-            self._steer(state, steer_hdg, lineup_kt,
-                        brake_turn=turn_need > 45.0)
+            from .. import tailwheel as _tw
+            if not _tw.is_castoring(state) and not on_path:
+                # Free capture belongs to the dedicated controller at any
+                # offset: two fixed references -- the runway heading and
+                # the centreline -- rather than the pursuit point the
+                # general servo orbits. The live Baron proved the orbit
+                # is not a near-pavement edge case: cleared at the India
+                # intersection forty metres off the paint, it circled the
+                # pursuit point at a constant fifteen degrees of error
+                # for two minutes without moving. The capture's
+                # correction saturates at a thirty-five degree intercept,
+                # which is the deliberate rejoin the excursion doctrine
+                # asks for, and its pace is the same walking speed. A
+                # paved connector under the tyres is different business:
+                # the pursuit follows the planned route's own corners,
+                # priced like taxi. Castering gear keeps the servo its
+                # brake-and-override technique was written for.
+                # The correction the alignment geometry computes is the
+                # angle to a point ahead on the line -- a moving
+                # reference, and the chase the live Baron flew at India:
+                # the swing translated it sideways faster than the angle
+                # closed, the intercept flipped size and side, and the
+                # capture hunted a full circle. A line capture has no
+                # business referencing anything but the line: offset
+                # times a gain, saturated, the localizer law.
+                self._lineup_steer(state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)))
+            else:
+                self._steer(state, steer_hdg, lineup_kt,
+                            brake_turn=turn_need > 45.0)
             # "Lined up" means on the paint, not merely on the pavement:
             # within a few metres of the centreline and a few degrees of
             # the heading. The old gate -- inside the strip's own
@@ -404,10 +557,8 @@ class PhasesAirMixin:
             # direction being driven: the correction is applied at
             # every offset -- it self-nulls on the paint -- so the
             # backtrack is down the centreline, not a parallel track.
-            steer_err = auto_nav.align(
-                state.latitude, state.longitude,
-                self.state.runway_lat, self.state.runway_lon, back_hdg,
-                lookahead_m=120.0)
+            steer_err, back_off_pavement = self._lineup_alignment(
+                state, back_hdg, 120.0)
             steer_hdg = (back_hdg + steer_err["correction_deg"]) % 360.0
             # The end of the drive is a 180 on the pavement that is
             # left: slow toward it the way a crew does, and slower
@@ -417,6 +568,8 @@ class PhasesAirMixin:
                             max(4.0, 3.0 + to_turn_m * 0.05))
             if abs(steer_err["offset_m"]) > 20.0:
                 target_kt = min(target_kt, 6.0)
+            if back_off_pavement:
+                target_kt = min(target_kt, self.RUNWAY_REJOIN_KT)
             d.parking_brake(False)
             self._steer(state, steer_hdg, target_kt)
             if err["along_m"] <= self.BACKTRACK_TURN_M:
@@ -439,10 +592,8 @@ class PhasesAirMixin:
                           % 360.0 - 180.0)
             steer_hdg = self.state.runway_heading
             if hdg_err < 60.0:
-                err = auto_nav.align(
-                    state.latitude, state.longitude,
-                    self.state.runway_lat, self.state.runway_lon,
-                    self.state.runway_heading, lookahead_m=60.0)
+                err, _off_pavement = self._lineup_alignment(
+                    state, self.state.runway_heading, 60.0)
                 steer_hdg = (steer_hdg + err["correction_deg"]) % 360.0
             self._steer(state, steer_hdg, 3.0)
             if hdg_err < 15.0:
@@ -1833,6 +1984,16 @@ class PhasesAirMixin:
         # does not reach the runway with it dark.
         if not getattr(state, "landing_light", False):
             d.landing_light(True)
+
+        # A tower go-around remains mandatory inside the flare. The full
+        # instability gates are deliberately quiet here -- the flare's own
+        # speed bleed would trip them -- but an airborne aeroplane still
+        # answers the controller even when it is only feet above the
+        # runway.
+        if sub == "flare" and not getattr(state, "on_ground", False) \
+                and self._controller_go_around():
+            self._start_go_around(state)
+            return
 
         if sub == "flare":
             self._run_checklist_for_phase("before_landing")
