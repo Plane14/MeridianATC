@@ -1017,6 +1017,31 @@ def test_the_height_check_counts_only_the_final_left_after_capture():
     assert not vec.too_high(long_enough, 3000.0, 175.0, slow=True)
 
 
+def test_a_too_high_arrival_is_not_sawed_between_base_and_downwind():
+    """The TBM at Salzburg was still at FL140, so each base vector was
+    cancelled back into a downwind before a descent step could be issued.
+    Once established outbound, the height-recovery vector stays outbound."""
+    from meridianatc.atc import vectors as vec
+    from meridianatc.atc.arrival import _height_recovery_vector
+    from meridianatc.atc.final import Final
+
+    final = Final("15", 47.8056297, 12.9961891, 157.0)
+    session = SimpleNamespace(vector_leg="downwind", vector_side=1.0)
+    proposed = vec.Vector(62.0, "base", 24.0, 1.0)
+    leg = _height_recovery_vector(
+        final, 48.0080, 12.5033, 332.0, session, proposed)
+    assert leg.leg == "downwind"
+    assert leg.heading_true == 337.0
+
+    # Not yet outbound: the first correction still turns the aeroplane
+    # onto the downwind rather than freezing the base vector.
+    session.vector_leg = "base"
+    leg = _height_recovery_vector(
+        final, 48.0080, 12.5033, 62.0, session, proposed)
+    assert leg.leg == "downwind"
+    assert leg.heading_true == 337.0
+
+
 def _fo_for_computed_floor(out_nm=7.0, side_nm=1.0, altitude=3150.0):
     """An FO on a straight final, with the moving parts spied."""
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
