@@ -593,6 +593,23 @@ def test_the_flare_pulls_against_the_sink_it_has():
     assert 0.0 < soft < hard <= 0.5
 
 
+def test_a_tower_go_around_is_honoured_inside_the_flare():
+    """Paris Orly ordered the C700 around inside the last feet; the old
+    flare branch had no controller-order check and landed anyway."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _flier()
+    flight.state.phase = AutonomousPhase.LANDING
+    flight.state.sub = "flare"
+    flight.state.runway_heading = 60.0
+    flight.session.going_around = True
+    state = SimpleNamespace(
+        on_ground=False, altitude_agl_ft=35.0, heading_true=60.0,
+        indicated_airspeed_kt=140.0, ground_speed_kt=140.0,
+        vertical_speed_fpm=-600.0)
+    flight._phase_landing(state, 10.0)
+    flight._start_go_around.assert_called_once_with(state)
+
+
 def test_the_rollout_uses_reverse_then_less_brake():
     """A fast aeroplane takes reverse to sixty, then wheel brakes."""
     from meridianatc.atc import flying

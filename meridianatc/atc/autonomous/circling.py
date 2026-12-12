@@ -614,6 +614,16 @@ class CirclingMixin:
         log.info("go-around trigger: %s", reason)
         return True
 
+    def _controller_go_around(self) -> bool:
+        """The tower's own go-around order, once on its rising edge."""
+        flag = bool(getattr(self.session, "going_around", False))
+        if flag and not self._ga_flag_seen:
+            self._ga_flag_seen = True
+            return self._mark_go_around("the controller ordered it")
+        if not flag:
+            self._ga_flag_seen = False
+        return False
+
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
         # Wheels on the runway are the commitment: a go-around is an
@@ -630,12 +640,8 @@ class CirclingMixin:
         # the controller's, to refuse. The flag stays up until the
         # controller sees the aeroplane back on a final, so it is honoured
         # on its rising edge only -- once per call, not once per tick.
-        flag = bool(self.session.going_around)
-        if flag and not self._ga_flag_seen:
-            self._ga_flag_seen = True
-            return self._mark_go_around("the controller ordered it")
-        if not flag:
-            self._ga_flag_seen = False
+        if self._controller_go_around():
+            return True
         agl = state.altitude_agl_ft or 0.0
         # The weather's gates, below a thousand feet: the wind past the
         # limits on this runway, or the field's own report below what the
