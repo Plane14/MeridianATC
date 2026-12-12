@@ -447,6 +447,14 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
         traffic, occupied = _traffic(brain, session, airport, runway, p)
         if leg == "final" or brain._on_final(state, airport, runway):
             session.phase = Phase.LANDING
+            if not occupied:
+                # Not a landing clearance -- an AFIS cannot issue one --
+                # but "land at your discretion" is the authority the
+                # autonomous state machine must treat as the release.
+                # Without it an AFIS arrival went around on every final
+                # while the information frequency repeated the correct
+                # discretionary landing advice.
+                session.cleared_landing = True
             text = (p.afis_runway_occupied(aircraft, traffic) if occupied
                     else p.afis_land(aircraft, weather))
             decision("afis", wind_from=weather.wind_from or None,
