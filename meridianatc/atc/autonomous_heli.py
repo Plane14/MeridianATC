@@ -1794,7 +1794,16 @@ class RotorcraftFlight:
         torque_axis = 0.0
         icao = self._type_code_now(state)
         if icao in ("R22", "R44"):
-            torque_load = _clamp((lever - 20.0) / 20.0, 0.0, 1.0)
+            # The torque curve's zero is flat pitch, not twenty per cent:
+            # the light Robinson hovers at a lever of seventeen-to-twenty,
+            # and a curve scaled off twenty computes ZERO feedforward at
+            # exactly the lever the hover is flown at -- the live capture
+            # trace's anti-torque was the integrator's alone, winding rail
+            # to rail through every vertical excursion. Torque is present
+            # from the first blade pitch off flat and scales with the
+            # lever toward the climb figure, so the feedforward must be
+            # alive at the hover lever, not above it.
+            torque_load = _clamp((lever - 6.0) / 20.0, 0.0, 1.0)
             torque_axis = -0.35 * PEDAL_MAX * torque_load
         raw_pedal = (demand + trim_axis + torque_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
