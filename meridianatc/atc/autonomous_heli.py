@@ -604,6 +604,59 @@ class RotorcraftFlight:
         # second of yaw/roll between corrections.
         self.TICK_S = 0.05
 
+    def _configure_xplane_artstab(self, icao: str) -> None:
+        """Give a stability-bare airframe the inner loop a pilot's hands are.
+
+        XP12 flies the stock R22 exactly as bare as the real machine: every
+        artificial-stability gain is zero and the speed band is a knot wide,
+        so the airframe is divergent in the hover and the only damping in
+        the loop is whatever the control law writes. Meridian's outer loops
+        sample a few times a second; the R22's roll/pitch modes need
+        correction an order of magnitude faster, and twenty-five liftoffs
+        of gain tuning have been the empirical proof that no outer-loop
+        composition survives that phase lag. X-Plane's artificial stability
+        IS the missing inner loop: it runs inside the flight model at frame
+        rate, which is the whole argument. A helicopter with a real AFCS
+        arrives with these gains non-zero; writing them only where they are
+        absent models the pilot's hands, not a fictitious autopilot, so the
+        authority stays small and the speed band wide open.
+        """
+        sim = getattr(self.owner, "sim", None)
+        if getattr(self, "_artstab_done", False):
+            return
+        if not getattr(sim, "connected", False):
+            # The first begin fires before the sim link exists; the writes
+            # would vanish and the done flag would eat the retry. The
+            # flight-start re-plan calls begin again once connected.
+            return
+        self._artstab_done = True
+        try:
+            have = float(sim.value("acf_ASr_lo_rate") or 0.0)
+        except Exception:
+            have = 0.0
+        if abs(have) > 0.01:
+            return
+        writes = (
+            ("sim/aircraft/artstability/acf_ASp_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASr_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASh_lo_rate", 0.7),
+            ("sim/aircraft/artstability/acf_ASmaxp_lo", 0.45),
+            ("sim/aircraft/artstability/acf_ASmaxr_lo", 0.45),
+            ("sim/aircraft/artstability/acf_ASmaxh_lo", 0.45),
+            # Rate damping, not attitude capture: the position channels
+            # would fight the outer loop's own attitude commands, so the
+            # hi-speed position gains stay at the airframe's zero. The
+            # band is opened to the whole envelope -- the damping is as
+            # welcome in the cruise as in the hover.
+            ("sim/aircraft/artstability/acf_ASloV", 0.0),
+            ("sim/aircraft/artstability/acf_AShiV", 200.0),
+            ("sim/cockpit/switches/art_stab_on", 1.0),
+        )
+        for path, value in writes:
+            sim._dref(path, value)
+        log.info("rotorcraft %s: frame-rate stability inner loop written "
+                 "(bare-airframe pilot hands)", icao or "?")
+
     @property
     def _use_pids(self) -> bool:
         """The owner's switch, read live."""
@@ -848,6 +901,8 @@ class RotorcraftFlight:
             # artificial-stability loop and the collective step, not reverse
             # actuator wiring, so no type-specific flip belongs here.
             self._cyclic_flip = False
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
+            self._configure_xplane_artstab(icao)
         self._profile = heli_profile_for(icao)
         self._limits = limits_for(icao, HELICOPTER)
         self._governor = None
@@ -1570,6 +1625,8 @@ class RotorcraftFlight:
 
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""
+        if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
+            self._configure_xplane_artstab(self._type_code_now(state))
         self._send(b"PARKING_BRAKE_SET", 0)
         if not self.state.rotor_brake_released:
             self.state.rotor_brake_released = True
@@ -2182,7 +2239,7 @@ class RotorcraftFlight:
                 # corrupt store; inside it the loop is self-correcting,
                 # because a figure too low presses the correction upward
                 # and the mean-collective learning follows the need.
-                base = _clamp(self.state.coll_trim, 42.0, 70.0)
+                base = _clamp(self.state.coll_trim, 18.0, 70.0)
                 now_coll = time.monotonic()
                 last_at = float(getattr(self, "_vertical_coll_at", 0.0) or 0.0)
                 dt_coll = max(0.05, now_coll - last_at) if last_at else 0.25
@@ -3168,7 +3225,16 @@ class RotorcraftFlight:
         # that as flight handed the lever to the capture exactly when the
         # deck skate rejection was supposed to lower it. Only physical
         # height/climb evidence may latch the capture.
-        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)
+        # Latch as soon as the machine is demonstrably going up, not after
+        # a foot of height: the gentle R22 liftoff skates light-on-skids
+        # for seconds below the old threshold while the deck ramp keeps
+        # opening the lever, and every foot of the delay is overpower the
+        # capture then has to buy back. Sustained positive rate with the
+        # contact flag gone is physically unambiguous; the capture's own
+        # commit logic exists for exactly the semi-contact regime it is
+        # being handed, and the ramp's overshoot is the zoom every crash
+        # trace shows in the first airborne seconds.
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)             or (not on_now and vs_now > 40.0)             or (height > 0.3 and vs_now > 30.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -3262,11 +3328,42 @@ class RotorcraftFlight:
             # "hover" figure from the flicker, spent the next seconds
             # lowering the lever toward it, and settled back into the
             # semi-contact band it had just left.
-            proven = max(pos, 30.0)
+            # The learned figure cannot outrank the lever the airframe
+            # has just proven: the store's R22 figure was learned inside
+            # the porpoise, where the up-ratchet biased the mean high, and
+            # flooring the capture at it zoomed the live machine through
+            # its ten-foot target at nine hundred feet a minute. The
+            # skids leave at exactly the in-ground-effect hover lever --
+            # physics admits no other reading -- so the capture holds that
+            # lever plus the few points the climb out of the cushion
+            # costs, and the hover trim is re-seeded from the same honest
+            # number. The slow adaptation refines from there; a porpoise-
+            # poisoned store no longer survives first contact with the
+            # airframe it claims to describe.
             learned = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
-            if 30.0 < learned < 65.0:
-                proven = max(proven, learned)
-            self._liftoff_coll = min(64.0, proven)
+            # The learned figure is trusted only inside the physically
+            # honest band above the liftoff lever: ground effect is worth
+            # a handful of points, never twenty-five. A store that claims
+            # the machine hovers twenty-five points above the lever it
+            # just left the skids at was learned inside the porpoise,
+            # where the up-ratchet biases every mean high, and reflooring
+            # the capture at it is the zoom the live R22 keeps dying in.
+            if 18.0 < learned < 65.0:
+                proven = max(pos + 3.0, min(learned, pos + 10.0))
+            else:
+                proven = pos + 5.0
+            proven = _clamp(proven, 18.0, 55.0)
+            self._liftoff_coll = proven
+            # The poisoned store is corrected, the honest one is not
+            # touched: a learned figure inside the ground-effect band of
+            # the proven lever is real knowledge from prior flight, and
+            # overwriting it re-learns the same lesson every leg. Only a
+            # trim physically inconsistent with the lever the machine has
+            # just flown off the skids is rewritten -- the porpoise-biased
+            # mean the live R22 kept re-importing.
+            learned_trim = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+            if learned_trim > pos + 10.0 or learned_trim < 18.0:
+                self.state.coll_trim = proven
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the

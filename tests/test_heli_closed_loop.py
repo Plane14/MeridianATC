@@ -1381,17 +1381,39 @@ def test_capture_yaw_trim_learns_a_persistent_torque_spin(monkeypatch):
 def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
     """The lever at the physical weight-off height is lower evidence, not a
     torque measurement. A machine that comes free while the ramp is still at
-    thirty per cent must not lower toward that number when prior flight has
-    already learned the real hover figure."""
+    thirty per cent keeps a prior honest hover figure a few points higher --
+    the ground-effect difference -- rather than lowering toward the ramp."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 1.0, 90.0)
     plant.coll = 30.0
     plant.on_ground = False
     heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
-    heli.state.coll_trim = 51.15
+    # An honest prior figure a few points above the liftoff lever is the
+    # ground-effect difference and is kept.
+    heli.state.coll_trim = 37.0
 
     heli._hold_hover(plant.state())
 
-    assert heli._liftoff_coll == pytest.approx(51.15)
+    assert heli._liftoff_coll == pytest.approx(37.0)
+
+
+def test_a_porpoise_poisoned_hover_collective_does_not_zoom_the_capture(monkeypatch):
+    """The store's R22 figure was learned inside the porpoise, where the
+    lever's up-ratchet biased every mean high. Reflooring the weight-off
+    capture at forty-two while the machine had just left the skids at
+    sixteen zoomed the live flight through its hover target at nine
+    hundred feet a minute. Ground effect is worth a handful of points,
+    never twenty-five: the learned figure is trusted only inside that
+    physically honest band."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 1.0, 90.0)
+    plant.coll = 16.0
+    plant.on_ground = False
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 41.67
+
+    heli._hold_hover(plant.state())
+
+    assert heli._liftoff_coll == pytest.approx(26.0)
+    assert heli.state.coll_trim == pytest.approx(26.0)
 
 
 def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):
