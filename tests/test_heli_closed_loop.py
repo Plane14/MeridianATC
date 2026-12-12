@@ -1330,6 +1330,9 @@ def test_capture_handoff_waits_for_translation_to_be_captured(monkeypatch):
     plant.u = 0.0
     clock[0] += 0.1
     heli._hold_hover(plant.state())
+    assert not getattr(heli, "_capture_done", False)
+    clock[0] += 1.1
+    heli._hold_hover(plant.state())
     assert heli._capture_done
 
 

@@ -3202,6 +3202,8 @@ class RotorcraftFlight:
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
             self._commit_done = False
+            self._capture_done = False
+            self._capture_quiet_at = 0.0
             # Input continuity across the latch: on the deck the pivot
             # feedforward holds real forward cyclic -- the disc levelled
             # while the fuselage hangs. If the capture opens with zero
@@ -3303,9 +3305,24 @@ class RotorcraftFlight:
             # the live R22 reached fifteen seconds still translating at
             # twenty-three knots with eighteen degrees of bank, and the
             # timeout handed that divergence to the gentler hover loops.
-            # Once quiet the hover owns it decisively; the capture does not
-            # churn back in across the threshold.
-            in_window = now - self._weightoff_at < 8.0 or capture_pending
+            # Seven knots at the eighth second is not quiet either: it is
+            # merely under the emergency threshold for one sample, and the
+            # tail-rotor sideways force keeps accelerating it after the
+            # capture has been retired. Quiet means slow as well as level,
+            # sustained long enough not to be a threshold crossing.
+            quiet_capture = (abs(pitch) < 10.0 and abs(bank) < 8.0
+                             and gs_now < 4.0 and yaw_now < 8.0
+                             and abs(vs_now) < 200.0)
+            if quiet_capture:
+                quiet_at = float(getattr(self, "_capture_quiet_at", 0.0) or 0.0)
+                if not quiet_at:
+                    quiet_at = self._capture_quiet_at = now
+                quiet_for = now - quiet_at
+            else:
+                self._capture_quiet_at = 0.0
+                quiet_for = 0.0
+            in_window = now - self._weightoff_at < 8.0 or capture_pending \
+                or quiet_for < 1.0
             if not in_window:
                 # Once the capture is handed off it stays handed off: in
                 # the porpoise the attitude wandered across the pending
@@ -3597,7 +3614,7 @@ class RotorcraftFlight:
                     track = float(getattr(state, "track_true", 0.0) or 0.0)
                     hdg_now = float(getattr(state, "heading_true", 0.0) or 0.0)
                     gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                    rel = math.radians(track - hdg_now)
+                    rel = math.radians(_heading_error(track, hdg_now))
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
                     sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
                     # Rotor flapback is partly self-correcting once the
@@ -3769,14 +3786,14 @@ class RotorcraftFlight:
                     # both at once. The full positional stays on the
                     # settle clock, the pendulum question.
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        pedal_now * 0.15
+                        pedal_now * 0.25
                         - bank * 65.0
                         # Anti-drift is needed from the first airborne
                         # flicker, before the pendulum-attitude answer is
                         # allowed to close. The live R22 otherwise had
                         # eight knots of sideways motion by the time the
                         # fade-in let the loop see it.
-                        + _clamp(-sideways * 90.0, -900.0, 900.0)
+                        + _clamp(-sideways * 220.0, -2500.0, 2500.0)
                         + (desired_bank - bank) * 70.0 * settle
                         - bank_rate * 125.0,
                         -4500.0, 4500.0))
@@ -3903,7 +3920,7 @@ class RotorcraftFlight:
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         track = float(getattr(state, "track_true", hdg) or hdg)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-        rel_track = math.radians(track - hdg)
+        rel_track = math.radians(_heading_error(track, hdg))
         forward = gs * math.cos(rel_track) if gs > 0.3 else 0.0
         sideways = gs * math.sin(rel_track) if gs > 0.3 else 0.0
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
@@ -3990,7 +4007,7 @@ class RotorcraftFlight:
         # finds an equilibrium in single digits.
         leak = 420.0 * gear_hold + 60.0 * (1.0 - gear_hold)
         lat_axis += int(_clamp(
-            pedal_now * 0.35 - bank * leak - sideways * 700.0
+            pedal_now * 0.25 - bank * leak - sideways * 700.0
             - roll_rate_now * 120.0,
             -4500.0, 4500.0))
         if not afcs_hover:
