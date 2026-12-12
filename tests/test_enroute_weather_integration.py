@@ -128,6 +128,23 @@ def test_enroute_weather_scan_is_capped_at_the_remaining_route():
     assert 20.0 < ahead_nm < 36.0
 
 
+def test_enroute_weather_scan_uses_the_destination_without_a_route():
+    """A direct VFR leg has no ``brain.route`` at all; that absence is not
+    licence to scan eighty miles beyond the airfield it is flying to."""
+    fo = _fo_weather_fixture()
+    fo.brain = SimpleNamespace(route=None, route_progress=None)
+    fo.session.destination = SimpleNamespace(
+        ident="EBSP", lat=50.4843, lon=5.9173)
+    state = SimpleNamespace(latitude=50.0393, longitude=5.4043,
+                            ground_speed_kt=70.0, has_position=True,
+                            track_true=60.0,
+                            distance_to=lambda lat, lon: 33.0)
+
+    _course, ahead_nm = fo._weather_route_scan_course(state, fo.session)
+
+    assert 30.0 < ahead_nm < 40.0
+
+
 def _fo_weather_fixture():
     fo = AutonomousFlight.__new__(AutonomousFlight)
     fo._is_helicopter = False

@@ -497,18 +497,23 @@ class WeatherOpsMixin:
                              or getattr(state, "heading_true", 0.0) or 0.0))
         ahead_nm = 80.0
         route = getattr(getattr(self, "brain", None), "route", None)
-        if route is None or not getattr(state, "has_position", False):
+        if not getattr(state, "has_position", False):
             return course, ahead_nm
         try:
             progress = getattr(getattr(self, "brain", None),
                                "route_progress", None)
-            if progress is None:
+            if progress is None and route is not None:
                 progress = route.progress(
                     state.latitude, state.longitude,
                     float(getattr(state, "ground_speed_kt", 0.0) or 0.0),
                     hint=getattr(session, "route_direct_index", -1))
             fix = getattr(progress, "to_fix", None) if progress is not None else None
             if fix is None:
+                # A direct VFR leg often has no route object at all. It
+                # still has a destination, and the scan horizon is that
+                # destination -- not the raw eighty-mile horizon that
+                # kept making the short EBSH-EBSP leg avoid weather far
+                # beyond it.
                 fix = self._direct_destination(route, session)
             if fix is not None:
                 from ...weather.enroute import bearing_deg
