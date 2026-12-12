@@ -725,8 +725,9 @@ class ApproachExecMixin:
             # law descended through the thousand-foot gate during the
             # intercept itself, so a normal visual join was a mandatory
             # go-around before the centreline had ever been reached.
-            # Hold what height remains until the line is made; above the
-            # gate the descent continues while the intercept is flown.
+            # Hold what height remains until the line is made to the
+            # stabilized-approach tolerance, with margin; above the gate
+            # the descent continues while the intercept is flown.
             track = (getattr(state, "track_true", None)
                      or getattr(state, "heading_true", 0.0) or 0.0)
             course_err = abs((rwy_hdg - track + 540.0) % 360.0 - 180.0)
@@ -735,8 +736,8 @@ class ApproachExecMixin:
                     self.state.runway_lat, self.state.runway_lon) * 1852.0
             except Exception:
                 to_go_m = 0.0
-            line_limit = max(50.0, to_go_m * 0.06)
-            established = course_err <= 20.0 and abs(offset) <= line_limit
+            line_limit = max(25.0, to_go_m * 0.05)
+            established = course_err <= 10.0 and abs(offset) <= line_limit
             height_above_field = (getattr(state, "altitude_ft", 0.0)
                                   or 0.0) - field_elev
             if height_above_field <= 0.0:

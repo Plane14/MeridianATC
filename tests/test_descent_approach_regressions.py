@@ -290,6 +290,14 @@ def test_a_visual_final_holds_circuit_height_until_the_line_is_made():
     assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == 0.0
 
 
+def test_a_visual_final_waits_out_the_last_intercept_degrees():
+    """Twenty degrees is close enough to be joining, but not close enough
+    to satisfy the fifteen-degree stabilized-approach alignment check."""
+    fo, state = _visual_final_fixture(course_err=12.0)
+    assert fo._fly_visual_final(state) is True
+    assert fo._apply_flight_director.call_args.kwargs["vs_fpm"] == 0.0
+
+
 def test_a_visual_final_descends_once_established():
     fo, state = _visual_final_fixture(course_err=8.0)
     assert fo._fly_visual_final(state) is True
