@@ -286,6 +286,7 @@ def main():
     # apt.dat is on disk. Preload the fields in the scenario so complex
     # airports exercise the same taxi routing the live X-Plane path uses
     # instead of the runway-centroid fallback.
+    ground_layouts = {}
     try:
         from meridianatc.integrations.xpground import XPlaneGround
         ground = XPlaneGround()
@@ -296,6 +297,7 @@ def main():
                 layout = ground.layout(ident)
                 if layout is not None:
                     engine._ground_ready[ident] = layout
+                    ground_layouts[ident] = layout
                     note(f"ground layout {ident}: {len(layout.stands)} stands, "
                          f"{len(layout.xy)} taxi nodes")
     except Exception as exc:
@@ -308,11 +310,23 @@ def main():
     start_lat = float(getattr(airport, "lat", 0.0) or 0.0)
     start_lon = float(getattr(airport, "lon", 0.0) or 0.0)
     start_elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    start_heading = 0.0
+    start_layout = ground_layouts.get(first["origin"])
+    if start_layout is not None and start_layout.stands \
+            and not args.start_offset_nm:
+        # The airport reference point is often grass or a runway at a large
+        # field. A validation departure starts where the live simulator
+        # would put it: on a stand connected to the taxi graph.
+        stand = start_layout.stands[0]
+        start_lat, start_lon = start_layout.to_latlon(stand.x, stand.z)
+        start_heading = stand.heading
+        note(f"start stand {stand.number or stand.index}: "
+             f"{start_lat:.5f},{start_lon:.5f} heading {start_heading:.0f}")
     if args.start_offset_nm:
         from meridianatc.navdata.build import project
         start_lat, start_lon = project(start_lat, start_lon, 45.0,
                                        args.start_offset_nm)
-    p = Plant(start_lat, start_lon, start_elev, 0.0, 0.0,
+    p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
               field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
     p.vref = vref_kt
     p.on_ground = True
