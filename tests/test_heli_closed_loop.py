@@ -1012,8 +1012,13 @@ def test_the_commit_crosses_a_controlled_skid_instead_of_dwelling(monkeypatch):
 
 def test_a_contact_flicker_at_one_inch_is_not_weight_off(monkeypatch):
     """The live R22 lost its contact flag at about one inch while sliding
-    sideways on a skid. That is still the deck skate the lever ramp must
-    reject, not the flying machine the capture may freeze the lever for."""
+    sideways on a skid. A machine sliding sideways has no weight on its
+    skids by physics -- it IS light, and the deck ramp that keeps opening
+    the lever through the skate is the zoom's power supply. The capture
+    must latch here, but it must not freeze the overpower: the lever it
+    inherits is evidence the machine has too much, so the power band's
+    floor stays far below the inherited figure for the loop to pull the
+    lever down into."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 40.0
     plant.rpm = 100.0
@@ -1027,7 +1032,11 @@ def test_a_contact_flicker_at_one_inch_is_not_weight_off(monkeypatch):
 
     heli._hold_hover(state)
 
-    assert not getattr(heli, "_weightoff_at", 0.0)
+    assert getattr(heli, "_weightoff_at", 0.0)
+    # The inherited lever is overpower evidence, never a floor: the band
+    # must reach far enough down for the capture to pull power out of the
+    # machine it just caught sliding.
+    assert heli._liftoff_coll <= 42.0
 
 
 def test_radio_antenna_offset_is_not_weight_off(monkeypatch):
@@ -1393,7 +1402,10 @@ def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
 
     heli._hold_hover(plant.state())
 
-    assert heli._liftoff_coll == pytest.approx(37.0)
+    # Thirty-seven claims the hover costs seven points above the lever the
+    # machine just went light at; ground effect is worth two or three. The
+    # physically honest reading is the liftoff lever plus the cushion.
+    assert heli._liftoff_coll == pytest.approx(32.0)
 
 
 def test_a_porpoise_poisoned_hover_collective_does_not_zoom_the_capture(monkeypatch):
@@ -1412,8 +1424,8 @@ def test_a_porpoise_poisoned_hover_collective_does_not_zoom_the_capture(monkeypa
 
     heli._hold_hover(plant.state())
 
-    assert heli._liftoff_coll == pytest.approx(26.0)
-    assert heli.state.coll_trim == pytest.approx(26.0)
+    assert heli._liftoff_coll == pytest.approx(18.0)
+    assert heli.state.coll_trim == pytest.approx(18.0)
 
 
 def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):

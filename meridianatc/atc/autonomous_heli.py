@@ -3248,7 +3248,20 @@ class RotorcraftFlight:
         # commit logic exists for exactly the semi-contact regime it is
         # being handed, and the ramp's overshoot is the zoom every crash
         # trace shows in the first airborne seconds.
-        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)             or (not on_now and vs_now > 40.0)             or (height > 0.3 and vs_now > 30.0)
+        # The skate is weight-off evidence too. A light machine goes
+        # light-on-skids for whole seconds below every height and rate
+        # threshold above, and the deck ramp keeps opening the lever for
+        # the entire skate -- the live R22 left the ground effect band
+        # at better than thirty per cent against a seventeen-per-cent
+        # hover, which is the zoom no capture can buy back. The latch
+        # cost of a false positive is already owned below: a machine
+        # that settles back to the deck without a climb abandons the
+        # latch and the ramp resumes, so the only thing an early latch
+        # can waste is a second of pull.
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0) \
+            or (not on_now and vs_now > 40.0) \
+            or (height > 0.3 and vs_now > 30.0) \
+            or (not on_now and height > 0.05)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -3362,11 +3375,18 @@ class RotorcraftFlight:
             # just left the skids at was learned inside the porpoise,
             # where the up-ratchet biases every mean high, and reflooring
             # the capture at it is the zoom the live R22 keeps dying in.
-            if 18.0 < learned < 65.0:
-                proven = max(pos + 3.0, min(learned, pos + 10.0))
-            else:
-                proven = pos + 5.0
-            proven = _clamp(proven, 18.0, 55.0)
+            # The margin above the lever the machine just went light at
+            # is the zoom's seed corn: a machine light on its skids has
+            # BY PHYSICS already reached the in-ground-effect hover
+            # figure, and anything above it is overpower the capture then
+            # owns. The few points the climb out of the cushion costs is
+            # all the margin physics admits; the rest is what the trim
+            # integrator is for. The live R22's capture proved the shape
+            # of the failure: a poisoned forty-per-cent inference floored
+            # the power band at thirty-four, and the machine climbed for
+            # twenty minutes at +400 fpm with the lever frozen on it.
+            proven = learned if 15.0 < learned < pos + 4.0 else pos + 2.0
+            proven = _clamp(proven, 15.0, 55.0)
             self._liftoff_coll = proven
             # The poisoned store is corrected, the honest one is not
             # touched: a learned figure inside the ground-effect band of
@@ -3602,7 +3622,15 @@ class RotorcraftFlight:
                 # Six under the proven liftoff figure still sells no
                 # starvation: ground effect is worth a couple per cent,
                 # never six.
-                power_floor = max(12.0, float(self._liftoff_coll) - 6.0)
+                # Nor may the floor itself be the overpower: a liftoff
+                # figure captured late in the ramp is a machine already
+                # sliding or climbing at too much lever, and flooring the
+                # band just under it is the zoom with a legalistic face.
+                # Fifteen per cent is below every airframe's honest hover
+                # and high enough that the rotor is never unloaded in
+                # flight; the trim integrator owns everything above it,
+                # which is what proportional-integral control is for.
+                power_floor = max(10.0, min(15.0, float(self._liftoff_coll) - 6.0))
                 trim = _clamp(trim + itrim, power_floor, hard_cap)
                 self._capture_vs_trim = trim
                 # Rotor collective is not a speed brake: most of the
