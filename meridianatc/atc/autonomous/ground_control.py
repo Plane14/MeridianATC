@@ -741,11 +741,16 @@ class GroundControlMixin:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
         if state.on_ground and not castor \
-                and not (brake_turn or commit or abs(err) >= 45.0):
+                and not (brake_turn or commit or abs(err) >= 45.0
+                         or (abs(err) >= 20.0 and gs < 8.0)):
             # Straight and gently curved taxiway does not take large
             # nosewheel angles. At ten knots 0.18 of the Baron's
             # forty-degree steering is already seven degrees at the
-            # wheel; the old law could command twice that for a
+            # wheel; a walking-pace error past twenty degrees is not
+            # tracking though -- it is the corner itself, and capping
+            # the wheel there is what wedged the live Baron in the
+            # 24/India line-up pivot for five minutes.
+            # The old law could command twice that for a
             # twenty-degree correction and start the next overshoot.
             tracking_cap = max(
                 0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
@@ -953,15 +958,36 @@ class GroundControlMixin:
                 # breakaway power the type actually asks for.
                 breakaway = min(breakaway, 0.25 if castor else 0.40)
             want = max(want, breakaway)
+        # The pivot deadlock, watched live on the Baron at ELLX 24/India
+        # and on the C750 in the plant: nosewheel cocked for the turn,
+        # power capped for the corner, speed target a crawl -- and the
+        # sideways scrub of the steered tyre at walking pace exactly
+        # balances the little power the turn is allowed. The airframe
+        # rotates at a tenth of a degree a second for ever, every
+        # protection satisfied: it is not soft ground, not a swing, not
+        # a pivot fast enough to reset the stuck clock. A pilot does not
+        # balance there -- the power comes in, the aeroplane rolls at a
+        # brisk walk, and the momentum is what the steering answers to.
+        # When the turn measurably is not happening -- error held, no
+        # yaw rate, no roll, all sustained -- the floor is rolling speed
+        # and the ceiling comes off until the nose is moving again.
+        turn_stalled = False
+        if state.on_ground and not castor and target_kt > 0.0 \
+                and abs(err) > 15.0 and gs < 2.0:
+            if abs(rate) < 0.6:
+                since = getattr(self, "_turn_stall_since", 0.0)
+                if not since:
+                    self._turn_stall_since = time.monotonic()
+                elif time.monotonic() - since > 8.0:
+                    turn_stalled = True
+            else:
+                self._turn_stall_since = 0.0
+        else:
+            self._turn_stall_since = 0.0
+        if turn_stalled:
+            target_kt = max(target_kt, 5.5)
+            want = max(want, 0.55)
         if probe:
-            # A lever that already failed to move the aeroplane is not
-            # asked again: each probe wants more, walked up faster than
-            # a pull-away's hand would move it, so a heavy or a sticky
-            # pair of tyres finds its breakaway rather than dying at the
-            # same setting every half minute. Bogged on a corner or off
-            # the pavement's edge the ask climbs to the stop itself --
-            # a probe that never reaches full travel is a mired
-            # aeroplane kept for ever.
             probe_want = self._breakaway_lever() + 0.15 * probe
             if tight_turn:
                 # The tight-turn ceiling is the first ask, not the answer
