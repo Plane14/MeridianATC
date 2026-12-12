@@ -2435,6 +2435,7 @@ class RotorcraftFlight:
         prev_att = getattr(self, "_att_at", 0.0)
         pitch_rate = 0.0
         bank_rate = 0.0
+        dt_att = 0.0
         if prev_att and now_att > prev_att:
             dt_att = max(0.05, now_att - prev_att)
             if getattr(self, "_pitch_last", None) is not None:
@@ -2483,13 +2484,26 @@ class RotorcraftFlight:
                     # the disc pointed aft even with forward cyclic, which is
                     # precisely the backward-accelerating liftoff the live R22
                     # showed. Drift offsets ride on the bounded posture.
-                    if getattr(self, "_hang_pitch", None) is None:
-                        self._hang_pitch = _clamp(pitch_now, -4.0, 8.0)
-                    hang = float(getattr(self, "_hang_pitch", 0.0) or 0.0)
-                    desired_pitch = hang + _clamp(
-                        (measured - ias_target) * 0.9, -8.0, 8.0)
-                    axis = ((desired_pitch - pitch_now) * 120.0
+                    desired_pitch = _clamp(
+                        (measured - ias_target) * 0.9 + 1.0, -6.0, 5.0)
+                    # Flapback is a continuous moment, so the hover owes a
+                    # continuous forward-stick DC. A pure proportional loop
+                    # can only make that DC out of steady-state error: the
+                    # live handoff equilibrium was thirty-to-fifty degrees
+                    # nose-up because that is the error a gain of a
+                    # hundred-twenty needs to equal the trim. The capture
+                    # already learned the figure -- carry it in and keep
+                    # integrating it here, instead of paying the nose for
+                    # it a second time.
+                    trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
+                    axis = (trim
+                            + (desired_pitch - pitch_now) * 120.0
                             - pitch_rate * 100.0)
+                    trim_dt = max(0.0, min(0.2, dt_att)) if dt_att else 0.0
+                    if trim_dt and abs(pitch_rate) < 10.0:
+                        self._capture_pitch_trim = _clamp(
+                            trim + (desired_pitch - pitch_now) * 45.0 * trim_dt,
+                            -6500.0, 1000.0)
                 elif self._use_pids:
                     axis = (base - self._pid("cyclic")
                             .update(err, measurement=measured))
