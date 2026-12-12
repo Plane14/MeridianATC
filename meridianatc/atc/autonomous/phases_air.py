@@ -387,8 +387,19 @@ class PhasesAirMixin:
                                             * self.CORNER_BRAKE_KT_M)
                             break
             d.parking_brake(False)
-            self._steer(state, steer_hdg, lineup_kt,
-                        brake_turn=turn_need > 45.0)
+            from .. import tailwheel as _tw
+            if not _tw.is_castoring(state) \
+                    and abs(err["offset_m"]) <= self._runway_half_m() + 5.0:
+                # On or near the pavement the line-up belongs to the
+                # dedicated capture controller: two fixed references --
+                # the runway heading and the centreline -- rather than
+                # the pursuit point the general servo orbits inside the
+                # runway's width. Castering gear keeps the servo its
+                # brake-and-override technique was written for.
+                self._lineup_steer(state, err["correction_deg"])
+            else:
+                self._steer(state, steer_hdg, lineup_kt,
+                            brake_turn=turn_need > 45.0)
             # "Lined up" means on the paint, not merely on the pavement:
             # within a few metres of the centreline and a few degrees of
             # the heading. The old gate -- inside the strip's own

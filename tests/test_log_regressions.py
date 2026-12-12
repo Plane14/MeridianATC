@@ -2340,6 +2340,7 @@ def _lineup_flight(performance=None):
     flight._runway_blocked = lambda *a, **k: False
     flight._runway_inbound = lambda *a, **k: False
     flight._steer = Mock()
+    flight._lineup_steer = Mock()
     return flight
 
 
@@ -2378,8 +2379,8 @@ def test_lined_up_nearly_steers_at_taxi_speed():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=191.0, ground_speed_kt=3.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert called.args[2] <= 4.0
+    flight._lineup_steer.assert_called()
+    flight._steer.assert_not_called()
 
 
 def test_the_connector_leg_runs_at_taxi_speed():
@@ -2443,9 +2444,9 @@ def test_a_finished_lineup_path_is_a_latch_not_a_waypoint():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=6.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    wanted = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
-    assert abs(wanted) < 45.0
+    flight._lineup_steer.assert_called()
+    correction = flight._lineup_steer.call_args.args[1]
+    assert abs(correction) <= 35.0
 
 
 def test_reaching_the_paths_end_on_the_pavement_latches_done():

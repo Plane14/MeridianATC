@@ -1114,6 +1114,74 @@ class GroundControlMixin:
                 d.brakes(brake)
 
 
+    def _lineup_steer(self, state, correction_deg: float) -> None:
+        """Confined-area line-up controller for steerable-gear aircraft.
+
+        The general taxi servo cannot close this capture: its pursuit
+        target keeps moving as the airframe rotates beside the line, the
+        patchwork of corner, weave, commit and soft-ground protections
+        then balances power against the scrub of the cocked nosewheel,
+        and the aeroplane either pivots at a tenth of a degree a second
+        for ever -- the live Baron at ELLX 24/India -- or spins through
+        the runway heading once the deadlock breaks. A pilot lines up on
+        two fixed references, not a moving point: the runway heading,
+        and the centreline drifting closer under the wing. This is that
+        controller. The heading capture is a proportional rate command:
+        the ask bleeds away as the error closes, so the nose arrives
+        without the overshoot the bang-bang laws buy.
+        """
+        d = self.director
+        d.parking_brake(False)
+        self._prop_levers()
+        hdg = state.heading_true or 0.0
+        rwy = float(self.state.runway_heading or 0.0)
+        gs = float(state.ground_speed_kt or 0.0)
+        err_rwy = heading_error_deg(rwy, hdg)
+        corr = max(-35.0, min(35.0, correction_deg))
+        if abs(err_rwy) > 20.0:
+            # Capture the runway heading first; the centreline offset is
+            # bought after the nose points down the pavement, exactly as
+            # a pilot squares the turn before drifting to the line.
+            corr *= 0.3
+        want_hdg = (rwy + corr) % 360.0
+        err = heading_error_deg(want_hdg, hdg)
+        rate = self._turn_rate(hdg)
+        # Proportional rate command, capped at a brisk walking turn: the
+        # capture exponential is built in -- a small error is a small
+        # rate ask, so the swing dies on the mark instead of crossing
+        # it. The counter-pedal falls out of the same equation: error
+        # nearly closed but still swinging is a negative rate error.
+        want_rate = max(-5.0, min(5.0, err * 0.4))
+        authority = max(4.0, self._yaw_authority_at(gs))
+        pedal = max(-0.5, min(0.5, (want_rate - rate) * 1.5 / authority))
+        if abs(err) < 1.2 and abs(rate) < 1.0:
+            pedal = 0.0
+        prev_pedal = getattr(self, "_pedal_out", 0.0)
+        step = max(-self._PEDAL_SLEW * 2.0,
+                   min(self._PEDAL_SLEW * 2.0, pedal - prev_pedal))
+        pedal = self._pedal_out = prev_pedal + step
+        sent = pedal * self._pedal_dir()
+        d.rudder(sent)
+        d.steering(sent * _nws_fade(gs))
+        # Rolling speed is the steering's authority: too slow and the
+        # nosewheel's scrub is a brake, which is the deadlock this
+        # controller exists to end. The capture gets a brisk walk;
+        # nearly squared away the speed comes back to a creep so the
+        # numbers are not run through.
+        target_kt = 3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0 else 5.0
+        if gs < target_kt - 1.0:
+            want = 0.35
+        elif gs > target_kt + 2.0:
+            want = 0.0
+        else:
+            want = 0.18
+        lever = self._slew_lever(want, up_per_s=0.20, down_per_s=0.40)
+        d.throttle(lever)
+        log.info(
+            "lineup steer: hdg %.0f want %.0f err %+.0f rate %+.1f "
+            "pedal %+.2f gs %.1f corr %+.0f",
+            hdg, want_hdg, err, rate, sent, gs, corr)
+
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""
         d = self.director
