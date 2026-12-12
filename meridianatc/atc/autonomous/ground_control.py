@@ -1159,7 +1159,7 @@ class GroundControlMixin:
         # rate ask, so the swing dies on the mark instead of crossing
         # it. The counter-pedal falls out of the same equation: error
         # nearly closed but still swinging is a negative rate error.
-        want_rate = max(-5.0, min(5.0, err * 0.4))
+        want_rate = max(-9.0, min(9.0, err * 0.5))
         authority = max(4.0, self._yaw_authority_at(gs))
         pedal = max(-0.5, min(0.5, (want_rate - rate) * 1.5 / authority))
         if abs(err) < 1.2 and abs(rate) < 1.0:
@@ -1176,7 +1176,8 @@ class GroundControlMixin:
         # controller exists to end. The capture gets a brisk walk;
         # nearly squared away the speed comes back to a creep so the
         # numbers are not run through.
-        target_kt = 3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0 else 5.0
+        target_kt = (3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0
+                     else 7.0 if abs(err_rwy) > 30.0 else 5.0)
         if gs < target_kt - 1.0:
             want = 0.35
         elif gs > target_kt + 2.0:
