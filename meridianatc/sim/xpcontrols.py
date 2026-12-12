@@ -51,7 +51,11 @@ VARIABLES = {
     "AUTOPILOT VERTICAL HOLD VAR": (AP + "vvi_dial_fpm", -20000, 20000, 1),
     "AUTOPILOT AIRSPEED HOLD VAR": (AP + "airspeed_dial_kts", 0, 2000, 1),
     "AUTOPILOT MACH HOLD VAR": (AP + "airspeed_dial_kts_mach", 0, 5, 1),
-    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_command_bars_pilot", 0, 1, 1),
+    # The mode switch itself, not merely the command-bar display: the
+    # bars can be visible while the FD mode remains off, and X-Plane's
+    # servos refuse to engage from that state. Zero/one/two is the
+    # cockpit switch's own enum (off / FD / FD plus servos).
+    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_mode", 0, 2, 1),
 }
 BUGS = {
     "AP_HEADING_BUG_SET_EX1": ("AUTOPILOT HEADING LOCK DIR", 360 / 16384),
@@ -441,6 +445,16 @@ class XPlaneControls:
             return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
+        if name == "AUTOPILOT FLIGHT DIRECTOR ACTIVE":
+            if value not in (0, 1):
+                return False
+            if value:
+                # The mode dataref is labelled writable, but the running
+                # simulator does not honour the write on the custom light
+                # autopilots; the explicit panel command does. Without it
+                # the later servos_on command is a no-op from FD-off.
+                return self.source._command("sim/autopilot/fdir_on")
+            return self.source._dref(AP + "flight_director_mode", 0)
         if name == "AUTOPILOT MASTER":
             return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
         if name == "AUTOPILOT THROTTLE ARM":
