@@ -3310,11 +3310,23 @@ class RotorcraftFlight:
                 lever = lever + _clamp(target - lever,
                                        -slew_dn, slew_up)
                 yaw_rate_now = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
-                if abs(yaw_rate_now) > 35.0 and height < 30.0:
+                # Unloading the rotor is the last resort for a developed
+                # spin, not the answer to the ordinary torque transient of
+                # the skids coming free. That transient can exceed fifty
+                # degrees a second for a few tenths even while the pedal
+                # loop is already halving it; cutting collective there is
+                # what dropped the otherwise converging live R22 back onto
+                # the skids. Demand either truly violent rate immediately
+                # or a high rate sustained long enough to prove the damper
+                # is losing it.
+                spin_rate = abs(yaw_rate_now)
+                spin_fast = spin_rate > 45.0 and height < 30.0
+                if spin_fast:
                     fast_since = float(getattr(self, "_spin_fast_since", 0.0) or 0.0)
                     if not fast_since:
                         fast_since = self._spin_fast_since = now
-                    if now - fast_since > 0.35:
+                    sustain = 0.2 if spin_rate > 90.0 else 1.0
+                    if now - fast_since > sustain:
                         self._spin_unload = True
                 else:
                     self._spin_fast_since = 0.0

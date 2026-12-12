@@ -1030,10 +1030,14 @@ def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):
     heli._hold_hover(state)
     assert not getattr(heli, "_spin_unload", False)
 
-    state.yaw_rate_degs = 40.0
+    state.yaw_rate_degs = 50.0
     heli._hold_hover(state)
     assert not getattr(heli, "_spin_unload", False)
 
     clock[0] += 0.4
+    heli._hold_hover(state)
+    assert not getattr(heli, "_spin_unload", False)
+
+    clock[0] += 0.7
     heli._hold_hover(state)
     assert heli._spin_unload
