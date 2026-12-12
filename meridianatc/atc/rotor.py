@@ -65,7 +65,7 @@ class RotorSpeedGovernor:
         self._last_correction = 0.0
 
     def update(self, base: float, rpm_pct: float, dt: float,
-               *, collective_pct: float = 50.0) -> RotorGovernorOutput:
+               *, collective_pct: float = 5.0) -> RotorGovernorOutput:
         base = clamp(float(base), 0.0, 1.0)
         rpm = float(rpm_pct or 0.0)
         dt = clamp(float(dt or 0.0), 0.0, 5.0)
@@ -77,8 +77,14 @@ class RotorSpeedGovernor:
         error = self.target_pct - rpm
         feedback_error = 0.0 if abs(error) <= self.deadband_pct else error
         proportional = self.proportional * feedback_error
+        # Feedforward is rotor load, not displacement around an arbitrary
+        # mid-stick: flat pitch is the zero-load reference and every bit of
+        # collective above it needs power before Nr has time to droop. The
+        # old 50-per-cent reference actually subtracted power through the
+        # real hover band of a light piston helicopter whose liftoff lever
+        # is in the thirties.
         feedforward = (self.feedforward
-                       * clamp((collective_pct - 50.0) / 10.0, -2.0, 2.0))
+                       * clamp((collective_pct - 5.0) / 10.0, 0.0, 3.0))
         prev_trim = self.trim
         integrated = False
         if feedback_error and rpm < self.max_pct and rpm > self.min_pct:

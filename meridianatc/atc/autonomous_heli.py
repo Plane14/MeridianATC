@@ -667,6 +667,24 @@ class RotorcraftFlight:
 
     def _send_tail_rotor(self, pedal: int) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
+        pedal = int(_clamp(int(pedal), -AXIS_MAX, AXIS_MAX))
+        # The pedal is a physical control, not a relay: the capture loop
+        # can legitimately ask for a large correction, but reversing most
+        # of the pedal travel inside one 50 ms tick only excites the yaw
+        # axis it is trying to damp. The first command in a run is
+        # allowed through whole (it carries the anti-torque feedforward);
+        # subsequent travel is slewed at roughly three quarters of full
+        # pedal per second, still brisk for a pilot's foot but no longer
+        # a bang-bang input.
+        now = time.monotonic()
+        last = getattr(self, "_pedal_output", None)
+        last_at = getattr(self, "_pedal_output_at", None)
+        if last is not None and last_at is not None:
+            travel = int(24000.0 * max(0.01, min(0.2, now - float(last_at))))
+            pedal = int(_clamp(pedal, int(last) - travel,
+                               int(last) + travel))
+        self._pedal_output = pedal
+        self._pedal_output_at = now
         if self._send(PEDAL_SET, pedal):
             return
         if isinstance(getattr(self, "sim", None), SimConnectSource):
@@ -1452,6 +1470,11 @@ class RotorcraftFlight:
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
             self._send(CYCLIC_LAT_SET, self._lateral_trim_axis(state))
             self._hold_deck_heading(state)
+            # Low Nr is exactly when the software governor must keep running.
+            # Returning without it left the one-shot start throttle frozen:
+            # the R22 sat at 99% forever, and any droop that re-entered this
+            # branch switched its own corrective power off.
+            self._govern_deck_throttle(state)
             return
         self._checklist("taxi")
         if on_ground:
@@ -2220,18 +2243,16 @@ class RotorcraftFlight:
                     # accelerate back against the drift; rate damping then
                     # captures it without the old dead handoff to a
                     # proportional-only 30-axis/kt law.
-                    # The reference is the learned hang, not level: the
-                    # fuselage is a pendulum slung under the mast, and
-                    # every capture trace shows it wants ten-to-twenty
-                    # degrees nose-up in these airframes. Correcting the
-                    # pose toward zero is the pilot-induced oscillation
-                    # the pendulum doctrine already cost crashes to
-                    # learn -- and the handoff out of the capture was
-                    # dropping exactly that doctrine, so the fight began
-                    # precisely as the hover started. Drift offsets ride
-                    # on top of the posture the airframe itself chose.
+                    # The reference is the learned hover posture, bounded to
+                    # the few degrees of nose-up a light helicopter actually
+                    # carries in a hover. The deck pivot's fifteen-to-twenty
+                    # degree pose is not that posture: the skids are reacting
+                    # much of the moment there. Adopting it airborne leaves
+                    # the disc pointed aft even with forward cyclic, which is
+                    # precisely the backward-accelerating liftoff the live R22
+                    # showed. Drift offsets ride on the bounded posture.
                     if getattr(self, "_hang_pitch", None) is None:
-                        self._hang_pitch = _clamp(pitch_now, -8.0, 22.0)
+                        self._hang_pitch = _clamp(pitch_now, -4.0, 8.0)
                     hang = float(getattr(self, "_hang_pitch", 0.0) or 0.0)
                     desired_pitch = hang + _clamp(
                         (measured - ias_target) * 0.9, -8.0, 8.0)
@@ -2411,9 +2432,9 @@ class RotorcraftFlight:
                 # five times the flat-pitch figure before the skids unloaded,
                 # beyond any tail rotor. Keep the correction bounded in the
                 # band where a real governor is progressive.
-                proportional=0.006, trim_rate=0.001,
-                feedforward=0.010, max_corr=0.25,
-                correction_rate=0.03)
+                proportional=0.018, trim_rate=0.004,
+                feedforward=0.020, max_corr=0.30,
+                correction_rate=0.08)
         return self._governor
 
     def _is_turbine(self, state) -> bool:
@@ -2538,7 +2559,17 @@ class RotorcraftFlight:
         nr_min = self._limits.nr_min_pct or 90.0
         nr_max = self._limits.nr_max_pct or 104.0
         if self.state.stage != "autorotate" and 40.0 < rpm < nr_min:
-            self._collective(max(0.0, self.state.coll_trim - 12.0))
+            # Down-collective is the right answer to a bogging rotor, but
+            # a fixed twelve-point step for being a fraction below the
+            # power-on floor is an envelope oscillation of its own: the
+            # hover loop immediately asks for the pitch back, the droop
+            # watch strips it again, and the aircraft porpoises into the
+            # ground while the slower throttle governor never gets a clean
+            # rotor to recover. Scale the unload to the deficit: a deep
+            # droop still gets the full step, a marginal one only relief.
+            deficit = nr_min - rpm
+            relief = min(12.0, max(2.0, deficit * 3.0))
+            self._collective(max(0.0, self.state.coll_trim - relief))
             coll_overrode = True
             if self._nr_warned != "droop":
                 self._nr_warned = "droop"
@@ -3227,8 +3258,17 @@ class RotorcraftFlight:
                     # is what turns a firm arrival into dynamic rollover.
                     floor = 5.0 if height < 1.5 else 25.0
                     lever = min(lever, max(floor, lever - 25.0 * dt_coll))
-                    quiet = (abs(yaw_rate_now) < 5.0 and abs(pitch) < 8.0
-                             and abs(bank) < 8.0)
+                    # The unload exists to stop feeding a spin. Requiring
+                    # the fuselage already to be level before reopening the
+                    # lever is a catch-22: at flat pitch the rotor has no
+                    # cyclic authority with which to level it. The live R22
+                    # stopped translating, then rolled over at five per cent
+                    # collective while the latch waited for the bank the dead
+                    # rotor could not correct. Rotational quiet is the release;
+                    # the attitude itself is corrected once power returns.
+                    quiet = (abs(yaw_rate_now) < 5.0
+                             and abs(float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)) < 5.0
+                             and abs(float(getattr(state, "roll_rate_degs", 0.0) or 0.0)) < 5.0)
                     if quiet:
                         since = float(getattr(self, "_spin_quiet_since", 0.0) or 0.0)
                         if not since:
@@ -3297,39 +3337,33 @@ class RotorcraftFlight:
                     unstable = (abs(pitch_rate) > 8.0 or abs(bank_rate) > 8.0
                                 or abs(yaw_rate_now) > 8.0
                                 or getattr(self, "_spin_unload", False))
-                    # The fuselage hangs from the mast: at weight-off it
-                    # rotates to whatever attitude the CG dictates, and
-                    # that rotation is not a disturbance to correct -- it
-                    # is the pendulum finding its hang angle. Forcing the
-                    # deck attitude (or zero) in these seconds means tilting
-                    # the disc against the swing, which is the pilot-induced
-                    # oscillation every crash trace shows. While the rates
-                    # are large, damp the rates only -- zero position
-                    # correction -- and once the disc is quiet, learn the
-                    # attitude the airframe settled at as the hang reference
-                    # and fly drift offsets from there. The R22 hangs
-                    # nose-up; the correct answer is to let it.
+                    # The fuselage hangs from the mast, so ordinary small-angle
+                    # swing is damped rather than position-corrected. That is
+                    # not licence to adopt the deck pivot's large nose-up pose:
+                    # once airborne, that pose points the disc aft and is the
+                    # backward acceleration itself. Rates still lead, but the
+                    # reference is bounded to a real hover posture.
                     hang_pitch = getattr(self, "_hang_pitch", None)
                     if unstable:
                         if hang_pitch is None:
-                            desired_pitch = pitch
-                            desired_bank = bank
+                            # Rate damping owns the ordinary swing, but an
+                            # attitude already outside the bounded hover
+                            # posture is not a swing to tolerate: it is the
+                            # disc accelerating the machine sideways or aft.
+                            desired_pitch = _clamp(pitch, -4.0, 8.0)
+                            desired_bank = _clamp(bank, -8.0, 8.0)
                         else:
                             desired_pitch = float(hang_pitch)
                             desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
                     else:
-                        # The hang window is the physics, measured: the
-                        # step-response on the live airframe shows the
-                        # fuselage rotating to sixteen degrees nose-up on
-                        # the skids and STOPPING there, pitch rate zero,
-                        # stable through the whole pull -- it is the
-                        # pendulum equilibrium of this airframe, not a
-                        # divergence. A six-degree acceptance fights the
-                        # airframe's own posture for the whole capture.
-                        # What the control owes is the DISC, not the
-                        # fuselage: the rates stay damped hard, and only a
-                        # rotation past the low twenties is a departure
-                        # rather than a hang.
+                        # The deck pivot's fifteen-to-twenty degree pose is
+                        # contact physics, not the free hover: the skids are
+                        # reacting much of the moment. Treating it as the
+                        # airborne hang leaves the mast/disc pointed aft and
+                        # the machine accelerating backwards even while the
+                        # cyclic is already forward. The learned airborne
+                        # posture is therefore bounded to the few degrees a
+                        # light helicopter actually carries in a hover.
                         if hang_pitch is None:
                             # The first quiet sample is not yet a hang:
                             # adopt the settled attitude only after the
@@ -3348,19 +3382,20 @@ class RotorcraftFlight:
                                     since = self._hang_quiet_since = now
                                 if now - since > 0.8:
                                     self._hang_pitch = hang_pitch = _clamp(
-                                        pitch, -8.0, 22.0)
+                                        pitch, -4.0, 8.0)
                                     self._hang_bank = _clamp(bank, -8.0, 8.0)
                             else:
                                 self._hang_quiet_since = 0.0
                         if hang_pitch is not None:
                             self._hang_pitch = hang_pitch = _clamp(
                                 float(hang_pitch) + (pitch - float(hang_pitch)) * 0.02,
-                                -8.0, 22.0)
+                                -4.0, 8.0)
                             self._hang_bank = _clamp(
                                 float(getattr(self, "_hang_bank", 0.0) or 0.0)
                                 + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
                                 -8.0, 8.0)
-                        desired_pitch = float(hang_pitch or 0.0)                             + _clamp(forward * 0.9, -6.0, 6.0)
+                        desired_pitch = (float(hang_pitch or 0.0)
+                                         + _clamp(forward, -8.0, 8.0))
                         # The lateral reference while the hang is still
                         # unknown is the pose the machine is already in --
                         # never zero. A single-rotor fuselage hangs tilted
@@ -3454,10 +3489,16 @@ class RotorcraftFlight:
                     # both at once. The full positional stays on the
                     # settle clock, the pendulum question.
                     lat_axis = self._lateral_trim_axis(state) + int(_clamp(
-                        pedal_now * 0.06
-                        - bank * 55.0
+                        pedal_now * 0.15
+                        - bank * 65.0
+                        # Anti-drift is needed from the first airborne
+                        # flicker, before the pendulum-attitude answer is
+                        # allowed to close. The live R22 otherwise had
+                        # eight knots of sideways motion by the time the
+                        # fade-in let the loop see it.
+                        + _clamp(-sideways * 90.0, -900.0, 900.0)
                         + (desired_bank - bank) * 70.0 * settle
-                        - bank_rate * 110.0,
+                        - bank_rate * 125.0,
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now

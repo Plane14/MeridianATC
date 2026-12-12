@@ -395,6 +395,17 @@ def test_a_cold_start_still_opens_the_throttle(monkeypatch):
     assert (ENGINE_START, 1) in plant.sent
 
 
+def test_the_spool_gate_keeps_the_rotor_governor_alive(monkeypatch):
+    """The live R22 sat at 99% Nr forever: entering the low-rpm gate
+    returned before the only code that could correct the low rpm."""
+    from meridianatc.atc.autonomous_heli import HELI_THROTTLE_SET
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.rpm = 99.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._hover(plant.state())
+    assert any(name == HELI_THROTTLE_SET for name, _value in plant.sent)
+
+
 def test_hover_readiness_gates_do_not_silence_deck_antitorque(monkeypatch):
     """LOWS live/S76: the eight-second hover readiness wait let torque yaw
     build before the first pedal write; the wait is for lifting, not yaw."""
@@ -771,6 +782,46 @@ def test_weightoff_capture_arrests_forward_translation(monkeypatch):
     assert plant.cyc_long > 100
 
 
+def test_the_deck_pivot_pose_is_not_adopted_as_the_hover_pose(monkeypatch):
+    """The live R22 pivoted to sixteen degrees on its skids, then accelerated
+    backwards once airborne. Contact physics is not the free hover posture."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 60.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.pitch_deg = 16.0
+    state.bank_deg = 0.0
+    heli._weightoff_at = clock[0] - 2.0
+    heli._liftoff_coll = 60.0
+    heli._hang_quiet_since = clock[0] - 1.0
+    heli._hold_hover(state)
+    assert heli._hang_pitch is not None
+    assert heli._hang_pitch <= 8.0
+    assert plant.cyc_long < 0
+
+
+def test_spin_unload_releases_on_rotational_quiet_not_a_level_fuselage(monkeypatch):
+    """Once the spin has stopped, the lever must reopen so cyclic has the
+    rotor thrust needed to fix the bank. Waiting for bank first is a catch-22."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 40.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.pitch_deg = 16.0
+    state.bank_deg = 20.0
+    state.yaw_rate_degs = 0.0
+    state.pitch_rate_degs = 0.0
+    state.roll_rate_degs = 0.0
+    heli._weightoff_at = clock[0] - 2.0
+    heli._liftoff_coll = 40.0
+    heli._lift_coll = 15.0
+    heli._lift_coll_at = clock[0]
+    heli._spin_unload = True
+    heli._spin_quiet_since = clock[0] - 1.1
+    heli._hold_hover(state)
+    assert not heli._spin_unload
+
+
 def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     """LOWS live/31eaf026: after the skid touch the helicopter sat trapped
     at fifteen degrees. Drift and roll-rate damping are zero there; bank
@@ -867,3 +918,19 @@ def test_preflight_does_not_abandon_itself_by_starting_before_start(monkeypatch)
     heli._preflight(plant.state())
 
     assert asked == ["preflight"]
+
+
+def test_the_pedal_is_slewed_like_a_physical_control(monkeypatch):
+    """The live R22's capture reversed most of the pedal travel inside one
+    tick. That bang-bang input excited the yaw axis it was meant to damp."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+
+    heli._send_tail_rotor(10000)
+    first = plant.pedal
+    clock[0] += 0.05
+    heli._send_tail_rotor(-10000)
+
+    assert first == 10000
+    assert plant.pedal > 8000
+    assert plant.pedal < 9200

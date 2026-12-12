@@ -1197,3 +1197,14 @@ def test_rotorcraft_takeoff_rating_expires_after_five_minutes():
 
     assert fo._takeoff_rating_active(warm, 999.0)
     assert not fo._takeoff_rating_active(warm, 1001.0)
+
+
+def test_marginal_rotor_droop_unloads_in_proportion_not_in_one_large_step():
+    """The live R22 sat one per cent under the power-on floor while the
+    throttle governor was still recovering it. A fixed twelve-point
+    collective cut fought the hover loop and porpoised the aircraft into
+    the ground; marginal droop gets marginal relief."""
+    heli = _heli(type_code="R22")
+    heli._protect(AircraftState(on_ground=False, rotor_rpm_pct=100.0),
+                  vs=0.0, ias=20.0, agl=10.0)
+    assert heli._collective_last_pct == pytest.approx(47.0)
