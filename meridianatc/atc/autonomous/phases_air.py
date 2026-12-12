@@ -169,6 +169,10 @@ class PhasesAirMixin:
                                   and not probe.get("done"))
             far_with_a_route = route_live \
                 and abs(err["offset_m"]) > 40.0
+            if not lineup and far_with_a_route                     and getattr(self, "_lineup_synth", None) is None                     and not getattr(self, "_paint_wait_logged", False):
+                self._paint_wait_logged = True
+                log.info("lineup paint waiting: off %.0f route_live %s",
+                         err["offset_m"], route_live)
             if not lineup and not far_with_a_route:
                 # No paved connector in the plan -- an intersection
                 # joining the runway straight off the taxiway. Painted
@@ -201,6 +205,8 @@ class PhasesAirMixin:
                     synth = [(state.latitude, state.longitude),
                              join, down]
                     self._lineup_synth = synth
+                    log.info("lineup paint: off %.0f along %.0f intercept %.0f",
+                             err["offset_m"], err["along_m"], intercept_m)
                 lineup = list(synth)
                 lineup_is_synth = True
             on_path = False
@@ -225,7 +231,19 @@ class PhasesAirMixin:
                     lineup[-1][0], lineup[-1][1],
                     self.state.runway_lat, self.state.runway_lon,
                     self.state.runway_heading)["along_m"]
-                if err["along_m"] > end_along + 20.0:
+                near_start = auto_nav.haversine_nm(
+                    state.latitude, state.longitude,
+                    lineup[0][0], lineup[0][1]) * 1852.0 < 100.0
+                if err["along_m"] > end_along + 20.0 and not near_start:
+                    # ...but never an aeroplane still at the path's own
+                    # start. The hold short stands where the connector
+                    # begins, and a taxiway joining at an angle projects
+                    # its waiting point past the connector's end on the
+                    # centreline however little runway it has ever
+                    # touched -- the live Baron at India projected
+                    # ninety metres past from the bars, latched this
+                    # done the moment the line-up opened, and the paved
+                    # way in was never walked at all.
                     self._lineup_done = True
                 at = min(getattr(self, "_lineup_progress", 0),
                          len(lineup) - 2)
@@ -249,6 +267,20 @@ class PhasesAirMixin:
                     paved = auto_nav.path_steering(
                         state.latitude, state.longitude, lineup[at:],
                         lookahead_m=lookahead)
+                walk_key = (round(lineup[0][0], 5), round(lineup[0][1], 5),
+                            len(lineup), lineup_is_synth)
+                if getattr(self, "_walk_logged_on", None) != walk_key:
+                    self._walk_logged_on = walk_key
+                    log.info(
+                        "lineup walk: n %d synth %s hdg %s xt %s done %s "
+                        "along %.0f endalong %.0f ld %s",
+                        len(lineup), lineup_is_synth,
+                        paved.get("heading") if paved else None,
+                        round(paved.get("cross_track_m") or 0.0, 1)
+                        if paved else None,
+                        paved.get("done") if paved else None,
+                        err["along_m"], end_along,
+                        getattr(self, "_lineup_done", False))
                 if paved is not None \
                         and paved.get("heading") is not None \
                         and not paved.get("done") \
