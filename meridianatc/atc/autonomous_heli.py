@@ -960,12 +960,26 @@ class RotorcraftFlight:
         self.state.ias_approach_kt = (
             float(speeds.vapp or 0.0) or self._profile.ias_approach_kt)
         self.state.ias_cruise_kt = self._profile.ias_cruise_kt
+        # The airborne hand-off needs positive evidence of flight, not the
+        # absence of a ground flag: the simulator link reports connected
+        # before the first telemetry streams in, and the all-zeroes picture
+        # that arrives first -- no airspeed, no height, no weight-on-wheels
+        # answer -- matches the low-and-slow branch below. A flight begun
+        # against that picture skipped preflight, start and hover for a
+        # helicopter sitting dark on the ramp. Height or speed is what a
+        # hovering machine still owes the air; zero of both is the deck.
+        agl_now = float(getattr(state_now, "altitude_agl_ft", 0.0) or 0.0) \
+            if state_now is not None else 0.0
+        ias_now = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0) \
+            if state_now is not None else 0.0
+        airborne_evidence = agl_now > 1.0 or ias_now > 20.0
         if state_now is not None and getattr(state_now, "connected", False) \
-                and getattr(state_now, "on_ground", True) is False:
+                and getattr(state_now, "on_ground", True) is False \
+                and airborne_evidence:
             s_phase = str(getattr(getattr(session, "phase", None), "value", "") or "").lower()
             alt = float(getattr(state_now, "altitude_ft", 0.0) or 0.0)
-            agl = float(getattr(state_now, "altitude_agl_ft", 0.0) or 0.0)
-            ias = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0)
+            agl = agl_now
+            ias = ias_now
             if s_phase in ("approach", "landing"):
                 self._goto("approach")
             elif s_phase == "descent" or alt > self.state.cruise_alt_ft + 400.0:
@@ -3576,7 +3590,20 @@ class RotorcraftFlight:
                     itrim = 0.0
                 if itrim > 0.0 and trim >= hard_cap - 1.0:
                     itrim = 0.0
-                trim = _clamp(trim + itrim, 25.0, hard_cap)
+                # The floor is a share under the liftoff figure, not a
+                # constant: twenty-five per cent is below the hover power
+                # of the heavy types the starvation rule was written from,
+                # but the R22 flies the hover at seventeen-to-twenty -- a
+                # 25% floor IS five-to-eight per cent of permanent excess
+                # power there, which is a +300 fpm climb that no vertical
+                # loop can ever capture against. The live flight proved it:
+                # lever frozen at the floor, still climbing through six
+                # hundred feet with the attitude capture otherwise stable.
+                # Six under the proven liftoff figure still sells no
+                # starvation: ground effect is worth a couple per cent,
+                # never six.
+                power_floor = max(12.0, float(self._liftoff_coll) - 6.0)
+                trim = _clamp(trim + itrim, power_floor, hard_cap)
                 self._capture_vs_trim = trim
                 # Rotor collective is not a speed brake: most of the
                 # vertical-speed error is energy already in the airframe,
@@ -3592,7 +3619,7 @@ class RotorcraftFlight:
                     prop = 0.0
                 if prop > 0.0 and wo_at and now - wo_at < 1.5:
                     prop = 0.0
-                target = max(25.0, min(hard_cap, trim + prop))
+                target = max(power_floor, min(hard_cap, trim + prop))
                 # The PI shapes the target; the lever still never steps.
                 # Pilot-rate travel reaches the correction in a fraction
                 # of a second -- two orders faster than the nine-second
