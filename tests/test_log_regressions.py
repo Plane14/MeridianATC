@@ -7344,6 +7344,34 @@ def test_a_twin_taxiing_on_one_engine_is_not_restarted_as_dead():
     flight._start_engines.assert_not_called()
 
 
+def test_taxi_in_clears_only_the_inherited_departure_route_once():
+    """The EBSP no-sim chain self-planned a vacate, then the stale-route
+    cleanup deleted that arrival route on the next tick and planned it
+    again forever. The cleanup is once for the departure inheritance."""
+    from meridianatc.atc.session import Phase
+
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    departure_path = [(50.0, 5.0), (50.1, 5.1)]
+    arrival_path = [(50.4815, 5.9124), (50.4801, 5.9144)]
+    flight.session.taxi_path = list(departure_path)
+    flight.session.taxi_route = ["A"]
+    flight.state.sub = "taxi"
+    flight.state.vacated_call = True
+    flight._manage_radio = False
+    flight._engines_out = Mock(return_value=(0, 1))
+    flight._taxi_along_path = Mock()
+    flight._sub_age = Mock(return_value=0.0)
+    state = SimpleNamespace(flaps_index=0, ground_speed_kt=4.0)
+
+    flight._phase_taxi_in(state, 10.0)
+    assert flight.session.taxi_path == []
+
+    flight.session.taxi_path = list(arrival_path)
+    flight._phase_taxi_in(state, 11.0)
+    assert flight.session.taxi_path == arrival_path
+
+
 def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
     """LECO live: no usable stand route came after the landing, so the
     ninety-second fallback called the runway parking and the chained leg
