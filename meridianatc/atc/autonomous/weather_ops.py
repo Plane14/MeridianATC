@@ -97,11 +97,12 @@ class WeatherOpsMixin:
         # physically on the deviation heading while turning back; scanning
         # that transient heading re-detects the same cell and restarts the
         # deviation one second after "clear of weather".
-        course, _ahead_nm = self._weather_route_scan_course(
+        course, ahead_nm = self._weather_route_scan_course(
             state, getattr(self, "session", None))
         return avoidance_plan(
             self._enroute_weather_cells(state), state.latitude,
-            state.longitude, course, getattr(state, "altitude_ft", 0.0))
+            state.longitude, course, getattr(state, "altitude_ft", 0.0),
+            ahead_nm=ahead_nm)
 
     def _watch_enroute_convection(self, state, now: float) -> None:
         """Scan ahead and ask ATC for a weather deviation before entering
@@ -514,7 +515,15 @@ class WeatherOpsMixin:
 
                 course = bearing_deg(state.latitude, state.longitude,
                                      fix.lat, fix.lon)
-                ahead_nm = min(80.0, state.distance_to(fix.lat, fix.lon) + 10.0)
+                # The threat scan belongs to the leg still to be flown,
+                # never to sky beyond the destination. ``to_go`` is the
+                # route distance remaining; scanning the raw eighty-mile
+                # horizon made the 26-mile EBSH-EBSP leg deviate around a
+                # cell seventy miles past its destination, and the R22
+                # live validation spent the cruise flying away from EBSP.
+                ahead_nm = min(80.0, max(
+                    state.distance_to(fix.lat, fix.lon) + 5.0,
+                    float(getattr(progress, "to_go_nm", 0.0) or 0.0) + 2.0))
         except Exception:
             log.debug("weather route scan course resolution failed",
                       exc_info=True)
@@ -1056,6 +1065,15 @@ class WeatherOpsMixin:
                 continue
             weather = self._field_weather(airport)
             if weather is None or not getattr(weather, "raw", ""):
+                continue
+            if str(getattr(weather, "source", "") or "").startswith("nearest "):
+                # ``weather_for`` borrows the nearest reporting field for
+                # wind and advisory context, but that is not this field's
+                # observation. The release rule above is explicit: a field
+                # that does not report holds nobody back. Treating a low
+                # overcast fifty miles away as EBSH's own sky refiled the
+                # explicitly-VFR EBSH-EBSP chain IFR and then forced its
+                # visual circuit to the instrument stabilization gate.
                 continue
             try:
                 from ..svfr import _VMC, _VMC_DEFAULT, visibility_m

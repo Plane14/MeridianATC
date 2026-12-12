@@ -108,6 +108,26 @@ def test_localized_weather_deviation_requests_are_understood():
         assert readback.endswith("."), (language, readback)
 
 
+def test_enroute_weather_scan_is_capped_at_the_remaining_route():
+    """The scan horizon is the leg still to fly, not the nominal eighty
+    miles: EBSH-EBSP must not avoid weather far beyond EBSP."""
+    from meridianatc.atc.route import Route, RouteFix
+
+    fo = _fo_weather_fixture()
+    route = Route(fixes=(
+        RouteFix("EBSH", 50.0393, 5.4043),
+        RouteFix("EBSP", 50.4843, 5.9173),
+    ))
+    fo.brain = SimpleNamespace(route=route, route_progress=None)
+    state = SimpleNamespace(latitude=50.0393, longitude=5.4043,
+                            ground_speed_kt=70.0, has_position=True,
+                            distance_to=lambda lat, lon: 26.0)
+
+    _course, ahead_nm = fo._weather_route_scan_course(state, fo.session)
+
+    assert 20.0 < ahead_nm < 36.0
+
+
 def _fo_weather_fixture():
     fo = AutonomousFlight.__new__(AutonomousFlight)
     fo._is_helicopter = False
