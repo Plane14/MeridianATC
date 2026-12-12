@@ -846,6 +846,8 @@ class RotorcraftFlight:
             # law owns the axes now. Writing stale references past the
             # handoff is two writers on one servo.
             self._fast_active = False
+            self._fast_att_long = False
+            self._fast_att_lat = False
             return
         sim = getattr(self.owner, "sim", None)
         values = getattr(sim, "_values", None)
@@ -872,11 +874,22 @@ class RotorcraftFlight:
         des_b = float(getattr(self, "_fast_des_bank", 0.0) or 0.0)
         trim_long = float(getattr(self, "_fast_trim_long", 0.0) or 0.0)
         bias_lat = float(getattr(self, "_fast_bias_lat", 0.0) or 0.0)
+        # Two compositions share the one damper. Where guidance knows the
+        # attitude it wants -- the hover, the capture, the precision end
+        # of an approach -- the loop closes that reference. Everywhere
+        # else the slow law's axis IS the position demand, and what the
+        # two-hertz write cannot do is damp the rate excursions that
+        # build between its ticks: the live R22's forward-flight dive
+        # was an undamped pitch rate runaway at a hundred knots, not a
+        # guidance error. Rate damping is the servo's irreducible core;
+        # the attitude term is a per-axis option on top of it.
+        att_long = (des_p - pitch) * 120.0             if getattr(self, "_fast_att_long", False) else 0.0
+        att_lat = (des_b - bank) * 110.0             if getattr(self, "_fast_att_lat", False) else 0.0
         long_axis = int(_clamp(
-            trim_long + (des_p - pitch) * 120.0 - pr * 90.0,
+            trim_long + att_long - pr * 90.0,
             -7000.0, 4500.0))
         lat_axis = int(_clamp(
-            bias_lat + (des_b - bank) * 110.0 - br * 90.0,
+            bias_lat + att_lat - br * 90.0,
             -4500.0, 4500.0))
         self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
         self._send(CYCLIC_LAT_SET, lat_axis)
@@ -2684,6 +2697,7 @@ class RotorcraftFlight:
                         self._ensure_fast_loop()
                         self._fast_des_pitch = desired_pitch
                         self._fast_trim_long = trim
+                        self._fast_att_long = True
                         self._fast_until = now_att + 0.8
                         self._fast_active = True
                         precision_fast = True
@@ -2713,6 +2727,20 @@ class RotorcraftFlight:
                 demand = int(_clamp(axis, -axis_max, axis_max))
                 self._axis_long_dbg = demand
                 _cyclic_check(self, demand, pitch_now)
+                if not precision_fast:
+                    sim_np = getattr(self.owner, "sim", None)
+                    if airborne and getattr(sim_np, "_values", None) is not None:
+                        # Forward flight gets the damper without an
+                        # attitude reference: the axis this law just
+                        # computed is the stick position it means, and
+                        # the servo carries it at twelve hertz with the
+                        # rate damping a two-hertz write cannot supply.
+                        self._ensure_fast_loop()
+                        self._fast_att_long = False
+                        self._fast_trim_long = float(demand)
+                        self._fast_until = now_att + 0.8
+                        self._fast_active = True
+                        precision_fast = True
                 if not precision_fast:
                     self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
             elif not airborne:
@@ -2768,6 +2796,7 @@ class RotorcraftFlight:
                         + (desired_bank - bank_now) * 60.0
                         - self._out_rate(bank_rate, 50.0),
                         -4000.0, 4000.0)) + int(anti_torque * 0.15)
+                    self._fast_att_lat = True
                     self._fast_until = now_att + 0.8
                     self._fast_active = True
                     lateral_fast = True
@@ -2778,6 +2807,15 @@ class RotorcraftFlight:
                 lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
             lat_demand = int(_clamp(lat, -axis_max, axis_max))
             self._axis_lat_dbg = lat_demand
+            if not lateral_fast:
+                sim_npl = getattr(self.owner, "sim", None)
+                if airborne and getattr(sim_npl, "_values", None) is not None:
+                    self._ensure_fast_loop()
+                    self._fast_att_lat = False
+                    self._fast_bias_lat = float(lat_demand)
+                    self._fast_until = now_att + 0.8
+                    self._fast_active = True
+                    lateral_fast = True
             if not lateral_fast:
                 self._send(CYCLIC_LAT_SET, lat_demand)
 
@@ -4264,6 +4302,8 @@ class RotorcraftFlight:
                         self._ensure_fast_loop()
                         self._fast_des_pitch = desired_pitch
                         self._fast_des_bank = desired_bank
+                        self._fast_att_long = True
+                        self._fast_att_lat = True
                         self._fast_trim_long = pitch_trim
                         self._fast_bias_lat = self._lateral_trim_axis(state)                             + pedal_now * 0.25
                         self._fast_until = now + 0.8
