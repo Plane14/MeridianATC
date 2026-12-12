@@ -848,6 +848,7 @@ class RotorcraftFlight:
             self._fast_active = False
             self._fast_att_long = False
             self._fast_att_lat = False
+            self._fast_pedal_live = False
             return
         sim = getattr(self.owner, "sim", None)
         values = getattr(sim, "_values", None)
@@ -903,6 +904,21 @@ class RotorcraftFlight:
         if coll > 5.0:
             vs = float(snap.get("vertical_speed_fpm", 0.0) or 0.0)
             self._collective(_clamp(coll - vs * 0.012, 10.0, 65.0))
+        # Yaw is the third channel of the same argument. Spiral divergence
+        # is a yaw-roll mode: the nose wanders at two-hertz correction
+        # rates, sideslip banks the disc, the bank drops the nose, and by
+        # the time the slow loop's pedal arrives the spiral is the flight.
+        # The live R22's cruise excursions wound the heading through a
+        # hundred degrees a minute with the pedal composition correct on
+        # every slow tick. Damping here is the same pilot foot the capture
+        # already proved, at the rate the mode actually lives at.
+        if getattr(self, "_fast_pedal_live", False):
+            yr = float(snap.get("yaw_rate_degs", 0.0) or 0.0)
+            pedal_base = float(getattr(self, "_fast_pedal_base", 0.0) or 0.0)
+            damp = (-yr / DECK_PEDAL_AUTHORITY * PEDAL_MAX * 0.6
+                    * _pedal_dir(self))
+            self._send_tail_rotor(int(_clamp(
+                pedal_base + damp, -PEDAL_MAX, PEDAL_MAX)))
 
     def _send_tail_rotor(self, pedal: int) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
@@ -2891,7 +2907,15 @@ class RotorcraftFlight:
                     if (rate_pedal < 0) == (pedal < 0) or abs(rate_pedal) > abs(pedal):
                         pedal = rate_pedal if abs(rate_pedal) > abs(pedal) else pedal
                 self._axis_pedal_dbg = pedal
-                self._send_tail_rotor(pedal)
+                sim_pw = getattr(self.owner, "sim", None)
+                if airborne and getattr(sim_pw, "_values", None) is not None:
+                    self._ensure_fast_loop()
+                    self._fast_pedal_base = float(pedal)
+                    self._fast_pedal_live = True
+                    self._fast_until = now_att + 0.8
+                    self._fast_active = True
+                else:
+                    self._send_tail_rotor(pedal)
                 if not airborne and self._is_wheeled():
                     self._send(STEERING_SET, int(pedal * _nws_fade(gs)))
                 else:
