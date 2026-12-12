@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import logging
 import math
+import threading
 import time
 from dataclasses import dataclass, replace
 
@@ -796,6 +797,91 @@ class RotorcraftFlight:
             self.owner._transition(shown)
         log.info("rotorcraft stage: %s", stage)
 
+    def _ensure_fast_loop(self) -> None:
+        """The fast attitude inner loop, running once per process.
+
+        The engine tick reaches the helicopter twice a second; the R22's
+        attitude modes need correction an order of magnitude faster, and
+        twenty-five liftoffs of slow-loop gain tuning are the empirical
+        proof that no composition at that cadence survives the phase lag.
+        This thread is the inner loop of the cascade the redesign owes:
+        the slow tick publishes attitude references and trims, and the
+        fast loop closes attitude and rate against fresh telemetry at
+        twelve hertz -- still slow for a rotor, six times faster than
+        the loop it replaces.
+        """
+        if getattr(self, "_fast_thread", None) is not None:
+            return
+        self._fast_active = False
+        self._fast_until = 0.0
+        stop = self._fast_stop = threading.Event()
+
+        def run() -> None:
+            while not stop.is_set():
+                if not getattr(self, "_fast_active", False):
+                    stop.wait(0.15)
+                    continue
+                try:
+                    self._fast_tick()
+                except Exception:
+                    log.debug("fast attitude tick failed", exc_info=True)
+                stop.wait(0.08)
+
+        self._fast_thread = threading.Thread(
+            target=run, daemon=True, name="heli-fast-att")
+        self._fast_thread.start()
+
+    def _fast_tick(self) -> None:
+        """One inner-loop iteration: capture the published attitude fast.
+
+        Composition is the slow capture's own cascade, evaluated fresh:
+        drift picks the small attitude needed to accelerate against it,
+        the attitude loop captures that reference, and rate damping --
+        clean telemetry at this cadence rather than the aliased leftovers
+        of the two-hertz tick -- does most of the work. The trims and the
+        reference bases stay the slow loop's; they are slow by nature.
+        """
+        if time.monotonic() > float(getattr(self, "_fast_until", 0.0) or 0.0):
+            # Dead-man: the capture stopped refreshing, so the hover's own
+            # law owns the axes now. Writing stale references past the
+            # handoff is two writers on one servo.
+            self._fast_active = False
+            return
+        sim = getattr(self.owner, "sim", None)
+        values = getattr(sim, "_values", None)
+        if not values:
+            return
+        lock = getattr(sim, "_lock", None)
+        if lock is not None:
+            with lock:
+                snap = dict(values)
+        else:
+            snap = dict(values)
+        pitch = float(snap.get("pitch_deg", 0.0) or 0.0)
+        bank = float(snap.get("bank_deg", 0.0) or 0.0)
+        pr = float(snap.get("pitch_rate_degs", 0.0) or 0.0)
+        br = float(snap.get("roll_rate_degs", 0.0) or 0.0)
+        gs = float(snap.get("ground_speed_kt", 0.0) or 0.0) * 1.943844492
+        track = float(snap.get("track_true", 0.0) or 0.0)
+        hdg = float(snap.get("heading_true", 0.0) or 0.0)
+        rel = math.radians(_heading_error(track, hdg))
+        forward = gs * math.cos(rel) if gs > 0.3 else 0.0
+        sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
+        base_p = float(getattr(self, "_fast_base_pitch", 0.0) or 0.0)
+        base_b = float(getattr(self, "_fast_base_bank", 0.0) or 0.0)
+        des_p = base_p + _clamp(forward * 1.5, -8.0, 8.0)
+        des_b = base_b + _clamp(-sideways * 1.8, -6.0, 6.0)
+        trim_long = float(getattr(self, "_fast_trim_long", 0.0) or 0.0)
+        bias_lat = float(getattr(self, "_fast_bias_lat", 0.0) or 0.0)
+        long_axis = int(_clamp(
+            trim_long + (des_p - pitch) * 120.0 - pr * 90.0,
+            -7000.0, 4500.0))
+        lat_axis = int(_clamp(
+            bias_lat + (des_b - bank) * 110.0 - br * 90.0,
+            -4500.0, 4500.0))
+        self._send(CYCLIC_LONG_SET, long_axis * _cyclic_dir(self))
+        self._send(CYCLIC_LAT_SET, lat_axis)
+
     def _send_tail_rotor(self, pedal: int) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
         pedal = int(_clamp(int(pedal), -AXIS_MAX, AXIS_MAX))
@@ -879,6 +965,10 @@ class RotorcraftFlight:
         self.session = session
         self.state = HeliState()
         self._final_announced = False
+        # A new leg never inherits the last one's capture handoff: the fast
+        # inner loop starts silent until this leg's capture publishes.
+        self._fast_active = False
+        self._fast_until = 0.0
         # What this airframe has taught before is the leg's starting
         # figure: the hover collective the last flight converged to,
         # and the pedal polarity it was measured to have.
@@ -4116,9 +4206,38 @@ class RotorcraftFlight:
                             forward, sideways, long_axis, lat_axis, lever,
                             float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0),
                             *getattr(self, "_yaw_dbg", (0.0, 0.0, 0, 0, 0.0)))
-                    self._send(CYCLIC_LONG_SET,
-                               long_axis * _cyclic_dir(self))
-                    self._send(CYCLIC_LAT_SET, lat_axis)
+                    # The capture publishes; the fast inner loop writes.
+                    # Two hertz was never a cadence a light helicopter's
+                    # attitude can be stabilised at -- the twenty-five-run
+                    # marginal-stability series is the proof -- so the
+                    # composition's fast half (attitude capture and rate
+                    # damping) is evaluated against fresh telemetry in the
+                    # fast thread, and this tick owes only the slow parts:
+                    # the drift-free attitude reference bases, the trim
+                    # integrator, and the quasi-static lateral bias. The
+                    # drift terms the fast loop re-adds are reversed out
+                    # of the slow composition's desired attitudes, so the
+                    # loop as flown is the same law, evaluated where it
+                    # can finally see the rotor.
+                    sim_fast = getattr(self.owner, "sim", None)
+                    if getattr(sim_fast, "_values", None) is not None:
+                        self._ensure_fast_loop()
+                        self._fast_base_pitch = desired_pitch - _clamp(
+                            forward * 1.5, -8.0, 8.0)
+                        self._fast_base_bank = desired_bank - _clamp(
+                            -sideways * 1.8, -6.0, 6.0)
+                        self._fast_trim_long = pitch_trim
+                        self._fast_bias_lat = self._lateral_trim_axis(state)                             + pedal_now * 0.25
+                        self._fast_until = now + 0.8
+                        self._fast_active = True
+                    else:
+                        # The fast inner loop needs the continuously
+                        # refreshed UDP value cache; where the sim has
+                        # none (MSFS, the no-sim plant) the slow tick
+                        # writes the axes itself, as it always has.
+                        self._send(CYCLIC_LONG_SET,
+                                   long_axis * _cyclic_dir(self))
+                        self._send(CYCLIC_LAT_SET, lat_axis)
                 self._govern_deck_throttle(state)
                 return
             # A momentary skid touch after weight-off is part of the same
