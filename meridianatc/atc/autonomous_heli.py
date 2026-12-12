@@ -1377,6 +1377,17 @@ class RotorcraftFlight:
         # hundred degrees either way.
         demand = int(_clamp(rate_error / authority * PEDAL_MAX,
                             -PEDAL_MAX, PEDAL_MAX))
+        capture_airborne = bool(getattr(self, "_weightoff_at", 0.0)) \
+            and (now - self._weightoff_at) < 12.0
+        if capture_airborne:
+            # Free-air yaw damping is a rate damper around the anti-torque
+            # trim, not a relay chasing the peak rate. Full travel for a
+            # twenty-to-thirty deg/s error arrives through the pedal slew
+            # half a cycle late and is itself the capture oscillation the
+            # live R22 showed. Keep ordinary corrections in the pilot-sized
+            # band; only a genuinely developed spin earns larger travel.
+            demand_limit = PEDAL_MAX * (0.70 if abs(rate) > 45.0 else 0.35)
+            demand = int(_clamp(demand, -demand_limit, demand_limit))
         # Polarity/gain evidence is not taken on the deck: engine torque
         # and gear friction are unmodelled yaw moments there, and the live
         # S76 "learned" a reversal merely because its spool torque was
@@ -1410,7 +1421,8 @@ class RotorcraftFlight:
         # the level-only law leaves there is the weight-off pirouette the
         # live R22 repeated three times.
         capture_airborne = bool(getattr(self, "_weightoff_at", 0.0))             and (now - self._weightoff_at) < 12.0
-        if dt_i and abs(rate_error) > 0.3 and (attitude_level or capture_airborne):
+        if dt_i and 0.3 < abs(rate_error) <= 10.0 \
+                and (attitude_level or capture_airborne):
             # Torque reaction is present while the skids are still on the
             # deck; waiting for weight-off before learning the opposing pedal
             # means the first two seconds of the liftoff are already a

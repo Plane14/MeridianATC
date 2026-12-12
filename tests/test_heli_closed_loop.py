@@ -979,3 +979,22 @@ def test_the_r22_waits_for_a_sustained_green_rotor_before_lifting(monkeypatch):
     clock[0] += 0.5
     heli._hover(plant.state())
     assert called
+
+
+def test_capture_yaw_trim_does_not_chase_a_spin(monkeypatch):
+    """A transient capture spin is not steady torque. The live R22's trim
+    integrated the oscillation itself while the rate demand used most of
+    the pedal, pumping the yaw axis it was meant to damp."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 3.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._weightoff_at = clock[0] - 1.0
+    heli._yaw_trim_err = -15.0
+    heli._yaw_trim_at = clock[0] - 0.05
+    state = plant.state()
+    state.on_ground = False
+    state.yaw_rate_degs = 44.0
+
+    heli._hold_deck_heading(state, damp_only=True)
+
+    assert heli._yaw_trim_err == pytest.approx(-15.0)
+    assert abs(plant.pedal) < 11500
