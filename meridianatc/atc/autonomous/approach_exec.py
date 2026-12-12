@@ -1016,7 +1016,7 @@ class ApproachExecMixin:
                 self._rejoin_path = []
                 log.info("last circuit point behind the nose; "
                          "repositioning")
-                return False
+                return True
         # A point inside the turn circle is never reached and never
         # passed abeam: the bearing sits a constant few tens of degrees
         # off the nose while the aeroplane flies the circle round it --
@@ -1042,7 +1042,7 @@ class ApproachExecMixin:
                      len(path))
             if not path:
                 self._rejoin_path = []
-                return False
+                return True
         while len(path) > 1:
             near = state.distance_to(*path[0])
             if near < reach:

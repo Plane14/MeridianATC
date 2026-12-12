@@ -1509,3 +1509,24 @@ def test_a_close_final_reentered_far_too_high_positions_again():
 
     assert fo._join_final(state, None) is True
     fo._hold_level.assert_called_once()
+
+
+def test_a_collapsed_rejoin_is_not_a_final():
+    """The EBSP no-sim chain sequenced away every circuit point, declared
+    the positioning complete for one tick, and the final phase then owned
+    the aeroplane all the way over the threshold still thousands high.
+    A collapsed circuit is more positioning, not permission to descend."""
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=209.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
+    state.ground_speed_kt = 70.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+    fo._rejoin_path = [(43.295, -8.377)]
+
+    assert fo._join_final(state, None) is True
+    assert fo._rejoin_path == []
+    fo._hold_level.assert_not_called()
