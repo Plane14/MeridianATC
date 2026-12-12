@@ -120,7 +120,15 @@ class FuelMixin:
             self._flow_ema = ema
             self._flow_ema_at = now
             return ema
-        if flow > 0.0 or not estimate:
+        if not estimate:
+            return flow
+        if flow > 0.0 and not getattr(state, "on_ground", True):
+            # Airborne the settled needle is the honest figure even for
+            # an estimate. On the ground it is the idle flow, and pricing
+            # a five-hundred-mile leg at idle is how the live Baron was
+            # cleared to depart a hundred-gallon load against a
+            # hundred-and-thirteen-gallon leg: the estimate exists for
+            # the dispatch desk, not the tarmac needle.
             return flow
         # 0 is a real answer -- a piston, eighty pounds an hour -- and
         # ``or -1`` used to fold it into "unknown", which is the airliner
