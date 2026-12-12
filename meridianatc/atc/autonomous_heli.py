@@ -2107,7 +2107,19 @@ class RotorcraftFlight:
                 self._hover_vs_prev_at = now_coll
                 self._hover_vs_accel = accel
                 prop = 0.04 * rate_err
+                # Vertical acceleration is useful only while it is making
+                # the rate error worse. Once the pull has started working,
+                # the same sign-reversed term becomes a premature power cut:
+                # the live R22 was still 87 fpm below its target rate yet
+                # the positive acceleration it had just bought subtracted
+                # fifteen per cent of collective, reversing the recovery
+                # before the rate reached target. Worsening acceleration is
+                # anticipation; improving acceleration is the recovery
+                # itself and must not be fought.
                 damp = -0.06 * accel
+                if rate_err * accel >= 0.0:
+                    damp = 0.0
+                damp = _clamp(damp, -4.0, 4.0)
                 # Small and patient in the nominal band, honest recovery
                 # authority below it: a pilot hovers with the collective
                 # nearly fixed and pressures of two or three points,

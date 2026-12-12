@@ -736,6 +736,25 @@ def test_capture_caps_the_zoom(monkeypatch):
     heli._hold_hover(plant.state())
     assert plant.coll < held - 5.0
 
+def test_hover_does_not_cut_the_power_once_the_sink_is_answering(monkeypatch):
+    """Live R22: at -147 fpm against a -60 fpm target, the positive
+    acceleration bought by the pull subtracted fifteen per cent of collective.
+    That reversed the recovery before the rate reached target."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 66.0, 90.0)
+    plant.coll = 51.6
+    plant.vs = -147.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 51.6
+    heli._collective_last_pct = 51.6
+    heli._hover_vs_prev = -310.0
+    heli._hover_vs_prev_at = clock[0] - 0.2
+
+    heli._fly(plant.state(), agl_target=10.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+
+    assert plant.coll > 51.6
+
+
 def test_capture_trim_does_not_collapse_under_one_zoom_overshoot(monkeypatch):
     """The live R22's saturated climb-rate error held the fast integrator
     against it for the whole capture and turned the learned 51% hover figure
