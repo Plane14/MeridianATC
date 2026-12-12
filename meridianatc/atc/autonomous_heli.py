@@ -864,13 +864,15 @@ class RotorcraftFlight:
         gs = float(snap.get("ground_speed_kt", 0.0) or 0.0) * 1.943844492
         track = float(snap.get("track_true", 0.0) or 0.0)
         hdg = float(snap.get("heading_true", 0.0) or 0.0)
-        rel = math.radians(_heading_error(track, hdg))
-        forward = gs * math.cos(rel) if gs > 0.3 else 0.0
-        sideways = gs * math.sin(rel) if gs > 0.3 else 0.0
-        base_p = float(getattr(self, "_fast_base_pitch", 0.0) or 0.0)
-        base_b = float(getattr(self, "_fast_base_bank", 0.0) or 0.0)
-        des_p = base_p + _clamp(forward * 1.5, -8.0, 8.0)
-        des_b = base_b + _clamp(-sideways * 1.8, -6.0, 6.0)
+        # A pure attitude-rate servo: the slow laws -- capture, hover,
+        # departure precision -- own every velocity and drift decision
+        # and publish the attitude they want held; this loop owes only
+        # closing that reference against fresh telemetry with real rate
+        # damping. Bandwidth separation is the whole stability argument:
+        # guidance at two hertz, attitude at twelve, never the two
+        # frequencies mixed in one composition again.
+        des_p = float(getattr(self, "_fast_des_pitch", 0.0) or 0.0)
+        des_b = float(getattr(self, "_fast_des_bank", 0.0) or 0.0)
         trim_long = float(getattr(self, "_fast_trim_long", 0.0) or 0.0)
         bias_lat = float(getattr(self, "_fast_bias_lat", 0.0) or 0.0)
         long_axis = int(_clamp(
@@ -2609,6 +2611,8 @@ class RotorcraftFlight:
         hdg_err = _heading_error(want_hdg, hdg) if want_hdg else 0.0
 
         # -- cyclic longitudinal: airspeed ----------------------------------
+        precision_fast = False
+        lateral_fast = False
         if not afcs_owning:
             if ias_target is not None and airborne:
                 ias_target = min(float(ias_target),
@@ -2663,6 +2667,17 @@ class RotorcraftFlight:
                         self._capture_pitch_trim = _clamp(
                             trim + (desired_pitch - pitch_now) * 45.0 * trim_dt,
                             -6500.0, 1000.0)
+                    sim_fast = getattr(self.owner, "sim", None)
+                    if getattr(sim_fast, "_values", None) is not None:
+                        # The same law, the fast cadence: the attitude
+                        # reference this branch just chose is the fast
+                        # servo's to hold against fresh telemetry.
+                        self._ensure_fast_loop()
+                        self._fast_des_pitch = desired_pitch
+                        self._fast_trim_long = trim
+                        self._fast_until = now_att + 0.8
+                        self._fast_active = True
+                        precision_fast = True
                 elif self._use_pids:
                     axis = (base - self._pid("cyclic")
                             .update(err, measurement=measured))
@@ -2689,7 +2704,8 @@ class RotorcraftFlight:
                 demand = int(_clamp(axis, -axis_max, axis_max))
                 self._axis_long_dbg = demand
                 _cyclic_check(self, demand, pitch_now)
-                self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
+                if not precision_fast:
+                    self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
             elif not airborne:
                 self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
 
@@ -2732,6 +2748,20 @@ class RotorcraftFlight:
                     + (desired_bank - bank_now) * 60.0
                     - self._out_rate(bank_rate, 50.0),
                     -4000.0, 4000.0))
+                sim_fast = getattr(self.owner, "sim", None)
+                if getattr(sim_fast, "_values", None) is not None:
+                    # Lateral half of the same servo handoff: the slow law
+                    # names the bank it wants, the fast loop holds it.
+                    self._ensure_fast_loop()
+                    self._fast_des_bank = desired_bank
+                    self._fast_bias_lat = lat - int(_clamp(
+                        anti_torque * 0.15
+                        + (desired_bank - bank_now) * 60.0
+                        - self._out_rate(bank_rate, 50.0),
+                        -4000.0, 4000.0)) + int(anti_torque * 0.15)
+                    self._fast_until = now_att + 0.8
+                    self._fast_active = True
+                    lateral_fast = True
             elif airborne and ias >= 15.0:
                 drift = _heading_error(
                     float(getattr(state, "heading_true", 0.0) or 0.0),
@@ -2739,7 +2769,8 @@ class RotorcraftFlight:
                 lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
             lat_demand = int(_clamp(lat, -axis_max, axis_max))
             self._axis_lat_dbg = lat_demand
-            self._send(CYCLIC_LAT_SET, lat_demand)
+            if not lateral_fast:
+                self._send(CYCLIC_LAT_SET, lat_demand)
 
             # -- pedals: heading (+ right yaw) + collective torque feedforward ----
             if want_hdg:
@@ -4222,10 +4253,8 @@ class RotorcraftFlight:
                     sim_fast = getattr(self.owner, "sim", None)
                     if getattr(sim_fast, "_values", None) is not None:
                         self._ensure_fast_loop()
-                        self._fast_base_pitch = desired_pitch - _clamp(
-                            forward * 1.5, -8.0, 8.0)
-                        self._fast_base_bank = desired_bank - _clamp(
-                            -sideways * 1.8, -6.0, 6.0)
+                        self._fast_des_pitch = desired_pitch
+                        self._fast_des_bank = desired_bank
                         self._fast_trim_long = pitch_trim
                         self._fast_bias_lat = self._lateral_trim_axis(state)                             + pedal_now * 0.25
                         self._fast_until = now + 0.8
