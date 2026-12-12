@@ -301,42 +301,84 @@ def traffic_ahead(lat: float, lon: float, path: list[tuple[float, float]],
     return [(contact, along) for along, contact in found]
 
 
-def runway_end(runways, runway: str):
+def runway_end(runways, runway: str,
+               reference_lat: float | None = None,
+               reference_lon: float | None = None):
     """The threshold and heading for a runway designation.
 
     ``runways`` are the navdb's :class:`Runway` rows; ``runway`` the
     spoken designation ("24", "24L"). Returns ``(lat, lon, heading_deg,
     length_ft, width_ft)`` for the end the designation names -- the
     threshold a departure lines up at and an arrival crosses first --
-    or None when the field does not have it or the row lacks
-    coordinates.
+    or None when the field does not have it.
+
+    Some light-airport runway rows carry only designator, heading and
+    length. Those still describe a real strip, and at a CTAF/AFIS field
+    they are often the only runway data there is. When the airport's
+    reference point is supplied, the threshold is therefore estimated
+    from it as a last resort -- never preferred over surveyed endpoint
+    coordinates, but better than an aeroplane frozen for want of the
+    only runway the field publishes.
     """
     wanted = normalize_runway(runway or "")
     if not wanted:
         return None
     candidates = []
+    fallback = []
     for rw in runways:
         coords = (getattr(rw, "le_lat", None), getattr(rw, "le_lon", None),
                   getattr(rw, "he_lat", None), getattr(rw, "he_lon", None))
-        if None in coords:
-            continue
         le, he = (normalize_runway(getattr(rw, "le_ident", "") or ""),
                   normalize_runway(getattr(rw, "he_ident", "") or ""))
         length = float(getattr(rw, "length_ft", 0.0) or 0.0)
         width = float(getattr(rw, "width_ft", 0.0) or 0.0)
-        # Which end is the named threshold: the end whose own designation
-        # matches first, the magnetic heading as the check after it.
-        for ident, lat, lon, other_lat, other_lon in (
-                (le, coords[0], coords[1], coords[2], coords[3]),
-                (he, coords[2], coords[3], coords[0], coords[1])):
-            heading = bearing_deg(lat, lon, other_lat, other_lon)
-            candidates.append((ident == wanted, ident, lat, lon,
-                               heading, length, width))
+        le_heading = getattr(rw, "le_heading", None)
+        he_heading = getattr(rw, "he_heading", None)
+        if le_heading is None and he_heading is not None:
+            le_heading = (float(he_heading) + 180.0) % 360.0
+        if he_heading is None and le_heading is not None:
+            he_heading = (float(le_heading) + 180.0) % 360.0
+        if None not in coords:
+            # Which end is the named threshold: the end whose own designation
+            # matches first, the magnetic heading as the check after it.
+            for ident, lat, lon, other_lat, other_lon in (
+                    (le, coords[0], coords[1], coords[2], coords[3]),
+                    (he, coords[2], coords[3], coords[0], coords[1])):
+                heading = bearing_deg(lat, lon, other_lat, other_lon)
+                candidates.append((ident == wanted, ident, lat, lon,
+                                   heading, length, width))
+            continue
+        if length <= 0.0 or reference_lat is None or reference_lon is None:
+            continue
+        length_nm = length / 6076.12
+        for ident, heading, end_lat, end_lon, other_lat, other_lon in (
+                (le, le_heading, coords[0], coords[1], coords[2], coords[3]),
+                (he, he_heading, coords[2], coords[3], coords[0], coords[1])):
+            if ident != wanted or heading is None:
+                continue
+            heading = float(heading) % 360.0
+            if end_lat is not None and end_lon is not None:
+                lat, lon = end_lat, end_lon
+            elif other_lat is not None and other_lon is not None:
+                # One surveyed end plus the published length/heading fixes
+                # the other end far better than the airport reference does.
+                # The low end lies back along the low-end course; the high
+                # end lies forward along it.
+                from_other = ((heading + 180.0) if ident == le
+                              else float(le_heading)) % 360.0
+                lat, lon = project(other_lat, other_lon,
+                                   from_other, length_nm)
+            else:
+                # The reference point is the only centre the row can have:
+                # the threshold is half the strip back along its reciprocal.
+                lat, lon = project(reference_lat, reference_lon,
+                                   (heading + 180.0) % 360.0, length_nm / 2.0)
+            fallback.append((lat, lon, heading, length, width))
     exact = [c for c in candidates if c[0]]
     if exact:
         _, _, lat, lon, heading, length, width = exact[0]
         return lat, lon, heading, length, width
-    return None
+    return fallback[0] if fallback else None
 
 
 def glide(threshold_lat: float, threshold_lon: float,

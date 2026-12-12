@@ -52,7 +52,10 @@ class ApproachNavMixin:
             # heading is how an aeroplane lands on the reciprocal.
             longest = max(runways, key=lambda r: r.length_ft or 0)
             name = getattr(longest, "le_ident", "") or ""
-        found = auto_nav.runway_end(runways, name)
+        found = auto_nav.runway_end(
+            runways, name,
+            reference_lat=getattr(airport, "lat", None),
+            reference_lon=getattr(airport, "lon", None))
         if found is None:
             return
         self.state.runway_lat, self.state.runway_lon, \
