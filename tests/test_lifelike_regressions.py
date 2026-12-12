@@ -1212,11 +1212,14 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
     final = Final("21", 42.0, -8.0, 210.0)
     monkeypatch.setattr(arrival, "final_for", lambda *a, **k: final)
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
     watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
     watch.navdb = SimpleNamespace()
     watch.brain = SimpleNamespace(
         realism=SimpleNamespace(vectors=True, speed_control=False),
         controller_at=lambda ident, position: False,
+        intercept_altitude=lambda *a, **k: 2000.0,
+        descent_terms=lambda *a, **k: {},
         approach_choice=lambda *a, **k: SimpleNamespace(
             kind="ILS", approach=SimpleNamespace(runway="21",
                                                  name="ILS Z 21"),
@@ -1246,12 +1249,13 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
 def test_a_flight_too_high_for_the_gate_is_sent_back_out(monkeypatch):
     """Arriving at the intercept still high is not an approach clearance:
-    the controller sends it round again to make the room -- the real
-    "unable, maintain heading, expect a re-sequence"."""
+    the controller first descends it on the vector it already has, then
+    re-sequences it once there is room to turn back in."""
     watch, session, reply = _arrival_watch(monkeypatch, 9000.0)
     watch._intercept.assert_not_called()
-    assert session.vector_leg == "downwind"
     assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert session.vector_leg == "base"
 
 
 def test_a_flight_low_enough_for_the_gate_is_cleared(monkeypatch):
