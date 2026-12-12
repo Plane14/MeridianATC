@@ -736,6 +736,26 @@ def test_capture_caps_the_zoom(monkeypatch):
     heli._hold_hover(plant.state())
     assert plant.coll < held - 5.0
 
+def test_capture_trim_does_not_collapse_under_one_zoom_overshoot(monkeypatch):
+    """The live R22's saturated climb-rate error held the fast integrator
+    against it for the whole capture and turned the learned 51% hover figure
+    into 30% before handoff. Trim is the slow DC estimate; proportional
+    collective owns the immediate energy error."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 90.0)
+    plant.coll = 60.0
+    plant.vs = 700.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._liftoff_coll = 51.5
+    heli.state.coll_trim = 51.5
+
+    heli._hold_hover(plant.state())
+    clock[0] += 10.0
+    heli._hold_hover(plant.state())
+
+    assert heli._capture_vs_trim >= 49.5
+    assert plant.coll < 60.0
+
+
 def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     """LOWS live/S76: the collective-only capture window stopped writing
     pedals and cyclic while the AFCS waited for a level attitude, letting

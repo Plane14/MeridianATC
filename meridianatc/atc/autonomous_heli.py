@@ -3256,7 +3256,17 @@ class RotorcraftFlight:
                 if trim <= 1.0:
                     trim = float(self._liftoff_coll)
                 trim_input = _clamp(vs_err, -150.0, 150.0)
-                itrim = _clamp(trim_input * 0.02, -2.0, 2.0) * dt_coll
+                # The trim is the slow DC estimate only. Two per cent a
+                # second is not slow: the live R22 arrived above the
+                # hover gate with energy already in the airframe, the
+                # saturated error held the integrator against it for the
+                # whole capture, and the learned 51-per-cent hover figure
+                # became thirty before the handoff. The machine then
+                # descended into the ground while its attitude capture
+                # was otherwise converging. Proportional correction owns
+                # the immediate energy error; this term may only wander
+                # toward the power the airframe proves over many seconds.
+                itrim = _clamp(trim_input * 0.002, -0.2, 0.2) * dt_coll
                 if itrim > 0.0 and on_now:
                     # Semi-contact is not wallow: the skids are what is
                     # holding the machine down, and power learned against
