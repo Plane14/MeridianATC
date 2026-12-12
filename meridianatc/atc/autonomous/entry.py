@@ -570,6 +570,7 @@ class EntryMixin:
         self._off_ground_since = 0.0
         self._lineup_done = False
         self._lineup_on = None
+        self._lineup_synth = None
         self._lineup_progress = 0.0
         self._taxi_route = None
         self._taxi_progress = 0.0

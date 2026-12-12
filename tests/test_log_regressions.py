@@ -2364,12 +2364,12 @@ def test_the_lineup_turn_is_made_at_corner_pace():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=40.0, ground_speed_kt=0.0)
     flight._phase_line_up(state, 10.0)
-    # The dedicated capture owns the free swing: its yaw rate is limited
-    # to five degrees a second, which is the corner pricing's physical
-    # answer -- a hundred-degree swing cannot arc off the pavement at
-    # that rate the way a taxi-speed pursuit arc did.
-    flight._lineup_steer.assert_called()
-    flight._steer.assert_not_called()
+    # The painted lead-in owns the swing: synthesised once at entry from
+    # fixed geometry, it is the path the taxi pursuit already flies
+    # well -- and the pursuit prices the corner through CORNER_SLOW,
+    # which is the physical answer a taxi-speed arc never had.
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
 
 
 def test_lined_up_nearly_steers_at_taxi_speed():
@@ -2382,8 +2382,8 @@ def test_lined_up_nearly_steers_at_taxi_speed():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=191.0, ground_speed_kt=3.0)
     flight._phase_line_up(state, 10.0)
-    flight._lineup_steer.assert_called()
-    flight._steer.assert_not_called()
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
 
 
 def test_the_connector_leg_runs_at_taxi_speed():
@@ -2502,12 +2502,12 @@ def test_off_runway_lineup_rejoins_short_and_slow():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=10.0)
     flight._phase_line_up(state, 10.0)
-    # The capture owns the recovery: its correction saturates at the
-    # deliberate thirty-five-degree intercept the doctrine prices, and
-    # its pace is the same walking speed it flies everywhere.
-    flight._lineup_steer.assert_called()
-    correction = flight._lineup_steer.call_args[0][1]
-    assert 24.0 < abs(correction) <= 35.0
+    # The painted lead-in owns the recovery: synthesised at entry no
+    # farther ahead than a deliberate intercept, it is walked back at
+    # the pace the corner pricing gives a swing onto the line.
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
+    assert flight._steer.call_args[0][2] <= 5.0
 
 
 def test_off_runway_backtrack_rejoins_short_and_slow():

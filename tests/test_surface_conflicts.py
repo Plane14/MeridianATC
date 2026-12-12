@@ -440,10 +440,11 @@ def test_fo_on_the_strip_never_bounces_to_holding_short():
     fo._phase_line_up(state, 100.0)
     assert fo.state.phase == AutonomousPhase.LINE_UP
     assert fo.state.sub == "align"
-    # On the pavement inside the runway width the dedicated rate-capture
-    # controller owns the steering, not the pursuit.
-    fo._lineup_steer.assert_called()
-    fo._steer.assert_not_called()
+    # On the pavement the painted lead-in owns the steering: the same
+    # pursuit that taxis the aeroplane, following the line synthesised
+    # at entry -- not a free capture chasing moving geometry.
+    fo._steer.assert_called()
+    fo._lineup_steer.assert_not_called()
 
 
 def test_fo_keeps_the_taxi_route_until_the_bars():
