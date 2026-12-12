@@ -972,6 +972,18 @@ class ArrivalWatch:
                 final, state.latitude, state.longitude, heading, session, leg)
             decision("vectors", airport=destination.ident, event="too high",
                      altitude_ft=round(altitude), track_nm=round(leg.track_nm, 1))
+            # Height is the problem to solve before the next turn matters.
+            # Waiting for the same vector to repeat before stepping down is
+            # circular exactly here: the recovery geometry changes the leg
+            # first, so the level is never issued and the height check keeps
+            # sawing base against downwind forever -- the live TBM left
+            # Salzburg still at FL140 and simply flew on across Europe.
+            # Give the descent on the heading the aircraft already has;
+            # vectoring resumes once that descent is underway.
+            step = self._vector_step(session, station, state, destination,
+                                     leg, choice, weather, p, now)
+            if step is not None:
+                return step
 
         # A visual is cleared only with the field in sight: asked once, in
         # time, and the instrument approach carried by the intercept if the

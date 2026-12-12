@@ -1436,3 +1436,57 @@ def test_re_established_high_or_far_stays_blocked(_no_final_data):
         session = _ReSession()
         assert radar.re_established(session, _ReAirport(),
                                     _ReState(vs=vs, agl=agl, dist=dist)) is False
+
+
+def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
+    """The Salzburg TBM failure was circular: too high triggered a recovery
+    vector, the recovery changed the leg before the same-leg step-down gate
+    could run, and no descent was ever issued. Height recovery must first
+    descend on the heading the aircraft already has."""
+    import meridianatc.atc.arrival as arrival
+    from meridianatc.atc import vectors as vec
+    from meridianatc.atc.final import Final
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
+    final = Final("33", 47.7820587, 13.0110893, 337.0)
+    choice = SimpleNamespace(
+        kind="ILS", runway="33",
+        approach=SimpleNamespace(runway="33", name="ILS 33"))
+    watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
+    watch.brain = SimpleNamespace(
+        realism=SimpleNamespace(vectors=True),
+        approach_choice=lambda *a: choice,
+        intercept_altitude=lambda *a: 3000.0,
+        descent_terms=lambda *a, **k: {})
+    watch._runway = lambda *a: "33"
+    watch._weather = lambda *a: None
+    watch._vector_final = lambda *a: final
+    watch._on_a_star_to_the_final = lambda *a: None
+    watch._still_on_star = lambda *a: False
+
+    session = FlightSession(Aircraft(parse_callsign("N45XS")))
+    session.ifr = True
+    session.vector_leg = "base"
+    session.vector_side = -1.0
+    session.assigned_altitude_ft = 14000.0
+    session.assigned_heading = 62.0
+    state = SimpleNamespace(
+        latitude=47.3947, longitude=12.5673, altitude_ft=14000.0,
+        heading_true=156.0, ground_speed_kt=139.0)
+    monkeypatch.setattr(
+        arrival.vec, "vector",
+        lambda *a, **k: vec.Vector(62.0, "base", 30.0, -1.0))
+    monkeypatch.setattr(arrival.vec, "too_high", lambda *a, **k: True)
+
+    reply = watch._radar_vectors(
+        session, Station("LOWS", "APP", 123.7, "Salzburg"), state,
+        SimpleNamespace(ident="LOWS", elev_ft=1411.0), 30.0, None,
+        Phraseology())
+
+    assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert reply.instruction.values["altitude_ft"] == 5500
