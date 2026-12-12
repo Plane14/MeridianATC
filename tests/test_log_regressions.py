@@ -7690,3 +7690,53 @@ def test_no_current_station_makes_the_phase_handoff_a_noop():
     engine = HandoffCpdlcMixin.__new__(HandoffCpdlcMixin)
     engine.station = None
     engine._hand_off_on_phase(SimpleNamespace(on_ground=True), SimpleNamespace())
+
+
+def _broadcast_arrival_flight(runways=("05", "23"), towered=False):
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    from meridianatc.navdata.db import Station
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="EBSP", lat=50.482, lon=5.913),
+        arrival_runway="14")
+    rows = [SimpleNamespace(le_ident=runways[0], he_ident=runways[1],
+                            length_ft=2621.0)]
+    stations = [Station("EBSP", "INFO", 124.640, "Spa Radio")]
+    if towered:
+        stations.append(Station("EBSP", "TWR", 118.000, "Spa Tower"))
+    flight.navdb = SimpleNamespace(
+        stations=lambda ident, position=None: [
+            s for s in stations if position is None or s.position == position],
+        runways=lambda ident: rows)
+    flight.brain = SimpleNamespace(
+        staffed=lambda station: towered,
+        _arrival_runway=lambda airport, weather, allow_ai=True: runways[0])
+    flight._field_weather = lambda airport: None
+    flight._distance_to_destination_nm = lambda state: 10.0
+    flight._emit = Mock()
+    return flight
+
+
+def test_an_uncontrolled_arrival_tunes_the_field_and_picks_its_runway():
+    """EBSH-EBSP no-sim: without a handoff the flight stayed on the
+    departure field's frequency and kept the departure runway 14 at a
+    destination whose only runway is 05/23."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _broadcast_arrival_flight()
+    flight.state.phase = AutonomousPhase.APPROACH
+
+    station = flight._destination_broadcast(SimpleNamespace(), flight.session)
+
+    assert station is not None and station.mhz == 124.640
+    flight._choose_broadcast_runway(SimpleNamespace(), flight.session)
+    assert flight.session.arrival_runway == "05"
+
+
+def test_a_towered_arrival_does_not_jump_to_a_broadcast_channel():
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _broadcast_arrival_flight(towered=True)
+    flight.state.phase = AutonomousPhase.APPROACH
+
+    assert flight._destination_broadcast(SimpleNamespace(), flight.session) is None
