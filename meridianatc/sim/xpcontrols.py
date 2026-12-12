@@ -221,11 +221,31 @@ class XPlaneControls:
         source._dref(OVR + flag, 0)
 
     def _latch_override(self, flag: str) -> None:
+        if flag == "override_artstab" and getattr(self, "_xplane_artstab_flies", False):
+            # A bare-airframe rotorcraft whose gains Meridian wrote itself
+            # WANTS X-Plane's frame-rate loop in the cascade; overriding
+            # artstab here would switch the inner loop back off while the
+            # outer loop believes it exists.
+            return
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
         # Artificial stability is not latched here merely because a
         # joystick axis is: fixed-wing models rarely use it, while the
         # helicopter's cyclic path below takes explicit control of it.
+
+    def enable_xplane_artstab(self) -> None:
+        """Hand the artificial-stability channel back to X-Plane's own loop.
+
+        The default cyclic path overrides artstab because an equipped
+        airframe's augmentation is additive with the FO's own feedback.
+        A bare airframe is the opposite case: the gains Meridian writes
+        are the ONLY frame-rate damping the cascade has, and the override
+        that silences them is the difference between an inner loop and
+        none.
+        """
+        self._xplane_artstab_flies = True
+        self._latched_overrides.discard("override_artstab")
+        self.source._dref(OVR + "override_artstab", 0)
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:

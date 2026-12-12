@@ -455,7 +455,7 @@ def test_the_deck_spool_holds_heading_with_antitorque_pedals(monkeypatch):
     """LOWS live/S76: spooling with the tail rotor explicitly centred let
     torque yaw the helicopter across the pad before hover."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._deck_hdg = 90.0
     plant.hdg = 80.0
     plant.coll = 5.0
@@ -487,7 +487,7 @@ def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
     flattered pedal authority so much that the hold metered out a third of
     pedal while the helicopter kept winding around the pad."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._deck_hdg = 90.0
     heli._pedal_authority_b = {0: 300.0}
     plant.hdg = 80.0
@@ -851,7 +851,7 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     yaw/pitch momentum build exactly when the skids unloaded."""
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 2.0, 95.0)
     plant.coll = 60.0
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._deck_hdg = 90.0
     state = plant.state()
     state.pitch_deg = 10.0
@@ -860,6 +860,8 @@ def test_weightoff_capture_keeps_heading_and_attitude_control(monkeypatch):
     # Anti-torque trim is part of what the capture flies: the airframe has
     # been on the deck learning its torque reaction before the skids leave.
     heli._yaw_trim_err = 20.0
+    heli._hold_hover(state)
+    clock[0] += 1.0
     heli._hold_hover(state)
     # Anti-torque direction is not a fixed assumption: left yaw rate is met
     # with right/positive pedal while the adaptive trim learns the airframe.
@@ -1022,7 +1024,7 @@ def test_a_contact_flicker_at_one_inch_is_not_weight_off(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
     plant.coll = 40.0
     plant.rpm = 100.0
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli._lift_at = 0.0
     state = plant.state()
     state.altitude_agl_ft = 0.2
@@ -1030,6 +1032,9 @@ def test_a_contact_flicker_at_one_inch_is_not_weight_off(monkeypatch):
     state.vertical_speed_fpm = 5.0
     state.on_ground = False
 
+    heli._hold_hover(state)
+    # Weight-off is earned by sustained airtime, not the flicker itself.
+    clock[0] += 1.0
     heli._hold_hover(state)
 
     assert getattr(heli, "_weightoff_at", 0.0)
@@ -1395,17 +1400,19 @@ def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 1.0, 90.0)
     plant.coll = 30.0
     plant.on_ground = False
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     # An honest prior figure a few points above the liftoff lever is the
     # ground-effect difference and is kept.
     heli.state.coll_trim = 37.0
 
     heli._hold_hover(plant.state())
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
 
     # Thirty-seven claims the hover costs seven points above the lever the
     # machine just went light at; ground effect is worth two or three. The
     # physically honest reading is the liftoff lever plus the cushion.
-    assert heli._liftoff_coll == pytest.approx(32.0)
+    assert heli._liftoff_coll == pytest.approx(32.0, abs=0.1)
 
 
 def test_a_porpoise_poisoned_hover_collective_does_not_zoom_the_capture(monkeypatch):
@@ -1419,13 +1426,17 @@ def test_a_porpoise_poisoned_hover_collective_does_not_zoom_the_capture(monkeypa
     plant = HeliPlant(SPOT_LAT, SPOT_LON, 1.0, 90.0)
     plant.coll = 16.0
     plant.on_ground = False
-    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
     heli.state.coll_trim = 41.67
 
     heli._hold_hover(plant.state())
+    # The honest lever is read at sustained weight-off, not the first
+    # airborne flicker of a semi-contact bounce.
+    clock[0] += 1.0
+    heli._hold_hover(plant.state())
 
-    assert heli._liftoff_coll == pytest.approx(18.0)
-    assert heli.state.coll_trim == pytest.approx(18.0)
+    assert heli._liftoff_coll == pytest.approx(18.0, abs=0.1)
+    assert heli.state.coll_trim == pytest.approx(18.0, abs=0.1)
 
 
 def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):

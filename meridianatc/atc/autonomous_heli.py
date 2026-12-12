@@ -635,6 +635,7 @@ class RotorcraftFlight:
         except Exception:
             have = 0.0
         if abs(have) > 0.01:
+            self._artstab_active = True
             return
         writes = (
             ("sim/aircraft/artstability/acf_ASp_lo_rate", 0.7),
@@ -654,8 +655,35 @@ class RotorcraftFlight:
         )
         for path, value in writes:
             sim._dref(path, value)
+        controls = getattr(sim, "_controls", None)
+        if controls is not None and hasattr(controls, "enable_xplane_artstab"):
+            # Writing the gains is only half the inner loop: the cyclic
+            # path's artstab override silences X-Plane's own augmentation
+            # the first time the stick moves, which is why every cascade
+            # since has really been the outer loop flying bare.
+            controls.enable_xplane_artstab()
+        self._artstab_active = True
         log.info("rotorcraft %s: frame-rate stability inner loop written "
                  "(bare-airframe pilot hands)", icao or "?")
+
+    @property
+    def _rate_inner_owned(self) -> bool:
+        return bool(getattr(self, "_artstab_active", False))
+
+    def _out_rate(self, rate: float, gain: float) -> float:
+        """Outer-loop rate damping, zero where a frame-rate inner loop owns it.
+
+        Cascaded control assigns rate to the fast loop and position to the
+        slow one. While every write decayed in a frame there WAS no inner
+        loop and the outer gains grew their own rate terms to compensate;
+        with artificial stability running inside the flight model those
+        terms arrive a hundred milliseconds late on top of damping that is
+        already applied, and a doubly-damped late cascade is the oscillation
+        the live R22 keeps dying in.
+        """
+        if self._rate_inner_owned:
+            return 0.0
+        return rate * gain
 
     @property
     def _use_pids(self) -> bool:
@@ -2498,7 +2526,7 @@ class RotorcraftFlight:
                     trim = float(getattr(self, "_capture_pitch_trim", 0.0) or 0.0)
                     axis = (trim
                             + (desired_pitch - pitch_now) * 55.0
-                            - pitch_rate * 50.0)
+                            - self._out_rate(pitch_rate, 50.0))
                     trim_dt = max(0.0, min(0.2, dt_att)) if dt_att else 0.0
                     if trim_dt and abs(pitch_rate) < 10.0:
                         self._capture_pitch_trim = _clamp(
@@ -2570,7 +2598,8 @@ class RotorcraftFlight:
                     -PEDAL_MAX * 0.8, PEDAL_MAX * 0.8)
                 lat += int(_clamp(
                     anti_torque * 0.15
-                    + (desired_bank - bank_now) * 60.0 - bank_rate * 50.0,
+                    + (desired_bank - bank_now) * 60.0
+                    - self._out_rate(bank_rate, 50.0),
                     -4000.0, 4000.0))
             elif airborne and ias >= 15.0:
                 drift = _heading_error(
@@ -3305,7 +3334,21 @@ class RotorcraftFlight:
             afcs_ready = False
         afcs_hover = (self._engage_xplane_hover_afcs() if afcs_ready
                       else getattr(self, "_xp_hover_afcs", False))
-        if airborne and not getattr(self, "_weightoff_at", 0.0):
+        if airborne:
+            since = float(getattr(self, "_weightless_since", 0.0) or 0.0)
+            if not since:
+                since = self._weightless_since = time.monotonic()
+            sustained = time.monotonic() - since > 0.8
+        else:
+            self._weightless_since = 0.0
+            sustained = False
+        if sustained and not getattr(self, "_weightoff_at", 0.0):
+            # First flicker is not liftoff: a semi-contact bounce reads
+            # airborne for tenths at a lever the machine cannot fly at,
+            # and inferring the hover power there floors the commit
+            # several points low -- the live R22's lever then sagged
+            # through its own climb and slapped back down. The figure
+            # physics vouches for is the lever at SUSTAINED weight-off.
             self._weightoff_at = time.monotonic()
             self._hover_vs_integral = None
             self._commit_done = False
@@ -3644,7 +3687,24 @@ class RotorcraftFlight:
                 # and high enough that the rotor is never unloaded in
                 # flight; the trim integrator owns everything above it,
                 # which is what proportional-integral control is for.
-                power_floor = max(10.0, min(15.0, float(self._liftoff_coll) - 6.0))
+                # A floor capped at fifteen per cent is no floor at all
+                # for a machine that flies at twenty-five: the live R22's
+                # lever sagged under its own climb at two and a half feet
+                # and the slap followed, with the band 'floor' eleven
+                # points under the sustentation figure. Once sustained
+                # weight-off has proven what flight costs, an airborne
+                # machine low to the ground never goes below it bar the
+                # couple of points a pilot-sized correction is; before
+                # the proof the floor stays at the deck's number, which
+                # is what the zero liftoff figure yields here.
+                if height < 15.0 and vs_now < 300.0:
+                    power_floor = max(10.0, float(self._liftoff_coll) - 2.0)
+                else:
+                    # High up, or genuinely zooming, the energy trade is
+                    # the correct answer and the lever travels free: the
+                    # floor exists only for a low machine drifting toward
+                    # the slap, never as a cage on the capture.
+                    power_floor = 10.0
                 trim = _clamp(trim + itrim, power_floor, hard_cap)
                 self._capture_vs_trim = trim
                 # Rotor collective is not a speed brake: most of the
@@ -3680,8 +3740,34 @@ class RotorcraftFlight:
                 # flicker-spike release is the starvation trap again,
                 # and the gated floor re-engages the moment the climb
                 # falters while the machine is still low.
+                # A machine already climbing at its target has no use for
+                # the commit -- the floor exists for a machine that cannot
+                # climb, and pushing power into one already rising is the
+                # zoom's feed. The release must be EARNED over a full
+                # second: the semi-contact porpoise spikes through the
+                # target for tenths at a time, and releasing on the flicker
+                # is the starvation trap back again.
+                if not getattr(self, "_commit_done", False)                         and vs_now >= vs_target:
+                    # The commit only exists past the sustained-weight-off
+                    # latch, and a machine that far is genuinely airborne:
+                    # climbing at its target is proof, not noise. The
+                    # flicker trap the proof interval guarded against was
+                    # the semi-contact porpoise, which the latch itself now
+                    # owns -- a commit that cannot release against a real
+                    # climb is the zoom's feed all over again.
+                    self._commit_done = True
+                # The vertical-speed gate this line used to carry was the
+                # flicker-release the paragraph above forbids: the live R22
+                # climbed through the light point, the first genuine climb
+                # spike tripped the gate, the floor vanished and the lever
+                # fell back into semi-contact -- fifteen samples of sledding
+                # at five knots sideways, which is where the skid trip that
+                # killed it was born. The zoom is a height question, not a
+                # vertical-speed one: the four-foot release and the easing
+                # above it own that answer, and the transit owes the machine
+                # an unbroken floor.
                 if not getattr(self, "_commit_done", False) \
-                        and lever < commit_fig and vs_now < vs_target:
+                        and lever < commit_fig:
                     target = max(target, commit_fig)
                 lever = lever + _clamp(target - lever,
                                        -slew_dn, slew_up)
@@ -3895,13 +3981,13 @@ class RotorcraftFlight:
                         long_axis = int(_clamp(
                             pitch_trim
                             + (desired_pitch - pitch) * 180.0
-                            - pitch_rate * 180.0,
+                            - self._out_rate(pitch_rate, 180.0),
                             -9000.0, 4500.0))
                     else:
                         long_axis = int(_clamp(
                             pitch_trim
                             + (desired_pitch - pitch) * 120.0
-                            - pitch_rate * 100.0,
+                            - self._out_rate(pitch_rate, 100.0),
                             -7000.0, 4500.0))
                     # Tail-rotor thrust is also a sideways force. Its sign
                     # follows the pedal actually being applied, not a fixed
@@ -3961,7 +4047,7 @@ class RotorcraftFlight:
                         # fade-in let the loop see it.
                         + _clamp(-sideways * 220.0, -2500.0, 2500.0)
                         + (desired_bank - bank) * 70.0 * settle
-                        - bank_rate * 125.0,
+                        - self._out_rate(bank_rate, 125.0),
                         -4500.0, 4500.0))
                     if now - float(getattr(self, "_capture_diag_at", 0.0) or 0.0) >= 0.5:
                         self._capture_diag_at = now
