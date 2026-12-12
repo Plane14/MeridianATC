@@ -493,7 +493,30 @@ def test_deck_pedal_authority_is_not_poisoned_by_a_torque_spin(monkeypatch):
     plant.hdg = 80.0
     plant.coll = 5.0
     heli._hold_deck_heading(plant.state())
-    assert plant.pedal > 1200
+    # Even with poisoned authority the answer is a real pedal correction,
+    # not the near-zero metering that let the deck wind around. The gain is
+    # deliberately below the apparent full-authority number because those
+    # live rates are measured inside a delayed, oscillating loop.
+    assert plant.pedal > 500
+
+
+def test_opposing_torque_yaw_is_not_a_pedal_authority_sample(monkeypatch):
+    """A positive torque rotation under a sustained negative pedal demand
+    is not evidence that the pedal itself bought that rotation. Treating
+    it as one inflated the learned authority and made every later anti-
+    torque correction too small."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    from meridianatc.atc import autonomous_heli as mod
+
+    heading = 90.0
+    for _ in range(4):
+        mod._pedal_check(heli, -5000, heading, 0.0)
+        heading += 8.0
+        clock[0] += 0.6
+
+    assert not getattr(heli, "_pedal_authority_b", {})
+    assert getattr(heli, "_weak_streak", 0) == 0
 
 
 def test_the_lift_collective_slews_open_after_a_flat_pitch_reset(monkeypatch):
@@ -897,6 +920,30 @@ def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     assert plant.cyc_lat < -1500
 
 
+def test_xplane_without_a_radio_altimeter_still_sees_height(monkeypatch):
+    """The live R22 publishes no useful radio altitude: the channel stays
+    zero forever. Treating that as a measurement hid every foot of y_agl
+    from the liftoff logic, so the capture never latched while the deck
+    ramp fed a 300-foot zoom."""
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        pass
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    owner.sim = NativeXPlane()
+    state = plant.state()
+    state.altitude_agl_ft = 8.0
+    state.radio_altitude_ft = 0.0
+
+    assert heli._height_agl(state) == pytest.approx(8.0)
+
+    state.radio_altitude_ft = 5.0
+    assert heli._height_agl(state) == pytest.approx(5.0)
+
+
 def test_xplane_hover_afcs_is_not_used_for_the_capture(monkeypatch):
     """LOWS live/31eaf026: engaging merely airborne at one foot handed a
     moving, rotating airframe to the stock AFCS and froze the raw cyclic."""
@@ -1043,6 +1090,115 @@ def test_the_r22_waits_for_a_sustained_green_rotor_before_lifting(monkeypatch):
     assert called
 
 
+def test_the_liftoff_pull_learns_antitorque_before_weightoff(monkeypatch):
+    """The live R22 reached 40% collective with almost no pedal because the
+    slow trim had only a second of torque onset to work with. A pilot's feet
+    come up with the lever; the pull's early yaw rate must charge the trim
+    decisively before the skids unload."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    heli._lift_coll = 40.0
+    heli._yaw_trim_at = clock[0] - 0.1
+    state = plant.state()
+    state.yaw_rate_degs = 5.0
+
+    heli._hold_deck_heading(state, damp_only=True)
+
+    assert heli._yaw_trim_err < -0.4
+    assert plant.pedal < 0
+
+
+def test_a_low_speed_departure_keeps_the_precision_yaw_damper(monkeypatch):
+    """The live R22 passed the hover handoff while still yawing, entered
+    departure at fifteen knots, and the cruise pedal proportional law let
+    the rotation become a full spin. Below translational speed a departure
+    is still precision flight."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 18.0, 120.0, 15.0)
+    heli, owner, _clock = _heli(plant, "departure", monkeypatch)
+    heli._deck_hdg = 90.0
+    owner.session.assigned_heading = 90.0
+    state = plant.state()
+    state.yaw_rate_degs = 20.0
+
+    heli._fly(state, agl_target=18.0, ias_target=38.0,
+              vs_target=0.0, throttle=10000)
+
+    assert plant.pedal < -5000
+
+
+def test_a_low_speed_departure_does_not_shove_the_nose_over(monkeypatch):
+    """The same live departure swapped directly to the cruise airspeed
+    loop at fifteen knots and drove more than twenty degrees nose-down
+    into the ground. Low-speed acceleration is a bounded attitude capture."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 18.0, 90.0, 15.0)
+    heli, _owner, _clock = _heli(plant, "departure", monkeypatch)
+    heli._hang_pitch = 2.0
+    state = plant.state()
+    state.pitch_deg = 12.0
+
+    heli._fly(state, agl_target=18.0, ias_target=38.0,
+              vs_target=0.0, throttle=10000)
+
+    assert -5000 < plant.cyc_long < 0
+
+
+def test_the_hover_handoff_waits_for_yaw_to_be_captured(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 18.0, 120.0, 10.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._deck_hdg = 90.0
+    heli._departure_release = True
+    heli._hover_stable_at = clock[0] - 3.0
+    state = plant.state()
+    state.yaw_rate_degs = 20.0
+
+    heli._hover(state)
+
+    assert heli.state.stage == "hover"
+
+
+def test_precision_roll_capture_still_owns_a_fast_hover_transient(monkeypatch):
+    """The hover can transiently be faster than fifteen knots precisely
+    because the capture is failing. The moderate-speed drift branch has no
+    bank-position feedback; it must not take over merely because the
+    divergence being corrected is fast."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 8.0, 90.0, 18.0)
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.bank_deg = 12.0
+
+    heli._fly(state, agl_target=10.0, ias_target=0.0,
+              vs_target=0.0, throttle=10000)
+
+    assert plant.cyc_lat < -1000
+
+
+def test_capture_handoff_waits_for_translation_to_be_captured(monkeypatch):
+    """Fifteen seconds after weight-off is not evidence of a capture. The
+    live R22 hit that timeout at twenty-three knots and eighteen degrees of
+    bank; the handoff must be earned by a quiet machine."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 3.0, 90.0, 12.0)
+    plant.coll = 60.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._weightoff_at = clock[0] - 16.0
+    heli._liftoff_coll = 60.0
+    heli._lift_coll = 60.0
+    heli._lift_coll_at = clock[0]
+    state = plant.state()
+    state.pitch_deg = 0.0
+    state.bank_deg = 0.0
+    state.yaw_rate_degs = 0.0
+
+    heli._hold_hover(state)
+    assert not getattr(heli, "_capture_done", False)
+
+    plant.u = 0.0
+    clock[0] += 0.1
+    heli._hold_hover(plant.state())
+    assert heli._capture_done
+
+
 def test_capture_yaw_trim_does_not_chase_a_spin(monkeypatch):
     """A transient capture spin is not steady torque. The live R22's trim
     integrated the oscillation itself while the rate demand used most of
@@ -1059,7 +1215,30 @@ def test_capture_yaw_trim_does_not_chase_a_spin(monkeypatch):
     heli._hold_deck_heading(state, damp_only=True)
 
     assert heli._yaw_trim_err == pytest.approx(-15.0)
-    assert abs(plant.pedal) < 11500
+    # Forty-four degrees per second is a developed spin, not a small
+    # capture error: the answer is a decisive opposing pedal, bounded by
+    # actuator slew rather than banging straight rail to rail.
+    assert plant.pedal < -6000
+
+
+def test_capture_yaw_trim_learns_a_persistent_torque_spin(monkeypatch):
+    """The clean R22 liftoff kept the same torque rotation for seconds.
+    That is not a transient oscillation: after the persistence gate the
+    trim must carry the anti-torque instead of leaving it all to the
+    proportional damper."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 3.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._weightoff_at = clock[0] - 1.0
+    state = plant.state()
+    state.on_ground = False
+    state.yaw_rate_degs = 20.0
+
+    for _ in range(8):
+        heli._hold_deck_heading(state, damp_only=True)
+        clock[0] += 0.2
+
+    assert heli._yaw_trim_err < -1.0
+    assert plant.pedal < 0
 
 
 def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
