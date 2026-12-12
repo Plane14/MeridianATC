@@ -1441,8 +1441,8 @@ class RotorcraftFlight:
             # itself is the spin the proportional pedal cannot out-vote.
             rate_cap = 0.5 if capture_airborne else 0.2
             trim_input = _clamp(rate_error, -12.0, 12.0)
-            trim_err = _clamp(trim_err + trim_input * min(dt_i, rate_cap),
-                              -50.0, 50.0)
+            trim_err = _clamp(trim_err + trim_input * 0.2
+                              * min(dt_i, rate_cap), -50.0, 50.0)
         # The capture window also opens the trim's travel: sixty per cent
         # of the pedal is a cruise figure, and the weight-off anti-torque
         # is the flight's largest demand short of the climb.
@@ -1455,7 +1455,7 @@ class RotorcraftFlight:
         # Anti-windup: once the pedal is on its stop, do not keep charging
         # the trim in the direction that is already saturated.
         if abs(pedal) >= PEDAL_MAX * 0.98 and pedal * rate_error > 0.0:
-            trim_err -= rate_error * min(dt_i, 0.2)
+            trim_err -= rate_error * 0.2 * min(dt_i, 0.2)
         self._yaw_trim_err = trim_err
         self._yaw_dbg = (lever, trim_axis, demand, pedal, rate)
         self._send_tail_rotor(pedal)
