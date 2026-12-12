@@ -1152,6 +1152,12 @@ class GroundControlMixin:
             # a pilot squares the turn before drifting to the line.
             corr *= 0.3
         want_hdg = (rwy + corr) % 360.0
+        # The no-sim plant steers to the published demand, exactly as it
+        # does for the taxi servo: the orbit its stale read drew around
+        # the live capture was the harness steering to the last taxi
+        # want while the capture pedalled into a servo that was not
+        # listening.
+        self._steer_want = want_hdg
         err = heading_error_deg(want_hdg, hdg)
         rate = self._turn_rate(hdg)
         # Proportional rate command, capped at a brisk walking turn: the
