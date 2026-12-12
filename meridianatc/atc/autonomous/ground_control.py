@@ -1132,6 +1132,14 @@ class GroundControlMixin:
         """
         d = self.director
         d.parking_brake(False)
+        # Brake writes are latched state in the simulator, not impulses:
+        # a split the pursuit or the pivot breaker pressed earlier is
+        # still pressed now, and a controller that never touches the
+        # pedals holds the aeroplane against its own throttle forever --
+        # the live Baron at India, throttle at a third on both engines,
+        # left brake still thirteen per cent from the turn in. This
+        # capture never wants the brakes; say so every tick.
+        d.brakes(0.0)
         self._prop_levers()
         hdg = state.heading_true or 0.0
         rwy = float(self.state.runway_heading or 0.0)
