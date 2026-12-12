@@ -284,8 +284,18 @@ class GroundControlMixin:
         # redoubles as the slipstream builds. Halved back, with the
         # damping kept, the error term is the trim on the feedforward's
         # answer rather than a second steering input of its own.
-        logical = err * 0.018 - rate * 0.050
-        logical += self._right_foot(state)
+        # Rudder authority is dynamic pressure: the correction that is
+        # plenty at eighty knots is a whisper at five, which is exactly
+        # where torque, swirl and the crosswind are spent dragging the
+        # nose off the centreline. The live Baron veered off the side of
+        # 24 at ELLX with the pedal never asked for more than a tenth of
+        # its travel. Gain therefore tapers with speed -- full strength
+        # at walking pace where the nosewheel does the work, one times
+        # once the slipstream has built -- and the damping, which is a
+        # ratio, not an authority, is left alone.
+        authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
+        logical = err * 0.018 * authority - rate * 0.050
+        logical += self._right_foot(state) * authority
         self._roll_err = err
         self._roll_rate = rate
         limit = 0.60 if gs < 30.0 else 0.50
