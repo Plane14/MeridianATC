@@ -679,6 +679,19 @@ class EntryMixin:
         self._heli = None
         self._powered_lift = None
         self._reset_scratch()
+        # A new ownership boundary starts from a clean control ownership
+        # boundary too. X-Plane's joystick override flags are simulator
+        # state, not process state: a killed or crashed prior backend can
+        # leave them latched into the next flight, where the "fresh" run
+        # is secretly flown by the last run's frozen stick positions.
+        # Physical joystick input is not an override; releasing these is
+        # exactly the handoff the old process never got to make.
+        sim = getattr(self, "sim", None)
+        if sim is not None and hasattr(sim, "release_overrides"):
+            try:
+                sim.release_overrides()
+            except Exception:
+                log.debug("begin-flight override release raised", exc_info=True)
         # Compute aircraft performance for chain planning
         self._compute_aircraft_performance(session)
         if aircraft is not None:

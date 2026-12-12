@@ -619,6 +619,30 @@ def test_the_lift_collective_waits_for_rotor_speed(monkeypatch):
     assert plant.coll < 30.0
 
 
+def test_the_liftoff_commit_waits_for_yaw_quiet(monkeypatch):
+    """The clean R22 commit came while the nose was still swinging at seven
+    degrees a second: pitch and roll were inside the gate, but yaw was not
+    part of it. A liftoff handed to the air mid-rotation is already behind."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 45.0
+    plant.rpm = 100.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 20.0
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 45.0
+    heli._lift_coll_at = clock[0] - 1.0
+    state = plant.state()
+    state.yaw_rate_degs = 10.0
+
+    heli._hold_hover(state)
+    assert plant.coll == pytest.approx(45.0, abs=0.05)
+
+    state.yaw_rate_degs = 0.0
+    heli._lift_coll_at = clock[0] - 1.0
+    heli._hold_hover(state)
+    assert plant.coll > 45.0
+
+
 def test_xplane_rotorcraft_flies_on_the_native_governor(monkeypatch):
     """X-Plane meters turbine fuel behind the condition lever; Meridian
     must not reimplement that governor through the override channel."""
@@ -918,6 +942,116 @@ def test_low_hover_lateral_cyclic_corrects_a_steady_bank(monkeypatch):
     heli._fly(state, agl_target=30.0, ias_target=0.0,
               vs_target=0.0, throttle=10000)
     assert plant.cyc_lat < -1500
+
+
+def test_robinson_collective_arrives_with_left_pedal(monkeypatch):
+    """A Robinson liftoff does not wait for the nose to swing before the
+    first anti-torque pedal: left pedal is feedforward with blade pitch,
+    while the loop's trim/damping owns the residual."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    plant.rpm = 100.0
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    owner.session.aircraft = SimpleNamespace(type_code="")
+    heli.config.flight = SimpleNamespace(aircraft_type="R22")
+    heli._lift_coll = 40.0
+    state = plant.state()
+
+    assert heli._type_code_now(state) == "R22"
+    heli._hold_deck_heading(state, damp_only=True)
+
+    assert plant.pedal < -4500
+
+
+def test_a_mild_deck_skate_does_not_trap_the_pull(monkeypatch):
+    """Partial pitch is the frictionless band: stopping the pull there
+    leaves enough rotor thrust to keep the skid sliding and not enough lift
+    to fly out of it. Cyclic answers a small skid while the lever keeps
+    coming; only runaway motion costs power."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 30.0
+    plant.rpm = 100.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 20.0
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 30.0
+    heli._lift_coll_at = clock[0] - 0.5
+    state = plant.state()
+    state.ground_speed_kt = 0.8
+
+    heli._hold_hover(state)
+    opened = plant.coll
+    assert opened > 30.0
+
+    state.ground_speed_kt = 6.5
+    heli._lift_coll_at = clock[0] - 0.5
+    heli._hold_hover(state)
+    assert plant.coll < opened
+
+
+def test_the_commit_crosses_a_controlled_skid_instead_of_dwelling(monkeypatch):
+    """Past the hover-figure commit, a couple of knots under cyclic
+    correction is safer than pulsing torque in the frictionless band. The
+    liftoff continues; only rollover/runaway-slide evidence costs power."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 38.0
+    plant.rpm = 100.0
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli.state.coll_trim = 45.0
+    heli._lift_at = clock[0] - 100.0
+    heli._lift_coll = 38.0
+    heli._lift_coll_at = clock[0] - 1.0
+    state = plant.state()
+    state.ground_speed_kt = 2.5
+    state.bank_deg = 5.0
+
+    heli._hold_hover(state)
+
+    assert plant.coll > 38.0
+
+
+def test_a_contact_flicker_at_one_inch_is_not_weight_off(monkeypatch):
+    """The live R22 lost its contact flag at about one inch while sliding
+    sideways on a skid. That is still the deck skate the lever ramp must
+    reject, not the flying machine the capture may freeze the lever for."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    plant.coll = 40.0
+    plant.rpm = 100.0
+    heli, _owner, _clock = _heli(plant, "hover", monkeypatch)
+    heli._lift_at = 0.0
+    state = plant.state()
+    state.altitude_agl_ft = 0.2
+    state.radio_altitude_ft = 0.2
+    state.vertical_speed_fpm = 5.0
+    state.on_ground = False
+
+    heli._hold_hover(state)
+
+    assert not getattr(heli, "_weightoff_at", 0.0)
+
+
+def test_radio_antenna_offset_is_not_weight_off(monkeypatch):
+    """A radio-altimeter sample is an antenna/attitude measurement, not a
+    second truth to maximise against y_agl. A positive radio artifact while
+    the airframe is still on the deck must not latch the airborne capture."""
+    from meridianatc.atc import autonomous_heli as mod
+
+    class NativeXPlane:
+        pass
+
+    monkeypatch.setattr(mod, "XPlaneSource", NativeXPlane)
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, owner, _clock = _heli(plant, "hover", monkeypatch)
+    owner.sim = NativeXPlane()
+    state = plant.state()
+    state.altitude_agl_ft = 0.0
+    state.radio_altitude_ft = 2.35
+    state.on_ground = True
+    state.rotor_rpm_pct = 100.0
+
+    heli._hold_hover(state)
+
+    assert not getattr(heli, "_weightoff_at", 0.0)
 
 
 def test_xplane_without_a_radio_altimeter_still_sees_height(monkeypatch):
@@ -1242,10 +1376,11 @@ def test_capture_yaw_trim_learns_a_persistent_torque_spin(monkeypatch):
 
 
 def test_the_learned_hover_collective_floors_the_weightoff_capture(monkeypatch):
-    """The first airborne flicker latches while the ramp is still low; it is
-    not a torque measurement. The live R22 captured a 30% 'hover' figure
-    there and lowered the lever back into the semi-contact band."""
-    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.2, 90.0)
+    """The lever at the physical weight-off height is lower evidence, not a
+    torque measurement. A machine that comes free while the ramp is still at
+    thirty per cent must not lower toward that number when prior flight has
+    already learned the real hover figure."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 1.0, 90.0)
     plant.coll = 30.0
     plant.on_ground = False
     heli, _owner, _clock = _heli(plant, "hover", monkeypatch)

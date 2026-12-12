@@ -2365,6 +2365,35 @@ def test_the_heli_pedal_check_learns_authority_per_band():
     assert "pedals.authority" in learned
 
 
+def test_the_heli_pedal_check_does_not_learn_a_decelerating_swing():
+    """A nose already rotating the demand's way but slowing down is not
+    pedal authority. Writing that raw rate down as a tiny sample collapsed
+    the live R22's learned full-pedal figure from tens of degrees a second
+    to five, after which anti-torque demands were metered into a pirouette."""
+    from meridianatc.atc.autonomous_heli import PEDAL_MAX, _pedal_check
+    heli = SimpleNamespace(
+        _pedal_demand=None, _pedal_hdg=None, _pedal_at=0.0,
+        _demand_streak=0, _pedal_votes=0, _pedal_flip=False,
+        _pedal_authority_b={})
+    heli._adapt = SimpleNamespace(
+        learn=lambda key, value, blend=0.0: None,
+        learn_votes=lambda key, votes: None,
+        set=lambda key, value: None,
+    )
+    # Let a positive swing develop before the positive pedal demand begins.
+    _pedal_check(heli, 0, 100.0, gs=0.0)
+    heli._pedal_at -= 0.6
+    _pedal_check(heli, 0, 104.0, gs=0.0)       # +6.7 deg/s carried in
+    _pedal_check(heli, PEDAL_MAX // 2, 104.0, gs=0.0)
+    heli._pedal_at -= 1.2
+    _pedal_check(heli, PEDAL_MAX // 2, 107.0, gs=0.0)
+
+    # Still moving the demand's way, but slower than the entry rate: the
+    # pedal is decelerating that swing, not causing it, so there is no
+    # authority sample at all.
+    assert heli._pedal_authority_b == {}
+
+
 def test_the_heli_authority_figure_falls_back_through_the_bands():
     """The deg/s a pedal buys is learned per speed band -- the tail
     rotor's hover answer is not its answer at eighty knots: the band's

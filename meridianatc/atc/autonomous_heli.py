@@ -400,8 +400,18 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     prev_hdg = getattr(self, "_pedal_hdg", None)
     prev_at = getattr(self, "_pedal_at", 0.0)
     now = time.monotonic()
+    demand_sign = 1 if demand > 0 else (-1 if demand < 0 else 0)
+    prev_sign = 1 if prev and prev > 0 else (-1 if prev and prev < 0 else 0)
+    if demand_sign != prev_sign:
+        # System identification starts at the demand edge, with the yaw
+        # rate the airframe already carried into it. The raw rate later is
+        # torque, pendulum motion and pedal together; only the change from
+        # this entry rate is evidence the pedal itself bought.
+        self._demand_held = 0.0
+        self._demand_entry_rate = float(
+            getattr(self, "_pedal_rate", 0.0) or 0.0)
     streak = getattr(self, "_demand_streak", 0)
-    streak = streak + 1 if prev and (demand > 0) == (prev > 0) else 0
+    streak = streak + 1 if prev and demand_sign == prev_sign else 0
     self._demand_streak = streak
     if prev is None or prev_hdg is None or not prev_at:
         self._pedal_demand = demand
@@ -416,35 +426,44 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     self._pedal_hdg = hdg
     self._pedal_at = now
     rate = _heading_error(hdg, prev_hdg) / dt
-    # Gain autoadjust, the way the fixed-wing steering learns it: the
-    # yaw a full pedal buys on this model, kept per speed band -- the
-    # tail rotor's answer in a hover is not its answer at eighty
-    # knots, and the wheel's on a runway taxi is neither's.
-    if streak >= 2 and abs(prev) >= PEDAL_MAX * 0.15 \
-            and abs(rate) >= 3.0 and rate * prev > 0.0:
-        sample = abs(rate) / (abs(prev) / PEDAL_MAX)
-        if 5.0 <= sample <= 300.0:
+    response = rate - float(getattr(self, "_demand_entry_rate", 0.0) or 0.0)
+    self._pedal_rate = rate
+    held_for = float(getattr(self, "_demand_held", 0.0) or 0.0)
+    if demand_sign == prev_sign:
+        held_for += dt
+    self._demand_held = held_for
+    # Gain autoadjust, the way the fixed-wing steering learns it: the yaw
+    # a full pedal buys on this model, kept per speed band. A decisive
+    # demand has to have been held long enough for the tail rotor to be
+    # the thing that changed the rate; otherwise the oscillation's own
+    # zero-crossing is written down as a tiny authority and every later
+    # anti-torque correction is scaled into a whisper.
+    qualified = streak >= 1 and held_for >= 1.0 \
+        and abs(prev) >= PEDAL_MAX * 0.25
+    if qualified and abs(response) >= 3.0 and response * prev > 0.0:
+        sample = abs(response) / (abs(prev) / PEDAL_MAX)
+        if 8.0 <= sample <= 300.0:
             band = _gs_band(gs)
             bands = getattr(self, "_pedal_authority_b", None)
             if bands is None:
                 bands = self._pedal_authority_b = {}
             learned = bands.get(band, 0.0)
-            bands[band] = sample if learned <= 0.0 \
-                else 0.5 * learned + 0.5 * sample
+            bands[band] = max(15.0, sample) if learned <= 0.0 \
+                else max(15.0, 0.5 * learned + 0.5 * sample)
             adapt = getattr(self, "_adapt", None)
             if adapt is not None:
                 adapt.learn(f"pedals.authority.{band}",
                             bands[band], blend=0.5)
                 adapt.learn("pedals.authority", bands[band], blend=0.5)
     # The direction the samples never see: a steady demand answered by much
-    # less same-direction rate than the figure predicts means the figure
+    # less same-direction response than the figure predicts means the figure
     # flatters the model, and every ask scaled against it stays a whisper.
     # An opposing swing is not weakness evidence in a helicopter: torque or
     # a pendulum swing can own that sign while the pedal is already helping.
     est = _pedal_authority_at(self, gs)
-    if streak >= 2 and abs(prev) >= PEDAL_MAX * 0.15 \
-            and abs(rate) < 0.30 * (abs(prev) / PEDAL_MAX) * est \
-            and rate * prev >= 0.0:
+    if qualified and held_for >= 1.5 \
+            and abs(response) < 0.30 * (abs(prev) / PEDAL_MAX) * est \
+            and response * prev >= 0.0:
         weak = getattr(self, "_weak_streak", 0) + 1
     else:
         weak = 0
@@ -454,10 +473,10 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
         band = _gs_band(gs)
         bands = getattr(self, "_pedal_authority_b", None)
         if bands is not None and bands.get(band, 0.0) > 0.0:
-            bands[band] = max(5.0, bands[band] * 0.85)
+            bands[band] = max(15.0, bands[band] * 0.85)
             learned = bands[band]
         else:
-            learned = max(5.0, getattr(
+            learned = max(15.0, getattr(
                 self, "_pedal_authority", 0.0) * 0.85 or PEDAL_AUTH_NOMINAL)
         self._pedal_authority = learned
         adapt = getattr(self, "_adapt", None)
@@ -590,6 +609,24 @@ class RotorcraftFlight:
         """The owner's switch, read live."""
         return bool(getattr(self.owner, "_use_pids", True))
 
+    def _type_code_now(self, state=None) -> str:
+        """The rotorcraft type, with the filed type as identification fallback.
+
+        X-Plane does not always expose an ICAO type or useful title for its
+        own aircraft through the telemetry lane. A silent empty string would
+        otherwise throw away the type-specific envelope, powerplant limits,
+        control gains and anti-torque direction for the exact light types
+        that need them most.
+        """
+        aircraft = getattr(getattr(self, "session", None), "aircraft", None)
+        code = getattr(aircraft, "type_code", "") or ""
+        if not code and state is not None:
+            code = getattr(state, "type_code", "") or ""
+        if not code:
+            flight = getattr(getattr(self, "config", None), "flight", None)
+            code = getattr(flight, "aircraft_type", "") or ""
+        return code.strip().upper()
+
     def _pid(self, channel: str):
         """The loop on one axis, made on first use, gains the type's (or autofly handling override)."""
         pids = getattr(self, "_pids", None)
@@ -601,8 +638,7 @@ class RotorcraftFlight:
             if getattr(self, "_gains", None) is None:
                 from . import autofly
                 from .control_gains import rotor_gains
-                code = getattr(getattr(self.session, "aircraft", None),
-                               "type_code", "") or ""
+                code = self._type_code_now()
                 title = getattr(getattr(self.session, "aircraft", None),
                                 "title", "") or ""
                 gains = rotor_gains(code)
@@ -796,11 +832,11 @@ class RotorcraftFlight:
             self._cyclic_votes = 0
         from . import aircraft_catalog
 
-        icao = getattr(getattr(session, "aircraft", None), "type_code", "") or ""
         try:
             state_now = self.owner.get_state()
         except Exception:
             state_now = None
+        icao = self._type_code_now(state_now)
         title = getattr(getattr(session, "aircraft", None), "title", "") or (
             getattr(state_now, "title", "") if state_now is not None else ""
         )
@@ -1291,8 +1327,7 @@ class RotorcraftFlight:
         speed show the gear unloading, so the first airborne sample is not
         already carrying opposite yaw momentum.
         """
-        height = max(self._height_agl(state),
-                     float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
+        height = self._height_agl(state)
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         # Height above the surface is not zero with the gear compressed:
         # the live S76 rests around 0.2 ft on its own datum. Capture that
@@ -1497,7 +1532,18 @@ class RotorcraftFlight:
         trim_axis = trim_err / 50.0 * PEDAL_MAX * travel
         if not attitude_level and not capture_airborne:
             trim_axis *= 0.25
-        raw_pedal = (demand + trim_axis) * _pedal_dir(self)
+        # Robinson's rotor torque direction is type knowledge, not a
+        # fleet-wide assumption: the R22/R44 need left pedal increasingly
+        # as blade pitch comes in. Waiting for yaw rate before any of that
+        # pedal exists hands the light airframe a several-degree-per-second
+        # rotational transient at exactly the same moment the skids unload.
+        # The feedback trim still owns the residual and every other type.
+        torque_axis = 0.0
+        icao = self._type_code_now(state)
+        if icao in ("R22", "R44"):
+            torque_load = _clamp((lever - 20.0) / 20.0, 0.0, 1.0)
+            torque_axis = -0.35 * PEDAL_MAX * torque_load
+        raw_pedal = (demand + trim_axis + torque_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
         # Anti-windup: once the pedal is on its stop, do not keep charging
         # the trim in the direction that is already saturated.
@@ -1512,7 +1558,10 @@ class RotorcraftFlight:
             adapt = getattr(self, "_adapt", None)
             if adapt is not None:
                 adapt.learn("pedals.anti_torque", trim_err, blend=0.2)
-        self._yaw_dbg = (lever, trim_axis, demand, pedal, rate)
+        # The lateral channel needs the steady tail-rotor force, which is
+        # the learned trim plus the type feedforward -- not the fast demand
+        # term and not the learned trim alone.
+        self._yaw_dbg = (lever, trim_axis + torque_axis, demand, pedal, rate)
         self._send_tail_rotor(pedal)
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor
@@ -3095,9 +3144,7 @@ class RotorcraftFlight:
 
     def _hold_hover(self, state) -> None:
         """Skids light on deck lift via trim; once airborne, hold check-hover closed-loop."""
-        agl = self._height_agl(state)
-        radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
-        height = max(agl, radio)
+        height = self._height_agl(state)
         vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         # XP12's legacy UDP stream has no reliable per-wheel contact or
         # gear-force telemetry on the S76: both can report weight-on-wheels
@@ -3116,7 +3163,12 @@ class RotorcraftFlight:
         # flickers, but a sustained absence of contact is not flicker:
         # debounce it and let it be the weight-off evidence it is.
         on_now = bool(getattr(state, "on_ground", True))
-        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)             or (not on_now and height > 0.15)
+        # A momentary contact-flag flicker is not weight-off. The live R22
+        # lost the flag at one inch while still sliding on a skid; treating
+        # that as flight handed the lever to the capture exactly when the
+        # deck skate rejection was supposed to lower it. Only physical
+        # height/climb evidence may latch the capture.
+        airborne = height > 0.8 or (height > 0.5 and vs_now > 100.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
         # The stock AFCS cannot be armed against the skids, nor merely at
@@ -3824,8 +3876,9 @@ class RotorcraftFlight:
         # the moment the machine is quiet again.
         pitch_r = float(getattr(state, "pitch_rate_degs", 0.0) or 0.0)
         roll_r = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
-        quiet_for_commit = (abs(bank) < 6.0 and abs(pitch_r) < 5.0
-                            and abs(roll_r) < 5.0)
+        yaw_r = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+        quiet_for_commit = (abs(bank) < 8.0 and abs(pitch_r) < 5.0
+                            and abs(roll_r) < 5.0 and abs(yaw_r) < 5.0)
         rate = (18.0 if quiet_for_commit else 0.0)             if last_coll >= commit_coll else 8.0
         opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
@@ -3854,7 +3907,7 @@ class RotorcraftFlight:
         forward = gs * math.cos(rel_track) if gs > 0.3 else 0.0
         sideways = gs * math.sin(rel_track) if gs > 0.3 else 0.0
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
-        light_contact = not airborne or agl < 1.0
+        light_contact = not airborne or height < 1.0
         if light_contact:
             # Wheels roll. On a wheeled machine the first unloading of the
             # gear is fore-aft rolling at a fraction of a knot -- exactly
@@ -3875,13 +3928,22 @@ class RotorcraftFlight:
                 # slid sideways into the airfield boundary.
                 coll = min(coll, max(5.0, last_coll - 8.0 * dt))
             elif abs(bank) > 4.0 or skating:
-                # Sideways motion during a vertical liftoff is rejected
-                # liftoff evidence on any gear. Lower the lever back out of
-                # the light regime and let friction stop the motion; once
-                # the drift is gone the normal ramp can open again for
-                # another attempt.
+                # A small skid as the machine comes light is for the cyclic
+                # and pedals to answer while the pull continues. Chopping or
+                # even pausing the lever there leaves the helicopter in the
+                # frictionless band: enough thrust to keep sliding, not
+                # enough to fly. Only a runaway slide or bank costs power.
                 if skating:
-                    coll = min(coll, max(20.0, last_coll - 20.0 * dt))
+                    # A skid at partial pitch is not a reason to stop the
+                    # pull. Pausing there is the worst of both worlds: the
+                    # rotor has unloaded enough weight for the skid to keep
+                    # sliding, but not enough lift for the helicopter to fly
+                    # out of it. The cyclic answers the drift while the pull
+                    # continues through the frictionless band; only runaway
+                    # translation or rollover evidence costs power.
+                    runaway = gs > 6.0 or abs(bank) > 8.0
+                    if runaway:
+                        coll = min(coll, max(20.0, last_coll - 8.0 * dt))
                     if now - float(getattr(self, "_skate_log_at", 0.0) or 0.0) > 0.5:
                         self._skate_log_at = now
                         log.info("deck skate reject: gs %.2f side %.2f bank %.1f coll %.1f",
@@ -3928,7 +3990,7 @@ class RotorcraftFlight:
         # finds an equilibrium in single digits.
         leak = 420.0 * gear_hold + 60.0 * (1.0 - gear_hold)
         lat_axis += int(_clamp(
-            pedal_now * 0.06 - bank * leak - sideways * 700.0
+            pedal_now * 0.35 - bank * leak - sideways * 700.0
             - roll_rate_now * 120.0,
             -4500.0, 4500.0))
         if not afcs_hover:
