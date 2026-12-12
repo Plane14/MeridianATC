@@ -523,6 +523,7 @@ class EntryMixin:
         self._ground_still_since = 0.0
         self._held_at_split = False
         self._taxi_announced = False
+        self._taxi_in_announced = False
         self._pickup_announced = False
         self._taxi_reask = False
         self._taxi_reasks = 0

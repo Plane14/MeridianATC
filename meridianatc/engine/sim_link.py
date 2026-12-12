@@ -30,7 +30,14 @@ class SimLinkMixin:
         return self._adopt_simulator(open_source(**self._simulator_options()))
 
     def _simulator_options(self) -> dict:
-        return dict(poll_interval=self.config.sim.poll_interval_s,
+        poll = self.config.sim.poll_interval_s
+        if getattr(self.config.immersion, "autonomous_flight", False):
+            # The control lane runs at twenty hertz by design. Letting the
+            # simulator subscription default to four hertz turns that into
+            # a sample-and-hold loop; in a light helicopter the quarter-
+            # second stale measurement is itself the limit cycle.
+            poll = min(poll, 0.05)
+        return dict(poll_interval=poll,
                     simulator=self.config.sim.simulator,
                     xplane_host=self.config.sim.xplane_host,
                     xplane_port=self.config.sim.xplane_port,

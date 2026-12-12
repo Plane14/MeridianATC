@@ -674,6 +674,14 @@ class RadiosMixin:
                     session.phase not in (Phase.LANDED,)
                     or getattr(session, "taxi_path", None)):
                 return
+            if (not getattr(self, "_taxi_reask", False)
+                    and getattr(self, "_taxi_in_announced", False)
+                    and self._taxi_issuing_position() is None):
+                # At an uncontrolled field the first call is the taxi
+                # broadcast. Nobody answers it with a stand, so repeating
+                # it forever only jams the frequency while the crew already
+                # owns the navigation to parking.
+                return
             kind = "taxi"
         elif phase == AutonomousPhase.HOLDING_SHORT:
             out, seen = self._engines_out(state)
@@ -779,7 +787,10 @@ class RadiosMixin:
         if kind == "taxi":
             # The taxi call went out: on an unanswered frequency it is
             # the announcement, not something to keep asking for.
-            self._taxi_announced = True
+            if phase == AutonomousPhase.TAXI_IN:
+                self._taxi_in_announced = True
+            else:
+                self._taxi_announced = True
             self._taxi_reask = False
         elif kind == "clearance":
             self._pickup_announced = True

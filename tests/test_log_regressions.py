@@ -886,6 +886,52 @@ def test_taxi_in_creeps_the_last_twenty_metres_onto_the_stand():
                    for call in flight._goto_sub.call_args_list)
 
 
+def test_uncontrolled_arrival_without_a_layout_vacates_the_strip():
+    """The EBSH return rolled to taxi speed on a grass runway with no
+    taxiway graph and then waited on the centreline forever. At an
+    uncontrolled field the crew still vacates the strip: the nearest side
+    at walking pace is better than parking the runway for the next leg."""
+    from meridianatc.atc.session import Phase
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    flight.state.runway_heading = 140.0
+    flight.state.runway_width_ft = 492.0
+    flight._clearance_strobes = Mock()
+    flight._expedite_kt = lambda state, kt: kt
+    flight._self_plan_arrival = lambda state: False
+    flight._taxi_issuing_position = lambda: None
+    flight._centreline_offset_m = lambda state: 0.0
+    flight._steer = Mock()
+    flight._stop = Mock(side_effect=AssertionError("parked on the strip"))
+    state = SimpleNamespace(ground_speed_kt=2.0)
+
+    flight._taxi_without_path(state, outbound=False)
+
+    flight._steer.assert_called_once_with(state, 230.0, 4.0)
+
+
+def test_controlled_arrival_without_a_layout_still_waits_on_the_strip():
+    """A missing route where somebody issues taxi instructions is the
+    controller's answer to wait for; the grass-strip self-vacating rule is
+    only for a frequency nobody is working."""
+    from meridianatc.atc.session import Phase
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    flight.state.runway_heading = 140.0
+    flight._clearance_strobes = Mock()
+    flight._expedite_kt = lambda state, kt: kt
+    flight._self_plan_arrival = lambda state: False
+    flight._taxi_issuing_position = lambda: "GND"
+    flight._centreline_offset_m = lambda state: 0.0
+    flight._steer = Mock(side_effect=AssertionError("self-vacated"))
+    flight._stop = Mock()
+    state = SimpleNamespace(ground_speed_kt=2.0)
+
+    flight._taxi_without_path(state, outbound=False)
+
+    flight._stop.assert_called_once_with(state)
+
+
 def test_taxi_in_parks_only_at_the_stand_point():
     """The same tolerance that used to end the taxi early is not a
     parking clearance either: the sub-step changes at the stand itself."""
@@ -5002,6 +5048,34 @@ def _ready_flight(phase_name, **session_kw):
     flight._unkeyed = lambda: True
     flight._fo_say = Mock(return_value=True)
     return flight
+
+
+def test_uncontrolled_arrival_taxi_broadcast_is_made_once():
+    """The EBSH chained return parked on the apron and then repeated
+    "request taxi" forever. Nobody answers a CTAF with a stand; the first
+    call is the broadcast, after which the crew owns the taxi to parking."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight,
+        AutonomousPhase,
+        AutonomousState,
+    )
+    from meridianatc.atc.session import Phase
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.last_radio_at = 0.0
+    flight.session = SimpleNamespace(
+        phase=Phase.LANDED, taxi_path=[], ifr=False,
+        current_station=None, told_to_wait_at=float("-inf"))
+    flight._taxi_issuing_position = lambda: None
+    flight._unkeyed = lambda: True
+    flight._fo_say = Mock(return_value=True)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._work_the_calls(state, flight.session, 1030.0)
+
+    flight._fo_say.assert_called_once_with("taxi")
 
 
 def test_a_departure_held_for_landing_does_not_ask_again():
