@@ -3896,11 +3896,27 @@ class RotorcraftFlight:
                             # attitude already outside the bounded hover
                             # posture is not a swing to tolerate: it is the
                             # disc accelerating the machine sideways or aft.
-                            desired_pitch = _clamp(pitch, -4.0, 8.0)
-                            desired_bank = _clamp(bank, -8.0, 8.0)
+                            base_pitch = _clamp(pitch, -4.0, 8.0)
+                            base_bank = _clamp(bank, -8.0, 8.0)
                         else:
-                            desired_pitch = float(hang_pitch)
-                            desired_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
+                            base_pitch = float(hang_pitch)
+                            base_bank = float(getattr(self, "_hang_bank", 0.0) or 0.0)
+                        # The unstable branch is exactly where translation
+                        # is born: rates are high because the machine is
+                        # swinging, and the swing is the translation's first
+                        # seconds. Dropping the drift terms here -- the
+                        # doctrine this replaces -- damps the swing while
+                        # the backward slide it is swinging from runs free,
+                        # and by the first quiet sample the flapback is
+                        # established past what any gentle outer loop can
+                        # buy back. The drift ask rides on the damped
+                        # reference throughout: nose down against backward
+                        # motion even mid-swing, the way a pilot shoves
+                        # through the swing to kill the slide.
+                        desired_pitch = base_pitch \
+                            + _clamp(forward * 1.5, -8.0, 8.0)
+                        desired_bank = base_bank \
+                            + _clamp(-sideways * 1.8, -6.0, 6.0)
                     else:
                         # The deck pivot's fifteen-to-twenty degree pose is
                         # contact physics, not the free hover: the skids are
@@ -3941,7 +3957,7 @@ class RotorcraftFlight:
                                 + (bank - float(getattr(self, "_hang_bank", 0.0) or 0.0)) * 0.02,
                                 -8.0, 8.0)
                         desired_pitch = (float(hang_pitch or 0.0)
-                                         + _clamp(forward, -8.0, 8.0))
+                                         + _clamp(forward * 1.5, -8.0, 8.0))
                         # The lateral reference while the hang is still
                         # unknown is the pose the machine is already in --
                         # never zero. A single-rotor fuselage hangs tilted
