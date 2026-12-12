@@ -207,6 +207,7 @@ def _fo(**attrs):
     fo._dir.sim = fo.sim
     fo._stop = Mock()
     fo._steer = Mock()
+    fo._lineup_steer = Mock()
     fo._ground_still = Mock(return_value=False)
     fo._find_runway = Mock()
     fo._configure_for_takeoff = Mock()
@@ -439,7 +440,10 @@ def test_fo_on_the_strip_never_bounces_to_holding_short():
     fo._phase_line_up(state, 100.0)
     assert fo.state.phase == AutonomousPhase.LINE_UP
     assert fo.state.sub == "align"
-    fo._steer.assert_called()
+    # On the pavement inside the runway width the dedicated rate-capture
+    # controller owns the steering, not the pursuit.
+    fo._lineup_steer.assert_called()
+    fo._steer.assert_not_called()
 
 
 def test_fo_keeps_the_taxi_route_until_the_bars():
