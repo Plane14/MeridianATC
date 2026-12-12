@@ -760,6 +760,7 @@ class RotorcraftFlight:
             self._weightoff_at = 0.0
             self._xp_afcs_stage = 0
             self._departure_release = False
+            self._departure_agl = None
             # Capture the deck-heading target after the valid scenario is
             # really in place. Keeping a target first read before the
             # flight-init teleport made the LOWS S76 chase heading 000
@@ -1817,7 +1818,20 @@ class RotorcraftFlight:
         if agl > 150.0 and vs > 50.0:
             self._set_gear(False)
         if ias < accel_to - 2.0:
-            self._fly(state, agl_target=HOVER_AGL_FT,
+            # The level acceleration is flown at the height the machine
+            # actually has, not back down at the hover figure: the live
+            # R22's capture zooms crested past a hundred feet, and the
+            # vertical loop given the four-foot target there dove the
+            # accelerating airframe at the ground -- the -1000fpm at
+            # forty knots the flight died in. A pilot who finds himself
+            # high in the transition does not dive at the pad; he holds
+            # what he has while the speed comes in.
+            entry = getattr(self, "_departure_agl", None)
+            if entry is None or agl < entry - 20.0:
+                entry = agl
+                self._departure_agl = entry
+            accel_agl = max(HOVER_AGL_FT, entry)
+            self._fly(state, agl_target=accel_agl,
                       ias_target=accel_to,
                       vs_target=0.0, throttle=THROTTLE_CLIMB)
         else:
