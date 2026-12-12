@@ -643,23 +643,26 @@ def extract_frequency(text: str) -> float | None:
     return None
 
 
+_RUNWAY_SUFFIX_WORDS = r"left|right|centre|center|grass|water|l|r|c|g|w"
+
 _RE_HOLD_SHORT = re.compile(
     r"\bhold(?:ing)?\s+short\s+(?:of\s+)?(?:runway\s+)?"
-    r"(\d{1,2})\s*(left|right|centre|center|l|r|c)?\b"
+    rf"(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
 
 _RE_RUNWAY = re.compile(
-    r"\brunway\s+(\d{1,2})\s*(left|right|centre|center|l|r|c)?\b"
+    rf"\brunway\s+(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
 # "Cleared ILS two five right": the approach names the runway, and a pilot
 # reading it back seldom says the word. Only straight after an approach type,
 # so an altitude or a heading is never taken for one.
 _RE_APPROACH_RUNWAY = re.compile(
     r"\b(?:ils|rnav|gps|rnp|loc|localizer|localiser|vor|ndb|visual)"
-    r"(?:\s+approach)?\s+(\d{1,2})\s*(left|right|centre|center|l|r|c)?\b"
+    rf"(?:\s+approach)?\s+(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
 _SIDE = {"left": "L", "l": "L", "right": "R", "r": "R",
-         "centre": "C", "center": "C", "c": "C"}
+         "centre": "C", "center": "C", "c": "C",
+         "grass": "G", "g": "G", "water": "W", "w": "W"}
 
 
 
