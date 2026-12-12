@@ -3849,7 +3849,14 @@ class RotorcraftFlight:
             # Scale the answer with the rotation actually measured, so it
             # arrives in the first degrees rather than after saturation.
             pivot = max(0.0, pitch_off - 1.5)
-            preload = -(1600.0 + 700.0 * min(7.0, pivot))                 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
+            # A small static hand is enough for the clean case; the rest
+            # must be measured pivot response. Sixteen hundred units was
+            # not a little forward cyclic on the light R22: it was a
+            # horizontal thrust component the loaded skids could not
+            # answer, and every capture opened already diving and
+            # translating forward. The pivot-proportional term remains
+            # the large authority when flapback is real.
+            preload = -(400.0 + 700.0 * min(7.0, pivot))                 * max(0.0, min(1.0, (coll - 20.0) / 35.0))
             # Forward preload is only there to pre-empt flapback in a clean
             # vertical liftoff. Once the airframe is already sliding, that
             # same nose-down stick is a horizontal thrust component and feeds
