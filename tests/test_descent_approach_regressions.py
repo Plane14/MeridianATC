@@ -1490,3 +1490,22 @@ def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
     assert reply is not None
     assert reply.instruction.kind == "altitude"
     assert reply.instruction.values["altitude_ft"] == 5500
+
+
+def test_a_close_final_reentered_far_too_high_positions_again():
+    """The EBSP no-sim chain climbed away from a missed approach, turned
+    back onto the centreline only a mile out still 2,200 ft above the
+    field, and then crossed the threshold hundreds high on every circuit.
+    Centreline geometry alone is not a final: there must be a flyable
+    descent path from here."""
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=29.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is True
+    fo._hold_level.assert_called_once()

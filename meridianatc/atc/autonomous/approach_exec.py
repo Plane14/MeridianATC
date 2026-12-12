@@ -887,6 +887,23 @@ class ApproachExecMixin:
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         length_nm = (self.state.runway_length_ft or 0.0) / 6076.0
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
+        if on_final and out > 0.0:
+            # Lateral alignment is not an approach by itself. After a
+            # missed approach the aeroplane can re-enter the centreline
+            # only a mile out still thousands of feet up: geometrically
+            # "on final", physically a guaranteed dive at the threshold.
+            # The EBSP no-sim chain did exactly that, rejoined inside a
+            # mile at 2,200 ft above the field, then crossed the fence
+            # hundreds high on every circuit. Such an arrival is not yet
+            # a final; it positions again while there is still room.
+            height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
+            if height_agl <= 0.0:
+                height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            path_agl = (approach_flight.TCH_FT
+                        + out * approach_flight.ft_per_nm())
+            margin = max(500.0, out * 200.0)
+            if height_agl > path_agl + margin:
+                on_final = False
 
         light = self.performance.cruise_kt < 140.0
         fast = self.performance.cruise_kt >= 230.0
