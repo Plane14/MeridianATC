@@ -1493,7 +1493,21 @@ class RotorcraftFlight:
         if measured_rate:
             rate = measured_rate
         self._deck_yaw_rate = rate
-        want_rate = _clamp(err * 0.7, -12.0, 12.0)
+        airborne_yaw = bool(getattr(self, "_weightoff_at", 0.0))
+        if airborne_yaw:
+            # The deck capture's positional pull is a spin pump in free
+            # air: seventeen degrees of heading error saturates the rate
+            # demand, the pedal slams stop to stop against a pendulum
+            # whose rotational inertia carries it through the target,
+            # and the limit cycle is the spin every airborne crash trace
+            # ends in -- the live R22's pedal banging +-11000 while the
+            # nose wound round. A hover holds its heading the way a
+            # pilot's feet do: mostly rate damping, the position pulled
+            # back gently enough that the correction is done before the
+            # swing it makes has anywhere to go.
+            want_rate = _clamp(err * 0.2, -4.0, 4.0)
+        else:
+            want_rate = _clamp(err * 0.7, -12.0, 12.0)
         rate_error = want_rate - rate
         # The friction-holds doctrine is dead, killed by the cleanest
         # experiment of the series: with the heading target honestly fixed
