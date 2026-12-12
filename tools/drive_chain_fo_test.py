@@ -180,6 +180,7 @@ def sync_state(source, p, engines: int = 2):
         vertical_speed_fpm=st.vertical_speed_fpm,
         on_ground=st.on_ground, gear_down=st.gear_down,
         flaps_index=st.flaps_index, autopilot=st.autopilot,
+        parking_brake=p.parking,
         engines_running=p.engines_running, engine_count=engines,
         # Tanks read full so the turnaround's fuel check covers the leg.
         fuel_total_gal=6400.0, fuel_capacity_gal=6400.0,

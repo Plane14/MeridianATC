@@ -52,6 +52,15 @@ class PhasesAirMixin:
         d = self.director
         sub = self.state.sub or "align"
 
+        if getattr(state, "parking_brake", False):
+            # However the aeroplane arrived at the hold -- a chain that
+            # began at an intersection with no taxi behind it, a release
+            # some model never took -- the strip is not entered with
+            # the brake set. The no-sim C750 rolled for the line-up with
+            # the parking brake still holding it in place, because the
+            # release lived at taxi start and there had been no taxi.
+            d.parking_brake(False)
+
         if not getattr(state, "taxi_light", False):
             d.taxi_light(True)
         self._clearance_strobes(state)
