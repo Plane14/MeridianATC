@@ -312,8 +312,7 @@ def main():
     start_elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
     start_heading = 0.0
     start_layout = ground_layouts.get(first["origin"])
-    if start_layout is not None and start_layout.stands \
-            and not args.start_offset_nm:
+    if start_layout is not None and start_layout.stands:
         # The airport reference point is often grass or a runway at a large
         # field. A validation departure starts where the live simulator
         # would put it: on a stand connected to the taxi graph.
@@ -322,7 +321,7 @@ def main():
         start_heading = stand.heading
         note(f"start stand {stand.number or stand.index}: "
              f"{start_lat:.5f},{start_lon:.5f} heading {start_heading:.0f}")
-    if args.start_offset_nm:
+    elif args.start_offset_nm:
         from meridianatc.navdata.build import project
         start_lat, start_lon = project(start_lat, start_lon, 45.0,
                                        args.start_offset_nm)
