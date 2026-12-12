@@ -634,16 +634,29 @@ class RotorcraftFlight:
             have = float(sim.value("acf_ASr_lo_rate") or 0.0)
         except Exception:
             have = 0.0
-        if abs(have) > 0.01:
+        # A non-zero gain is only the airframe's own SAS when it is not one
+        # of the figures Meridian itself writes: aircraft files reset on
+        # reload, but a sim session that survives the restart keeps the
+        # last write, and treating that as native leaves yesterday's
+        # authority in place forever.
+        if abs(have) > 0.01 and abs(have - 0.7) > 0.01 and abs(have - 1.2) > 0.01:
             self._artstab_active = True
             return
         writes = (
-            ("sim/aircraft/artstability/acf_ASp_lo_rate", 0.7),
-            ("sim/aircraft/artstability/acf_ASr_lo_rate", 0.7),
-            ("sim/aircraft/artstability/acf_ASh_lo_rate", 0.7),
-            ("sim/aircraft/artstability/acf_ASmaxp_lo", 0.45),
-            ("sim/aircraft/artstability/acf_ASmaxr_lo", 0.45),
-            ("sim/aircraft/artstability/acf_ASmaxh_lo", 0.45),
+            # The authority figures are a real SAS, not a whisper: the
+            # outer loop samples twice a second, so the entire fast
+            # attitude-stabilisation burden is this frame-rate loop's.
+            # 0.7/0.45 left the machine at the stability boundary where
+            # a gust decides the run -- fix9 hovered two minutes, fix10
+            # diverged in ten seconds on identical code. Rate damping at
+            # frame rate has no sampling phase lag to feed, so the gains
+            # a pilot's hands cannot sustain are free here.
+            ("sim/aircraft/artstability/acf_ASp_lo_rate", 1.2),
+            ("sim/aircraft/artstability/acf_ASr_lo_rate", 1.2),
+            ("sim/aircraft/artstability/acf_ASh_lo_rate", 1.2),
+            ("sim/aircraft/artstability/acf_ASmaxp_lo", 0.65),
+            ("sim/aircraft/artstability/acf_ASmaxr_lo", 0.65),
+            ("sim/aircraft/artstability/acf_ASmaxh_lo", 0.65),
             # Rate damping, not attitude capture: the position channels
             # would fight the outer loop's own attitude commands, so the
             # hi-speed position gains stay at the airframe's zero. The
