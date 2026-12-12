@@ -282,6 +282,25 @@ def main():
     engine.start(connect_sim=False)
     time.sleep(1.5)
 
+    # No-sim has no simulator ground service, but the validation install's
+    # apt.dat is on disk. Preload the fields in the scenario so complex
+    # airports exercise the same taxi routing the live X-Plane path uses
+    # instead of the runway-centroid fallback.
+    try:
+        from meridianatc.integrations.xpground import XPlaneGround
+        ground = XPlaneGround()
+        for leg in legs:
+            for ident in (leg["origin"], leg["destination"]):
+                if ident in engine._ground_ready:
+                    continue
+                layout = ground.layout(ident)
+                if layout is not None:
+                    engine._ground_ready[ident] = layout
+                    note(f"ground layout {ident}: {len(layout.stands)} stands, "
+                         f"{len(layout.xy)} taxi nodes")
+    except Exception as exc:
+        note(f"ground layouts unavailable: {exc}")
+
     airport = navdb.airport(first["origin"])
     if airport is None:
         note(f"unknown departure {first['origin']}")
