@@ -266,12 +266,21 @@ class PushbackHelpersMixin:
             # restart the sequence against itself. The starter writes
             # below it are the renewal the simulators that expire them
             # actually hold the crank with.
-            if not getattr(self, "_crank_event_sent", False):
-                self._send_event(b"ENGINE_AUTO_START", 1)
-                self._crank_event_sent = True
-            d.all_starters(True)
-        else:
-            # Start any remaining unlit engine individually via write + starters
+            if count == 1 or cls not in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN):
+                if not getattr(self, "_crank_event_sent", False):
+                    self._send_event(b"ENGINE_AUTO_START", 1)
+                    self._crank_event_sent = True
+                d.all_starters(True)
+            # A light twin is started one engine at a time, never both
+            # at once -- and never through the autostart event, which is
+            # itself an all-engines sequence: two starters on one
+            # battery split the current and each engine cranks at half
+            # speed -- the live Baron turned both at 30-40 RPM, below
+            # combustion speed, until the duty cycle gave up. The
+            # individual branch below cranks the first unlit engine
+            # only, so falling through to it is the whole fix.
+        if out < seen or (count > 1 and cls in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)):
+            # Start the first unlit engine individually via write + starters
             # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
             for idx in range(1, count + 1):
                 running = (
@@ -282,8 +291,11 @@ class PushbackHelpersMixin:
                     # The event form, not the variable write: X-Plane
                     # maps STARTER2_SET onto the spring-loaded key and
                     # the engage commands, where the colon variable is
-                    # a name it simply does not have.
+                    # a name it simply does not have. One at a time:
+                    # the loop breaks after the first unlit engine so a
+                    # twin never splits its battery across two starters.
                     d.starter(True, idx)
+                    break
             # No all-engines starter here: the one write above is the
             # whole point of the branch. A blanket engagement cranks
             # the starter of the engine already running against its own
