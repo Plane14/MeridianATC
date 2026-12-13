@@ -122,7 +122,7 @@ def test_roster_and_control_writes(plugin, link):
                                           "type": "A320", "op": "DLH",
                                           "lat": 48.1,
                                           "lon": 11.7, "alt": 12000, "hdg": 359.0,
-                                              "gs": 250.0, "vs": 600.0, "gnd": False}]}
+                                              "gs": 250.0, "vs": 600.0, "gnd": False, "trk": 359.0}]}
     # The callsign is not confirmed until the plugin reports the plane.
     assert not link.has("DLH4AB")
     plugin.status()
