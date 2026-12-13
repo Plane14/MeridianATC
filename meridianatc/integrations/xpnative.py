@@ -480,12 +480,22 @@ class XPNativeTraffic(XPlaneTraffic):
                            _number(position.get("ground_speed_kt", 0.0), 0, 1200),
                            _number(position.get("vertical_rate_fpm", 0.0), -30000, 30000),
                            bool(position.get("on_ground", True)),
-                           # On the ground there is no wind triangle:
-                           # a taxiing aeroplane moves where its nose
-                           # points, so the heading is the track whatever
-                           # the airborne bookkeeping last made of it.
-                           _number(position.get("heading", 0.0)
+                           # The reckoning moves the aeroplane along its
+                           # track over the ground, not its nose: in the
+                           # air the wind triangle makes the two differ.
+                           # On the ground there is no wind triangle, but
+                           # the taxi bookkeeping does not keep a track,
+                           # so the heading stands in -- save two cases:
+                           # a pushback moves backwards, and a live
+                           # aeroplane's track is the feed's own, kept
+                           # for tarmac as much as for the sky.
+                           _number((position.get("heading", 0.0) + 180.0)
                                    if position.get("on_ground", True)
+                                   and position.get("source") != "live"
+                                   and position.get("intent") == "pushing back"
+                                   else position.get("heading", 0.0)
+                                   if position.get("on_ground", True)
+                                   and position.get("source") != "live"
                                    else position.get("track",
                                                      position.get("heading", 0.0)),
                                    -1000, 1000) % 360)
