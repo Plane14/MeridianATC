@@ -504,12 +504,16 @@ class XPlaneControls:
                 with self.source._lock:
                     current = int(self.source._values.get(side, 0) or 0)
             if value:
-                if current:
-                    return True
-                # A click toward the left detent opens a closed
-                # selector; at the open position the click is absorbed
-                # (verified live: repeated firing held the position).
-                return self.source._command("sim/fuel/fuel_selector_lft")
+                # Fire the asked side's command unconditionally: a
+                # click at the detent already selected is absorbed
+                # (verified live: repeated firing held the position),
+                # so the re-asks a tank switch depends on are safe,
+                # while a closed selector opens and a wrong-side
+                # selection corrects. SimConnect's positions are
+                # 1 all, 2 left, 3 right.
+                command = ("sim/fuel/fuel_selector_rgt" if int(value) == 3
+                           else "sim/fuel/fuel_selector_lft")
+                return self.source._command(command)
             if not current:
                 return True
             return self.source._command("sim/fuel/fuel_selector_off")
