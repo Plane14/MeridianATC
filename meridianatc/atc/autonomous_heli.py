@@ -1022,8 +1022,14 @@ class RotorcraftFlight:
                 "coll_trim", COLL_TRIM_PCT)
             self.state.coll_trim_cruise = adapt.value(
                 "coll.trim.cruise", self.state.coll_trim)
-            self.state.cyclic_trim = adapt.value(
-                "cyclic.trim", CYCLIC_TRIM_AIRBORNE)
+            # A trim learned past the stick's travel during a diverged
+            # flight is not a trim, it is the integral winding up: loading
+            # it saturated the cyclic at the stop for the whole next
+            # flight. Bound it on load to the same range the airborne
+            # learning itself keeps.
+            self.state.cyclic_trim = _clamp(
+                adapt.value("cyclic.trim", CYCLIC_TRIM_AIRBORNE),
+                -CYCLIC_MAX * 0.8, CYCLIC_MAX * 0.8)
             self._pedal_flip = adapt.value("pedals.flip", 0.0) > 0.5
             # A flip stored by a SimConnect session predates the axis
             # values being turned round at the wire -- it is the wire's
