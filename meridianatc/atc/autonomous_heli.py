@@ -2678,7 +2678,19 @@ class RotorcraftFlight:
                 low_speed = measured < 30.0 or slow
                 precision = low_speed and (self.state.stage in (
                     "hover", "approach", "landing")
-                    or (self.state.stage == "departure" and measured < 30.0))
+                    or (self.state.stage == "departure" and measured < 30.0)
+                    or (self.state.stage in ("climb", "cruise", "descent")
+                        and measured < 20.0))
+                # A machine down at twenty knots in cruise is not cruising:
+                # it is parked on the backside of the power curve, where
+                # less translational lift needs more power, more power is
+                # more nose-up, and more nose-up is less speed -- the mush
+                # the live R22 keeps sinking into for whole minutes while
+                # the proportional law's third-of-travel stick cannot dig
+                # it out. The low-speed precision law is exactly the
+                # attitude-capture built for translation at these speeds;
+                # there is no third regime for it to confuse with the
+                # hover's, because the speed itself decides.
                 if precision:
                     # Low-speed translation is flown as a small attitude
                     # target, exactly as in the weight-off capture. The
