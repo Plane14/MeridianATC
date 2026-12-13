@@ -696,7 +696,7 @@ class PhasesAirMixin:
                             self.state.runway_lat, self.state.runway_lon,
                             self.state.runway_heading, lookahead_m=200.0)
                         offset = abs(cl["offset_m"])
-                    if not self.state.aligned or err > 6.0                             or offset > max(4.0, self._runway_half_m() * 0.4):
+                    if not self.state.aligned or err > 6.0                             or offset > min(8.0, self._runway_half_m() * 0.5):
                         # Cleared but never made the lineup: the roll
                         # starts on the centreline pointing down it, so
                         # the lineup is made first.

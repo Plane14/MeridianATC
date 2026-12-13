@@ -1,0 +1,36 @@
+{
+ "format": 1,
+ "ident": "EBSP",
+ "read_at": 1797173621.708924,
+ "runways": [
+  {
+   "ident": "EBSP",
+   "le_ident": "05",
+   "he_ident": "23",
+   "length_ft": 2619.889384092231,
+   "width_ft": 98.42519685,
+   "surface": "ASP",
+   "lighted": true,
+   "closed": false,
+   "le_lat": 50.4795245,
+   "le_lon": 5.9089199,
+   "le_heading": 48.315201360333106,
+   "he_lat": 50.4843001,
+   "he_lon": 5.9173488,
+   "he_heading": 228.3152013603331,
+   "le_elev_ft": 1541.0,
+   "he_elev_ft": 1541.0,
+   "source": "sim",
+   "le_ils": "",
+   "he_ils": "",
+   "le_ils_kind": "",
+   "he_ils_kind": "",
+   "le_displaced_ft": 272.309711285,
+   "he_displaced_ft": 0.0,
+   "le_closed": false,
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
+  }
+ ]
+}
