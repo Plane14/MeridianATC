@@ -556,14 +556,16 @@ class PhasesGroundMixin:
         d.parking_brake(True)
         self._stop(state)
         if self.state.engines_started_at == 0.0:
-            self._start_engines(state)
             self.state.engines_started_at = now
             self.state.start_asked_at = now
             self._emit("info", "Engines cold at the runway; starting",
                        "autonomous.departure.cold_start")
-        elif now - self.state.start_asked_at > 30.0:
-            self._start_engines(state)
-            self.state.start_asked_at = now
+        # Every pass, exactly as the pushback phase does it: X-Plane
+        # releases the spring-loaded starter 2.5 s after the last write,
+        # so a crank renewed every 30 s is 2.5 s of cranking in each
+        # half-minute -- the four attempts then exhaust without the
+        # engine ever having turned at combustion speed for a second.
+        self._start_engines(state)
         return False
 
     def _phase_holding_short(self, state, now: float) -> None:

@@ -174,6 +174,16 @@ class PushbackHelpersMixin:
     def _start_engines(self, state) -> None:
         """Start engines using fuel, ignition, and starter controls."""
         out, seen = self._engines_out(state)
+        lit = seen - out
+        if lit > int(getattr(self, "_crank_lit_count", 0) or 0):
+            # Progress resets the episode: the attempt budget is per
+            # engine, not per airframe -- otherwise a quad whose first
+            # engine took three attempts would leave one attempt for
+            # the remaining three.
+            self.state.crank_attempts = 0
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = 0.0
+        self._crank_lit_count = lit
         if seen and not out:
             # Running engines close any cranking episode wherever it
             # left off -- including the one a restart after a taxi-in
