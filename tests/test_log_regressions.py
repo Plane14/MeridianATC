@@ -5978,7 +5978,7 @@ def test_the_start_retry_leaves_the_lit_engine_alone():
     # The lit engine's starter is never re-engaged: only the unlit
     # engine's own starter write owes the retry anything.
     flight.director.all_starters.assert_not_called()
-    flight.director.write.assert_any_call("STARTER:2", 1.0)
+    flight.director.starter.assert_any_call(True, 2)
     # Nothing lit at all: the autostart is the first move.
     state.engines_running = False
     flight._start_engines(state)

@@ -279,7 +279,11 @@ class PushbackHelpersMixin:
                     if idx == 1 else getattr(state, f"eng{idx}_combustion", None)
                 )
                 if running is False:
-                    d.write(f"STARTER:{idx}", 1.0)
+                    # The event form, not the variable write: X-Plane
+                    # maps STARTER2_SET onto the spring-loaded key and
+                    # the engage commands, where the colon variable is
+                    # a name it simply does not have.
+                    d.starter(True, idx)
             # No all-engines starter here: the one write above is the
             # whole point of the branch. A blanket engagement cranks
             # the starter of the engine already running against its own
