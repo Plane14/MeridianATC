@@ -480,8 +480,14 @@ class XPNativeTraffic(XPlaneTraffic):
                            _number(position.get("ground_speed_kt", 0.0), 0, 1200),
                            _number(position.get("vertical_rate_fpm", 0.0), -30000, 30000),
                            bool(position.get("on_ground", True)),
-                           _number(position.get("track",
-                                                position.get("heading", 0.0)),
+                           # On the ground there is no wind triangle:
+                           # a taxiing aeroplane moves where its nose
+                           # points, so the heading is the track whatever
+                           # the airborne bookkeeping last made of it.
+                           _number(position.get("heading", 0.0)
+                                   if position.get("on_ground", True)
+                                   else position.get("track",
+                                                     position.get("heading", 0.0)),
                                    -1000, 1000) % 360)
                 except (ValueError, TypeError, KeyError):
                     pos = None
