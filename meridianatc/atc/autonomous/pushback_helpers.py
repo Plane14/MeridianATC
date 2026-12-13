@@ -210,6 +210,14 @@ class PushbackHelpersMixin:
         # relying exclusively on async checklists when immersion is disabled.
         for idx in range(1, min(count, 4) + 1):
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
+            # The selector is crew plumbing the checklists are too
+            # fragile to trust with the start: left closed there is no
+            # fuel flow at all, which is exactly what an entire
+            # validation campaign cranked against. In X-Plane the
+            # write becomes the panel command that opens the lever;
+            # the click is absorbed once open, so repeating it every
+            # pass here is safe.
+            d.write(f"FUEL TANK SELECTOR:{idx}", 1.0)
         if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
             self._prop_levers()
             for idx in range(1, min(count, 4) + 1):
