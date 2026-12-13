@@ -2588,6 +2588,24 @@ class RotorcraftFlight:
             limit = (min(self._profile.max_vs_fpm, abs(vs_target))
                      if vs_target else self._profile.max_vs_fpm)
             want_vs = _clamp(err * 2.0, -limit, limit)
+            # Energy management before altitude management: below the
+            # power-curve corner the altitude demand is exactly what
+            # parks the machine in the mush -- every foot of climb the
+            # loop asks for is induced power a slow rotor does not have,
+            # and the lever pulled to hold height is the nose-up moment
+            # that bleeds the speed further. A pilot spends the height
+            # like a bank account: the descent is the price of the
+            # speed, and the altitude comes back once the wing -- the
+            # disc -- is flying fast again. Below the corner the climb
+            # demand therefore fades out with the deficit and turns
+            # into a deliberate slight descent at the worst of it.
+            if ias_target and airborne and self.state.stage in (
+                    "climb", "cruise", "descent"):
+                corner = max(40.0, 0.55 * float(ias_target))
+                if ias < corner:
+                    deficit = _clamp((corner - ias) / corner, 0.0, 1.0)
+                    want_vs = min(want_vs, 0.0) * (1.0 - deficit) \
+                        - deficit * 300.0
             if self._use_pids:
                 pid = self._pid("collective_cruise")
                 try:
@@ -2711,8 +2729,18 @@ class RotorcraftFlight:
                     # the disc pointed aft even with forward cyclic, which is
                     # precisely the backward-accelerating liftoff the live R22
                     # showed. Drift offsets ride on the bounded posture.
+                    nose_down = -6.0
+                    if self.state.stage in ("climb", "cruise", "descent"):
+                        # Out of the hover the escape from the mush is a
+                        # dive, not a posture: six degrees of nose-down at
+                        # fifteen knots in a descent attitude is what the
+                        # speed is bought with, and capping the dive at
+                        # the hover's decorum is why the live machine
+                        # wallowed for whole minutes without ever quite
+                        # accelerating through the corner.
+                        nose_down = -14.0
                     desired_pitch = _clamp(
-                        (measured - ias_target) * 0.9 + 1.0, -6.0, 5.0)
+                        (measured - ias_target) * 0.9 + 1.0, nose_down, 5.0)
                     # Flapback is a continuous moment, so the hover owes a
                     # continuous forward-stick DC. A pure proportional loop
                     # can only make that DC out of steady-state error: the
