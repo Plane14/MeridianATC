@@ -519,9 +519,13 @@ class XPlaneControls:
                     # order: the left detent opens every feeding
                     # selector, and where ALL exists it answers last
                     # and wins -- exactly what a both-tanks checklist
-                    # means, harmless where it does not exist.
-                    self.source._command("sim/fuel/fuel_selector_lft")
-                    return self.source._command("sim/fuel/fuel_selector_all")
+                    # means, harmless where it does not exist. The
+                    # verdict is the feeding click's, not the optional
+                    # one's: an airframe without ALL has not failed
+                    # the write.
+                    ok = self.source._command("sim/fuel/fuel_selector_lft")
+                    self.source._command("sim/fuel/fuel_selector_all")
+                    return ok
                 return self.source._command("sim/fuel/fuel_selector_lft")
             if not current:
                 return True
