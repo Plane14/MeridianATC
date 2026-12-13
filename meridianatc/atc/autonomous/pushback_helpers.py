@@ -227,11 +227,15 @@ class PushbackHelpersMixin:
         attempts = int(getattr(self.state, "crank_attempts", 0) or 0)
         if not engaged and not attempts:
             # The first attempt begins at once; the first rest never
-            # gates it.
+            # gates it. The autostart event is re-armed with the
+            # episode: an episode that ended before its first rest
+            # never cleared the flag, and a chained flight's cold
+            # cockpit would otherwise crank without the sequence.
             engaged = True
             self.state.crank_engaged = True
             self.state.crank_cycle_at = now
             self.state.crank_attempts = 1
+            self._crank_event_sent = False
         elif engaged and now - cycle_at >= 12.0:
             d.all_starters(False)
             self.state.crank_engaged = False
@@ -276,7 +280,13 @@ class PushbackHelpersMixin:
                 )
                 if running is False:
                     d.write(f"STARTER:{idx}", 1.0)
-            d.all_starters(True)
+            # No all-engines starter here: the one write above is the
+            # whole point of the branch. A blanket engagement cranks
+            # the starter of the engine already running against its own
+            # combustion -- the grind a pilot is trained never to make
+            # -- every renewing pass, exactly when the twin's second
+            # engine is the slow one.
+
 
     def _release_parking_brake(self) -> None:
         self._send_event(b"PARKING_BRAKE_SET", 0)
