@@ -591,7 +591,12 @@ public:
     std::vector<std::pair<double, double>> route;
     bool Connected(double now) const { return ownerKnown && now - ownerAt < 10; }
     void Claim(uint64_t sender, double now) {
-        if (sender == owner && ownerKnown) return;
+        // A re-claim from the owner IS the keepalive: the hello stream is
+        // the only message guaranteed to arrive while the backend lives,
+        // and ownerAt is the clock the session expiry reads. Early-returning
+        // without touching it expired the session ten seconds after the
+        // first hello no matter how many followed.
+        if (sender == owner && ownerKnown) { ownerAt = now; return; }
         if (Connected(now) && now - ownerAt < .5) return;
         Clear();
         owner = sender; ownerKnown = true; ownerAt = now;
