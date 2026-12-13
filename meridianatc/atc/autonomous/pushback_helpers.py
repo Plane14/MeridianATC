@@ -202,6 +202,52 @@ class PushbackHelpersMixin:
                 d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
         else:
             self._prop_levers()
+        # A starter is a two-hundred-amp load with a duty cycle, not a
+        # switch to be left on: held continuously it flattens the ship
+        # battery in minutes, the bus collapses under it, the cranking
+        # slows below what combustion needs, and the spiral is
+        # self-sealing -- the live X-Plane Baron cranked a fresh battery
+        # to zero volts across two aircraft reloads without ever firing.
+        # A pilot cranks for a counted number of seconds, then rests the
+        # starter for twice that while the battery surface charge
+        # recovers and the starter cools -- and after a few such cycles
+        # stops and finds out why, rather than cranking the aircraft
+        # dead. The alternator of any engine that does light breaks the
+        # cycle for the rest, so only the cranking itself is rationed.
+        import time as _time
+        now = _time.monotonic()
+        cycle_at = float(getattr(self.state, "crank_cycle_at", 0.0) or 0.0)
+        engaged = bool(getattr(self.state, "crank_engaged", False))
+        attempts = int(getattr(self.state, "crank_attempts", 0) or 0)
+        if not engaged and not attempts:
+            # The first attempt begins at once; the first rest never
+            # gates it.
+            engaged = True
+            self.state.crank_engaged = True
+            self.state.crank_cycle_at = now
+            self.state.crank_attempts = 1
+        elif engaged and now - cycle_at >= 12.0:
+            d.all_starters(False)
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = now
+            engaged = False
+        elif not engaged and now - cycle_at >= 24.0:
+            if attempts >= 4:
+                # Four honest attempts is a diagnosis, not a start: the
+                # battery is protected by stopping here, and the crew
+                # says so rather than cranking the ship flat.
+                self._phase_overdue(
+                    "start", now - self.state.engines_started_at,
+                    1.0,
+                    "Engines will not start after several attempts; "
+                    "starter rested to save the battery")
+                return
+            engaged = True
+            self.state.crank_engaged = True
+            self.state.crank_cycle_at = now
+            self.state.crank_attempts = attempts + 1
+        if not engaged:
+            return
         if out >= seen:
             self._send_event(b"ENGINE_AUTO_START", 1)
             d.all_starters(True)
