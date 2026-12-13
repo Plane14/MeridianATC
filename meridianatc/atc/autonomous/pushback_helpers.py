@@ -191,6 +191,12 @@ class PushbackHelpersMixin:
             self.state.crank_attempts = 0
             self.state.crank_engaged = False
             self.state.crank_cycle_at = 0.0
+            if getattr(self, "_crank_throttle_cracked", False):
+                # The crack the cranking wrote is start power, not
+                # idle: left standing it creeps the aircraft against
+                # its brakes while the tug is still being waited for.
+                self.director.throttle(0.0)
+                self._crank_throttle_cracked = False
             return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
@@ -275,6 +281,7 @@ class PushbackHelpersMixin:
         # lever to zero. Written here too, because caller ordering
         # decides which write the frame keeps.
         d.throttle(0.1)
+        self._crank_throttle_cracked = True
         if out >= seen:
             # The autostart event is a sequence, not a state: fired
             # once at the top of the window it runs the crank the
