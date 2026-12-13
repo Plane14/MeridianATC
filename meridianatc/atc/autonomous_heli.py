@@ -980,6 +980,11 @@ class RotorcraftFlight:
 
     def handoff(self) -> None:
         """Center cyclic/pedals, disengage AFCS holds, and release sim overrides."""
+        # The fast inner loop goes silent first: still writing the last
+        # published attitude after the overrides are released would re-latch
+        # them on the very next tick, and the handoff would be the release
+        # that never happened.
+        self._fast_active = False
         try:
             self._send(CYCLIC_LONG_SET, 0)
             self._send(CYCLIC_LAT_SET, 0)

@@ -312,6 +312,12 @@ class EntryMixin:
                  if session is not None else None)
         if spawn is None:
             if getattr(self.state, "parked_off_stand", False):
+                # No pushback phase means no chock removal either -- and the
+                # chocks the arrival put on are the one thing a taxying
+                # aeroplane cannot pull against.
+                if getattr(self.state, "chocks_installed", False)                         and not getattr(self.state, "chocks_removed", False):
+                    self.director.remove_chocks()
+                    self.state.chocks_removed = True
                 self._transition(AutonomousPhase.TAXI_OUT)
                 self._emit("info", "No stand pushback needed; taxiing from "
                            "where the last leg parked",

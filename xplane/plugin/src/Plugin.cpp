@@ -212,6 +212,13 @@ float Poll(float, float, int, void*) {
             }
         }
 
+        if (!session.Connected(now) && !stickyWrites.empty()) {
+            // The backend that owned these writes is gone. Letting go is
+            // the whole handback: the channels die within a frame once
+            // nothing re-applies them, which is exactly how a pilot's
+            // release of the stick reads to the flight model.
+            stickyWrites.clear();
+        }
         ReapplySticky();
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
