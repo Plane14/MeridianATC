@@ -408,10 +408,23 @@ class PhasesGroundMixin:
                     # A dispatch flag can be left behind by a spawn that
                     # failed. The crew does not abandon the flight on that
                     # evidence: the dead dispatch is cancelled and the next
-                    # pass is free to call the tug again.
+                    # pass is free to call the tug again. After the second
+                    # dead dispatch in a row the evidence has changed: the
+                    # tug service itself is not coming (X-Plane 12.4's
+                    # native service never attaches at all), and a crew
+                    # whose stand allows it takes the powerout rather than
+                    # sit on the numbers of a tug that does not exist.
                     self.director.pushback_stop()
                     self.state.sub_entered_at = now
                     self.state.push_retries = 0
+                    stale_count = getattr(self.state, "_push_stale_count", 0) + 1
+                    self.state._push_stale_count = stale_count
+                    if stale_count >= 2 and self._powerout_possible(state):
+                        self._emit("info", "Powering out of the stand",
+                                   "autonomous.pushback.powerout")
+                        self._goto_sub("taxi")
+                        self._transition(AutonomousPhase.TAXI_OUT)
+                        return
                 else:
                     # A call on the frequency is repeated with patience,
                     # not streamed. An answered call is finished being a
