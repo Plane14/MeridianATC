@@ -276,10 +276,11 @@ class PushbackHelpersMixin:
             # restart the sequence against itself. The starter writes
             # below it are the renewal the simulators that expire them
             # actually hold the crank with.
-            if count == 1 or cls not in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN):
-                if not getattr(self, "_crank_event_sent", False):
-                    self._send_event(b"ENGINE_AUTO_START", 1)
-                    self._crank_event_sent = True
+            autostart = count == 1 or cls not in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)
+            if autostart and not getattr(self, "_crank_event_sent", False):
+                self._send_event(b"ENGINE_AUTO_START", 1)
+                self._crank_event_sent = True
+            if autostart:
                 d.all_starters(True)
             # A light twin is started one engine at a time, never both
             # at once -- and never through the autostart event, which is
