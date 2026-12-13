@@ -220,6 +220,10 @@ float Poll(float, float, int, void*) {
             stickyWrites.clear();
         }
         ReapplySticky();
+        static double lastFrameAt = -1e9;
+        const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
+        lastFrameAt = now;
+        renderer.IntegrateNative(frameDt);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);

@@ -570,6 +570,70 @@ void TrafficRenderer::SeedPosition(int slot, const NativeAssign& assign) {
     }
 }
 
+void TrafficRenderer::IntegrateNative(double dt) {
+    if (nativeSlots.empty() || dt <= 0.0) return;
+    if (!nativeRefsResolved) {
+        nativeRefsResolved = true;
+        char path[96];
+        for (int slot = 1; slot < 20; ++slot) {
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_x", slot);
+            refX[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_y", slot);
+            refY[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_z", slot);
+            refZ[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_psi", slot);
+            refPsi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_the", slot);
+            refThe[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_phi", slot);
+            refPhi[slot] = XPLMFindDataRef(path);
+        }
+    }
+    dt = std::min(dt, 0.5);
+    for (const auto& [slot, pair] : nativeSlots) {
+        const auto rit = nativeRoster.find(slot);
+        if (rit == nativeRoster.end() || !rit->second.pos) continue;
+        const NativeAssign& target = rit->second;
+        NativeDrift& st = nativeDrift[slot];
+        if (!st.valid) {
+            st.lat = target.lat; st.lon = target.lon; st.ele = target.ele;
+            st.fixLat = target.lat; st.fixLon = target.lon; st.fixEle = target.ele;
+            st.valid = true;
+        } else if (target.lat != st.fixLat || target.lon != st.fixLon
+                   || target.ele != st.fixEle) {
+            // A new fix: the difference between where the feed says the
+            // aircraft is and where the integration carried it is the
+            // error to wash out -- over a second or two, not in one frame,
+            // so a jumpy feed does not teleport the model.
+            st.corrLat = target.lat - st.lat;
+            st.corrLon = target.lon - st.lon;
+            st.corrEle = target.ele - st.ele;
+            st.fixLat = target.lat; st.fixLon = target.lon; st.fixEle = target.ele;
+        }
+        // Dead-reckon along the roster motion. Corrections toward the
+        // feed's fix are applied only when the fix itself moves: pulling
+        // toward a STATIC target exactly cancels the integration at the
+        // balance point, which is how the first version of this loop
+        // parked every aircraft at one-hundred-fiftieth speed.
+        const double distM = target.gs * 0.514444 * dt;
+        const double rad = target.hdg * Pi / 180.0;
+        const double latRad = st.lat * Pi / 180.0;
+        st.lat += std::cos(rad) * distM / 111320.0;
+        if (std::cos(latRad) > 1e-6)
+            st.lon += std::sin(rad) * distM / (111320.0 * std::cos(latRad));
+        st.ele += target.vs / 60.0 * dt;
+        st.ApplyCorrection(dt);
+        double x = 0, y = 0, z = 0;
+        XPLMWorldToLocal(st.lat, st.lon, st.ele * 0.3048, &x, &y, &z);
+        if (refX[slot]) XPLMSetDatad(refX[slot], x);
+        if (refY[slot]) XPLMSetDatad(refY[slot], y);
+        if (refZ[slot]) XPLMSetDatad(refZ[slot], z);
+        const float hdg = static_cast<float>(target.hdg);
+        if (refPsi[slot]) XPLMSetDataf(refPsi[slot], hdg);
+    }
+}
+
 void TrafficRenderer::MaintainNative() {
     int one = 1;
     for (const auto& [slot, pair] : nativeSlots)
@@ -605,6 +669,8 @@ void TrafficRenderer::ClearNative(const Config& cfg) {
         if (ovrPath) XPLMSetDatavi(ovrPath, &zero, slot, 1);
     }
     nativeSlots.clear();
+    nativeDrift.clear();
+    nativeRoster.clear();
     if (nativeAcquired) {
         XPLMSetActiveAircraftCount(1);
         XPLMReleasePlanes();
@@ -624,6 +690,7 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
     std::map<int, std::pair<std::string, std::string>> next;
     for (const auto& assign : roster) {
         high = std::max(high, assign.slot);
+        if (assign.pos) nativeRoster[assign.slot] = assign;
         const std::string acf = ModelFor(assign.type, assign.op);
         auto it = nativeSlots.find(assign.slot);
         if (it == nativeSlots.end() || it->second.first != assign.id
@@ -638,7 +705,11 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
         }
     }
     for (const auto& [slot, pair] : nativeSlots)
-        if (!next.count(slot) && ovrAuto) XPLMSetDatavi(ovrAuto, &zero, slot, 1);
+        if (!next.count(slot)) {
+            if (ovrAuto) XPLMSetDatavi(ovrAuto, &zero, slot, 1);
+            nativeDrift.erase(slot);
+            nativeRoster.erase(slot);
+        }
     nativeSlots = std::move(next);
     XPLMSetActiveAircraftCount(1 + (exclusive ? high : std::max(high, 19)));
 }

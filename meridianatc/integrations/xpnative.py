@@ -414,6 +414,11 @@ class XPNativeTraffic(XPlaneTraffic):
                 f"{_POSITION}/plane{slot}_{ref}")
 
     def _send_roster(self, roster, now):
+        if now - getattr(self, "_logged_at", 0.0) > 30.0:
+            self._logged_at = now
+            log.info("native roster: %d aircraft, %d slotted, capable=%s",
+                     len(roster), len(self._slots),
+                     self._status.get("native_cap"))
         exclusive = bool(self.exclusive)
         if (roster == self._roster and exclusive == self._exclusive_sent
                 and now - self._roster_at < self.HELLO_EVERY_S):
@@ -433,6 +438,9 @@ class XPNativeTraffic(XPlaneTraffic):
             self._exclusive_sent = exclusive
 
     def sync(self, positions, now=None):
+        if positions is not None and time.monotonic() - getattr(self, "_sync_logged_at", 0.0) > 30.0:
+            self._sync_logged_at = time.monotonic()
+            log.info("native sync offered: %d positions", len(positions))
         with self._lock:
             self.on_frame()
             if self._socket is None:

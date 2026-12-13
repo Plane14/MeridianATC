@@ -7,6 +7,7 @@
 #include "XPLMInstance.h"
 #include "XPLMProcessing.h"
 #include "XPLMScenery.h"
+#include <cmath>
 #include <filesystem>
 #include <map>
 #include <memory>
@@ -53,6 +54,27 @@ class TrafficRenderer {
     bool nativeAcquired = false, nativeBlocked = false;
     XPLMDataRef ovrAuto = nullptr, ovrPath = nullptr;
     std::map<int, std::pair<std::string, std::string>> nativeSlots;
+    // Dead-reckoning state per slot. X-Plane does not fly an acquired AI
+    // plane at all -- it hangs exactly where it is put -- so the roster's
+    // motion is integrated here every frame and the planes are positioned
+    // explicitly, the way every multiplayer client steers them.
+    struct NativeDrift {
+        double lat = 0, lon = 0, ele = 0;
+        double fixLat = 0, fixLon = 0, fixEle = 0;
+        double corrLat = 0, corrLon = 0, corrEle = 0;
+        bool valid = false;
+        void ApplyCorrection(double dt) {
+            if (corrLat == 0 && corrLon == 0 && corrEle == 0) return;
+            const double f = 1.0 - std::exp(-dt / 1.5);
+            lat += corrLat * f; corrLat *= (1.0 - f);
+            lon += corrLon * f; corrLon *= (1.0 - f);
+            ele += corrEle * f; corrEle *= (1.0 - f);
+        }
+    };
+    std::map<int, NativeDrift> nativeDrift;
+    std::map<int, NativeAssign> nativeRoster;
+    XPLMDataRef refX[20]{}, refY[20]{}, refZ[20]{}, refPsi[20]{}, refThe[20]{}, refPhi[20]{};
+    bool nativeRefsResolved = false;
     std::vector<std::filesystem::path> acfList;
     std::map<std::string, std::vector<std::filesystem::path>> acfByIcao;
 
@@ -85,6 +107,7 @@ public:
     void Sync(const Session& session, double now);
     void MaintainNative();
     void ApplyRoster(const std::vector<NativeAssign>& roster, bool exclusive, const Config& cfg);
+    void IntegrateNative(double dt);
     void ClearNative(const Config& cfg);
     Json NativePositions();
     Json StatusJson(const Session& session, const char* version, const Json& fms, double now);
