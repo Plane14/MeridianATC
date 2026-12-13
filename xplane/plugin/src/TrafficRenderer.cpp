@@ -733,9 +733,15 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
     EnableNative(cfg);
     if (!nativeAcquired) return;
     int high = 0, one = 1, zero = 0;
+    for (const auto& assign : roster)
+        high = std::max(high, assign.slot);
+    // The count goes up BEFORE the first model is assigned, not after:
+    // the sim answers XPLMSetAircraftModel for a plane it does not yet
+    // carry by doing nothing at all, and the first roster of every
+    // session was that case exactly.
+    XPLMSetActiveAircraftCount(1 + (exclusive ? high : std::max(high, 19)));
     std::map<int, std::pair<std::string, std::string>> next;
     for (const auto& assign : roster) {
-        high = std::max(high, assign.slot);
         if (assign.pos) nativeRoster[assign.slot] = assign;
         const std::string acf = ModelFor(assign.type, assign.op);
         auto it = nativeSlots.find(assign.slot);
@@ -757,7 +763,6 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
             nativeRoster.erase(slot);
         }
     nativeSlots = std::move(next);
-    XPLMSetActiveAircraftCount(1 + (exclusive ? high : std::max(high, 19)));
 }
 
 Json TrafficRenderer::StatusJson(const Session& session, const char* version,
