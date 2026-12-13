@@ -88,13 +88,16 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._ws_set_probe_req_id: int | None = None
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
-        # X-Plane zeroes the joystick input and override datarefs every
-        # flight frame: an override or axis written once is gone within a
-        # frame or two, which is exactly long enough to read back as written
-        # yet never act on the controls. Every write to those channels is
-        # therefore remembered here and rebroadcast continuously for as long
-        # as the session lives.
-        self._sticky: dict[int, dict] = {}
+        # X-Plane zeroes the joystick input, the override datarefs and the
+        # multiplayer control arrays every flight frame: an override or axis
+        # written once is gone within a frame or two, which is exactly long
+        # enough to read back as written yet never act on the controls.
+        # Every write to those channels is therefore remembered here and
+        # rebroadcast continuously for as long as the session lives. Keyed
+        # by (dataref id, array index): the multiplayer control arrays share
+        # one id across every AI slot, so the bare id cannot tell slot two
+        # from slot nine.
+        self._sticky: dict[tuple, dict] = {}
         self._sticky_lock = threading.Lock()
         self._sticky_thread = None
 
@@ -440,13 +443,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             return False
 
     def _stick(self, ident: int, element, encoded, path: str) -> None:
-        if not (path.startswith("sim/joystick/") or path.startswith(OVR)):
+        if not (path.startswith("sim/joystick/") or path.startswith(OVR)
+                or path.startswith("sim/multiplayer/controls/")):
             return
         entry = {"id": ident, "value": encoded}
         if element is not None:
             entry["index"] = element
         with self._sticky_lock:
-            self._sticky[ident] = entry
+            self._sticky[(ident, element)] = entry
             if self._sticky_thread is None or not self._sticky_thread.is_alive():
                 self._sticky_thread = threading.Thread(
                     target=self._sticky_loop, daemon=True,
