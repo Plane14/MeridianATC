@@ -2944,6 +2944,19 @@ class RotorcraftFlight:
                         demand = int(_clamp(
                             PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
                     demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
+                if not airborne and self.state.stage in ("hover", "departure"):
+                    # Skids in contact: no pedal input meters heading
+                    # against friction, so a heading-error demand built
+                    # while the skids are stuck is pure windup -- the
+                    # instant the machine lightens it breaks free and the
+                    # stored pedal whips it round (the live R22 spun
+                    # through 100 deg/s on the pad without ever flying).
+                    # A pilot holds the pedals steady on the deck; the
+                    # heading is squared away once airborne. The rate
+                    # damper below still answers real rotation.
+                    demand = int(_clamp(
+                        float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
+                        / 50.0 * PEDAL_MAX, -pedal_max, pedal_max))
                 _pedal_check(self, demand, hdg, gs)
                 pedal = demand * _pedal_dir(self)
                 measured_yaw = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
