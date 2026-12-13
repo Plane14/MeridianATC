@@ -43,6 +43,8 @@ MODES = {
 READS = {"control:" + mode[0]: AP + mode[0] for mode in MODES.values()}
 READS["control:autothrottle"] = AP + "autothrottle_enabled"
 READS["control:ap_on"] = AP + "autopilot_on"
+READS["control:fuel_selector_left"] = "sim/cockpit2/fuel/fuel_tank_selector_left"
+READS["control:fuel_selector_right"] = "sim/cockpit2/fuel/fuel_tank_selector_right"
 
 # name: (path, minimum, maximum, scale)
 VARIABLES = {
@@ -479,6 +481,38 @@ class XPlaneControls:
             return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
         if name == "AUTOPILOT THROTTLE ARM":
             return value in (0, 1) and (self._arm_autothrottle() if value else self._autothrottle(-1))
+        if name.startswith("FUEL TANK SELECTOR:"):
+            try:
+                index = int(name.rsplit(":", 1)[1]) - 1
+            except ValueError:
+                return False
+            if not (0 <= index < 16):
+                return False
+            # The cockpit2 selector datarefs are labelled writable but
+            # the fuel system re-derives them every frame, so writes
+            # silently vanish -- the live Baron cranked a full day of
+            # attempts with the selector physically closed, fuel flow
+            # exactly zero, because this SimConnect variable used to
+            # fall through unhandled. The panel commands do move the
+            # lever: the live probe opened both sides with them and the
+            # engines fired within one crank window.
+            side = ("sim/cockpit2/fuel/fuel_tank_selector_left",
+                    "sim/cockpit2/fuel/fuel_tank_selector_right")[index % 2] \
+                if getattr(self.source, "_values", None) is not None else None
+            current = 0
+            if side:
+                with self.source._lock:
+                    current = int(self.source._values.get(side, 0) or 0)
+            if value:
+                if current:
+                    return True
+                # A click toward the left detent opens a closed
+                # selector; at the open position the click is absorbed
+                # (verified live: repeated firing held the position).
+                return self.source._command("sim/fuel/fuel_selector_lft")
+            if not current:
+                return True
+            return self.source._command("sim/fuel/fuel_selector_off")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1
