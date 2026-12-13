@@ -513,12 +513,15 @@ class XPlaneControls:
                 # 1 all, 2 left, 3 right.
                 if int(value) == 3:
                     return self.source._command("sim/fuel/fuel_selector_rgt")
-                if int(value) == 1 and self.source._command(
-                        "sim/fuel/fuel_selector_all"):
-                    # ALL/BOTH where the airframe carries it; where the
-                    # command does not exist the left detent below is
-                    # the fallback every feeding position shares.
-                    return True
+                if int(value) == 1:
+                    # The UDP command write cannot know whether the
+                    # airframe carries ALL/BOTH, so both go out in
+                    # order: the left detent opens every feeding
+                    # selector, and where ALL exists it answers last
+                    # and wins -- exactly what a both-tanks checklist
+                    # means, harmless where it does not exist.
+                    self.source._command("sim/fuel/fuel_selector_lft")
+                    return self.source._command("sim/fuel/fuel_selector_all")
                 return self.source._command("sim/fuel/fuel_selector_lft")
             if not current:
                 return True
