@@ -511,9 +511,15 @@ class XPlaneControls:
                 # while a closed selector opens and a wrong-side
                 # selection corrects. SimConnect's positions are
                 # 1 all, 2 left, 3 right.
-                command = ("sim/fuel/fuel_selector_rgt" if int(value) == 3
-                           else "sim/fuel/fuel_selector_lft")
-                return self.source._command(command)
+                if int(value) == 3:
+                    return self.source._command("sim/fuel/fuel_selector_rgt")
+                if int(value) == 1 and self.source._command(
+                        "sim/fuel/fuel_selector_all"):
+                    # ALL/BOTH where the airframe carries it; where the
+                    # command does not exist the left detent below is
+                    # the fallback every feeding position shares.
+                    return True
+                return self.source._command("sim/fuel/fuel_selector_lft")
             if not current:
                 return True
             return self.source._command("sim/fuel/fuel_selector_off")
