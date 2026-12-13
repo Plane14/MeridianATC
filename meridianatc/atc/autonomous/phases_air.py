@@ -689,7 +689,14 @@ class PhasesAirMixin:
                     # validation campaign began.
                     err = abs((float(getattr(state, "heading_true", 0.0) or 0.0)
                                - self.state.runway_heading + 180.0) % 360.0 - 180.0)
-                    if not self.state.aligned or err > 6.0:
+                    offset = 0.0
+                    if self.state.runway_lat:
+                        cl = auto_nav.align(
+                            state.latitude, state.longitude,
+                            self.state.runway_lat, self.state.runway_lon,
+                            self.state.runway_heading, lookahead_m=200.0)
+                        offset = abs(cl["offset_m"])
+                    if not self.state.aligned or err > 6.0                             or offset > max(4.0, self._runway_half_m() * 0.4):
                         # Cleared but never made the lineup: the roll
                         # starts on the centreline pointing down it, so
                         # the lineup is made first.
