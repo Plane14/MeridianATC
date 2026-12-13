@@ -223,7 +223,7 @@ float Poll(float, float, int, void*) {
         static double lastFrameAt = -1e9;
         const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
         lastFrameAt = now;
-        renderer.IntegrateNative(frameDt);
+        renderer.IntegrateNative(frameDt, now);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);

@@ -428,7 +428,7 @@ class XPNativeTraffic(XPlaneTraffic):
                           "op": op,
                           "lat": pos[0], "lon": pos[1],
                           "alt": pos[2], "hdg": pos[3], "gs": pos[4],
-                          "vs": pos[5], "gnd": pos[6]}
+                          "vs": pos[5], "gnd": pos[6], "trk": pos[7]}
                          for slot, ident, tcode, op, pos in roster]}
         if exclusive:
             packet["exclusive"] = True
@@ -479,7 +479,10 @@ class XPNativeTraffic(XPlaneTraffic):
                            _number(position.get("heading", 0.0), -1000, 1000) % 360,
                            _number(position.get("ground_speed_kt", 0.0), 0, 1200),
                            _number(position.get("vertical_rate_fpm", 0.0), -30000, 30000),
-                           bool(position.get("on_ground", True)))
+                           bool(position.get("on_ground", True)),
+                           _number(position.get("track",
+                                                position.get("heading", 0.0)),
+                                   -1000, 1000) % 360)
                 except (ValueError, TypeError, KeyError):
                     pos = None
                 if pos is None:

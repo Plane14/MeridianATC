@@ -62,7 +62,18 @@ class TrafficRenderer {
         double lat = 0, lon = 0, ele = 0;
         double fixLat = 0, fixLon = 0, fixEle = 0;
         double corrLat = 0, corrLon = 0, corrEle = 0;
+        double fixAt = 0;
+        double probedAt = -100.0;
+        double terrainY = 0;
+        double gearHeight = 0;
+        bool terrainKnown = false;
+        bool gearKnown = false;
         bool valid = false;
+        static double WrapLon(double lon) {
+            while (lon > 180.0) lon -= 360.0;
+            while (lon < -180.0) lon += 360.0;
+            return lon;
+        }
         void ApplyCorrection(double dt) {
             if (corrLat == 0 && corrLon == 0 && corrEle == 0) return;
             const double f = 1.0 - std::exp(-dt / 1.5);
@@ -71,6 +82,7 @@ class TrafficRenderer {
             ele += corrEle * f; corrEle *= (1.0 - f);
         }
     };
+    XPLMProbeRef terrainProbe = nullptr;
     std::map<int, NativeDrift> nativeDrift;
     std::map<int, NativeAssign> nativeRoster;
     XPLMDataRef refX[20]{}, refY[20]{}, refZ[20]{}, refPsi[20]{}, refThe[20]{}, refPhi[20]{};
@@ -107,7 +119,7 @@ public:
     void Sync(const Session& session, double now);
     void MaintainNative();
     void ApplyRoster(const std::vector<NativeAssign>& roster, bool exclusive, const Config& cfg);
-    void IntegrateNative(double dt);
+    void IntegrateNative(double dt, double now);
     void ClearNative(const Config& cfg);
     Json NativePositions();
     Json StatusJson(const Session& session, const char* version, const Json& fms, double now);

@@ -2,6 +2,7 @@
 #include "Common.h"
 #include "XPLMGraphics.h"
 #include "XPLMPlanes.h"
+#include "XPLMScenery.h"
 #include "XPLMPlugin.h"
 #include "XPLMUtilities.h"
 #include <algorithm>
@@ -570,7 +571,7 @@ void TrafficRenderer::SeedPosition(int slot, const NativeAssign& assign) {
     }
 }
 
-void TrafficRenderer::IntegrateNative(double dt) {
+void TrafficRenderer::IntegrateNative(double dt, double now) {
     if (nativeSlots.empty() || dt <= 0.0) return;
     if (!nativeRefsResolved) {
         nativeRefsResolved = true;
@@ -590,8 +591,13 @@ void TrafficRenderer::IntegrateNative(double dt) {
             refPhi[slot] = XPLMFindDataRef(path);
         }
     }
+    if (!terrainProbe) terrainProbe = XPLMCreateProbe(xplm_ProbeY);
     dt = std::min(dt, 0.5);
     for (const auto& [slot, pair] : nativeSlots) {
+        // The roster parser accepts slots up to 63; the position tables
+        // are sized for the nineteen planes X-Plane actually models.
+        // Anything wider must be dropped here, not indexed with.
+        if (slot < 1 || slot > 19) continue;
         const auto rit = nativeRoster.find(slot);
         if (rit == nativeRoster.end() || !rit->second.pos) continue;
         const NativeAssign& target = rit->second;
@@ -599,33 +605,73 @@ void TrafficRenderer::IntegrateNative(double dt) {
         if (!st.valid) {
             st.lat = target.lat; st.lon = target.lon; st.ele = target.ele;
             st.fixLat = target.lat; st.fixLon = target.lon; st.fixEle = target.ele;
+            st.fixAt = now;
             st.valid = true;
         } else if (target.lat != st.fixLat || target.lon != st.fixLon
                    || target.ele != st.fixEle) {
             // A new fix: the difference between where the feed says the
             // aircraft is and where the integration carried it is the
             // error to wash out -- over a second or two, not in one frame,
-            // so a jumpy feed does not teleport the model.
+            // so a jumpy feed does not teleport the model. Longitude
+            // deltas wrap: across the antimeridian the short way is the
+            // only way.
             st.corrLat = target.lat - st.lat;
-            st.corrLon = target.lon - st.lon;
+            st.corrLon = NativeDrift::WrapLon(target.lon - st.lon);
             st.corrEle = target.ele - st.ele;
             st.fixLat = target.lat; st.fixLon = target.lon; st.fixEle = target.ele;
+            st.fixAt = now;
         }
         // Dead-reckon along the roster motion. Corrections toward the
         // feed's fix are applied only when the fix itself moves: pulling
         // toward a STATIC target exactly cancels the integration at the
         // balance point, which is how the first version of this loop
-        // parked every aircraft at one-hundred-fiftieth speed.
-        const double distM = target.gs * 0.514444 * dt;
-        const double rad = target.hdg * Pi / 180.0;
-        const double latRad = st.lat * Pi / 180.0;
-        st.lat += std::cos(rad) * distM / 111320.0;
-        if (std::cos(latRad) > 1e-6)
-            st.lon += std::sin(rad) * distM / (111320.0 * std::cos(latRad));
-        st.ele += target.vs / 60.0 * dt;
+        // parked every aircraft at one-hundred-fiftieth speed. And the
+        // reckoning itself stops when the fix has not moved for seconds:
+        // a feed that has lost the aeroplane leaves it where it was last
+        // heard rather than extrapolating it across the sky. The motion
+        // follows the track over the ground where the backend knows it
+        // (wind carries the aeroplane along its track, not its heading).
+        if (now - st.fixAt < 8.0) {
+            const double distM = target.gs * 0.514444 * dt;
+            const double moveDeg = target.hasTrack ? target.track : target.hdg;
+            const double rad = moveDeg * Pi / 180.0;
+            const double latRad = st.lat * Pi / 180.0;
+            st.lat += std::cos(rad) * distM / 111320.0;
+            if (std::cos(latRad) > 1e-6)
+                st.lon += std::sin(rad) * distM / (111320.0 * std::cos(latRad));
+            st.lon = NativeDrift::WrapLon(st.lon);
+            st.ele += target.vs / 60.0 * dt;
+        }
         st.ApplyCorrection(dt);
         double x = 0, y = 0, z = 0;
         XPLMWorldToLocal(st.lat, st.lon, st.ele * 0.3048, &x, &y, &z);
+        if (target.ground && terrainProbe) {
+            // On the ground the roster's elevation is the airport's, not
+            // the pavement under this wheel: probe the terrain and hold
+            // the plane at the height above it its seeding implied, so a
+            // sloped apron neither buries nor floats it.
+            if (now - st.probedAt > 2.0) {
+                st.probedAt = now;
+                XPLMProbeInfo_t info{};
+                info.structSize = sizeof(info);
+                if (XPLMProbeTerrainXYZ(terrainProbe, static_cast<float>(x),
+                        static_cast<float>(y + 500.0), static_cast<float>(z),
+                        &info) == xplm_ProbeHitTerrain) {
+                    const double gear = std::clamp(
+                        y - static_cast<double>(info.locationY), 0.5, 12.0);
+                    if (!st.gearKnown) {
+                        st.gearHeight = gear;
+                        st.gearKnown = true;
+                    }
+                    st.terrainY = info.locationY;
+                    st.terrainKnown = true;
+                }
+            }
+            if (st.terrainKnown) y = st.terrainY + st.gearHeight;
+        } else {
+            st.gearKnown = false;
+            st.terrainKnown = false;
+        }
         if (refX[slot]) XPLMSetDatad(refX[slot], x);
         if (refY[slot]) XPLMSetDatad(refY[slot], y);
         if (refZ[slot]) XPLMSetDatad(refZ[slot], z);

@@ -474,6 +474,7 @@ class Flight:
             "lon": round(self.longitude, 6),
             "altitude_ft": round(self.altitude_ft),
             "heading": round(self.heading),
+            "track": round(self.track),
             "ground_speed_kt": round(self.ground_speed_kt),
             "on_ground": self.on_ground,
             "observed": self.observed,
