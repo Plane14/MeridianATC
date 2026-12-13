@@ -269,6 +269,12 @@ class PushbackHelpersMixin:
             self.state.crank_attempts = attempts + 1
         if not engaged:
             return
+        # Crank with the throttle cracked open: a fuel-injected engine
+        # does not fire on a fully closed throttle, and every pass
+        # that holds the aircraft stationary otherwise stomps the
+        # lever to zero. Written here too, because caller ordering
+        # decides which write the frame keeps.
+        d.throttle(0.1)
         if out >= seen:
             # The autostart event is a sequence, not a state: fired
             # once at the top of the window it runs the crank the

@@ -1200,8 +1200,16 @@ class GroundControlMixin:
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""
         d = self.director
-        d.throttle(0.0)
-        d.throttle_idle()
+        if getattr(state, "crank_engaged", False):
+            # An engine being cranked needs its throttle cracked open:
+            # fuel-injected engines do not fire on a closed throttle,
+            # and the idle stomp here is what pinned the Baron at
+            # 30-65 RPM without combustion through every cold-start
+            # attempt of the validation campaign.
+            d.throttle(0.1)
+        else:
+            d.throttle(0.0)
+            d.throttle_idle()
         self._last_lever = 0.0
         self._turn_commit = 0
         gs = state.ground_speed_kt or 0.0
