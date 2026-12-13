@@ -350,6 +350,14 @@ class TaxiMixin:
                     steer["heading"] or 0.0,
                     getattr(self, "_taxi_progress", 0), len(path) - 1)
             if not stranded and not getattr(self, "_taxi_rejoin_override", False):
+                # A crew unsure of its position stops and sets the brake
+                # while the chart or the tower answers -- the pushback
+                # released it and nothing in this early return ever
+                # re-engaged it, so a held aeroplane at idle power kept
+                # creeping across the apron (the live Baron drifted past
+                # 600 m off its route while "holding").
+                self.director.parking_brake(True)
+                self.director.throttle(0.0)
                 return
             # No crew is abandoned in the runway safety area because a
             # route refresh never arrives. Creep back to the taxiway at a
