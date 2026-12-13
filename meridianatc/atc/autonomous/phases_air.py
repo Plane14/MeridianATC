@@ -680,13 +680,22 @@ class PhasesAirMixin:
                     # mid-sentence on a clearance it has not
                     # acknowledged.
                     return
-                if self.state.runway_heading > 0 \
-                        and not self.state.aligned:
-                    # Cleared but never made the lineup: the roll starts
-                    # on the centreline pointing down it, so the lineup
-                    # is made first.
-                    self._transition(AutonomousPhase.LINE_UP)
-                    return
+                if self.state.runway_heading > 0:
+                    # The latch is not the check: a line-up can be
+                    # disturbed after it completes -- and a rejected
+                    # roll's own veer is exactly that -- so the roll
+                    # asks the compass. Twenty degrees off the strip's
+                    # heading is where every lost roll of the
+                    # validation campaign began.
+                    err = abs((float(getattr(state, "heading_true", 0.0) or 0.0)
+                               - self.state.runway_heading + 180.0) % 360.0 - 180.0)
+                    if not self.state.aligned or err > 6.0:
+                        # Cleared but never made the lineup: the roll
+                        # starts on the centreline pointing down it, so
+                        # the lineup is made first.
+                        self.state.aligned = False
+                        self._transition(AutonomousPhase.LINE_UP)
+                        return
                 # The power events are one-shot: a new roll is a new
                 # press of TO/GA and THROTTLE_FULL.
                 self.director.forget("takeoff_power", "toga")
