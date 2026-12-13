@@ -175,6 +175,12 @@ class PushbackHelpersMixin:
         """Start engines using fuel, ignition, and starter controls."""
         out, seen = self._engines_out(state)
         if seen and not out:
+            # Running engines close any cranking episode wherever it
+            # left off -- including the one a restart after a taxi-in
+            # shutdown would otherwise inherit.
+            self.state.crank_attempts = 0
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = 0.0
             return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
@@ -230,6 +236,7 @@ class PushbackHelpersMixin:
             d.all_starters(False)
             self.state.crank_engaged = False
             self.state.crank_cycle_at = now
+            self._crank_event_sent = False
             engaged = False
         elif not engaged and now - cycle_at >= 24.0:
             if attempts >= 4:
@@ -249,7 +256,15 @@ class PushbackHelpersMixin:
         if not engaged:
             return
         if out >= seen:
-            self._send_event(b"ENGINE_AUTO_START", 1)
+            # The autostart event is a sequence, not a state: fired
+            # once at the top of the window it runs the crank the
+            # window then protects, where firing it every pass would
+            # restart the sequence against itself. The starter writes
+            # below it are the renewal the simulators that expire them
+            # actually hold the crank with.
+            if not getattr(self, "_crank_event_sent", False):
+                self._send_event(b"ENGINE_AUTO_START", 1)
+                self._crank_event_sent = True
             d.all_starters(True)
         else:
             # Start any remaining unlit engine individually via write + starters

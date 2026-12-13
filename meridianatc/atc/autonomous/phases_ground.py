@@ -198,20 +198,25 @@ class PhasesGroundMixin:
                     self.state.engines_started_at = now
                     self.state.start_asked_at = now
                 else:
-                    # No clock gives up on a start: a model that needs
-                    # its own event or a cold-soaked engine is cranked
-                    # until it lights -- said once, retried below.
+                    # The start is asked every pass, not on a thirty-
+                    # second clock: the cranking itself is metered by
+                    # the duty cycle inside it, and a starter command
+                    # the simulator expires in seconds only stays on
+                    # for the renewing pass. A model that needs its own
+                    # event or a cold-soaked engine is still cranked
+                    # until it lights -- said once, below.
+                    self._start_engines(state)
                     self._phase_overdue(
                         "start", now - self.state.engines_started_at,
                         self.ENGINE_START_TIMEOUT,
                         "Engine start is taking a while; still trying")
-                    if now - self.state.start_asked_at > 30.0:
-                        # The re-ask owes only the engines still out: a
-                        # twin whose second engine never lit is cranked
-                        # again, not errored into a one-engine taxi.
-                        self._start_engines(state)
-                        self.state.start_asked_at = now
             else:
+                # The episode is over: the cranking bookkeeping is the
+                # episode's, and a restart years of taxi later must not
+                # inherit the attempts the departure spent.
+                self.state.crank_attempts = 0
+                self.state.crank_engaged = False
+                self.state.crank_cycle_at = 0.0
                 self._goto_sub("after_start")
 
         elif sub == "after_start":
