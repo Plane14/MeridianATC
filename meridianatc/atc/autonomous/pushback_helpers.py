@@ -280,7 +280,7 @@ class PushbackHelpersMixin:
         # that holds the aircraft stationary otherwise stomps the
         # lever to zero. Written here too, because caller ordering
         # decides which write the frame keeps.
-        d.throttle(0.1)
+        d.throttle(0.25)
         self._crank_throttle_cracked = True
         if out >= seen:
             # The autostart event is a sequence, not a state: fired

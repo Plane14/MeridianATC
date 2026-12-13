@@ -1206,7 +1206,7 @@ class GroundControlMixin:
             # and the idle stomp here is what pinned the Baron at
             # 30-65 RPM without combustion through every cold-start
             # attempt of the validation campaign.
-            d.throttle(0.1)
+            d.throttle(0.25)
         else:
             d.throttle(0.0)
             d.throttle_idle()
