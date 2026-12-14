@@ -217,6 +217,17 @@ class PhasesGroundMixin:
                 self.state.crank_attempts = 0
                 self.state.crank_engaged = False
                 self.state.crank_cycle_at = 0.0
+                if getattr(self, "_crank_throttle_cracked", False):
+                    # The crack's cleanup lives in _start_engines' own
+                    # completion pass, but the phase leaves this sub
+                    # through here -- one tick earlier -- so the cleanup
+                    # never runs and the crack stays written: the live
+                    # Baron rolled across the ELLX apron at eighteen
+                    # knots on a quarter throttle on both engines, and
+                    # the pushback failsafe quite correctly refused the
+                    # wreck that was already moving.
+                    d.throttle(0.0)
+                    self._crank_throttle_cracked = False
                 self._goto_sub("after_start")
 
         elif sub == "after_start":
