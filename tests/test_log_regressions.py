@@ -6329,7 +6329,7 @@ def test_a_stale_push_dispatch_is_cancelled_and_retried():
     flight.state.push_stop_sent = False
     flight.state.push_radio = False
     flight.state.push_retries = 3
-    flight.state.sub_entered_at = now - 200.0   # two-plus minutes of WAIT
+    flight.state.sub_entered_at = now - 400.0   # past the five-minute grace
     flight._stand_clear = lambda: (True, "")
     flight._pushback_skippable = lambda: True
     flight.brain = SimpleNamespace(ground=None)
