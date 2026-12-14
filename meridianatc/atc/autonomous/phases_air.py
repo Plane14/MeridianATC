@@ -927,6 +927,32 @@ class PhasesAirMixin:
             d.rudder(keep)
             if not tailwheel.is_castoring(state):
                 d.steering(keep * _nws_fade(gs))
+            last_trace = getattr(self, "_roll_trace_at", 0.0)
+            if now - last_trace >= 1.0:
+                self._roll_trace_at = now
+                cl_off = 0.0
+                if self.state.runway_lat:
+                    cl_off = auto_nav.align(
+                        state.latitude, state.longitude,
+                        self.state.runway_lat, self.state.runway_lon,
+                        self.state.runway_heading,
+                        lookahead_m=200.0)["offset_m"]
+                log.info(
+                    "roll trace: gs %.0f hdg %.1f want %.1f off %.1f "
+                    "pedal %.2f err %.1f rate %.1f",
+                    gs, float(getattr(state, "heading_true", 0.0) or 0.0),
+                    keep_hdg, cl_off, keep,
+                    getattr(self, "_roll_err", 0.0) or 0.0,
+                    getattr(self, "_roll_rate", 0.0) or 0.0)
+                try:
+                    with open(r"C:\temp\rolltrace.log", "a") as _rt:
+                        _rt.write(
+                            f"{now:.1f} gs{gs:.1f} hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
+                            f"want{keep_hdg:.1f} off{cl_off:.1f} pedal{keep:.2f} "
+                            f"err{(getattr(self, '_roll_err', 0.0) or 0.0):.1f} "
+                            f"rate{(getattr(self, '_roll_rate', 0.0) or 0.0):.1f}\n")
+                except OSError:
+                    pass
             # The pedal runs out before the torque does: a piston single
             # at full power on a wet runway wants more yaw than a third
             # of the rudder and three degrees of nosewheel can buy below
