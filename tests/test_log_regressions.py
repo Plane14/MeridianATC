@@ -2908,6 +2908,9 @@ def test_the_reject_stows_the_boards_when_it_stops():
     flight = _aborting_flight()
     flight.state.reversers_out = True
     state = _abort_state(ground_speed_kt=0.5)
+    # A genuinely parked aeroplane: the parking brake only latches once
+    # the stop has been a long one, so the fifteen seconds have passed.
+    flight._stop_since = time.monotonic() - 20.0
     flight._phase_takeoff(state, time.monotonic())
     flight.director.spoilers.assert_called_with(0.0)
     flight.director.spoilers_arm.assert_called_with(False)
