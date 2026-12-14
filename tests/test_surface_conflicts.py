@@ -340,7 +340,8 @@ def test_fo_does_not_call_aligned_at_the_runway_edge():
     assert fo.state.sub == "align"
     # And on the paint it does line up.
     state = _state(51.15002, -0.19, heading_true=90.0)
-    fo._phase_line_up(state, 101.0)
+    for beat in (101.0, 102.0, 103.0, 104.5):
+        fo._phase_line_up(state, beat)
     assert fo.state.aligned is True
     assert fo.state.sub == "set"
 

@@ -2555,7 +2555,8 @@ def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():
     state = SimpleNamespace(
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=3.0)
-    flight._phase_line_up(state, 10.0)
+    for beat in (10.0, 11.0, 12.0, 13.5):
+        flight._phase_line_up(state, beat)
     assert flight.state.sub == "set"
 
 
@@ -5250,7 +5251,9 @@ def test_the_roll_waits_for_the_readback():
                        {"runway": "17"})
     flight = _roll_flight(pending=owed)
     state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
-                            indicated_airspeed_kt=0.0, parking_brake=True)
+                            indicated_airspeed_kt=0.0, parking_brake=True,
+                            latitude=41.24, longitude=-8.68,
+                            heading_true=170.0)
     flight._phase_takeoff(state, 1000.0)
     flight._goto_sub.assert_not_called()
     # Read back, the roll is free to start.

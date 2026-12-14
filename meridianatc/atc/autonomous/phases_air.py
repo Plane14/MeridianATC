@@ -706,7 +706,8 @@ class PhasesAirMixin:
                     offset = 0.0
                     if self.state.runway_lat:
                         cl = auto_nav.align(
-                            state.latitude, state.longitude,
+                            getattr(state, "latitude", 0.0) or 0.0,
+                            getattr(state, "longitude", 0.0) or 0.0,
                             self.state.runway_lat, self.state.runway_lon,
                             self.state.runway_heading, lookahead_m=200.0)
                         offset = abs(cl["offset_m"])
