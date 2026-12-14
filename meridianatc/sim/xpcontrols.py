@@ -129,6 +129,18 @@ LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
+# The input channels each stick override hands to whoever latched it. The
+# rewrite loops (the plugin's per-frame reapplication, the Web API's sticky
+# rebroadcast) must stop re-applying them once the flag is released, or the
+# released pedals stay frozen at the last value the FO wrote.
+DIRECT_HEADING = "sim/flightmodel2/controls/heading_ratio"
+OVERRIDE_CHANNELS = {
+    "override_joystick_heading": ("sim/joystick/yoke_heading_ratio", DIRECT_HEADING),
+    "override_joystick_pitch": ("sim/joystick/yoke_pitch_ratio",),
+    "override_joystick_roll": ("sim/joystick/yoke_roll_ratio",),
+}
+OVERRIDE_CHANNELS["override_joystick"] = tuple(
+    path for paths in list(OVERRIDE_CHANNELS.values()) for path in paths)
 # What each lever override feeds the engine through, per DataRefs.txt:
 # override_throttles -> "use ENGN_thro_use to control them",
 # override_prop_pitch -> "use POINT_pitch_deg_use to edit",
@@ -735,7 +747,7 @@ class XPlaneControls:
             self._latch_override("override_joystick_heading")
             self._latch_override("override_artstab")
             stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
-            direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            direct = source._dref(DIRECT_HEADING, ratio)
             return stick and direct
         if name in AXES:
             axis, flag = AXES[name]
@@ -751,7 +763,7 @@ class XPlaneControls:
                 # speed. The flight model's own channel is written with
                 # it exactly as the rotorcraft tail rotor already is.
                 stick = source._dref(JSTICK + axis, ratio)
-                direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+                direct = source._dref(DIRECT_HEADING, ratio)
                 return stick or direct
             if name.startswith("AXIS_CYCLIC"):
                 # The stock S76's stability augmentation is additive rather
@@ -801,6 +813,7 @@ class XPlaneControls:
             # the pilot's hardware happens to be sitting.
             for axis in {axis for axis, _flag in AXES.values()}:
                 source._dref(JSTICK + axis, 0.0)
+            source._dref(DIRECT_HEADING, 0.0)
             for path in STEER_DREFS:
                 source._dref(path, 0.0)
             for path in BRAKES.values():

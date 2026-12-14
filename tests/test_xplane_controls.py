@@ -332,6 +332,20 @@ def test_center_controls_releases_every_override(xp):
         eventually(lambda f=flag: released(f))
 
 
+def test_center_controls_centres_the_direct_rudder_before_release(xp):
+    # The fixed-wing rudder writes the flight model's own heading channel
+    # beside the stick; centring must zero it too, or the plugin's
+    # per-frame reapplication holds the last pedal into the handback.
+    peer, source = xp
+    assert source._send(b"AXIS_RUDDER_SET", 8000)
+    assert source._send(b"CENTER_AILER_RUDDER", 0)
+    direct = "sim/flightmodel2/controls/heading_ratio"
+    eventually(lambda: (direct, 0.0) in peer.writes)
+    zeroed = peer.writes.index((direct, 0.0))
+    release = ("sim/operation/override/override_joystick_heading", 0)
+    eventually(lambda: release in peer.writes[zeroed:])
+
+
 def test_director_center_controls_does_not_relatch_pitch_override(xp):
     """X-Plane's CENTER_AILER_RUDDER translation already centres and
     releases the joystick axes. A follow-up zero elevator write relatches

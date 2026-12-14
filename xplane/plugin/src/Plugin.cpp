@@ -6,6 +6,7 @@
 #include "TelemetryBridge.h"
 #include "Traffic.h"
 #include "TrafficRenderer.h"
+#include "StickyRelease.h"
 #include "Udp.h"
 #include "XPLMDataAccess.h"
 #include "XPLMMenus.h"
@@ -67,6 +68,10 @@ bool StickyControlPath(const std::string& path) {
 
 void RememberSticky(const DrefWrite& write) {
     if (!write.hasScalar || !StickyControlPath(write.path)) return;
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (ReleasedBy(it->first, write.path, write.value)) it = stickyWrites.erase(it);
+        else ++it;
+    }
     const auto open = write.path.find('[');
     const auto close = write.path.find(']');
     StickyWrite entry;

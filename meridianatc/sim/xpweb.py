@@ -25,7 +25,7 @@ import time
 import requests
 
 from .source import serialized_methods
-from .xpcontrols import OVERRIDES, OVR
+from .xpcontrols import OVERRIDE_CHANNELS, OVERRIDES, OVR
 from .xplane import STRINGS, XPLANE_SOURCE_IMPL
 
 log = logging.getLogger(__name__)
@@ -446,6 +446,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         if not (path.startswith("sim/joystick/") or path.startswith(OVR)
                 or path.startswith("sim/multiplayer/controls/")):
             return
+        if path.startswith(OVR) and not encoded:
+            # A released flag hands its channels back: stop rebroadcasting
+            # the last value the FO wrote into them.
+            released = {self._dataref_id(channel) for channel in
+                        OVERRIDE_CHANNELS.get(path[len(OVR):], ())}
+            with self._sticky_lock:
+                for key in [key for key in self._sticky if key[0] in released]:
+                    del self._sticky[key]
         entry = {"id": ident, "value": encoded}
         if element is not None:
             entry["index"] = element
