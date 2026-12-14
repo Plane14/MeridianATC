@@ -295,7 +295,9 @@ class GroundControlMixin:
         # ratio, not an authority, is left alone.
         authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
         logical = err * 0.018 * authority - rate * 0.050
-        logical += self._right_foot(state) * authority
+        ff = self._right_foot(state)
+        self._last_right_foot = ff
+        logical += ff * min(authority, 1.5)
         self._roll_err = err
         self._roll_rate = rate
         limit = 0.60 if gs < 30.0 else 0.50
@@ -364,7 +366,7 @@ class GroundControlMixin:
         # off the pavement the feedforward was meant to hold it on.
         aircraft_class = getattr(self, "_aircraft_class", "")
         scale = (0.40 if aircraft_class in (PISTON_SINGLE, "") else
-                 0.20 if aircraft_class == PISTON_TWIN else
+                 0.06 if aircraft_class == PISTON_TWIN else
                  0.15 if aircraft_class == TURBOPROP_SINGLE else
                  0.05 if aircraft_class == TURBOPROP_TWIN else 0.0)
         return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))

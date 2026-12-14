@@ -533,8 +533,21 @@ class PhasesAirMixin:
             # unattainable sub-metre chase that carried the live SR22
             # a kilometre down LOWS while oscillating either side of
             # the line.
+            last_hdg = float(getattr(self, "_lineup_last_hdg",
+                                      state.heading_true or 0.0))
+            last_hdg_at = float(getattr(self, "_lineup_last_hdg_at", now - 1.0))
+            swing = abs((float(state.heading_true or 0.0) - last_hdg
+                         + 540.0) % 360.0 - 180.0) \
+                / max(0.5, now - last_hdg_at)
+            self._lineup_last_hdg = float(state.heading_true or 0.0)
+            self._lineup_last_hdg_at = now
+            # Alignment the roll can use is rotational as well as
+            # positional: the nose still swinging through the gate is
+            # the carry-over the first seconds of the roll then have to
+            # catch -- the live Baron's +9 degrees in the first second.
             within = abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
-                    and err["along_m"] > -40.0 and hdg_err < 4.0
+                    and err["along_m"] > -40.0 and hdg_err < 4.0 \
+                    and swing < 2.0
             if within:
                 # Momentary agreement is not alignment: the swing into
                 # the paint passes every gate at once for a second while
@@ -945,13 +958,19 @@ class PhasesAirMixin:
                     getattr(self, "_roll_err", 0.0) or 0.0,
                     getattr(self, "_roll_rate", 0.0) or 0.0)
                 try:
+                    ff = getattr(self, "_last_right_foot", 0.0) or 0.0
+                    thro = [round(float(x), 2) for x in
+                            (getattr(state, "throttle_use", None) or [])[:2]]
                     with open(r"C:\temp\rolltrace.log", "a") as _rt:
                         _rt.write(
                             f"{now:.1f} gs{gs:.1f} hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
                             f"want{keep_hdg:.1f} off{cl_off:.1f} pedal{keep:.2f} "
                             f"err{(getattr(self, '_roll_err', 0.0) or 0.0):.1f} "
-                            f"rate{(getattr(self, '_roll_rate', 0.0) or 0.0):.1f}\n")
-                except OSError:
+                            f"rate{(getattr(self, '_roll_rate', 0.0) or 0.0):.1f} "
+                            f"ff{ff:.3f} thro{thro} "
+                            f"lat{float(getattr(state, 'latitude', 0.0) or 0.0):.6f} "
+                            f"lon{float(getattr(state, 'longitude', 0.0) or 0.0):.6f}\n")
+                except (OSError, TypeError, ValueError):
                     pass
             # The pedal runs out before the torque does: a piston single
             # at full power on a wet runway wants more yaw than a third
