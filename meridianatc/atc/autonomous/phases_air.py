@@ -571,6 +571,22 @@ class PhasesAirMixin:
                                "autonomous.lined_up")
             else:
                 self.state._lineup_within_since = 0.0
+                # The gate is silent about which leg fails, and the
+                # live chain has now sat stopped on the numbers twice
+                # with the nose inside a degree of the strip heading
+                # and nothing to show for it. Say which leg is
+                # unmet, throttled -- the answer is the whole
+                # diagnosis.
+                last_diag = float(getattr(self, "_lineup_diag_at", 0.0))
+                if now - last_diag > 15.0:
+                    self._lineup_diag_at = now
+                    log.info(
+                        "lineup gate unmet: off %.1f need<%.1f along %.1f "
+                        "need>-40 hdg_err %.1f need<4 swing %.1f need<2 gs %.1f",
+                        abs(err["offset_m"]),
+                        min(8.0, self._runway_half_m() * 0.5),
+                        err["along_m"], hdg_err, swing,
+                        float(state.ground_speed_kt or 0.0))
 
         elif sub == "backtrack":
             # Somebody turning onto the strip while the aeroplane is

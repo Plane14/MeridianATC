@@ -1156,7 +1156,16 @@ class GroundControlMixin:
         gs = float(state.ground_speed_kt or 0.0)
         err_rwy = heading_error_deg(rwy, hdg)
         corr = max(-35.0, min(35.0, correction_deg))
-        if geom_ready:
+        settle = geom_ready or getattr(self, "_lineup_settling", False)
+        if geom_ready and not getattr(self, "_lineup_settling", False):
+            self._lineup_settling = True
+        elif abs(err_rwy) > 12.0 or abs(corr) > 20.0:
+            # Genuinely thrown out of the capture -- the settle commits
+            # to a geometry the aircraft no longer has, and staying
+            # parked here is the deadlock the latch exists to prevent
+            # in the other direction.
+            self._lineup_settling = False
+        if settle and getattr(self, "_lineup_settling", False):
             # Aligned geometry is the end of the capture, not a slower
             # one: a pilot stops on the paint and lets the nose settle
             # before the roll. Creeping after the last metre keeps the
@@ -1166,7 +1175,11 @@ class GroundControlMixin:
             # never passes, which is how the live Baron spent six
             # minutes creeping down ELLX 06 without ever being "lined
             # up". Stand still instead; stopped, the swing decays and
-            # the gate takes itself.
+            # the gate takes itself. The settle is latched: geometry
+            # noise straddling the gate must not alternate the aircraft
+            # between parked and creeping, or the last fraction of a
+            # degree never closes -- the nosewheel cannot steer a
+            # stationary airframe.
             self._stop(state)
             return
         if abs(err_rwy) > 20.0:
