@@ -1299,8 +1299,23 @@ class PhasesAirMixin:
                         d.throttle_idle()
                 # Maximum braking until the aeroplane is stopped on the
                 # runway; above sixty the reverse does the work, so the
-                # wheels are eased while it is in.
+                # wheels are eased while it is in. "Maximum" is what the
+                # tyres can still steer with, not the whole pedal: a
+                # light twin has no anti-skid, and a stomp at speed
+                # locks the mains -- the skid then owns the directional
+                # control the rudder was holding, which is how the live
+                # Baron's reject at fifty knots ground-looped two
+                # hundred degrees across ELLX 06 and folded the gear.
+                # The books' order is directional control first,
+                # braking second: any swing building is answered by
+                # easing the pedals, exactly the pilot's instinctive
+                # release, and the full bite only arrives as the
+                # aeroplane slows into the part of the stop where the
+                # brakes are most of what is left.
+                yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
                 brake = 0.7 if gs > 60.0 else 1.0
+                if yaw_rate > 1.0:
+                    brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
                 if not tail and not castor:
                     d.brakes(brake)
                 else:
