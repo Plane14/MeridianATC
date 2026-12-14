@@ -743,6 +743,16 @@ class XPlaneControls:
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
             self._latch_override(flag)
+            if "RUDDER" in name:
+                # The heading axis is the one channel the roll cannot
+                # lose: the joystick path alone leaves the flight
+                # model's own clipping and the hardware mixer in the
+                # way, and the live Baron's pedals never answered at
+                # speed. The flight model's own channel is written with
+                # it exactly as the rotorcraft tail rotor already is.
+                stick = source._dref(JSTICK + axis, ratio)
+                direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+                return stick or direct
             if name.startswith("AXIS_CYCLIC"):
                 # The stock S76's stability augmentation is additive rather
                 # than transparent: a measured +0.5 cyclic input became

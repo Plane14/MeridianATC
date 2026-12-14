@@ -61,6 +61,7 @@ std::map<std::string, StickyWrite> stickyWrites;
 bool StickyControlPath(const std::string& path) {
     return path.rfind("sim/multiplayer/controls/", 0) == 0 ||
            path.rfind("sim/joystick/", 0) == 0 ||
+           path.rfind("sim/flightmodel2/controls/", 0) == 0 ||
            path.rfind("sim/operation/override/", 0) == 0;
 }
 
