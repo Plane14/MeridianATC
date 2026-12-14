@@ -293,7 +293,18 @@ class GroundControlMixin:
         # at walking pace where the nosewheel does the work, one times
         # once the slipstream has built -- and the damping, which is a
         # ratio, not an authority, is left alone.
-        authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
+        # -- but the amplification must not reach far into the
+        # nosewheel's own regime: at walking pace the wheel is the
+        # steering, and it is anything but weak. Three and a half times
+        # the proportional ask there is a violent input -- the live
+        # Baron's first roll with the integrator opened with the pedal
+        # jumping four-tenths of the travel in a second at eight knots,
+        # the nose whipping seven degrees a second past the heading and
+        # the weave that followed never coming back. The nosewheel
+        # needs no help being strong; the amplification is for the
+        # speed at which the rudder is still waking up, and one and a
+        # half is all of it.
+        authority = min(1.5, max(1.0, 25.0 / max(gs, 8.0)))
         logical = err * 0.030 * authority - rate * 0.050
         # A persistent disturbance -- crosswind weathervane growing
         # with the square of the speed, the engines' own turning moment
