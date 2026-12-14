@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import time
 
 from ..adaptive_axis import (
     authority_for_band,
