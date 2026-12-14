@@ -1328,7 +1328,18 @@ class GroundControlMixin:
             if since is None or gs > 1.0:
                 since = now
             self._stop_since = since
-            if now - since >= 15.0:
+            # A trapped-pressure hydraulic parking brake is a ratchet
+            # with no release the outside world can reach: once the
+            # valve parks with the accumulator pressurised, XP12 holds
+            # the wheels at full braking no matter what is written --
+            # valve, ratio, commands all dead, probed live on the 12.4.4
+            # Baron. The latch that set it for a long hold was the whole
+            # cause of the campaign's fighting-its-own-brakes failures.
+            # On those aeroplanes the toe brakes hold every wait with
+            # the engines running; the handle is for when they are off.
+            trapped = bool(getattr(state, "parking_brake_trap", False))
+            engines_on = bool(getattr(state, "engines_running", False))
+            if now - since >= 15.0 and not (trapped and engines_on):
                 d.parking_brake(True)
             else:
                 d.brakes(0.4)
