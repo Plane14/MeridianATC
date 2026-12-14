@@ -566,6 +566,18 @@ class PhasesAirMixin:
                 elif now - held >= 3.0:
                     self.state.aligned = True
                     self.state._lineup_within_since = 0.0
+                    if self.state.rejected:
+                        # A fresh line-up is a fresh attempt: the latch
+                        # that keeps a rejected roll from re-rolling is
+                        # the aeroplane's unknown state after the abort,
+                        # and an aeroplane that has just driven itself
+                        # back onto the numbers and aligned is not in an
+                        # unknown state. Without the reset a routine
+                        # traffic cancellation -- the commonest rejection
+                        # there is -- grounds the airframe for the rest
+                        # of the session, which is how the live Baron
+                        # sat aligned and silent on ELLX 06 forever.
+                        self.state.rejected = False
                     self._goto_sub("set")
                     self._emit("info", "Lined up on runway",
                                "autonomous.lined_up")
