@@ -1,4 +1,5 @@
 #include "FmsWeatherGround.h"
+#include "Pushback.h"
 #include "Common.h"
 #include "XPLMDataAccess.h"
 #include "XPLMNavigation.h"
@@ -193,6 +194,12 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         } else if (bpPresent && TryCommand("BetterPushback/connect_first")) {
             ok = true; via = "betterpushback";
         }
+        // Whatever answered above is given its grace to attach; if the
+        // tug never comes -- the 12.4 beta regression -- the plugin
+        // drives the push itself. A beta whose service works again is
+        // detected inside and the plugin stands down.
+        PushbackStart(op.direction == "nose_left",
+                      op.direction == "nose_right");
     } else if (op.op == "pushback_stop") {
         XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
         const bool bpReady = bpConnected && XPLMGetDatai(bpConnected) != 0;
@@ -203,6 +210,7 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         } else if (TryCommand("BetterPushback/stop_planner")) {
             ok = true; via = "betterpushback";
         }
+        PushbackStop();
     } else if (op.op == "jetway_toggle") {
         if (TryCommand("opensam/jetway_toggle")) {
             ok = true; via = "opensam";

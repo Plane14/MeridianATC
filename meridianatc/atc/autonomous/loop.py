@@ -177,7 +177,23 @@ class LoopMixin:
         # The threshold is under a knot: a tug walks the aeroplane, and two
         # knots is faster than the push ever gets.
         if self.state.phase == AutonomousPhase.PUSHBACK:
-            if (state.ground_speed_kt or 0.0) > 0.8:
+            moving = (state.ground_speed_kt or 0.0) > 0.8
+            if not moving and getattr(self.state, "push_start_lat", None):
+                # The plane-path override a plugin push travels under
+                # does not always read as ground speed -- the position
+                # is written, not integrated. Displacement from the
+                # stand is the same evidence measured the other way.
+                try:
+                    from ...navdata.build import haversine_nm
+                    moving = haversine_nm(
+                        self.state.push_start_lat,
+                        self.state.push_start_lon,
+                        float(getattr(state, "latitude", 0.0) or 0.0),
+                        float(getattr(state, "longitude", 0.0) or 0.0),
+                    ) * 1852.0 > 0.8
+                except Exception:
+                    moving = False
+            if moving:
                 if not self.state.moved_since_push:
                     self.state.push_moved_at = now
                 self.state.moved_since_push = True

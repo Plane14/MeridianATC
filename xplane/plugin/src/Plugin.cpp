@@ -1,6 +1,7 @@
 #include "CockpitWindow.h"
 #include "Common.h"
 #include "FmsWeatherGround.h"
+#include "Pushback.h"
 #include "TcasObserver.h"
 #include "TelemetryBridge.h"
 #include "Traffic.h"
@@ -187,6 +188,7 @@ float Poll(float, float, int, void*) {
     try {
         const double now = Now();
         if (session.Expire(now)) {
+            PushbackStop();
             renderer.RetireAllAircraft();
             renderer.UnmatchedClear();
             renderer.ClearNative(config);
@@ -224,6 +226,7 @@ float Poll(float, float, int, void*) {
         const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
         lastFrameAt = now;
         renderer.IntegrateNative(frameDt, now);
+        PushbackTick(now, frameDt);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);

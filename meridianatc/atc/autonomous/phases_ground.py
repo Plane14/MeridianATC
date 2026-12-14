@@ -328,7 +328,7 @@ class PhasesGroundMixin:
                     getattr(self.state, "push_distance_m", 0.0) or 0.0))
                 failsafe = (gs > 8.0
                             or (moved_at and now - moved_at > 90.0)
-                            or self._sub_age() > 120.0
+                            or self._sub_age() > 300.0
                             or travelled > max(80.0, planned * 2.0))
                 if failsafe:
                     self.state.push_stop_sent = True
@@ -382,8 +382,14 @@ class PhasesGroundMixin:
                 # tug that never came; ``being_pushed`` and ``attached``
                 # both say it is physically there, so they wait as long
                 # as they say so.
-                stale = coming and not attached and self._sub_age() > 150.0
-                if not attached and not coming and self._powerout_possible(state):
+                stale = coming and not attached and self._sub_age() > 300.0
+                # The powerout is the answer to a tug that is not
+                # coming, not a race against one that is: a dispatch
+                # gets its first half minute to attach or move before
+                # the stand's own power is even considered. X-Plane
+                # 12.4's dead service is taken over by the plugin
+                # inside that window.
+                if not attached and not coming                         and self._sub_age() > 30.0                         and self._powerout_possible(state):
                     self._emit("info", "Powering out of the stand",
                                "autonomous.pushback.powerout")
                     self._goto_sub("taxi")
