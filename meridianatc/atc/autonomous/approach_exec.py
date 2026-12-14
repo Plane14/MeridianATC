@@ -887,7 +887,7 @@ class ApproachExecMixin:
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         length_nm = (self.state.runway_length_ft or 0.0) / 6076.0
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
-        if on_final and out > 0.0:
+        if on_final and out > 0.0 and self.state.sub != "final":
             # Lateral alignment is not an approach by itself. After a
             # missed approach the aeroplane can re-enter the centreline
             # only a mile out still thousands of feet up: geometrically
@@ -899,8 +899,16 @@ class ApproachExecMixin:
             height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
             if height_agl <= 0.0:
                 height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            # A final already being flown is the stabilised-approach
+            # gates' business: far too high there is a go-around, not a
+            # silent reposition. The published path angle sets the
+            # height: a 5.5-degree steep final is not "too high" on the
+            # three-degree model.
+            angle = 0.0
+            if recipe is not None:
+                angle = float(getattr(recipe, "glide_angle_deg", 0.0) or 0.0)
             path_agl = (approach_flight.TCH_FT
-                        + out * approach_flight.ft_per_nm())
+                        + out * approach_flight.ft_per_nm(angle or 3.0))
             margin = max(500.0, out * 200.0)
             if height_agl > path_agl + margin:
                 on_final = False
