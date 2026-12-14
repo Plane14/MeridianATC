@@ -20,11 +20,15 @@ class PlumbingMixin:
         cylinders cook or the gear fails. The toe brakes vent the moment
         they are released, so they are the only safe holding brake on
         those aeroplanes anywhere in ground operations."""
-        # With the engines off there is no pressure to trap: the handle
-        # is safe, and it is the only brake that stays on when the chain
-        # is done with the aeroplane. The substitution is for whenever
-        # the pumps are turning.
-        if on and getattr(state, "parking_brake_trap", False)                 and bool(getattr(state, "engines_running", False)):
+        # There is no safe moment for the handle at all: set it before
+        # the start and the engines pressurise the system while it is
+        # parked -- the ratchet closes with the flight still ahead, which
+        # is exactly how the 22:51 roll came to be run against a brake
+        # that could never again release. The toe brakes hold everything
+        # the chain ever needs held; a parked aeroplane rolling away
+        # after shutdown is the small price beside a takeoff run against
+        # full braking.
+        if on and getattr(state, "parking_brake_trap", False):
             self.director.brakes(0.6)
             return
         self.director.parking_brake(on)
