@@ -95,11 +95,25 @@ class PhasesAirMixin:
                                "autonomous.wrong_pavement")
                 return
             self.state.wrong_pavement_said = False
+            # The occupancy holds belong to an aeroplane still short of
+            # the bars. Once the tyres are on the pavement the situation
+            # is reversed: a crew caught mid-turn on the active runway
+            # expedites the line-up and gets rolling, because standing
+            # still on the strip IS the incursion. The live Baron at
+            # ELLX froze at 74 degrees off the runway heading for a
+            # quarter of an hour exactly here -- every busy-traffic tick
+            # the blocked check stopped it (parking brake set), every
+            # gap the capture released it and powered up, and the
+            # alternating fight parked the airframe on the runway for
+            # ever.
+            pre_err, _pre_off = self._lineup_alignment(
+                state, self.state.runway_heading, 30.0)
+            on_the_pavement = abs(pre_err["offset_m"])                 <= self._runway_half_m() + 2.0 and pre_err["along_m"] > -60.0
             # Somebody on the strip the aeroplane is cleared onto: wait
             # where the hold is rather than drive on behind them. A
             # departure rolling frees the strip in seconds; an arrival
             # rolling out is gone by the time the lineup is steered.
-            if self._runway_blocked():
+            if not on_the_pavement and self._runway_blocked():
                 self._stop(state)
                 return
             # "Line up and wait" is not the takeoff word: the arrival it
@@ -107,7 +121,7 @@ class PhasesAirMixin:
             # to the occupancy check above. The bars are held until its
             # final is no longer landing inside the window; once it is
             # on the pavement the blocked check owns it again.
-            if not self.session.cleared_takeoff and self._runway_inbound():
+            if not on_the_pavement and not self.session.cleared_takeoff                     and self._runway_inbound():
                 self._stop(state)
                 return
             # Taxi onto the centreline and align with the runway heading.
