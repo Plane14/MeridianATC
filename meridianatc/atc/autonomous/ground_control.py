@@ -295,6 +295,23 @@ class GroundControlMixin:
         # ratio, not an authority, is left alone.
         authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
         logical = err * 0.030 * authority - rate * 0.050
+        # A persistent disturbance -- crosswind weathervane growing
+        # with the square of the speed, the engines' own turning moment
+        # -- holds a proportional loop off its target forever: the
+        # error IS the correction, so a nonzero equilibrium is the
+        # loop's working state, not a failure of it. The live Baron's
+        # traces show exactly that -- a standing few degrees left
+        # through the fast half of every roll while the pedals never
+        # once demanded even half their travel, until the drift was
+        # past saving. The integrator is the pilot leaning harder
+        # until the nose comes back; fifteen degrees of seconds is
+        # about as much correction as a straightened weave should ever
+        # need, and the roll is short enough that the windup horizon
+        # barely exists.
+        integ = getattr(self, "_roll_integral", 0.0) + err * 0.2
+        integ = max(-15.0, min(15.0, integ))
+        self._roll_integral = integ
+        logical += integ * 0.006 * authority
         ff = self._right_foot(state)
         self._last_right_foot = ff
         logical += ff * min(authority, 1.5)
