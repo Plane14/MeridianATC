@@ -1176,11 +1176,16 @@ class GroundControlMixin:
         settle = geom_ready or getattr(self, "_lineup_settling", False)
         if geom_ready and not getattr(self, "_lineup_settling", False):
             self._lineup_settling = True
-        elif abs(err_rwy) > 12.0 or abs(corr) > 20.0:
-            # Genuinely thrown out of the capture -- the settle commits
-            # to a geometry the aircraft no longer has, and staying
-            # parked here is the deadlock the latch exists to prevent
-            # in the other direction.
+        elif abs(err_rwy) > 4.0 or abs(corr) > 12.0:
+            # The release cannot sit looser than the completion gate
+            # itself: any band between them is a parked aeroplane the
+            # gate never accepts and the nosewheel cannot correct
+            # without rolling -- a settle entered at three degrees
+            # whose momentum carries the nose to five is then stuck
+            # forever. Releasing exactly at the gate means the settle
+            # holds only while completion remains possible, and a
+            # genuine excursion falls back to the capture, whose
+            # correction pulses converge instead of deadlocking.
             self._lineup_settling = False
         if settle and getattr(self, "_lineup_settling", False):
             # Aligned geometry is the end of the capture, not a slower
