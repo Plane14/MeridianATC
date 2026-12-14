@@ -533,12 +533,26 @@ class PhasesAirMixin:
             # unattainable sub-metre chase that carried the live SR22
             # a kilometre down LOWS while oscillating either side of
             # the line.
-            if abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
-                    and err["along_m"] > -40.0 and hdg_err < 4.0:
-                self.state.aligned = True
-                self._goto_sub("set")
-                self._emit("info", "Lined up on runway",
-                           "autonomous.lined_up")
+            within = abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
+                    and err["along_m"] > -40.0 and hdg_err < 4.0
+            if within:
+                # Momentary agreement is not alignment: the swing into
+                # the paint passes every gate at once for a second while
+                # the nose is still travelling, and a latch taken there
+                # is the 16-metre offset the roll then starts with (the
+                # live Baron at ELLX). Alignment is the condition held,
+                # not the condition met.
+                held = getattr(self.state, "_lineup_within_since", 0.0)
+                if not held:
+                    self.state._lineup_within_since = now
+                elif now - held >= 3.0:
+                    self.state.aligned = True
+                    self.state._lineup_within_since = 0.0
+                    self._goto_sub("set")
+                    self._emit("info", "Lined up on runway",
+                               "autonomous.lined_up")
+            else:
+                self.state._lineup_within_since = 0.0
 
         elif sub == "backtrack":
             # Somebody turning onto the strip while the aeroplane is
