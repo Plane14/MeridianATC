@@ -61,7 +61,7 @@ class PhasesGroundMixin:
             # where it is already on would switch it off.
             if not getattr(state, "seatbelt_sign", False):
                 d.seatbelts(True)
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._goto_sub("checklist")
 
         elif sub == "checklist":
@@ -182,7 +182,7 @@ class PhasesGroundMixin:
         if sub == "engines":
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             out, seen = self._engines_out(state)
             if out or not seen:
                 adapter = real_adapter(d)
@@ -232,7 +232,7 @@ class PhasesGroundMixin:
 
         elif sub == "after_start":
             self._run_checklist_for_phase("after_start")
-            d.parking_brake(True)  # set for the push
+            self._ground_brake(state, True)  # set for the push
             self._goto_sub("request")
 
         elif sub == "request":
@@ -348,7 +348,7 @@ class PhasesGroundMixin:
                 if failsafe:
                     self.state.push_stop_sent = True
                     self.director.pushback_stop()
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                     self._emit("warning",
                                "Pushback rejected: excessive speed or travel",
                                "autonomous.pushback.failsafe")
@@ -374,7 +374,7 @@ class PhasesGroundMixin:
                     and now - self.state.still_since > 5.0:
                 clear, _why = self._stand_clear()
                 if clear:
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                     self._goto_sub("taxi")
                     self._transition(AutonomousPhase.TAXI_OUT)
                     return
@@ -424,7 +424,7 @@ class PhasesGroundMixin:
                     # stays on. The request event is a toggle, so asking
                     # again while a tug is coming would cancel it -- the
                     # wait is simply kept, brakes held.
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                 elif stale:
                     # A dispatch flag can be left behind by a spawn that
                     # failed. The crew does not abandon the flight on that
@@ -587,7 +587,7 @@ class PhasesGroundMixin:
         if seen and not out:
             return True
         d = self.director
-        d.parking_brake(True)
+        self._ground_brake(state, True)
         self._stop(state)
         if self.state.engines_started_at == 0.0:
             self.state.engines_started_at = now
@@ -844,7 +844,7 @@ class PhasesGroundMixin:
         elif sub == "park":
             self._stop(state)
             if (state.ground_speed_kt or 0.0) <= 1.0:
-                self.director.parking_brake(True)
+                self._ground_brake(state, True)
                 self._transition(AutonomousPhase.PARKED)
 
         if self.session.phase == Phase.PARKED:
@@ -872,7 +872,7 @@ class PhasesGroundMixin:
                         return
                     self._stop(state)
                     return
-                self.director.parking_brake(True)
+                self._ground_brake(state, True)
                 self.state.parked_off_stand = True
                 self._emit("info", "Parked where it stands: the stand "
                            "route never finished" if has_path else
@@ -882,7 +882,7 @@ class PhasesGroundMixin:
 
     def _phase_parked(self, state, now: float) -> None:
         """At parking position: the shutdown checklist, then the sequence."""
-        self.director.parking_brake(True)
+        self._ground_brake(state, True)
         if not getattr(self.state, "chocks_installed", False):
             self.director.install_chocks()
             self.state.chocks_installed = True

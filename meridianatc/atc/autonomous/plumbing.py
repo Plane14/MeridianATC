@@ -10,6 +10,26 @@ from ._shared import (
 
 
 class PlumbingMixin:
+    def _ground_brake(self, state, on: bool) -> None:
+        """Set the parking brake -- or, on a trapped-pressure hydraulic
+        aeroplane, hold the toe brakes instead. The hydraulic valve is a
+        ratchet: once it parks with the accumulator pressurised nothing
+        reachable from outside releases it (probed live on the 12.4.4
+        Baron -- valve writes, ratio writes, commands all dead), and the
+        aeroplane then fights its own brakes at full power until the
+        cylinders cook or the gear fails. The toe brakes vent the moment
+        they are released, so they are the only safe holding brake on
+        those aeroplanes anywhere in ground operations."""
+        # With the engines off there is no pressure to trap: the handle
+        # is safe, and it is the only brake that stays on when the chain
+        # is done with the aeroplane. The substitution is for whenever
+        # the pumps are turning.
+        if on and getattr(state, "parking_brake_trap", False)                 and bool(getattr(state, "engines_running", False)):
+            self.director.brakes(0.6)
+            return
+        self.director.parking_brake(on)
+
+
     # -- plumbing ---------------------------------------------------------
 
     def _type_code_now(self) -> str:

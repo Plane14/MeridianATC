@@ -714,7 +714,7 @@ class PhasesAirMixin:
                     self.state.aligned = False
                     self._goto_sub("align")
                     return
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._stop(state)
             self._configure_for_takeoff(state)
             if (self.session.cleared_takeoff
@@ -734,7 +734,7 @@ class PhasesAirMixin:
                 self.state.airborne_at = self.state.airborne_at or now
                 self._goto_sub("initial_climb")
                 return
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._stop(state)
             # Held for the clearance: as long as the aeroplane is on the
             # numbers with its engines running it is doing exactly what
