@@ -5400,7 +5400,12 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
         heading_true=140.0, throttle_pct=100.0)
     flight._phase_takeoff(veering, 1000.0)
     sent = flight._dir.rudder.call_args[0][0]
-    assert 0.0 < sent <= 0.35
+    # Thirty degrees off at thirty knots is a near-reject swing, and the
+    # live-sim-proven law answers it with the better part of the travel
+    # -- a pilot fighting a swing uses what the rudder has. The old
+    # third-of-travel ceiling was the lean of the law the experiment
+    # series replaced.
+    assert 0.0 < sent <= 0.85
 
 
 # ---------------------------------------------------------------------

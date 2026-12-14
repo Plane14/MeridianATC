@@ -896,8 +896,28 @@ class PhasesAirMixin:
                     state.latitude, state.longitude,
                     self.state.runway_lat, self.state.runway_lon,
                     self.state.runway_heading, lookahead_m=200.0)
-                keep_hdg = (self.state.runway_heading + min(
-                    8.0, max(-8.0, cl["correction_deg"]))) % 360.0
+                # The rejoin the live-sim series proved: proportional
+                # to the offset for the intercept, damped by the lateral
+                # rate so a closing line is not chased past the paint --
+                # the undamped version weaves across the centreline for
+                # the whole roll, and the weave is the drag that keeps
+                # the acceleration down. Five degrees is the whole
+                # envelope: a wider ask at roll speed is the swerve
+                # itself.
+                import time as _t
+                now = _t.monotonic()
+                prev_off = getattr(self, "_roll_prev_off", None)
+                prev_at = getattr(self, "_roll_prev_off_at", 0.0)
+                off_now = cl["offset_m"]
+                latrate = 0.0
+                if prev_off is not None and now - prev_at > 0.05:
+                    latrate = (off_now - prev_off) / max(0.05, now - prev_at)
+                    latrate = max(-10.0, min(10.0, latrate))
+                self._roll_prev_off = off_now
+                self._roll_prev_off_at = now
+                rejoin = -off_now * 0.30 - latrate * 1.8
+                rejoin = max(-5.0, min(5.0, rejoin))
+                keep_hdg = (self.state.runway_heading + rejoin) % 360.0
                 # The roll the books abandon: a heading forty-odd
                 # degrees off the strip's own is the swing a takeoff
                 # is lost to -- the wheel and rudder demand never asks

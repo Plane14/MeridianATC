@@ -252,6 +252,25 @@ class GroundControlMixin:
             self._pedal_check(pedal, rate, gs, vote=False)
         return pedal * self._pedal_dir()
 
+    def _roll_yaw_rate(self, hdg: float) -> float:
+        """Yaw rate for the takeoff law, with almost no smoothing lag:
+        the experiment series showed the half-and-half EMA's damping
+        arriving half a tick stale at the fast cadence, which in the
+        fastest part of the roll is the difference between damping and
+        driving. Mostly raw, clamped against noise spikes."""
+        now = time.monotonic()
+        prev_hdg = getattr(self, "_tk_prev_hdg", None)
+        prev_at = getattr(self, "_tk_prev_at", 0.0)
+        raw = 0.0
+        if prev_hdg is not None and now - prev_at > 0.02:
+            raw = heading_error_deg(hdg, prev_hdg) / (now - prev_at)
+            raw = max(-90.0, min(90.0, raw))
+        self._tk_prev_hdg = hdg
+        self._tk_prev_at = now
+        rate = 0.15 * getattr(self, "_tk_rate", 0.0) + 0.85 * raw
+        self._tk_rate = rate
+        return rate
+
     def _takeoff_directional(self, state, want_hdg: float,
                              gs: float) -> float:
         """Physical pedal demand for the takeoff roll.
@@ -267,7 +286,7 @@ class GroundControlMixin:
         flip is applied here, once, and the caller writes the result.
         """
         err = heading_error_deg(want_hdg, state.heading_true or 0.0)
-        rate = self._turn_rate(state.heading_true or 0.0)
+        rate = self._roll_yaw_rate(state.heading_true or 0.0)
         # The equilibrium is the whole design: whatever the torque asks
         # steady-state, the law has to produce it at an error small
         # enough to still be on the runway. A gain of 0.012 balanced
@@ -304,42 +323,42 @@ class GroundControlMixin:
         # needs no help being strong; the amplification is for the
         # speed at which the rudder is still waking up, and one and a
         # half is all of it.
-        authority = min(1.5, max(1.0, 25.0 / max(gs, 8.0)))
-        logical = err * 0.030 * authority - rate * 0.050
-        # A persistent disturbance -- crosswind weathervane growing
-        # with the square of the speed, the engines' own turning moment
-        # -- holds a proportional loop off its target forever: the
-        # error IS the correction, so a nonzero equilibrium is the
-        # loop's working state, not a failure of it. The live Baron's
-        # traces show exactly that -- a standing few degrees left
-        # through the fast half of every roll while the pedals never
-        # once demanded even half their travel, until the drift was
-        # past saving. The integrator is the pilot leaning harder
-        # until the nose comes back; fifteen degrees of seconds is
-        # about as much correction as a straightened weave should ever
-        # need, and the roll is short enough that the windup horizon
-        # barely exists.
-        integ = getattr(self, "_roll_integral", 0.0) + err * 0.2
-        integ = max(-15.0, min(15.0, integ))
+        # The control law proven against the live sim in the
+        # closed-loop experiment series (C:\temp\closedloop.py,
+        # evidence chain in the testing log): proportional and
+        # derivative terms both diminish with dynamic pressure, because
+        # the rudder's own authority grows with it -- the scheduling
+        # asks for a constant *response*, not a constant input. The
+        # integrator is the pilot leaning harder against a persistent
+        # disturbance until the nose comes back, wound in real time so
+        # the tick rate does not change the trim it builds. No slew
+        # limiter of the law's own -- the write pipeline slews at a
+        # human rate already, and a second one here is pure lag in the
+        # fastest regime of the roll. The feedforward is gone: the
+        # experiments measured the actual disturbance at a fraction of
+        # what the guesses had been standing on the pedal with.
+        # One more thing the series proved: past the mid-sixties in
+        # knots the XP12 ground model itself weaves divergently with no
+        # input at all -- a tuning-invariant wall no gain schedule
+        # survives. The law's job there is only to keep the weave
+        # small until rotation arrives.
+        sched = min(3.0, (50.0 / max(gs, 50.0)) ** 1.5)
+        dt = max(0.05, min(1.0, getattr(self, "_steer_dt", 0.25) or 0.25))
+        integ = getattr(self, "_roll_integral", 0.0) + err * dt
+        integ = max(-20.0, min(20.0, integ))
         self._roll_integral = integ
-        logical += integ * 0.006 * authority
+        logical = (err * 0.022 - rate * 0.025) * sched + integ * 0.018
         ff = self._right_foot(state)
         self._last_right_foot = ff
-        logical += ff * min(authority, 1.5)
         self._roll_err = err
         self._roll_rate = rate
         # Half the travel is a taxi cap, not a takeoff one: above thirty
         # knots the nosewheel is fading or gone, the rudder is the only
         # steering there is, and a pilot fighting a swing at seventy
-        # knots uses all of it. The live Baron's last roll saturated the
-        # cap for the whole fast half -- the disturbance's rate never
-        # even zeroed, because the loop was physically forbidden from
-        # asking for more.
-        limit = 0.60 if gs < 30.0 else 0.85
+        # knots uses all of it.
+        limit = 0.45 if gs < 30.0 else 0.85
         logical = max(-limit, min(limit, logical))
-        prev = getattr(self, "_takeoff_pedal_out", 0.0)
-        step = max(-0.12, min(0.12, logical - prev))
-        logical = self._takeoff_pedal_out = prev + step
+        self._takeoff_pedal_out = logical
         return logical * self._pedal_dir()
 
     def _prop_rotation_balance(self, state) -> float:
