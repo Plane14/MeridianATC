@@ -5374,10 +5374,15 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
                             indicated_airspeed_kt=0.0,
                             ground_speed_kt=0.0)
     assert 0.2 < flight._right_foot(spool) <= 0.45
+    # The washout fades with the climbout, not the rotate speed: the
+    # rotation pitch-up is when propeller alpha -- and P-factor with it
+    # -- peaks, so a feedforward already dead there leaves the roll
+    # bare exactly when the left swing is strongest (the live Baron,
+    # nineteen degrees in twelve seconds from 80 kt).
     fast = SimpleNamespace(throttle_pct=100.0,
                            indicated_airspeed_kt=70.0,
                            ground_speed_kt=70.0)
-    assert flight._right_foot(fast) == 0.0
+    assert 0.0 < flight._right_foot(fast) < 0.25
     monkeypatch.setattr(
         auto_nav, "align",
         lambda *a, **k: {"offset_m": -4.0, "along_m": 120.0,

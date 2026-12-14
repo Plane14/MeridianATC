@@ -294,7 +294,7 @@ class GroundControlMixin:
         # once the slipstream has built -- and the damping, which is a
         # ratio, not an authority, is left alone.
         authority = min(3.5, max(1.0, 25.0 / max(gs, 8.0)))
-        logical = err * 0.018 * authority - rate * 0.050
+        logical = err * 0.030 * authority - rate * 0.050
         ff = self._right_foot(state)
         self._last_right_foot = ff
         logical += ff * min(authority, 1.5)
@@ -303,7 +303,7 @@ class GroundControlMixin:
         limit = 0.60 if gs < 30.0 else 0.50
         logical = max(-limit, min(limit, logical))
         prev = getattr(self, "_takeoff_pedal_out", 0.0)
-        step = max(-0.06, min(0.06, logical - prev))
+        step = max(-0.12, min(0.12, logical - prev))
         logical = self._takeoff_pedal_out = prev + step
         return logical * self._pedal_dir()
 
@@ -369,7 +369,14 @@ class GroundControlMixin:
                  0.06 if aircraft_class == PISTON_TWIN else
                  0.15 if aircraft_class == TURBOPROP_SINGLE else
                  0.05 if aircraft_class == TURBOPROP_TWIN else 0.0)
-        return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
+        # The washout cannot zero at rotate: rotation is precisely when
+        # the pitch-up drives propeller alpha, and P-factor with it, to
+        # the roll's maximum -- the live Baron's feedforward died at
+        # 0.00 exactly as the nose came up at 80 kt and the nose went
+        # left nineteen degrees in twelve seconds. Slipstream swirl is
+        # a power effect, not a speed effect; it fades with the climbout
+        # instead.
+        return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate * 1.6))
 
     def _roll_aileron(self, state, gs_kt: float, takeoff: bool) -> float:
         """Aileron into the crosswind during takeoff/landing ground roll."""
