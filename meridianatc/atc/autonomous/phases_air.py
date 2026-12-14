@@ -516,7 +516,7 @@ class PhasesAirMixin:
                 self._lineup_steer(
                     state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)),
                     geom_ready=abs(err["offset_m"])
-                               < min(8.0, self._runway_half_m() * 0.5)
+                               < min(4.0, self._runway_half_m() * 0.25)
                                and err["along_m"] > -40.0
                                and hdg_err < 4.0)
             else:
@@ -550,7 +550,14 @@ class PhasesAirMixin:
             # positional: the nose still swinging through the gate is
             # the carry-over the first seconds of the roll then have to
             # catch -- the live Baron's +9 degrees in the first second.
-            within = abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
+            # Centred means centred: the roll inherits whatever offset
+            # the completion accepts, and the fast half of the roll's
+            # disturbances feed on it -- the live traces show the drift
+            # always growing toward whichever side the roll started
+            # from, crown or crosswind, a positive feedback the eight
+            # metres the old gate allowed were more than enough seed
+            # for. A pilot lines up on the paint, not inside it.
+            within = abs(err["offset_m"]) < min(4.0, self._runway_half_m() * 0.25) \
                     and err["along_m"] > -40.0 and hdg_err < 4.0 \
                     and swing < 2.0
             if within:

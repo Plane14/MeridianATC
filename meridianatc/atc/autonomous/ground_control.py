@@ -328,7 +328,14 @@ class GroundControlMixin:
         logical += ff * min(authority, 1.5)
         self._roll_err = err
         self._roll_rate = rate
-        limit = 0.60 if gs < 30.0 else 0.50
+        # Half the travel is a taxi cap, not a takeoff one: above thirty
+        # knots the nosewheel is fading or gone, the rudder is the only
+        # steering there is, and a pilot fighting a swing at seventy
+        # knots uses all of it. The live Baron's last roll saturated the
+        # cap for the whole fast half -- the disturbance's rate never
+        # even zeroed, because the loop was physically forbidden from
+        # asking for more.
+        limit = 0.60 if gs < 30.0 else 0.85
         logical = max(-limit, min(limit, logical))
         prev = getattr(self, "_takeoff_pedal_out", 0.0)
         step = max(-0.12, min(0.12, logical - prev))
@@ -1187,7 +1194,7 @@ class GroundControlMixin:
         settle = geom_ready or getattr(self, "_lineup_settling", False)
         if geom_ready and not getattr(self, "_lineup_settling", False):
             self._lineup_settling = True
-        elif abs(err_rwy) > 4.0 or abs(corr) > 12.0:
+        elif abs(err_rwy) > 4.0 or abs(corr) > 6.0:
             # The release cannot sit looser than the completion gate
             # itself: any band between them is a parked aeroplane the
             # gate never accepts and the nosewheel cannot correct
