@@ -705,11 +705,12 @@ class PhasesAirMixin:
                 hdg_err = abs((self.state.runway_heading
                                - (state.heading_true or 0.0) + 540.0)
                               % 360.0 - 180.0)
-                # Beside the paint is a re-align, not a takeoff waited
-                # for half a lane off -- the slack over the align gate
-                # is the creep a hold brake allows, no more.
-                if abs(err["offset_m"]) > min(10.0, self._runway_half_m() * 0.7) \
-                        or hdg_err > 10.0:
+                # Beside the paint is a re-align, and the retention gate
+                # is the roll gate itself: a hold looser than the roll's
+                # own check ping-pongs the phase machine, every
+                # transition another brake writer fighting the last.
+                if abs(err["offset_m"]) > min(8.0, self._runway_half_m() * 0.5) \
+                        or hdg_err > 6.0:
                     self.state.aligned = False
                     self._goto_sub("align")
                     return
