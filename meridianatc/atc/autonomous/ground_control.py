@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import time
 
 from ..adaptive_axis import (
     authority_for_band,
@@ -1293,11 +1294,31 @@ class GroundControlMixin:
             d.autopilot(False)
         if gs <= 1.0:
             d.brakes(0.0)
-            d.parking_brake(True)
+            # The parking brake is a latch two writers then fight over:
+            # a transient stop -- traffic crossing ahead, a hesitant
+            # hold -- alternates with the drive ticks that release it,
+            # and the aeroplane ends up pushing against its own brake
+            # at ever-higher power until the cylinders cook -- the live
+            # Baron's 352 C against a 238 red line, both engines dead
+            # three minutes into the climb. A pilot holds a short stop
+            # on the toe brakes and only reaches for the parking brake
+            # when the wait is plainly a long one; the latch engages
+            # after fifteen continuous seconds stopped, and the toe
+            # brakes hold the wait until then.
+            now = time.monotonic()
+            since = getattr(self, "_stop_since", None)
+            if since is None or gs > 1.0:
+                since = now
+            self._stop_since = since
+            if now - since >= 15.0:
+                d.parking_brake(True)
+            else:
+                d.brakes(0.4)
             d.rudder(0.0)
             d.steering(0.0)
             d.center_controls()
         elif state.on_ground:
+            self._stop_since = None
             d.brakes(min(0.5, 0.10 + gs * 0.02))
             d.rudder(0.0)
             d.steering(0.0)
