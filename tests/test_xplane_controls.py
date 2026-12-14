@@ -77,16 +77,20 @@ def test_event_commands(xp, event, command):
     eventually(lambda: peer.commands == [command])
 
 
-def test_parking_brake_uses_the_xplane_122_commands(xp):
-    """A hydraulic parking brake is pressure plus a valve, not a legacy
-    ratio write: the documented commands sequence the two correctly."""
+def test_parking_brake_writes_the_cockpit2_ratio_on_xplane_122(xp):
+    """The documented park-brake commands are dead letters on a
+    trapped-pressure hydraulic system: probed live on the 12.4.4 Baron,
+    neither command nor the legacy ratio write ever released a brake the
+    accumulator was holding, while the cockpit2 ratio engages and
+    releases cleanly every time."""
     peer, source = xp
     source.version = 120200
     assert source._send(b"PARKING_BRAKE_SET", 1)
     assert source._send(b"PARKING_BRAKE_SET", 0)
-    eventually(lambda: peer.commands == [
-        "sim/flight_controls/park_brake_set",
-        "sim/flight_controls/park_brake_release"])
+    eventually(lambda: (
+        "sim/cockpit2/controls/parking_brake_ratio", 1.0) in peer.writes
+        and ("sim/cockpit2/controls/parking_brake_ratio", 0.0)
+        in peer.writes)
 
 
 def test_parking_brake_legacy_write_before_xplane_122(xp):

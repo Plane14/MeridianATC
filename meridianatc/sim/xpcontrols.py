@@ -697,15 +697,16 @@ class XPlaneControls:
                 value %= 360
             return self.set_variable(variable, value)
         if name == "PARKING_BRAKE_SET" and value in (0.0, 1.0):
-            # X-Plane 12.2's brake model is hydraulic on some aircraft:
-            # writing the legacy ratio can fight the pressure-holding
-            # valve. The documented command sequences pressure and the
-            # valve correctly; the legacy write remains only for old
-            # simulators that predate those commands.
-            if source.version is None or source.version >= 120200:
-                return source._command(
-                    "sim/flight_controls/park_brake_set" if value
-                    else "sim/flight_controls/park_brake_release")
+            # X-Plane 12.2's brake model is hydraulic on some aircraft,
+            # and on a trapped-pressure system the park_brake_set /
+            # release commands are dead letters: probed live on the 12.4.4
+            # Baron, neither the commands nor a write of the legacy
+            # ratio ever released a brake the accumulator was holding --
+            # the aeroplane then taxied at 60-80% throttle fighting its
+            # own brakes and cooked the cylinders past redline. The
+            # cockpit2 ratio, written directly, engages and releases
+            # cleanly every time, pressure or no; that is the write the
+            # commands were preferred over, and the preference was wrong.
             return source.set_variable("BRAKE PARKING POSITION", value)
         if name in ("PITOT_HEAT_ON", "PITOT_HEAT_OFF"):
             # The single heat event is the checklist's "the pitot heat",
