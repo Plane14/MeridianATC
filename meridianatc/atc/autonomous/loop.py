@@ -84,6 +84,24 @@ class LoopMixin:
 
         now = time.monotonic()
         self._log_telemetry(state, now)
+        # The chain's silent wedges cost hours of validation because a
+        # stopped aircraft is invisible from outside: the radio log keeps
+        # talking while the aeroplane never moves. Once a minute the loop
+        # says plainly where it is, what it is doing, and how fast -- the
+        # first evidence a frozen chain was ever asked for.
+        last_beat = getattr(self, "_state_beat_at", 0.0)
+        if now - last_beat >= 60.0:
+            self._state_beat_at = now
+            log.warning(
+                "chain: phase=%s sub=%s gs=%.1fkt lat=%.5f lon=%.5f "
+                "parkbrake=%s thr=%.2f",
+                getattr(self.state, "phase", None),
+                getattr(self.state, "sub", None),
+                getattr(state, "ground_speed_kt", 0.0) or 0.0,
+                getattr(state, "latitude", 0.0) or 0.0,
+                getattr(state, "longitude", 0.0) or 0.0,
+                getattr(state, "parking_brake", None),
+                (getattr(state, "throttle_pct", 0.0) or 0.0) / 100.0)
 
         # A helicopter is flown by its own controller, on every pass of the
         # loop rather than the fixed-wing action interval: the cyclic,
