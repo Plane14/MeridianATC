@@ -337,8 +337,12 @@ class PhasesGroundMixin:
                 moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
                 planned = max(12.0, float(
                     getattr(self.state, "push_distance_m", 0.0) or 0.0))
+                # The elapsed cap is a broken-tug backstop, not a pace
+                # requirement: a native tug walking a push-and-start with
+                # the flight deck's pauses can genuinely take minutes, so
+                # it waits the pushback window like everything else.
                 failsafe = (gs > 8.0
-                            or (moved_at and now - moved_at > 90.0)
+                            or (moved_at and now - moved_at > 240.0)
                             or self._sub_age() > 300.0
                             or travelled > max(80.0, planned * 2.0))
                 if failsafe:

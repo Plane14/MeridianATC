@@ -181,16 +181,28 @@ class LoopMixin:
             if not moving and getattr(self.state, "push_start_lat", None):
                 # The plane-path override a plugin push travels under
                 # does not always read as ground speed -- the position
-                # is written, not integrated. Displacement from the
-                # stand is the same evidence measured the other way.
+                # is written, not integrated. Motion then is the position
+                # changing across ticks, never the displacement from the
+                # stand: a parked aeroplane keeps its displacement
+                # forever, and read that way it never stops moving.
                 try:
                     from ...navdata.build import haversine_nm
-                    moving = haversine_nm(
-                        self.state.push_start_lat,
-                        self.state.push_start_lon,
-                        float(getattr(state, "latitude", 0.0) or 0.0),
-                        float(getattr(state, "longitude", 0.0) or 0.0),
-                    ) * 1852.0 > 0.8
+                    lat = float(getattr(state, "latitude", 0.0) or 0.0)
+                    lon = float(getattr(state, "longitude", 0.0) or 0.0)
+                    prev_lat = getattr(self.state, "push_prev_lat", None)
+                    prev_lon = getattr(self.state, "push_prev_lon", None)
+                    prev_at = float(getattr(self.state, "push_prev_at", 0.0) or 0.0)
+                    rate = 0.0
+                    if prev_lat is not None and now > prev_at:
+                        rate = haversine_nm(
+                            prev_lat, prev_lon, lat, lon,
+                        ) * 1852.0 / (now - prev_at)
+                    self.state.push_prev_lat = lat
+                    self.state.push_prev_lon = lon
+                    self.state.push_prev_at = now
+                    # 0.4 m/s is the same 0.8 kt the ground-speed test
+                    # uses; idle creep is a tenth of that.
+                    moving = rate > 0.4
                 except Exception:
                     moving = False
             if moving:
