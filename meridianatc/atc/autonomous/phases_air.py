@@ -513,7 +513,12 @@ class PhasesAirMixin:
                 # capture hunted a full circle. A line capture has no
                 # business referencing anything but the line: offset
                 # times a gain, saturated, the localizer law.
-                self._lineup_steer(state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)))
+                self._lineup_steer(
+                    state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)),
+                    geom_ready=abs(err["offset_m"])
+                               < min(8.0, self._runway_half_m() * 0.5)
+                               and err["along_m"] > -40.0
+                               and hdg_err < 4.0)
             else:
                 self._steer(state, steer_hdg, lineup_kt,
                             brake_turn=turn_need > 45.0)

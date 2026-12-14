@@ -1116,7 +1116,8 @@ class GroundControlMixin:
                 d.brakes(brake)
 
 
-    def _lineup_steer(self, state, correction_deg: float) -> None:
+    def _lineup_steer(self, state, correction_deg: float,
+                      geom_ready: bool = False) -> None:
         """Confined-area line-up controller for steerable-gear aircraft.
 
         The general taxi servo cannot close this capture: its pursuit
@@ -1148,6 +1149,19 @@ class GroundControlMixin:
         gs = float(state.ground_speed_kt or 0.0)
         err_rwy = heading_error_deg(rwy, hdg)
         corr = max(-35.0, min(35.0, correction_deg))
+        if geom_ready:
+            # Aligned geometry is the end of the capture, not a slower
+            # one: a pilot stops on the paint and lets the nose settle
+            # before the roll. Creeping after the last metre keeps the
+            # nosewheel correcting at walking speed, where even the
+            # small proportional asks swing the nose several degrees a
+            # second forever -- the rotational gate the roll needs then
+            # never passes, which is how the live Baron spent six
+            # minutes creeping down ELLX 06 without ever being "lined
+            # up". Stand still instead; stopped, the swing decays and
+            # the gate takes itself.
+            self._stop(state)
+            return
         if abs(err_rwy) > 20.0:
             # Capture the runway heading first; the centreline offset is
             # bought after the nose points down the pavement, exactly as
