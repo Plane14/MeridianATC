@@ -3549,6 +3549,7 @@ class RotorcraftFlight:
             for axis in ("yoke_pitch_ratio", "yoke_roll_ratio",
                          "yoke_heading_ratio"):
                 sim._dref("sim/joystick/" + axis, 0.0)
+            sim._dref("sim/flightmodel2/controls/heading_ratio", 0.0)
             controls = getattr(sim, "_controls", None)
             if controls is not None:
                 controls._release_stick_overrides()
