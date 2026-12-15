@@ -1287,7 +1287,18 @@ class PhasesAirMixin:
                 # accelerates in ground effect -- the rough-strip
                 # technique exactly. The full attitude is owed only
                 # once the book rotation speed arrives.
-                target_pitch = min(target_pitch, 6.0)
+                # The shallow ceiling is speed-banded: slow, the nose is
+                # only light -- five degrees unloads the wheel and no
+                # more, because deeper is the wheelie that has ended two
+                # rolls; once the wings are nearly ready the attitude
+                # that actually flies the aeroplane off is closer to
+                # ten. Six everywhere was measured too shallow: the
+                # Baron accelerated the whole strip away at two degrees
+                # of pitch and was still rolling when the pavement ran
+                # out.
+                gs_att = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                target_pitch = min(target_pitch,
+                                   5.0 if gs_att < 55.0 else 10.0)
             err_deg = target_pitch - pitch
             # Rotation is a rate-damped attitude manoeuvre: the live
             # Baron trace of the first instrumented rotation showed a
