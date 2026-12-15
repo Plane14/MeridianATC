@@ -1319,7 +1319,7 @@ class PhasesAirMixin:
             v1 = self.state.v1_kt or (self.state.rotate_speed_kt - 10.0)
             if int(getattr(state, "engine_count", 0) or 0) == 1:
                 v1 = 9999.0
-            if elapsed < 2.5 and err_deg > 1.0:
+            if elapsed < 3.0 and err_deg > 1.0:
                 # The rotation itself is a definite motion, not a gentle
                 # lean: the live traces show a proportional pull
                 # trickling in while the speed builds simply holds the
@@ -1332,7 +1332,7 @@ class PhasesAirMixin:
                 # attitude arrives. The open-loop experiment's instant
                 # half-travel pull at fifty-nine knots pitched the
                 # Baron eleven degrees in seven-tenths of a second.
-                pull = max(pull, 0.42 * pull_scale)
+                pull = max(pull, 0.55)
             late = elapsed > 8.0
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
