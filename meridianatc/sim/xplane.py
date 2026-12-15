@@ -1011,7 +1011,17 @@ class XPlaneSource:
             state.parking_brake_valve = None if valve is None else bool(valve)
             state.parking_brake_trap = None if trap is None else bool(trap)
             if ratio is not None:
-                state.parking_brake = bool(valve) if trap else ratio >= 0.5
+                # The valve position is not the braking: XP12 persists
+                # it across flight reloads even when the pressure it
+                # trapped is long gone, so a valve-only reading had the
+                # watchdog crying wolf through rolls that were in fact
+                # rolling free. The ratio is the pressure actually at
+                # the slave cylinders -- the thing a crew asked "is the
+                # parking brake on" means by it. The valve is kept as
+                # corroboration where the ratio is somehow absent.
+                state.parking_brake = bool(
+                    ratio >= 0.5
+                    or (trap and bool(valve) and ratio >= 0.1))
         for key, (_path, size) in STRINGS.items():
             raw = bytes(max(0, min(255, int(values.get(f"{key}:{i}", 0)))) for i in range(size))
             setattr(state, key, raw.split(b"\0", 1)[0].decode("utf-8", errors="replace").strip())
