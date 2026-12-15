@@ -1246,14 +1246,45 @@ class PhasesAirMixin:
                           else 0.8)
             target_pitch = self._pitch_target_deg()
             err_deg = target_pitch - pitch
-            if err_deg >= 0.0:
-                pull = min(0.55, 0.05 * err_deg) * pull_scale
+            # Rotation is a rate-damped attitude manoeuvre: the live
+            # Baron trace of the first instrumented rotation showed a
+            # textbook pilot-induced oscillation -- the nose rising to
+            # four degrees, the proportional-only pull tapering as the
+            # error shrank, the nose-heavy airframe dropping it back,
+            # the pull firming again -- never once reaching the mark,
+            # all the way down the runway at 113 knots. A pilot does
+            # not fly it that way: they pull firmly until the nose is
+            # moving, then trade pull against pitch rate so the nose
+            # arrives at the attitude and stays. The damping term is
+            # that anticipation: a nose rising fast needs little more
+            # pull, a nose that has stalled needs it all.
+            # The rate is differentiated from the attitude itself: the
+            # telemetry pitch-rate dataref's sign convention is not the
+            # same everywhere, and anti-damping is worse than no
+            # damping at all.
+            last_pitch = getattr(self.state, "_rot_last_pitch", None)
+            last_at = getattr(self.state, "_rot_last_at", None)
+            if last_pitch is not None and last_at and now > last_at:
+                pitch_rate = (pitch - last_pitch) / (now - last_at)
             else:
-                pull = max(-0.12, 0.025 * err_deg) * pull_scale
-            # A pilot stops pulling as the aeroplane comes unstuck: the
-            # vertical speed coming alive is the cue, the way a hand
-            # comes off the yoke once the nose stops needing help.
-            if vs_now > 300.0 and err_deg > 0.0:
+                pitch_rate = 0.0
+            self.state._rot_last_pitch = pitch
+            self.state._rot_last_at = now
+            if err_deg >= 0.0:
+                pull = (0.06 * err_deg - 0.09 * max(0.0, pitch_rate)) \
+                    * pull_scale
+                pull = max(0.10 * pull_scale, min(0.55, pull))
+            else:
+                pull = (0.025 * err_deg - 0.09 * min(0.0, pitch_rate)) \
+                    * pull_scale
+                pull = max(-0.12, min(0.0, pull))
+            # A pilot stops pulling as the aeroplane comes unstuck --
+            # but the vertical speed reads alive in ground effect long
+            # before the wheels leave the pavement (the trace showed
+            # +250 fpm with the mains still rolling), so the cue has to
+            # be the aeroplane actually flying, not the needle stirring.
+            agl_now = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if agl_now > 2.0 and vs_now > 300.0 and err_deg > 0.0:
                 pull = min(pull, 0.08 * pull_scale)
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
