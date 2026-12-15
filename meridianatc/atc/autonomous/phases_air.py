@@ -1360,7 +1360,16 @@ class PhasesAirMixin:
                         + chr(10))
             except (OSError, TypeError, ValueError):
                 pass
-            d.elevator(self._g_pull_cap(state, pull))
+            # The rotation write arrives unslewed: the graduated live
+            # experiment measured the same aeroplane rotating cleanly on
+            # a step of merely 0.3 -- the nose moving within half a
+            # second and the rotation completing itself -- where the
+            # slewed ramp of twice that never moved it at all. The
+            # longitudinal stability answers every small deflection in
+            # kind, so a pull that trickles in is met in equilibrium at
+            # every step; the rotation a pilot makes is a definite one,
+            # and the control law above already shapes what follows it.
+            d.elevator(self._g_pull_cap(state, pull), immediate=True)
             d.takeoff_power()
             if late and ias < v1:
                 # Rotated and still on the ground below V1 with the
