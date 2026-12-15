@@ -10,9 +10,9 @@
   },
   "values": {
    "taxi.breakaway": 0.34452669838729033,
-   "steer.authority.1": 19.55122266312454,
-   "steer.authority": 12.507712662956981,
-   "steer.authority.0": 12.499154584767942,
+   "steer.authority.1": 21.858437659174598,
+   "steer.authority": 19.625903005434967,
+   "steer.authority.0": 15.081874316550756,
    "brake.authority.0": 45.133706973901454,
    "brake.authority.1": 115.70544369082057,
    "steer.authority.3": 25.57009949693185,

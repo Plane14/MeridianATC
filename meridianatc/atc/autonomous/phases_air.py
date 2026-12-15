@@ -1305,14 +1305,6 @@ class PhasesAirMixin:
                 pull = (0.025 * err_deg - 0.09 * min(0.0, pitch_rate)) \
                     * pull_scale
                 pull = max(-0.12, min(0.0, pull))
-            # A pilot stops pulling as the aeroplane comes unstuck --
-            # but the vertical speed reads alive in ground effect long
-            # before the wheels leave the pavement (the trace showed
-            # +250 fpm with the mains still rolling), so the cue has to
-            # be the aeroplane actually flying, not the needle stirring.
-            agl_now = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-            if agl_now > 2.0 and vs_now > 300.0 and err_deg > 0.0:
-                pull = min(pull, 0.08 * pull_scale)
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0
@@ -1335,6 +1327,18 @@ class PhasesAirMixin:
                 floor = (0.55 if pitch_rate < 2.0 else
                          max(0.0, 0.55 * (4.0 - pitch_rate) / 2.0))
                 pull = max(pull, floor)
+            # A pilot stops pulling as the aeroplane comes unstuck --
+            # but the vertical speed reads alive in ground effect long
+            # before the wheels leave the pavement (the trace showed
+            # +250 fpm with the mains still rolling), so the cue has to
+            # be the aeroplane actually flying, not the needle stirring.
+            # The release comes after the firm floor: ordered before it
+            # the floor simply raised the pull again, and the hand never
+            # came off -- the aeroplane dragging full rotation pressure
+            # into the climb.
+            agl_now = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if agl_now > 2.0 and vs_now > 300.0 and err_deg > 0.0:
+                pull = min(pull, 0.08 * pull_scale)
             late = elapsed > 8.0
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
