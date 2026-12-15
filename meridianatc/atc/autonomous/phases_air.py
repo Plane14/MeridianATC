@@ -1310,6 +1310,8 @@ class PhasesAirMixin:
                         f"pitch{float(getattr(state, 'pitch_deg', 0.0) or 0.0):+.1f} "
                         f"vs{float(getattr(state, 'vertical_speed_fpm', 0.0) or 0.0):+.0f} "
                         f"pull{float(pull):+.2f} "
+                        f"elw{float(getattr(d, '_axis_pos', {}).get(b'ELEVATOR', 0.0) or 0.0):+.2f} "
+                        f"trim{float(getattr(state, 'elevator_trim', 0.0) or 0.0):+.2f} "
                         f"hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
                         f"agl{float(getattr(state, 'altitude_agl_ft', 0.0) or 0.0):.0f}"
                         + chr(10))
