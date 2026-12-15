@@ -11,6 +11,8 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 
 def test_fill_callsign_from_a_feed_falls_back_to_registration():
     from meridianatc.atc.live import written_callsign
@@ -593,6 +595,23 @@ def test_the_flare_pulls_against_the_sink_it_has():
     assert 0.0 < soft < hard <= 0.5
 
 
+def test_a_tower_go_around_is_honoured_inside_the_flare():
+    """Paris Orly ordered the C700 around inside the last feet; the old
+    flare branch had no controller-order check and landed anyway."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _flier()
+    flight.state.phase = AutonomousPhase.LANDING
+    flight.state.sub = "flare"
+    flight.state.runway_heading = 60.0
+    flight.session.going_around = True
+    state = SimpleNamespace(
+        on_ground=False, altitude_agl_ft=35.0, heading_true=60.0,
+        indicated_airspeed_kt=140.0, ground_speed_kt=140.0,
+        vertical_speed_fpm=-600.0)
+    flight._phase_landing(state, 10.0)
+    flight._start_go_around.assert_called_once_with(state)
+
+
 def test_the_rollout_uses_reverse_then_less_brake():
     """A fast aeroplane takes reverse to sixty, then wheel brakes."""
     from meridianatc.atc import flying
@@ -623,6 +642,31 @@ def test_the_rollout_uses_reverse_then_less_brake():
     light._phase_landing(state, 10.0)
     light.director.send.assert_not_called()
     assert not light.state.reversers_out
+
+
+def test_the_rollout_keeps_braking_for_the_runway_end():
+    """Taxi speed is only safe while there is runway left to taxi on. The
+    old law came off the brakes at twenty knots regardless of the end and
+    the validation aeroplane rolled beyond the strip into grass."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.navdata.build import project
+
+    flight = _flier()
+    flight.state.phase = AutonomousPhase.LANDING
+    flight.state.sub = "rollout"
+    flight.state.runway_lat = 50.0
+    flight.state.runway_lon = 3.0
+    flight.state.runway_heading = 90.0
+    flight.state.runway_length_ft = 3000.0
+    lat, lon = project(50.0, 3.0, 90.0, 894.0 / 1852.0)
+    state = SimpleNamespace(
+        on_ground=True, has_position=True, latitude=lat, longitude=lon,
+        heading_true=90.0, ground_speed_kt=20.0,
+        vertical_speed_fpm=0.0, source="simconnect")
+    flight._phase_landing(state, 10.0)
+    flight.director.brakes.assert_called_with(1.0)
+    assert not any(call.args == (AutonomousPhase.TAXI_IN,)
+                   for call in flight._transition.call_args_list)
 
 
 def _inbound_taxi_flight(distance_to_stand_m: float, ground_speed_kt=2.0):
@@ -867,6 +911,52 @@ def test_taxi_in_creeps_the_last_twenty_metres_onto_the_stand():
     assert 0.0 < flight._steer.call_args.args[2] <= 2.5
     assert not any(call.args == ("park",)
                    for call in flight._goto_sub.call_args_list)
+
+
+def test_uncontrolled_arrival_without_a_layout_vacates_the_strip():
+    """The EBSH return rolled to taxi speed on a grass runway with no
+    taxiway graph and then waited on the centreline forever. At an
+    uncontrolled field the crew still vacates the strip: the nearest side
+    at walking pace is better than parking the runway for the next leg."""
+    from meridianatc.atc.session import Phase
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    flight.state.runway_heading = 140.0
+    flight.state.runway_width_ft = 492.0
+    flight._clearance_strobes = Mock()
+    flight._expedite_kt = lambda state, kt: kt
+    flight._self_plan_arrival = lambda state: False
+    flight._taxi_issuing_position = lambda: None
+    flight._centreline_offset_m = lambda state: 0.0
+    flight._steer = Mock()
+    flight._stop = Mock(side_effect=AssertionError("parked on the strip"))
+    state = SimpleNamespace(ground_speed_kt=2.0)
+
+    flight._taxi_without_path(state, outbound=False)
+
+    flight._steer.assert_called_once_with(state, 230.0, 4.0)
+
+
+def test_controlled_arrival_without_a_layout_still_waits_on_the_strip():
+    """A missing route where somebody issues taxi instructions is the
+    controller's answer to wait for; the grass-strip self-vacating rule is
+    only for a frequency nobody is working."""
+    from meridianatc.atc.session import Phase
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    flight.state.runway_heading = 140.0
+    flight._clearance_strobes = Mock()
+    flight._expedite_kt = lambda state, kt: kt
+    flight._self_plan_arrival = lambda state: False
+    flight._taxi_issuing_position = lambda: "GND"
+    flight._centreline_offset_m = lambda state: 0.0
+    flight._steer = Mock(side_effect=AssertionError("self-vacated"))
+    flight._stop = Mock()
+    state = SimpleNamespace(ground_speed_kt=2.0)
+
+    flight._taxi_without_path(state, outbound=False)
+
+    flight._stop.assert_called_once_with(state)
 
 
 def test_taxi_in_parks_only_at_the_stand_point():
@@ -1399,6 +1489,7 @@ def _ground_brain(layout=None, pending=False):
         ident="LPPR", lat=41.24, lon=-8.67)
     navdb.runways.return_value = []
     navdb.runway_ends.return_value = []
+    navdb.stations.return_value = []
     brain = ControllerBrain(navdb, Phraseology())
     brain.ground_layout = lambda ident: layout
     brain.ground_pending = lambda ident: pending
@@ -1951,7 +2042,7 @@ def test_soft_ground_recovery_pulls_straight_before_it_turns():
     straight below walking pace and only takes a small correction once
     the aeroplane is rolling."""
     flight = _flier()
-    flight._stuck_probe = lambda state, now: 1
+    flight._stuck_probe = lambda state, now, rate=None: 1
     state = SimpleNamespace(
         on_ground=True, ground_speed_kt=0.0, heading_true=180.0)
     flight._steer(state, 45.0, 6.0)
@@ -1963,7 +2054,7 @@ def test_soft_ground_recovery_pulls_straight_before_it_turns():
     assert abs(rolling) > 0.0
 
     flight = _flier()
-    flight._stuck_probe = lambda state, now: 0
+    flight._stuck_probe = lambda state, now, rate=None: 0
     state.ground_speed_kt = 0.0
     flight._steer(state, 45.0, 6.0)
     free = flight.director.rudder.call_args[0][0]
@@ -2419,6 +2510,53 @@ def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
     called = flight._steer.call_args
     wanted = (called.args[1] - 205.0 + 540.0) % 360.0 - 180.0
     assert abs(wanted) < 70.0
+
+
+def test_off_runway_lineup_rejoins_short_and_slow():
+    """Outside the runway edge, a speed-scaled long lookahead asks only a
+    few degrees of rejoin and can parallel the strip in the grass. Off the
+    pavement the intercept is close and deliberate, at walking pace."""
+    flight = _lineup_flight()
+    lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=193.0, ground_speed_kt=10.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    assert called.args[2] <= 4.0
+    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
+
+
+def test_off_runway_backtrack_rejoins_short_and_slow():
+    """An excursion during the runway drive back is recovered at the same
+    short intercept and walking pace, not parallelled down the grass."""
+    flight = _lineup_flight()
+    flight.state.sub = "backtrack"
+    lat, lon = _near_the_strip(along_m=500.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=13.0, ground_speed_kt=8.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    assert called.args[2] <= 4.0
+    correction = (called.args[1] - 13.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
+
+
+def test_off_runway_turnout_rejoins_short():
+    """A wide 180 at the departure end finishes against a close centreline
+    point rather than the long intercept that rolls beside the strip."""
+    flight = _lineup_flight()
+    flight.state.sub = "turn_out"
+    lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=163.0, ground_speed_kt=3.0)
+    flight._phase_line_up(state, 10.0)
+    called = flight._steer.call_args
+    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
+    assert 24.0 < abs(correction) < 36.0
 
 
 def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():
@@ -4696,13 +4834,13 @@ def test_taxi_stops_short_of_an_uncleared_runway_crossing():
     assert flight._stop.called
     assert not flight._steer.called
     flight._transition.assert_not_called()
-    flight._bars_stop_m = bars_stop
 
     flight._stop.reset_mock()
     flight.session.crossing_granted = "17"
     flight._taxi_along_path(state, outbound=True)
     assert flight._steer.called
     assert not flight._stop.called
+    flight._bars_stop_m = bars_stop
 
 
 def test_the_throttle_lever_is_written_as_a_fraction():
@@ -4934,6 +5072,62 @@ def _ready_flight(phase_name, **session_kw):
     flight._unkeyed = lambda: True
     flight._fo_say = Mock(return_value=True)
     return flight
+
+
+def test_uncontrolled_arrival_taxi_broadcast_is_made_once():
+    """The EBSH chained return parked on the apron and then repeated
+    "request taxi" forever. Nobody answers a CTAF with a stand; the first
+    call is the broadcast, after which the crew owns the taxi to parking."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight,
+        AutonomousPhase,
+        AutonomousState,
+    )
+    from meridianatc.atc.session import Phase
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.last_radio_at = 0.0
+    flight.session = SimpleNamespace(
+        phase=Phase.LANDED, taxi_path=[], ifr=False,
+        current_station=None, told_to_wait_at=float("-inf"))
+    flight._taxi_issuing_position = lambda: None
+    flight._unkeyed = lambda: True
+    flight._fo_say = Mock(return_value=True)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._work_the_calls(state, flight.session, 1030.0)
+
+    flight._fo_say.assert_called_once_with("taxi")
+
+
+def test_controlled_arrival_without_a_stand_path_asks_for_taxi_again():
+    """EBBR live: ground's fallback words named taxiways but carried no
+    usable path after the planner rejected the rollout position. Once the
+    aeroplane was stopped the phase was already TAXI_IN, so the FO never
+    asked again and eventually shut down where it stood."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight,
+        AutonomousPhase,
+        AutonomousState,
+    )
+    from meridianatc.atc.session import Phase
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.last_radio_at = 0.0
+    flight.session = SimpleNamespace(
+        phase=Phase.TAXI_IN, taxi_path=[], ifr=True,
+        current_station=None, told_to_wait_at=float("-inf"))
+    flight._taxi_issuing_position = lambda: object()
+    flight._unkeyed = lambda: True
+    flight._fo_say = Mock(return_value=True)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+
+    flight._work_the_calls(state, flight.session, 1000.0)
+
+    flight._fo_say.assert_called_once_with("taxi")
 
 
 def test_a_departure_held_for_landing_does_not_ask_again():
@@ -5354,6 +5548,12 @@ def test_pushback_is_not_asked_of_the_tower():
     engine.navdb = SimpleNamespace(stations=lambda ident: [])
     text, _why = engine.first_officer_call("pushback")
     assert "pushback" in text
+    # Delivery is a clearance position, not a ground authority: its
+    # presence must not make Tower unaskable at a field with no GND/RMP.
+    engine.navdb = SimpleNamespace(
+        stations=lambda ident: [SimpleNamespace(position="DEL")])
+    text, _why = engine.first_officer_call("pushback")
+    assert "pushback" in text
 
 
 def test_an_approved_push_calls_the_sim_tug_when_the_ramp_is_silent():
@@ -5507,6 +5707,57 @@ def test_a_stand_spawn_still_leaves_clearance_for_pushback():
         ground_speed_kt=0.0)
     flight._continue_departure_from_clearance(state)
     assert moved == [AutonomousPhase.PUSHBACK]
+
+
+def test_parking_on_the_stand_clears_the_off_stand_chain_state():
+    """The off-stand answer belongs to the place the aeroplane is
+    actually parked. Once a later leg reaches its stand, the next chain
+    departure is a stand departure again, with pushback available."""
+    from meridianatc.atc.session import Phase
+
+    flight = _flier()
+    flight.session.phase = Phase.TAXI_IN
+    flight.state.sub = "park"
+    flight.state.parked_off_stand = True
+    flight.state.vacated_call = True
+    flight._manage_radio = False
+    flight._engines_out = Mock(return_value=(0, 1))
+    state = SimpleNamespace(ground_speed_kt=0.0, on_ground=True)
+
+    flight._phase_taxi_in(state, 10.0)
+
+    assert flight.state.parked_off_stand is False
+
+
+def test_a_chain_parked_off_stand_skips_the_tug_deadlock():
+    """The live LIRF chain parked on a taxiway when no stand route arrived,
+    then asked a nonexistent tug for pushback forever. The next leg taxies
+    from where it actually stands."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+
+    flight = _autonomous()
+    flight.navdb = SimpleNamespace(
+        home_airport=lambda lat, lon: None,
+        runways=lambda ident: [])
+    flight.state.parked_off_stand = True
+    # A chained leg rebuilds AutonomousState, so the bookkeeping does not
+    # remember the physical chocks the previous parking put on.
+    flight.state.chocks_installed = False
+    flight._dir = Mock()
+    flight._dir.sim = None
+    moved = []
+    flight._transition = lambda phase: moved.append(phase)
+    flight.session = SimpleNamespace(
+        departure=SimpleNamespace(ident="LIRF"),
+        destination=SimpleNamespace(ident="LFSB"), departure_runway="")
+    state = SimpleNamespace(
+        connected=True, on_ground=True, has_position=True,
+        latitude=41.81, longitude=12.23, heading_true=100.0,
+        ground_speed_kt=0.0)
+    flight._continue_departure_from_clearance(state)
+    assert moved == [AutonomousPhase.TAXI_OUT]
+    flight.director.remove_chocks.assert_called_once()
+    assert flight.state.chocks_removed
 
 
 def test_first_live_telemetry_joins_runway_preflight_at_clearance():
@@ -5760,6 +6011,26 @@ def test_the_pushback_toggle_is_not_sent_twice_for_one_tug():
     # And a dead link still answers dead.
     source._connected = False
     assert not source.pushback()
+
+
+def test_center_controls_still_centres_the_elevator_on_msfs():
+    """MSFS documents CENTER_AILER_RUDDER as ailerons and rudder only.
+    The X-Plane translation centres the elevator itself, but the generic
+    simulator path still owes the explicit elevator-zero write."""
+    from meridianatc.atc.ap import FlightDirector
+    sent = []
+
+    class Sim:
+        connected = True
+
+        def _send(self, name, value):
+            sent.append((name, value))
+            return True
+
+    director = FlightDirector(Sim())
+    assert director.center_controls()
+    assert (b"CENTER_AILER_RUDDER", 0) in sent
+    assert (b"ELEVATOR_SET", 0) in sent
 
 
 def test_the_start_crank_is_asked_of_every_engine():
@@ -6199,6 +6470,31 @@ def test_an_unconfirmed_dial_still_lets_the_call_go():
     flight._answer_the_queries.assert_called_once()
 
 
+def test_repeated_unconfirmed_redials_do_not_postpone_the_timeout():
+    """Retrying the write every few seconds must not reset the clock that
+    lets the crew use the radio anyway."""
+    flight, state, dialled, kinds = _radio_flight(
+        stations=[_station("DEL", 121.75)])
+    flight._manage_comms(state, 1000.0)
+    assert dialled == [121.75]
+    assert not flight._comms_settled
+    for now in (1008.1, 1016.2, 1024.3, 1032.4):
+        flight._manage_comms(state, now)
+    assert len(dialled) > 1
+    assert flight._comms_settled is True
+
+
+def test_channel_names_settle_on_their_carrier_not_their_label():
+    """121.605 is the panel label for the 121.600 carrier in 8.33
+    airspace; it is not a different frequency. A genuine adjacent 8.33
+    channel still must not match."""
+    flight, state, _dialled, _kinds = _radio_flight()
+    state.com1_active = 121.600
+    assert flight._on_channel(state, 121.605)
+    state.com1_active = 118.010
+    assert not flight._on_channel(state, 118.015)
+
+
 def test_reset_scratch_clears_last_legs_memory():
     """The rejoin path and the lever cap are the old field's, not this one's."""
     from collections import deque
@@ -6312,6 +6608,45 @@ def test_no_ground_control_still_answers_a_pushback_ask():
     reply = brain.respond(parsed, session, station, weather)
     assert reply.speak
     assert "push" in reply.text.lower()
+    assert reply.ground == "pushback"
+
+
+def test_controller_at_does_not_substitute_tower_for_a_missing_ground():
+    """``controller_at`` is the staffing lookup used for handoffs. NavDB's
+    pilot-facing fallback chain must not apply there: otherwise a missing
+    Ground is reported as the Tower, and the Tower never treats itself as the
+    surface authority."""
+    from meridianatc.navdata.db import Station
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    tower = Station("ELLX", "TWR", 118.1, "Luxembourg Tower")
+    brain.navdb.stations.side_effect = (
+        lambda ident, position=None: [tower] if position in (None, "TWR") else [])
+    assert brain.controller_at("ELLX", "TWR") is tower
+    assert brain.controller_at("ELLX", "GND") is None
+
+
+def test_tower_approves_pushback_where_no_ground_or_ramp_exists():
+    """At a tower-only field the tower is the surface authority; treating
+    the global ground-control switch as proof of a ground position leaves
+    the request answered only by 'expecting ready for departure'."""
+    from meridianatc.atc.intents import Intent
+    from meridianatc.navdata.db import Station
+    brain = _ground_brain()
+    brain.navdb.service_hours.return_value = ""
+    brain.navdb.station_for.side_effect = lambda ident, pos: None
+    brain.ground_control = True
+    station = Station("ELLX", "TWR", 118.1, "Luxembourg Tower")
+    session = _talk_session()
+    weather = SimpleNamespace(qnh_hpa=1013, altimeter_inhg=29.92,
+                              wind_kt=5.0)
+    parsed = SimpleNamespace(intent=Intent.REQUEST_PUSHBACK,
+                             normalized="request pushback",
+                             callsign_matched=True, items={})
+    reply = brain.respond(parsed, session, station, weather)
+    assert reply.speak
+    assert "push" in reply.text.lower()
+    assert reply.ground == "pushback"
 
 
 def test_king_air_short_leg_is_not_priced_as_two_heavy_turboprops():
@@ -6346,6 +6681,68 @@ def test_king_air_short_leg_is_not_priced_as_two_heavy_turboprops():
     assert needed["total_gal"] < 170.0
     assert flight._departure_fuel_ok(state) is True
     flight._set_error.assert_not_called()
+
+
+def test_dispatch_fuel_estimate_prices_cruise_burn_not_the_tarmac_needle():
+    """A parked aeroplane's fuel-flow needle is idle flow. Dispatch fuel
+    priced from it under-fuels the leg; airborne, the settled needle is
+    again the honest cruise figure."""
+    flight = _flier(performance=SimpleNamespace(cruise_fuel_pph=550.0))
+    state = SimpleNamespace(
+        is_electric=False, est_fuel_flow_pph=45.0, on_ground=True,
+        engine_type=5, engine_count=2)
+    assert flight._fuel_flow_pph(state, estimate=True) == 550.0
+    state.on_ground = False
+    assert flight._fuel_flow_pph(state, estimate=True) == 45.0
+
+
+def test_fuel_projection_settles_past_the_takeoff_power_transient():
+    """The emergency projection must not price the whole leg at climb-out
+    fuel flow. It starts at the book cruise figure, admits a rising needle
+    slowly, and a falling one at power-change pace."""
+    flight = _flier(performance=SimpleNamespace(cruise_fuel_pph=550.0))
+    state = SimpleNamespace(
+        is_electric=False, est_fuel_flow_pph=1500.0, on_ground=False,
+        engine_type=0, engine_count=2)
+    assert flight._fuel_flow_pph(state, now=100.0) == 550.0
+    assert flight._fuel_flow_pph(state, now=150.0) == pytest.approx(
+        550.0 + 950.0 / 3.0)
+    state.est_fuel_flow_pph = 800.0
+    assert flight._fuel_flow_pph(state, now=170.0) == pytest.approx(800.0)
+
+
+def test_the_departure_check_fuels_to_the_dispatch_figure_first():
+    """A crew does not sign for a leg the tanks do not yet cover: it has
+    the aeroplane fuelled first. Only a write the model accepts holds the
+    departure, and the gauges covering the figure release it."""
+    flight = _flier()
+    needed = {"leg_gal": 80.0, "reserve_gal": 20.0,
+              "total_gal": 120.0, "alternate": None}
+    flight._fuel_needed_gal = lambda state, estimate=True: needed
+    state = SimpleNamespace(fuel_total_gal=90.0, fuel_capacity_gal=200.0)
+    writes = []
+    flight._write_fuel = lambda gallons: writes.append(gallons) or True
+
+    assert flight._departure_fuel_ok(state) is False
+    assert writes == [200.0]
+    state.fuel_total_gal = 200.0
+    assert flight._departure_fuel_ok(state) is True
+    flight._set_error.assert_not_called()
+
+
+def test_a_leg_the_tanks_cannot_cover_is_refused_before_departure():
+    """Refuelling cannot create capacity: leg plus reserve beyond the
+    tanks is not a departure however the write answers."""
+    flight = _flier()
+    needed = {"leg_gal": 180.0, "reserve_gal": 30.0,
+              "total_gal": 240.0, "alternate": None}
+    flight._fuel_needed_gal = lambda state, estimate=True: needed
+    state = SimpleNamespace(fuel_total_gal=100.0, fuel_capacity_gal=200.0)
+    flight._write_fuel = Mock(return_value=True)
+
+    assert flight._departure_fuel_ok(state) is False
+    flight._write_fuel.assert_not_called()
+    assert "capacity" in flight._set_error.call_args.args[0]
 
 
 def test_a_shared_surface_channel_follows_the_tower_handoff():
@@ -6432,6 +6829,33 @@ def test_night_files_the_light_aeroplane_ifr_outside_the_faa():
         assert flight._ifr_required(SimpleNamespace()) is False
     finally:
         svfr.is_night = old
+
+
+def test_an_explicitly_filed_vfr_leg_stays_vfr_in_vmc_at_night(monkeypatch):
+    """A crew that filed VFR keeps those rules when VFR is legal; actual
+    IMC still files IFR rather than inventing a VFR release."""
+    monkeypatch.setattr("meridianatc.atc.svfr.is_night", lambda *a: True)
+    flight = _flier()
+    flight._aircraft_class = "piston_single"
+    flight._is_helicopter = False
+    flight._request_ifr = True
+    flight.session.ifr = False
+    flight.session.ifr_setting = False
+    flight.session.departure = SimpleNamespace(
+        ident="EBSH", lat=50.03, lon=5.40)
+    flight.session.destination = SimpleNamespace(
+        ident="EBSP", lat=50.48, lon=5.91)
+    wx = SimpleNamespace(raw="METAR", clouds=[("BKN", 3000)],
+                         visibility_sm=10.0, source="metar")
+    flight.brain = SimpleNamespace(
+        weather_for=lambda ident: wx,
+        region_for=lambda ident: "icao",
+        realism=SimpleNamespace(special_vfr=True))
+    flight._get_current_airport = lambda: flight.session.departure
+
+    assert flight._ifr_required(SimpleNamespace()) is False
+    wx.clouds = [("OVC", 400)]
+    assert flight._ifr_required(SimpleNamespace()) is True
 
 
 def test_a_taxi_readback_includes_the_icao_pressure_setting():
@@ -7178,6 +7602,48 @@ def test_a_twin_taxiing_on_one_engine_is_not_restarted_as_dead():
     flight._start_engines.assert_not_called()
 
 
+def test_taxi_in_clears_only_the_inherited_departure_route_once():
+    """The EBSP no-sim chain self-planned a vacate, then the stale-route
+    cleanup deleted that arrival route on the next tick and planned it
+    again forever. The cleanup is once for the departure inheritance."""
+    from meridianatc.atc.session import Phase
+
+    flight = _flier()
+    flight.session.phase = Phase.LANDED
+    departure_path = [(50.0, 5.0), (50.1, 5.1)]
+    arrival_path = [(50.4815, 5.9124), (50.4801, 5.9144)]
+    flight.session.taxi_path = list(departure_path)
+    flight.session.taxi_route = ["A"]
+    flight.state.sub = "taxi"
+    flight.state.vacated_call = True
+    flight._manage_radio = False
+    flight._engines_out = Mock(return_value=(0, 1))
+    flight._taxi_along_path = Mock()
+    flight._sub_age = Mock(return_value=0.0)
+    state = SimpleNamespace(flaps_index=0, ground_speed_kt=4.0)
+
+    flight._phase_taxi_in(state, 10.0)
+    assert flight.session.taxi_path == []
+
+    flight.session.taxi_path = list(arrival_path)
+    flight._phase_taxi_in(state, 11.0)
+    assert flight.session.taxi_path == arrival_path
+
+
+def test_a_new_leg_rearms_the_arrival_taxi_cleanup():
+    """The EBSH return leg of the no-sim chain parked with the outbound
+    airport's taxi route still loaded: leg one had spent the one-shot
+    cleanup, so leg two never cleared its own inherited departure path."""
+    flight = _flier()
+    flight._arrival_taxi_reset = True
+    flight._wind_z_hist = {}
+    flight._adapt = None
+
+    flight._reset_scratch()
+
+    assert flight._arrival_taxi_reset is False
+
+
 def test_taxi_in_never_parks_and_shuts_down_on_the_runway():
     """LECO live: no usable stand route came after the landing, so the
     ninety-second fallback called the runway parking and the chained leg
@@ -7285,6 +7751,21 @@ def test_a_stuck_taxi_pull_away_escalates_without_an_idle_timeout():
     # long enough to leave the soft patch instead of dropping straight
     # back to the corner-speed law on the same dirt.
     assert flight._soft_rollout_until > now + 6.0
+
+
+def test_the_probe_does_not_consume_the_steering_rate_sample():
+    """The stuck probe and the steering servo both need the same turn-rate
+    measurement. When the probe sampled it first inside every steering tick,
+    the servo’s own read microseconds later saw zero and lost all damping."""
+    flight = _flier()
+    rate = 12.5
+    flight._turn_rate = Mock(side_effect=AssertionError("resampled"))
+    state = SimpleNamespace(ground_speed_kt=0.0)
+    assert flight._stuck_probe(state, 200.0, rate) == 0
+    assert flight._ground_still_since == 200.0
+    state = SimpleNamespace(ground_speed_kt=3.0)
+    assert flight._stuck_probe(state, 200.0, rate) == 0
+    assert getattr(flight, "_turn_rate_dps", 0.0) == 0.0
 
 
 def test_a_repeated_soft_ground_lurch_does_not_reset_the_stuck_clock():
@@ -7490,9 +7971,10 @@ def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag
     flight._runway_blocked = lambda *a, **k: False
     state = SimpleNamespace(
         altitude_agl_ft=120.0, gear_down=True, on_ground=False,
-        vertical_speed_fpm=-500.0, indicated_airspeed_kt=140.0,
+        vertical_speed_fpm=-1300.0, indicated_airspeed_kt=140.0,
         bank_deg=0.0, heading_true=150.0, has_position=False)
     assert flight._should_go_around(state) is True
+    state.vertical_speed_fpm = -500.0
     state.altitude_agl_ft = 61.0
     assert flight._should_go_around(state) is False
 
@@ -7582,3 +8064,123 @@ def test_the_fuel_transfer_pumps_are_put_in_auto():
     calls = flight._dir.write.call_args_list
     assert any(c.args == ("FUEL TRANSFER PUMP LEFT", 1.0) for c in calls)
     assert any(c.args == ("FUEL TRANSFER PUMP RIGHT", 1.0) for c in calls)
+
+
+def _broadcast_arrival_flight(runways=("05", "23"), towered=False):
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    from meridianatc.navdata.db import Station
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="EBSP", lat=50.482, lon=5.913),
+        arrival_runway="14")
+    rows = [SimpleNamespace(le_ident=runways[0], he_ident=runways[1],
+                            length_ft=2621.0)]
+    stations = [Station("EBSP", "INFO", 124.640, "Spa Radio")]
+    if towered:
+        stations.append(Station("EBSP", "TWR", 118.000, "Spa Tower"))
+    flight.navdb = SimpleNamespace(
+        stations=lambda ident, position=None: [
+            s for s in stations if position is None or s.position == position],
+        runways=lambda ident: rows)
+    flight.brain = SimpleNamespace(
+        staffed=lambda station: towered,
+        _arrival_runway=lambda airport, weather, allow_ai=True: runways[0])
+    flight._field_weather = lambda airport: None
+    flight._distance_to_destination_nm = lambda state: 10.0
+    flight._emit = Mock()
+    return flight
+
+
+def test_an_uncontrolled_arrival_tunes_the_field_and_picks_its_runway():
+    """Without a handoff an uncontrolled arrival must not stay on the
+    departure frequency or keep a stale departure runway at the destination."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _broadcast_arrival_flight()
+    flight.state.phase = AutonomousPhase.APPROACH
+
+    station = flight._destination_broadcast(SimpleNamespace(), flight.session)
+
+    assert station is not None and station.mhz == 124.640
+    flight._choose_broadcast_runway(SimpleNamespace(), flight.session)
+    assert flight.session.arrival_runway == "05"
+
+
+def test_a_towered_arrival_does_not_jump_to_a_broadcast_channel():
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _broadcast_arrival_flight(towered=True)
+    flight.state.phase = AutonomousPhase.APPROACH
+
+    assert flight._destination_broadcast(SimpleNamespace(), flight.session) is None
+
+
+def test_a_vfr_arrival_tunes_the_controlled_destination_itself():
+    """A controlled destination is contacted before its circuit rather than
+    remaining on the departure or en-route frequency with no landing clearance."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    from meridianatc.navdata.db import Station
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight.state.phase = AutonomousPhase.DESCENT
+    flight.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="LFSB", lat=47.600, lon=7.521))
+    stations = [Station("LFSB", "TWR", 118.300, "Mulhouse Freiburg Tower"),
+                Station("LFSB", "APP", 118.575, "Mulhouse Freiburg Approach")]
+    flight.navdb = SimpleNamespace(
+        stations=lambda ident, position=None: [
+            s for s in stations if position is None or s.position == position])
+    flight.brain = SimpleNamespace(staffed=lambda station: True)
+    flight._distance_to_destination_nm = lambda state: 18.0
+
+    station = flight._destination_controlled(SimpleNamespace(), flight.session)
+
+    assert station is not None and station.position == "APP"
+    assert station.mhz == 118.575
+
+    # Once approach has handed the flight to tower and the radio is there,
+    # the fallback must not keep preferring APP and drag COM1 backwards.
+    on_tower = SimpleNamespace(com1_active=118.300)
+    assert flight._destination_controlled(on_tower, flight.session) is None
+
+
+def test_a_taxi_in_hold_short_readback_is_not_a_bare_wilco():
+    """The Brussels arrival loop: Ground's taxi-in instruction held the
+    aeroplane short of runway 01, the FO answered only "wilco", and the
+    controller correctly kept demanding the hold-short readback. A taxi-in
+    instruction is not a departure taxi clearance, but its hold-short item
+    is still owed verbatim."""
+    from meridianatc.atc.copilot import readback
+    from meridianatc.atc.intents import IntentParser
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import Instruction
+    from meridianatc.atc.speech import Callsign
+
+    aircraft = Aircraft(callsign=Callsign(
+        written="BEL8KA", spoken_full="beeline eight kilo alpha",
+        spoken_short="beeline eight kilo alpha", telephony="Beeline",
+        is_airline=True))
+    instruction = Instruction(
+        kind="taxi_in", station_key="EBBR:gnd",
+        values={"hold_short": "01"}, readback_required=True)
+    said = readback(instruction, aircraft, Phraseology("icao"))
+    assert "wilco" not in said.lower()
+    assert "hold short" in said.lower()
+    heard = IntentParser().parse(said, "en").readback_items
+    assert heard.get("hold_short") == "01"
+    assert not instruction.mismatches(heard)
+
+
+def test_stranded_taxi_rejoin_speed_cap_lifts_once_back_on_route():
+    """The Brussels taxi-in crawl: one off-route recovery set the walking-
+    pace latch, nothing ever cleared it, and the airliner crept around the
+    rest of the airport at 2.5 kt even after it was back on the centreline."""
+    flight = _path_flight(list(_TAXI_PATH))
+    flight._stranded_rejoin = True
+    state = _ground_state(41.2405, -8.6725, gs=5.0)
+    flight._taxi_along_path(state, outbound=True)
+    assert flight._steer.called
+    assert flight._steer.call_args[0][2] > 5.0
+    assert flight._stranded_rejoin is False

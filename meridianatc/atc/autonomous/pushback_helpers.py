@@ -217,14 +217,6 @@ class PushbackHelpersMixin:
                     d.write(f"STARTER:{idx}", 1.0)
             d.all_starters(True)
 
-    def _release_parking_brake(self) -> None:
-        self._send_event(b"PARKING_BRAKE_SET", 0)
-        self.director.parking_brake(False)
-
-    def _set_parking_brake(self) -> None:
-        self._send_event(b"PARKING_BRAKE_SET", 1)
-        self.director.parking_brake(True)
-
     def _pushback_skippable(self) -> bool:
         """Whether this aeroplane can leave the stand under its own power
         when no tug ever answers: a light single or twin on a ramp taxis

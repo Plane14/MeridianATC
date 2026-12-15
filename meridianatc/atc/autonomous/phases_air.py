@@ -16,10 +16,49 @@ from ._shared import (
 
 
 class PhasesAirMixin:
+    # Off the pavement the runway intercept is a recovery, not a final
+    # approach: pick a point close ahead and walk back at the speed a
+    # stopped nosewheel can still answer. On the planner's paved connector
+    # this cap does not apply -- that path is the plan, not an excursion.
+    RUNWAY_REJOIN_LOOKAHEAD_M = 35.0
+    RUNWAY_REJOIN_KT = 4.0
+
+    def _lineup_alignment(self, state, course: float,
+                          lookahead_m: float) -> tuple[dict, bool]:
+        """Centreline geometry for a line-up manoeuvre.
+
+        Outside the strip the ordinary speed-scaled lookahead is too far
+        ahead: twenty metres of offset becomes a few degrees of rejoin,
+        which is how an aeroplane parallels the runway in the grass for
+        hundreds of metres. Recompute the same geometry against a short
+        paved-width recovery point whenever the tyres are outside the
+        edge. The offset/along figures themselves do not depend on the
+        lookahead, so the rest of the phase keeps one geometry truth.
+        """
+        err = auto_nav.align(state.latitude, state.longitude,
+                             self.state.runway_lat, self.state.runway_lon,
+                             course, lookahead_m=lookahead_m)
+        off_pavement = abs(err["offset_m"]) > self._runway_half_m()
+        if off_pavement:
+            err = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon, course,
+                lookahead_m=self.RUNWAY_REJOIN_LOOKAHEAD_M)
+        return err, off_pavement
+
     def _phase_line_up(self, state, now: float) -> None:
         """Line up on runway and prepare for takeoff."""
         d = self.director
         sub = self.state.sub or "align"
+
+        if getattr(state, "parking_brake", False):
+            # However the aeroplane arrived at the hold -- a chain that
+            # began at an intersection with no taxi behind it, a release
+            # some model never took -- the strip is not entered with
+            # the brake set. The no-sim C750 rolled for the line-up with
+            # the parking brake still holding it in place, because the
+            # release lived at taxi start and there had been no taxi.
+            d.parking_brake(False)
 
         if not getattr(state, "taxi_light", False):
             d.taxi_light(True)
@@ -86,10 +125,8 @@ class PhasesAirMixin:
             lineup_look_m = max(30.0, min(
                 120.0, float(getattr(state, "ground_speed_kt", 0.0)
                              or 0.0) * 12.0))
-            err = auto_nav.align(state.latitude, state.longitude,
-                                 self.state.runway_lat, self.state.runway_lon,
-                                 self.state.runway_heading,
-                                 lookahead_m=lineup_look_m)
+            err, off_pavement = self._lineup_alignment(
+                state, self.state.runway_heading, lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -313,6 +350,11 @@ class PhasesAirMixin:
                 # further on at taxi speed, where the roll then starts
                 # with the pavement the departure was promised gone.
                 lineup_kt = min(lineup_kt, 4.0)
+            # Off the pavement the recovery is walked back to the strip.
+            # A paved connector is exempt because it is the cleared way
+            # onto the runway, not grass being crossed at taxi speed.
+            if off_pavement and not on_path:
+                lineup_kt = min(lineup_kt, self.RUNWAY_REJOIN_KT)
             # The corner's price is the turn the steering asks for and
             # the sharp vertex the path still turns at -- the swing
             # onto the runway heading is made at the join, where the
@@ -404,10 +446,8 @@ class PhasesAirMixin:
             # direction being driven: the correction is applied at
             # every offset -- it self-nulls on the paint -- so the
             # backtrack is down the centreline, not a parallel track.
-            steer_err = auto_nav.align(
-                state.latitude, state.longitude,
-                self.state.runway_lat, self.state.runway_lon, back_hdg,
-                lookahead_m=120.0)
+            steer_err, back_off_pavement = self._lineup_alignment(
+                state, back_hdg, 120.0)
             steer_hdg = (back_hdg + steer_err["correction_deg"]) % 360.0
             # The end of the drive is a 180 on the pavement that is
             # left: slow toward it the way a crew does, and slower
@@ -417,6 +457,8 @@ class PhasesAirMixin:
                             max(4.0, 3.0 + to_turn_m * 0.05))
             if abs(steer_err["offset_m"]) > 20.0:
                 target_kt = min(target_kt, 6.0)
+            if back_off_pavement:
+                target_kt = min(target_kt, self.RUNWAY_REJOIN_KT)
             d.parking_brake(False)
             self._steer(state, steer_hdg, target_kt)
             if err["along_m"] <= self.BACKTRACK_TURN_M:
@@ -439,10 +481,8 @@ class PhasesAirMixin:
                           % 360.0 - 180.0)
             steer_hdg = self.state.runway_heading
             if hdg_err < 60.0:
-                err = auto_nav.align(
-                    state.latitude, state.longitude,
-                    self.state.runway_lat, self.state.runway_lon,
-                    self.state.runway_heading, lookahead_m=60.0)
+                err, _off_pavement = self._lineup_alignment(
+                    state, self.state.runway_heading, 60.0)
                 steer_hdg = (steer_hdg + err["correction_deg"]) % 360.0
             self._steer(state, steer_hdg, 3.0)
             if hdg_err < 15.0:
@@ -1175,7 +1215,7 @@ class PhasesAirMixin:
             # the gate, a low fast aeroplane is not ready either.
             if state.flaps_index and ias > self._flap_up_kt() \
                     and not shear and agl > 400.0:
-                d.flaps(0.0)
+                self._set_flaps(state, 0.0)
             # Gear up after a positive rate, where the model has one.
             # AGL alone is not the rate: an aeroplane settling back is
             # kept on its wheels until the VSI agrees it is climbing.
@@ -1216,7 +1256,7 @@ class PhasesAirMixin:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if state.flaps_index and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
-            self.director.flaps(0.0)
+            self._set_flaps(state, 0.0)
         adapter = real_adapter(self.director)
         if adapter is not None:
             with contextlib.suppress(Exception):
@@ -1834,6 +1874,15 @@ class PhasesAirMixin:
         if not getattr(state, "landing_light", False):
             d.landing_light(True)
 
+        # A tower go-around remains mandatory inside the flare. The full
+        # instability gates are deliberately quiet here -- the flare's own
+        # speed bleed would trip them -- but an airborne aeroplane still
+        # answers the controller even when it is only feet above the runway.
+        if sub == "flare" and not getattr(state, "on_ground", False) \
+                and self._controller_go_around():
+            self._start_go_around(state)
+            return
+
         if sub == "flare":
             self._run_checklist_for_phase("before_landing")
             # A tower-phase handoff can reach this phase before the
@@ -2160,7 +2209,16 @@ class PhasesAirMixin:
                 d.elevator(0.6)
             lahso_m = self._lahso_stop_distance_m(state)
             lahso_stop = lahso_m is not None
-            if lahso_stop or gs > self._expedite_kt(
+            speed_ms = gs * 0.514444
+            # v^2/(2a) at a conservative 3 m/s^2, plus the control
+            # latency the rollout itself has. The same energy answer
+            # protects both a LAHSO point and the end of the pavement:
+            # taxi speed is only safe while the runway left is.
+            stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+            remaining_m = self._rollout_runway_remaining_m(state)
+            end_stop = bool(remaining_m is not None and gs > 1.0
+                            and 0.0 < remaining_m <= stopping_m)
+            if lahso_stop or end_stop or gs > self._expedite_kt(
                     state, self.performance.taxi_kt) + 5.0:
                 # Reverse out to sixty knots where a fast aeroplane has
                 # it -- then the wheel brakes, graduated with speed the
@@ -2206,16 +2264,15 @@ class PhasesAirMixin:
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
                 if lahso_stop:
-                    speed_ms = gs * 0.514444
-                    # v^2/(2a) at a conservative 3 m/s^2, plus the control
-                    # latency the rollout itself has. Inside that figure the
-                    # hold is made with full braking; further out the normal
-                    # rollout braking continues toward it.
-                    stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+                    # Inside the hold's energy figure the hold is made with
+                    # full braking; further out the normal rollout braking
+                    # continues toward it.
                     if lahso_m <= stopping_m:
                         brake = 1.0
                     elif lahso_m < 140.0:
                         brake = max(brake, 0.7)
+                if end_stop:
+                    brake = 1.0
                 if not tail and not castor:
                     d.brakes(brake)
                 else:

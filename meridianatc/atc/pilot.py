@@ -887,6 +887,10 @@ class PilotSpeech:
         return self.report(
             aircraft, self.book.cross_runway.format(runway=self.p.rwy(runway)))
 
+    def hold_short(self, aircraft: Aircraft, runway: str) -> str:
+        return self.report(
+            aircraft, self.book.hold_short.format(runway=self.p.rwy(runway)))
+
     def line_up(self, aircraft: Aircraft, runway: str,
                 intersection: str = "") -> str:
         body = self.book.line_up.format(runway=self.p.rwy(runway))
@@ -991,10 +995,13 @@ class PilotSpeech:
                            f"descend via the {self.p.procedure(arrival)} arrival")
 
     def level(self, aircraft: Aircraft, altitude_ft: float,
-              climbing: bool = True) -> str:
+              climbing: bool = True, transition_level: int = 0) -> str:
         frame = self.book.climb if climbing else self.book.descend
-        return self.report(aircraft,
-                           frame.format(altitude=self.p.alt(altitude_ft)))
+        level_from = 0 if climbing else int(transition_level or 0)
+        return self.report(
+            aircraft,
+            frame.format(altitude=self.p.alt(altitude_ft,
+                                             level_from=level_from)))
 
     def heading(self, aircraft: Aircraft, degrees: float) -> str:
         return self.report(

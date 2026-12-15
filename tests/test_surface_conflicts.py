@@ -1504,8 +1504,13 @@ def test_a_single_marginal_tick_is_not_a_go_around():
     assert not fo._should_go_around(state)
     # Sustained divergence is the call.
     diverging = _state(51.15, -0.19, on_ground=False,
-                       altitude_agl_ft=150.0, vertical_speed_fpm=-1400.0,
+                       altitude_agl_ft=150.0, vertical_speed_fpm=-600.0,
+                       bank_deg=20.0,
                        indicated_airspeed_kt=95.0, gear_down=True)
+    fo._unstable_since = None
+    assert not fo._should_go_around(diverging)
+    assert fo._unstable_since is not None
+    fo._unstable_since -= 3.0
     assert fo._should_go_around(diverging)
     # And below eighty feet there is no two seconds left to wait for.
     fo._unstable_since = time.monotonic()

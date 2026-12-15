@@ -1,6 +1,7 @@
 #include "CockpitWindow.h"
 #include "Common.h"
 #include "FmsWeatherGround.h"
+#include "StickyRelease.h"
 #include "TcasObserver.h"
 #include "TelemetryBridge.h"
 #include "Traffic.h"
@@ -11,6 +12,7 @@
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
 #include "XPLMUtilities.h"
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -42,6 +44,64 @@ XPLMMenuID menu = nullptr;
 int menuIndex = -1;
 XPLMDataRef connectedRef = nullptr, aircraftRef = nullptr;
 std::map<std::string, XPLMCommandRef> commands;
+
+struct StickyWrite {
+    XPLMDataRef ref = nullptr;
+    int index = 0;
+    float value = 0.0f;
+    double refreshedAt = 0.0;
+};
+std::map<std::string, StickyWrite> stickyWrites;
+
+bool StickyControlPath(const std::string& path) {
+    return path.rfind("sim/multiplayer/controls/", 0) == 0 ||
+           path.rfind("sim/joystick/", 0) == 0 ||
+           path.rfind("sim/flightmodel2/controls/", 0) == 0 ||
+           path.rfind("sim/operation/override/", 0) == 0;
+}
+
+void RememberSticky(const DrefWrite& write, double now) {
+    if (!write.hasScalar || !StickyControlPath(write.path)) return;
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (ReleasedBy(it->first, write.path, write.value)) it = stickyWrites.erase(it);
+        else ++it;
+    }
+    // A released override is persistent simulator state, not a control
+    // position. Keeping zero on the rebroadcast list would veto any later
+    // override raised outside Meridian after the handoff.
+    if (write.path.rfind("sim/operation/override/", 0) == 0 && write.value == 0.0) return;
+    const auto open = write.path.find('[');
+    const auto close = write.path.find(']');
+    StickyWrite entry;
+    entry.value = static_cast<float>(write.value);
+    if (open != std::string::npos && close != std::string::npos && close > open + 1) {
+        try {
+            entry.index = std::stoi(write.path.substr(open + 1, close - open - 1));
+            entry.ref = XPLMFindDataRef(write.path.substr(0, open).c_str());
+        } catch (const std::exception&) { entry.ref = nullptr; }
+    } else {
+        entry.ref = XPLMFindDataRef(write.path.c_str());
+    }
+    entry.refreshedAt = now;
+    if (entry.ref) stickyWrites[write.path] = entry;
+}
+
+void ReapplySticky(double now) {
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (now - it->second.refreshedAt > 3.0) it = stickyWrites.erase(it);
+        else ++it;
+    }
+    for (const auto& [path, entry] : stickyWrites) {
+        const XPLMDataTypeID types = XPLMGetDataRefTypes(entry.ref);
+        float fv = entry.value;
+        int iv = static_cast<int>(std::lround(entry.value));
+        if (types & xplmType_FloatArray) XPLMSetDatavf(entry.ref, &fv, entry.index, 1);
+        else if (types & xplmType_IntArray) XPLMSetDatavi(entry.ref, &iv, entry.index, 1);
+        else if (types & xplmType_Float) XPLMSetDataf(entry.ref, fv);
+        else if (types & xplmType_Int) XPLMSetDatai(entry.ref, iv);
+        else if (types & xplmType_Double) XPLMSetDatad(entry.ref, fv);
+    }
+}
 
 void SendKeyCommand(const std::string& cmd, bool down = true) {
     if (!session.Connected(Now())) return;
@@ -119,7 +179,7 @@ void DispatchPacket(const Packet& packet, const sockaddr_in& from, double now) {
     if (packet.kind == "weather_at") { HandleWeatherAt(packet.weatherAt, udp, from); return; }
     if (packet.kind == "fms_load") { HandleFmsLoad(packet.fmsLoad, udp, from); peer = from; return; }
     if (packet.kind == "ground_op") { HandleGroundOp(packet.groundOp, udp, from); peer = from; return; }
-    if (packet.kind == "set_dref") { telemetry.SetDataRef(packet.dref); peer = from; return; }
+    if (packet.kind == "set_dref") { if (telemetry.SetDataRef(packet.dref)) RememberSticky(packet.dref, now); peer = from; return; }
     if (packet.kind == "cmd") { telemetry.ExecuteCommand(packet.cmd); peer = from; return; }
     if (packet.kind == "overlay") { cockpitWindow.ApplyOverlay(packet.overlay); Checks(); peer = from; return; }
     if (packet.kind == "telemetry_cfg") { telemetry.Configure(packet.telemetryCfg); peer = from; return; }
@@ -162,6 +222,10 @@ float Poll(float, float, int, void*) {
             }
         }
 
+        if (!session.Connected(now) && !stickyWrites.empty()) {
+            stickyWrites.clear();
+        }
+        ReapplySticky(now);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);

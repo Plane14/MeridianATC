@@ -463,19 +463,23 @@ class RadarArrivalMixin:
         return float(floor)
 
     def out_of_the_layer(self, airport, weather: Weather | None,
-                         target_ft: float) -> float:
+                         target_ft: float, floor_ft: float = 0.0) -> float:
         """A descent target moved out of the transition layer.
 
         Between the transition altitude and level nothing is assigned: the
         level would be a flight level nobody may use and the altitude one
         above the altitude everybody changes over at. The target goes down to
-        the last whole thousand at or under the transition altitude.
+        the last whole thousand at or under the transition altitude. Where
+        terrain or the approach intercept does not permit even that, the next
+        valid level is the transition level itself -- which usually means the
+        step is simply not issued yet.
         """
         ta = self._transition_altitude(airport)
         tl = transition_level(ta, (weather or Weather()).qnh_hpa,
                               getattr(airport, "ident", ""))
         if ta < target_ft < tl:
-            return float(int(ta / 1000.0) * 1000)
+            lowered = float(int(ta / 1000.0) * 1000)
+            return lowered if lowered >= floor_ft else float(tl)
         return float(target_ft)
 
     def bearing_to(self, state, airport) -> tuple[int, float]:

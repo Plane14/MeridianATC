@@ -1005,8 +1005,6 @@ class CabinPlayer:
         nobody is listening to, is a bad trade against the one stream that
         actually matters. So it fades down and gives the device back.
         """
-        import sounddevice as sd
-
         original = bed = self._bed
         rate = self._bed_rate
         if bed is None or rate <= 0 or self.ducked:
@@ -1014,6 +1012,8 @@ class CabinPlayer:
         step = self.BLOCK / max(1.0, self.DUCK_RAMP_S * rate)
         level = self.BED_LEVEL * self.volume
         try:
+            import sounddevice as sd
+
             bed, rate = _output_audio(sd, self.device, bed, rate)
             step = self.BLOCK / max(1.0, self.DUCK_RAMP_S * rate)
             with sd.OutputStream(samplerate=rate, channels=bed.shape[1],

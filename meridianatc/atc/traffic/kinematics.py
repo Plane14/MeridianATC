@@ -887,9 +887,6 @@ class KinematicsMixin:
 
         return key
 
-    def _relevance(self, snapshot: dict) -> tuple:
-        return self._relevance_key()(snapshot)
-
     #: The most route points handed to the injector's follower: a few
     #: hundred metres of taxiway, all it can draw ahead within a tick.
     MOTION_POINTS = 12

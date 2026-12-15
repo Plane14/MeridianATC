@@ -10,6 +10,7 @@ ELLX stand -> clearance -> pushback -> taxi -> takeoff -> climb -> cruise
 import logging
 import math
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -21,12 +22,17 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 
 from flight_plant import Plant  # noqa: E402
-from meridianatc.engine.x_session import _off_runway_start  # noqa: E402
 
+from meridianatc.atc import adaptation as _adaptation  # noqa: E402
 from meridianatc.atc.autonomous._shared import AutonomousPhase  # noqa: E402
 from meridianatc.config import Config  # noqa: E402
 from meridianatc.engine import Engine  # noqa: E402
+from meridianatc.engine.session_mgr import _off_runway_start  # noqa: E402
 from meridianatc.navdata.db import NavDB  # noqa: E402
+
+_ADAPTATION_TMP = tempfile.TemporaryDirectory(prefix="meridianatc-drive-")
+_adaptation._store_path = lambda: (
+    Path(_ADAPTATION_TMP.name) / "control_adaptations.json")
 
 LOG = []
 
@@ -112,6 +118,8 @@ class SimAdapter:
             p.gear = v >= 0.5
         elif n == "TOGGLE_PUSHBACK":
             p.pushing = True
+        elif n == "THROTTLE_REVERSE_THRUST_TOGGLE":
+            p.reverse = not getattr(p, "reverse", False)
         return True
 
     def set_variable(self, name, value, *a, **k):
@@ -335,8 +343,9 @@ def main():
                 # brakes and creeps. give it car-like dynamics instead:
                 # lever pulls, drag bites, brakes bite harder.
                 dt = dt_for(phase)
-                accel = p.lever * 10.0 - 0.05 * p.ias - p.brake * 8.0 \
-                    - (2.0 if p.parking else 0.0)
+                thrust = -p.lever if getattr(p, "reverse", False) else p.lever
+                accel = 0.0 if p.parking else \
+                    thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0
                 p.ias = max(0.0, p.ias + accel * dt)
                 # track the heading the FO's steering law is asking
                 # for -- a synthetic nosewheel servo kept hunting into

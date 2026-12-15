@@ -329,13 +329,6 @@ class ChecklistRunner:
                           answers=tuple(run.item.accept), value=value))
         return True
 
-        self._run: _Run | None = None
-        self._offer = None
-        self._manual_run = False
-        with self._lock:
-            self._inbox.clear()
-        return None
-
     def drop(self) -> None:
         """Stop the checklist in hand without a word."""
         if self._run is not None:

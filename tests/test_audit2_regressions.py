@@ -226,9 +226,36 @@ def test_a_leg_change_arms_the_climbs_fms_direct_again():
     flight._vector_fms_hdg = 270.0
     flight._fuel_leg_since = 9.0
     flight._fuel_min_since = 4.0
+    flight._depart_fuel_wrote_at = -1.0
+    flight._flow_ema = 2400.0
+    flight._flow_ema_at = 88.0
     flight._electrical_since = 8.0
     flight._engines_since = 6.0
     flight._nav_off_since = 7.0
+    flight._procedure_path_key = ("TEST", "ILS 24", "24", "24", 3)
+    flight._procedure_path_index = 2
+    flight._circle_seg = 4
+    flight._circle_seg_at = 90.0
+    flight._circuit_pursue = 91.0
+    flight._circuit_pursue_pt = (50.0, 4.0)
+    flight._stand_overshot = True
+    flight._stranded_rejoin = True
+    flight._taxi_rejoin_override = True
+    flight._strobe_for_crossing = True
+    flight._taxi_engine_restart_at = 92.0
+    flight._self_plan_in_at = 93.0
+    flight._com_dial_target = 118055
+    flight._com_dialled_at = 94.0
+    flight._com_retry_at = 95.0
+    flight._unstable_since = 96.0
+    flight._ga_marked_at = 97.0
+    flight._ga_slow_since = 98.0
+    flight._recovery_at = 99.0
+    flight._weather_reclearance_at = 100.0
+    flight._step_climb_asked_at = 101.0
+    flight._step_climb_session = object()
+    flight._step_climb_level = 6000.0
+    flight._step_climb_reference_lb = 160000.0
 
     flight._reset_scratch()
 
@@ -236,9 +263,85 @@ def test_a_leg_change_arms_the_climbs_fms_direct_again():
     assert flight._vector_fms_hdg is None
     assert flight._fuel_leg_since == 0.0
     assert flight._fuel_min_since == 0.0
+    assert flight._depart_fuel_wrote_at == 0.0
+    assert flight._flow_ema == 0.0
+    assert flight._flow_ema_at == 0.0
     assert flight._electrical_since == 0.0
     assert flight._engines_since == 0.0
     assert flight._nav_off_since == 0.0
+    assert flight._procedure_path_key is None
+    assert flight._procedure_path_index == 0
+    assert flight._circle_seg is None
+    assert flight._circle_seg_at == 0.0
+    assert flight._circuit_pursue is None
+    assert flight._circuit_pursue_pt is None
+    assert flight._stand_overshot is False
+    assert flight._stranded_rejoin is False
+    assert flight._taxi_rejoin_override is False
+    assert flight._strobe_for_crossing is False
+    assert flight._taxi_engine_restart_at is None
+    assert flight._self_plan_in_at == float("-inf")
+    assert flight._com_dial_target is None
+    assert flight._com_dialled_at == 0.0
+    assert flight._com_retry_at == float("-inf")
+    assert flight._unstable_since is None
+    assert flight._ga_marked_at == 0.0
+    assert flight._ga_slow_since is None
+    assert flight._recovery_at == 0.0
+    assert flight._weather_reclearance_at == 0.0
+    assert flight._step_climb_asked_at == 0.0
+    assert flight._step_climb_session is None
+    assert flight._step_climb_level == 0.0
+    assert flight._step_climb_reference_lb == 0.0
+
+
+def test_a_descent_readback_keeps_the_transition_level_units():
+    """EBBR arrival: the controller descended BEL8KA out of the transition
+    layer to four thousand seven hundred feet, and the FO answered 'flight
+    level zero four seven'. Below the transition level it is an altitude;
+    the readback must use the level boundary the clearance was worded with."""
+    from meridianatc.atc.copilot import confirmation, readback
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import Instruction
+    from meridianatc.atc.speech import Callsign
+
+    aircraft = Aircraft(callsign=Callsign(
+        written="BEL8KA", spoken_full="beeline eight kilo alpha",
+        spoken_short="beeline eight kilo alpha", telephony="Beeline",
+        is_airline=True))
+    p = Phraseology("icao", transition=4500)
+    text = p.descend_maintain(aircraft, 4700, transition_altitude=4500,
+                              transition_level=6000)
+    instruction = Instruction(
+        "altitude", "EBBR:app", text,
+        {"altitude_ft": 4700, "climbing": False, "transition_level": 6000})
+
+    said = readback(instruction, aircraft, p)
+    assert "four thousand seven hundred feet" in said
+    assert "flight level" not in said.lower()
+    confirmed = confirmation(instruction)
+    assert confirmed.startswith("4 thousand")
+    assert confirmed.endswith("feet set.")
+    assert "flight level" not in confirmed.lower()
+
+
+def test_a_vector_step_never_lands_in_the_transition_layer():
+    """Brussels' profile arithmetic produced a 4700-ft step between the
+    4500-ft transition altitude and the roughly FL060 transition level.
+    Nothing is assigned in that layer: the step goes below it when the
+    terrain floor allows, and stays at the first valid level when it does not."""
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Weather
+
+    brain = ControllerBrain.__new__(ControllerBrain)
+    brain._transition_altitude = lambda airport: 4500
+    airport = SimpleNamespace(ident="EBBR")
+    weather = Weather(qnh_hpa=1013.0)
+
+    assert brain.out_of_the_layer(airport, weather, 4700, floor_ft=3000) == 4000
+    assert brain.out_of_the_layer(airport, weather, 4700, floor_ft=4500) == 6000
+    assert brain.out_of_the_layer(airport, weather, 7000, floor_ft=3000) == 7000
+    assert brain.out_of_the_layer(airport, weather, 4000, floor_ft=3000) == 4000
 
 
 def test_a_chained_leg_keeps_the_aircrafts_hull():
@@ -806,10 +909,14 @@ def test_terrain_closure_far_below_the_final_path_is_a_goaround():
         distance_to=lambda a, b: 3.0)
 
     assert flight._should_go_around(state) is False
+    state.latitude, state.longitude = project(
+        state.latitude, state.longitude, 270.0, 0.03)
     state.radio_altitude_ft = 750.0
     state.altitude_agl_ft = 750.0
     flight.state.terrain_last_at -= 1.0
     assert flight._should_go_around(state) is False
+    state.latitude, state.longitude = project(
+        state.latitude, state.longitude, 270.0, 0.03)
     state.radio_altitude_ft = 650.0
     state.altitude_agl_ft = 650.0
     flight.state.terrain_low_since -= 1.1
@@ -817,6 +924,43 @@ def test_terrain_closure_far_below_the_final_path_is_a_goaround():
     assert flight._should_go_around(state) is True
     assert flight.state.go_around_reason == \
         "terrain closing on the final"
+
+
+def test_time_accelerated_flat_final_is_not_read_as_terrain_closure():
+    """No-sim/time compression: radio height drops three times faster per
+    wall-clock second, but exactly as fast as the descent per simulated
+    minute. The terrain gate must compare over distance, not wall time."""
+    from meridianatc.navdata.build import project
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="26", destination=SimpleNamespace(elev_ft=2000.0),
+        departure=None)
+    flight._weather_reactions = False
+    flight.state.sub = "final"
+    flight.state.stabilized = True
+    flight.state.runway_lat = 47.0
+    flight.state.runway_lon = 11.0
+    flight.state.runway_heading = 270.0
+    lat, lon = project(47.0, 11.0, 90.0, 3.0)
+    state = SimpleNamespace(
+        latitude=lat, longitude=lon, has_position=True, on_ground=False,
+        altitude_agl_ft=900.0, radio_altitude_ft=900.0,
+        altitude_ft=5000.0, vertical_speed_fpm=-900.0,
+        ground_speed_kt=120.0, indicated_airspeed_kt=120.0, bank_deg=0.0,
+        heading_true=270.0, track_true=270.0, gear_down=True,
+        distance_to=lambda a, b: 3.0)
+
+    assert flight._should_go_around(state) is False
+    # Three times time compression: 0.1 nm and 45 ft of descent in one
+    # wall-clock second. The old wall-clock trend read this as a 1,800 fpm
+    # terrain closure; over the ground it is exactly the aeroplane's 900 fpm.
+    state.latitude, state.longitude = project(
+        state.latitude, state.longitude, 270.0, 0.1)
+    state.radio_altitude_ft = 855.0
+    state.altitude_agl_ft = 855.0
+    flight.state.terrain_last_at -= 1.0
+    assert flight._should_go_around(state) is False
 
 
 def test_takeoff_roll_directional_control_damps_yaw_rate_directly():
@@ -837,3 +981,21 @@ def test_takeoff_roll_directional_control_damps_yaw_rate_directly():
     flight._turn_rate = lambda hdg: 10.0
     pedal = flight._takeoff_directional(state, 157.0, 70.0)
     assert pedal < 0.0
+
+
+def test_live_dry_cli_log_path_is_defined(tmp_path, monkeypatch):
+    """The traffic dry-run CLI imports the report path helper it uses."""
+    import meridianatc.paths as paths
+    from meridianatc.integrations.live_dry import default_log_path
+
+    monkeypatch.setattr(paths, "log_dir", lambda: tmp_path)
+    path = default_log_path()
+    assert path.parent == tmp_path / "live_dry"
+    assert path.suffix == ".jsonl"
+
+
+def test_setup_voice_preview_synth_helper_is_exported():
+    """The first-run voice preview reaches the configured synthesiser."""
+    import meridianatc.cli as cli
+
+    assert callable(cli._configured_synth)

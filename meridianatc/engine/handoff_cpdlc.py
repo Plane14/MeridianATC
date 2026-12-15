@@ -59,6 +59,8 @@ class HandoffCpdlcMixin:
         the flight sat on one frequency from the climb to the flare.
         """
         station = self.station
+        if station is None:
+            return
         # The upstream probe: the re-entry silence had zero downstream
         # probes at all, which means the evaluation itself never ran.
         # A low close-in arrival on a radar frequency now says which of
@@ -1436,16 +1438,18 @@ class HandoffCpdlcMixin:
 
     def warm(self) -> None:
         """Load models so the first transmission is not delayed."""
-        self.emit("info", "Loading speech recognition...",
-                  key="log.loading_stt")
-        from ..audio.stt import SpeechModelMissing
+        ptt_mode = getattr(getattr(self.config, "ptt", None), "mode", "keyboard")
+        if ptt_mode != "none":
+            self.emit("info", "Loading speech recognition...",
+                      key="log.loading_stt")
+            from ..audio.stt import SpeechModelMissing
 
-        try:
-            self.recognizer.warm()
-        except SpeechModelMissing:
-            # A fresh install: the first-run setup's Downloads screen fetches
-            # it, and the recogniser loads on the first transmission after.
-            log.info("speech model not downloaded yet; the setup fetches it")
+            try:
+                self.recognizer.warm()
+            except SpeechModelMissing:
+                # A fresh install: the first-run setup's Downloads screen fetches
+                # it, and the recogniser loads on the first transmission after.
+                log.info("speech model not downloaded yet; the setup fetches it")
         # Kokoro is loaded whatever ``preload`` says: it is one model for
         # nearly every controller, and paying for it here rather than on the
         # first clearance is the difference between a two-second wait for the

@@ -609,6 +609,10 @@ for _w in range(16):
     "request_flight_plan", "flight_plan_reply", "load_fms_plan",
     "fuel_tanks", "set_fuel", "close")
 class XPlaneSource:
+    # ``XPlaneControls`` translates CENTER_AILER_RUDDER into zeroing and
+    # releasing pitch, roll and yaw itself. The generic SimConnect event
+    # of the same name does not include pitch.
+    center_event_centres_elevator = True
     # The simulator's level-change is pitch-for-speed: the throttle
     # manager chases the same airspeed, and two controllers on one
     # variable is a phugoid -- the descent it owned porpoised the

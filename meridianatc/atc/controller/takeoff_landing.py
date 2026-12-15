@@ -437,6 +437,7 @@ class TakeoffLandingMixin:
         session.held_for_landing = ""
         session.held_for_departure_release = False
         session.conditional_lineup_behind = ""
+        session.takeoff_cancelled = False
         session.cleared_takeoff = True
         session.cleared_takeoff_at = time.monotonic()
         session.phase = Phase.TAKEOFF

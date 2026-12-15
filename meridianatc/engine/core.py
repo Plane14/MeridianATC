@@ -1085,7 +1085,7 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                 # surface position is actually worked -- and asked of
                 # the tower only where the tower works the surface too.
                 has_ground = any(
-                    s.position in ("DEL", "GND", "RMP")
+                    s.position in ("GND", "RMP")
                     and self.brain.staffed(s)
                     for s in self.navdb.stations(station.ident))
                 if has_ground:

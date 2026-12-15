@@ -100,11 +100,6 @@ class FlightDirector:
             return None
         return values.get("alias:" + attr)
 
-    def _colimata_path(self, attr: str) -> str:
-        from ..sim.models import XP_READ_ALIASES
-        entry = XP_READ_ALIASES.get("colimata_concorde", {}).get(attr)
-        return entry[0] if entry else ""
-
     def _engine_slots(self) -> range:
         """1-based engine slots: at least 4 (legacy multi-engine), up to max_engines."""
         cap = getattr(getattr(self.sim, "capabilities", None), "max_engines", 16) or 16
@@ -227,6 +222,12 @@ class FlightDirector:
             res = adapter.autopilot(on)
             if res is not None:
                 return res
+        if on:
+            # X-Plane's servos refuse to engage while its flight-director
+            # mode is fully off; the FD is the mode's prerequisite, not a
+            # cosmetic pair of bars. On the other sims this is the normal
+            # engagement state as well.
+            self.flight_director(True)
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
         return ok or self.send(b"AP_MASTER", 0)
 
@@ -676,7 +677,15 @@ class FlightDirector:
             self._axis_pos[axis] = 0.0
             self._axis_at[axis] = now
         ok = self.send(b"CENTER_AILER_RUDDER", 0)
-        self.send(b"ELEVATOR_SET", 0)
+        centres_pitch = bool(getattr(
+            self.sim, "center_event_centres_elevator", False))
+        if not ok or not centres_pitch:
+            # X-Plane's translated centre event already zeroes and releases
+            # the stick axes; sending the elevator there relatches its pitch
+            # override frozen at zero. MSFS's own CENTER_AILER_RUDDER is
+            # documented as ailerons and rudder only, so it still owes the
+            # elevator its explicit centre.
+            self.send(b"ELEVATOR_SET", 0)
         return ok
 
     # -- configuration ------------------------------------------------------

@@ -220,6 +220,32 @@ def test_crossing_watch_lifecycle():
     assert session.cleared_runway == ""
 
 
+def test_crossing_watch_spends_a_crossing_in_the_runway_end_zone():
+    """EBBR's crossing of 01 meets the centreline at the runway end. Strict
+    pavement geometry never marks the aeroplane on the runway there, so the
+    grant was never spent and the departure hold could never be reached."""
+    from meridianatc.atc.watch import CrossingWatch
+
+    navdb, layout = _navdb(), _layout()
+    brain = _brain(navdb, layout)
+    watch = CrossingWatch(navdb, brain)
+    session = _session()
+    session.grant_crossing("09")
+    # The approach side is learned before the strip, as it is in service.
+    assert watch.look(session, GROUND, HOLD, AWAY) is None
+    # Fifty metres beyond the paved end and twenty metres to the approach
+    # side: outside runway_at's rectangle, inside the strip's end zone.
+    end_on = AircraftState(latitude=50.0002, longitude=3.0207,
+                           on_ground=True, heading_true=180.0)
+    assert watch._runway_under("TEST", end_on) in ("09", "27")
+    # Then genuinely off the far side, beyond the widened half-width.
+    off_far = AircraftState(latitude=49.999, longitude=3.0207,
+                            on_ground=True, heading_true=180.0)
+    assert watch.look(session, GROUND, off_far, end_on) is None
+    assert session.pending_crossing() == ""
+    assert session.crossing_granted == ""
+
+
 def test_crossing_watch_does_not_spend_a_crossing_when_the_aircraft_turns_back():
     from meridianatc.atc.watch import CrossingWatch
 

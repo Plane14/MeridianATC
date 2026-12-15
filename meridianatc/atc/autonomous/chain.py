@@ -232,12 +232,11 @@ class ChainMixin:
         if ifr and level > 3000:
             from ...navdata.magvar import to_magnetic, variation
             from ..atmosphere import valid_ifr_level
+            from ..envelope_model import is_pressurized_type
 
             track_t = self._leg_track(origin, destination)
             mag_track = to_magnetic(track_t, variation(origin.lat, origin.lon))
-            rvsm = self._is_pressurized_type(code) if hasattr(self, "_is_pressurized_type") else True
-            if code in ("C208", "KODI", "PC6", "PC6T", "DHC6", "BE99", "D228"):
-                rvsm = False
+            rvsm = is_pressurized_type(code)
             # Supersonic high-level types cruise-climb in a level block rather
             # than holding one hemispheric level (the NAT Concorde procedure
             # used FL470-FL600), so their published profile is the filing.
@@ -324,6 +323,7 @@ class ChainMixin:
         aircraft_type = self.state.aircraft_type
         aircraft_range_nm = self.state.aircraft_range_nm
         aircraft_floats = self.state.aircraft_floats
+        parked_off_stand = self.state.parked_off_stand
         self.state = AutonomousState()
         self.state.chain_flights = chain_flights
         self.state.chain_flight_index = chain_index
@@ -333,6 +333,7 @@ class ChainMixin:
         # next leg still lands on water, which the fresh state would
         # have forgotten.
         self.state.aircraft_floats = aircraft_floats
+        self.state.parked_off_stand = parked_off_stand
         self._reset_scratch()
         if self._dir is not None:
             self._dir.reset()

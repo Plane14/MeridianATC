@@ -98,7 +98,8 @@ def _dist(a_lat, a_lon, b):
     return haversine_nm(a_lat, a_lon, b[0], b[1]) * 1852.0
 
 
-def _taxi_run(fo, plant, monkeypatch, seconds=240.0, dt=0.25):
+def _taxi_run(fo, plant, monkeypatch, seconds=240.0, dt=0.25,
+              outbound=True):
     """Drive the taxi follower against the plant until the route ends,
     the clock runs out, or the aeroplane has left the pavement for good.
     Returns (per-tick track, path).
@@ -119,12 +120,14 @@ def _taxi_run(fo, plant, monkeypatch, seconds=240.0, dt=0.25):
     track = []
     while clock[0] < end:
         state = plant.state()
-        fo._taxi_along_path(state, outbound=True)
+        fo._taxi_along_path(state, outbound=outbound)
         plant.step(dt)
         clock[0] += dt
         track.append((clock[0], plant.lat, plant.lon, plant.hdg,
                       plant.ias))
-        if fo.state.phase == AutonomousPhase.HOLDING_SHORT:
+        if outbound and fo.state.phase == AutonomousPhase.HOLDING_SHORT:
+            break
+        if not outbound and fo.state.sub == "park":
             break
     return track
 
@@ -203,3 +206,47 @@ def test_a_corner_at_taxi_speed_still_turns_on_the_pavement(monkeypatch):
     at_vertex = min(track, key=lambda row: _dist(row[1], row[2], vertex))
     assert at_vertex[4] <= 9.0
     assert max_off <= 12.0
+
+
+def test_the_last_corner_onto_a_stand_is_not_overshot(monkeypatch):
+    # EBCI stand 64's lead-in is a seventy-degree turn with only eighty
+    # metres left after it. At taxi speed the pursuit jumped onto the
+    # final leg early, forgot the corner, and carried the aeroplane past
+    # the parking position into an off-route loop.
+    vertex = project(BASE_LAT, BASE_LON, 66.0, 271.0 * M_TO_NM)
+    end = project(vertex[0], vertex[1], 354.0, 82.0 * M_TO_NM)
+    path = [(BASE_LAT, BASE_LON), vertex, end]
+    plant = Plant(BASE_LAT, BASE_LON, 0.0, 66.0, 14.0)
+    plant.on_ground = True
+    fo, _ = _taxi_fo(plant, path, type_code="A320")
+    track = _taxi_run(fo, plant, monkeypatch, seconds=240.0,
+                      outbound=False)
+    max_off = max(_off_path_m(lat, lon, path)
+                  for _, lat, lon, *_ in track)
+    at_vertex = min(track, key=lambda row: _dist(row[1], row[2], vertex))
+    final_m = _dist(track[-1][1], track[-1][2], end)
+    assert at_vertex[4] <= 5.0, (
+        f"stand lead-in corner made at {at_vertex[4]:.1f} kt")
+    assert max_off <= 12.0, f"swung {max_off:.0f} m off the stand lead-in"
+    assert fo.state.sub == "park"
+    assert final_m <= 6.0, f"stopped {final_m:.1f} m from the stand"
+
+
+def test_a_small_stand_overshoot_stops_instead_of_orbiting(monkeypatch):
+    # Once the parking position is astern, aiming back at it is a U-turn
+    # on the apron. The live EBCI chain missed the six-metre stop by
+    # three tenths of a metre and circled back off the taxiway instead
+    # of simply stopping on the stand.
+    vertex = project(BASE_LAT, BASE_LON, 66.0, 271.0 * M_TO_NM)
+    end = project(vertex[0], vertex[1], 354.0, 82.0 * M_TO_NM)
+    path = [(BASE_LAT, BASE_LON), vertex, end]
+    start = project(end[0], end[1], 354.0, 10.0 * M_TO_NM)
+    plant = Plant(start[0], start[1], 0.0, 354.0, 8.0)
+    plant.on_ground = True
+    fo, _ = _taxi_fo(plant, path, type_code="A320")
+    track = _taxi_run(fo, plant, monkeypatch, seconds=90.0,
+                      outbound=False)
+    final_m = _dist(track[-1][1], track[-1][2], end)
+    assert fo.state.sub == "park"
+    assert final_m <= 20.0, f"stopped {final_m:.1f} m from the stand"
+    assert len(track) < 240, "the overshoot became another apron circuit"

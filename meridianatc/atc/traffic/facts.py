@@ -55,12 +55,6 @@ class FactsMixin:
         count = self.random.choice((1, 2, 2, 3))
         return self.random.sample(letters, count)
 
-    def _arrival_inside(self, miles: float) -> Flight | None:
-        for flight in self.traffic_ahead(True):
-            if flight.phase == "final" and flight.distance_nm <= miles:
-                return flight
-        return None
-
     def _describe_arrival(self, flight: Flight | None, language: str) -> str:
         if flight is None:
             return ""

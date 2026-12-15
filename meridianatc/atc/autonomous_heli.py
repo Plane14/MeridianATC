@@ -475,26 +475,6 @@ def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
     return
 
 
-def _committed_error(err: float, commit: int) -> tuple[float, int]:
-    """A near-reversal committed to one side.
-
-    At ~180 degrees of heading error the shortest way round flips on a
-    degree of wobble, and a pedal loop free to re-pick yaws the machine
-    left, then right, then left again around the point instead of
-    through it -- the same pivot the fixed-wing steering showed on the
-    apron. Once the error is genuinely big the side it first showed is
-    kept until the turn is mostly made; the caller holds the commit in
-    its own state between ticks.
-    """
-    if commit and abs(err) < 60.0:
-        commit = 0
-    if not commit and abs(err) > 150.0:
-        commit = 1 if err > 0.0 else -1
-    if commit:
-        err = commit * max(60.0, abs(err))
-    return err, commit
-
-
 @dataclass
 class HeliState:
     """What the rotorcraft controller remembers between ticks."""
@@ -1259,37 +1239,6 @@ class RotorcraftFlight:
         """Controller speed where one stands, the profile otherwise."""
         return float(getattr(self.session, "assigned_speed_kt", 0.0)
                      or fallback)
-
-    def _torque_unload_factor(self, state) -> float:
-        """How much of the rotor torque the airframe rather than the gear reacts.
-
-        Collective pitch is not anti-torque demand while the skids still carry
-        weight: the same left pedal that is correct in a hover only spins the
-        airframe left on the deck. Fade the feedforward in as height/vertical
-        speed show the gear unloading, so the first airborne sample is not
-        already carrying opposite yaw momentum.
-        """
-        height = max(self._height_agl(state),
-                     float(getattr(state, "radio_altitude_ft", 0.0) or 0.0))
-        vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        # Height above the surface is not zero with the gear compressed:
-        # the live S76 rests around 0.2 ft on its own datum. Capture that
-        # resting height while the lever is still flat and fade relative to
-        # it; an absolute zero would apply anti-torque pedal on the deck.
-        baseline = getattr(self, "_deck_height_baseline", None)
-        lever = float(getattr(self, "_lift_coll", 5.0) or 5.0)
-        if baseline is None and lever <= 15.0 and abs(vs_now) < 20.0:
-            baseline = height
-            self._deck_height_baseline = baseline
-        baseline = float(baseline or 0.0)
-        height_rel = height - baseline
-        factor = _clamp((height_rel - 0.10) / 0.20, 0.0, 1.0)
-        # Do not trust the contact flag here: XP12's legacy telemetry can
-        # report weight-off while the skids are still firmly loaded, which
-        # would reintroduce full pedal feedforward on the deck.
-        if height_rel > 0.25 and vs_now > 20.0:
-            factor = 1.0
-        return factor
 
     def _hold_deck_heading(self, state, damp_only: bool = False) -> None:
         """Anti-torque/heading hold while the rotor is turning on the deck."""
@@ -2765,7 +2714,7 @@ class RotorcraftFlight:
             # and fly the tightest one still clear, rather than hold a
             # parallel heading forever.
             try:
-                from ...weather.enroute import scan_route
+                from ..weather.enroute import scan_route
                 route_scan = owner._weather_route_scan_course
                 cells_for = owner._enroute_weather_cells
                 rejoin_course, ahead_nm = route_scan(state, session)

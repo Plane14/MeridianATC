@@ -433,6 +433,9 @@ class XPNativeTraffic(XPlaneTraffic):
             self._exclusive_sent = exclusive
 
     def sync(self, positions, now=None):
+        to_subscribe = []
+        to_write = []
+        pilot_jobs = []
         with self._lock:
             self.on_frame()
             if self._socket is None:
@@ -460,7 +463,7 @@ class XPNativeTraffic(XPlaneTraffic):
                                 if s not in taken)
                     self._slots[ident] = slot
                     self._assigned_at[ident] = now
-                    self._subscribe_slot(slot)
+                    to_subscribe.append(slot)
                 if slot is None:
                     continue
                 taken.add(slot)
@@ -504,12 +507,11 @@ class XPNativeTraffic(XPlaneTraffic):
                 self._pilots.pop(ident, None)
                 self._assigned_at.pop(ident, None)
                 self._departed.pop(ident, None)
-                if self.source is not None:
-                    for chan in ("yoke_pitch_ratio", "yoke_roll_ratio",
-                                 "yoke_heading_ratio",
-                                 "engine_throttle_request",
-                                 "parking_brake"):
-                        self.source.dref(f"{_CONTROLS}/{chan}[{slot}]", 0.0)
+                for chan in ("yoke_pitch_ratio", "yoke_roll_ratio",
+                             "yoke_heading_ratio",
+                             "engine_throttle_request",
+                             "parking_brake"):
+                    to_write.append((f"{_CONTROLS}/{chan}[{slot}]", 0.0))
 
             self._send_roster(tuple(roster), now)
 
@@ -531,11 +533,33 @@ class XPNativeTraffic(XPlaneTraffic):
                 if pilot is None or pilot.type_code != tcode:
                     pilot = self._pilots[ident] = NativePilot(
                         tcode, helicopter=tcode in HELICOPTER_TYPES)
+                precise = self._nativepos.get(ident)
+                pilot_jobs.append((slot, pilot, position, precise, now))
+
+            # A slot is "drawn" once the model has had time to load and
+            # the first samples come back -- the settle the CSL renderer
+            # waits through before admitting a callsign to the frequency.
+            self._wanted = wanted
+
+        if self.source is not None:
+            for slot in to_subscribe:
+                try:
+                    self._subscribe_slot(slot)
+                except Exception:
+                    log.debug("slot feedback subscription failed",
+                              exc_info=True)
+            for path, value in to_write:
+                try:
+                    self.source.dref(path, value)
+                except Exception:
+                    log.debug("slot neutralisation write failed",
+                              exc_info=True)
+        for slot, pilot, position, precise, now in pilot_jobs:
+            try:
                 measured = {}
                 if self.source is not None:
                     for key in _FEEDBACK:
                         measured[key] = self.source.value(f"xpn{slot}:{key}")
-                precise = self._nativepos.get(ident)
                 if precise is not None and now - precise[0] < 1.0:
                     # The plugin's double-precision readback replaces the
                     # float32 RREF position sample; the velocities and
@@ -545,11 +569,8 @@ class XPNativeTraffic(XPlaneTraffic):
                 if self.source is not None:
                     for path, value in writes.items():
                         self.source.dref(path, value)
-
-            # A slot is "drawn" once the model has had time to load and
-            # the first samples come back -- the settle the CSL renderer
-            # waits through before admitting a callsign to the frequency.
-            self._wanted = wanted
+            except Exception:
+                log.debug("native pilot update failed", exc_info=True)
 
     def detach(self):
         # An empty roster releases the planes before the socket goes.

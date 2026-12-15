@@ -112,7 +112,7 @@ def test_real_director_heading_altitude_vs_speed_and_engagement(xp):
     assert "sim/autopilot/heading" in peer.commands
     assert "sim/autopilot/vertical_speed" in peer.commands
     assert "sim/autopilot/NAV" in peer.commands and "sim/autopilot/approach" in peer.commands
-    assert (AP + "flight_director_command_bars_pilot", 1) in peer.writes
+    assert "sim/autopilot/fdir_on" in peer.commands
     assert (AP + "heading_dial_deg_mag_pilot", 270) in peer.writes
     assert (AP + "altitude_dial_ft", 15000) in peer.writes
     assert (AP + "vvi_dial_fpm", -900) in peer.writes
@@ -128,6 +128,17 @@ def test_real_director_heading_altitude_vs_speed_and_engagement(xp):
             "override_prop_pitch", "override_mixture")
     assert not any(any(flag in path for flag in held)
                    for path, _ in peer.writes)
+
+
+def test_autopilot_engagement_turns_the_flight_director_on(xp):
+    """X-Plane's servos_on command is a no-op from FD-off, which was the
+    live Baron's silent handover to nobody: every mode write "succeeded"
+    while control:ap_on stayed zero. Engagement must raise the FD first."""
+    peer, source = xp
+    director = FlightDirector(source)
+    assert director.autopilot(True)
+    eventually(lambda: "sim/autopilot/fdir_on" in peer.commands
+               and "sim/autopilot/servos_on" in peer.commands)
 
 
 @pytest.mark.parametrize("root,status,command", [
@@ -319,6 +330,34 @@ def test_center_controls_releases_every_override(xp):
 
     for flag in ("pitch", "roll", "heading", "wheel_steer", "toe_brakes"):
         eventually(lambda f=flag: released(f))
+
+
+def test_center_controls_centres_the_direct_rudder_before_release(xp):
+    peer, source = xp
+    assert source._send(b"AXIS_RUDDER_SET", 8000)
+    assert source._send(b"CENTER_AILER_RUDDER", 0)
+    direct = "sim/flightmodel2/controls/heading_ratio"
+    eventually(lambda: (direct, 0.0) in peer.writes)
+    zeroed = peer.writes.index((direct, 0.0))
+    release = ("sim/operation/override/override_joystick_heading", 0)
+    eventually(lambda: release in peer.writes[zeroed:])
+
+
+def test_director_center_controls_does_not_relatch_pitch_override(xp):
+    """X-Plane's CENTER_AILER_RUDDER translation already centres and
+    releases the joystick axes. A follow-up zero elevator write relatches
+    the pitch override frozen at zero, exactly the handoff that left the
+    live Baron without autopilot pitch authority."""
+    peer, source = xp
+    director = FlightDirector(source)
+    assert director.elevator(.2, immediate=True)
+    override = "sim/operation/override/override_joystick_pitch"
+    eventually(lambda: (override, 1) in peer.writes)
+    first_release = len(peer.writes)
+    assert director.center_controls()
+    eventually(lambda: (override, 0) in peer.writes)
+    assert not any(path == override and value == 1
+                   for path, value in peer.writes[first_release:])
 
 
 def test_engine_levers_latch_and_release_their_overrides(xp):
@@ -651,7 +690,7 @@ def test_helicopter_collective_uses_the_native_all_engines_handle(xp):
     # A helicopter collective is the native input handle. Overriding prop
     # pitch bypasses both X-Plane's rotor governor and the model's
     # collective-to-tail-rotor mixing.
-    assert "sim/operation/override/override_prop_pitch" not in writes
+    assert writes.get("sim/operation/override/override_prop_pitch", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
                    for path in writes)
 
@@ -667,6 +706,6 @@ def test_helicopter_throttle_is_the_native_condition_lever(xp):
                            for path, _ in peer.writes))
     writes = dict(peer.writes)
     assert writes[act + "throttle_ratio_all"] == pytest.approx(8192 / 16383.0)
-    assert "sim/operation/override/override_throttles" not in writes
+    assert writes.get("sim/operation/override/override_throttles", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
                    for path in writes)

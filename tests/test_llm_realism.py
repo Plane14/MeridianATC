@@ -102,3 +102,29 @@ def test_decisions_bounded_executor_and_voices_missing_warm():
     HandoffCpdlcMixin.warm(eng)
     assert eng.voices_missing is True
     assert any(k == "warn" and kw.get("key") == "log.voices_missing" for k, _, kw in events)
+
+
+def test_warm_does_not_load_speech_recognition_when_ptt_is_disabled():
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin
+
+    recognizer = SimpleNamespace(warm=Mock())
+    synth = SimpleNamespace(
+        registry=SimpleNamespace(hq_missing=lambda: False),
+        warm=lambda piper=False: None,
+    )
+    eng = SimpleNamespace(
+        recognizer=recognizer,
+        synth=synth,
+        config=SimpleNamespace(
+            voice=SimpleNamespace(preload=False),
+            ptt=SimpleNamespace(mode="none"),
+        ),
+        voices_missing=False,
+        _voices_reported=False,
+        emit=lambda kind, text, **kw: None,
+    )
+
+    HandoffCpdlcMixin.warm(eng)
+
+    recognizer.warm.assert_not_called()
+    assert eng.voices_missing is False

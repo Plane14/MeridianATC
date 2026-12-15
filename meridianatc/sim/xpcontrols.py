@@ -51,7 +51,11 @@ VARIABLES = {
     "AUTOPILOT VERTICAL HOLD VAR": (AP + "vvi_dial_fpm", -20000, 20000, 1),
     "AUTOPILOT AIRSPEED HOLD VAR": (AP + "airspeed_dial_kts", 0, 2000, 1),
     "AUTOPILOT MACH HOLD VAR": (AP + "airspeed_dial_kts_mach", 0, 5, 1),
-    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_command_bars_pilot", 0, 1, 1),
+    # The mode switch itself, not merely the command-bar display: the
+    # bars can be visible while the FD mode remains off, and X-Plane's
+    # servos refuse to engage from that state. Zero/one/two is the
+    # cockpit switch's own enum (off / FD / FD plus servos).
+    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_mode", 0, 2, 1),
 }
 BUGS = {
     "AP_HEADING_BUG_SET_EX1": ("AUTOPILOT HEADING LOCK DIR", 360 / 16384),
@@ -123,6 +127,14 @@ LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
+DIRECT_HEADING = "sim/flightmodel2/controls/heading_ratio"
+OVERRIDE_CHANNELS = {
+    "override_joystick_heading": ("sim/joystick/yoke_heading_ratio", DIRECT_HEADING),
+    "override_joystick_pitch": ("sim/joystick/yoke_pitch_ratio",),
+    "override_joystick_roll": ("sim/joystick/yoke_roll_ratio",),
+}
+OVERRIDE_CHANNELS["override_joystick"] = tuple(
+    path for paths in list(OVERRIDE_CHANNELS.values()) for path in paths)
 # What each lever override feeds the engine through, per DataRefs.txt:
 # override_throttles -> "use ENGN_thro_use to control them",
 # override_prop_pitch -> "use POINT_pitch_deg_use to edit",
@@ -441,6 +453,16 @@ class XPlaneControls:
             return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
+        if name == "AUTOPILOT FLIGHT DIRECTOR ACTIVE":
+            if value not in (0, 1):
+                return False
+            if value:
+                # The mode dataref is labelled writable, but the running
+                # simulator does not honour the write on the custom light
+                # autopilots; the explicit panel command does. Without it
+                # the later servos_on command is a no-op from FD-off.
+                return self.source._command("sim/autopilot/fdir_on")
+            return self.source._dref(AP + "flight_director_mode", 0)
         if name == "AUTOPILOT MASTER":
             return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
         if name == "AUTOPILOT THROTTLE ARM":
@@ -650,7 +672,7 @@ class XPlaneControls:
             self._latch_override("override_joystick_heading")
             self._latch_override("override_artstab")
             stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
-            direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            direct = source._dref(DIRECT_HEADING, ratio)
             return stick and direct
         if name in AXES:
             axis, flag = AXES[name]
@@ -658,6 +680,10 @@ class XPlaneControls:
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
             self._latch_override(flag)
+            if "RUDDER" in name:
+                stick = source._dref(JSTICK + axis, ratio)
+                direct = source._dref(DIRECT_HEADING, ratio)
+                return stick or direct
             if name.startswith("AXIS_CYCLIC"):
                 # The stock S76's stability augmentation is additive rather
                 # than transparent: a measured +0.5 cyclic input became
@@ -706,6 +732,7 @@ class XPlaneControls:
             # the pilot's hardware happens to be sitting.
             for axis in {axis for axis, _flag in AXES.values()}:
                 source._dref(JSTICK + axis, 0.0)
+            source._dref(DIRECT_HEADING, 0.0)
             for path in STEER_DREFS:
                 source._dref(path, 0.0)
             for path in BRAKES.values():

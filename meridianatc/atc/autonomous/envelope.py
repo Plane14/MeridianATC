@@ -12,49 +12,12 @@ class EnvelopeMixin:
     # claim that a short legal excursion higher is impossible.
     NO_OXYGEN_CEILING_FT = 10000.0
 
-    # Type inference is only a fallback where the simulator never says.
-    # The notable unpressurised turboprops and pressurised pistons are
-    # the exceptions to their engine families.
-    _UNPRESSURIZED_TURBOPROPS = frozenset({
-        "C208", "DHC6", "PC6", "BE99", "D228", "SH33", "SH36",
-    })
-    _PRESSURIZED_PISTONS = frozenset({
-        "PA46", "P46T", "P210", "C340", "C414", "C421", "AEST",
-    })
-
     def _pressurized_airframe(self, state) -> bool:
         """Whether the airframe can keep the cabin below the oxygen levels."""
-        if getattr(state, "pressurization_capable", False):
-            return True
-        if float(getattr(state, "pressurization_diff_psi", 0.0) or 0.0) > 0.2:
-            return True
-        altitude = float(getattr(state, "pressure_altitude_ft", 0.0)
-                         or getattr(state, "altitude_ft", 0.0) or 0.0)
-        cabin = float(getattr(state, "cabin_altitude_ft", 0.0) or 0.0)
-        if altitude > 10000.0 and cabin and cabin < altitude - 2000.0:
-            return True
-        code = (getattr(state, "type_code", "") or "").upper()
-        raw_engine = getattr(state, "engine_type", -1)
-        engine = int(raw_engine if raw_engine is not None else -1)
-        if code in self._PRESSURIZED_PISTONS:
-            return True
-        if code in self._UNPRESSURIZED_TURBOPROPS or engine == 3:
-            return False
-        if engine in (1, 5):
-            return True
-        if engine == 0:
-            return False
-        if code:
-            # Manual/no-sim states often know the type but not the engine
-            # enumeration. The type table is enough for the pressurisation
-            # question: jets and ordinary turboprops are pressure aircraft,
-            # pistons are not unless the exception table already answered.
-            from .. import aircraft_class as ac
-            cls = ac.classify(code).name
-            if cls in (ac.BUSINESS_JET, ac.AIRLINER,
-                       ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
-                return True
-        return False
+        from ..envelope_model import is_pressurized_type
+
+        return is_pressurized_type(
+            (getattr(state, "type_code", "") or "").upper(), state=state)
 
     @staticmethod
     def _oxygen_system_available(state) -> bool:

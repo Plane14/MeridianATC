@@ -44,7 +44,7 @@ import math
 import time
 
 from ..logs import decision
-from ..navdata.build import bearing_deg, project
+from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import NavDB, Station
 from .controller import ControllerBrain, Reply
 from .phraseology import language_of
@@ -459,14 +459,65 @@ class CrossingWatch:
             self._held.pop(strip, None)
         return reply
 
+    # A runway strip is not just the paved rectangle: its end zone reaches
+    # past the threshold. Crossing taxiways commonly meet the centreline
+    # exactly there, so strict endpoint geometry never sees the aeroplane
+    # "on" the runway and the crossing is never spent.
+    END_ZONE_FT = 200.0
+
     def _runway_under(self, ident: str, state) -> str:
         heading = getattr(state, "heading_true", None)
         try:
-            return self.navdb.runway_at(
+            found = self.navdb.runway_at(
                 ident, state.latitude, state.longitude, heading
             )
         except Exception:
             log.debug("runway lookup failed at %s", ident, exc_info=True)
+            return ""
+        if found:
+            return found
+        try:
+            from ..navdata.db import _segment_position
+
+            best = ""
+            best_offset = float("inf")
+            for runway in self.navdb.runways(ident):
+                if None in (runway.le_lat, runway.le_lon,
+                            runway.he_lat, runway.he_lon):
+                    continue
+                along, offset = _segment_position(
+                    state.latitude, state.longitude,
+                    runway.le_lat, runway.le_lon,
+                    runway.he_lat, runway.he_lon)
+                length_ft = float(getattr(runway, "length_ft", 0.0) or 0.0)
+                if not math.isfinite(length_ft) or length_ft <= 0.0:
+                    length_ft = haversine_nm(
+                        runway.le_lat, runway.le_lon,
+                        runway.he_lat, runway.he_lon) * 6076.12
+                length_ft = max(length_ft, 1.0)
+                end_fraction = self.END_ZONE_FT / length_ft
+                half_width_ft = (max(float(getattr(runway, "width_ft", 0.0)
+                                           or 0.0), 75.0) / 2.0) + 60.0
+                if not (-end_fraction <= along <= 1.0 + end_fraction) \
+                        or offset > half_width_ft:
+                    continue
+                if offset < best_offset:
+                    best_offset = offset
+                    best = runway.le_ident
+                    if heading is not None:
+                        le_heading = getattr(runway, "le_heading", None)
+                        if le_heading is None:
+                            digits = "".join(ch for ch in str(runway.le_ident)
+                                             if ch.isdigit())
+                            le_heading = int(digits or "0") * 10.0
+                        apart = abs(((float(heading) - float(le_heading))
+                                     + 180.0) % 360.0 - 180.0)
+                        best = runway.he_ident if apart > 90.0 \
+                            else runway.le_ident
+            return best
+        except Exception:
+            log.debug("runway end-zone lookup failed at %s", ident,
+                      exc_info=True)
             return ""
 
     def _side_of_runway(self, ident: str, strip: str, state) -> int:

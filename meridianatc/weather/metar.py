@@ -161,6 +161,12 @@ def parse_metar(raw: str) -> Weather:
 
     # Everything after RMK is a coded remark, not part of the observation.
     body = text.split(" RMK", 1)[0]
+    # So is everything from the trend forecast onward. A TEMPO ceiling is
+    # a forecast of what may happen inside the validity period, not the
+    # sky observed in the report.
+    trend = re.search(r"\b(?:NOSIG|BECMG|TEMPO|PROB30|PROB40)\b", body)
+    if trend:
+        body = body[:trend.start()]
 
     m = _RE_TIME.search(body)
     if m:

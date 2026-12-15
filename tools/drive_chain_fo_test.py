@@ -13,6 +13,7 @@ import argparse
 import logging
 import math
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -25,11 +26,17 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from flight_plant import Plant  # noqa: E402
 
-from meridianatc.atc import approach_flight  # noqa: E402
+from meridianatc.atc import adaptation as _adaptation  # noqa: E402
+from meridianatc.atc import approach_flight, auto_nav  # noqa: E402
 from meridianatc.atc.autonomous._shared import AutonomousPhase  # noqa: E402
 from meridianatc.config import Config  # noqa: E402
 from meridianatc.engine import Engine  # noqa: E402
+from meridianatc.navdata.build import haversine_nm  # noqa: E402
 from meridianatc.navdata.db import NavDB  # noqa: E402
+
+_ADAPTATION_TMP = tempfile.TemporaryDirectory(prefix="meridianatc-chain-")
+_adaptation._store_path = lambda: (
+    Path(_ADAPTATION_TMP.name) / "control_adaptations.json")
 
 LOG = []
 
@@ -107,8 +114,10 @@ class SimAdapter:
             p.parking = v >= 0.5
         elif n == "FLAPS_SET":
             p.flaps = int(round(v / 16383.0 * 3.0))
+            note(f"  [ctrl] flaps {v / 16383.0:.2f} -> detent {p.flaps}")
         elif n == "AXIS_FLAPS_SET":
             p.flaps = int(round((v + 16383.0) / 32766.0 * 3.0))
+            note(f"  [ctrl] flaps {(v + 16383.0) / 32766.0:.2f} -> detent {p.flaps}")
         elif n in ("GEAR_DOWN",):
             p.gear = True
         elif n in ("GEAR_UP",):
@@ -117,6 +126,8 @@ class SimAdapter:
             p.gear = v >= 0.5
         elif n == "TOGGLE_PUSHBACK":
             p.pushing = True
+        elif n == "THROTTLE_REVERSE_THRUST_TOGGLE":
+            p.reverse = not getattr(p, "reverse", False)
         elif n == "ENGINE_AUTO_SHUTDOWN":
             p.engines_running = False
         elif n == "ENGINE_AUTO_START":
@@ -129,6 +140,9 @@ class SimAdapter:
             v = float(value)
             if "THROTTLE LEVER" in str(name):
                 self.p.lever = max(0.0, min(1.0, v))
+            elif str(name) == "FLAPS HANDLE INDEX":
+                self.p.flaps = int(round(v))
+                note(f"  [ctrl] flap handle index {self.p.flaps}")
         except (TypeError, ValueError):
             pass
         return True
@@ -178,6 +192,7 @@ def sync_state(source, p, engines: int = 2):
         vertical_speed_fpm=st.vertical_speed_fpm,
         on_ground=st.on_ground, gear_down=st.gear_down,
         flaps_index=st.flaps_index, autopilot=st.autopilot,
+        parking_brake=p.parking,
         engines_running=p.engines_running, engine_count=engines,
         # Tanks read full so the turnaround's fuel check covers the leg.
         fuel_total_gal=6400.0, fuel_capacity_gal=6400.0,
@@ -280,6 +295,27 @@ def main():
     engine.start(connect_sim=False)
     time.sleep(1.5)
 
+    # No-sim has no simulator ground service, but the validation install's
+    # apt.dat is on disk. Preload the fields in the scenario so complex
+    # airports exercise the same taxi routing the live X-Plane path uses
+    # instead of the runway-centroid fallback.
+    ground_layouts = {}
+    try:
+        from meridianatc.integrations.xpground import XPlaneGround
+        ground = XPlaneGround()
+        for leg in legs:
+            for ident in (leg["origin"], leg["destination"]):
+                if ident in engine._ground_ready:
+                    continue
+                layout = ground.layout(ident)
+                if layout is not None:
+                    engine._ground_ready[ident] = layout
+                    ground_layouts[ident] = layout
+                    note(f"ground layout {ident}: {len(layout.stands)} stands, "
+                         f"{len(layout.xy)} taxi nodes")
+    except Exception as exc:
+        note(f"ground layouts unavailable: {exc}")
+
     airport = navdb.airport(first["origin"])
     if airport is None:
         note(f"unknown departure {first['origin']}")
@@ -287,11 +323,22 @@ def main():
     start_lat = float(getattr(airport, "lat", 0.0) or 0.0)
     start_lon = float(getattr(airport, "lon", 0.0) or 0.0)
     start_elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    if args.start_offset_nm:
+    start_heading = 0.0
+    start_layout = ground_layouts.get(first["origin"])
+    if start_layout is not None and start_layout.stands:
+        # The airport reference point is often grass or a runway at a large
+        # field. A validation departure starts where the live simulator
+        # would put it: on a stand connected to the taxi graph.
+        stand = start_layout.stands[0]
+        start_lat, start_lon = start_layout.to_latlon(stand.x, stand.z)
+        start_heading = stand.heading
+        note(f"start stand {stand.number or stand.index}: "
+             f"{start_lat:.5f},{start_lon:.5f} heading {start_heading:.0f}")
+    elif args.start_offset_nm:
         from meridianatc.navdata.build import project
         start_lat, start_lon = project(start_lat, start_lon, 45.0,
                                        args.start_offset_nm)
-    p = Plant(start_lat, start_lon, start_elev, 0.0, 0.0,
+    p = Plant(start_lat, start_lon, start_elev, start_heading, 0.0,
               field_elev_ft=start_elev, stall_kt=stall_kt, autothrottle=True)
     p.vref = vref_kt
     p.on_ground = True
@@ -390,19 +437,20 @@ def main():
                                   f" path={path:.0f}")
                     if phase in (AutonomousPhase.APPROACH,
                                  AutonomousPhase.LANDING):
-                        state = fo.state
+                        aircraft_state = p.state()
+                        fostate = fo.state
                         try:
-                            off = fo._centreline_offset_m(state)
+                            off = fo._centreline_offset_m(aircraft_state)
                         except Exception:
                             off = "?"
                         try:
-                            vapp = f"{fo._vapp(state):.0f}"
+                            vapp = f"{fo._vapp(aircraft_state):.0f}"
                         except Exception:
                             vapp = "?"
                         try:
                             to_go = math.hypot(
-                                (state.runway_lat - p.lat) * 111320.0,
-                                (state.runway_lon - p.lon) * 111320.0
+                                (fostate.runway_lat - p.lat) * 111320.0,
+                                (fostate.runway_lon - p.lon) * 111320.0
                                 * math.cos(math.radians(p.lat)))
                         except Exception:
                             to_go = -1.0
@@ -410,13 +458,26 @@ def main():
                             f"    STAB ias={p.ias:.0f} "
                             f"vapp={vapp} vs={p.vs:.0f} "
                             f"agl={(p.alt - p.elev):.0f} off={off} "
-                            f"to_go={to_go:.0f} stab={state.stabilized} "
-                            f"hdg={getattr(state, 'heading_true', '?')} "
-                            f"rhdg={state.runway_heading} "
+                            f"to_go={to_go:.0f} stab={fostate.stabilized} "
+                            f"hdg={p.hdg % 360.0:.0f} "
+                            f"rhdg={fostate.runway_heading:.0f} "
                             f"dest={getattr(getattr(ses, 'destination', None), 'ident', ses.destination)} "
                             f"arr={getattr(ses, 'arrival_runway', '?')}", flush=True)
                 except Exception as e:
                     blk = inb = ncon = extra = f"?{e}"
+                if phase == AutonomousPhase.LANDING and s.sub == "rollout":
+                    try:
+                        roll = auto_nav.align(
+                            p.lat, p.lon, fo.state.runway_lat,
+                            fo.state.runway_lon, fo.state.runway_heading)
+                        extra = (f"{extra} roll_off={roll['offset_m']:.0f}"
+                                 f" roll_along={roll['along_m']:.0f}"
+                                 f" rud={getattr(p, 'rudder_cmd', 0.0):+.2f}"
+                                 f" nws={getattr(p, 'steer_cmd', 0.0):+.2f}"
+                                 f" flip={getattr(fo, '_pedal_flip', False)}"
+                                 f" auth={getattr(fo, '_yaw_authority', 0.0):.1f}")
+                    except Exception:
+                        pass
                 note(f"  .. {phase}/{s.sub} pos={p.lat:.4f},{p.lon:.4f} "
                      f"ias={p.ias:.0f} alt={p.alt:.0f} vs={p.vs:.0f} "
                      f"hdg={p.hdg:.0f} "
@@ -425,18 +486,26 @@ def main():
                      f"writes={len(adapter.writes)}")
             if phase in (AutonomousPhase.COMPLETE, AutonomousPhase.ERROR):
                 break
-            # the plant's AGL is measured against the field it left:
-            # once the descent starts, the ground it must land on is
-            # the destination's. field elevation comes from the nav data
-            # and follows the leg the session is on.
+            # The plant has one flat ground plane, so it cannot follow the
+            # destination's elevation for the whole descent: a short hop is
+            # still climbing away when the expect-approach radius arrives,
+            # and switching then lands it in mid-air thirty miles out.
+            # Switch only where the destination's ground is the ground the
+            # aeroplane can actually reach.
             if phase in (AutonomousPhase.DESCENT, AutonomousPhase.APPROACH,
                          AutonomousPhase.LANDING):
                 dest = getattr(fo.session, "destination", None)
                 ident = getattr(dest, "ident", None) or first["destination"]
-                if getattr(p, "elev_dest", None) != ident:
-                    p.elev = float(getattr(
-                        engine.navdb.airport(ident), "elev_ft", 175.0)
-                        or 175.0)
+                airport = engine.navdb.airport(ident)
+                dist = haversine_nm(p.lat, p.lon,
+                                    float(getattr(airport, "lat", 0.0) or 0.0),
+                                    float(getattr(airport, "lon", 0.0) or 0.0))
+                close = (phase in (AutonomousPhase.APPROACH,
+                                   AutonomousPhase.LANDING)
+                         or dist <= 10.0)
+                if close and getattr(p, "elev_dest", None) != ident:
+                    p.elev = float(getattr(airport, "elev_ft", 175.0)
+                                   or 175.0)
                     p.elev_dest = ident
             if getattr(fo.session, "held_for_landing", ""):
                 fo.session.held_for_landing = ""
@@ -447,6 +516,7 @@ def main():
                 p.push_delay = getattr(p, "push_delay", 0) + 1
                 if p.push_delay > 20:          # ~2.4 s for the tug to attach
                     p.pushing = True
+            was_airborne = not p.on_ground
             if p.pushing:
                 # a tug's 2 kt backward walk, ~10 s of it. the plant's
                 # ground speed is ias on wheels -- the FO reads >0.8 kt
@@ -462,13 +532,18 @@ def main():
                     p.pushed_done = True
                     p.ias = 0.0
             elif p.on_ground:
+                if phase == AutonomousPhase.TAKEOFF:
+                    # The one-landing latch is for the landing rollout
+                    # only. A chained departure must rotate again.
+                    p.landed_once = False
                 # the plant's ground model is a bare integrator (no
                 # drag): the FO's speed loop surges then stomps the
                 # brakes and creeps. give it car-like dynamics instead:
                 # lever pulls, drag bites, brakes bite harder.
                 dt = dt_for(phase)
+                thrust = -p.lever if getattr(p, "reverse", False) else p.lever
                 accel = 0.0 if p.parking else (
-                    p.lever * 10.0 - 0.05 * p.ias - p.brake * 8.0)
+                    thrust * 10.0 - 0.05 * p.ias - p.brake * 8.0)
                 p.ias = max(0.0, p.ias + accel * dt)
                 # track the heading the FO's steering law is asking
                 # for -- a synthetic nosewheel servo kept hunting into
@@ -507,11 +582,34 @@ def main():
                 # past Vr it answers.
                 vr = getattr(fo.state, "rotate_speed_kt", None) \
                     or getattr(fo.state, "vr_kt", None) or 135.0
-                if p.ias >= vr * 0.95 and p.elev_cmd > 0.02:
+                if p.ias >= vr * 0.95 and p.elev_cmd > 0.02 \
+                        and not getattr(p, "landed_once", False):
                     p.on_ground = False
+                    p.landed_once = False
                     p.vs = 500.0
             else:
                 p.step(dt_for(phase))
+            if was_airborne and p.on_ground:
+                # The scripted plant has no weight-on-wheels, lift or
+                # bounce model. Once the landing is first made, keep it
+                # made: otherwise one wall-clock control tick of stale
+                # flare elevator is stretched into seconds of accelerated
+                # sim time and the aeroplane porpoises across the runway
+                # without ever letting the rollout logic engage. That is
+                # a harness time-scale artifact, not directional-control
+                # evidence.
+                p.landed_once = True
+                try:
+                    touch = auto_nav.align(
+                        p.lat, p.lon, fo.state.runway_lat,
+                        fo.state.runway_lon, fo.state.runway_heading)
+                    note(f"  [info] touchdown off={touch['offset_m']:.0f} m "
+                         f"along={touch['along_m']:.0f} m "
+                         f"hdg={p.hdg % 360.0:.0f} "
+                         f"rhdg={fo.state.runway_heading:.0f} "
+                         f"ias={p.ias:.0f} vs={p.touchdown_fpm:.0f}")
+                except Exception:
+                    pass
             p.brake = max(0.0, p.brake - 0.5)   # brakes bleed off
             if not p.pushing and p.parking:
                 p.ias = 0.0

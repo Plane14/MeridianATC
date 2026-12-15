@@ -31,6 +31,20 @@ class RuntimeMixin:
                 name="MeridianATC-controls", daemon=True)
             self._autonomous_thread.start()
 
+    def _telemetry_interval(self) -> float:
+        interval = max(self.TELEMETRY_MIN_INTERVAL_S,
+                       float(self.config.sim.poll_interval_s))
+        autonomous = self.autonomous_flight
+        active = bool(
+            getattr(autonomous, "enabled", False)
+            or getattr(self.config.immersion, "autonomous_flight", False))
+        if autonomous is not None and active:
+            # Closed-loop control may not fly quarter-second-old
+            # measurements. The simulator subscription is opened at the
+            # same cadence; this lane must not then sit on the reads.
+            interval = min(interval, self.CONTROL_INTERVAL_S)
+        return interval
+
     def _telemetry_loop(self) -> None:
         failed = False
         while not self._stop.is_set():
@@ -55,8 +69,7 @@ class RuntimeMixin:
                 failed = False
                 if self.source is src:
                     self._publish_state(state)
-            interval = max(self.TELEMETRY_MIN_INTERVAL_S,
-                           float(self.config.sim.poll_interval_s))
+            interval = self._telemetry_interval()
             elapsed = time.monotonic() - started
             self._stop.wait(max(self.TELEMETRY_MIN_INTERVAL_S,
                                 interval - elapsed))

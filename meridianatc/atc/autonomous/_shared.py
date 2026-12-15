@@ -162,9 +162,15 @@ class AutonomousState:
     # Whether the push is being asked for on the frequency -- an approval
     # that sends the tug -- rather than pressed for on the simulator.
     push_radio: bool = False
-    # Taxi: progress along session.taxi_path and where it is held.
+    # Taxi: progress along session.taxi_path and where it is held. An
+    # arrival forced to park wherever the route ended is not a stand for
+    # the next leg: there is no pushback to ask for from a taxiway.
+    parked_off_stand: bool = False
     taxi_index: int = 0
     hold_point_m: float = 0.0
+    # The taxi-in engine-relight watch's one call and cooldown clock.
+    taxi_relight_said: bool = False
+    taxi_relight_at: float = 0.0
     # Line up: the runway's own numbers, once found.
     runway_lat: float = 0.0
     runway_lon: float = 0.0
@@ -204,12 +210,15 @@ class AutonomousState:
     terrain_low_since: float = 0.0
     terrain_last_ft: float = 0.0
     terrain_last_at: float = 0.0
+    terrain_last_lat: float = 0.0
+    terrain_last_lon: float = 0.0
     minima_ft: float = 200.0
     go_arounds: int = 0
     go_around_reason: str = ""
     divert_after_missed: bool = False
     missed_nav: object = None
     go_around_at: float = 0.0
+    go_around_started_at: float = 0.0
     missed_alt_ft: float = 0.0
     # See-and-avoid: the heading an airborne traffic conflict put the
     # aeroplane on (true, like the track it is worked from), the track

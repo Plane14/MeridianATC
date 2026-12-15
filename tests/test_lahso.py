@@ -80,6 +80,16 @@ def test_landing_clearance_and_readback_carry_the_hold_short():
     assert extract_hold_short(readback) == "18"
 
 
+def test_grass_and_water_suffixes_survive_runway_readback_extraction():
+    from meridianatc.atc.intents import extract_hold_short, extract_runway
+
+    readback = ("taxi via Tango, Hotel runway 08, hold short of runway "
+                "08 grass, QNH 1013, Beeline eight Kilo Alpha")
+    assert extract_hold_short(readback) == "08G"
+    assert extract_runway(readback) == "08"
+    assert extract_hold_short("hold short of runway one four water") == "14W"
+
+
 def test_lahso_is_recorded_only_when_the_clearance_is_read_back():
     session = FlightSession(Aircraft(parse_callsign("N123AB")))
     instruction = Instruction(

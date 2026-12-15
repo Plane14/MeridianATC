@@ -63,6 +63,14 @@ def _fsltl_model(liveries, operator: str, type_code: str) -> str:
     return models[0] if models else ""
 
 
+def default_log_path():
+    """The JSON-lines report the dry-run CLI writes."""
+    from ..paths import log_dir
+
+    return (log_dir() / "live_dry"
+            / f"{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
+
+
 def dry_run(config, navdb, ident: str, seconds: float, *,
             fetch: Callable | None = None,
             clock: Callable[[], float] = time.time,

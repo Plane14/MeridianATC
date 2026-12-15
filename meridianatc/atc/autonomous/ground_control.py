@@ -37,7 +37,7 @@ class GroundControlMixin:
         """Set flaps, trim, lights for takeoff."""
         d = self.director
         takeoff_flaps = self.performance.takeoff_flaps
-        d.flaps(takeoff_flaps if takeoff_flaps >= 0.0 else 0.25)
+        self._set_flaps(state, takeoff_flaps if takeoff_flaps >= 0.0 else 0.25)
         d.landing_light(True)
         d.strobes(True)
 
@@ -170,11 +170,20 @@ class GroundControlMixin:
         # on the heading axis is right rudder everywhere -- so the vote
         # can never be evidence of a backwards axis there, only of the
         # lag in what it reads. The flip is the MSFS transport's
-        # accommodation and it stays the MSFS transport's.
-        _xp = "xplane" in str(
+        # accommodation and it stays the MSFS transport's -- positively,
+        # not by elimination. Anything else answering the writes -- a
+        # replay, a mock, the deterministic no-sim harness -- honours
+        # positive-means-right by construction, and braking a capture's
+        # rate with the pedal held against it scores exactly like a
+        # backwards axis while being correct control: the chain run's
+        # ten flip-flops inside one flight, each takeoff's polarity the
+        # toss of a coin, were the votes that proved it. Where inversion
+        # cannot exist the voter must not be allowed to invent it.
+        _key = str(
             getattr(getattr(self, "sim", None), "kind",
                     type(getattr(self, "sim", None)))).lower()
-        if votes <= -5 and not _xp:
+        _msfs = "simconnect" in _key or "msfs" in _key
+        if votes <= -5 and _msfs:
             self._pedal_flip = not getattr(self, "_pedal_flip", False)
             votes = 3
             log.warning("steering axis answers backwards on this model; pedal sign flipped")
@@ -472,7 +481,8 @@ class GroundControlMixin:
             "%s: ias %.1f gs %.1f pitch %+.1f vs %+.0f rotate %.0f%s%s%s%s",
             sub, ias, gs, pitch, vs, rotate_at, dist, ask, got, think)
 
-    def _stuck_probe(self, state, now: float) -> int:
+    def _stuck_probe(self, state, now: float,
+                     turn_rate: float | None = None) -> int:
         """Escalate breakaway power gradually when wheels refuse to roll.
 
         "Moving" is not one noisy knot over the threshold. Soft ground
@@ -491,7 +501,10 @@ class GroundControlMixin:
         # LEST apron showed. An aeroplane swinging its nose is plainly
         # rolling, and one that has kept rolling a quarter of a minute
         # at any pace is plainly not mired either: both end the probe.
-        rate = abs(self._turn_rate(getattr(state, "heading_true", 0.0) or 0.0))
+        measured_rate = (self._turn_rate(
+            getattr(state, "heading_true", 0.0) or 0.0)
+            if turn_rate is None else turn_rate)
+        rate = abs(measured_rate)
         if gs > 2.0 and (rate > 8.0 or (
                 getattr(self, "_unstick_roll_since", 0.0)
                 and now - self._unstick_roll_since > 15.0)):
@@ -533,7 +546,7 @@ class GroundControlMixin:
         # that escalates breakaway power must not run while the nose is
         # already swinging, or every hard corner on dry pavement buys
         # the very power that makes it a spin.
-        if abs(self._turn_rate(getattr(state, "heading_true", 0.0) or 0.0)) > 8.0:
+        if abs(measured_rate) > 8.0:
             self._ground_still_since = now
             return level
         if not getattr(self, "_ground_still_since", 0.0):
@@ -622,7 +635,8 @@ class GroundControlMixin:
         if commit:
             err = commit * max(60.0, abs(err))
         gs = state.ground_speed_kt or 0.0
-        probe = self._stuck_probe(state, time.monotonic())
+        rate = self._turn_rate(hdg)
+        probe = self._stuck_probe(state, time.monotonic(), rate)
         if state.on_ground and probe:
             # Soft-ground recovery is a pull-out, not a turn. Steering a
             # bogged nosewheel at walking pace makes the tyres scrub and
@@ -637,7 +651,6 @@ class GroundControlMixin:
                 self._turn_commit = 0
             elif gs < 8.0:
                 err = max(-15.0, min(15.0, err))
-        rate = self._turn_rate(hdg)
         # A rate servo, not a bare proportional law: the error asks for
         # a yaw rate -- capped at a brisk taxi turn -- and the pedal
         # answers the difference between the rate wanted and the rate

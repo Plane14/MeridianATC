@@ -95,3 +95,33 @@ def test_short_legs_scale_down_proportionally():
     long_ = flight._cruise_altitude(origin, destination, 2000.0, True)
     assert short < long_
     assert short <= 20000
+
+
+def test_chain_rvsm_answer_uses_the_shared_pressurization_model(monkeypatch):
+    """The planner must not fall back to treating every airframe as RVSM
+    capable because its old private helper was renamed away."""
+    from meridianatc.atc import atmosphere
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight._is_helicopter = False
+    flight._perf = SimpleNamespace(ceiling_ft=0.0)
+    flight.get_state = lambda: SimpleNamespace(
+        engine_type=-1, service_ceiling_ft=0.0, design_cruise_alt_ft=0.0)
+    origin = SimpleNamespace(lat=43.0, lon=-8.0)
+    destination = SimpleNamespace(lat=44.0, lon=-7.0)
+    seen = {}
+    real = atmosphere.valid_ifr_level
+
+    def capture(feet, **kwargs):
+        seen["rvsm"] = kwargs.get("rvsm_capable")
+        return real(feet, **kwargs)
+
+    monkeypatch.setattr(atmosphere, "valid_ifr_level", capture)
+    flight.state.aircraft_type = "SH33"
+    flight._cruise_altitude(origin, destination, 500.0, True)
+    assert seen["rvsm"] is False
+    flight.state.aircraft_type = "B739"
+    flight._cruise_altitude(origin, destination, 500.0, True)
+    assert seen["rvsm"] is True

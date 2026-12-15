@@ -71,7 +71,8 @@ class FuelMixin:
             return lb / gal
         return 6.7 if self._is_turbine(state) else 6.0
 
-    def _fuel_flow_pph(self, state, estimate: bool = False) -> float:
+    def _fuel_flow_pph(self, state, estimate: bool = False,
+                       now: float | None = None) -> float:
         """Pounds an hour the type burns in cruise, or 0 where unknown.
 
         The model's own ESTIMATED FUEL FLOW is the only honest answer for
@@ -84,7 +85,36 @@ class FuelMixin:
             return 0.0
         from .. import aircraft_class as ac
         flow = float(getattr(state, "est_fuel_flow_pph", 0.0) or 0.0)
-        if flow > 0.0 or not estimate:
+        if flow > 0.0 and not estimate:
+            # The projection prices the settled cruise burn, not this
+            # second's needle: climb-out power held into the level-off is
+            # not what the rest of the leg burns. Seed at the book figure
+            # where the type publishes one, then settle asymmetrically --
+            # quickly for the real reduction of a falling needle, slowly
+            # for the transient of a rising one.
+            now = time.monotonic() if now is None else now
+            ema = float(getattr(self, "_flow_ema", 0.0) or 0.0)
+            last = float(getattr(self, "_flow_ema_at", 0.0) or 0.0)
+            if ema <= 0.0:
+                try:
+                    book = float(getattr(self.performance,
+                                         "cruise_fuel_pph", 0.0) or 0.0)
+                except Exception:
+                    book = 0.0
+                ema = book if book > 0.0 else flow
+            elif now > last:
+                constant = 20.0 if flow < ema else 150.0
+                alpha = min(1.0, (now - last) / constant)
+                ema += (flow - ema) * alpha
+            self._flow_ema = ema
+            self._flow_ema_at = now
+            return ema
+        if not estimate:
+            return flow
+        if flow > 0.0 and not getattr(state, "on_ground", True):
+            # Airborne the settled needle is the honest figure even for
+            # an estimate. On the ground it is idle flow, and pricing the
+            # leg at idle is how a crew is cleared into a fuel emergency.
             return flow
         # 0 is a real answer -- a piston, eighty pounds an hour -- and
         # ``or -1`` used to fold it into "unknown", which is the airliner
@@ -163,7 +193,8 @@ class FuelMixin:
         return None
 
     def _fuel_needed_gal(self, state, destination=None,
-                         alternate=None, estimate: bool = False) -> dict | None:
+                         alternate=None, estimate: bool = False,
+                         now: float | None = None) -> dict | None:
         """Gallons the rest of the leg needs, broken down for the caller.
 
         ``leg_gal`` reaches the destination; ``total_gal`` is leg +
@@ -171,7 +202,7 @@ class FuelMixin:
         not go below without saying so. None where the burn or the field
         is not known -- then no emergency is ever projected on a guess.
         """
-        flow = self._fuel_flow_pph(state, estimate=estimate)
+        flow = self._fuel_flow_pph(state, estimate=estimate, now=now)
         dest = destination or self.session.destination
         if flow <= 0.0 or dest is None \
                 or not getattr(state, "has_position", False):

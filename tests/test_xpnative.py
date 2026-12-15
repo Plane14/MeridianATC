@@ -420,3 +420,47 @@ def test_nativepos_packet_is_validated_and_decoded(plugin, link):
     assert measured["lat"] == row[0]
     assert measured["v_z"] == row[-1]
     assert "bad" not in link._nativepos
+
+
+def test_source_io_is_not_made_while_the_roster_lock_is_held(plugin):
+    """The control path holds the telemetry-source lock and then takes the
+    traffic lock. If roster sync does the opposite -- traffic lock first,
+    source I/O second -- the two lanes deadlock. Every subscription,
+    neutralisation and pilot write therefore has to happen after the roster
+    lock has been released."""
+    class GuardedSource(FakeSource):
+        owner = None
+
+        def _outside_roster_lock(self):
+            owner = self.owner
+            if owner is None:
+                return
+            if not owner._lock.acquire(blocking=False):
+                raise AssertionError("source I/O under the roster lock")
+            owner._lock.release()
+
+        def dref(self, path, value):
+            self._outside_roster_lock()
+            return super().dref(path, value)
+
+        def subscribe(self, key, path, frequency=None):
+            self._outside_roster_lock()
+            return super().subscribe(key, path, frequency)
+
+        def value(self, key):
+            self._outside_roster_lock()
+            return super().value(key)
+
+    source = GuardedSource()
+    link = XPNativeTraffic(port=plugin.port, source=source, settle_s=0)
+    source.owner = link
+    try:
+        assert link.attach()
+        link.sync([position()])
+        assert source.subscriptions
+        assert source.written
+        link._departed["DLH4AB"] = 0.0
+        link.sync([])
+        assert last_write(source, "engine_throttle_request", 1) == 0.0
+    finally:
+        link.detach()

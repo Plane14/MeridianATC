@@ -25,7 +25,7 @@ import time
 import requests
 
 from .source import serialized_methods
-from .xpcontrols import OVERRIDES, OVR
+from .xpcontrols import OVERRIDE_CHANNELS, OVERRIDES, OVR
 from .xplane import STRINGS, XPLANE_SOURCE_IMPL
 
 log = logging.getLogger(__name__)
@@ -84,10 +84,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._web_active: set[str] = set()
         self._web_bases_by_id: dict[int, list[str]] = {}
         self._req_id = 0
+        self._req_lock = threading.Lock()
         self._ws_writes = False
         self._ws_set_probe_req_id: int | None = None
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
+        self._sticky: dict[tuple, dict] = {}
+        self._sticky_lock = threading.Lock()
+        self._sticky_thread = None
 
     @property
     def connected(self):
@@ -240,9 +244,11 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                     bases.append(base)
 
     def _send_ws(self, payload_type: str, params: dict) -> None:
-        self._req_id += 1
+        with self._req_lock:
+            self._req_id += 1
+            req_id = self._req_id
         self._outbox.put(json.dumps({
-            "req_id": self._req_id,
+            "req_id": req_id,
             "type": payload_type,
             "params": params,
         }))
@@ -430,6 +436,43 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         except requests.RequestException:
             return False
 
+    def _stick(self, ident: int, element, encoded, path: str) -> None:
+        if not (path.startswith("sim/joystick/") or path.startswith(OVR)
+                or path.startswith("sim/flightmodel2/controls/")
+                or path.startswith("sim/multiplayer/controls/")):
+            return
+        if path.startswith(OVR) and not encoded:
+            released = {self._dataref_id(channel) for channel in
+                        OVERRIDE_CHANNELS.get(path[len(OVR):], ())}
+            with self._sticky_lock:
+                for key in [key for key in self._sticky if key[0] in released]:
+                    del self._sticky[key]
+                self._sticky.pop((ident, element), None)
+            # The release itself is persistent simulator state, not a
+            # control position. Rebroadcasting zero forever would veto an
+            # override another plugin or the pilot's own setup raises after
+            # the handoff.
+            return
+        entry = {"id": ident, "value": encoded}
+        if element is not None:
+            entry["index"] = element
+        with self._sticky_lock:
+            self._sticky[(ident, element)] = entry
+            if self._sticky_thread is None or not self._sticky_thread.is_alive():
+                self._sticky_thread = threading.Thread(
+                    target=self._sticky_loop, daemon=True,
+                    name="xpweb-sticky")
+                self._sticky_thread.start()
+
+    def _sticky_loop(self) -> None:
+        while not self._stop.is_set():
+            with self._sticky_lock:
+                entries = list(self._sticky.values())
+            if entries and self._ws_ready.is_set() \
+                    and not self._ws_failed.is_set():
+                self._send_ws("dataref_set_values", {"datarefs": entries})
+            time.sleep(1.0 / 30.0)
+
     def _dref(self, path, value):
         try:
             if not self.connected or not math.isfinite(float(value)):
@@ -446,6 +489,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 self._send_ws("dataref_set_values", {"datarefs": [entry]})
                 if path.startswith(OVR):
                     self._override_state[path] = bool(float(value))
+                self._stick(ident, element, encoded, path)
                 return True
             params = {"index": element} if element is not None else None
             answer = self._http.patch(f"{self._api}/datarefs/{ident}/value",
@@ -454,6 +498,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             written = 200 <= answer.status_code < 300
             if written and path.startswith(OVR):
                 self._override_state[path] = bool(float(value))
+            if written:
+                self._stick(ident, element, encoded, path)
             return written
         except (OSError, ValueError, TypeError, OverflowError,
                 requests.RequestException):
@@ -485,6 +531,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         """
         if not self._api:
             return
+        with self._sticky_lock:
+            self._sticky.clear()
         # Unconditional on purpose: a restarted backend inherits latches its
         # fresh cache never saw, and releasing only cached flags strands a
         # stale stick or lever into the next flight.
