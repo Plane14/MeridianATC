@@ -94,13 +94,14 @@ class LoopMixin:
             self._state_beat_at = now
             log.warning(
                 "chain: phase=%s sub=%s gs=%.1fkt lat=%.5f lon=%.5f "
-                "parkbrake=%s thr=%.2f",
+                "parkbrake=%s trap=%s thr=%.2f",
                 getattr(self.state, "phase", None),
                 getattr(self.state, "sub", None),
                 getattr(state, "ground_speed_kt", 0.0) or 0.0,
                 getattr(state, "latitude", 0.0) or 0.0,
                 getattr(state, "longitude", 0.0) or 0.0,
                 getattr(state, "parking_brake", None),
+                getattr(state, "parking_brake_trap", None),
                 (getattr(state, "throttle_pct", 0.0) or 0.0) / 100.0)
 
         # A helicopter is flown by its own controller, on every pass of the
