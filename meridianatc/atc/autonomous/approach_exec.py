@@ -887,7 +887,8 @@ class ApproachExecMixin:
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         length_nm = (self.state.runway_length_ft or 0.0) / 6076.0
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
-        if on_final and out > 0.0:
+        after_missed = int(getattr(self.state, "go_arounds", 0) or 0) > 0
+        if after_missed and on_final and out > 0.0:
             # Lateral alignment is not an approach by itself. After a
             # missed approach the aeroplane can re-enter the centreline
             # only a mile out still thousands of feet up: geometrically
@@ -895,7 +896,10 @@ class ApproachExecMixin:
             # The EBSP no-sim chain did exactly that, rejoined inside a
             # mile at 2,200 ft above the field, then crossed the fence
             # hundreds high on every circuit. Such an arrival is not yet
-            # a final; it positions again while there is still room.
+            # a final; it positions again while there is still room. The
+            # first final is deliberately exempt: its own stabilized-
+            # approach gates must order the go-around rather than the
+            # joiner silently manoeuvring around the failure.
             height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
             if height_agl <= 0.0:
                 height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
@@ -919,7 +923,6 @@ class ApproachExecMixin:
         # Out on the approach side inside the cone -- or already down the
         # last of it and over the runway itself, where the final's own
         # gates (and the go-around) own what happens next.
-        after_missed = int(getattr(self.state, "go_arounds", 0) or 0) > 0
         if on_final and (out >= 0.7 or (not after_missed
                                         and out > -max(length_nm, 0.5)
                                         and off_course <= 45.0

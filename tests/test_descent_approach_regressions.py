@@ -1506,9 +1506,28 @@ def test_a_close_final_reentered_far_too_high_positions_again():
     state.distance_to = lambda lat, lon: 1.0
     fo._into_wind = lambda state, heading: heading
     fo._magnetic = lambda heading, state: heading
+    fo.state.go_arounds = 1
 
     assert fo._join_final(state, None) is True
     fo._hold_level.assert_called_once()
+
+
+def test_an_initial_close_final_far_too_high_remains_a_final():
+    """A first approach begun close and high is the final's own failure:
+    its stabilized-approach gates order the go-around. The repositioning
+    exception belongs to the aeroplane already climbing away from a
+    missed approach, not to a final that has not yet been judged."""
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=29.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is False
+    fo._hold_level.assert_not_called()
 
 
 def test_a_collapsed_rejoin_is_not_a_final():
