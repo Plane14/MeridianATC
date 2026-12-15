@@ -1342,8 +1342,13 @@ class PhasesAirMixin:
                 # attitude arrives. The open-loop experiment's instant
                 # half-travel pull at fifty-nine knots pitched the
                 # Baron eleven degrees in seven-tenths of a second.
-                floor = (0.55 if pitch_rate < 2.0 else
-                         max(0.0, 0.55 * (4.0 - pitch_rate) / 2.0))
+                # Half a travel is twice the measured need: the graduated
+                # experiment rotated this airframe cleanly on a step of
+                # 0.3, and the 0.55 floor wheelied it to seventeen degrees
+                # inside the first second -- nose pinned high, mains
+                # rolling, full-forward elevator unable to bring it back.
+                floor = (0.32 if pitch_rate < 2.0 else
+                         max(0.0, 0.32 * (4.0 - pitch_rate) / 2.0))
                 pull = max(pull, floor)
             # A pilot stops pulling as the aeroplane comes unstuck --
             # but the vertical speed reads alive in ground effect long
