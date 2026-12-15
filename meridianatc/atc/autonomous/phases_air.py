@@ -1161,7 +1161,23 @@ class PhasesAirMixin:
             indicated = float(state.indicated_airspeed_kt or 0.0)
             flying_speed = (indicated if indicated >= 8.0
                             else float(state.ground_speed_kt or 0.0))
-            if flying_speed >= rotate_at:
+            # The soft-field rotation point: the campaign's live evidence
+            # is that XP12's Baron rotates readily at fifty-nine knots
+            # (the open-loop experiment pitched eleven degrees in
+            # seven-tenths of a second) and will not rotate at ninety at
+            # all, however firmly the pull is held -- while every knot
+            # past fifty-eight deepens the ground-model weave that has
+            # killed every fast roll of the campaign. The rough-strip
+            # answer predates the simulator: rotate early, lift the
+            # weight off the wheels in ground effect, accelerate there
+            # and climb out at the book speed. Rotation still fires at
+            # the book figure where the weave never showed -- the early
+            # point only leads it, never replaces it.
+            soft_rotate = 0.68 * rotate_at if rotate_at > 0.0 else 0.0
+            if flying_speed >= rotate_at or (
+                    rotate_at > 0.0
+                    and soft_rotate > 50.0
+                    and flying_speed >= soft_rotate):
                 self._goto_sub("rotate")
                 self.state.rotate_at = now
             else:
@@ -1245,6 +1261,16 @@ class PhasesAirMixin:
                           if self.performance.turn_rate < fly.RATE_LIGHT
                           else 0.8)
             target_pitch = self._pitch_target_deg()
+            ias_early = state.indicated_airspeed_kt or 0.0
+            rotate_book = self.state.rotate_speed_kt or 0.0
+            if rotate_book > 0.0 and ias_early < rotate_book:
+                # Rotated early, soft-field style: the wings are not
+                # ready for the climb attitude, so the nose comes up
+                # only enough to lift the wheels free and the aeroplane
+                # accelerates in ground effect -- the rough-strip
+                # technique exactly. The full attitude is owed only
+                # once the book rotation speed arrives.
+                target_pitch = min(target_pitch, 6.0)
             err_deg = target_pitch - pitch
             # Rotation is a rate-damped attitude manoeuvre: the live
             # Baron trace of the first instrumented rotation showed a
