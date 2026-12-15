@@ -28,8 +28,18 @@ class PlumbingMixin:
         # the chain ever needs held; a parked aeroplane rolling away
         # after shutdown is the small price beside a takeoff run against
         # full braking.
-        if on and getattr(state, "parking_brake_trap", False):
-            self.director.brakes(0.6)
+        if getattr(state, "parking_brake_trap", False):
+            if on:
+                self.director.brakes(0.6)
+            else:
+                # The substitute must release what it set: the toe brakes
+                # the ratchet guard applied are still brake, and a release
+                # that only moves the handle leaves the aeroplane held at
+                # sixty percent pedal while the chain powers against it --
+                # the line-up wedge the heartbeat caught, throttle a third
+                # open and the airframe standing still.
+                self.director.brakes(0.0)
+                self.director.parking_brake(False)
             return True
         self.director.parking_brake(on)
         return True
