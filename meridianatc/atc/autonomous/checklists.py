@@ -10,6 +10,12 @@ from ._shared import (
 from .ground_control import GroundControlMixin
 
 
+def _want_check_on(expected) -> bool:
+    return (expected is True) or expected == "on" \
+        or (isinstance(expected, (int, float))
+            and not isinstance(expected, bool) and expected > 0)
+
+
 class ChecklistsMixin(GroundControlMixin):
     # The checklist vars whose control is a toggle rather than a set:
     # asking twice flips the switch back off, so each is asked once.
@@ -102,6 +108,15 @@ class ChecklistsMixin(GroundControlMixin):
                 and check.var in self._checklist_sent:
             return True
         if check.var == "parking_brake" \
+                and getattr(state, "parking_brake_trap", False) \
+                and _want_check_on(expected) \
+                and check.var in self._checklist_sent:
+            # A trapped-pressure system never gets its parking brake set
+            # -- toe braking substitutes, hydraulically invisible to the
+            # parking ratio -- so the verification can never pass and the
+            # card would re-ask for the control forever.
+            return False
+        if check.var == "parking_brake" \
                 and ((state.ground_speed_kt or 0.0) > 5.0
                      or not getattr(state, "on_ground", True)):
             return True
@@ -133,7 +148,7 @@ class ChecklistsMixin(GroundControlMixin):
         airborne = getattr(state, "on_ground", True) is False
 
         table = {
-            "parking_brake": lambda: d.parking_brake(want_on),
+            "parking_brake": lambda: self._ground_brake(state, want_on),
             "gear_down": lambda: (
                 (want_on and self._gear_allowed(state))
                 or (not want_on

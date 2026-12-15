@@ -30,8 +30,9 @@ class PlumbingMixin:
         # full braking.
         if on and getattr(state, "parking_brake_trap", False):
             self.director.brakes(0.6)
-            return
+            return True
         self.director.parking_brake(on)
+        return True
 
 
     # -- plumbing ---------------------------------------------------------
