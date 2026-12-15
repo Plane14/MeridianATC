@@ -1337,10 +1337,15 @@ class GroundControlMixin:
             # cause of the campaign's fighting-its-own-brakes failures.
             # On those aeroplanes the toe brakes hold every wait with
             # the engines running; the handle is for when they are off.
-            trapped = bool(getattr(state, "parking_brake_trap", False))
-            engines_on = bool(getattr(state, "engines_running", False))
-            if now - since >= 15.0 and not (trapped and engines_on):
-                d.parking_brake(True)
+            # Probed live on the 12.4.4 Baron: the parking ratio is the
+            # real control and a parked ratio written even before the
+            # engines start traps the pressure the moment the hydraulics
+            # come alive -- the engines-off carve-out was the same
+            # ratchet one step removed. On a trapped-pressure aeroplane
+            # the handle is never written at all; the toe brakes hold
+            # every wait, engines on or off.
+            if now - since >= 15.0:
+                self._ground_brake(state, True)
             else:
                 d.brakes(0.4)
             d.rudder(0.0)
