@@ -1332,7 +1332,9 @@ class PhasesAirMixin:
                 # attitude arrives. The open-loop experiment's instant
                 # half-travel pull at fifty-nine knots pitched the
                 # Baron eleven degrees in seven-tenths of a second.
-                pull = max(pull, 0.55)
+                floor = (0.55 if pitch_rate < 2.0 else
+                         max(0.0, 0.55 * (4.0 - pitch_rate) / 2.0))
+                pull = max(pull, floor)
             late = elapsed > 8.0
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
