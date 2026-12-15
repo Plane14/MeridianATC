@@ -1176,6 +1176,7 @@ class PhasesAirMixin:
             soft_rotate = 0.68 * rotate_at if rotate_at > 0.0 else 0.0
             if flying_speed >= rotate_at or (
                     rotate_at > 0.0
+                    and rotate_at <= 100.0
                     and soft_rotate > 50.0
                     and flying_speed >= soft_rotate):
                 self._goto_sub("rotate")
