@@ -36,6 +36,22 @@ class LoopMixin:
             # learning, and timers until live frames resume.
             return
         if getattr(state, "crashed", False):
+            import time as _time
+            now_mono = _time.monotonic()
+            first_at = getattr(self, "_first_tick_mono", None)
+            if first_at is None:
+                self._first_tick_mono = now_mono
+                first_at = now_mono
+            settled = now_mono - first_at > 10.0                 and now_mono - getattr(self, "_reloc_mono", 0.0) > 10.0
+            if not settled:
+                # X-Plane does not reliably clear has_crashed across a
+                # flight reload: a chain born in the seconds after one
+                # inherits the wreckage flag of the flight that died and
+                # condemns itself at birth -- exactly what killed the
+                # first post-stall validation chain four seconds in.
+                # Crash evidence only counts once the flight has been
+                # alive long enough to have crashed on its own.
+                return
             # A crash is terminal evidence, not a landing or a state to keep
             # flying through. X-Plane may reset the airframe afterwards, but
             # that reset is a new flight rather than a recovery by this one.
@@ -45,6 +61,8 @@ class LoopMixin:
             self._emit("error", self._disabled_reason, "autonomous.crashed")
             return
         if getattr(state, "relocated", False):
+            import time as _time
+            self._reloc_mono = _time.monotonic()
             for pid in getattr(self, "_pids", {}).values():
                 pid.reset(pid.output)
             self._steer_last_hdg = None
