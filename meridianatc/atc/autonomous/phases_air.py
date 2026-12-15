@@ -1095,12 +1095,27 @@ class PhasesAirMixin:
                 d.aileron(tw_ail)
             else:
                 d.aileron(ail)
-                # Before rotation the nose stays on the runway attitude:
-                # a nose-up trim or propwash pulling it early is not a
-                # rotation.
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+                # Past seventy per cent of the rotate speed the aeroplane
+                # is flown like a soft-field departure: a few degrees of
+                # nose-up unloads the nosewheel while the mains still
+                # carry. XP12's ground model weaves divergently with the
+                # nosewheel loaded at speed -- the campaign's open-loop
+                # series measured it with zero input at all, and every
+                # fatal roll of the campaign died in exactly that band --
+                # but the weave needs weight on the tire to grow in. The
+                # real-world answer is the same one a pilot uses on rough
+                # strip: get the weight off the nose early and keep it
+                # off. Below that band the runway attitude is held: a
+                # nose-up trim or propwash pulling it early is not a
+                # rotation.
                 hold_pitch = 0.0
-                if pitch_now > 3.0:
+                if rotate_at > 0.0 and ias >= 0.7 * rotate_at:
+                    if pitch_now < 4.0:
+                        hold_pitch = min(0.18, 0.05 * (4.0 - pitch_now))
+                    elif pitch_now > 6.0:
+                        hold_pitch = max(-0.08, -0.03 * (pitch_now - 6.0))
+                elif pitch_now > 3.0:
                     hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
                 d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
