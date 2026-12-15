@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..session import clear_going_around
 from ._shared import (
     AutonomousPhase,
     contextlib,
@@ -844,7 +845,7 @@ class WeatherOpsMixin:
         session.assigned_speed_kt = None
         session.assigned_altitude_ft = 0.0
         session.cleared_landing = False
-        session.going_around = False
+        clear_going_around(session)
         session.arrival_runway = ""
         # The tower's orbit was spacing at the old field: the emergency
         # arrival at the new one does not resume it, at the height it

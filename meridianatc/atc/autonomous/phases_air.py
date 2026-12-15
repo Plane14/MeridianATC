@@ -2322,12 +2322,13 @@ class PhasesAirMixin:
         if not getattr(state, "landing_light", False):
             d.landing_light(True)
 
-        # A tower go-around remains mandatory inside the flare. The full
-        # instability gates are deliberately quiet here -- the flare's own
-        # speed bleed would trip them -- but an airborne aeroplane still
-        # answers the controller even when it is only feet above the
-        # runway.
-        if sub == "flare" and not getattr(state, "on_ground", False) \
+        # A tower go-around remains mandatory at any height above the
+        # runway. The full instability gates are deliberately quiet here --
+        # the flare's own speed bleed would trip them -- but an airborne
+        # aeroplane still answers the controller even when it is only feet
+        # above the runway, and the order must beat whatever landing sub-step
+        # the phase machine happened to be in.
+        if not getattr(state, "on_ground", False) \
                 and self._controller_go_around():
             self._start_go_around(state)
             return

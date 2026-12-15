@@ -615,13 +615,26 @@ class CirclingMixin:
         return True
 
     def _controller_go_around(self) -> bool:
-        """The tower's own go-around order, once on its rising edge."""
+        """The tower's own go-around order, once for each fresh order.
+
+        ``going_around`` is a latch, not an edge: it stays up for the whole
+        missed approach and can therefore still be true when the tower orders
+        the next one. The revision is the order's identity; legacy sessions
+        without one still honor the boolean's own rising edge.
+        """
         flag = bool(getattr(self.session, "going_around", False))
-        if flag and not self._ga_flag_seen:
-            self._ga_flag_seen = True
-            return self._mark_go_around("the controller ordered it")
-        if not flag:
+        revision = int(getattr(self.session, "going_around_revision", 0) or 0)
+        if flag:
+            seen_revision = int(getattr(self, "_ga_revision_seen", 0) or 0)
+            fresh = revision != seen_revision if revision else \
+                not self._ga_flag_seen
+            if fresh:
+                self._ga_revision_seen = revision
+                self._ga_flag_seen = True
+                return self._mark_go_around("the controller ordered it")
+        else:
             self._ga_flag_seen = False
+            self._ga_revision_seen = 0
         return False
 
     def _should_go_around(self, state) -> bool:
@@ -990,6 +1003,8 @@ class CirclingMixin:
         # a fresh external go-around sends the aeroplane around again the
         # moment the first missed approach completes.
         self._ga_flag_seen = True
+        self._ga_revision_seen = int(getattr(
+            self.session, "going_around_revision", 0) or 0)
         marked = getattr(self, "_ga_marked_at", 0.0) or 0.0
         if time.monotonic() - marked > 2.0:
             # Every gate is supposed to name itself through

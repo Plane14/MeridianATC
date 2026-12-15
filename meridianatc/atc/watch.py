@@ -48,7 +48,7 @@ from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import NavDB, Station
 from .controller import ControllerBrain, Reply
 from .phraseology import language_of
-from .session import FlightSession, Phase
+from .session import FlightSession, Phase, mark_going_around
 
 log = logging.getLogger(__name__)
 
@@ -1278,29 +1278,37 @@ class RunwayWatch:
         elif (airborne and session.cleared_landing
                 and session.arrival_runway == was):
             # FAA JO 7110.65 3-10-5 "change to runway X, runway X cleared to
-            # land" applies for parallel/closely aligned runways (<= 45 deg) or
-            # when still above short final; a reciprocal/crossing runway switch
-            # on short final requires a go-around.
-            hdg_fn = getattr(self.navdb, "runway_heading", None)
-            old_hdg = hdg_fn(station.ident, was) if callable(hdg_fn) else None
-            new_hdg = hdg_fn(station.ident, now) if callable(hdg_fn) else None
+            # land" applies only while the arrival still has room to fly the
+            # sidestep. Below the flare floor even a parallel runway change is
+            # not written underneath the aircraft: it is an explicit go-around.
             agl = getattr(state, "altitude_agl_ft", None)
             dist = getattr(state, "distance_nm", None)
+            if dist is None:
+                try:
+                    from .final import final_for
+                    final = final_for(self.navdb, station.ident, was)
+                    if final is not None:
+                        measured = final.distance(state)
+                        if math.isfinite(measured):
+                            dist = measured
+                except Exception:
+                    dist = None
             short_final = (
                 (agl is not None and 0.0 < float(agl) <= 500.0)
                 or (dist is not None and float(dist) <= 2.0)
             )
-            aligned = (
-                old_hdg is None or new_hdg is None or not short_final
-                or abs((old_hdg - new_hdg + 540.0) % 360.0 - 180.0) <= 45.0
-            )
             session.aircraft.language = language_of(p)
-            if not aligned:
-                go = p.go_around(session.aircraft, reason=f"runway change to runway {p.rwy(now)}",
-                                 station=name, abbreviated=True)
+            if short_final:
+                # Inside the flare floor a runway change is not a sidestep
+                # clearance: even on a parallel strip it is a missed-approach
+                # instruction in practice. Say so plainly rather than writing
+                # a new landing runway under an aircraft seconds from touchdown.
+                go = p.go_around(
+                    session.aircraft,
+                    reason=f"runway change to runway {p.rwy(now)}")
                 text = f"{text} {go}"
                 session.cleared_landing = False
-                session.going_around = True
+                mark_going_around(session)
                 session.arrival_runway = now
                 session.allow_runway("")
                 flight = "go_around_runway_change"

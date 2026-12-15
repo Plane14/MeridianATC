@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..atc.session import clear_going_around, mark_going_around
 from ..sim.state import combustion
 from ._shared import (
     AircraftState,
@@ -606,7 +607,7 @@ class GroundServiceMixin:
         station = self.station
         if station is None or field is None or not self.brain.staffed(station):
             session.cleared_landing = False
-            session.going_around = True
+            mark_going_around(session)
             session.phase = Phase.APPROACH
             return
         spoken = self._language_for(station.ident, self.last_language)
@@ -717,7 +718,7 @@ class GroundServiceMixin:
                 and not getattr(state, "crashed", False) \
                 and not session.re_touch_is_the_takeoffs():
             session.phase = Phase.LANDED
-            session.going_around = False
+            clear_going_around(session)
             # Remembered, so a liftoff straight off this rollout can be told
             # from a takeoff.
             session.touchdown_at = time.monotonic()

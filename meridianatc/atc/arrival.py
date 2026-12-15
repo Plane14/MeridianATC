@@ -67,7 +67,13 @@ from .phraseology import Weather, language_of
 from .procedures import ON_STAR_NM, along_to, frame, star_join
 from .procedures import written as written_procedure
 from .route import DSC
-from .session import FlightSession, Instruction, Phase, station_key
+from .session import (
+    FlightSession,
+    Instruction,
+    Phase,
+    clear_going_around,
+    station_key,
+)
 
 log = logging.getLogger(__name__)
 
@@ -1121,7 +1127,7 @@ class ArrivalWatch:
         # Left set, the LECO re-entry ping-ponged: handed to the tower
         # at the circle and handed straight back twenty-six seconds
         # later, over and over, never once re-cleared to land.
-        session.going_around = False
+        clear_going_around(session)
         session.phase = Phase.APPROACH
         session.vector_leg = leg.leg
         heading = int(round(self._magnetic(leg.heading_true, state))) or 360

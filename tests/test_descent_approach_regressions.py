@@ -549,6 +549,26 @@ def test_a_cleared_landing_is_recleared_to_the_changed_runway():
     assert reply.instruction.values["runway"] == "21"
 
 
+def test_a_runway_change_on_short_final_is_a_go_around_not_a_reclearance():
+    """Inside the flare floor, even a parallel-runway sidestep is a missed
+    approach in practice: the tower must say go around rather than writing a
+    new landing runway underneath the aircraft."""
+    watch, session, station = _runway_watch_fixture()
+    session.arrival_runway = "03"
+    session.cleared_landing = True
+    state = SimpleNamespace(on_ground=False, altitude_agl_ft=250.0)
+    reply = watch.look(session, station, state)
+    assert reply is not None
+    lowered = reply.text.lower()
+    assert "go around" in lowered
+    assert "cleared to land" not in lowered
+    assert not session.cleared_landing
+    assert session.going_around
+    assert session.going_around_revision == 1
+    assert session.arrival_runway == "21"
+    assert reply.instruction is None
+
+
 
 
 class _RunwayEnds:
@@ -1386,9 +1406,10 @@ def _no_final_data(monkeypatch):
 
 
 class _ReState:
-    def __init__(self, vs, agl, dist):
+    def __init__(self, vs, agl, dist, altitude_ft=0.0):
         self.vertical_speed_fpm = vs
         self.altitude_agl_ft = agl
+        self.altitude_ft = altitude_ft
         self._dist = dist
         self.has_position = True
 
@@ -1431,6 +1452,25 @@ def test_re_established_missed_climbout_stays_blocked(_no_final_data):
     assert radar.re_established(session, _ReAirport(),
                                 _ReState(vs=800, agl=600, dist=2.0)) is False
     assert session.going_around is True
+
+
+def test_a_fresh_go_around_order_is_not_erased_by_the_final_it_interrupts(
+        _no_final_data):
+    """The first tick after the order is still descending in the cone: that
+    is the order not yet executed, not a new final to re-clear."""
+    radar = _ReRadar()
+    session = _ReSession()
+    session.going_around_revision = 1
+    first = _ReState(vs=-600, agl=35, dist=1.0, altitude_ft=535.0)
+    assert radar.re_established(session, _ReAirport(), first) is False
+    assert session.going_around is True
+    climbing = _ReState(vs=700, agl=180, dist=1.5, altitude_ft=680.0)
+    assert radar.re_established(session, _ReAirport(), climbing) is False
+    assert session.going_around is True
+    assert session.going_around_climbed is True
+    returning = _ReState(vs=-500, agl=700, dist=3.0, altitude_ft=1200.0)
+    assert radar.re_established(session, _ReAirport(), returning) is True
+    assert session.going_around is False
 
 
 def test_re_established_high_or_far_stays_blocked(_no_final_data):

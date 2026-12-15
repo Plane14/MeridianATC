@@ -612,6 +612,68 @@ def test_a_tower_go_around_is_honoured_inside_the_flare():
     flight._start_go_around.assert_called_once_with(state)
 
 
+def test_a_tower_go_around_wins_outside_the_flare_while_airborne():
+    """The order is a phase-machine override, not a flare-only special case."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _flier()
+    flight.state.phase = AutonomousPhase.LANDING
+    flight.state.sub = "rollout"
+    flight.session.going_around = True
+    flight.session.going_around_revision = 1
+    state = SimpleNamespace(on_ground=False, altitude_agl_ft=80.0,
+                            landing_light=True)
+    flight._phase_landing(state, 10.0)
+    flight._start_go_around.assert_called_once_with(state)
+
+
+def test_each_fresh_controller_go_around_order_is_a_new_edge():
+    """The latch can already be up when the tower orders a second missed
+    approach; the revision is what lets the crew honor that order too."""
+    flight = _flier()
+    flight.session.going_around = True
+    flight.session.going_around_revision = 1
+    assert flight._controller_go_around()
+    assert not flight._controller_go_around()
+    flight.session.going_around_revision = 2
+    assert flight._controller_go_around()
+
+
+def test_a_tower_go_around_in_the_flare_flies_the_missed_approach():
+    """The order is not only noticed: power, pitch and the phase machine all
+    leave the landing even feet above the runway."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _flier()
+    del flight._start_go_around
+    del flight._transition
+    flight.state.phase = AutonomousPhase.LANDING
+    flight.state.sub = "flare"
+    flight.state.runway_heading = 60.0
+    flight.state.approach_recipe = None
+    flight.session.assigned_altitude_ft = None
+    flight.session.assigned_heading = None
+    flight.session.going_around = True
+    flight.session.going_around_revision = 1
+    flight._field_elevation = Mock(return_value=0.0)
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(side_effect=lambda state, want: want)
+    flight._manage_radio = False
+    flight.on_event = Mock()
+    state = SimpleNamespace(
+        on_ground=False, altitude_agl_ft=35.0, altitude_ft=535.0,
+        heading_true=60.0, indicated_airspeed_kt=140.0,
+        ground_speed_kt=140.0, vertical_speed_fpm=-600.0,
+        pitch_deg=1.0, gear_down=True, flaps_index=2,
+        autopilot=False, source="xplane", has_position=True,
+        latitude=49.0, longitude=2.0)
+    flight._phase_landing(state, 10.0)
+    assert flight.state.phase is AutonomousPhase.APPROACH
+    assert flight.state.sub == "go_around"
+    flight._dir.throttle.assert_called_with(1.0)
+    assert flight._dir.elevator.call_args[0][0] > 0.0
+
+
 def test_the_rollout_uses_reverse_then_less_brake():
     """A fast aeroplane takes reverse to sixty, then wheel brakes."""
     from meridianatc.atc import flying
