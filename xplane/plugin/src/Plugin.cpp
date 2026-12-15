@@ -56,6 +56,7 @@ struct StickyWrite {
     XPLMDataRef ref = nullptr;
     int index = 0;
     float value = 0.0f;
+    double refreshedAt = 0.0;
 };
 std::map<std::string, StickyWrite> stickyWrites;
 
@@ -66,7 +67,7 @@ bool StickyControlPath(const std::string& path) {
            path.rfind("sim/operation/override/", 0) == 0;
 }
 
-void RememberSticky(const DrefWrite& write) {
+void RememberSticky(const DrefWrite& write, double now) {
     if (!write.hasScalar || !StickyControlPath(write.path)) return;
     for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
         if (ReleasedBy(it->first, write.path, write.value)) it = stickyWrites.erase(it);
@@ -84,10 +85,24 @@ void RememberSticky(const DrefWrite& write) {
     } else {
         entry.ref = XPLMFindDataRef(write.path.c_str());
     }
+    entry.refreshedAt = now;
     if (entry.ref) stickyWrites[write.path] = entry;
 }
 
-void ReapplySticky() {
+void ReapplySticky(double now) {
+    // A sticky the backend stops refreshing dies within seconds: the
+    // rewrite exists because the backend cannot write at frame rate,
+    // not because a value should outlive the writer. The validation
+    // chain's evidence was brutal -- a rotation's final pull survived
+    // the crash, the backend restart and the flight reload (the new
+    // backend re-claims the session before the ten-second ownership
+    // timeout ever fires), and the next takeoff roll fought a yoke
+    // pinned by a ghost. Three seconds is far longer than any active
+    // control write interval and far shorter than a validation cycle.
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (now - it->second.refreshedAt > 3.0) it = stickyWrites.erase(it);
+        else ++it;
+    }
     for (const auto& [path, entry] : stickyWrites) {
         const XPLMDataTypeID types = XPLMGetDataRefTypes(entry.ref);
         float fv = entry.value;
@@ -176,7 +191,7 @@ void DispatchPacket(const Packet& packet, const sockaddr_in& from, double now) {
     if (packet.kind == "weather_at") { HandleWeatherAt(packet.weatherAt, udp, from); return; }
     if (packet.kind == "fms_load") { HandleFmsLoad(packet.fmsLoad, udp, from); peer = from; return; }
     if (packet.kind == "ground_op") { HandleGroundOp(packet.groundOp, udp, from); peer = from; return; }
-    if (packet.kind == "set_dref") { if (telemetry.SetDataRef(packet.dref)) RememberSticky(packet.dref); peer = from; return; }
+    if (packet.kind == "set_dref") { if (telemetry.SetDataRef(packet.dref)) RememberSticky(packet.dref, now); peer = from; return; }
     if (packet.kind == "cmd") { telemetry.ExecuteCommand(packet.cmd); peer = from; return; }
     if (packet.kind == "overlay") { cockpitWindow.ApplyOverlay(packet.overlay); Checks(); peer = from; return; }
     if (packet.kind == "telemetry_cfg") { telemetry.Configure(packet.telemetryCfg); peer = from; return; }
@@ -227,7 +242,7 @@ float Poll(float, float, int, void*) {
             // release of the stick reads to the flight model.
             stickyWrites.clear();
         }
-        ReapplySticky();
+        ReapplySticky(now);
         static double lastFrameAt = -1e9;
         const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
         lastFrameAt = now;
