@@ -1271,6 +1271,19 @@ class PhasesAirMixin:
                 pull = max(pull, min(0.65, 0.35 + 0.03 * (elapsed - 8.0)))
             self._roll_note(state, ias,
                             self.state.rotate_speed_kt or 0.0, "rotate")
+            try:
+                with open("C:\\temp\\rolltrace.log", "a") as _rt:
+                    _rt.write(
+                        f"{now:.1f} ROTATE ias{ias:.1f} "
+                        f"gs{float(state.ground_speed_kt or 0.0):.1f} "
+                        f"pitch{float(getattr(state, 'pitch_deg', 0.0) or 0.0):+.1f} "
+                        f"vs{float(getattr(state, 'vertical_speed_fpm', 0.0) or 0.0):+.0f} "
+                        f"pull{float(pull):+.2f} "
+                        f"hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
+                        f"agl{float(getattr(state, 'altitude_agl_ft', 0.0) or 0.0):.0f}"
+                        + chr(10))
+            except (OSError, TypeError, ValueError):
+                pass
             d.elevator(self._g_pull_cap(state, pull))
             d.takeoff_power()
             if late and ias < v1:
