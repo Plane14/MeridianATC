@@ -1329,7 +1329,14 @@ class PhasesAirMixin:
                     * pull_scale
                 pull = max(0.10 * pull_scale, min(0.55, pull))
             else:
-                pull = (0.045 * err_deg - 0.09 * min(0.0, pitch_rate)) \
+                # The pitch pop at liftoff is the kill: the wheels leave,
+                # the ground drag vanishes, the nose jumps six degrees in
+                # a second, and a recovery that only answers the error
+                # arrives after the stall. While the nose is high AND
+                # still rising the rate itself is the emergency -- damp
+                # the rise, not only the fall.
+                pull = (0.045 * err_deg - 0.09 * min(0.0, pitch_rate)
+                        - 0.06 * max(0.0, pitch_rate)) \
                     * pull_scale
                 pull = max(-0.30 if (state.indicated_airspeed_kt or 0.0)
                           < (self.state.rotate_speed_kt or 999.0)
