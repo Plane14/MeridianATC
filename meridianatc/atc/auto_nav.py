@@ -315,8 +315,10 @@ def runway_end(runways, runway: str,
     Some light-airport runway rows carry only designator, heading and
     length. Those still describe a real strip, and at a CTAF/AFIS field
     they are often the only runway data there is. When the airport's
-    reference point is supplied, the threshold is estimated from it as a
-    last resort -- never preferred over surveyed endpoint coordinates.
+    reference point is supplied, the threshold is therefore estimated
+    from it as a last resort -- never preferred over surveyed endpoint
+    coordinates, but better than an aeroplane frozen for want of the
+    only runway the field publishes.
     """
     wanted = normalize_runway(runway or "")
     if not wanted:
@@ -360,6 +362,8 @@ def runway_end(runways, runway: str,
             elif other_lat is not None and other_lon is not None:
                 # One surveyed end plus the published length/heading fixes
                 # the other end far better than the airport reference does.
+                # The low end lies back along the low-end course; the high
+                # end lies forward along it.
                 from_other = ((heading + 180.0) if ident == le
                               else float(le_heading)) % 360.0
                 lat, lon = project(other_lat, other_lon,

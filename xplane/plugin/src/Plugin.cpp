@@ -1,11 +1,12 @@
 #include "CockpitWindow.h"
 #include "Common.h"
 #include "FmsWeatherGround.h"
-#include "StickyRelease.h"
+#include "Pushback.h"
 #include "TcasObserver.h"
 #include "TelemetryBridge.h"
 #include "Traffic.h"
 #include "TrafficRenderer.h"
+#include "StickyRelease.h"
 #include "Udp.h"
 #include "XPLMDataAccess.h"
 #include "XPLMMenus.h"
@@ -45,6 +46,12 @@ int menuIndex = -1;
 XPLMDataRef connectedRef = nullptr, aircraftRef = nullptr;
 std::map<std::string, XPLMCommandRef> commands;
 
+// X-Plane consumes the control-input datarefs every flight frame: a value
+// written once is read by the flight model that frame and zeroed before the
+// next. The backend cannot write at frame rate -- it ticks at a handful of
+// hertz -- so writes to those channels are remembered here and re-applied
+// every frame, which is the only way an input can act on the aircraft for
+// longer than one frame. Keyed by the full path, index brackets included.
 struct StickyWrite {
     XPLMDataRef ref = nullptr;
     int index = 0;
@@ -87,6 +94,15 @@ void RememberSticky(const DrefWrite& write, double now) {
 }
 
 void ReapplySticky(double now) {
+    // A sticky the backend stops refreshing dies within seconds: the
+    // rewrite exists because the backend cannot write at frame rate,
+    // not because a value should outlive the writer. The validation
+    // chain's evidence was brutal -- a rotation's final pull survived
+    // the crash, the backend restart and the flight reload (the new
+    // backend re-claims the session before the ten-second ownership
+    // timeout ever fires), and the next takeoff roll fought a yoke
+    // pinned by a ghost. Three seconds is far longer than any active
+    // control write interval and far shorter than a validation cycle.
     for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
         if (now - it->second.refreshedAt > 3.0) it = stickyWrites.erase(it);
         else ++it;
@@ -197,6 +213,7 @@ float Poll(float, float, int, void*) {
     try {
         const double now = Now();
         if (session.Expire(now)) {
+            PushbackStop();
             renderer.RetireAllAircraft();
             renderer.UnmatchedClear();
             renderer.ClearNative(config);
@@ -223,9 +240,18 @@ float Poll(float, float, int, void*) {
         }
 
         if (!session.Connected(now) && !stickyWrites.empty()) {
+            // The backend that owned these writes is gone. Letting go is
+            // the whole handback: the channels die within a frame once
+            // nothing re-applies them, which is exactly how a pilot's
+            // release of the stick reads to the flight model.
             stickyWrites.clear();
         }
         ReapplySticky(now);
+        static double lastFrameAt = -1e9;
+        const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
+        lastFrameAt = now;
+        renderer.IntegrateNative(frameDt, now);
+        PushbackTick(now, frameDt);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);

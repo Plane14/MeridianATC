@@ -89,6 +89,15 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._ws_set_probe_req_id: int | None = None
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
+        # X-Plane zeroes the joystick input, the override datarefs and the
+        # multiplayer control arrays every flight frame: an override or axis
+        # written once is gone within a frame or two, which is exactly long
+        # enough to read back as written yet never act on the controls.
+        # Every write to those channels is therefore remembered here and
+        # rebroadcast continuously for as long as the session lives. Keyed
+        # by (dataref id, array index): the multiplayer control arrays share
+        # one id across every AI slot, so the bare id cannot tell slot two
+        # from slot nine.
         self._sticky: dict[tuple, dict] = {}
         self._sticky_lock = threading.Lock()
         self._sticky_thread = None
@@ -442,6 +451,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 or path.startswith("sim/multiplayer/controls/")):
             return
         if path.startswith(OVR) and not encoded:
+            # A released flag hands its channels back: stop rebroadcasting
+            # the last value the FO wrote into them.
             released = {self._dataref_id(channel) for channel in
                         OVERRIDE_CHANNELS.get(path[len(OVR):], ())}
             with self._sticky_lock:
@@ -531,6 +542,9 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         """
         if not self._api:
             return
+        # Handing the stick back ends the pilot-in-the-loop rewrite duty as
+        # well: the sim owns the channels again, and a stale rebroadcast
+        # would fight the hardware it was just returned to.
         with self._sticky_lock:
             self._sticky.clear()
         # Unconditional on purpose: a restarted backend inherits latches its

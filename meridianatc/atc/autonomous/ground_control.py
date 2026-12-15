@@ -261,6 +261,25 @@ class GroundControlMixin:
             self._pedal_check(pedal, rate, gs, vote=False)
         return pedal * self._pedal_dir()
 
+    def _roll_yaw_rate(self, hdg: float) -> float:
+        """Yaw rate for the takeoff law, with almost no smoothing lag:
+        the experiment series showed the half-and-half EMA's damping
+        arriving half a tick stale at the fast cadence, which in the
+        fastest part of the roll is the difference between damping and
+        driving. Mostly raw, clamped against noise spikes."""
+        now = time.monotonic()
+        prev_hdg = getattr(self, "_tk_prev_hdg", None)
+        prev_at = getattr(self, "_tk_prev_at", 0.0)
+        raw = 0.0
+        if prev_hdg is not None and now - prev_at > 0.02:
+            raw = heading_error_deg(hdg, prev_hdg) / (now - prev_at)
+            raw = max(-90.0, min(90.0, raw))
+        self._tk_prev_hdg = hdg
+        self._tk_prev_at = now
+        rate = 0.15 * getattr(self, "_tk_rate", 0.0) + 0.85 * raw
+        self._tk_rate = rate
+        return rate
+
     def _takeoff_directional(self, state, want_hdg: float,
                              gs: float) -> float:
         """Physical pedal demand for the takeoff roll.
@@ -276,7 +295,7 @@ class GroundControlMixin:
         flip is applied here, once, and the caller writes the result.
         """
         err = heading_error_deg(want_hdg, state.heading_true or 0.0)
-        rate = self._turn_rate(state.heading_true or 0.0)
+        rate = self._roll_yaw_rate(state.heading_true or 0.0)
         # The equilibrium is the whole design: whatever the torque asks
         # steady-state, the law has to produce it at an error small
         # enough to still be on the runway. A gain of 0.012 balanced
@@ -293,15 +312,62 @@ class GroundControlMixin:
         # redoubles as the slipstream builds. Halved back, with the
         # damping kept, the error term is the trim on the feedforward's
         # answer rather than a second steering input of its own.
-        logical = err * 0.018 - rate * 0.050
-        logical += self._right_foot(state)
+        # Rudder authority is dynamic pressure: the correction that is
+        # plenty at eighty knots is a whisper at five, which is exactly
+        # where torque, swirl and the crosswind are spent dragging the
+        # nose off the centreline. The live Baron veered off the side of
+        # 24 at ELLX with the pedal never asked for more than a tenth of
+        # its travel. Gain therefore tapers with speed -- full strength
+        # at walking pace where the nosewheel does the work, one times
+        # once the slipstream has built -- and the damping, which is a
+        # ratio, not an authority, is left alone.
+        # -- but the amplification must not reach far into the
+        # nosewheel's own regime: at walking pace the wheel is the
+        # steering, and it is anything but weak. Three and a half times
+        # the proportional ask there is a violent input -- the live
+        # Baron's first roll with the integrator opened with the pedal
+        # jumping four-tenths of the travel in a second at eight knots,
+        # the nose whipping seven degrees a second past the heading and
+        # the weave that followed never coming back. The nosewheel
+        # needs no help being strong; the amplification is for the
+        # speed at which the rudder is still waking up, and one and a
+        # half is all of it.
+        # The control law proven against the live sim in the
+        # closed-loop experiment series (C:\temp\closedloop.py,
+        # evidence chain in the testing log): proportional and
+        # derivative terms both diminish with dynamic pressure, because
+        # the rudder's own authority grows with it -- the scheduling
+        # asks for a constant *response*, not a constant input. The
+        # integrator is the pilot leaning harder against a persistent
+        # disturbance until the nose comes back, wound in real time so
+        # the tick rate does not change the trim it builds. No slew
+        # limiter of the law's own -- the write pipeline slews at a
+        # human rate already, and a second one here is pure lag in the
+        # fastest regime of the roll. The feedforward is gone: the
+        # experiments measured the actual disturbance at a fraction of
+        # what the guesses had been standing on the pedal with.
+        # One more thing the series proved: past the mid-sixties in
+        # knots the XP12 ground model itself weaves divergently with no
+        # input at all -- a tuning-invariant wall no gain schedule
+        # survives. The law's job there is only to keep the weave
+        # small until rotation arrives.
+        sched = min(3.0, (50.0 / max(gs, 50.0)) ** 1.5)
+        dt = max(0.05, min(1.0, getattr(self, "_steer_dt", 0.25) or 0.25))
+        integ = getattr(self, "_roll_integral", 0.0) + err * dt
+        integ = max(-20.0, min(20.0, integ))
+        self._roll_integral = integ
+        logical = (err * 0.022 - rate * 0.025) * sched + integ * 0.018
+        ff = self._right_foot(state)
+        self._last_right_foot = ff
         self._roll_err = err
         self._roll_rate = rate
-        limit = 0.60 if gs < 30.0 else 0.50
+        # Half the travel is a taxi cap, not a takeoff one: above thirty
+        # knots the nosewheel is fading or gone, the rudder is the only
+        # steering there is, and a pilot fighting a swing at seventy
+        # knots uses all of it.
+        limit = 0.45 if gs < 30.0 else 0.85
         logical = max(-limit, min(limit, logical))
-        prev = getattr(self, "_takeoff_pedal_out", 0.0)
-        step = max(-0.06, min(0.06, logical - prev))
-        logical = self._takeoff_pedal_out = prev + step
+        self._takeoff_pedal_out = logical
         return logical * self._pedal_dir()
 
     def _prop_rotation_balance(self, state) -> float:
@@ -363,10 +429,17 @@ class GroundControlMixin:
         # off the pavement the feedforward was meant to hold it on.
         aircraft_class = getattr(self, "_aircraft_class", "")
         scale = (0.40 if aircraft_class in (PISTON_SINGLE, "") else
-                 0.20 if aircraft_class == PISTON_TWIN else
+                 0.06 if aircraft_class == PISTON_TWIN else
                  0.15 if aircraft_class == TURBOPROP_SINGLE else
                  0.05 if aircraft_class == TURBOPROP_TWIN else 0.0)
-        return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate))
+        # The washout cannot zero at rotate: rotation is precisely when
+        # the pitch-up drives propeller alpha, and P-factor with it, to
+        # the roll's maximum -- the live Baron's feedforward died at
+        # 0.00 exactly as the nose came up at 80 kt and the nose went
+        # left nineteen degrees in twelve seconds. Slipstream swirl is
+        # a power effect, not a speed effect; it fades with the climbout
+        # instead.
+        return scale * throttle * balance * max(0.0, 1.0 - ias / max(1.0, rotate * 1.6))
 
     def _roll_aileron(self, state, gs_kt: float, takeoff: bool) -> float:
         """Aileron into the crosswind during takeoff/landing ground roll."""
@@ -744,11 +817,16 @@ class GroundControlMixin:
             rudder += max(-0.3, min(0.3, err * 0.015))
         rudder = max(-limit, min(limit, rudder))
         if state.on_ground and not castor \
-                and not (brake_turn or commit or abs(err) >= 45.0):
+                and not (brake_turn or commit or abs(err) >= 45.0
+                         or (abs(err) >= 20.0 and gs < 8.0)):
             # Straight and gently curved taxiway does not take large
             # nosewheel angles. At ten knots 0.18 of the Baron's
             # forty-degree steering is already seven degrees at the
-            # wheel; the old law could command twice that for a
+            # wheel; a walking-pace error past twenty degrees is not
+            # tracking though -- it is the corner itself, and capping
+            # the wheel there is what wedged the live Baron in the
+            # 24/India line-up pivot for five minutes.
+            # The old law could command twice that for a
             # twenty-degree correction and start the next overshoot.
             tracking_cap = max(
                 0.08, min(limit, 0.07 + min(30.0, abs(err)) * 0.004))
@@ -956,15 +1034,36 @@ class GroundControlMixin:
                 # breakaway power the type actually asks for.
                 breakaway = min(breakaway, 0.25 if castor else 0.40)
             want = max(want, breakaway)
+        # The pivot deadlock, watched live on the Baron at ELLX 24/India
+        # and on the C750 in the plant: nosewheel cocked for the turn,
+        # power capped for the corner, speed target a crawl -- and the
+        # sideways scrub of the steered tyre at walking pace exactly
+        # balances the little power the turn is allowed. The airframe
+        # rotates at a tenth of a degree a second for ever, every
+        # protection satisfied: it is not soft ground, not a swing, not
+        # a pivot fast enough to reset the stuck clock. A pilot does not
+        # balance there -- the power comes in, the aeroplane rolls at a
+        # brisk walk, and the momentum is what the steering answers to.
+        # When the turn measurably is not happening -- error held, no
+        # yaw rate, no roll, all sustained -- the floor is rolling speed
+        # and the ceiling comes off until the nose is moving again.
+        turn_stalled = False
+        if state.on_ground and not castor and target_kt > 0.0 \
+                and abs(err) > 15.0 and gs < 2.0:
+            if abs(rate) < 0.6:
+                since = getattr(self, "_turn_stall_since", 0.0)
+                if not since:
+                    self._turn_stall_since = time.monotonic()
+                elif time.monotonic() - since > 8.0:
+                    turn_stalled = True
+            else:
+                self._turn_stall_since = 0.0
+        else:
+            self._turn_stall_since = 0.0
+        if turn_stalled:
+            target_kt = max(target_kt, 5.5)
+            want = max(want, 0.55)
         if probe:
-            # A lever that already failed to move the aeroplane is not
-            # asked again: each probe wants more, walked up faster than
-            # a pull-away's hand would move it, so a heavy or a sticky
-            # pair of tyres finds its breakaway rather than dying at the
-            # same setting every half minute. Bogged on a corner or off
-            # the pavement's edge the ask climbs to the stop itself --
-            # a probe that never reaches full travel is a mired
-            # aeroplane kept for ever.
             probe_want = self._breakaway_lever() + 0.15 * probe
             if tight_turn:
                 # The tight-turn ceiling is the first ask, not the answer
@@ -1091,11 +1190,134 @@ class GroundControlMixin:
                 d.brakes(brake)
 
 
+    def _lineup_steer(self, state, correction_deg: float,
+                      geom_ready: bool = False) -> None:
+        """Confined-area line-up controller for steerable-gear aircraft.
+
+        The general taxi servo cannot close this capture: its pursuit
+        target keeps moving as the airframe rotates beside the line, the
+        patchwork of corner, weave, commit and soft-ground protections
+        then balances power against the scrub of the cocked nosewheel,
+        and the aeroplane either pivots at a tenth of a degree a second
+        for ever -- the live Baron at ELLX 24/India -- or spins through
+        the runway heading once the deadlock breaks. A pilot lines up on
+        two fixed references, not a moving point: the runway heading,
+        and the centreline drifting closer under the wing. This is that
+        controller. The heading capture is a proportional rate command:
+        the ask bleeds away as the error closes, so the nose arrives
+        without the overshoot the bang-bang laws buy.
+        """
+        d = self.director
+        d.parking_brake(False)
+        # Brake writes are latched state in the simulator, not impulses:
+        # a split the pursuit or the pivot breaker pressed earlier is
+        # still pressed now, and a controller that never touches the
+        # pedals holds the aeroplane against its own throttle forever --
+        # the live Baron at India, throttle at a third on both engines,
+        # left brake still thirteen per cent from the turn in. This
+        # capture never wants the brakes; say so every tick.
+        d.brakes(0.0)
+        self._prop_levers()
+        hdg = state.heading_true or 0.0
+        rwy = float(self.state.runway_heading or 0.0)
+        gs = float(state.ground_speed_kt or 0.0)
+        err_rwy = heading_error_deg(rwy, hdg)
+        corr = max(-35.0, min(35.0, correction_deg))
+        settle = geom_ready or getattr(self, "_lineup_settling", False)
+        if geom_ready and not getattr(self, "_lineup_settling", False):
+            self._lineup_settling = True
+        elif abs(err_rwy) > 4.0 or abs(corr) > 6.0:
+            # The release cannot sit looser than the completion gate
+            # itself: any band between them is a parked aeroplane the
+            # gate never accepts and the nosewheel cannot correct
+            # without rolling -- a settle entered at three degrees
+            # whose momentum carries the nose to five is then stuck
+            # forever. Releasing exactly at the gate means the settle
+            # holds only while completion remains possible, and a
+            # genuine excursion falls back to the capture, whose
+            # correction pulses converge instead of deadlocking.
+            self._lineup_settling = False
+        if settle and getattr(self, "_lineup_settling", False):
+            # Aligned geometry is the end of the capture, not a slower
+            # one: a pilot stops on the paint and lets the nose settle
+            # before the roll. Creeping after the last metre keeps the
+            # nosewheel correcting at walking speed, where even the
+            # small proportional asks swing the nose several degrees a
+            # second forever -- the rotational gate the roll needs then
+            # never passes, which is how the live Baron spent six
+            # minutes creeping down ELLX 06 without ever being "lined
+            # up". Stand still instead; stopped, the swing decays and
+            # the gate takes itself. The settle is latched: geometry
+            # noise straddling the gate must not alternate the aircraft
+            # between parked and creeping, or the last fraction of a
+            # degree never closes -- the nosewheel cannot steer a
+            # stationary airframe.
+            self._stop(state)
+            return
+        if abs(err_rwy) > 20.0:
+            # Capture the runway heading first; the centreline offset is
+            # bought after the nose points down the pavement, exactly as
+            # a pilot squares the turn before drifting to the line.
+            corr *= 0.3
+        want_hdg = (rwy + corr) % 360.0
+        # The no-sim plant steers to the published demand, exactly as it
+        # does for the taxi servo: the orbit its stale read drew around
+        # the live capture was the harness steering to the last taxi
+        # want while the capture pedalled into a servo that was not
+        # listening.
+        self._steer_want = want_hdg
+        err = heading_error_deg(want_hdg, hdg)
+        rate = self._turn_rate(hdg)
+        # Proportional rate command, capped at a brisk walking turn: the
+        # capture exponential is built in -- a small error is a small
+        # rate ask, so the swing dies on the mark instead of crossing
+        # it. The counter-pedal falls out of the same equation: error
+        # nearly closed but still swinging is a negative rate error.
+        want_rate = max(-9.0, min(9.0, err * 0.5))
+        authority = max(4.0, self._yaw_authority_at(gs))
+        pedal = max(-0.5, min(0.5, (want_rate - rate) * 1.5 / authority))
+        if abs(err) < 1.2 and abs(rate) < 1.0:
+            pedal = 0.0
+        prev_pedal = getattr(self, "_pedal_out", 0.0)
+        step = max(-self._PEDAL_SLEW * 2.0,
+                   min(self._PEDAL_SLEW * 2.0, pedal - prev_pedal))
+        pedal = self._pedal_out = prev_pedal + step
+        sent = pedal * self._pedal_dir()
+        d.rudder(sent)
+        d.steering(sent * _nws_fade(gs))
+        # Rolling speed is the steering's authority: too slow and the
+        # nosewheel's scrub is a brake, which is the deadlock this
+        # controller exists to end. The capture gets a brisk walk;
+        # nearly squared away the speed comes back to a creep so the
+        # numbers are not run through.
+        target_kt = (3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0
+                     else 7.0 if abs(err_rwy) > 30.0 else 5.0)
+        if gs < target_kt - 1.0:
+            want = 0.35
+        elif gs > target_kt + 2.0:
+            want = 0.0
+        else:
+            want = 0.18
+        lever = self._slew_lever(want, up_per_s=0.20, down_per_s=0.40)
+        d.throttle(lever)
+        log.info(
+            "lineup steer: hdg %.0f want %.0f err %+.0f rate %+.1f "
+            "pedal %+.2f gs %.1f corr %+.0f",
+            hdg, want_hdg, err, rate, sent, gs, corr)
+
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""
         d = self.director
-        d.throttle(0.0)
-        d.throttle_idle()
+        if getattr(state, "crank_engaged", False):
+            # An engine being cranked needs its throttle cracked open:
+            # fuel-injected engines do not fire on a closed throttle,
+            # and the idle stomp here is what pinned the Baron at
+            # 30-65 RPM without combustion through every cold-start
+            # attempt of the validation campaign.
+            d.throttle(0.25)
+        else:
+            d.throttle(0.0)
+            d.throttle_idle()
         self._last_lever = 0.0
         self._turn_commit = 0
         gs = state.ground_speed_kt or 0.0
@@ -1103,11 +1325,47 @@ class GroundControlMixin:
             d.autopilot(False)
         if gs <= 1.0:
             d.brakes(0.0)
-            d.parking_brake(True)
+            # The parking brake is a latch two writers then fight over:
+            # a transient stop -- traffic crossing ahead, a hesitant
+            # hold -- alternates with the drive ticks that release it,
+            # and the aeroplane ends up pushing against its own brake
+            # at ever-higher power until the cylinders cook -- the live
+            # Baron's 352 C against a 238 red line, both engines dead
+            # three minutes into the climb. A pilot holds a short stop
+            # on the toe brakes and only reaches for the parking brake
+            # when the wait is plainly a long one; the latch engages
+            # after fifteen continuous seconds stopped, and the toe
+            # brakes hold the wait until then.
+            now = time.monotonic()
+            since = getattr(self, "_stop_since", None)
+            if since is None or gs > 1.0:
+                since = now
+            self._stop_since = since
+            # A trapped-pressure hydraulic parking brake is a ratchet
+            # with no release the outside world can reach: once the
+            # valve parks with the accumulator pressurised, XP12 holds
+            # the wheels at full braking no matter what is written --
+            # valve, ratio, commands all dead, probed live on the 12.4.4
+            # Baron. The latch that set it for a long hold was the whole
+            # cause of the campaign's fighting-its-own-brakes failures.
+            # On those aeroplanes the toe brakes hold every wait with
+            # the engines running; the handle is for when they are off.
+            # Probed live on the 12.4.4 Baron: the parking ratio is the
+            # real control and a parked ratio written even before the
+            # engines start traps the pressure the moment the hydraulics
+            # come alive -- the engines-off carve-out was the same
+            # ratchet one step removed. On a trapped-pressure aeroplane
+            # the handle is never written at all; the toe brakes hold
+            # every wait, engines on or off.
+            if now - since >= 15.0:
+                self._ground_brake(state, True)
+            else:
+                d.brakes(0.4)
             d.rudder(0.0)
             d.steering(0.0)
             d.center_controls()
         elif state.on_ground:
+            self._stop_since = None
             d.brakes(min(0.5, 0.10 + gs * 0.02))
             d.rudder(0.0)
             d.steering(0.0)

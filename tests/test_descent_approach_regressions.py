@@ -1021,9 +1021,9 @@ def test_the_height_check_counts_only_the_final_left_after_capture():
 
 
 def test_a_too_high_arrival_is_not_sawed_between_base_and_downwind():
-    """A high base vector cancelled back into downwind on every look never
-    leaves a level leg long enough for the descent step to be issued. Once
-    established outbound, the height-recovery vector stays outbound."""
+    """The TBM at Salzburg was still at FL140, so each base vector was
+    cancelled back into a downwind before a descent step could be issued.
+    Once established outbound, the height-recovery vector stays outbound."""
     from meridianatc.atc import vectors as vec
     from meridianatc.atc.arrival import _height_recovery_vector
     from meridianatc.atc.final import Final
@@ -1442,9 +1442,10 @@ def test_re_established_high_or_far_stays_blocked(_no_final_data):
 
 
 def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
-    """Too high used to be circular: recovery changed the vector before the
-    same-leg step-down gate could run, so no descent was ever issued. Height
-    recovery first descends on the heading the aircraft already has."""
+    """The Salzburg TBM failure was circular: too high triggered a recovery
+    vector, the recovery changed the leg before the same-leg step-down gate
+    could run, and no descent was ever issued. Height recovery must first
+    descend on the heading the aircraft already has."""
     import meridianatc.atc.arrival as arrival
     from meridianatc.atc import vectors as vec
     from meridianatc.atc.final import Final
@@ -1495,13 +1496,17 @@ def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
 
 
 def test_a_close_final_reentered_far_too_high_positions_again():
-    """A missed-approach re-entry can cross the centreline close in while
-    still thousands of feet high. Centreline geometry alone is not a final:
-    there must be a flyable descent left before final guidance owns it."""
+    """The EBSP no-sim chain climbed away from a missed approach, turned
+    back onto the centreline only a mile out still 2,200 ft above the
+    field, and then crossed the threshold hundreds high on every circuit.
+    Centreline geometry alone is not a final: there must be a flyable
+    descent path from here."""
     fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
                              track=29.0, side_nm=0.0)
-    state.altitude_ft = 2530.0
-    state.altitude_agl_ft = 2220.0
+    state.altitude_ft = 310.0 + 2200.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 2200.0
+    state.distance_to = lambda lat, lon: 1.0
     fo._into_wind = lambda state, heading: heading
     fo._magnetic = lambda heading, state: heading
 

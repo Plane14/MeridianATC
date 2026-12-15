@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import time
 
 from ._shared import (
     AutonomousPhase,
@@ -9,7 +10,6 @@ from ._shared import (
     capabilities,
     random,
     real_adapter,
-    time,
 )
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ class PhasesGroundMixin:
             # where it is already on would switch it off.
             if not getattr(state, "seatbelt_sign", False):
                 d.seatbelts(True)
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._goto_sub("checklist")
 
         elif sub == "checklist":
@@ -182,7 +182,7 @@ class PhasesGroundMixin:
         if sub == "engines":
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             out, seen = self._engines_out(state)
             if out or not seen:
                 adapter = real_adapter(d)
@@ -198,25 +198,41 @@ class PhasesGroundMixin:
                     self.state.engines_started_at = now
                     self.state.start_asked_at = now
                 else:
-                    # No clock gives up on a start: a model that needs
-                    # its own event or a cold-soaked engine is cranked
-                    # until it lights -- said once, retried below.
+                    # The start is asked every pass, not on a thirty-
+                    # second clock: the cranking itself is metered by
+                    # the duty cycle inside it, and a starter command
+                    # the simulator expires in seconds only stays on
+                    # for the renewing pass. A model that needs its own
+                    # event or a cold-soaked engine is still cranked
+                    # until it lights -- said once, below.
+                    self._start_engines(state)
                     self._phase_overdue(
                         "start", now - self.state.engines_started_at,
                         self.ENGINE_START_TIMEOUT,
                         "Engine start is taking a while; still trying")
-                    if now - self.state.start_asked_at > 30.0:
-                        # The re-ask owes only the engines still out: a
-                        # twin whose second engine never lit is cranked
-                        # again, not errored into a one-engine taxi.
-                        self._start_engines(state)
-                        self.state.start_asked_at = now
             else:
+                # The episode is over: the cranking bookkeeping is the
+                # episode's, and a restart years of taxi later must not
+                # inherit the attempts the departure spent.
+                self.state.crank_attempts = 0
+                self.state.crank_engaged = False
+                self.state.crank_cycle_at = 0.0
+                if getattr(self, "_crank_throttle_cracked", False):
+                    # The crack's cleanup lives in _start_engines' own
+                    # completion pass, but the phase leaves this sub
+                    # through here -- one tick earlier -- so the cleanup
+                    # never runs and the crack stays written: the live
+                    # Baron rolled across the ELLX apron at eighteen
+                    # knots on a quarter throttle on both engines, and
+                    # the pushback failsafe quite correctly refused the
+                    # wreck that was already moving.
+                    d.throttle(0.0)
+                    self._crank_throttle_cracked = False
                 self._goto_sub("after_start")
 
         elif sub == "after_start":
             self._run_checklist_for_phase("after_start")
-            d.parking_brake(True)  # set for the push
+            self._ground_brake(state, True)  # set for the push
             self._goto_sub("request")
 
         elif sub == "request":
@@ -321,14 +337,18 @@ class PhasesGroundMixin:
                 moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
                 planned = max(12.0, float(
                     getattr(self.state, "push_distance_m", 0.0) or 0.0))
+                # The elapsed cap is a broken-tug backstop, not a pace
+                # requirement: a native tug walking a push-and-start with
+                # the flight deck's pauses can genuinely take minutes, so
+                # it waits the pushback window like everything else.
                 failsafe = (gs > 8.0
-                            or (moved_at and now - moved_at > 90.0)
-                            or self._sub_age() > 120.0
+                            or (moved_at and now - moved_at > 240.0)
+                            or self._sub_age() > 300.0
                             or travelled > max(80.0, planned * 2.0))
                 if failsafe:
                     self.state.push_stop_sent = True
                     self.director.pushback_stop()
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                     self._emit("warning",
                                "Pushback rejected: excessive speed or travel",
                                "autonomous.pushback.failsafe")
@@ -354,7 +374,7 @@ class PhasesGroundMixin:
                     and now - self.state.still_since > 5.0:
                 clear, _why = self._stand_clear()
                 if clear:
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                     self._goto_sub("taxi")
                     self._transition(AutonomousPhase.TAXI_OUT)
                     return
@@ -377,8 +397,14 @@ class PhasesGroundMixin:
                 # tug that never came; ``being_pushed`` and ``attached``
                 # both say it is physically there, so they wait as long
                 # as they say so.
-                stale = coming and not attached and self._sub_age() > 150.0
-                if not attached and not coming and self._powerout_possible(state):
+                stale = coming and not attached and self._sub_age() > 300.0
+                # The powerout is the answer to a tug that is not
+                # coming, not a race against one that is: a dispatch
+                # gets its first half minute to attach or move before
+                # the stand's own power is even considered. X-Plane
+                # 12.4's dead service is taken over by the plugin
+                # inside that window.
+                if not attached and not coming                         and self._sub_age() > 30.0                         and self._powerout_possible(state):
                     self._emit("info", "Powering out of the stand",
                                "autonomous.pushback.powerout")
                     self._goto_sub("taxi")
@@ -398,15 +424,28 @@ class PhasesGroundMixin:
                     # stays on. The request event is a toggle, so asking
                     # again while a tug is coming would cancel it -- the
                     # wait is simply kept, brakes held.
-                    d.parking_brake(True)
+                    self._ground_brake(state, True)
                 elif stale:
                     # A dispatch flag can be left behind by a spawn that
                     # failed. The crew does not abandon the flight on that
                     # evidence: the dead dispatch is cancelled and the next
-                    # pass is free to call the tug again.
+                    # pass is free to call the tug again. After the second
+                    # dead dispatch in a row the evidence has changed: the
+                    # tug service itself is not coming (X-Plane 12.4's
+                    # native service never attaches at all), and a crew
+                    # whose stand allows it takes the powerout rather than
+                    # sit on the numbers of a tug that does not exist.
                     self.director.pushback_stop()
                     self.state.sub_entered_at = now
                     self.state.push_retries = 0
+                    stale_count = getattr(self.state, "_push_stale_count", 0) + 1
+                    self.state._push_stale_count = stale_count
+                    if stale_count >= 2 and self._powerout_possible(state):
+                        self._emit("info", "Powering out of the stand",
+                                   "autonomous.pushback.powerout")
+                        self._goto_sub("taxi")
+                        self._transition(AutonomousPhase.TAXI_OUT)
+                        return
                 else:
                     # A call on the frequency is repeated with patience,
                     # not streamed. An answered call is finished being a
@@ -547,18 +586,19 @@ class PhasesGroundMixin:
         out, seen = self._engines_out(state)
         if seen and not out:
             return True
-        d = self.director
-        d.parking_brake(True)
+        self._ground_brake(state, True)
         self._stop(state)
         if self.state.engines_started_at == 0.0:
-            self._start_engines(state)
             self.state.engines_started_at = now
             self.state.start_asked_at = now
             self._emit("info", "Engines cold at the runway; starting",
                        "autonomous.departure.cold_start")
-        elif now - self.state.start_asked_at > 30.0:
-            self._start_engines(state)
-            self.state.start_asked_at = now
+        # Every pass, exactly as the pushback phase does it: X-Plane
+        # releases the spring-loaded starter 2.5 s after the last write,
+        # so a crank renewed every 30 s is 2.5 s of cranking in each
+        # half-minute -- the four attempts then exhaust without the
+        # engine ever having turned at combustion speed for a second.
+        self._start_engines(state)
         return False
 
     def _phase_holding_short(self, state, now: float) -> None:
@@ -674,21 +714,27 @@ class PhasesGroundMixin:
         fuel_gal = float(getattr(state, "fuel_total_gal", 0.0) or 0.0)
         if fuel_gal <= 0.0:
             return True
-        # A crew does not sign for the bare legal minimum: it fuels the
-        # aeroplane to the dispatch figure first -- the leg, the diversion
-        # and the reserve. Only a leg the airframe cannot physically carry
-        # is refused outright.
+        # A crew does not sign for the bare legal minimum: they fuel the
+        # aeroplane to the dispatch figure -- the leg, the diversion, the
+        # reserve -- and only a leg the airframe cannot physically carry
+        # is refused. The live Baron maydayed two minutes after takeoff
+        # because the sim loaded a hundred gallons against a
+        # hundred-and-thirteen-gallon leg, and the departure check waved
+        # it through with a hair over the leg-and-reserve floor.
         capacity = float(getattr(state, "fuel_capacity_gal", 0.0) or 0.0)
-        floor = needed["leg_gal"] + needed["reserve_gal"]
-        if capacity > 0.0 and capacity < floor:
+        if capacity > 0.0 and capacity < needed["leg_gal"]                 + needed["reserve_gal"]:
             self._set_error(
                 f"Not enough fuel capacity: {capacity:.0f} gal for a "
-                f"leg needing {floor:.0f} with the reserve")
+                f"leg needing {needed['leg_gal'] + needed['reserve_gal']:.0f} "
+                "with the reserve")
             return False
-        # A leg priced anywhere near the tanks is not fuelled exactly to
-        # the estimate: the estimate is a planning number and the margin
-        # is the fuel. Short legs get a modest margin over dispatch; long
-        # ones fill what the airframe carries.
+        # A crew facing a leg priced anywhere near the tanks does not
+        # fuel to the figure: they fill them. The estimate is a planning
+        # number with the weather and the routing folded flat -- the live
+        # Baron was written exactly its computed need, a hundred and four
+        # gallons, and the reality of the leg was worse than the
+        # estimate, which is what estimates are. Fuelling to the figure
+        # designs the mayday in; the margin IS the fuel.
         target = needed["total_gal"]
         if capacity > 0.0 and target > capacity * 0.35:
             target = capacity
@@ -707,13 +753,13 @@ class PhasesGroundMixin:
                 # The write is on its way to the gauges: hold the
                 # departure for the tanks to say so.
                 return False
+        floor = needed["leg_gal"] + needed["reserve_gal"]
         if fuel_gal < floor:
             self._set_error(
                 f"Not enough fuel: {fuel_gal:.0f} gal for a leg needing "
                 f"{needed['total_gal']:.0f} with the diversion")
             return False
-        if fuel_gal < needed["total_gal"] \
-                and not self.state.depart_fuel_warned:
+        if fuel_gal < needed["total_gal"]                 and not self.state.depart_fuel_warned:
             self.state.depart_fuel_warned = True
             alt = needed.get("alternate")
             self._emit("info",
@@ -801,7 +847,7 @@ class PhasesGroundMixin:
                 # chain flag belongs only to the fallback where the route
                 # never finished; it must not skip every later pushback.
                 self.state.parked_off_stand = False
-                self.director.parking_brake(True)
+                self._ground_brake(state, True)
                 self._transition(AutonomousPhase.PARKED)
 
         if self.session.phase == Phase.PARKED:
@@ -829,7 +875,7 @@ class PhasesGroundMixin:
                         return
                     self._stop(state)
                     return
-                self.director.parking_brake(True)
+                self._ground_brake(state, True)
                 self.state.parked_off_stand = True
                 self._emit("info", "Parked where it stands: the stand "
                            "route never finished" if has_path else
@@ -839,7 +885,7 @@ class PhasesGroundMixin:
 
     def _phase_parked(self, state, now: float) -> None:
         """At parking position: the shutdown checklist, then the sequence."""
-        self.director.parking_brake(True)
+        self._ground_brake(state, True)
         if not getattr(self.state, "chocks_installed", False):
             self.director.install_chocks()
             self.state.chocks_installed = True

@@ -414,6 +414,11 @@ class XPNativeTraffic(XPlaneTraffic):
                 f"{_POSITION}/plane{slot}_{ref}")
 
     def _send_roster(self, roster, now):
+        if now - getattr(self, "_logged_at", 0.0) > 30.0:
+            self._logged_at = now
+            log.info("native roster: %d aircraft, %d slotted, capable=%s",
+                     len(roster), len(self._slots),
+                     self._status.get("native_cap"))
         exclusive = bool(self.exclusive)
         if (roster == self._roster and exclusive == self._exclusive_sent
                 and now - self._roster_at < self.HELLO_EVERY_S):
@@ -423,7 +428,7 @@ class XPNativeTraffic(XPlaneTraffic):
                           "op": op,
                           "lat": pos[0], "lon": pos[1],
                           "alt": pos[2], "hdg": pos[3], "gs": pos[4],
-                          "vs": pos[5], "gnd": pos[6]}
+                          "vs": pos[5], "gnd": pos[6], "trk": pos[7]}
                          for slot, ident, tcode, op, pos in roster]}
         if exclusive:
             packet["exclusive"] = True
@@ -433,6 +438,9 @@ class XPNativeTraffic(XPlaneTraffic):
             self._exclusive_sent = exclusive
 
     def sync(self, positions, now=None):
+        if positions is not None and time.monotonic() - getattr(self, "_sync_logged_at", 0.0) > 30.0:
+            self._sync_logged_at = time.monotonic()
+            log.info("native sync offered: %d positions", len(positions))
         to_subscribe = []
         to_write = []
         pilot_jobs = []
@@ -463,6 +471,11 @@ class XPNativeTraffic(XPlaneTraffic):
                                 if s not in taken)
                     self._slots[ident] = slot
                     self._assigned_at[ident] = now
+                    # The source serialises its own lock; taking it while
+                    # this lock is held deadlocks against the control
+                    # writes that hold the source lock and ring this one.
+                    # Everything the source is asked for is collected
+                    # here and asked after the lock is released.
                     to_subscribe.append(slot)
                 if slot is None:
                     continue
@@ -474,7 +487,26 @@ class XPNativeTraffic(XPlaneTraffic):
                            _number(position.get("heading", 0.0), -1000, 1000) % 360,
                            _number(position.get("ground_speed_kt", 0.0), 0, 1200),
                            _number(position.get("vertical_rate_fpm", 0.0), -30000, 30000),
-                           bool(position.get("on_ground", True)))
+                           bool(position.get("on_ground", True)),
+                           # The reckoning moves the aeroplane along its
+                           # track over the ground, not its nose: in the
+                           # air the wind triangle makes the two differ.
+                           # On the ground there is no wind triangle, but
+                           # the taxi bookkeeping does not keep a track,
+                           # so the heading stands in -- save two cases:
+                           # a pushback moves backwards, and a live
+                           # aeroplane's track is the feed's own, kept
+                           # for tarmac as much as for the sky.
+                           _number((position.get("heading", 0.0) + 180.0)
+                                   if position.get("on_ground", True)
+                                   and position.get("source") != "live"
+                                   and position.get("intent") == "pushing back"
+                                   else position.get("heading", 0.0)
+                                   if position.get("on_ground", True)
+                                   and position.get("source") != "live"
+                                   else position.get("track",
+                                                     position.get("heading", 0.0)),
+                                   -1000, 1000) % 360)
                 except (ValueError, TypeError, KeyError):
                     pos = None
                 if pos is None:
@@ -541,6 +573,11 @@ class XPNativeTraffic(XPlaneTraffic):
             # waits through before admitting a callsign to the frequency.
             self._wanted = wanted
 
+        # Every interaction with the telemetry source happens here, with
+        # no lock of this object's held: the source serialises its own
+        # lock per call, and the control path reaches this object's lock
+        # while already holding the source's -- the two made a deadlock
+        # of the first sync that ever ran long enough to meet itself.
         if self.source is not None:
             for slot in to_subscribe:
                 try:

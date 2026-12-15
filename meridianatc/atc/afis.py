@@ -451,6 +451,9 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
                 # Not a landing clearance -- an AFIS cannot issue one --
                 # but "land at your discretion" is the authority the
                 # autonomous state machine must treat as the release.
+                # Without it an AFIS arrival went around on every final
+                # while the information frequency repeated the correct
+                # discretionary landing advice.
                 session.cleared_landing = True
             text = (p.afis_runway_occupied(aircraft, traffic) if occupied
                     else p.afis_land(aircraft, weather))
@@ -513,7 +516,8 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
             # Not a clearance -- an AFIS cannot issue one -- but the
             # discretion is the authority to take the runway once lined
             # up. Internally that is the same release a CTAF self-
-            # announcement creates.
+            # announcement creates; without it the FO lined up and then
+            # asked ready-for-departure for ever.
             session.cleared_takeoff = True
             session.cleared_takeoff_at = time.monotonic()
             decision("afis", wind_from=weather.wind_from or None,

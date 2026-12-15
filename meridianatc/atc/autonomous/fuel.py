@@ -86,16 +86,21 @@ class FuelMixin:
         from .. import aircraft_class as ac
         flow = float(getattr(state, "est_fuel_flow_pph", 0.0) or 0.0)
         if flow > 0.0 and not estimate:
-            # The projection prices the settled cruise burn, not this
-            # second's needle: climb-out power held into the level-off is
-            # not what the rest of the leg burns. Seed at the book figure
-            # where the type publishes one, then settle asymmetrically --
-            # quickly for the real reduction of a falling needle, slowly
-            # for the transient of a rising one.
+            # What the projection must price is the settled cruise burn,
+            # not this second's needle: a low-level overpowered climb-out
+            # or a speed the autothrottle has not caught yet both read
+            # far above what the rest of the leg will burn, and the live
+            # Baron maydayed a full tank two minutes after takeoff for
+            # exactly that. The exponential average carries the figure
+            # past the transient; two and a half minutes constant is the
+            # slow end of a power reduction settling.
             now = time.monotonic() if now is None else now
             ema = float(getattr(self, "_flow_ema", 0.0) or 0.0)
             last = float(getattr(self, "_flow_ema_at", 0.0) or 0.0)
             if ema <= 0.0:
+                # Seed at the book figure where the type publishes one,
+                # not the transient needle: the first airborne reading
+                # is takeoff power almost everywhere.
                 try:
                     book = float(getattr(self.performance,
                                          "cruise_fuel_pph", 0.0) or 0.0)
@@ -103,6 +108,12 @@ class FuelMixin:
                     book = 0.0
                 ema = book if book > 0.0 else flow
             elif now > last:
+                # Asymmetric settling: a falling needle is a power
+                # reduction, real within seconds of the levers moving --
+                # the projection should heal at that pace. A rising one
+                # is almost always a transient -- climb power held into
+                # the level-off, a speed the autothrottle has not caught
+                # -- so it is admitted slowly.
                 constant = 20.0 if flow < ema else 150.0
                 alpha = min(1.0, (now - last) / constant)
                 ema += (flow - ema) * alpha
@@ -113,8 +124,11 @@ class FuelMixin:
             return flow
         if flow > 0.0 and not getattr(state, "on_ground", True):
             # Airborne the settled needle is the honest figure even for
-            # an estimate. On the ground it is idle flow, and pricing the
-            # leg at idle is how a crew is cleared into a fuel emergency.
+            # an estimate. On the ground it is the idle flow, and pricing
+            # a five-hundred-mile leg at idle is how the live Baron was
+            # cleared to depart a hundred-gallon load against a
+            # hundred-and-thirteen-gallon leg: the estimate exists for
+            # the dispatch desk, not the tarmac needle.
             return flow
         # 0 is a real answer -- a piston, eighty pounds an hour -- and
         # ``or -1`` used to fold it into "unknown", which is the airliner

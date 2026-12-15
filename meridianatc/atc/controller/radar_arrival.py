@@ -116,6 +116,13 @@ class RadarArrivalMixin:
                     return False
                 if source == "db":
                     return None
+                if kind in ("ILS", "VOR"):
+                    # The approaches already told this end's navaid apart:
+                    # their verdict stands even where the scan could not
+                    # name the transmitter (the apt.dat ends carry no
+                    # idents, so without this the no-sim selector read
+                    # every confirmed localizer as absent).
+                    return kind == "ILS"
                 if not navaid:
                     return False
                 return {"ILS": True, "VOR": False}.get(kind)

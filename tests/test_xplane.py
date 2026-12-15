@@ -407,12 +407,15 @@ def test_fuel_selector_enum(xp, xp_value, msfs):
 
 
 def test_fuel_selector_write_translates(xp):
+    # The cockpit2 selector datarefs are re-derived by the fuel system
+    # every frame, so writes vanish: the translation is the panel
+    # commands, which move the physical lever.
     server, link = xp
     assert link.connect()
     assert link.set_variable("FUEL TANK SELECTOR:1", 2)   # SimConnect left
-    eventually(lambda: (DATAREFS["fuel_selector"][0], 1) in server.writes)
+    eventually(lambda: "sim/fuel/fuel_selector_lft" in server.commands)
     assert link.set_variable("FUEL TANK SELECTOR:1", 1)   # SimConnect all
-    eventually(lambda: (DATAREFS["fuel_selector"][0], 4) in server.writes)
+    eventually(lambda: "sim/fuel/fuel_selector_all" in server.commands)
 
 
 def test_autopilot_falls_back_to_servos(xp):

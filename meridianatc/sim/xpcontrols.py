@@ -43,6 +43,8 @@ MODES = {
 READS = {"control:" + mode[0]: AP + mode[0] for mode in MODES.values()}
 READS["control:autothrottle"] = AP + "autothrottle_enabled"
 READS["control:ap_on"] = AP + "autopilot_on"
+READS["control:fuel_selector_left"] = "sim/cockpit2/fuel/fuel_tank_selector_left"
+READS["control:fuel_selector_right"] = "sim/cockpit2/fuel/fuel_tank_selector_right"
 
 # name: (path, minimum, maximum, scale)
 VARIABLES = {
@@ -127,6 +129,10 @@ LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
+# The input channels each stick override hands to whoever latched it. The
+# rewrite loops (the plugin's per-frame reapplication, the Web API's sticky
+# rebroadcast) must stop re-applying them once the flag is released, or the
+# released pedals stay frozen at the last value the FO wrote.
 DIRECT_HEADING = "sim/flightmodel2/controls/heading_ratio"
 OVERRIDE_CHANNELS = {
     "override_joystick_heading": ("sim/joystick/yoke_heading_ratio", DIRECT_HEADING),
@@ -229,11 +235,31 @@ class XPlaneControls:
         source._dref(OVR + flag, 0)
 
     def _latch_override(self, flag: str) -> None:
+        if flag == "override_artstab" and getattr(self, "_xplane_artstab_flies", False):
+            # A bare-airframe rotorcraft whose gains Meridian wrote itself
+            # WANTS X-Plane's frame-rate loop in the cascade; overriding
+            # artstab here would switch the inner loop back off while the
+            # outer loop believes it exists.
+            return
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
         # Artificial stability is not latched here merely because a
         # joystick axis is: fixed-wing models rarely use it, while the
         # helicopter's cyclic path below takes explicit control of it.
+
+    def enable_xplane_artstab(self) -> None:
+        """Hand the artificial-stability channel back to X-Plane's own loop.
+
+        The default cyclic path overrides artstab because an equipped
+        airframe's augmentation is additive with the FO's own feedback.
+        A bare airframe is the opposite case: the gains Meridian writes
+        are the ONLY frame-rate damping the cascade has, and the override
+        that silences them is the difference between an inner loop and
+        none.
+        """
+        self._xplane_artstab_flies = True
+        self._latched_overrides.discard("override_artstab")
+        self.source._dref(OVR + "override_artstab", 0)
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:
@@ -467,6 +493,55 @@ class XPlaneControls:
             return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
         if name == "AUTOPILOT THROTTLE ARM":
             return value in (0, 1) and (self._arm_autothrottle() if value else self._autothrottle(-1))
+        if name.startswith("FUEL TANK SELECTOR:"):
+            try:
+                index = int(name.rsplit(":", 1)[1]) - 1
+            except ValueError:
+                return False
+            if not (0 <= index < 16):
+                return False
+            # The cockpit2 selector datarefs are labelled writable but
+            # the fuel system re-derives them every frame, so writes
+            # silently vanish -- the live Baron cranked a full day of
+            # attempts with the selector physically closed, fuel flow
+            # exactly zero, because this SimConnect variable used to
+            # fall through unhandled. The panel commands do move the
+            # lever: the live probe opened both sides with them and the
+            # engines fired within one crank window.
+            side = ("sim/cockpit2/fuel/fuel_tank_selector_left",
+                    "sim/cockpit2/fuel/fuel_tank_selector_right")[index % 2] \
+                if getattr(self.source, "_values", None) is not None else None
+            current = 0
+            if side:
+                with self.source._lock:
+                    current = int(self.source._values.get(side, 0) or 0)
+            if value:
+                # Fire the asked side's command unconditionally: a
+                # click at the detent already selected is absorbed
+                # (verified live: repeated firing held the position),
+                # so the re-asks a tank switch depends on are safe,
+                # while a closed selector opens and a wrong-side
+                # selection corrects. SimConnect's positions are
+                # 1 all, 2 left, 3 right.
+                if int(value) == 3:
+                    return self.source._command("sim/fuel/fuel_selector_rgt")
+                if int(value) == 1:
+                    # The UDP command write cannot know whether the
+                    # airframe carries ALL/BOTH, so both go out in
+                    # order: the left detent opens every feeding
+                    # selector, and where ALL exists it answers last
+                    # and wins -- exactly what a both-tanks checklist
+                    # means, harmless where it does not exist. The
+                    # verdict is the feeding click's, not the optional
+                    # one's: an airframe without ALL has not failed
+                    # the write.
+                    ok = self.source._command("sim/fuel/fuel_selector_lft")
+                    self.source._command("sim/fuel/fuel_selector_all")
+                    return ok
+                return self.source._command("sim/fuel/fuel_selector_lft")
+            if not current:
+                return True
+            return self.source._command("sim/fuel/fuel_selector_off")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1
@@ -622,15 +697,16 @@ class XPlaneControls:
                 value %= 360
             return self.set_variable(variable, value)
         if name == "PARKING_BRAKE_SET" and value in (0.0, 1.0):
-            # X-Plane 12.2's brake model is hydraulic on some aircraft:
-            # writing the legacy ratio can fight the pressure-holding
-            # valve. The documented command sequences pressure and the
-            # valve correctly; the legacy write remains only for old
-            # simulators that predate those commands.
-            if source.version is None or source.version >= 120200:
-                return source._command(
-                    "sim/flight_controls/park_brake_set" if value
-                    else "sim/flight_controls/park_brake_release")
+            # X-Plane 12.2's brake model is hydraulic on some aircraft,
+            # and on a trapped-pressure system the park_brake_set /
+            # release commands are dead letters: probed live on the 12.4.4
+            # Baron, neither the commands nor a write of the legacy
+            # ratio ever released a brake the accumulator was holding --
+            # the aeroplane then taxied at 60-80% throttle fighting its
+            # own brakes and cooked the cylinders past redline. The
+            # cockpit2 ratio, written directly, engages and releases
+            # cleanly every time, pressure or no; that is the write the
+            # commands were preferred over, and the preference was wrong.
             return source.set_variable("BRAKE PARKING POSITION", value)
         if name in ("PITOT_HEAT_ON", "PITOT_HEAT_OFF"):
             # The single heat event is the checklist's "the pitot heat",
@@ -681,6 +757,12 @@ class XPlaneControls:
             # without it loses to the pilot's hardware the same frame.
             self._latch_override(flag)
             if "RUDDER" in name:
+                # The heading axis is the one channel the roll cannot
+                # lose: the joystick path alone leaves the flight
+                # model's own clipping and the hardware mixer in the
+                # way, and the live Baron's pedals never answered at
+                # speed. The flight model's own channel is written with
+                # it exactly as the rotorcraft tail rotor already is.
                 stick = source._dref(JSTICK + axis, ratio)
                 direct = source._dref(DIRECT_HEADING, ratio)
                 return stick or direct

@@ -973,12 +973,12 @@ def test_takeoff_roll_directional_control_damps_yaw_rate_directly():
         indicated_airspeed_kt=70.0, throttle_pct=100.0,
         engine_type=0, engine_count=2, prop_rotation_dirs=(1.0, 1.0))
 
-    flight._turn_rate = lambda hdg: 0.0
+    flight._roll_yaw_rate = lambda hdg: 0.0
     pedal = flight._takeoff_directional(state, 157.0, 70.0)
     assert pedal > 0.0
 
-    flight._takeoff_pedal_out = 0.0
-    flight._turn_rate = lambda hdg: 10.0
+    flight._roll_integral = 0.0
+    flight._roll_yaw_rate = lambda hdg: 10.0
     pedal = flight._takeoff_directional(state, 157.0, 70.0)
     assert pedal < 0.0
 

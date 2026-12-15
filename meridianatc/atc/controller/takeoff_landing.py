@@ -437,6 +437,10 @@ class TakeoffLandingMixin:
         session.held_for_landing = ""
         session.held_for_departure_release = False
         session.conditional_lineup_behind = ""
+        # A fresh clearance after a cancel settles the flag it left, the
+        # same as the proactive release does: without this the crew of a
+        # departure cancelled for traffic and then re-cleared on its own
+        # ready call sat on the numbers obeying a spent cancel forever.
         session.takeoff_cancelled = False
         session.cleared_takeoff = True
         session.cleared_takeoff_at = time.monotonic()

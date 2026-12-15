@@ -99,3 +99,16 @@ def test_opening_correction_is_rate_limited_during_pull_in():
     assert second.throttle < 0.50
     later = governor.update(0.45, 94.0, 5.0, collective_pct=60.0)
     assert later.throttle <= 0.65
+
+def test_collective_feedforward_starts_at_flat_pitch_not_mid_stick():
+    """The R22 liftoff band is in the thirties. Referencing feedforward
+    to 50% subtracted power exactly as blade pitch was added."""
+    gov = RotorSpeedGovernor(target_pct=100.0, min_pct=95.0,
+                             max_pct=104.0, deadband_pct=2.0,
+                             proportional=0.0, trim_rate=0.0,
+                             feedforward=0.02)
+    flat = gov.update(0.45, 100.0, 0.25, collective_pct=5.0)
+    hover = gov.update(0.45, 100.0, 0.25, collective_pct=35.0)
+    assert flat.throttle == 0.45
+    assert hover.throttle > 0.45
+

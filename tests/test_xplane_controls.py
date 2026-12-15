@@ -77,16 +77,20 @@ def test_event_commands(xp, event, command):
     eventually(lambda: peer.commands == [command])
 
 
-def test_parking_brake_uses_the_xplane_122_commands(xp):
-    """A hydraulic parking brake is pressure plus a valve, not a legacy
-    ratio write: the documented commands sequence the two correctly."""
+def test_parking_brake_writes_the_cockpit2_ratio_on_xplane_122(xp):
+    """The documented park-brake commands are dead letters on a
+    trapped-pressure hydraulic system: probed live on the 12.4.4 Baron,
+    neither command nor the legacy ratio write ever released a brake the
+    accumulator was holding, while the cockpit2 ratio engages and
+    releases cleanly every time."""
     peer, source = xp
     source.version = 120200
     assert source._send(b"PARKING_BRAKE_SET", 1)
     assert source._send(b"PARKING_BRAKE_SET", 0)
-    eventually(lambda: peer.commands == [
-        "sim/flight_controls/park_brake_set",
-        "sim/flight_controls/park_brake_release"])
+    eventually(lambda: (
+        "sim/cockpit2/controls/parking_brake_ratio", 1.0) in peer.writes
+        and ("sim/cockpit2/controls/parking_brake_ratio", 0.0)
+        in peer.writes)
 
 
 def test_parking_brake_legacy_write_before_xplane_122(xp):
@@ -333,6 +337,9 @@ def test_center_controls_releases_every_override(xp):
 
 
 def test_center_controls_centres_the_direct_rudder_before_release(xp):
+    # The fixed-wing rudder writes the flight model's own heading channel
+    # beside the stick; centring must zero it too, or the plugin's
+    # per-frame reapplication holds the last pedal into the handback.
     peer, source = xp
     assert source._send(b"AXIS_RUDDER_SET", 8000)
     assert source._send(b"CENTER_AILER_RUDDER", 0)
@@ -690,6 +697,8 @@ def test_helicopter_collective_uses_the_native_all_engines_handle(xp):
     # A helicopter collective is the native input handle. Overriding prop
     # pitch bypasses both X-Plane's rotor governor and the model's
     # collective-to-tail-rotor mixing.
+    # Releasing a stale override is required before the native handle can
+    # work; the invariant is that the override is never latched back on.
     assert writes.get("sim/operation/override/override_prop_pitch", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
                    for path in writes)
@@ -706,6 +715,8 @@ def test_helicopter_throttle_is_the_native_condition_lever(xp):
                            for path, _ in peer.writes))
     writes = dict(peer.writes)
     assert writes[act + "throttle_ratio_all"] == pytest.approx(8192 / 16383.0)
+    # A stale fixed-wing throttle override must be released before the
+    # native governor can own the condition lever; it is never relatched.
     assert writes.get("sim/operation/override/override_throttles", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
                    for path in writes)

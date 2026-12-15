@@ -713,14 +713,13 @@ class CirclingMixin:
                     # Closure over the ground, not per wall-clock second:
                     # under simulator time acceleration the radio-height
                     # drop per real second is multiplied while the vertical
-                    # speed still reads per simulated minute, so wall-clock
-                    # subtraction invents rising terrain on a flat final.
+                    # speed still reads per simulated minute, so the old
+                    # subtraction invented rising terrain on every flat final.
                     travelled_nm = auto_nav.haversine_nm(
                         last_lat, last_lon, state.latitude, state.longitude)
-                    speed_kt = float(
-                        getattr(state, "ground_speed_kt", 0.0)
-                        or getattr(state, "indicated_airspeed_kt", 0.0)
-                        or 0.0)
+                    speed_kt = float(getattr(state, "ground_speed_kt", 0.0)
+                                     or getattr(state, "indicated_airspeed_kt", 0.0)
+                                     or 0.0)
                     if travelled_nm > 0.012 and speed_kt > 20.0:
                         minutes = travelled_nm / speed_kt * 60.0
                         drop_fpm = (last_ft - terrain) / minutes
@@ -736,7 +735,7 @@ class CirclingMixin:
                     travelled_nm = auto_nav.haversine_nm(
                         last_lat, last_lon, state.latitude, state.longitude)
                 # Keep one reference long enough for a usable horizontal
-                # gradient. Replacing it every tick measures timer and
+                # gradient. Replacing it every tick measured only timer and
                 # quantisation noise, especially in a slow light aeroplane.
                 if not last_at or travelled_nm > 0.012 or now - last_at >= 5.0:
                     self.state.terrain_last_ft = terrain

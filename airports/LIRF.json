@@ -1,7 +1,7 @@
 {
  "format": 1,
  "ident": "LIRF",
- "read_at": 1795899439.4710004,
+ "read_at": 1797170754.5993814,
  "runways": [
   {
    "ident": "LIRF",
@@ -28,7 +28,9 @@
    "le_displaced_ft": 0.0,
    "he_displaced_ft": 0.0,
    "le_closed": false,
-   "he_closed": false
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
   },
   {
    "ident": "LIRF",
@@ -55,7 +57,9 @@
    "le_displaced_ft": 0.0,
    "he_displaced_ft": 0.0,
    "le_closed": false,
-   "he_closed": false
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
   },
   {
    "ident": "LIRF",
@@ -63,7 +67,7 @@
    "he_ident": "25",
    "length_ft": 10452.206131220762,
    "width_ft": 147.637795275,
-   "surface": "",
+   "surface": "ASP",
    "lighted": true,
    "closed": false,
    "le_lat": 41.7996591,
@@ -82,7 +86,9 @@
    "le_displaced_ft": 977.69028871,
    "he_displaced_ft": 0.0,
    "le_closed": false,
-   "he_closed": false
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
   }
  ]
 }

@@ -36,6 +36,22 @@ class LoopMixin:
             # learning, and timers until live frames resume.
             return
         if getattr(state, "crashed", False):
+            import time as _time
+            now_mono = _time.monotonic()
+            first_at = getattr(self, "_first_tick_mono", None)
+            if first_at is None:
+                self._first_tick_mono = now_mono
+                first_at = now_mono
+            settled = now_mono - first_at > 10.0                 and now_mono - getattr(self, "_reloc_mono", 0.0) > 10.0
+            if not settled:
+                # X-Plane does not reliably clear has_crashed across a
+                # flight reload: a chain born in the seconds after one
+                # inherits the wreckage flag of the flight that died and
+                # condemns itself at birth -- exactly what killed the
+                # first post-stall validation chain four seconds in.
+                # Crash evidence only counts once the flight has been
+                # alive long enough to have crashed on its own.
+                return
             # A crash is terminal evidence, not a landing or a state to keep
             # flying through. X-Plane may reset the airframe afterwards, but
             # that reset is a new flight rather than a recovery by this one.
@@ -45,6 +61,8 @@ class LoopMixin:
             self._emit("error", self._disabled_reason, "autonomous.crashed")
             return
         if getattr(state, "relocated", False):
+            import time as _time
+            self._reloc_mono = _time.monotonic()
             for pid in getattr(self, "_pids", {}).values():
                 pid.reset(pid.output)
             self._steer_last_hdg = None
@@ -84,6 +102,25 @@ class LoopMixin:
 
         now = time.monotonic()
         self._log_telemetry(state, now)
+        # The chain's silent wedges cost hours of validation because a
+        # stopped aircraft is invisible from outside: the radio log keeps
+        # talking while the aeroplane never moves. Once a minute the loop
+        # says plainly where it is, what it is doing, and how fast -- the
+        # first evidence a frozen chain was ever asked for.
+        last_beat = getattr(self, "_state_beat_at", 0.0)
+        if now - last_beat >= 60.0:
+            self._state_beat_at = now
+            log.warning(
+                "chain: phase=%s sub=%s gs=%.1fkt lat=%.5f lon=%.5f "
+                "parkbrake=%s trap=%s thr=%.2f",
+                getattr(self.state, "phase", None),
+                getattr(self.state, "sub", None),
+                getattr(state, "ground_speed_kt", 0.0) or 0.0,
+                getattr(state, "latitude", 0.0) or 0.0,
+                getattr(state, "longitude", 0.0) or 0.0,
+                getattr(state, "parking_brake", None),
+                getattr(state, "parking_brake_trap", None),
+                (getattr(state, "throttle_pct", 0.0) or 0.0) / 100.0)
 
         # A helicopter is flown by its own controller, on every pass of the
         # loop rather than the fixed-wing action interval: the cyclic,
@@ -177,7 +214,35 @@ class LoopMixin:
         # The threshold is under a knot: a tug walks the aeroplane, and two
         # knots is faster than the push ever gets.
         if self.state.phase == AutonomousPhase.PUSHBACK:
-            if (state.ground_speed_kt or 0.0) > 0.8:
+            moving = (state.ground_speed_kt or 0.0) > 0.8
+            if not moving and getattr(self.state, "push_start_lat", None):
+                # The plane-path override a plugin push travels under
+                # does not always read as ground speed -- the position
+                # is written, not integrated. Motion then is the position
+                # changing across ticks, never the displacement from the
+                # stand: a parked aeroplane keeps its displacement
+                # forever, and read that way it never stops moving.
+                try:
+                    from ...navdata.build import haversine_nm
+                    lat = float(getattr(state, "latitude", 0.0) or 0.0)
+                    lon = float(getattr(state, "longitude", 0.0) or 0.0)
+                    prev_lat = getattr(self.state, "push_prev_lat", None)
+                    prev_lon = getattr(self.state, "push_prev_lon", None)
+                    prev_at = float(getattr(self.state, "push_prev_at", 0.0) or 0.0)
+                    rate = 0.0
+                    if prev_lat is not None and now > prev_at:
+                        rate = haversine_nm(
+                            prev_lat, prev_lon, lat, lon,
+                        ) * 1852.0 / (now - prev_at)
+                    self.state.push_prev_lat = lat
+                    self.state.push_prev_lon = lon
+                    self.state.push_prev_at = now
+                    # 0.4 m/s is the same 0.8 kt the ground-speed test
+                    # uses; idle creep is a tenth of that.
+                    moving = rate > 0.4
+                except Exception:
+                    moving = False
+            if moving:
                 if not self.state.moved_since_push:
                     self.state.push_moved_at = now
                 self.state.moved_since_push = True

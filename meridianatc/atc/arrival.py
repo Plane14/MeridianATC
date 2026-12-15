@@ -380,8 +380,14 @@ class ArrivalWatch:
             return None
         if state.on_ground or session.phase.on_ground:
             return None
-        if session.emergency:
-            return None
+        # An emergency does not suspend the arrival service: it is exactly
+        # the flight that must be vectored, descended and cleared without
+        # having to ask. The baseline gate here left a declared aircraft
+        # with one vector and then silence -- the ELLX Baron flew its
+        # single divert heading for twenty-five minutes, thirty miles
+        # past the field, because nothing proactive could ever speak to
+        # it again. The reactive emergency answers still own the priority
+        # and the runway; this loop owns getting the aeroplane there.
 
         # Which field this is an arrival at. For a radar position it is the
         # one the flight is going to, and there is nothing to do without one.
@@ -989,9 +995,10 @@ class ArrivalWatch:
             # Waiting for the same vector to repeat before stepping down is
             # circular exactly here: the recovery geometry changes the leg
             # first, so the level is never issued and the height check keeps
-            # sawing base against downwind forever. Give the descent on the
-            # heading the aircraft already has; vectoring resumes once that
-            # descent is underway.
+            # sawing base against downwind forever -- the live TBM left
+            # Salzburg still at FL140 and simply flew on across Europe.
+            # Give the descent on the heading the aircraft already has;
+            # vectoring resumes once that descent is underway.
             step = self._vector_step(session, station, state, destination,
                                      leg, choice, weather, p, now)
             if step is not None:

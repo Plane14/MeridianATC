@@ -4,6 +4,11 @@
 
 namespace Meridian {
 
+// The input channels an override flag hands to whoever latched it. A write
+// of zero to the flag is the backend handing them back, and the plugin's
+// per-frame reapplication of the last value written to each must end with
+// it -- otherwise the pilot's pedals (or the next phase's autopilot) fight a
+// frozen surface the backend no longer believes it is holding.
 inline std::vector<std::string> ChannelsGovernedBy(const std::string& path) {
     static const std::string ovr = "sim/operation/override/";
     if (path.rfind(ovr, 0) != 0) return {};
@@ -28,6 +33,8 @@ inline std::string StickyBase(const std::string& path) {
     return path.substr(0, path.find('['));
 }
 
+// True when a sticky entry at ``stickyPath`` must stop being re-applied
+// because ``write`` (path, value) released the override that governs it.
 inline bool ReleasedBy(const std::string& stickyPath, const std::string& writePath,
                        double writeValue) {
     if (writeValue != 0.0) return false;

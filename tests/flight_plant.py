@@ -121,7 +121,8 @@ class Plant:
                                      * 0.05))
             drag = 1.5 * (self.ias / self.vref) ** 2 * (
                 1.0 + 0.25 * self.flaps + (0.1 if self.gear else 0.0))
-            accel = 4.0 * lever - drag - self.vs / 600.0
+            power_scale = getattr(self, "power_scale", 1.0)
+            accel = 4.0 * lever * power_scale - drag - self.vs / 600.0
             self.ias = max(0.0, self.ias + accel * dt)
             self.alt += self.vs / 60.0 * dt
             agl = self.alt - self.elev

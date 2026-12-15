@@ -1,13 +1,24 @@
 {
  "BE58": {
   "schema": 3,
-  "trims": {},
+  "trims": {
+   "taxi": 0.548995809363723
+  },
   "scales": {},
   "signs": {
-   "steer": 3
+   "steer": -5
   },
   "values": {
-   "taxi.breakaway": 0.3060342604478215
+   "taxi.breakaway": 0.40247593489920636,
+   "steer.authority.1": 21.858437659174598,
+   "steer.authority": 19.625903005434967,
+   "steer.authority.0": 15.081874316550756,
+   "brake.authority.0": 45.133706973901454,
+   "brake.authority.1": 115.70544369082057,
+   "steer.authority.3": 25.57009949693185,
+   "steer.authority.2": 27.160825286924794,
+   "rotate.pitch": 10.963447570800781,
+   "steer.authority.4": 16.00244578122714
   }
  },
  "SR22": {
@@ -20,5 +31,71 @@
    "taxi.breakaway": 0.3516802641311587,
    "brake.authority.1": 29.609966887990566
   }
+ },
+ "B738": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.016032990147829718
+  },
+  "scales": {},
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "steer.authority.0": 25.49202022559309,
+   "steer.authority": 25.492020225598722,
+   "brake.authority.0": 123.61741165282803,
+   "taxi.breakaway": 0.15000000000000568,
+   "flare.bias": -41.13616943359375,
+   "steer.flip": 1.0,
+   "steer.authority.1": 32.130884609366326,
+   "brake.authority.1": 34.26863092356645
+  }
+ },
+ "C750": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.0044301342062594605
+  },
+  "scales": {},
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "steer.authority.0": 18.566117645895442,
+   "steer.authority": 18.56611764588633,
+   "brake.authority.0": 81.10853704458853,
+   "taxi.breakaway": 0.15303466350861922,
+   "steer.authority.1": 22.28957583694491
+  }
+ },
+ "R22": {
+  "schema": 3,
+  "trims": {
+   "pedals": -494.2403246644797,
+   "cyclic": 1917.048597282915
+  },
+  "scales": {},
+  "signs": {},
+  "values": {
+   "pedals.anti_torque": -1.5644949826841623,
+   "coll_trim": 19.52,
+   "pedals.authority.0": 15.000000000000986,
+   "pedals.authority": 15.00435857806037,
+   "pedals.authority.1": 16.170112463979905,
+   "pedals.authority.2": 16.365599175257117,
+   "pedals.authority.3": 15.000000000815511,
+   "pedals.authority.4": 15.0,
+   "pedals.authority.5": 15.27894899586358,
+   "cyclic.trim": -92771.6,
+   "coll.trim.cruise": 36.37
+  }
+ },
+ "C172": {
+  "schema": 3,
+  "trims": {},
+  "scales": {},
+  "signs": {},
+  "values": {}
  }
 }

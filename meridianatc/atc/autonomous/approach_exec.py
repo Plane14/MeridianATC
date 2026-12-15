@@ -721,10 +721,13 @@ class ApproachExecMixin:
             field_elev, rwy_hdg)
         if offset is not None and getattr(state, "has_position", False):
             # Do not come down off the circuit while still turning onto
-            # the final. At a light-aircraft pattern height the path law
-            # otherwise descends through the stabilization gate during the
-            # intercept itself. Hold what height remains until the line is
-            # made to the stabilized-approach tolerance, with margin.
+            # the final. At a light-aircraft pattern height the old path
+            # law descended through the thousand-foot gate during the
+            # intercept itself, so a normal visual join was a mandatory
+            # go-around before the centreline had ever been reached.
+            # Hold what height remains until the line is made to the
+            # stabilized-approach tolerance, with margin; above the gate
+            # the descent continues while the intercept is flown.
             track = (getattr(state, "track_true", None)
                      or getattr(state, "heading_true", 0.0) or 0.0)
             course_err = abs((rwy_hdg - track + 540.0) % 360.0 - 180.0)
@@ -904,16 +907,21 @@ class ApproachExecMixin:
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
         if on_final and out > 0.0 and self.state.sub != "final":
             # Lateral alignment is not an approach by itself. After a
-            # missed approach the aeroplane can re-enter the centreline only
-            # a mile out still thousands of feet up: geometrically on final,
-            # physically a guaranteed dive at the threshold. A final already
-            # being flown is left to the stabilized-approach gates instead;
-            # everything earlier positions again while there is still room.
-            height_agl = (float(getattr(state, "altitude_ft", 0.0) or 0.0)
-                          - elev)
+            # missed approach the aeroplane can re-enter the centreline
+            # only a mile out still thousands of feet up: geometrically
+            # "on final", physically a guaranteed dive at the threshold.
+            # The EBSP no-sim chain did exactly that, rejoined inside a
+            # mile at 2,200 ft above the field, then crossed the fence
+            # hundreds high on every circuit. Such an arrival is not yet
+            # a final; it positions again while there is still room.
+            height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
             if height_agl <= 0.0:
-                height_agl = float(
-                    getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+                height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            # A final already being flown is the stabilised-approach
+            # gates' business: far too high there is a go-around, not a
+            # silent reposition. The published path angle sets the
+            # height: a 5.5-degree steep final is not "too high" on the
+            # three-degree model.
             angle = 0.0
             if recipe is not None:
                 angle = float(getattr(recipe, "glide_angle_deg", 0.0) or 0.0)

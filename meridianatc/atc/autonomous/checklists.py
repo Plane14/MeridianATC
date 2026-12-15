@@ -10,6 +10,12 @@ from ._shared import (
 from .ground_control import GroundControlMixin
 
 
+def _want_check_on(expected) -> bool:
+    return (expected is True) or expected == "on" \
+        or (isinstance(expected, (int, float))
+            and not isinstance(expected, bool) and expected > 0)
+
+
 class ChecklistsMixin(GroundControlMixin):
     # The checklist vars whose control is a toggle rather than a set:
     # asking twice flips the switch back off, so each is asked once.
@@ -102,6 +108,15 @@ class ChecklistsMixin(GroundControlMixin):
                 and check.var in self._checklist_sent:
             return True
         if check.var == "parking_brake" \
+                and getattr(state, "parking_brake_trap", False) \
+                and _want_check_on(expected) \
+                and check.var in self._checklist_sent:
+            # A trapped-pressure system never gets its parking brake set
+            # -- toe braking substitutes, hydraulically invisible to the
+            # parking ratio -- so the verification can never pass and the
+            # card would re-ask for the control forever.
+            return False
+        if check.var == "parking_brake" \
                 and ((state.ground_speed_kt or 0.0) > 5.0
                      or not getattr(state, "on_ground", True)):
             return True
@@ -133,7 +148,7 @@ class ChecklistsMixin(GroundControlMixin):
         airborne = getattr(state, "on_ground", True) is False
 
         table = {
-            "parking_brake": lambda: d.parking_brake(want_on),
+            "parking_brake": lambda: self._ground_brake(state, want_on),
             "gear_down": lambda: (
                 (want_on and self._gear_allowed(state))
                 or (not want_on
@@ -200,7 +215,7 @@ class ChecklistsMixin(GroundControlMixin):
                 "GENERAL ENG MASTER ALTERNATOR:1", 1.0 if want_on else 0.0),
             "ignition_on": lambda: d.write("TURB ENG IGNITION SWITCH:1",
                                            1.0 if want_on else 0.0),
-            "starter_active": lambda: d.all_starters(want_on),
+            "starter_active": lambda: self._starter(d, state, want_on),
             "magneto_pos": lambda: (want_on or parked) and self._magneto(d, 1, expected),
             "carb_heat_pct": lambda: d.write("GENERAL ENG ANTI ICE POSITION:1",
                                              float(expected) / 100.0),
@@ -320,6 +335,29 @@ class ChecklistsMixin(GroundControlMixin):
             return bool(self._send_event(b"ENGINE_AUTO_START", 1))
         self._shutdown_engines()
         return True
+
+    @staticmethod
+    def _starter(d, state, want_on: bool) -> bool:
+        """The checklist's crank write, honouring one-at-a-time twins.
+
+        A blanket all-engines engagement cranks both of a twin's
+        starters on one battery -- half current each, both below
+        combustion speed -- and fights the sequential start the phase
+        logic runs. Releasing is always all engines: nothing should be
+        cranking when the card says the starter is off.
+        """
+        if not want_on:
+            return d.all_starters(False)
+        count = max(1, int(getattr(state, "engine_count", 0) or 1))
+        if count == 1:
+            return d.all_starters(True)
+        for idx in range(1, count + 1):
+            running = (getattr(state, "engines_running", None)
+                       if idx == 1
+                       else getattr(state, f"eng{idx}_combustion", None))
+            if running is False:
+                return d.starter(True, idx)
+        return False
 
     @staticmethod
     def _write_indexed(d, base: str, value: float, count: int) -> bool:

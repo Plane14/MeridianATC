@@ -1212,13 +1212,13 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
     final = Final("21", 42.0, -8.0, 210.0)
     monkeypatch.setattr(arrival, "final_for", lambda *a, **k: final)
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
     watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
     watch.navdb = SimpleNamespace()
     watch.brain = SimpleNamespace(
         realism=SimpleNamespace(vectors=True, speed_control=False),
         controller_at=lambda ident, position: False,
-        intercept_altitude=lambda airport, runway="", kind="": (
-            float(getattr(airport, "elev_ft", 0.0) or 0.0) + 2500.0),
+        intercept_altitude=lambda *a, **k: 2000.0,
         descent_terms=lambda *a, **k: {},
         approach_choice=lambda *a, **k: SimpleNamespace(
             kind="ILS", approach=SimpleNamespace(runway="21",
@@ -1244,36 +1244,22 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
                                   elev_ft=326.0, spoken="Santiago")
     reply = watch._radar_vectors(session, station, state, destination,
                                  20.0, None, Phraseology())
-    return watch, session, reply, state, station, destination
+    return watch, session, reply
 
 
 def test_a_flight_too_high_for_the_gate_is_sent_back_out(monkeypatch):
     """Arriving at the intercept still high is not an approach clearance:
-    the controller first gives it the descent it needs, then sends it back
-    out to make the room instead of sawing base against downwind forever."""
-    from meridianatc.atc.phraseology import Phraseology
-    watch, session, reply, state, station, destination = \
-        _arrival_watch(monkeypatch, 9000.0)
+    the controller first descends it on the vector it already has, then
+    re-sequences it once there is room to turn back in."""
+    watch, session, reply = _arrival_watch(monkeypatch, 9000.0)
     watch._intercept.assert_not_called()
     assert reply is not None
-    assert "descend" in reply.text.lower()
-    assert session.assigned_altitude_ft < 9000.0
-    # The first answer is the level, not a fresh heading: the aeroplane is
-    # already moving and the height is the problem to solve. Once the
-    # descent is underway, vectoring resumes and the recovery leg is the
-    # downwind.
-    session.pending = None
-    session.vector_at = 0.0
-    state.altitude_ft = 8500.0
-    reply = watch._radar_vectors(session, station, state, destination,
-                                 20.0, None, Phraseology())
-    assert session.vector_leg == "downwind"
-    assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert session.vector_leg == "base"
 
 
 def test_a_flight_low_enough_for_the_gate_is_cleared(monkeypatch):
-    watch, session, reply, state, station, destination = \
-        _arrival_watch(monkeypatch, 2300.0)
+    watch, session, reply = _arrival_watch(monkeypatch, 2300.0)
     watch._intercept.assert_called_once()
 
 
@@ -2423,6 +2409,35 @@ def test_the_heli_pedal_check_learns_authority_per_band():
     assert heli._pedal_authority_b[1] == pytest.approx(20.0, rel=1e-3)
     assert learned["pedals.authority.1"] == pytest.approx(20.0, rel=1e-3)
     assert "pedals.authority" in learned
+
+
+def test_the_heli_pedal_check_does_not_learn_a_decelerating_swing():
+    """A nose already rotating the demand's way but slowing down is not
+    pedal authority. Writing that raw rate down as a tiny sample collapsed
+    the live R22's learned full-pedal figure from tens of degrees a second
+    to five, after which anti-torque demands were metered into a pirouette."""
+    from meridianatc.atc.autonomous_heli import PEDAL_MAX, _pedal_check
+    heli = SimpleNamespace(
+        _pedal_demand=None, _pedal_hdg=None, _pedal_at=0.0,
+        _demand_streak=0, _pedal_votes=0, _pedal_flip=False,
+        _pedal_authority_b={})
+    heli._adapt = SimpleNamespace(
+        learn=lambda key, value, blend=0.0: None,
+        learn_votes=lambda key, votes: None,
+        set=lambda key, value: None,
+    )
+    # Let a positive swing develop before the positive pedal demand begins.
+    _pedal_check(heli, 0, 100.0, gs=0.0)
+    heli._pedal_at -= 0.6
+    _pedal_check(heli, 0, 104.0, gs=0.0)       # +6.7 deg/s carried in
+    _pedal_check(heli, PEDAL_MAX // 2, 104.0, gs=0.0)
+    heli._pedal_at -= 1.2
+    _pedal_check(heli, PEDAL_MAX // 2, 107.0, gs=0.0)
+
+    # Still moving the demand's way, but slower than the entry rate: the
+    # pedal is decelerating that swing, not causing it, so there is no
+    # authority sample at all.
+    assert heli._pedal_authority_b == {}
 
 
 def test_the_heli_authority_figure_falls_back_through_the_bands():

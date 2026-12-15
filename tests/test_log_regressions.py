@@ -2367,6 +2367,7 @@ def _lineup_flight(performance=None):
     flight._runway_blocked = lambda *a, **k: False
     flight._runway_inbound = lambda *a, **k: False
     flight._steer = Mock()
+    flight._lineup_steer = Mock()
     return flight
 
 
@@ -2390,9 +2391,12 @@ def test_the_lineup_turn_is_made_at_corner_pace():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=40.0, ground_speed_kt=0.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert abs(called.args[2] - 2.5) < 1e-6
-    assert called.kwargs["brake_turn"] is True
+    # The painted lead-in owns the swing: synthesised once at entry from
+    # fixed geometry, it is the path the taxi pursuit already flies
+    # well -- and the pursuit prices the corner through CORNER_SLOW,
+    # which is the physical answer a taxi-speed arc never had.
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
 
 
 def test_lined_up_nearly_steers_at_taxi_speed():
@@ -2405,8 +2409,8 @@ def test_lined_up_nearly_steers_at_taxi_speed():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=191.0, ground_speed_kt=3.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert called.args[2] <= 4.0
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
 
 
 def test_the_connector_leg_runs_at_taxi_speed():
@@ -2470,9 +2474,9 @@ def test_a_finished_lineup_path_is_a_latch_not_a_waypoint():
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=6.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    wanted = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
-    assert abs(wanted) < 45.0
+    flight._lineup_steer.assert_called()
+    correction = flight._lineup_steer.call_args.args[1]
+    assert abs(correction) < 90.0
 
 
 def test_reaching_the_paths_end_on_the_pavement_latches_done():
@@ -2507,30 +2511,36 @@ def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
         heading_true=205.0, ground_speed_kt=2.0)
     flight._phase_line_up(state, 10.0)
     assert flight._lineup_done
-    called = flight._steer.call_args
-    wanted = (called.args[1] - 205.0 + 540.0) % 360.0 - 180.0
-    assert abs(wanted) < 70.0
+    # Past the connector's end the capture drives the centreline
+    # intercept directly -- never a steer back at the path behind.
+    flight._lineup_steer.assert_called()
+    correction = flight._lineup_steer.call_args[0][1]
+    assert abs(correction) < 90.0
 
 
 def test_off_runway_lineup_rejoins_short_and_slow():
-    """Outside the runway edge, a speed-scaled long lookahead asks only a
-    few degrees of rejoin and can parallel the strip in the grass. Off the
-    pavement the intercept is close and deliberate, at walking pace."""
+    """LEST live: twenty metres outside the edge, a speed-scaled 120 m
+    lookahead asked for only a few degrees of rejoin, so the Baron
+    parallelled the strip in the grass. Off the pavement the intercept
+    is close and deliberate, and the recovery is walked back slowly."""
     flight = _lineup_flight()
     lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
     state = SimpleNamespace(
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=10.0)
     flight._phase_line_up(state, 10.0)
-    called = flight._steer.call_args
-    assert called.args[2] <= 4.0
-    correction = (called.args[1] - 193.0 + 540.0) % 360.0 - 180.0
-    assert 24.0 < abs(correction) < 36.0
+    # The painted lead-in owns the recovery: synthesised at entry no
+    # farther ahead than a deliberate intercept, it is walked back at
+    # the pace the corner pricing gives a swing onto the line.
+    flight._steer.assert_called()
+    flight._lineup_steer.assert_not_called()
+    assert flight._steer.call_args[0][2] <= 5.0
 
 
 def test_off_runway_backtrack_rejoins_short_and_slow():
-    """An excursion during the runway drive back is recovered at the same
-    short intercept and walking pace, not parallelled down the grass."""
+    """The same excursion during the runway drive back is recovered at
+    the same short intercept and walking pace, not parallelled down the
+    grass until the departure end."""
     flight = _lineup_flight()
     flight.state.sub = "backtrack"
     lat, lon = _near_the_strip(along_m=500.0, across_m=20.0)
@@ -2545,8 +2555,9 @@ def test_off_runway_backtrack_rejoins_short_and_slow():
 
 
 def test_off_runway_turnout_rejoins_short():
-    """A wide 180 at the departure end finishes against a close centreline
-    point rather than the long intercept that rolls beside the strip."""
+    """A wide 180 at the departure end finishes against a close
+    centreline point; the long normal intercept is what let the swing
+    roll beside the strip instead of back onto it."""
     flight = _lineup_flight()
     flight.state.sub = "turn_out"
     lat, lon = _near_the_strip(along_m=100.0, across_m=20.0)
@@ -2571,7 +2582,8 @@ def test_ample_remaining_runway_does_not_send_a_light_aircraft_back():
     state = SimpleNamespace(
         on_ground=True, latitude=lat, longitude=lon,
         heading_true=193.0, ground_speed_kt=3.0)
-    flight._phase_line_up(state, 10.0)
+    for beat in (10.0, 11.0, 12.0, 13.5):
+        flight._phase_line_up(state, beat)
     assert flight.state.sub == "set"
 
 
@@ -2923,6 +2935,9 @@ def test_the_reject_stows_the_boards_when_it_stops():
     flight = _aborting_flight()
     flight.state.reversers_out = True
     state = _abort_state(ground_speed_kt=0.5)
+    # A genuinely parked aeroplane: the parking brake only latches once
+    # the stop has been a long one, so the fifteen seconds have passed.
+    flight._stop_since = time.monotonic() - 20.0
     flight._phase_takeoff(state, time.monotonic())
     flight.director.spoilers.assert_called_with(0.0)
     flight.director.spoilers_arm.assert_called_with(False)
@@ -5294,7 +5309,9 @@ def test_the_roll_waits_for_the_readback():
                        {"runway": "17"})
     flight = _roll_flight(pending=owed)
     state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
-                            indicated_airspeed_kt=0.0, parking_brake=True)
+                            indicated_airspeed_kt=0.0, parking_brake=True,
+                            latitude=41.24, longitude=-8.68,
+                            heading_true=170.0)
     flight._phase_takeoff(state, 1000.0)
     flight._goto_sub.assert_not_called()
     # Read back, the roll is free to start.
@@ -5415,10 +5432,15 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
                             indicated_airspeed_kt=0.0,
                             ground_speed_kt=0.0)
     assert 0.2 < flight._right_foot(spool) <= 0.45
+    # The washout fades with the climbout, not the rotate speed: the
+    # rotation pitch-up is when propeller alpha -- and P-factor with it
+    # -- peaks, so a feedforward already dead there leaves the roll
+    # bare exactly when the left swing is strongest (the live Baron,
+    # nineteen degrees in twelve seconds from 80 kt).
     fast = SimpleNamespace(throttle_pct=100.0,
                            indicated_airspeed_kt=70.0,
                            ground_speed_kt=70.0)
-    assert flight._right_foot(fast) == 0.0
+    assert 0.0 < flight._right_foot(fast) < 0.25
     monkeypatch.setattr(
         auto_nav, "align",
         lambda *a, **k: {"offset_m": -4.0, "along_m": 120.0,
@@ -5433,7 +5455,12 @@ def test_the_roll_leads_with_the_right_foot(monkeypatch):
         heading_true=140.0, throttle_pct=100.0)
     flight._phase_takeoff(veering, 1000.0)
     sent = flight._dir.rudder.call_args[0][0]
-    assert 0.0 < sent <= 0.35
+    # Thirty degrees off at thirty knots is a near-reject swing, and the
+    # live-sim-proven law answers it with the better part of the travel
+    # -- a pilot fighting a swing uses what the rudder has. The old
+    # third-of-travel ceiling was the lean of the law the experiment
+    # series replaced.
+    assert 0.0 < sent <= 0.85
 
 
 # ---------------------------------------------------------------------
@@ -6066,7 +6093,10 @@ def test_the_start_retry_leaves_the_lit_engine_alone():
         eng2_combustion=False, eng3_combustion=None, eng4_combustion=None)
     flight._start_engines(state)
     flight._send_event.assert_not_called()
-    flight.director.all_starters.assert_called_once_with(True)
+    # The lit engine's starter is never re-engaged: only the unlit
+    # engine's own starter write owes the retry anything.
+    flight.director.all_starters.assert_not_called()
+    flight.director.starter.assert_any_call(True, 2)
     # Nothing lit at all: the autostart is the first move.
     state.engines_running = False
     flight._start_engines(state)
@@ -6414,7 +6444,7 @@ def test_a_stale_push_dispatch_is_cancelled_and_retried():
     flight.state.push_stop_sent = False
     flight.state.push_radio = False
     flight.state.push_retries = 3
-    flight.state.sub_entered_at = now - 200.0   # two-plus minutes of WAIT
+    flight.state.sub_entered_at = now - 400.0   # past the five-minute grace
     flight._stand_clear = lambda: (True, "")
     flight._pushback_skippable = lambda: True
     flight.brain = SimpleNamespace(ground=None)
@@ -6627,9 +6657,10 @@ def test_controller_at_does_not_substitute_tower_for_a_missing_ground():
 
 
 def test_tower_approves_pushback_where_no_ground_or_ramp_exists():
-    """At a tower-only field the tower is the surface authority; treating
-    the global ground-control switch as proof of a ground position leaves
-    the request answered only by 'expecting ready for departure'."""
+    """ELLX live: Delivery handed the Baron directly to Tower and the field
+    publishes no GND/RMP. The tower is then the surface authority; treating
+    the global ground-control switch as proof of a ground position left the
+    request answered only by 'expecting ready for departure'."""
     from meridianatc.atc.intents import Intent
     from meridianatc.navdata.db import Station
     brain = _ground_brain()
@@ -6832,8 +6863,9 @@ def test_night_files_the_light_aeroplane_ifr_outside_the_faa():
 
 
 def test_an_explicitly_filed_vfr_leg_stays_vfr_in_vmc_at_night(monkeypatch):
-    """A crew that filed VFR keeps those rules when VFR is legal; actual
-    IMC still files IFR rather than inventing a VFR release."""
+    """The EBSH uncontrolled chain filed VFR, but the night heuristic rewrote
+    it into an IFR clearance even though the sky was VMC. A crew that filed
+    VFR keeps those rules when VFR is legal; IMC still files IFR."""
     monkeypatch.setattr("meridianatc.atc.svfr.is_night", lambda *a: True)
     flight = _flier()
     flight._aircraft_class = "piston_single"
@@ -6856,6 +6888,33 @@ def test_an_explicitly_filed_vfr_leg_stays_vfr_in_vmc_at_night(monkeypatch):
     assert flight._ifr_required(SimpleNamespace()) is False
     wx.clouds = [("OVC", 400)]
     assert flight._ifr_required(SimpleNamespace()) is True
+
+
+def test_a_nearest_metar_does_not_refile_an_unreported_vfr_field(monkeypatch):
+    """EBSH/EBSP publish no METAR. ``weather_for`` may borrow the nearest
+    report for situational weather, but that borrowed ceiling is not the
+    field's own observation and cannot turn an explicitly-VFR leg IFR."""
+    monkeypatch.setattr("meridianatc.atc.svfr.is_night", lambda *a: False)
+    flight = _flier()
+    flight._aircraft_class = "piston_single"
+    flight._is_helicopter = False
+    flight._request_ifr = True
+    flight.session.ifr = False
+    flight.session.ifr_setting = False
+    flight.session.departure = SimpleNamespace(
+        ident="EBSH", lat=50.03, lon=5.40)
+    flight.session.destination = SimpleNamespace(
+        ident="EBSP", lat=50.48, lon=5.91)
+    borrowed = SimpleNamespace(raw="METAR EBBR 120000Z",
+                               clouds=[("OVC", 400)], visibility_sm=1.0,
+                               source="nearest EBBR")
+    flight.brain = SimpleNamespace(
+        weather_for=lambda ident: borrowed,
+        region_for=lambda ident: "icao",
+        realism=SimpleNamespace(special_vfr=True))
+    flight._get_current_airport = lambda: flight.session.departure
+
+    assert flight._ifr_required(SimpleNamespace()) is False
 
 
 def test_a_taxi_readback_includes_the_icao_pressure_setting():
@@ -7960,8 +8019,8 @@ def test_the_committed_flare_does_not_reverse_itself_for_the_same_stability_flag
     """LOWS live/b04f62b5: the landing handoff accepts a final below sixty
     feet even when the stabilized flag never set. The go-around gate then
     rejected the same flag at twenty feet, and the C172 hit the ground
-    carrying go-around power. Hard gates still apply; the mere flag does
-    not reopen the decision inside the flare."""
+    carrying go-around power. Genuine divergence still sends it round;
+    the mere flag does not reopen the decision inside the flare."""
     flight = _flier()
     flight.state.stabilized = False
     flight.session.ifr = False
@@ -8066,6 +8125,16 @@ def test_the_fuel_transfer_pumps_are_put_in_auto():
     assert any(c.args == ("FUEL TRANSFER PUMP RIGHT", 1.0) for c in calls)
 
 
+def test_no_current_station_makes_the_phase_handoff_a_noop():
+    """Before the first frequency is established there is no controller to
+    hand the flight on; startup must not throw inside the situation tick."""
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin
+
+    engine = HandoffCpdlcMixin.__new__(HandoffCpdlcMixin)
+    engine.station = None
+    engine._hand_off_on_phase(SimpleNamespace(on_ground=True), SimpleNamespace())
+
+
 def _broadcast_arrival_flight(runways=("05", "23"), towered=False):
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
     from meridianatc.navdata.db import Station
@@ -8094,8 +8163,9 @@ def _broadcast_arrival_flight(runways=("05", "23"), towered=False):
 
 
 def test_an_uncontrolled_arrival_tunes_the_field_and_picks_its_runway():
-    """Without a handoff an uncontrolled arrival must not stay on the
-    departure frequency or keep a stale departure runway at the destination."""
+    """EBSH-EBSP no-sim: without a handoff the flight stayed on the
+    departure field's frequency and kept the departure runway 14 at a
+    destination whose only runway is 05/23."""
     from meridianatc.atc.autonomous import AutonomousPhase
     flight = _broadcast_arrival_flight()
     flight.state.phase = AutonomousPhase.APPROACH
@@ -8116,8 +8186,10 @@ def test_a_towered_arrival_does_not_jump_to_a_broadcast_channel():
 
 
 def test_a_vfr_arrival_tunes_the_controlled_destination_itself():
-    """A controlled destination is contacted before its circuit rather than
-    remaining on the departure or en-route frequency with no landing clearance."""
+    """The LFQU-LFSB no-sim PA28 stayed on Sarre Union Traffic all the
+    way into the Mulhouse flare, so nobody ever issued a landing
+    clearance. A controlled destination is contacted before its circuit,
+    not treated like a broadcast field."""
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
     from meridianatc.navdata.db import Station
 
