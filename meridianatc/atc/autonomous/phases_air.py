@@ -1302,9 +1302,11 @@ class PhasesAirMixin:
                     * pull_scale
                 pull = max(0.10 * pull_scale, min(0.55, pull))
             else:
-                pull = (0.025 * err_deg - 0.09 * min(0.0, pitch_rate)) \
+                pull = (0.045 * err_deg - 0.09 * min(0.0, pitch_rate)) \
                     * pull_scale
-                pull = max(-0.12, min(0.0, pull))
+                pull = max(-0.30 if (state.indicated_airspeed_kt or 0.0)
+                          < (self.state.rotate_speed_kt or 999.0)
+                          else -0.18, min(0.0, pull))
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0
