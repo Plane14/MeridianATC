@@ -39,7 +39,12 @@ class PlumbingMixin:
                 # the line-up wedge the heartbeat caught, throttle a third
                 # open and the airframe standing still.
                 self.director.brakes(0.0)
-                self.director.parking_brake(False)
+            # On a trap aeroplane the handle is written off no matter what
+            # was asked: the valve is a ratchet, and the handle left set
+            # while the engines pressurise the system is the brake that
+            # never releases again -- the spawn state carries it set, and
+            # every start that follows closes the ratchet before the roll.
+            self.director.parking_brake(False)
             return True
         self.director.parking_brake(on)
         return True
