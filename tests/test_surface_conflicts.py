@@ -1209,8 +1209,9 @@ def test_rotate_pull_answers_the_attitude_gap():
     fo._phase_takeoff(state, time.monotonic())
     early = fo._dir.elevator.call_args.args[0]
     assert early > 0.4
-    # Near the attitude it eases itself off, the way a hand does.
-    state.pitch_deg = 8.0
+    # Near the attitude it eases itself off, the way a hand does --
+    # the firmness the first seconds owe ends where the nose arrives.
+    state.pitch_deg = fo._pitch_target_deg() - 0.5
     fo._phase_takeoff(state, time.monotonic())
     late = fo._dir.elevator.call_args.args[0]
     assert 0.0 < late < early
