@@ -1174,11 +1174,27 @@ class PhasesAirMixin:
             # the book figure where the weave never showed -- the early
             # point only leads it, never replaces it.
             soft_rotate = 0.68 * rotate_at if rotate_at > 0.0 else 0.0
+            # The weave's onset is a ground-speed phenomenon and the pitot
+            # lags the spool by half a dozen knots: keyed on the needle
+            # alone the trigger fires deep inside the band it exists to
+            # beat. Ground speed leads it instead -- the pull starts at
+            # fifty and the wheels are free before the shimmy's country.
+            # The lead is only the pitot's lag, though, never its
+            # contradiction: a needle a dozen knots behind the wheels is
+            # shear, not lag, and rotating into shear is the balloon and
+            # the settle the books warn about.
+            gs_now = float(state.ground_speed_kt or 0.0)
+            soft_gs = 0.58 * rotate_at if rotate_at > 0.0 else 0.0
             if flying_speed >= rotate_at or (
                     rotate_at > 0.0
                     and rotate_at <= 100.0
                     and soft_rotate > 50.0
-                    and flying_speed >= soft_rotate):
+                    and flying_speed >= soft_rotate) or (
+                    rotate_at > 0.0
+                    and rotate_at <= 100.0
+                    and soft_gs > 45.0
+                    and gs_now >= soft_gs
+                    and indicated >= gs_now - 12.0):
                 self._goto_sub("rotate")
                 self.state.rotate_at = now
             else:
