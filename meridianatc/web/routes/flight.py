@@ -1039,6 +1039,8 @@ def register(app: FastAPI, engine: Engine) -> None:
                 engine.config.flight.cruise_altitude_ft = int(
                     payload["cruise_altitude_ft"] or 0
                 )
+        if "ifr" in payload:
+            engine.config.flight.ifr = bool(payload["ifr"])
         await asyncio.to_thread(engine.begin_session)
         from .state import snapshot
         return {"ok": True, "state": snapshot(engine)}

@@ -1217,6 +1217,29 @@ def test_rotate_pull_answers_the_attitude_gap():
     assert 0.0 < late < early
 
 
+def test_soft_field_rotation_below_book_speed_is_not_aborted_on_a_clock():
+    """The live Baron entered the soft-field rotation at fifty knots and
+    was still accelerating cleanly through the sixties eight seconds later.
+    That is ground-effect acceleration below the 85-knot book rotation, not
+    a slow rotation to reject."""
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    now = time.monotonic()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = now - 9.0
+    fo.state.rotate_speed_kt = 85.0
+    fo.state.v1_kt = 75.0
+    fo.session = _fo_session(_path())
+    fo._compute_speeds = Mock()
+    state = _state(51.15, -0.19, on_ground=True, pitch_deg=3.8,
+                   indicated_airspeed_kt=69.0, ground_speed_kt=74.0,
+                   vertical_speed_fpm=120.0)
+    fo._phase_takeoff(state, now)
+    assert fo.state.rejected is False
+    assert fo.state.sub == "rotate"
+
+
 def test_sim_rotation_speed_skips_the_negative_sentinel():
     """MSFS answers DESIGN SPEED MIN ROTATION with -1 when the cfg
     lacks it -- a truthy sentinel that used to stand in front of the
@@ -1349,6 +1372,18 @@ def test_fo_initial_climb_levels_the_wings_off_the_departure():
     assert fo2._dir.aileron.call_args.args[0] < 0.0
 
 
+def test_fo_initial_climb_arrests_roll_rate_before_wings_level():
+    # The live X-Plane C172 climbed cleanly off ELLX 06, then the
+    # bank-angle-only loop crossed wings level still rolling and wound the
+    # overshoot into an inverted dive. At wings level a right roll rate
+    # already needs left aileron; waiting for bank error is too late.
+    fo, state = _fo_in_initial_climb(bank_deg=0.0, heading_true=60.0,
+                                     roll_rate_degs=8.0)
+    fo.state.runway_heading = 60.0
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo._dir.aileron.call_args.args[0] < 0.0
+
+
 def test_fo_initial_climb_lowers_the_nose_below_the_safe_speed():
     # The exact picture the log drew: 67 kt against a 90 kt safe speed
     # and sinking a thousand feet a minute -- the nose is lowered
@@ -1381,6 +1416,19 @@ def test_fo_initial_climb_engages_the_ap_only_once_stable():
     fo._engage_climb.assert_called_once()
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.CLIMB
+
+
+def test_fo_initial_climb_has_no_clock_fallback_into_the_ap():
+    """A slow or mis-trimmed initial climb is still hand-flown after the
+    old forty-five-second fallback; the clock is not a stable handover."""
+    fo, state = _fo_in_initial_climb(altitude_agl_ft=340.0,
+                                     indicated_airspeed_kt=66.0,
+                                     vertical_speed_fpm=320.0,
+                                     pitch_deg=6.0, gear_down=False)
+    fo.state.airborne_at = time.monotonic() - 60.0
+    fo._engage_climb = Mock()
+    fo._phase_takeoff(state, time.monotonic())
+    fo._engage_climb.assert_not_called()
 
 
 def test_fo_rollout_centres_the_surfaces_at_touchdown():

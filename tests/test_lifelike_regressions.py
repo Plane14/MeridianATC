@@ -3322,6 +3322,30 @@ def test_xplane_managed_climb_engagement_has_a_vertical_mode_at_once():
     assert flight.state.ap_vs_mode is True
 
 
+def test_tower_runway_heading_clearance_is_the_first_ap_heading():
+    """A "fly runway heading" clearance is not the FO's cue to invent a
+    direct-to turn at the climb handoff; it is the lateral clearance until
+    departure turns the flight on course."""
+    flight = _flight()
+    flight._ap_mode = "managed"
+    flight._perf = SimpleNamespace(climb_fpm=1000.0)
+    flight.state.runway_heading = 60.0
+    flight.session = SimpleNamespace(
+        assigned_heading=None, assigned_altitude_ft=5000.0,
+        runway_heading=True)
+    flight.brain = SimpleNamespace(route=None)
+    flight.sim = SimpleNamespace(flc_pitch_only=True)
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._speed_target = Mock(return_value=120.0)
+    flight._route_lateral = Mock(return_value=90.0)
+    flight._manage_throttle = Mock()
+
+    flight._engage_climb(SimpleNamespace(autothrottle=False))
+
+    flight._dir.heading.assert_called_with(60.0)
+
+
 def test_a_go_around_drops_every_autopilot_mode_not_only_the_master():
     """A stale HDG/NAV/ALT/FLC mode is still a second pilot in the first
     hand-flown seconds of the missed approach."""

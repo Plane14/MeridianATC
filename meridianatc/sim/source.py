@@ -3069,6 +3069,7 @@ def open_source(prefer_sim: bool = True, poll_interval: float = 0.25,
             # Web API is the modern fallback when that UDP input is blocked;
             # it preserves telemetry and controls but honestly has no radar.
             factories.append(lambda: XPlaneSource(host=xplane_host, port=xplane_port,
+                                                   web_port=xplane_web_port,
                                                    poll_interval=poll_interval))
             factories.append(lambda: XPlaneWebSource(host=xplane_host, port=xplane_port,
                                                       web_port=xplane_web_port,

@@ -114,7 +114,7 @@ def test_real_director_heading_altitude_vs_speed_and_engagement(xp):
     eventually(lambda: "sim/flight_controls/landing_gear_down" in peer.commands)
     assert "sim/autopilot/servos_on" in peer.commands
     assert "sim/autopilot/heading" in peer.commands
-    assert "sim/autopilot/vertical_speed" in peer.commands
+    assert "sim/autopilot/vertical_speed_pre_sel" in peer.commands
     assert "sim/autopilot/NAV" in peer.commands and "sim/autopilot/approach" in peer.commands
     assert "sim/autopilot/fdir_on" in peer.commands
     assert (AP + "heading_dial_deg_mag_pilot", 270) in peer.writes
@@ -134,6 +134,24 @@ def test_real_director_heading_altitude_vs_speed_and_engagement(xp):
                    for path, _ in peer.writes)
 
 
+def test_vertical_speed_dial_is_not_rewritten_for_sub_hundred_steps(xp):
+    """The shaped capture slews the demand continuously, but a cockpit VS
+    selector does not get twisted a few feet per minute at control-loop
+    rate. Keep the coarse steps; do not shake the stock autopilot with
+    every intermediate one."""
+    peer, source = xp
+    director = FlightDirector(source)
+    assert director.vertical_speed(700)
+    eventually(lambda: (AP + "vvi_dial_fpm", 700) in peer.writes)
+    count = sum(1 for path, _ in peer.writes if path == AP + "vvi_dial_fpm")
+    assert director.vertical_speed(740)
+    assert director.vertical_speed(760)
+    assert sum(1 for path, _ in peer.writes
+               if path == AP + "vvi_dial_fpm") == count
+    assert director.vertical_speed(800)
+    eventually(lambda: (AP + "vvi_dial_fpm", 800) in peer.writes)
+
+
 def test_autopilot_engagement_turns_the_flight_director_on(xp):
     """X-Plane's servos_on command is a no-op from FD-off, which was the
     live Baron's silent handover to nobody: every mode write "succeeded"
@@ -145,13 +163,35 @@ def test_autopilot_engagement_turns_the_flight_director_on(xp):
                and "sim/autopilot/servos_on" in peer.commands)
 
 
+def test_autopilot_master_is_not_pressed_again_once_engaged(xp):
+    """X-Plane's labelled master-on commands still behave as panel-button
+    toggles. The FO asks every tick while its telemetry catches up; without
+    a readback/pending guard the second press disconnects what the first
+    just engaged."""
+    peer, source = xp
+    director = FlightDirector(source)
+    assert director.autopilot(True)
+    assert director.autopilot(True)
+    assert director.autopilot(True)
+    eventually(lambda: "sim/autopilot/servos_on" in peer.commands)
+    assert peer.commands.count("sim/autopilot/fdir_on") == 1
+    assert peer.commands.count("sim/autopilot/servos_on") == 1
+    peer.values[EXTRA["fd_mode"]] = 2
+    peer.values[EXTRA["autopilot_mode"]] = 1
+    eventually(lambda: source._values.get("fd_mode") == 2
+               and source._values.get("autopilot_mode") == 1)
+    assert director.autopilot(True)
+    assert peer.commands.count("sim/autopilot/fdir_on") == 1
+    assert peer.commands.count("sim/autopilot/servos_on") == 1
+
+
 @pytest.mark.parametrize("root,status,command", [
     ("AP_HDG_HOLD", "heading_status", "heading"),
     ("AP_NAV1_HOLD", "nav_status", "NAV"),
     ("AP_LOC_HOLD", "nav_status", "NAV"),
     ("AP_APR_HOLD", "approach_status", "approach"),
     ("AP_ALT_HOLD", "altitude_hold_status", "altitude_hold"),
-    ("AP_VS", "vvi_status", "vertical_speed"),
+    ("AP_VS", "vvi_status", "vertical_speed_pre_sel"),
     ("FLIGHT_LEVEL_CHANGE", "speed_status", "level_change"),
 ])
 def test_mode_requests_are_idempotent_before_and_after_feedback(xp, root, status, command):
@@ -229,7 +269,7 @@ def test_altitude_capture_does_not_let_stale_vs_pending_cancel_alt_hold(xp):
     assert source._send("AP_ALT_HOLD_ON", 0)
     assert source._send("AP_VS_OFF", 0)
     eventually(lambda: bool(peer.commands))
-    assert peer.commands == ["sim/autopilot/vertical_speed"]
+    assert peer.commands == ["sim/autopilot/vertical_speed_pre_sel"]
 
 
 def test_flap_index_and_ap_state_require_real_values(xp):
@@ -239,9 +279,36 @@ def test_flap_index_and_ap_state_require_real_values(xp):
     eventually(lambda: source._values.get("flap_detents") == 4)
     assert source.set_variable("FLAPS HANDLE INDEX", 2)
     eventually(lambda: (FLAPS, pytest.approx(2 / 3)) in peer.writes)
-    assert not source.read().autopilot  # FD alone does not mean servos engaged.
-    peer.values[READS["control:ap_on"]] = 1
+    # servos_on, not the panel's autopilot_on/FD annunciation, is the
+    # engagement readback: cockpit2 can show one with the servos still off.
     eventually(lambda: source.read().autopilot)
+    peer.values[EXTRA["autopilot_mode"]] = 0
+    peer.values[READS["control:ap_on"]] = 1
+    eventually(lambda: not source.read().autopilot)
+
+
+def test_main_bus_voltage_uses_a_live_bus_not_index_zero(xp):
+    """The stock XP12 C172 powers bus index one while index zero reads
+    zero; treating index zero as the main bus invents an electrical
+    emergency on a healthy aeroplane."""
+    peer, source = xp
+    peer.values["sim/cockpit2/electrical/bus_volts[0]"] = 0.0
+    peer.values["sim/cockpit2/electrical/bus_volts[1]"] = 28.0
+    eventually(lambda: source.read().main_bus_volts == pytest.approx(28.0))
+    peer.values["sim/cockpit2/electrical/bus_volts[1]"] = 0.0
+    eventually(lambda: source.read().main_bus_volts == pytest.approx(0.0))
+
+
+def test_fixed_pitch_propeller_is_not_put_under_prop_override(xp):
+    """A fixed-pitch aeroplane has no propeller lever. Treating the write
+    as a blade-angle override removes the structural propeller physics the
+    engine needs for takeoff power."""
+    peer, source = xp
+    source._values["prop_type0"] = 0.0
+    director = FlightDirector(source)
+    assert director.prop(1.0)
+    assert not any("override_prop_pitch" in path or "POINT_pitch_deg_use" in path
+                   for path, _ in peer.writes)
 
 
 def test_capabilities_cover_full_gate_to_gate_control():
@@ -373,6 +440,9 @@ def test_engine_levers_latch_and_release_their_overrides(xp):
     # actuator, and X-Plane re-read the hardware the frame a write
     # stopped. The levers latch the same override flags the stick does.
     peer, source = xp
+    for i in range(16):
+        peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
+        source._values[f"prop_type{i}"] = 1.0
     override = "sim/operation/override/"
     assert source._send(b"THROTTLE_SET", 8192)
     assert source.set_variable("GENERAL ENG MIXTURE LEVER POSITION:1", 90)
@@ -406,9 +476,11 @@ def test_lever_writes_reach_the_engines_use_path(xp):
     # The Baron's governor range, the scale a prop lever is mapped
     # through: forward is fine pitch, the minimum.
     for i in range(16):
+        peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
         peer.values[f"sim/aircraft/prop/acf_min_pitch[{i}]"] = 8.0
         peer.values[f"sim/aircraft/prop/acf_max_pitch[{i}]"] = 45.0
-    eventually(lambda: source._values.get("acf_max_pitch1") == 45.0)
+    eventually(lambda: source._values.get("acf_max_pitch1") == 45.0
+               and source._values.get("prop_type1") == 1.0)
     assert source.set_variable("GENERAL ENG THROTTLE LEVER POSITION:1", 75)
     assert source.set_variable("GENERAL ENG THROTTLE LEVER POSITION:2", 75)
     assert source.set_variable("GENERAL ENG MIXTURE LEVER POSITION:1", 90)
@@ -485,6 +557,7 @@ def test_the_software_governor_holds_the_levers_rpm(xp):
     # RPM was the fixed angle left at the fine stop under power.
     peer, source = xp
     for i in range(16):
+        peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
         peer.values[f"sim/aircraft/prop/acf_min_pitch[{i}]"] = 8.0
         peer.values[f"sim/aircraft/prop/acf_max_pitch[{i}]"] = 45.0
         peer.values[f"sim/aircraft/prop/acf_des_rpm_prp[{i}]"] = 2700.0
@@ -595,6 +668,9 @@ def test_starters_and_bank_mode_and_rotor_channels(xp):
 
 def test_engine_and_ice_variables(xp):
     peer, source = xp
+    for i in range(16):
+        peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
+        source._values[f"prop_type{i}"] = 1.0
     assert source.set_variable("GENERAL ENG MIXTURE LEVER POSITION:1", 90)
     assert source.set_variable("GENERAL ENG PROPELLER LEVER POSITION:2", 80)
     assert source.set_variable("RECIP ENG COWL FLAP POSITION:1", 50)

@@ -437,6 +437,44 @@ def test_arrival_route_uses_a_runway_connector_not_the_nearest_parallel_taxiway(
         assert got[1] == pytest.approx(want[1], abs=1e-7)
 
 
+def test_arrival_exit_past_the_landing_end_is_still_a_connector():
+    """EDRB live: the runway-end links sit tens of metres past the
+    threshold. Measuring them with point-to-segment distance counted the
+    overshoot itself as lateral distance, so every end connector was
+    discarded and a landing hundreds of metres earlier was sent back to
+    the far end for a needless 180-degree turnaround."""
+    from meridianatc.atc.taxi import RunwayLine, _arrival_exit, plan_arrival
+
+    points = [
+        (0, 0, 1230.0, 40.0),    # 0 taxi node off the end connector
+        (0, 0, 1230.0, 300.0),   # 1 onward taxiway
+        (0, 0, 1230.0, 23.0),    # 2 runway-zone node on the end shoulder
+        (0, 0, 600.0, 250.0),    # 3 nearer parallel taxiway, no connector
+    ]
+    parkings = [(14, 0, "R1", "", 1, 0, 90.0, 20.0, 1200.0, 320.0)]
+    paths = [
+        (PATH_TAXI, 0, 0, "runway", 0, 2, -1),
+        (PATH_TAXI, 0, 0, "A", 0, 1, -1),
+        (PATH_TAXI, 0, 0, "B", 3, 1, -1),
+        (PATH_PARKING, 0, 0, "", 1, 0, -1),
+    ]
+    layout = GroundLayout("TEST", 51.0, 0.0, points, parkings, paths,
+                          ["runway", "A", "B"])
+    layout.runway_nodes = {("p", 2)}
+    line = RunwayLine(("09", "27"), (0.0, 0.0), (1200.0, 0.0), 15.0)
+    start = layout.to_xy(*layout.to_latlon(600.0, 0.0))
+    assert _arrival_exit(layout, [line], "09", start) == ("p", 0)
+
+    lat, lon = layout.to_latlon(600.0, 0.0)
+    plan, why = plan_arrival(layout, lat, lon, [line],
+                             airliner=False, key="N123AB", runway="09")
+    assert plan is not None, why
+    assert plan.nodes[0] == ("p", 0)
+    xy = [layout.to_xy(lat, lon) for lat, lon in plan.points]
+    assert xy[1] == pytest.approx((1200.0, 0.0), abs=0.01)
+    assert xy[2] == pytest.approx((1230.0, 40.0), abs=0.01)
+
+
 def test_an_already_vacated_arrival_is_not_sent_back_to_the_centreline():
     """LOWS live: the vacated report reissued the route from the runway
     safety area. Treating that grass/connector position as a runway start

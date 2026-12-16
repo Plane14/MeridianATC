@@ -22,6 +22,29 @@ _BANK_CAP_DEG = {"smooth": 20.0, "gentle": 15.0, "urgent": 30.0}
 class SharedHelpersMixin:
     # -- shared helpers ------------------------------------------------------
 
+    def _damped_wing_level_aileron(self, state, bank_want: float,
+                                   cap: float = 0.7) -> float:
+        """Aileron demand for a hand-flown wings-level capture.
+
+        Bank angle alone is the unstable half of the loop: the aeroplane
+        answers aileron with roll RATE, so a proportional bank correction
+        reaches wings level with the wing still rolling and the next pass
+        has to arrest an overshoot the command itself created.  The live
+        X-Plane C172 did exactly that off ELLX -- first a few degrees left,
+        then seventeen, then inverted inside one five-second telemetry
+        gap.  Fly the roll-rate capture instead: bank error chooses the
+        rate, measured body roll rate closes the fast loop.  The divisor
+        preserves the prior zero-rate gain (thirty degrees a second of roll
+        authority at full yoke), so types with less authority simply close
+        more slowly rather than being driven end-to-end.
+        """
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        rate = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
+        rate_want = max(-12.0, min(12.0,
+                                   (float(bank_want) - bank) * 0.8))
+        rate_err = rate_want - rate
+        return max(-float(cap), min(float(cap), rate_err / 30.0))
+
     # How far off the bearing to the fix the active leg runs to the track
     # may sit before the armed NAV is judged to be steering nothing, and
     # how long it may sit there before the FO flies the heading itself.

@@ -342,6 +342,36 @@ def test_a_single_reports_no_second_engine(xp):
     assert state.eng2_itt_c is None
 
 
+def test_engine_one_combustion_is_not_masked_by_engine_two(xp):
+    """The scalar combustion flag is engine one's own. Treating it as an
+    any-engine summary hides a number-one failure on every twin."""
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
+    server.values.update({
+        EXTRA["running0"]: 0, EXTRA["power0"]: 0.0,
+        EXTRA["running1"]: 1, EXTRA["power1"]: 12000.0,
+    })
+    assert link.connect()
+    eventually(lambda: "power1" in link._values)
+    state = link.read()
+    assert state.engines_running is False
+    assert state.eng2_combustion is True
+
+
+def test_positive_engine_power_cross_checks_a_stale_combustion_flag(xp):
+    """A stopped or windmilling engine does not make positive power. When
+    X-Plane's boolean lags or drops out, the physical output is the evidence."""
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 1
+    server.values.update({EXTRA["running0"]: 0, EXTRA["power0"]: 9000.0})
+    assert link.connect()
+    eventually(lambda: "power0" in link._values)
+    assert link.read().engines_running is True
+    server.values[EXTRA["power0"]] = 0.0
+    eventually(lambda: link._values.get("power0") == 0.0)
+    assert link.read().engines_running is False
+
+
 def test_radio_and_command_writes_and_safe_noops(xp):
     server, link = xp
     assert not link.set_com(123.805)
@@ -705,7 +735,8 @@ def test_selection(monkeypatch, setting, msfs_ok, xp_ok, expected, calls):
     else:
         assert result is {"msfs": msfs, "xplane": xp}[expected]
     if "xplane" in calls:
-        xp_factory.assert_called_once_with(host="192.0.2.1", port=49001, poll_interval=.25)
+        xp_factory.assert_called_once_with(host="192.0.2.1", port=49001,
+                                           web_port=8086, poll_interval=.25)
     if "msfs" in calls and not msfs_ok:
         msfs.close.assert_called_once()
 

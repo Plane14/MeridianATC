@@ -35,7 +35,10 @@ MODES = {
     "AP_LOC_HOLD": ("nav_status", "NAV", "NAV", "lateral", 1),
     "AP_APR_HOLD": ("approach_status", "approach", "approach", "approach", 1),
     "AP_ALT_HOLD": ("altitude_hold_status", "altitude_hold", "pitch_sync", "vertical", 2),
-    "AP_VS": ("vvi_status", "vertical_speed", "pitch_sync", "vertical", 2),
+    # ``vertical_speed`` is X-Plane's synchronising button: it rewrites the
+    # dial to whatever the VSI happens to be that frame. The FO has already
+    # written the rate it wants flown, so engage the pre-selected dial instead.
+    "AP_VS": ("vvi_status", "vertical_speed_pre_sel", "pitch_sync", "vertical", 2),
     "FLIGHT_LEVEL_CHANGE": ("speed_status", "level_change", "pitch_sync", "vertical", 2),
     "AP_BANK_HOLD": ("roll_status", "wing_leveler", "heading", "lateral", 1),
     "AP_WING_LEVELER": ("roll_status", "wing_leveler", "heading", "lateral", 1),
@@ -458,6 +461,55 @@ class XPlaneControls:
             self.pending[status] = on, now + 1.0
             return True
 
+    def _guarded_button(self, key, observed, wanted, command) -> bool:
+        """Press a possibly-toggling panel button only when the mode needs it.
+
+        X-Plane labels several autopilot commands ``*_on`` but wires them as
+        the panel button rather than an idempotent setter: a second
+        ``servos_on`` while the servos are already live disconnects them,
+        and ``fdir_on`` pressed in the combined FD+servo mode drops both.
+        The control loop asks every tick while its telemetry catches up, so
+        the readback and a short unconfirmed-command window are the guard.
+        """
+        now = time.monotonic()
+        pending = self.pending.get(key)
+        current = None if observed is None else bool(observed)
+        if pending is not None:
+            pending_want, deadline = pending
+            if current == wanted or now >= deadline:
+                self.pending.pop(key, None)
+            elif pending_want == wanted:
+                return True
+        if current == wanted:
+            return True
+        if not self.source._command(command):
+            return False
+        self.pending[key] = wanted, now + 1.0
+        return True
+
+    def _autopilot_master(self, on: bool) -> bool:
+        if not on:
+            # The full-disconnect command also drops armed modes, so an
+            # already-off servo readback is not proof there is nothing to
+            # disconnect. Unlike the on-button, repeating it cannot engage
+            # anything.
+            return self.source._command(COMMANDS["AUTOPILOT_OFF"])
+        with self.source._lock:
+            observed = self.source._values.get("autopilot_mode")
+        return self._guarded_button(
+            "servos", observed, True, COMMANDS["AUTOPILOT_ON"])
+
+    def _flight_director_on(self) -> bool:
+        with self.source._lock:
+            mode = self.source._values.get("fd_mode")
+        # The cockpit switch is already in either FD-present position.
+        if mode is not None and int(round(mode)) in (1, 2):
+            self.pending.pop("fd_mode", None)
+            return True
+        return self._guarded_button(
+            "fd_mode", 1 if mode is not None and int(round(mode)) in (1, 2) else 0,
+            True, "sim/autopilot/fdir_on")
+
     def _autothrottle(self, mode):
         if self.source._dref(AP + "autothrottle_enabled", mode):
             self.autothrottle = mode, time.monotonic() + 1.0
@@ -477,6 +529,31 @@ class XPlaneControls:
         if unit is not None and str(unit).strip().lower() not in (
                 "", "percent", "number", "bool", "boolean", "position", "ratio"):
             return False
+        if name == "AUTOPILOT VERTICAL HOLD VAR":
+            # The FO's capture shaping slews the demand continuously. Passing
+            # every few-fpm step through is not a pilot flying the thumbwheel:
+            # it is the autopilot's target being twisted under it twenty times
+            # a second, and the stock X-Plane C172 answers with a pitch
+            # oscillation and eventual disconnect. A real selector moves in
+            # coarse steps. Keep the capture direction and every hundred-fpm
+            # step, but do not rewrite the dial for noise between them.
+            try:
+                vs = float(value)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            last = getattr(self, "_vs_dial_written", None)
+            if last is not None:
+                same_side = (vs == 0.0) == (last == 0.0) and (vs >= 0.0) == (last >= 0.0)
+                if same_side and abs(vs - last) < 100.0:
+                    return True
+            mapping = VARIABLES[name]
+            path, minimum, maximum, factor = mapping
+            if not minimum <= vs <= maximum:
+                return False
+            if self.source._dref(path, vs * factor):
+                self._vs_dial_written = vs
+                return True
+            return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
         if name == "AUTOPILOT FLIGHT DIRECTOR ACTIVE":
@@ -485,12 +562,13 @@ class XPlaneControls:
             if value:
                 # The mode dataref is labelled writable, but the running
                 # simulator does not honour the write on the custom light
-                # autopilots; the explicit panel command does. Without it
-                # the later servos_on command is a no-op from FD-off.
-                return self.source._command("sim/autopilot/fdir_on")
+                # autopilots; the explicit panel command does. It is still
+                # a button, though, so it is pressed only while the switch
+                # readback says the FD is absent.
+                return self._flight_director_on()
             return self.source._dref(AP + "flight_director_mode", 0)
         if name == "AUTOPILOT MASTER":
-            return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
+            return value in (0, 1) and self._autopilot_master(bool(value))
         if name == "AUTOPILOT THROTTLE ARM":
             return value in (0, 1) and (self._arm_autothrottle() if value else self._autothrottle(-1))
         if name.startswith("FUEL TANK SELECTOR:"):
@@ -588,6 +666,16 @@ class XPlaneControls:
                     return False
                 if not (0 <= index < 16 and 0 <= value <= 100):
                     return False
+                if path == ACT + "prop_ratio":
+                    with self.source._lock:
+                        prop_type = self.source._values.get(f"prop_type{index}")
+                    if prop_type is not None and int(round(prop_type)) == 0:
+                        # A fixed-pitch propeller has no rpm lever and no
+                        # governor for the override to replace. Latching
+                        # override_prop_pitch on the stock C172 turns its
+                        # structural blade angle into a software-controlled
+                        # one and the aeroplane cannot make takeoff power.
+                        return True
                 if flag:
                     self._latch_override(flag)
                 ok = self.source._dref(f"{path}[{index}]", value / 100)
@@ -696,6 +784,8 @@ class XPlaneControls:
             if "HEADING" in variable:
                 value %= 360
             return self.set_variable(variable, value)
+        if name in ("AUTOPILOT_ON", "AUTOPILOT_OFF"):
+            return self._autopilot_master(name == "AUTOPILOT_ON")
         if name == "PARKING_BRAKE_SET" and value in (0.0, 1.0):
             # X-Plane 12.2's brake model is hydraulic on some aircraft,
             # and on a trapped-pressure system the park_brake_set /

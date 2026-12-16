@@ -1384,7 +1384,15 @@ class PhasesAirMixin:
             agl_now = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
             if agl_now > 2.0 and vs_now > 300.0 and err_deg > 0.0:
                 pull = min(pull, 0.08 * pull_scale)
-            late = elapsed > 8.0
+            # Eight seconds is a slow rotation only once the aeroplane has
+            # reached the speed whose rotation it is. The soft-field entry
+            # deliberately leads the book figure by a third; timing the
+            # clock from that nosewheel-unload point rejects a healthy roll
+            # still accelerating through the sixties, exactly the live
+            # Baron's first ELLX departure. Below the book speed the answer
+            # is to keep accelerating in ground effect until the runway
+            # budget itself says otherwise.
+            late = elapsed > 8.0 and ias >= rotate_book
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
                 # the runway that is left, so the takeoff is continued --
@@ -1595,7 +1603,6 @@ class PhasesAirMixin:
             # descent into the trees off the end. Wings level toward
             # the runway's heading, the departure every pilot holds
             # until there is height to turn with.
-            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
             hdg_err = (((runway_hdg
@@ -1604,8 +1611,7 @@ class PhasesAirMixin:
                         + 180.0) % 360.0) - 180.0 \
                 if runway_hdg > 0.0 else 0.0
             bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
-            d.aileron(max(-0.7, min(0.7,
-                                    (bank_want - bank) / 30.0 * 0.8)))
+            d.aileron(self._damped_wing_level_aileron(state, bank_want))
             # The climb attitude is flown, not left where the rotation
             # put it: held while the rate builds, eased once the VSI
             # agrees the aeroplane is climbing -- and the nose is lowered
@@ -1674,12 +1680,12 @@ class PhasesAirMixin:
             # neutral first: an AP handed a stick still pulled from the
             # rotation fights the climb it is being asked to fly.
             # Handing the aeroplane to the AP is a stable-aircraft
-            # handover, not a timer expiry. Wait for the initial climb to
-            # be inside a hand-over band; the longer elapsed fallback
-            # covers a model whose rate readback never quite settles, not
-            # one still zooming or sinking at low height.
+            # handover, not a timer expiry. There is no elapsed fallback:
+            # a slow or broken climb handed off low merely lets the mode
+            # capture the upset, as the live C172 did when the clock fired
+            # at 340 ft still forty degrees off runway heading.
             stable_handover = agl > 400.0 and 100.0 <= vs_now <= 1400.0                 and abs(pitch) <= 16.0
-            if stable_handover or elapsed > 45.0:
+            if stable_handover:
                 # The whole stick is handed over, not only its pitch
                 # channel: otherwise a wing-level aileron input remains
                 # frozen behind X-Plane's joystick override and the AP
@@ -1743,9 +1749,14 @@ class PhasesAirMixin:
         # seconds, not once at the handover.
         if now - getattr(self, "_climb_trace_at", 0.0) >= 5.0:
             self._climb_trace_at = now
+            sim = getattr(getattr(self, "director", None), "sim", None)
+            read = getattr(sim, "value", None)
+            def control(key):
+                return read(key) if read is not None else None
             log.info(
                 "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
-                "vs %+.0f pitch %+.1f lever %.2f ap %s athr %s",
+                "vs %+.0f pitch %+.1f lever %.2f ap %s athr %s av %s "
+                "hst %s vst %s",
                 self._flown_altitude_ft(state),
                 float(target or 0.0),
                 float(getattr(state, "indicated_airspeed_kt", 0.0)
@@ -1756,7 +1767,10 @@ class PhasesAirMixin:
                 float(getattr(state, "pitch_deg", 0.0) or 0.0),
                 self._lever_position(state),
                 bool(getattr(state, "autopilot", False)),
-                bool(getattr(state, "autothrottle", False)))
+                bool(getattr(state, "autothrottle", False)),
+                bool(getattr(state, "avionics_master", False)),
+                control("control:heading_status"),
+                control("control:vvi_status"))
         if sid is not None:
             # A filed/cleared SID owns the lateral path until its last
             # leg; the assigned heading still wins where ATC gave one.
@@ -1780,7 +1794,14 @@ class PhasesAirMixin:
             lateral = self._route_lateral(state, now)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
-            if runway_hdg > 0.0 and agl < 1000.0:
+            if runway_hdg > 0.0 and (agl < 1000.0
+                                     or getattr(self.session,
+                                                "runway_heading", False)):
+                # "Fly runway heading" is itself the lateral clearance.
+                # It is not merely a low-altitude energy hint: until
+                # departure clears the flight direct or onto a vector,
+                # turning toward the destination on the FO's own reading
+                # of the route is an uncleared turn.
                 lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target, vs_fpm=vs,

@@ -630,6 +630,15 @@ class PushbackHelpersMixin:
                 self.state.ap_hdg_mode = True
             else:
                 own = self._route_lateral(state)
+                runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                                   or 0.0)
+                if runway_hdg > 0.0 and getattr(
+                        self.session, "runway_heading", False):
+                    # The tower's "fly runway heading" is the lateral
+                    # clearance until departure explicitly turns the
+                    # flight on course; the first AP bug must not be the
+                    # FO's own shortcut toward the route.
+                    own = runway_hdg
                 if own >= 0.0:
                     d.heading(own)
                     self.state.ap_hdg_mode = True
@@ -657,11 +666,18 @@ class PushbackHelpersMixin:
                 d.level_change(True)
             self._manage_throttle(state, speed)
         else:
+            lateral = assigned_hdg
+            if lateral is None:
+                lateral = self._route_lateral(state)
+                runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                                   or 0.0)
+                if runway_hdg > 0.0 and getattr(
+                        self.session, "runway_heading", False):
+                    lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target,
                 vs_fpm=self.performance.climb_fpm,
-                heading=(assigned_hdg if assigned_hdg is not None
-                         else self._route_lateral(state)),
+                heading=lateral,
                 speed_kt=speed)
 
     def _level_off_at_cruise(self, state) -> None:

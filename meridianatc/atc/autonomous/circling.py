@@ -1244,7 +1244,6 @@ class CirclingMixin:
             # deliberately kept out of the pull. Fly the same wings-level
             # runway-heading loop used after liftoff until the mode
             # handoff.
-            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
             hdg_err = (((runway_hdg
@@ -1252,8 +1251,7 @@ class CirclingMixin:
                                 or 0.0))
                         + 180.0) % 360.0) - 180.0                 if runway_hdg > 0.0 else 0.0
             bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
-            d.aileron(max(-0.7, min(0.7,
-                                    (bank_want - bank) / 30.0 * 0.8)))
+            d.aileron(self._damped_wing_level_aileron(state, bank_want))
             d.elevator(self._g_pull_cap(state, pull))
             # And the trim follows the pressure, the way the pilot's
             # thumb works it: the glide trim is wound nose-down for the

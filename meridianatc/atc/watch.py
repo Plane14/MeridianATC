@@ -789,6 +789,9 @@ class DeviationAssistWatch:
         self._seen: dict[str, list] = {}
         self._vs_avg = 0.0
         self._vs_at = 0.0
+        self._hdg_avg = 0.0
+        self._hdg_at = 0.0
+        self._hdg_last = 0.0
 
     def look(self, session: FlightSession, station: Station | None, state,
              language: str = "en") -> Reply | None:
@@ -798,8 +801,24 @@ class DeviationAssistWatch:
             self._seen.clear()
             self._vs_at = 0.0
             self._vs_avg = 0.0
+            self._hdg_at = 0.0
+            self._hdg_avg = 0.0
             return None
         now = time.monotonic()
+        heading = self._magnetic(state)
+        if self._hdg_at:
+            elapsed = max(0.1, now - self._hdg_at)
+            delta = (heading - self._hdg_last + 540.0) % 360.0 - 180.0
+            rate = delta / elapsed
+            # The same gust-smoothing the vertical judge uses. A turn is
+            # the manoeuvre being assessed here, so the instantaneous
+            # heading sample is too noisy to call a deviation by itself.
+            span = min(elapsed, self.VS_TAU_S)
+            self._hdg_avg += (rate - self._hdg_avg) * (span / self.VS_TAU_S)
+        else:
+            self._hdg_avg = 0.0
+        self._hdg_last = heading
+        self._hdg_at = now
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         if self._vs_at:
             span = min(now - self._vs_at, self.VS_TAU_S)
@@ -894,10 +913,20 @@ class DeviationAssistWatch:
                     or (delta < 0.0 and vs <= -100.0)
                 if not closing:
                     out.append("altitude")
-        if session.assigned_heading \
-                and _heading_off(self._magnetic(state),
-                                 session.assigned_heading) > self.HDG_DEG:
-            out.append("heading")
+        if session.assigned_heading:
+            heading = self._magnetic(state)
+            error = (session.assigned_heading - heading
+                     + 540.0) % 360.0 - 180.0
+            if abs(error) > self.HDG_DEG:
+                # A wide vector takes most of a minute at standard rate.
+                # Heading error during that turn is compliance, not a
+                # deviation; only a stopped or wrong-way turn is challenged.
+                # Positive error needs a clockwise/right-heading increase,
+                # negative error the opposite.
+                closing = (error > 0.0 and self._hdg_avg >= 0.5) \
+                    or (error < 0.0 and self._hdg_avg <= -0.5)
+                if not closing:
+                    out.append("heading")
         if not released and session.assigned_speed_kt \
                 and abs((getattr(state, "indicated_airspeed_kt", 0.0)
                          or getattr(state, "true_airspeed_kt", 0.0) or 0.0)

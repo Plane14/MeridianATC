@@ -568,6 +568,34 @@ def test_taxi_watch_ignores_a_stopped_aeroplane():
     assert watch.look(session, station, state) is None
 
 
+def test_deviation_watch_allows_a_turn_toward_the_assigned_heading():
+    """The live ELLX vector was a 169-degree right turn at standard rate:
+    still off the assigned heading fifteen seconds in, but converging exactly
+    as cleared. That is not a "verify heading" deviation; a wrong-way or
+    stopped turn is."""
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import DeviationAssistWatch
+    from meridianatc.sim.state import AircraftState
+
+    brain = ControllerBrain(Mock(), Phraseology())
+    watch = DeviationAssistWatch(Mock(), brain)
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.assigned_heading = 232.0
+    state = AircraftState(heading_magnetic=100.0, on_ground=False)
+
+    watch._hdg_avg = 2.5
+    assert "heading" not in watch._off_now(session, state)
+    watch._hdg_avg = 0.0
+    assert "heading" in watch._off_now(session, state)
+    watch._hdg_avg = -2.5
+    assert "heading" in watch._off_now(session, state)
+
+
 def test_deviation_watch_escalates_to_an_offer():
     from unittest.mock import Mock
 
