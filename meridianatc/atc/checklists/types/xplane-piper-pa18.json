@@ -7,8 +7,8 @@
     "super cub"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -111,7 +111,12 @@
             "set",
             "check"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Starter button",
           "response": "push, push and release to start",

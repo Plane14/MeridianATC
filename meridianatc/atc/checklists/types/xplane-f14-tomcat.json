@@ -6,8 +6,8 @@
     "tomcat"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Ground service",
@@ -90,7 +90,12 @@
             "op": "max",
             "value": 10
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Left engine",
           "response": "crank",

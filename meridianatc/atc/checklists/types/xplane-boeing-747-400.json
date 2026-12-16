@@ -6,8 +6,8 @@
     "747-400"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -255,7 +255,12 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Engine four",
           "response": "start; fuel control on at fifteen percent N-two; repeat engines one through three",

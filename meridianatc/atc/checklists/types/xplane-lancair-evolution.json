@@ -6,8 +6,8 @@
     "evot"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -113,7 +113,12 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Engine start",
           "response": "press and hold",

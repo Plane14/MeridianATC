@@ -6,8 +6,8 @@
     "md-82"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -131,7 +131,12 @@
             "set",
             "check"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Right engine",
           "response": "start, hold for twenty percent N-two; fuel control lever up",
