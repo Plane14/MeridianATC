@@ -428,17 +428,19 @@ def wait_for_live_weather(xp_api: str, cache: dict[str, int],
     """Wait until X-Plane says real weather owns the atmosphere."""
     deadline = time.monotonic() + timeout
     status: dict[str, Any] = {}
+
+    def number(key: str) -> int:
+        try:
+            return int(status.get(key))
+        except (TypeError, ValueError):
+            return -1
+
     while time.monotonic() < deadline:
         try:
             status = live_weather_status(xp_api, cache)
         except Exception:
             time.sleep(2.0)
             continue
-        def number(key: str) -> int:
-            try:
-                return int(status.get(key))
-            except (TypeError, ValueError):
-                return -1
         if number("source") == 1 and number("change_mode") == 7 \
                 and number("time_source") == 0:
             return status, True
