@@ -434,9 +434,13 @@ def wait_for_live_weather(xp_api: str, cache: dict[str, int],
         except Exception:
             time.sleep(2.0)
             continue
-        if int(status.get("source") or -1) == 1 \
-                and int(status.get("change_mode") or -1) == 7 \
-                and int(status.get("time_source") or -1) == 0:
+        def number(key: str) -> int:
+            try:
+                return int(status.get(key))
+            except (TypeError, ValueError):
+                return -1
+        if number("source") == 1 and number("change_mode") == 7 \
+                and number("time_source") == 0:
             return status, True
         time.sleep(2.0)
     return status, False
