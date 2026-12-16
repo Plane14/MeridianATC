@@ -1610,6 +1610,28 @@ def test_a_collapsed_rejoin_is_not_a_final():
     fo._hold_level.assert_not_called()
 
 
+def test_consuming_the_final_intercept_hands_off_to_final_guidance():
+    """Bitburg live: the intercept was reached, but the threshold sentinel
+    behind it was still more than 120 degrees off the nose during the turn.
+    Treating that as a collapsed circuit reset the rejoin at the exact
+    handoff, and the aeroplane repeated circuits until the stabilization
+    gate sent it around. A consumed intercept is the handoff."""
+    fo, state = _fo_for_join(assigned=None, out_nm=3.0, course=29.0,
+                             track=209.0, side_nm=1.0)
+    state.altitude_ft = 1310.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 1000.0
+    intercept = (state.latitude, state.longitude)
+    fo._rejoin_path = [intercept, (43.295, -8.377)]
+    fo._rejoin_completed = False
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is False
+    assert fo._rejoin_path == []
+    assert not getattr(fo, "_rejoin_completed", False)
+
+
 def test_the_final_intercept_is_not_dropped_in_the_base_turn():
     """The intercept is meant to be behind the wing for part of the
     base-to-final turn. Treating that as a stale point leaves only the

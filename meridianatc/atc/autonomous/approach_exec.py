@@ -1047,6 +1047,7 @@ class ApproachExecMixin:
                                   min(out, 10.0), 0.0))
             path.append((t_lat, t_lon))
             self._rejoin_path = path
+            self._rejoin_completed = False
             self._emit("info", "Positioning for the final",
                        "autonomous.rejoin_final")
         # One fix at a time, in order: the legs double back on each
@@ -1063,6 +1064,15 @@ class ApproachExecMixin:
             return False
         reach = 0.3 if light else 0.6 if not fast else 1.0
         if len(path) == 1:
+            if getattr(self, "_rejoin_completed", False):
+                # The threshold is a sentinel, not a waypoint to steer at.
+                # Once the genuine last circuit point has been consumed the
+                # final's intercept and glidepath laws own the aeroplane;
+                # resetting the circuit here was the live Bitburg loop that
+                # repositioned again at the exact base-to-final handoff.
+                self._rejoin_path = []
+                self._rejoin_completed = False
+                return False
             bearing = auto_nav.bearing_deg(
                 state.latitude, state.longitude, *path[0])
             off = abs((bearing - track + 540.0) % 360.0 - 180.0)
@@ -1102,10 +1112,27 @@ class ApproachExecMixin:
             if not path:
                 self._rejoin_path = []
                 return True
+        height_agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elev
+        if height_agl <= 0.0:
+            height_agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        near_pattern = abs(height_agl - (pattern_ft - elev)) <= 500.0
+
+        def complete_at_sentinel() -> bool:
+            """The last real circuit point was consumed at circuit height.
+
+            The threshold sentinel alone is not evidence that positioning
+            worked: a close, very high re-entry can pass abeam the whole
+            designed circuit without ever flying it. That shape is more
+            positioning, not a final.
+            """
+            return len(path) == 1 and near_pattern
+
         while len(path) > 1:
             near = state.distance_to(*path[0])
             if near < reach:
                 path.pop(0)
+                if complete_at_sentinel():
+                    self._rejoin_completed = True
                 log.info("circuit point reached, %d to go", len(path))
                 continue
             # Passed abeam counts as reached, the same fly-by the
@@ -1121,6 +1148,8 @@ class ApproachExecMixin:
             off = abs((bearing - track + 540.0) % 360.0 - 180.0)
             if near < 1.5 and off > 100.0:
                 path.pop(0)
+                if complete_at_sentinel():
+                    self._rejoin_completed = True
                 log.info("circuit point passed abeam, %d to go",
                          len(path))
                 continue
@@ -1140,6 +1169,10 @@ class ApproachExecMixin:
                          "past, %d to go", len(path))
                 continue
             break
+        if len(path) == 1 and getattr(self, "_rejoin_completed", False):
+            self._rejoin_path = []
+            self._rejoin_completed = False
+            return False
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
         now_mono = time.monotonic()
