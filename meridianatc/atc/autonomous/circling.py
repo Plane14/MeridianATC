@@ -798,7 +798,17 @@ class CirclingMixin:
             # what a botched visual final becomes.
             visual_segment = self.state.circling \
                 or getattr(self.state, "circle_done", False)
-            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not gear_up_committed:
+            # Positioning is not the final: while the rejoin circuit
+            # still owns the flying, the aeroplane is on a downwind or a
+            # base by design -- unaligned with the runway, turning,
+            # descending through the gate's height miles from the
+            # threshold, all of it exactly what a circuit looks like.
+            # Judging it unstable for that sent the live Baron around
+            # six kilometres out on the downwind, and the repositioning
+            # it then flew descended through the gate's height in the
+            # same place -- the loop that burned the rest of its leg.
+            positioning = bool(getattr(self, "_rejoin_path", None))
+            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not positioning                     and not gear_up_committed:
                 return self._mark_go_around(
                     "approach not stabilized by the gate")
         # Over the threshold still hundreds of feet up is not a landing

@@ -856,6 +856,43 @@ def test_a_circling_manoeuvre_is_not_judged_as_a_straight_in_final():
     assert flight._should_go_around(state) is False
 
 
+def test_rejoin_circuit_positioning_is_not_judged_by_the_gate():
+    """Bitburg live: the circuit rejoin descends through the gate's height
+    miles out on the downwind and base, unaligned and manoeuvring by design.
+    Judging that as an unstable final sent the Baron around six kilometres
+    from the field, and the repositioning repeated the same geometry -- the
+    loop that burned the whole leg. The gate belongs to the final itself."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="23", destination=SimpleNamespace(elev_ft=1227.0),
+        departure=None)
+    flight._weather_reactions = False
+    flight.state.sub = "final"
+    flight.state.stabilized = False
+    flight._rejoin_path = [(49.93, 6.50), (49.95, 6.57)]
+    state = SimpleNamespace(
+        altitude_agl_ft=900.0, altitude_ft=2150.0, on_ground=False,
+        vertical_speed_fpm=-370.0, indicated_airspeed_kt=95.0,
+        bank_deg=10.0, has_position=False, heading_true=80.0,
+        track_true=73.0)
+
+    assert flight._should_go_around(state) is False
+
+    # The same numbers with the circuit consumed are an unstable final.
+    flight2 = _flight()
+    flight2.session = flight.session.__class__(
+        going_around=False, ifr=True, cleared_landing=True,
+        arrival_runway="23", destination=SimpleNamespace(elev_ft=1227.0),
+        departure=None)
+    flight2._weather_reactions = False
+    flight2.state.sub = "final"
+    flight2.state.stabilized = False
+    flight2._rejoin_path = []
+
+    assert flight2._should_go_around(state) is True
+
+
 def test_a_momentary_stable_sample_is_not_a_stabilized_approach():
     """The stabilization verdict requires the numbers to remain inside
     the band; porpoising crosses it momentarily twice per oscillation."""
