@@ -441,6 +441,12 @@ def wait_for_live_weather(xp_api: str, cache: dict[str, int],
         except Exception:
             time.sleep(2.0)
             continue
+        if number("time_source") != 0:
+            # The flight initializer restores simulator-time weather on every
+            # aircraft reload, and early in the load the write can be dropped.
+            # Keep reasserting real time until X-Plane's weather state settles.
+            xp_dataref_write(xp_api, "sim/weather/region/rwx_time_source", 0,
+                             cache)
         if number("source") == 1 and number("change_mode") == 7 \
                 and number("time_source") == 0:
             return status, True
