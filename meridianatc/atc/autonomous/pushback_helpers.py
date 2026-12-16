@@ -235,6 +235,20 @@ class PushbackHelpersMixin:
                 d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
         else:
             self._prop_levers()
+            # A jet's start lever is its fuel condition, and X-Plane
+            # maps it onto the mixture axis: cold and dark it sits at
+            # cut-off, where cranking motors the engine with the pumps
+            # on and not a drop of fuel in it -- the live b738 cranked
+            # four hopeless attempts at thirty percent N2 with the
+            # mixture at zero. The lever goes to idle with the crank,
+            # the way the start procedure introduces fuel once the
+            # engine is turning. Ignition is continuous on a jet:
+            # the igniters fire with the start switch.
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"GENERAL ENG MIXTURE LEVER POSITION:{idx}",
+                        1.0, unit="Percent over 100")
+                d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
+            d.mixture(1.0)
         # A starter is a two-hundred-amp load with a duty cycle, not a
         # switch to be left on: held continuously it flattens the ship
         # battery in minutes, the bus collapses under it, the cranking
