@@ -660,6 +660,10 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             "destination": case.destination,
             "cruise_altitude_ft": case.cruise_ft,
             "ifr": case.ifr,
+            # The panel's editable plan is engine state which survives an
+            # aircraft reload. Each matrix case files its own direct route;
+            # otherwise the previous case's destination silently wins.
+            "route": "",
         })
         engaged = {}
         engage_deadline = time.monotonic() + 60.0
