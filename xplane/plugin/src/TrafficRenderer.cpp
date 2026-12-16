@@ -726,6 +726,30 @@ void TrafficRenderer::ClearNative(const Config& cfg) {
     if (cfg.tcas && !xpmpOwned) ApplyTCAS(true);
 }
 
+void TrafficRenderer::ReleaseNativeForReload() {
+    // A user-aircraft reload invalidates the simulator-side AI objects.  If
+    // ownership is retained, X-Plane carries those stale full-aircraft objects
+    // into the reload and can crash while rebuilding the visual system.  The
+    // unload notification is the last chance to hand them back; the next
+    // roster packet after the load re-acquires the planes from scratch.
+    int zero = 0;
+    for (const auto& [slot, pair] : nativeSlots) {
+        if (ovrAuto) XPLMSetDatavi(ovrAuto, &zero, slot, 1);
+        if (ovrPath) XPLMSetDatavi(ovrPath, &zero, slot, 1);
+    }
+    nativeSlots.clear();
+    nativeDrift.clear();
+    nativeRoster.clear();
+    nativeRefsResolved = false;
+    if (nativeAcquired) {
+        XPLMSetActiveAircraftCount(1);
+        XPLMReleasePlanes();
+        nativeAcquired = false;
+        Log("native AI planes released for user-aircraft reload");
+    }
+    nativeBlocked = false;
+}
+
 void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
                                   bool exclusive, const Config& cfg) {
     if (roster.empty()) { ClearNative(cfg); return; }

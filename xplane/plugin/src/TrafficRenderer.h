@@ -121,6 +121,7 @@ public:
     void ApplyRoster(const std::vector<NativeAssign>& roster, bool exclusive, const Config& cfg);
     void IntegrateNative(double dt, double now);
     void ClearNative(const Config& cfg);
+    void ReleaseNativeForReload();
     Json NativePositions();
     Json StatusJson(const Session& session, const char* version, const Json& fms, double now);
     void AnswerMatch(const Packet& packet, Udp& udp, const sockaddr_in& to);

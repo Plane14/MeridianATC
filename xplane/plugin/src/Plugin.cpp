@@ -20,6 +20,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 namespace {
 using namespace Meridian;
@@ -36,6 +37,7 @@ sockaddr_in peer{};
 Session session;
 ChunkReassembler chunkReassembler;
 TrafficRenderer renderer;
+bool userAircraftReady = true;
 TelemetryBridge telemetry;
 TcasObserver tcasObserver;
 CockpitWindow cockpitWindow;
@@ -200,7 +202,11 @@ void DispatchPacket(const Packet& packet, const sockaddr_in& from, double now) {
     if (packet.kind == "overlay") { cockpitWindow.ApplyOverlay(packet.overlay); Checks(); peer = from; return; }
     if (packet.kind == "telemetry_cfg") { telemetry.Configure(packet.telemetryCfg); peer = from; return; }
     if (packet.kind == "native") {
-        renderer.ApplyRoster(packet.native, packet.exclusive, config);
+        // X-Plane's AI-plane/model APIs are not reload-safe.  The backend
+        // reoffers the roster every couple of seconds, so deferring it while
+        // the user's aircraft is being replaced loses nothing.
+        if (userAircraftReady)
+            renderer.ApplyRoster(packet.native, packet.exclusive, config);
         peer = from;
         return;
     }
@@ -216,9 +222,10 @@ float Poll(float, float, int, void*) {
             PushbackStop();
             renderer.RetireAllAircraft();
             renderer.UnmatchedClear();
-            renderer.ClearNative(config);
+            if (userAircraftReady) renderer.ClearNative(config);
+            else renderer.ReleaseNativeForReload();
         }
-        renderer.MaintainNative();
+        if (userAircraftReady) renderer.MaintainNative();
 
         std::string wire; sockaddr_in from{};
         for (int n = 0; n < 64 && udp.Receive(wire, from); ++n) {
@@ -250,7 +257,7 @@ float Poll(float, float, int, void*) {
         static double lastFrameAt = -1e9;
         const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
         lastFrameAt = now;
-        renderer.IntegrateNative(frameDt, now);
+        if (userAircraftReady) renderer.IntegrateNative(frameDt, now);
         PushbackTick(now, frameDt);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
@@ -263,8 +270,8 @@ float Poll(float, float, int, void*) {
             udp.SendChunked(renderer.StatusJson(session, Version, FmsPlan(), now).dump(), peer);
             lastStatus = now;
         }
-        const Json nativePos = renderer.NativePositions();
-        if (connected && !nativePos["ac"].empty() && now - lastNativePositions >= 0.2) {
+        const Json nativePos = userAircraftReady ? renderer.NativePositions() : Json{};
+        if (connected && userAircraftReady && !nativePos["ac"].empty() && now - lastNativePositions >= 0.2) {
             udp.SendChunked(nativePos.dump(), peer);
             lastNativePositions = now;
         }
@@ -375,4 +382,15 @@ PLUGIN_API void XPluginStop() {
     if (menuIndex >= 0) XPLMRemoveMenuItem(XPLMFindPluginsMenu(), menuIndex);
 }
 
-PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int, void*) {}
+PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void* param) {
+    const int plane = static_cast<int>(reinterpret_cast<intptr_t>(param));
+    if (plane != 0) return;
+    if (message == XPLM_MSG_PLANE_UNLOADED) {
+        userAircraftReady = false;
+        renderer.ReleaseNativeForReload();
+        Log("user aircraft unloading; native traffic mutation paused");
+    } else if (message == XPLM_MSG_PLANE_LOADED) {
+        userAircraftReady = true;
+        Log("user aircraft loaded; native traffic mutation resumed");
+    }
+}
