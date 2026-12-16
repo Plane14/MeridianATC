@@ -229,6 +229,11 @@ class TaxiMixin:
             # instruction -- a new route, a crossing grant, a line-up
             # or the takeoff word -- releases it.
             self._stop(state)
+            now = time.monotonic()
+            if now - getattr(self, "_taxi_hold_logged", 0.0) > 60.0:
+                self._taxi_hold_logged = now
+                log.warning("taxi stopped: hold_position is set "
+                            "(%sbound)", "out" if outbound else "in")
             return
         if not path or len(path) < 2:
             self._taxi_without_path(state, outbound)
@@ -299,6 +304,12 @@ class TaxiMixin:
             lookahead_m=lookahead, skip_penalty_m=self.NEAREST_SKIP_M)
         if steer is None or steer.get("heading") is None:
             self._stop(state)
+            now = time.monotonic()
+            if now - getattr(self, "_taxi_nosteer_logged", 0.0) > 60.0:
+                self._taxi_nosteer_logged = now
+                log.warning("taxi stopped: no steering solution along "
+                            "%d remaining path points (%sbound)",
+                            len(remaining_path), "out" if outbound else "in")
             return
         self._taxi_progress = at + steer["nearest"]
 
@@ -545,6 +556,15 @@ class TaxiMixin:
 
         if target_kt <= 0.0:
             self._stop(state)
+            if not outbound and end_m > self.STAND_REACHED_M:
+                now = time.monotonic()
+                if now - getattr(self, "_taxi_zero_logged", 0.0) > 60.0:
+                    self._taxi_zero_logged = now
+                    log.warning(
+                        "taxi stopped: target speed zero %.0f m from the "
+                        "stand (remaining %.0f m, turn %.0f, off %.0f m, "
+                        "past_stand %s, rejoining %s)",
+                        end_m, remaining, turn, off, past_stand, rejoining)
         else:
             now = time.monotonic()
             # The brake check rides the steering rather than replacing
@@ -1021,6 +1041,11 @@ class TaxiMixin:
         self.session.taxi_stand = getattr(plan.stand, "number", None)
         self.session.crossing_index = 0
         self.session.crossing_granted = ""
+        # A fresh route owns the next few minutes: without the reset the
+        # stillness clock that provoked this plan stayed expired, the next
+        # tick replanned the same geometry again, and the aeroplane never
+        # held one plan long enough to start rolling on it.
+        self._ground_still_since = 0.0
         log.info("%s: vacating on the airport's own taxiways "
                  "(no usable route issued)", airport.ident)
         return True
