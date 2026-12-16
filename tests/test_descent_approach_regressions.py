@@ -1590,6 +1590,34 @@ def test_a_final_already_being_flown_is_not_silently_repositioned():
     fo._hold_level.assert_not_called()
 
 
+def test_a_distant_circuit_point_is_not_orbited_by_the_clock(monkeypatch):
+    """Bitburg live: the first downwind point was honestly miles ahead, but
+    the fixed two-minute orbit clock sequenced it away before the aeroplane
+    could ever reach it. The orbit clock belongs to close-in circling only."""
+    import meridianatc.atc.autonomous.approach_exec as approach_exec
+    fo, state = _fo_for_join(assigned=None, out_nm=1.0, course=29.0,
+                             track=209.0, side_nm=0.0)
+    state.altitude_ft = 310.0 + 1000.0
+    state.indicated_altitude_ft = state.altitude_ft
+    state.altitude_agl_ft = 1000.0
+    state.distance_to = lambda lat, lon: 8.0
+    state.ground_speed_kt = 90.0
+    from meridianatc.navdata.build import project
+    first = project(state.latitude, state.longitude, 209.0, 8.0)
+    second = project(state.latitude, state.longitude, 209.0, 12.0)
+    fo._rejoin_path = [first, second, (43.295, -8.377)]
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+    now = [1000.0]
+    monkeypatch.setattr(approach_exec.time, "monotonic", lambda: now[0])
+    fo._circuit_pursue_pt = first
+    fo._circuit_pursue = now[0] - 130.0
+
+    assert fo._join_final(state, None) is True
+    assert fo._rejoin_path[0] == first
+    assert len(fo._rejoin_path) == 3
+
+
 def test_a_collapsed_rejoin_is_not_a_final():
     """Sequencing away every circuit point must not declare positioning
     complete for one tick and hand a still-high aeroplane over the threshold

@@ -1099,8 +1099,15 @@ class ApproachExecMixin:
         pursue_cap = max(60.0, min(120.0, 360.0 /
                                    max(1.5, (gs or 90.0) / 62.0)))
         since = getattr(self, "_circuit_pursue", None)
-        if since is None or getattr(self, "_circuit_pursue_pt",
-                                    None) != tuple(path[0]):
+        near_now = state.distance_to(*path[0])
+        # The orbit clock is only meaningful once the point is close enough
+        # to orbit. A long join leg can take minutes honestly: the live
+        # Bitburg circuit skipped each distant downwind/base point after one
+        # fixed two-minute clock, collapsed to the threshold sentinel, and
+        # repositioned forever. Farther out, approach time is progress.
+        close_orbit_nm = max(1.5, reach * 2.0)
+        if near_now > close_orbit_nm or since is None                 or getattr(self, "_circuit_pursue_pt",
+                           None) != tuple(path[0]):
             self._circuit_pursue_pt = tuple(path[0])
             self._circuit_pursue = time.monotonic()
         elif time.monotonic() - since > pursue_cap:
