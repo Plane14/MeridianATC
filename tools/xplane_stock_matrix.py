@@ -35,6 +35,8 @@ XP_API = "http://127.0.0.1:8086"
 PANEL_API = "http://127.0.0.1:8787"
 RESULTS = REPO / "validation" / "xplane-stock-results.jsonl"
 TRANSCRIPTS = REPO / "validation" / "xplane-stock-transcripts"
+WEATHER_MODE = "live"
+TRAFFIC_MODE = "live"
 
 
 @dataclass(frozen=True)
@@ -354,15 +356,11 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
             "fix_everything": True,
             "mean_time_between_failures_in_hours": 5000.0,
         },
-        "weather": {
-            "definition": "vfr_few_clouds",
-            "vertical_speed_in_thermal_in_feet_per_minute": 0.0,
-            "wave_height_in_meters": 0.0,
-            "wave_direction_in_degrees": 0.0,
-            "terrain_state": "dry",
-            "variation_across_region_percentage": 0.0,
-            "evolution_over_time_enum": "static",
-        },
+        # Real-world weather, downloaded and kept current by X-Plane.  The
+        # matrix deliberately no longer flies in a laboratory-clear sky: wind,
+        # ceiling, visibility, turbulence and runway choice are part of the
+        # aircraft/controller validation.
+        "weather": "use_real_weather",
         "time_enum": "day",
     }
     if case.group == "glider":
@@ -389,6 +387,32 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
             "ramp": str(_stand),
         },
     }}
+
+
+def live_weather_status(xp_api: str, cache: dict[str, int]) -> dict[str, Any]:
+    """The simulator's real-weather readback, for evidence in the result."""
+    return {
+        "source": xp_dataref_value(
+            xp_api, "sim/weather/region/weather_source", cache),
+        "change_mode": xp_dataref_value(
+            xp_api, "sim/weather/region/change_mode", cache),
+        "visibility_sm": xp_dataref_value(
+            xp_api, "sim/weather/region/visibility_reported_sm", cache),
+    }
+
+
+def wait_for_live_weather(xp_api: str, cache: dict[str, int],
+                          timeout: float = 60.0) -> tuple[dict[str, Any], bool]:
+    """Wait until X-Plane says real weather owns the atmosphere."""
+    deadline = time.monotonic() + timeout
+    status: dict[str, Any] = {}
+    while time.monotonic() < deadline:
+        status = live_weather_status(xp_api, cache)
+        if int(status.get("source") or -1) == 1 \
+                and int(status.get("change_mode") or -1) == 7:
+            return status, True
+        time.sleep(2.0)
+    return status, False
 
 
 def read_results(path: Path) -> dict[str, dict]:
@@ -488,6 +512,8 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         "cruise_ft": case.cruise_ft,
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "stand": pose[3],
+        "weather_mode": WEATHER_MODE,
+        "traffic_mode": TRAFFIC_MODE,
         "result": "failed",
     }
     if case.skip:
@@ -501,8 +527,14 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         # repaired load can preserve the crash attitude/gear state.  Load
         # it once to clear the damage, then load the actual start again so
         # the case begins on the wheels rather than in the wreck's pose.
-        was_crashed = bool(xp_dataref_value(
-            xp_api, "sim/flightmodel2/misc/has_crashed", dataref_cache))
+        try:
+            was_crashed = bool(xp_dataref_value(
+                xp_api, "sim/flightmodel2/misc/has_crashed", dataref_cache))
+        except Exception:
+            # At the initial X-Plane menu no flight-model datarefs exist yet.
+            # The flight load below creates them; there is no old wreck to
+            # repair in that state.
+            was_crashed = False
         if was_crashed:
             with contextlib.suppress(Exception):
                 _post_json(f"{xp_api}/api/v3/flight", payload, timeout=150.0)
@@ -512,7 +544,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         # install.  A read timeout is still useful evidence, but the load
         # often continues and succeeds behind it, so do not abandon the case
         # merely because the response side timed out.
-        _post_json(f"{xp_api}/api/v3/flight", payload, timeout=150.0)
+        _post_json(f"{xp_api}/api/v3/flight", payload, timeout=300.0)
         row["failure_datarefs_cleared"] = clear_xplane_failures(xp_api, xp_root)
     except requests.exceptions.ReadTimeout as exc:
         row["start_warning"] = f"flight-start response timed out: {exc}"
@@ -545,6 +577,13 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             or acf.lower() == case.path.lower()):
         row.update(result="error",
                    reason=f"X-Plane did not load the requested aircraft (got {acf or 'nothing'})")
+        return row
+
+    weather_status, live_ok = wait_for_live_weather(xp_api, dataref_cache)
+    row["live_weather"] = weather_status
+    if not live_ok:
+        row.update(result="error",
+                   reason=f"X-Plane real weather did not take control: {weather_status}")
         return row
 
     # A flight reload disconnects the simulator telemetry for several
@@ -724,7 +763,10 @@ def main() -> int:
     prior = read_results(results_path)
     count = 0
     for case in cases:
-        if not args.redo and prior.get(case.path, {}).get("result") == "passed":
+        previous = prior.get(case.path, {})
+        mode_matches = previous.get("weather_mode") == WEATHER_MODE \
+            and previous.get("traffic_mode") == TRAFFIC_MODE
+        if not args.redo and previous.get("result") == "passed" and mode_matches:
             print(f"SKIP passed {case.name}")
             continue
         if case.skip and not args.include_skipped:

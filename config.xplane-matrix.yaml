@@ -126,11 +126,11 @@ gsx:
   voice: true
   client: MeridianATC
 traffic:
-  enabled: false
+  enabled: true
   xplane_renderer: native
   invented: false
-  from_simulator: false
-  in_simulator: false
+  from_simulator: true
+  in_simulator: true
   in_simulator_limit: 12
   smooth_motion: true
   parked: 12
@@ -176,11 +176,11 @@ traffic:
   callsigns: auto
   source: meridianatc
   live:
-    enabled: false
+    enabled: true
     limit: 150
     managed: false
 weather:
-  online: false
+  online: true
   prefer_sim: true
   refresh_s: 600.0
   station_override: ''
@@ -263,12 +263,12 @@ immersion:
     holds: true
     pilot_requests: true
 flight:
-  callsign: BEL8KA
-  aircraft_type: BE58
+  callsign: N12XP
+  aircraft_type: C172
   departure: ELLX
-  destination: EBBR
-  cruise_altitude_ft: 9000
-  ifr: true
+  destination: EDRB
+  cruise_altitude_ft: 4500
+  ifr: false
   profile: general_aviation
   region: auto
 network:
