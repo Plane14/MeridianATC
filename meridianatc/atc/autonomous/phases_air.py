@@ -304,9 +304,17 @@ class PhasesAirMixin:
                         paved.get("done") if paved else None,
                         err["along_m"], end_along,
                         getattr(self, "_lineup_done", False))
+                handoff_ready = False
+                if paved is not None and paved.get("done"):
+                    runway_heading = float(
+                        getattr(self.state, "runway_heading", 0.0) or 0.0)
+                    heading_gap = abs((runway_heading - float(
+                        getattr(state, "heading_true", 0.0) or 0.0)
+                        + 540.0) % 360.0 - 180.0)
+                    handoff_ready = heading_gap <= 45.0
                 if paved is not None \
                         and paved.get("heading") is not None \
-                        and not paved.get("done") \
+                        and not handoff_ready \
                         and abs(paved.get("cross_track_m") or 0.0) <= 60.0:
                     # A pivot is not progress along the path. While the
                     # nose is still far from the leg, nearest-point picking
@@ -334,15 +342,43 @@ class PhasesAirMixin:
                     # recovery pointed up the connector; the pursuit
                     # answer above still owns progress and remaining
                     # distance.
+                    # ``nearest`` is relative to the sliced path. Using the
+                    # slice base for the tracked leg left the aeroplane on
+                    # the perpendicular connector heading after the pursuit
+                    # had reached the down-runway leg; with the connector's
+                    # end only forty metres past the pavement, the endpoint's
+                    # fifty-metre "done" radius then abandoned the path in
+                    # the middle of the turn. Track the leg the pursuit is
+                    # actually on, and keep that guidance through the radius.
+                    leg_index = min(at + int(paved.get("nearest") or 0),
+                                    len(lineup) - 2)
                     leg_hdg = auto_nav.bearing_deg(
-                        lineup[at][0], lineup[at][1],
-                        lineup[at + 1][0], lineup[at + 1][1])
+                        lineup[leg_index][0], lineup[leg_index][1],
+                        lineup[leg_index + 1][0], lineup[leg_index + 1][1])
                     line = auto_nav.align(
                         state.latitude, state.longitude,
-                        lineup[at][0], lineup[at][1], leg_hdg,
+                        lineup[leg_index][0], lineup[leg_index][1], leg_hdg,
                         lookahead_m=60.0)
                     steer_hdg = (leg_hdg
                                  + line["correction_deg"]) % 360.0
+                    joining = next(((at_m, deg) for at_m, deg in
+                                    auto_nav.turns_ahead(
+                                        state.latitude, state.longitude,
+                                        lineup[at:], self.CORNER_LOOK_M,
+                                        skip_penalty_m=self.NEAREST_SKIP_M)
+                                    if abs(deg) >= self.CORNER_CUT_DEG),
+                                   None)
+                    if joining is not None and joining[0] <= max(
+                            25.0, lookahead * 1.5):
+                        # Line tracking must not hold the old leg through
+                        # the join: nearest-leg ownership changes only at
+                        # the vertex itself, which orders the ninety-degree
+                        # turn after the centreline has already been
+                        # crossed. Inside the pursuit's own anticipation
+                        # reach, its lookahead target is already around
+                        # the corner on the down-runway leg; that is the
+                        # heading a pilot turning onto the strip uses.
+                        steer_hdg = path_hdg
                     on_path = True
                     # The path ends on the numbers: roll up to that end
                     # at the pace a stop wants, not still at taxi

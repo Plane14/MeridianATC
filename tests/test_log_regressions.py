@@ -2557,6 +2557,69 @@ def test_reaching_the_paths_end_on_the_pavement_latches_done():
     assert flight._lineup_done
 
 
+def test_connector_done_radius_still_turns_down_the_runway():
+    """The connector ends only forty metres beyond the join, inside the
+    generic path pursuit's fifty-metre done radius. That radius is not
+    permission to abandon the turn: still perpendicular at the join, the
+    lookahead is already down the runway leg and owns the heading."""
+    flight = _lineup_flight()
+    entry = _near_the_strip(along_m=60.0, across_m=0.0)
+    lined = _near_the_strip(along_m=100.0, across_m=0.0)
+    connector = _near_the_strip(along_m=58.0, across_m=-40.0)
+    flight.session.lineup_path = [connector, entry, lined]
+    lat, lon = entry
+    state = SimpleNamespace(
+        on_ground=True, latitude=lat, longitude=lon,
+        heading_true=103.0, ground_speed_kt=4.0)
+    flight._phase_line_up(state, 10.0)
+    assert not getattr(flight, "_lineup_done", False)
+    flight._lineup_steer.assert_not_called()
+    flight._steer.assert_called()
+    wanted = flight._steer.call_args.args[1]
+    error = abs((wanted - 193.0 + 540.0) % 360.0 - 180.0)
+    assert error < 30.0
+
+
+def test_lineup_stuck_probe_straightens_the_wheel_and_escalates_power():
+    """A nosewheel cocked against soft-ground scrub is the brake, not
+    steering: once the stuck probe is active the capture centres the
+    wheel and buys rolling authority with escalating breakaway power."""
+    from meridianatc.atc import flying
+    flight = _flier(flying.LIGHT)
+    flight.state.runway_heading = 60.0
+    flight._turn_rate = Mock(return_value=0.0)
+    flight._slew_lever = Mock(return_value=0.7)
+    flight._ground_still_since = time.monotonic() - 61.0
+    state = SimpleNamespace(
+        on_ground=True, heading_true=39.0, ground_speed_kt=0.0)
+    flight._lineup_steer(state, -35.0)
+    assert abs(flight.director.steering.call_args[0][0]) < 0.01
+    assert abs(flight.director.rudder.call_args[0][0]) < 0.01
+    assert flight._slew_lever.call_args.args[0] > 0.6
+
+
+def test_lineup_centreline_priority_fades_instead_of_switching():
+    """The live capture's twenty-degree priority switch jumped the
+    demanded heading by fifteen degrees at the boundary. Squaring the
+    runway heading before buying centreline is right; a discontinuity
+    in the demand is not."""
+    from meridianatc.atc import flying
+
+    def demand_at(heading):
+        flight = _flier(flying.LIGHT)
+        flight.state.runway_heading = 60.0
+        flight._turn_rate = Mock(return_value=0.0)
+        flight._slew_lever = Mock(return_value=0.2)
+        state = SimpleNamespace(
+            on_ground=True, heading_true=heading, ground_speed_kt=6.0)
+        flight._lineup_steer(state, -35.0)
+        return flight._steer_want
+
+    inside = demand_at(41.0)   # nineteen degrees off runway heading
+    outside = demand_at(39.0)  # twenty-one degrees off runway heading
+    assert abs(outside - inside) < 5.0
+
+
 def test_beyond_the_lineup_end_wide_intercepts_the_centreline_ahead():
     """The live SR22 missed the connector's end, ran ninety metres wide
     and well past it, and pure pursuit kept steering back toward the

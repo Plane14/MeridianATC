@@ -1223,6 +1223,14 @@ class GroundControlMixin:
         gs = float(state.ground_speed_kt or 0.0)
         err_rwy = heading_error_deg(rwy, hdg)
         corr = max(-35.0, min(35.0, correction_deg))
+        rate = self._turn_rate(hdg)
+        probe = self._stuck_probe(state, time.monotonic(), rate)
+        if probe and gs < 8.0:
+            # A cocked nosewheel is itself the brake on soft or rough
+            # ground. While the probe is trying to get the tyres rolling,
+            # the centreline correction is secondary and its large asks are
+            # scrub, not steering.
+            corr = max(-15.0, min(15.0, corr))
         settle = geom_ready or getattr(self, "_lineup_settling", False)
         if geom_ready and not getattr(self, "_lineup_settling", False):
             self._lineup_settling = True
@@ -1254,11 +1262,13 @@ class GroundControlMixin:
             # stationary airframe.
             self._stop(state)
             return
-        if abs(err_rwy) > 20.0:
-            # Capture the runway heading first; the centreline offset is
-            # bought after the nose points down the pavement, exactly as
-            # a pilot squares the turn before drifting to the line.
-            corr *= 0.3
+        # Capture the runway heading first; the centreline offset is bought
+        # after the nose points down the pavement, exactly as a pilot squares
+        # the turn before drifting to the line. Fade that priority in rather
+        # than switching it at twenty degrees: the old step made the demanded
+        # heading jump fifteen degrees at the boundary, and the capture then
+        # pumped the nose back and forth while the airframe drifted.
+        corr *= 0.3 + 0.7 * max(0.0, 1.0 - abs(err_rwy) / 30.0)
         want_hdg = (rwy + corr) % 360.0
         # The no-sim plant steers to the published demand, exactly as it
         # does for the taxi servo: the orbit its stale read drew around
@@ -1267,7 +1277,11 @@ class GroundControlMixin:
         # listening.
         self._steer_want = want_hdg
         err = heading_error_deg(want_hdg, hdg)
-        rate = self._turn_rate(hdg)
+        if probe and gs < 2.0:
+            # A stationary aircraft cannot steer around its nosewheel.
+            # Straighten the wheel first; rolling authority comes back
+            # before the capture asks for the turn again.
+            err = 0.0
         # Proportional rate command, capped at a brisk walking turn: the
         # capture exponential is built in -- a small error is a small
         # rate ask, so the swing dies on the mark instead of crossing
@@ -1292,13 +1306,21 @@ class GroundControlMixin:
         # numbers are not run through.
         target_kt = (3.0 if abs(err_rwy) < 10.0 and abs(corr) < 10.0
                      else 7.0 if abs(err_rwy) > 30.0 else 5.0)
+        if probe:
+            target_kt = max(target_kt, 5.0)
         if gs < target_kt - 1.0:
             want = 0.35
         elif gs > target_kt + 2.0:
             want = 0.0
         else:
             want = 0.18
-        lever = self._slew_lever(want, up_per_s=0.20, down_per_s=0.40)
+        if probe:
+            probe_want = self._breakaway_lever() + 0.15 * probe
+            if gs > 4.0:
+                probe_want *= max(0.0, 1.0 - (gs - 4.0) / 4.0)
+            want = max(want, probe_want)
+        lever = self._slew_lever(min(want, 1.0), up_per_s=0.20,
+                                 down_per_s=0.40)
         d.throttle(lever)
         log.info(
             "lineup steer: hdg %.0f want %.0f err %+.0f rate %+.1f "
