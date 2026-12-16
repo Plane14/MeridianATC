@@ -6321,6 +6321,204 @@ def test_the_start_retry_leaves_the_lit_engine_alone():
     assert flight._send_event.call_args[0][0] == b"ENGINE_AUTO_START"
 
 
+def test_msfs_input_event_autostart_supersedes_legacy_cranking():
+    """MSFS 2024's C90/Baron-class input-event aircraft reject the legacy
+    fuel and ignition variable writes but publish their own start procedure.
+    With no engine lit, that procedure is the start; the old crank sequence
+    must not fight it, and the press is not repeated every frame."""
+    from meridianatc.atc.ap import FlightDirector
+    from meridianatc.sim.input_events import AUTOSTART_RETRY_S
+
+    writes = []
+
+    class Events:
+        available = True
+
+        def has(self, name):
+            return name == "PROCEDURE_AUTOSTART"
+
+    class Sim:
+        connected = True
+        _model = ""
+        _input_event_bridge = Events()
+
+        def set_variable(self, name, value, unit=None):
+            writes.append((name, value, unit))
+            return True
+
+        def _send(self, name, value):
+            raise AssertionError(f"legacy event escaped: {name!r}")
+
+    flight = _flier()
+    sim = Sim()
+    flight.sim = sim
+    flight._dir = FlightDirector(sim)
+    state = SimpleNamespace(
+        engine_count=2, engines_running=False,
+        eng2_combustion=False, eng3_combustion=None, eng4_combustion=None)
+
+    flight._start_engines(state)
+    assert writes == [("B:PROCEDURE_AUTOSTART", 1.0, None)]
+    assert not getattr(flight.state, "crank_engaged", False)
+
+    flight._start_engines(state)
+    assert len(writes) == 1
+
+    # Engine one lighting does not hand the start back to the legacy path:
+    # the same aircraft procedure is still sequencing engine two.
+    state.engines_running = True
+    flight._start_engines(state)
+    assert len(writes) == 1
+    state.engines_running = False
+
+    # Once the procedure's own sequence has had time to finish, a still-cold
+    # aircraft is allowed one fresh press rather than being starved forever.
+    flight._dir._input_event_autostart_at -= AUTOSTART_RETRY_S + 0.1
+    flight._start_engines(state)
+    assert len(writes) == 2
+
+
+def test_msfs_modular_aircraft_autostart_does_not_fall_through_to_cranking():
+    """A 2024 modular-system twin that does not enumerate the cockpit input
+    event still belongs to the simulator's aircraft autostart. Sending it
+    must end the generic path too -- not be followed by the rejected legacy
+    fuel, ignition and starter writes."""
+    from meridianatc.atc.ap import FlightDirector
+
+    events = []
+
+    class Events:
+        available = True
+
+        def has(self, name):
+            return False
+
+    class Sim:
+        connected = True
+        _model = ""
+        _input_event_bridge = Events()
+
+        def set_variable(self, name, value, unit=None):
+            raise AssertionError(f"legacy write escaped: {name}")
+
+        def _send(self, name, value):
+            events.append((name, value))
+            return True
+
+    flight = _flier()
+    sim = Sim()
+    flight.sim = sim
+    flight._dir = FlightDirector(sim)
+    state = SimpleNamespace(
+        engine_count=2, engines_running=False, new_fuel_system=True,
+        eng2_combustion=False, eng3_combustion=None, eng4_combustion=None)
+
+    flight._start_engines(state)
+    assert events == [(b"ENGINE_AUTO_START", 1)]
+
+    flight._start_engines(state)
+    assert len(events) == 1
+
+
+def test_msfs_input_event_autostart_is_not_fired_over_a_lit_engine():
+    """The aircraft procedure is whole-aircraft sequencing. With one engine
+    already combusting, the restart belongs to the individual starter path."""
+    from meridianatc.sim.input_events import procedure_autostart
+
+    class Events:
+        available = True
+
+        def has(self, name):
+            return name == "PROCEDURE_AUTOSTART"
+
+    director = SimpleNamespace(
+        sim=SimpleNamespace(_input_event_bridge=Events()),
+        write=Mock(return_value=True))
+    state = SimpleNamespace(engines_running=True, eng2_combustion=False)
+
+    assert procedure_autostart(director, state) is False
+    director.write.assert_not_called()
+
+
+def test_msfs_input_event_autostart_uses_the_aircrafts_own_case():
+    """The SDK template calls the procedure ``Autostart`` while aircraft
+    such as the C90 enumerate ``AUTOSTART``. The hash lookup is exact, so
+    the write must use the spelling the loaded aircraft published."""
+    from meridianatc.sim.input_events import procedure_autostart
+
+    class Events:
+        available = True
+        _hashes = {"PROCEDURE_Autostart": 42}
+
+        def has(self, name):
+            return name in self._hashes
+
+    director = SimpleNamespace(
+        sim=SimpleNamespace(_input_event_bridge=Events()),
+        write=Mock(return_value=True))
+    state = SimpleNamespace(engines_running=False, eng2_combustion=False)
+
+    assert procedure_autostart(director, state) is True
+    director.write.assert_called_once_with("B:PROCEDURE_Autostart", 1.0)
+
+
+def test_msfs_input_event_autostart_hold_does_not_cross_an_aircraft_change():
+    """The thirty-five-second suppression belongs to the aircraft whose
+    procedure was pressed. A cold cockpit after a Baron-to-C90 reload is not
+    left without a start because the Baron's press is still inside the window."""
+    from meridianatc.sim.input_events import procedure_autostart
+
+    class Events:
+        available = True
+
+        def has(self, name):
+            return name == "PROCEDURE_AUTOSTART"
+
+    director = SimpleNamespace(
+        sim=SimpleNamespace(_input_event_bridge=Events()),
+        write=Mock(return_value=True))
+    state = SimpleNamespace(
+        title="Beech Baron G58", engines_running=False,
+        eng2_combustion=False)
+
+    assert procedure_autostart(director, state) is True
+    state.title = "King Air C90 GTX Passengers"
+    assert procedure_autostart(director, state) is True
+    assert director.write.call_count == 2
+
+
+def test_msfs_modular_autostart_falls_back_to_engine_auto_start():
+    """The Baron publishes its autostart actions in systems.cfg rather than
+    necessarily as a cockpit input event. On a 2024 modular fuel-system
+    aircraft the simulator's own autostart is still safer than legacy
+    per-cylinder cranking writes; on a legacy aircraft it is not."""
+    from meridianatc.sim.input_events import procedure_autostart
+
+    class Events:
+        available = True
+
+        def has(self, name):
+            return False
+
+    director = SimpleNamespace(
+        sim=SimpleNamespace(_input_event_bridge=Events()),
+        write=Mock(return_value=False), send=Mock(return_value=True))
+    state = SimpleNamespace(
+        engines_running=False, eng2_combustion=False,
+        new_fuel_system=True)
+
+    assert procedure_autostart(director, state) is True
+    director.send.assert_called_once_with(b"ENGINE_AUTO_START", 1)
+    director.write.assert_not_called()
+
+    legacy = SimpleNamespace(
+        sim=SimpleNamespace(_input_event_bridge=Events()),
+        write=Mock(return_value=False), send=Mock(return_value=True))
+    state.new_fuel_system = False
+    assert procedure_autostart(legacy, state) is False
+    legacy.send.assert_not_called()
+
+
 def test_a_half_started_twin_is_not_done_starting():
     """Engine one's combustion flag alone used to pass "engines
     running" -- the B350's number two never lit and the stand moved

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 
+from ...sim.input_events import procedure_autostart
 from ._shared import (
     AutonomousPhase,
     FlightSession,
@@ -200,6 +201,8 @@ class PushbackHelpersMixin:
             return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
+            return
+        if procedure_autostart(self.director, state):
             return
         from .. import aircraft_class as ac
 

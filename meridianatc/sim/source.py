@@ -577,6 +577,23 @@ class SimConnectSource:
         """Attach optional InputEventBridge for MSFS 2024 B: input events."""
         self._input_event_bridge = bridge
 
+    def _refresh_input_events_for_title(self, title: str) -> None:
+        """Re-enumerate aircraft input events after an aircraft change."""
+        title = str(title or "")
+        if not title or title == getattr(self, "_input_event_title", ""):
+            return
+        self._input_event_title = title
+        bridge = getattr(self, "_input_event_bridge", None)
+        if bridge is not None and getattr(bridge, "available", False):
+            try:
+                clear = getattr(bridge, "clear_events", None)
+                if callable(clear):
+                    clear()
+                bridge.enumerate()
+            except Exception:
+                log.debug("could not enumerate input events for %s", title,
+                          exc_info=True)
+
     def execute_rpn(self, code: str) -> bool:
         """Execute MSFS RPN calculator code through the WASM bridge if connected."""
         wasm = getattr(self, "_wasm_bridge", None)
@@ -967,6 +984,9 @@ class SimConnectSource:
         # MSFS_ALIASES then answers stock wire names with the model's
         # own L: variables, in both the batched read and the writes.
         self._model = ""
+        # Input events belong to the loaded aircraft, not the SimConnect
+        # session: a title change means the bridge must enumerate again.
+        self._input_event_title = ""
         # The propeller rotation list is static engines.cfg data, cached
         # per aircraft title because scanning the package folders in the
         # telemetry loop would be absurd.
@@ -1391,6 +1411,7 @@ class SimConnectSource:
             self._batch_consumed_at = 0.0
             self._events.clear()
             self._dead_events.clear()
+            self._input_event_title = ""
             self._event_send_names.clear()
             self._write_send_names.clear()
             self._freq_event_style.clear()
@@ -1719,6 +1740,7 @@ class SimConnectSource:
         state.connected = not state.stalled
         for attribute, value in self._values.items():
             setattr(state, attribute, value)
+        self._refresh_input_events_for_title(state.title)
         if (state.title and state.engine_count > 0
                 and state.engine_type in (0, 5)):
             if state.title != self._prop_rotation_title:
