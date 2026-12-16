@@ -1182,6 +1182,19 @@ class ApproachExecMixin:
             return False
         heading = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        *path[0])
+        # Pattern altitude is the downwind's, not the whole circuit's: a
+        # visual circuit descends abeam the numbers so base is turned a
+        # few hundred feet up and the final is joined on the slope, not
+        # at circuit height above it. The rejoin's last point is the
+        # threshold itself, so the three-degree height owed at the
+        # remaining distance is computable exactly; the target is the
+        # lower of pattern and that slope plus a small visual circuit's
+        # headroom. Flat-holding pattern the whole way round was the
+        # Bitburg loop: every final crossed the stabilisation gate high,
+        # went around, repositioned, and crossed it high again.
+        dist_threshold_nm = state.distance_to(*path[-1])
+        slope_ft = elev + approach_flight.TCH_FT             + dist_threshold_nm * approach_flight.FT_PER_NM + 100.0
+        target_ft = min(pattern_ft, slope_ft)
         now_mono = time.monotonic()
         if now_mono - getattr(self, "_rejoin_trace_at", 0.0) >= 5.0:
             self._rejoin_trace_at = now_mono
@@ -1192,9 +1205,9 @@ class ApproachExecMixin:
                 float(getattr(state, "heading_true", 0.0) or 0.0),
                 float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0),
                 float(getattr(state, "altitude_ft", 0.0) or 0.0),
-                pattern_ft, state.distance_to(*path[0]))
+                target_ft, state.distance_to(*path[0]))
         self._hold_level(
-            state, pattern_ft,
+            state, target_ft,
             self._magnetic(self._into_wind(state, heading), state), speed)
         return True
 
