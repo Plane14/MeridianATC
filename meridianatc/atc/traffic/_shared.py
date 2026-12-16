@@ -539,6 +539,38 @@ _MAKE: tuple[tuple[tuple[str, ...], str], ...] = (
     (("R44",), "Robinson"),
     (("TB20", "AT3"), "Socata"),
 )
+# Where an observed aeroplane can plausibly be using a small field's traffic
+# frequency. Live ADS-B coverage reaches far beyond the circuit; without this
+# gate every passing aeroplane below the wide observed ceiling becomes a
+# radio participant at an uncontrolled field.
+FIELD_RADIO_RADIUS_NM = 12.0
+FIELD_RADIO_CEILING_AGL_FT = 3500.0
+
+
+def close_to_field_frequency(flight, field) -> bool:
+    """Whether an observed aeroplane is close and low enough to be on the
+    field's own traffic frequency.
+
+    This is deliberately geometric rather than phase-based: the live feed's
+    phase is inferred and often keeps ``departed`` or guesses ``inbound``
+    for an aeroplane merely passing through the wide traffic radius.
+    """
+    try:
+        distance_nm = float(getattr(flight, "distance_nm", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        distance_nm = 0.0
+    if getattr(flight, "on_ground", False):
+        return distance_nm <= FIELD_RADIO_RADIUS_NM
+    try:
+        altitude_ft = float(getattr(flight, "altitude_ft", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        altitude_ft = 0.0
+    elevation_ft = (float(getattr(field, "elevation_ft", 0.0) or 0.0)
+                    if field is not None else 0.0)
+    return (distance_nm <= FIELD_RADIO_RADIUS_NM
+            and altitude_ft <= elevation_ft + FIELD_RADIO_CEILING_AGL_FT)
+
+
 
 # "the Airbus", in each language the controller may be speaking. French and
 # Italian elide before a vowel and do not before a consonant, so each has two
@@ -1275,6 +1307,9 @@ __all__ = [
     "PARKED_RANGE_NM",
     "LANDING_CLEARANCE_NM",
     "OBSERVED_LIMIT",
+    "FIELD_RADIO_RADIUS_NM",
+    "FIELD_RADIO_CEILING_AGL_FT",
+    "close_to_field_frequency",
     "AIRBORNE_BY_FT",
     "_SPEED",
     "_FLYING_PHASES",

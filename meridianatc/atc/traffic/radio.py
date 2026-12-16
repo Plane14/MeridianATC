@@ -7,6 +7,7 @@ from ._shared import (
     PilotSpeech,
     Station,
     Weather,
+    close_to_field_frequency,
     field_hour,
     log,
     phraseology_for,
@@ -174,6 +175,13 @@ class RadioComposeMixin:
              from_pilot: bool, make) -> None:
         if self.uncontrolled:
             if not from_pilot:
+                return
+            if getattr(flight, "observed", False) \
+                    and not close_to_field_frequency(flight, self.field):
+                # Observed live aeroplanes are strips for traffic awareness
+                # across a wide radius. They are not all on this small
+                # field's frequency: only one close and low enough to be in
+                # its circuit can plausibly self-announce there.
                 return
             position = self._announcing_on
         self._queue(flight, now, position, from_pilot, make)

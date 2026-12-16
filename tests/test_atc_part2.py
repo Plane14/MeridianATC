@@ -813,6 +813,30 @@ class TestTrafficChatter:
         inj._say.assert_not_called()
 
 
+    def test_observed_traffic_only_talks_on_ctaf_near_the_circuit(self):
+        """Bitburg live: hundreds of real aeroplanes crossed inside the wide
+        ADS-B radius at three to six thousand feet and every one checked in
+        on CTAF. They remain traffic strips, but the field frequency belongs
+        to aircraft close and low enough to be in its circuit."""
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from meridianatc.atc.traffic.radio import RadioComposeMixin
+
+        radio = RadioComposeMixin()
+        radio.field = SimpleNamespace(stations={}, advisory=object(),
+                                      afis=None, elevation_ft=1227.0)
+        radio._queue = MagicMock()
+        high = SimpleNamespace(observed=True, on_ground=False,
+                               distance_nm=8.0, altitude_ft=6000.0)
+        near = SimpleNamespace(observed=True, on_ground=False,
+                               distance_nm=8.0, altitude_ft=2200.0)
+        radio._say(high, 0.0, "APP", from_pilot=True, make=lambda *_: "high")
+        radio._queue.assert_not_called()
+        radio._say(near, 0.0, "APP", from_pilot=True, make=lambda *_: "near")
+        assert radio._queue.call_args.args[2] == "CTAF"
+
+
 class TestFollowMeCar:
     """The follow-me car's spot on the cleared taxi route."""
 

@@ -104,6 +104,21 @@ def _seen(**over):
     return one
 
 
+def test_an_observed_final_must_fit_the_descent_profile():
+    """A low en-route transit can line up with the extended centreline by
+    coincidence. It is final traffic only when its height also fits the
+    approach path; otherwise the pilot would be sent around for traffic
+    that was never landing here."""
+    injector = _injector()
+    lat, lon = _on_strip(THRESHOLD_25R, along_nm=-6.0)
+    final = _seen(latitude=lat, longitude=lon, heading=247.0,
+                  altitude_ft=2200.0, destination="")
+    high = _seen(latitude=lat, longitude=lon, heading=247.0,
+                 altitude_ft=4600.0, destination="")
+    assert injector._final_for(final) is not None
+    assert injector._final_for(high) is None
+
+
 def test_a_live_arrival_on_final_is_adopted_into_the_model():
     injector = _injector(_final_distance=Mock(return_value=6.0))
     flight = _flight()
