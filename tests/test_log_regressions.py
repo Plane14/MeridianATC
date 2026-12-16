@@ -8411,3 +8411,78 @@ def test_stranded_taxi_rejoin_speed_cap_lifts_once_back_on_route():
     assert flight._steer.called
     assert flight._steer.call_args[0][2] > 5.0
     assert flight._stranded_rejoin is False
+
+
+def _ctaf_engine(phase=None):
+    from meridianatc.atc.phraseology import Phraseology
+    from meridianatc.engine.core import Engine
+    airport = SimpleNamespace(
+        ident="EDRB", name="Bitburg Airport", spoken="Bitburg",
+        lat=49.945278, lon=6.565)
+    station = SimpleNamespace(
+        ident="EDRB", position="CTAF",
+        callsign_in=lambda spoken: "Bitburg Traffic")
+    eng = Engine.__new__(Engine)
+    eng.session = SimpleNamespace(
+        aircraft=SimpleNamespace(
+            spoken=lambda abbreviated=False: "x-ray golf sierra"),
+        pending=None, handoff_pending=None, phase=phase,
+        assigned_altitude_ft=0.0, weather_deviation_at=0.0,
+        weather_deviation_side="", destination=airport,
+        departure=None, arrival_runway="05", departure_runway="",
+        ifr=False)
+    eng.station = station
+    eng._current_station = lambda: station
+    eng._language_for = lambda ident, last: "en"
+    eng.brain = SimpleNamespace(
+        for_station=lambda station, spoken: Phraseology(),
+        issues_clearances=lambda station: False)
+    eng.last_language = "en"
+    eng.state = SimpleNamespace(
+        vertical_speed_fpm=-700.0, indicated_altitude_ft=2800.0,
+        altitude_ft=2790.0, latitude=49.90, longitude=6.50,
+        has_position=True)
+    eng._field_below = lambda: airport
+    return eng
+
+
+def test_ctaf_check_in_is_a_position_and_intention_broadcast():
+    """Bitburg live: the FO repeated only its altitude every minute. On a
+    traffic frequency the inbound call has to say where the aeroplane is and
+    what it means to do, not ask a controller who is not there to act."""
+    eng = _ctaf_engine()
+    text, why = eng.first_officer_call("check_in")
+    assert why == ""
+    assert "miles southwest" in text
+    assert "descending" in text
+    assert "inbound for landing" in text
+    assert "Bitburg." in text
+    assert "good morning" not in text.split("miles southwest", 1)[-1]
+
+
+def test_ctaf_taxi_in_is_an_intention_not_a_request():
+    from meridianatc.atc.session import Phase
+    eng = _ctaf_engine(phase=Phase.TAXI_IN)
+    text, why = eng.first_officer_call("taxi")
+    assert why == ""
+    assert "taxiing to parking" in text
+    assert "request taxi" not in text
+
+
+def test_ctaf_check_in_is_not_repeated_waiting_for_an_answer():
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.last_radio_at = 0.0
+    station = SimpleNamespace(position="CTAF", mhz=118.7, ident="EDRB")
+    flight.session = SimpleNamespace(
+        current_station=station,
+        established_with=lambda station: False)
+    flight.brain = SimpleNamespace(issues_clearances=lambda station: False)
+    flight._fo_say = Mock(return_value=True)
+    state = SimpleNamespace(on_ground=False)
+
+    flight._check_in_once(state, flight.session, 1000.0)
+    flight._check_in_once(state, flight.session, 1070.0)
+
+    flight._fo_say.assert_called_once_with("check_in")

@@ -897,7 +897,18 @@ class RadiosMixin:
             return
         key = station_key(current)
         fresh = key != self.state.checked_in_with
-        if (fresh or now - self.state.last_radio_at >= 60.0) \
+        try:
+            controlled = self.brain.issues_clearances(current)
+        except Exception:
+            controlled = True
+        if not controlled and not fresh:
+            # Nobody establishes a CTAF caller by answering it. Repeating the
+            # first call every minute because no answer arrived is exactly the
+            # altitude-only stream a traffic frequency must not carry; the
+            # circuit legs and the initial position/intention report are the
+            # broadcasts that belong there.
+            return
+        if (fresh or (controlled and now - self.state.last_radio_at >= 60.0)) \
                 and now - self.state.last_radio_at >= 4.0 \
                 and self._fo_say("check_in"):
             self.state.checked_in_with = key

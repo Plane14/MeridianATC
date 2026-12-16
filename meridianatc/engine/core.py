@@ -910,6 +910,19 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
         spoken = self._language_for(station.ident, self.last_language)
         p = self.brain.for_station(station, spoken)
         speech = PilotSpeech(spoken, p)
+        try:
+            from ..atc.autonomous._shared import station_key
+            auto_state = getattr(getattr(self, "autonomous_flight", None),
+                                 "state", None)
+            if getattr(auto_state, "checked_in_with", "") \
+                    and getattr(auto_state, "checked_in_with", "") \
+                    == station_key(station):
+                # CTAF broadcasts do not open with good morning every minute:
+                # the first call establishes the aeroplane, the rest are the
+                # traffic's position and intention.
+                speech.greet = False
+        except Exception:
+            pass
         # The clock the check-in's greeting is picked by is the
         # aeroplane's own longitude -- the field it is really at,
         # not the computer's timezone.
@@ -939,6 +952,38 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
             # altitude that was never claimed.
             alt = getattr(self.state, "indicated_altitude_ft", 0.0) \
                 or getattr(self.state, "altitude_ft", 0.0) or 0.0
+            try:
+                issues_clearances = self.brain.issues_clearances(station)
+            except Exception:
+                issues_clearances = True
+            if not issues_clearances:
+                airport = session.destination or self._field_below()
+                if airport is not None \
+                        and getattr(airport, "ident", "") == station.ident \
+                        and getattr(self.state, "has_position", False):
+                    from ..atc.afis import compass
+                    from ..navdata.build import bearing_deg, haversine_nm
+                    miles = max(1, int(round(haversine_nm(
+                        airport.lat, airport.lon,
+                        self.state.latitude, self.state.longitude))))
+                    direction = p.bearing(compass(bearing_deg(
+                        airport.lat, airport.lon,
+                        self.state.latitude, self.state.longitude)))
+                    if alt and vs > 300.0:
+                        vertical = speech.book.checking_in_climbing.format(
+                            altitude=p.alt(alt))
+                    elif alt and vs < -300.0:
+                        vertical = speech.book.checking_in_descending.format(
+                            altitude=p.alt(alt))
+                    elif alt:
+                        vertical = p.alt(alt)
+                    else:
+                        vertical = ""
+                    return speech.traffic_position(
+                        aircraft, name, miles, direction, vertical,
+                        session.arrival_runway or "",
+                        getattr(airport, "spoken", "")
+                        or getattr(airport, "name", "")), ""
             deviating_side = ""
             if getattr(session, "weather_deviation_at", 0.0):
                 # FAA deviation guidance puts the fact on the first call to a
@@ -1076,6 +1121,21 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                     for s in self.navdb.stations(station.ident))
                 if has_ground:
                     return "", "not_on:ground"
+            try:
+                issues_clearances = self.brain.issues_clearances(station)
+            except Exception:
+                issues_clearances = True
+            if not issues_clearances:
+                airport = self._field_below() or session.destination \
+                    or session.departure
+                parking = phase in (Phase.LANDED, Phase.TAXI_IN)
+                return speech.traffic_taxi(
+                    aircraft, name,
+                    "" if parking else (session.departure_runway or ""),
+                    parking=parking,
+                    field=(getattr(airport, "spoken", "")
+                           or getattr(airport, "name", ""))
+                    if airport is not None else ""), ""
             return speech.request_taxi(aircraft, name), ""
         if kind == "pushback":
             if station.position not in ("DEL", "GND", "RMP", "INFO",
