@@ -681,7 +681,9 @@ class TestTrafficChatter:
         from meridianatc.atc.traffic.pilot_calls import (
             PilotsTalkingMixin as PilotsTalking,
         )
-        return PilotsTalking()
+        inj = PilotsTalking()
+        inj.field = type("Field", (), {"elevation_ft": 1000.0})()
+        return inj
 
     def _flight(self, spoken="delta four five", **kw):
         from unittest.mock import MagicMock
@@ -694,6 +696,8 @@ class TestTrafficChatter:
         f.language = "en"
         f.written = "DAL45"
         f.distance_nm = 6.0
+        f.altitude_ft = 2500.0
+        f.on_ground = False
         ac = MagicMock()
         cs = MagicMock()
         cs.spoken_full = spoken
@@ -789,6 +793,21 @@ class TestTrafficChatter:
         from unittest.mock import MagicMock
         inj = self._injector()
         inj.flights = [self._flight(phase="overflight")]
+        inj._say = MagicMock()
+        assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.0)
+        inj._say.assert_not_called()
+
+    def test_distant_or_high_enroute_flights_do_not_call_on_ctaf(self):
+        """A live aircraft can keep a departure-looking phase long after
+        leaving the circuit. Geography and altitude decide whether it can
+        plausibly be on the field frequency."""
+        from unittest.mock import MagicMock
+        inj = self._injector()
+        far = self._flight(phase="departed")
+        far.distance_nm = 18.0
+        high = self._flight(phase="departed")
+        high.altitude_ft = 9000.0
+        inj.flights = [far, high]
         inj._say = MagicMock()
         assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.0)
         inj._say.assert_not_called()

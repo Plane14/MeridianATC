@@ -176,6 +176,20 @@ class PilotsTalkingMixin:
                     "parked", "waiting", "clearance", "landed", "taxi_in",
                     "overflight"):
                 continue
+            # Live ADS-B traffic has no frequency of its own in the
+            # simulation. Only an aeroplane actually in the field's circuit
+            # area can plausibly be self-announcing there; without this
+            # geographic gate every en-route strip within the wide live
+            # traffic radius asks the pilot's intentions on the CTAF.
+            if float(getattr(flight, "distance_nm", 0.0) or 0.0) > 12.0:
+                continue
+            field = getattr(self, "field", None)
+            ceiling_ft = float(getattr(field, "elevation_ft", 0.0) or 0.0) \
+                + 3500.0
+            if not getattr(flight, "on_ground", False) \
+                    and float(getattr(flight, "altitude_ft", 0.0) or 0.0) \
+                    > ceiling_ft:
+                continue
             own = flight.aircraft.for_language(flight.language).spoken_short
             theirs = session.aircraft.for_language(
                 flight.language).spoken_short or "aircraft calling"
