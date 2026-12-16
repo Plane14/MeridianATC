@@ -52,8 +52,13 @@ class Case:
     skip: str = ""
 
 
-def aircraft_cases(xp_root: Path) -> list[Case]:
-    """Inventory the stock .acf files, excluding X-Plane's AI-only model."""
+def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
+    """Inventory the stock .acf files, excluding X-Plane's AI-only model.
+
+    ``destination`` overrides every case's arrival field -- the busy-airport
+    matrix flies the same aircraft out of somewhere else entirely, and a
+    single destination keeps the leg lengths comparable.
+    """
     root = xp_root / "Aircraft" / "Laminar Research"
     found = sorted(root.rglob("*.acf")) if root.is_dir() else []
     cases: list[Case] = []
@@ -61,26 +66,28 @@ def aircraft_cases(xp_root: Path) -> list[Case]:
         rel = path.relative_to(xp_root).as_posix()
         low = rel.lower()
         name = path.stem
+        light = destination or "EDRB"
+        heavy_to = destination or "EBBR"
         if low.endswith("a330_ai.acf"):
             continue
         if "ask21" in low:
-            case = Case(rel, name, "glider", "EDRB", False, 0, 1500,
+            case = Case(rel, name, "glider", light, False, 0, 1500,
                         skip="glider energy/tow model is not validated yet")
         elif "seaplane" in low:
-            case = Case(rel, name, "water", "EDRB", False, 0, 1500,
+            case = Case(rel, name, "water", light, False, 0, 1500,
                         skip="water-only start/landing matrix is not automated yet")
         elif "robinson" in low or "s-76" in low:
-            case = Case(rel, name, "helo", "EDRB", False, 2500, 3600)
+            case = Case(rel, name, "helo", light, False, 2500, 3600)
         elif "a330.acf" in low or "b738.acf" in low or "md80.acf" in low:
-            case = Case(rel, name, "heavy", "EBBR", True, 9000, 5400)
+            case = Case(rel, name, "heavy", heavy_to, True, 9000, 5400)
         elif "citationx" in low or "sf50" in low:
-            case = Case(rel, name, "jet", "EDRB", False, 6500, 4500)
+            case = Case(rel, name, "jet", light, False, 6500, 4500)
         elif "f-14" in low or "f-4.acf" in low:
-            case = Case(rel, name, "jet", "EDRB", False, 7000, 4500)
+            case = Case(rel, name, "jet", light, False, 7000, 4500)
         elif "king air" in low or "c90b.acf" in low or "lancair" in low:
-            case = Case(rel, name, "prop", "EDRB", False, 5500, 3600)
+            case = Case(rel, name, "prop", light, False, 5500, 3600)
         else:
-            case = Case(rel, name, "prop", "EDRB", False, 4500, 3600)
+            case = Case(rel, name, "prop", light, False, 4500, 3600)
         cases.append(case)
     # Smoke-test-friendly order first, then the rest alphabetically inside
     # groups: aircraft with prior adaptation evidence earliest.
@@ -257,8 +264,15 @@ def xp_string(value: Any) -> str:
     return str(value)
 
 
-def pick_starts(xp_root: Path) -> dict[str, tuple[float, float, float, str]]:
-    """One deterministic ELLX stand per aircraft class, from XP's apt.dat."""
+def pick_starts(xp_root: Path,
+                icao: str = "ELLX") -> dict[str, tuple[float, float, float, str]]:
+    """One deterministic stand per aircraft class, from XP's apt.dat.
+
+    The numeric fallback is ELLX's; anywhere else the apt.dat rows are the
+    only honest answer, so a field without them falls back to the block's
+    first stand of any kind rather than coordinates belonging to another
+    airport.
+    """
     fallback = {
         "heavy": (49.634918, 6.225882, 60.6, "Z12"),
         "jet": (49.629184, 6.209097, 64.0, "G50B"),
@@ -269,7 +283,7 @@ def pick_starts(xp_root: Path) -> dict[str, tuple[float, float, float, str]]:
     }
     try:
         from meridianatc.integrations.xpground import XPlaneGround
-        block = XPlaneGround(xp_root)._block_for("ELLX")
+        block = XPlaneGround(xp_root)._block_for(icao)
         if block is None:
             return fallback
         out = dict(fallback)
@@ -317,6 +331,16 @@ def pick_starts(xp_root: Path) -> dict[str, tuple[float, float, float, str]]:
         out["prop"] = open_apron
         out["glider"] = open_apron
         out["water"] = open_apron
+        if icao.upper() != "ELLX" and block.stands:
+            # The numeric fallback is ELLX's: anywhere else a group no
+            # matching row was found for takes the field's own first
+            # stand rather than coordinates on another continent's
+            # geometry of this airport.
+            lat, lon, heading, _kind, _aircraft, name = block.stands[0]
+            first = (float(lat), float(lon), float(heading), str(name))
+            for group, item in list(out.items()):
+                if item in fallback.values():
+                    out[group] = first
         return out
     except Exception:
         return fallback
@@ -364,7 +388,8 @@ def runway_end(airport: str, runway: str) -> tuple[float, float, float] | None:
     return None
 
 
-def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
+def start_payload(case: Case, pose: tuple[float, float, float, str],
+                  departure: str = "ELLX") -> dict:
     lat, lon, heading, _stand = pose
     common = {
         "aircraft": {"path": case.path},
@@ -391,7 +416,7 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
         return {"data": {
             **common,
             "runway_start": {
-                "airport_id": "ELLX",
+                "airport_id": departure,
                 "runway": "06",
                 "tow_type": "winch",
             },
@@ -404,7 +429,7 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
     return {"data": {
         **common,
         "ramp_start": {
-            "airport_id": "ELLX",
+            "airport_id": departure,
             "ramp": str(_stand),
         },
     }}
@@ -541,13 +566,15 @@ def near_destination(state: dict, max_nm: float = 8.0) -> bool:
 
 def fly_case(case: Case, pose: tuple[float, float, float, str],
              xp_api: str, panel_api: str, transcript_dir: Path,
-             xp_root: Path, settle_s: float = 8.0) -> dict:
+             xp_root: Path, settle_s: float = 8.0,
+             departure: str = "ELLX") -> dict:
     started = time.time()
     row: dict[str, Any] = {
         "aircraft": case.path,
         "name": case.name,
         "group": case.group,
         "destination": case.destination,
+        "departure": departure,
         "ifr": case.ifr,
         "cruise_ft": case.cruise_ft,
         "started_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -562,7 +589,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
 
     dataref_cache: dict[str, int] = {}
     try:
-        payload = start_payload(case, pose)
+        payload = start_payload(case, pose, departure=departure)
         # A crashed airframe is repaired by the start, but the first
         # repaired load can preserve the crash attitude/gear state.  Load
         # it once to clear the damage, then load the actual start again so
@@ -680,7 +707,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         panel_post(panel_api, "/api/flight", {
             "callsign": callsign,
             "aircraft_type": aircraft_type,
-            "departure": "ELLX",
+            "departure": departure,
             "destination": case.destination,
             "cruise_altitude_ft": case.cruise_ft,
             "ifr": case.ifr,
@@ -812,12 +839,16 @@ def main() -> int:
                         help="rerun cases already marked passed")
     parser.add_argument("--include-skipped", action="store_true")
     parser.add_argument("--max-cases", type=int, default=0)
+    parser.add_argument("--departure", default="ELLX",
+                        help="departure field, ELLX unless a busy-airport matrix is being run")
+    parser.add_argument("--destination", default="",
+                        help="override every case's arrival field")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
 
     xp_root = Path(args.xp_root)
     results_path = Path(args.results)
-    cases = aircraft_cases(xp_root)
+    cases = aircraft_cases(xp_root, destination=args.destination)
     if args.only:
         wanted = args.only.lower()
         cases = [c for c in cases if wanted in c.path.lower()
@@ -836,14 +867,16 @@ def main() -> int:
              "X-Plane Web API")
     wait_for(lambda: panel_state(args.panel_api), 90.0, 2.0,
              "MeridianATC panel API")
-    starts = pick_starts(xp_root)
+    starts = pick_starts(xp_root, args.departure)
     prior = read_results(results_path)
     count = 0
     for case in cases:
         previous = prior.get(case.path, {})
         mode_matches = previous.get("weather_mode") == WEATHER_MODE \
             and previous.get("traffic_mode") == TRAFFIC_MODE
-        if not args.redo and previous.get("result") == "passed" and mode_matches:
+        same_field = previous.get("departure", "ELLX") == args.departure             and (not args.destination
+                 or previous.get("destination") == args.destination)
+        if not args.redo and previous.get("result") == "passed"                 and mode_matches and same_field:
             print(f"SKIP passed {case.name}")
             continue
         if case.skip and not args.include_skipped:
@@ -858,7 +891,7 @@ def main() -> int:
         print(f"FLY {case.name} -> {case.destination} ({case.group})", flush=True)
         row = fly_case(case, starts.get(case.group, starts["prop"]),
                        args.xp_api, args.panel_api, TRANSCRIPTS,
-                       Path(args.xp_root))
+                       Path(args.xp_root), departure=args.departure)
         append_result(results_path, row)
         print(f"{row['result'].upper()} {case.name}: {row.get('reason', '')} "
               f"({row.get('elapsed_s', 0)}s)", flush=True)
