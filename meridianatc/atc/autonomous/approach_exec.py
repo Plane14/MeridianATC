@@ -972,13 +972,34 @@ class ApproachExecMixin:
             return False
 
         if assigned is not None and assigned > 0:
-            # Being vectored: the controller owns the heading and the
-            # altitude until the final is there to be joined.
-            target = max(self.session.assigned_altitude_ft or 0.0,
-                         pattern_ft)
-            self._rejoin_path = None
-            self._hold_level(state, target, assigned, speed)
-            return True
+            broadcast = None
+            try:
+                broadcast = self._destination_broadcast(state, self.session)
+            except Exception:
+                broadcast = None
+            if broadcast is not None:
+                # A radar vector has an owner only while somebody remains
+                # there to update it. On the destination CTAF/INFO channel
+                # nobody can turn the pattern, clear the approach, or step
+                # the flight down; holding the last assigned heading then
+                # is not obedience, it is a straight line away from the
+                # field. Retire the tactical assignment and let the crew's
+                # own circuit positioning below sequence the arrival.
+                self.session.assigned_heading = None
+                self.session.assigned_altitude_ft = None
+                self.session.assigned_speed_kt = None
+                self.session.vector_leg = ""
+                self.session.vector_side = None
+                log.info("broadcast arrival: stale radar vector retired")
+                assigned = None
+            else:
+                # Being vectored: the controller owns the heading and the
+                # altitude until the final is there to be joined.
+                target = max(self.session.assigned_altitude_ft or 0.0,
+                             pattern_ft)
+                self._rejoin_path = None
+                self._hold_level(state, target, assigned, speed)
+                return True
 
         if not getattr(self, "_rejoin_path", None):
             width = 1.0 if light else 2.0 if not fast else 2.5

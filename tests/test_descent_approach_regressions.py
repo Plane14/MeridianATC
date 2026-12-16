@@ -239,6 +239,29 @@ def test_a_vector_that_cannot_intercept_is_released():
     assert fo.session.assigned_heading is None
 
 
+def test_a_broadcast_arrival_retires_the_last_radar_vector():
+    """Bitburg live: the last vector was a lawful downwind while radar
+    owned it, but after the crew moved to the CTAF nobody remained to turn
+    base or clear the approach. The vector is spent there; the crew's own
+    circuit positioning, not a straight line away from the field, owns the
+    arrival."""
+    fo, state = _fo_for_join(assigned=52.0, out_nm=-4.0, course=230.0,
+                             track=52.0, side_nm=-4.0)
+    fo.session.vector_leg = "downwind"
+    fo.session.vector_side = -1.0
+    fo._destination_broadcast = Mock(
+        return_value=SimpleNamespace(position="CTAF", mhz=118.7))
+    fo._into_wind = lambda state, heading: heading
+    assert fo._join_final(state, None) is True
+    assert fo.session.assigned_heading is None
+    assert fo.session.assigned_altitude_ft is None
+    assert fo.session.assigned_speed_kt is None
+    assert fo.session.vector_leg == ""
+    assert fo.session.vector_side is None
+    fo._hold_level.assert_called_once()
+    assert fo._hold_level.call_args.args[2] != 52.0
+
+
 def test_positioning_for_final_does_not_chase_a_sinking_altitude():
     """The live EDJG visual circuit steadily descended because the level
     target was recomputed from the aeroplane's own sinking altitude. The
