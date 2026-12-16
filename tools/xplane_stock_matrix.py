@@ -35,7 +35,7 @@ XP_API = "http://127.0.0.1:8086"
 PANEL_API = "http://127.0.0.1:8787"
 RESULTS = REPO / "validation" / "xplane-stock-results.jsonl"
 TRANSCRIPTS = REPO / "validation" / "xplane-stock-transcripts"
-WEATHER_MODE = "live"
+WEATHER_MODE = "live-realtime"
 TRAFFIC_MODE = "live"
 
 
@@ -208,6 +208,26 @@ def xp_dataref_value(xp_api: str, name: str, cache: dict[str, int]) -> Any:
         cache.pop(name, None)
         return None
     return payload.get("data") if isinstance(payload, dict) else payload
+
+
+def xp_dataref_write(xp_api: str, name: str, value: Any,
+                     cache: dict[str, int]) -> bool:
+    """Write one scalar dataref through the v3 REST API."""
+    if name not in cache:
+        ident = xp_dataref_id(xp_api, name)
+        if ident is None:
+            return False
+        cache[name] = ident
+    try:
+        response = requests.patch(
+            f"{xp_api}/api/v3/datarefs/{cache[name]}/value",
+            json={"data": value}, timeout=4.0,
+            headers={"Accept": "application/json",
+                     "Content-Type": "application/json"})
+        return response.status_code < 400
+    except Exception:
+        cache.pop(name, None)
+        return False
 
 
 def xp_string(value: Any) -> str:
@@ -396,6 +416,8 @@ def live_weather_status(xp_api: str, cache: dict[str, int]) -> dict[str, Any]:
             xp_api, "sim/weather/region/weather_source", cache),
         "change_mode": xp_dataref_value(
             xp_api, "sim/weather/region/change_mode", cache),
+        "time_source": xp_dataref_value(
+            xp_api, "sim/weather/region/rwx_time_source", cache),
         "visibility_sm": xp_dataref_value(
             xp_api, "sim/weather/region/visibility_reported_sm", cache),
     }
@@ -407,9 +429,14 @@ def wait_for_live_weather(xp_api: str, cache: dict[str, int],
     deadline = time.monotonic() + timeout
     status: dict[str, Any] = {}
     while time.monotonic() < deadline:
-        status = live_weather_status(xp_api, cache)
+        try:
+            status = live_weather_status(xp_api, cache)
+        except Exception:
+            time.sleep(2.0)
+            continue
         if int(status.get("source") or -1) == 1 \
-                and int(status.get("change_mode") or -1) == 7:
+                and int(status.get("change_mode") or -1) == 7 \
+                and int(status.get("time_source") or -1) == 0:
             return status, True
         time.sleep(2.0)
     return status, False
@@ -564,8 +591,12 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
     acf = ""
     deadline = time.monotonic() + 45.0
     while time.monotonic() < deadline:
-        raw = xp_dataref_value(xp_api, "sim/aircraft/view/acf_relative_path",
-                               dataref_cache)
+        try:
+            raw = xp_dataref_value(xp_api, "sim/aircraft/view/acf_relative_path",
+                                   dataref_cache)
+        except Exception:
+            time.sleep(2.0)
+            continue
         acf = xp_string(raw).replace("\\", "/")
         if acf.lower().endswith(case.path.lower().split("/")[-1]) \
                 or acf.lower() == case.path.lower():
@@ -579,6 +610,12 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
                    reason=f"X-Plane did not load the requested aircraft (got {acf or 'nothing'})")
         return row
 
+    # X-Plane otherwise interpolates real weather at the selected simulator
+    # time (the harness keeps daylight for repeatable visibility).  Real-time
+    # mode is the part that makes the atmosphere genuinely live while the
+    # lighting/time-of-day remains a controlled test variable.
+    xp_dataref_write(xp_api, "sim/weather/region/rwx_time_source", 0,
+                     dataref_cache)
     weather_status, live_ok = wait_for_live_weather(xp_api, dataref_cache)
     row["live_weather"] = weather_status
     if not live_ok:
