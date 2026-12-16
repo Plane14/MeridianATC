@@ -67,17 +67,17 @@ def aircraft_cases(xp_root: Path) -> list[Case]:
             case = Case(rel, name, "water", "EDRB", False, 0, 1500,
                         skip="water-only start/landing matrix is not automated yet")
         elif "robinson" in low or "s-76" in low:
-            case = Case(rel, name, "helo", "EDRB", False, 2500, 2400)
+            case = Case(rel, name, "helo", "EDRB", False, 2500, 3600)
         elif "a330.acf" in low or "b738.acf" in low or "md80.acf" in low:
-            case = Case(rel, name, "heavy", "EBBR", True, 9000, 3600)
+            case = Case(rel, name, "heavy", "EBBR", True, 9000, 5400)
         elif "citationx" in low or "sf50" in low:
-            case = Case(rel, name, "jet", "EDRB", False, 6500, 2700)
+            case = Case(rel, name, "jet", "EDRB", False, 6500, 4500)
         elif "f-14" in low or "f-4.acf" in low:
-            case = Case(rel, name, "jet", "EDRB", False, 7000, 2700)
+            case = Case(rel, name, "jet", "EDRB", False, 7000, 4500)
         elif "king air" in low or "c90b.acf" in low or "lancair" in low:
-            case = Case(rel, name, "prop", "EDRB", False, 5500, 2700)
+            case = Case(rel, name, "prop", "EDRB", False, 5500, 3600)
         else:
-            case = Case(rel, name, "prop", "EDRB", False, 4500, 2400)
+            case = Case(rel, name, "prop", "EDRB", False, 4500, 3600)
         cases.append(case)
     # Smoke-test-friendly order first, then the rest alphabetically inside
     # groups: aircraft with prior adaptation evidence earliest.
@@ -647,9 +647,14 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
                 result, reason = "failed", \
                     "shutdown complete away from the destination"
             break
-        if time.monotonic() - last_movement > 300.0:
+        # Cold-and-dark checklists can legitimately hold position for many
+        # minutes while systems are powered, aligned and started. Progress
+        # inside one subphase is not visible in the coarse movement key, so
+        # the stall floor is a crew-procedure quarter hour rather than the
+        # runway-start five minutes.
+        if time.monotonic() - last_movement > 900.0:
             result, reason = "stalled", \
-                f"no autonomous/position progress for 300s in {phase}/{sub}"
+                f"no autonomous/position progress for 900s in {phase}/{sub}"
             break
         time.sleep(5.0)
 

@@ -763,14 +763,6 @@ class RadiosMixin:
                 # it forever only jams the frequency while the crew already
                 # owns the navigation to parking.
                 return
-            if (not getattr(self, "_taxi_reask", False)
-                    and getattr(self, "_taxi_in_announced", False)
-                    and self._taxi_issuing_position() is None):
-                # At an uncontrolled field the first call is the taxi
-                # broadcast. Nobody answers it with a stand, so repeating
-                # it forever only jams the frequency while the crew already
-                # owns the navigation to parking.
-                return
             kind = "taxi"
         elif phase == AutonomousPhase.HOLDING_SHORT:
             out, seen = self._engines_out(state)
