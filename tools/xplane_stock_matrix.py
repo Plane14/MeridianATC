@@ -615,6 +615,12 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             break
         time.sleep(2.0)
     row["loaded_acf"] = acf
+    try:
+        aircraft_type = xp_string(xp_dataref_value(
+            xp_api, "sim/aircraft/view/acf_ICAO", dataref_cache)).upper()
+    except Exception:
+        aircraft_type = ""
+    row["aircraft_type"] = aircraft_type
     wanted_acf = case.path.lower().split("/")[-1]
     if not (acf.lower().endswith(wanted_acf)
             or acf.lower() == case.path.lower()):
@@ -655,7 +661,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
     try:
         panel_post(panel_api, "/api/flight", {
             "callsign": callsign,
-            "aircraft_type": "",
+            "aircraft_type": aircraft_type,
             "departure": "ELLX",
             "destination": case.destination,
             "cruise_altitude_ft": case.cruise_ft,
