@@ -21,6 +21,7 @@ import math
 import sqlite3
 import sys
 import time
+import urllib.error
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -583,7 +584,24 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         # install.  A read timeout is still useful evidence, but the load
         # often continues and succeeds behind it, so do not abandon the case
         # merely because the response side timed out.
-        _post_json(f"{xp_api}/api/v3/flight", payload, timeout=300.0)
+        # RemoteDisconnected is what a booting or busy sim answers with:
+        # the web server drops the request, but the sim itself is still
+        # coming up, and the same POST seconds later is the ordinary
+        # load. Retry through the warm-up instead of burning the case.
+        last_exc = None
+        for attempt in range(4):
+            try:
+                _post_json(f"{xp_api}/api/v3/flight", payload, timeout=300.0)
+                last_exc = None
+                break
+            except requests.exceptions.ReadTimeout as exc:
+                raise exc
+            except (requests.exceptions.ConnectionError,
+                    ConnectionError, urllib.error.URLError) as exc:
+                last_exc = exc
+                time.sleep(20.0)
+        if last_exc is not None:
+            raise last_exc
         row["failure_datarefs_cleared"] = clear_xplane_failures(xp_api, xp_root)
     except requests.exceptions.ReadTimeout as exc:
         row["start_warning"] = f"flight-start response timed out: {exc}"
