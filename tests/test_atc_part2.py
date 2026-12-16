@@ -782,6 +782,17 @@ class TestTrafficChatter:
         # throttled: no second call inside the window
         assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.5)
 
+    def test_overflights_do_not_talk_on_the_field_frequency(self):
+        """Live Bitburg validation filled the CTAF with high-level ADS-B
+        aircraft asking the user for intentions. An overflight is not in
+        the field's circuit and is not coordinating on its channel."""
+        from unittest.mock import MagicMock
+        inj = self._injector()
+        inj.flights = [self._flight(phase="overflight")]
+        inj._say = MagicMock()
+        assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.0)
+        inj._say.assert_not_called()
+
 
 class TestFollowMeCar:
     """The follow-me car's spot on the cleared taxi route."""

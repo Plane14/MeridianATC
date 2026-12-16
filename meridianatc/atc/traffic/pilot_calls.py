@@ -173,7 +173,8 @@ class PilotsTalkingMixin:
             # A moving aeroplane is the one that wonders who else is on the
             # frequency; somebody parked or shutting down does not care.
             if flight.done or flight.phase in (
-                    "parked", "waiting", "clearance", "landed", "taxi_in"):
+                    "parked", "waiting", "clearance", "landed", "taxi_in",
+                    "overflight"):
                 continue
             own = flight.aircraft.for_language(flight.language).spoken_short
             theirs = session.aircraft.for_language(
