@@ -154,6 +154,16 @@ class FlightPlanMixin:
             # though -- the level the pilot filed on the flight's own
             # form beats it, and a guess may not unseat it.
             flight.cruise_altitude_ft = route.cruise_ft
+        auto = getattr(self, "autonomous_flight", None)
+        auto_state = getattr(auto, "state", None)
+        auto_phase = str(getattr(auto_state, "phase", "") or "")
+        if auto is not None and getattr(auto, "_enabled", False)                 and auto_phase and auto_phase != "preflight":
+            # The flight is already underway -- a late FMS echo or a box
+            # re-read must not rebuild the session underneath a taxiing
+            # or flying aeroplane. The fingerprint is still taken so the
+            # same echo is not re-adopted after landing either.
+            log.info("sim flight plan ignored, flight already %s", auto_phase)
+            return
         self.use_route(route)
         if self.session is not None:
             self.begin_session()

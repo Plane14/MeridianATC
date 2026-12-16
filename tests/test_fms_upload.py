@@ -256,6 +256,35 @@ def test_a_genuinely_new_plan_is_a_new_flight():
     assert [f.ident for f in eng.used[0].fixes] == ["LEMD", "EGLL"]
 
 
+def test_a_new_plan_does_not_reset_a_flight_already_underway():
+    """The live Bitburg taxi: a late FMS echo or box re-read landed while
+    the C172 was taxiing, ``begin_session`` rebuilt the flight, and the
+    machine went back to preflight in the middle of the taxiway. Once the
+    autonomous flight has left preflight the plan is the one being flown;
+    adopting over it is a landing-time question, never a reset."""
+    eng = _engine(_route())
+    eng._sim_plan_fp = ()
+    eng.autonomous_flight = SimpleNamespace(
+        _enabled=True, state=SimpleNamespace(phase="taxi_out"))
+    other = Route(fixes=(RouteFix("LEMD", 40.47, -3.57, kind="apt"),
+                       RouteFix("EGLL", 51.47, -0.46, kind="apt")),
+                  origin="LEMD", destination="EGLL", source="sim")
+    eng._use_fms_plan(_fms_entries(other))
+    assert eng.begun == 0 and eng.used == []
+
+
+def test_a_new_plan_in_preflight_still_rebuilds_the_flight():
+    eng = _engine(_route())
+    eng._sim_plan_fp = ()
+    eng.autonomous_flight = SimpleNamespace(
+        _enabled=True, state=SimpleNamespace(phase="preflight"))
+    other = Route(fixes=(RouteFix("LEMD", 40.47, -3.57, kind="apt"),
+                       RouteFix("EGLL", 51.47, -0.46, kind="apt")),
+                  origin="LEMD", destination="EGLL", source="sim")
+    eng._use_fms_plan(_fms_entries(other))
+    assert eng.begun == 1
+
+
 def test_untyped_ends_still_name_the_destination():
     """The Baron flew to LEVX with the box calling both ends waypoints:
     an ident the navdata knows as an airport is the destination,
