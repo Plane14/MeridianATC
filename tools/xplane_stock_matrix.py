@@ -616,7 +616,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         # coming up, and the same POST seconds later is the ordinary
         # load. Retry through the warm-up instead of burning the case.
         last_exc = None
-        for attempt in range(4):
+        for _attempt in range(4):
             try:
                 _post_json(f"{xp_api}/api/v3/flight", payload, timeout=300.0)
                 last_exc = None
