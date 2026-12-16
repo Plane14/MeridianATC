@@ -123,6 +123,13 @@ class SurfaceWatch:
 
         runway = self._runway_under(airport.ident, state)
         if state.on_ground:
+            if not runway and session.occupying_runway and                     float(getattr(state, "ground_speed_kt", 0.0) or 0.0)                     > ROLLING_KT:
+                # Detection flicker at speed: an aeroplane rolling down the
+                # strip at eighty knots is on it, whatever one noisy sample
+                # says -- and re-arming the accusation off a flicker is how
+                # a lawful takeoff roll collected the same incursion call
+                # twice in five seconds. Keep the last strip instead.
+                runway = session.occupying_runway
             session.occupying_runway = runway
             if not runway:
                 # Off the pavement again. Entering later is a fresh event, so
@@ -206,6 +213,14 @@ class SurfaceWatch:
                 and self._aligned(runway, self.magnetic_heading(state))):
             key = f"incursion:{self.navdb.runway_strip(airport.ident, runway)}"
             if session.advise_once(key):
+                log.warning(
+                    "incursion accused: %s on %s cleared_runway=%r "
+                    "cleared_takeoff=%s lined_up=%s occupying=%r "
+                    "crossing_granted=%r hold_short_of=%r phase=%s",
+                    aircraft.callsign, runway, session.cleared_runway,
+                    session.cleared_takeoff, getattr(session, "lined_up", None),
+                    session.occupying_runway, session.crossing_granted,
+                    session.hold_short_of, session.phase)
                 session.tell_to_wait(hold=True)
                 return Reply(p.hold_position_incursion(aircraft, runway), station)
 
