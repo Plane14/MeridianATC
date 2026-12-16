@@ -1011,6 +1011,17 @@ def register(app: FastAPI, engine: Engine) -> None:
                 "settings": _settings_view(engine)}
 
 
+    @app.get("/api/flightplan")
+    async def flightplan() -> dict:
+        """The filed route as editable text for the flight dialog."""
+        from ...atc.route import editable_string
+
+        route = engine.route
+        return {"ok": True,
+                "route": editable_string(route),
+                "described": route.described() if route else "",
+                "notes": list(route.notes) if route else []}
+
     @app.post("/api/autonomous")
     async def autonomous(payload: dict) -> dict:
         """Engage or stop the First Officer, live.
@@ -1030,7 +1041,13 @@ def register(app: FastAPI, engine: Engine) -> None:
 
     @app.post("/api/flight")
     async def flight(payload: dict) -> dict:
-        """Set the details the simulator cannot supply."""
+        """Set the details the simulator cannot supply.
+
+        ``route`` is optional so older panel and harness callers keep their
+        endpoint-only behaviour. When it is present -- even blank -- it is
+        the flight plan between the two airports; blank files the direct
+        route rather than leaving an older plan in place.
+        """
         for key in ("callsign", "aircraft_type", "departure", "destination"):
             if key in payload and payload[key] is not None:
                 setattr(engine.config.flight, key, str(payload[key]).strip())
@@ -1041,7 +1058,25 @@ def register(app: FastAPI, engine: Engine) -> None:
                 )
         if "ifr" in payload:
             engine.config.flight.ifr = bool(payload["ifr"])
-        await asyncio.to_thread(engine.begin_session)
+        plan = ""
+        notes: list[str] = []
+        route_loaded = False
+        if "route" in payload:
+            try:
+                plan = await asyncio.to_thread(
+                    engine.load_route_string,
+                    str(payload.get("route") or ""),
+                    engine.config.flight.departure,
+                    engine.config.flight.destination,
+                    engine.config.flight.cruise_altitude_ft,
+                )
+                notes = list(getattr(engine.route, "notes", ()) or ())
+                route_loaded = True
+            except Exception as exc:
+                return {"ok": False, "error": str(exc)}
+        if not route_loaded:
+            await asyncio.to_thread(engine.begin_session)
         from .state import snapshot
-        return {"ok": True, "state": snapshot(engine)}
+        return {"ok": True, "state": snapshot(engine), "plan": plan,
+                "notes": notes}
 

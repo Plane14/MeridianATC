@@ -992,6 +992,66 @@ def to_pln(route: Route, ifr: bool = True) -> str:
         '</SimBase.Document>\n')
 
 
+def editable_string(route: Route | None) -> str:
+    """The route in the form the panel editor writes back.
+
+    Airports stay in their own fields, so the string is the part between
+    them. The SID and STAR boundary fixes are kept because route strings
+    join airways there (``ROUS1L ROUSY DCT GTQ UN852 XIBIL XIBI3A``);
+    procedure fixes inside the procedures are not repeated. It is not the
+    original filing character for character -- it is the same route in the
+    form a pilot can edit.
+    """
+    if route is None or not route.fixes:
+        return ""
+    endpoints = {route.origin.upper(), route.destination.upper()}
+    fixes = [fix for fix in route.fixes
+             if fix.ident.upper() not in endpoints
+             and fix.ident.upper() not in ("TOC", "TOD")]
+    if not fixes:
+        return ""
+
+    included: list[RouteFix] = []
+    sid_boundary = None
+    if route.sid:
+        procedural = [fix for fix in fixes
+                      if fix.on_procedure and fix.stage == CLB]
+        sid_boundary = procedural[-1] if procedural else None
+    star_boundary = None
+    if route.star:
+        procedural = [fix for fix in fixes
+                      if fix.on_procedure and fix.stage == DSC]
+        star_boundary = procedural[0] if procedural else None
+
+    for fix in fixes:
+        boundary = fix is sid_boundary or fix is star_boundary
+        if fix.on_procedure and not boundary:
+            continue
+        if fix in included:
+            continue
+        included.append(fix)
+    if not included:
+        return ""
+
+    out: list[str] = []
+    if route.sid:
+        out.append(route.sid)
+    for index, fix in enumerate(included):
+        if not out:
+            out.append(fix.ident)
+            continue
+        if index == 0 and route.sid and fix is sid_boundary:
+            # The SID's name already contains the path to its last fix.
+            out.append(fix.ident)
+            continue
+        airway = fix.via if fix.via and fix.via not in ("DCT", "DIRECT")             else "DCT"
+        out.append(airway)
+        out.append(fix.ident)
+    if route.star:
+        out.append(route.star)
+    return " ".join(out)
+
+
 __all__ = ["Route", "RouteFix", "Progress", "PlnPlan", "from_ofp",
            "from_pln", "from_string", "parse_pln", "resolver",
-           "to_fms", "to_pln", "climb_groundspeed"]
+           "to_fms", "to_pln", "editable_string", "climb_groundspeed"]

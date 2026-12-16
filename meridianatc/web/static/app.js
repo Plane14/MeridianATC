@@ -2122,6 +2122,14 @@ function fillFlightForm(flight) {
   }
 }
 
+/** The filed route is engine state rather than a config field, so the
+ * editor asks for it separately and writes it back with the rest. */
+async function fillFlightPlanText() {
+  const answer = await get("/api/flightplan");
+  const field = $("flight-form").elements.route;
+  if (answer && answer.ok && field) field.value = answer.route || "";
+}
+
 /**
  * The person on the radio, on the settings screen.
  *
@@ -3021,9 +3029,10 @@ function wire() {
   wireChangelog();
 
   // --- the flight editor, reachable from the pencil on the flight strip ---
-  on($("edit-flight"), "click", () => {
+  on($("edit-flight"), "click", async () => {
     note("saved-flight-simbrief", "");
     fillFlightForm((app.settings || {}).flight || {});
+    await fillFlightPlanText();
     $("flight-dialog").showModal();
   });
   // The import is here rather than only on the settings screen because this
@@ -3033,6 +3042,7 @@ function wire() {
   on($("flight-simbrief"), "click", async () => {
     const settings = await importSimbrief("saved-flight-simbrief");
     if (settings && settings.flight) fillFlightForm(settings.flight);
+    await fillFlightPlanText();
   });
   // A route the simulator wrote, for a flight with no SimBrief plan. The
   // window cannot hand the server a path, so the file's text is sent.
@@ -3049,6 +3059,7 @@ function wire() {
       if (answer.settings && answer.settings.flight) {
         fillFlightForm(answer.settings.flight);
       }
+      await fillFlightPlanText();
       note("saved-flight-simbrief", answer.plan);
       return;
     }
@@ -3059,8 +3070,20 @@ function wire() {
   });
   on($("flight-form"), "submit", async (event) => {
     if (event.submitter && event.submitter.value !== "save") return;
+    event.preventDefault();
     const data = Object.fromEntries(new FormData($("flight-form")).entries());
-    await post("/api/flight", data);
+    const answer = await post("/api/flight", data);
+    if (!answer || !answer.ok) {
+      note("saved-flight-simbrief",
+           (answer && answer.error) || t("flight.save_failed", "The flight could not be saved."),
+           true);
+      return;
+    }
+    if (answer.notes && answer.notes.length) {
+      note("saved-flight-simbrief", answer.notes.join("; "), true);
+      return;
+    }
+    $("flight-dialog").close();
     loadSettings();
   });
 }
