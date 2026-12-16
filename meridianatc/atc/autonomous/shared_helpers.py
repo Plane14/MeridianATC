@@ -1241,14 +1241,14 @@ class SharedHelpersMixin:
                 float(getattr(self, "_flaps_asked", 0.0) or 0.0),
                 getattr(state, "flaps_index", "?"))
 
-    def _surface_position(self, positions: tuple[str, ...]):
-        """The departure field's station in one of these positions, where
+    def _surface_position(self, positions: tuple[str, ...], airport=None):
+        """The chosen field's station in one of these positions, where
         one is actually published. ``station_for`` cannot answer this:
         its fallback chain hands back Tower for Ground, and what is
         being asked here is whether the position itself exists at all.
         """
         session = self.session
-        airport = getattr(session, "departure", None) \
+        airport = airport or getattr(session, "departure", None) \
             or self._get_current_airport()
         if airport is None or getattr(self, "navdb", None) is None:
             return None
@@ -1469,8 +1469,14 @@ class SharedHelpersMixin:
         never comes.
         """
         staffed = getattr(getattr(self, "brain", None), "staffed", None)
+        airport = None
+        if self.state.phase in (AutonomousPhase.TAXI_IN,
+                                AutonomousPhase.SHUTDOWN,
+                                AutonomousPhase.COMPLETE):
+            airport = getattr(self.session, "destination", None) \
+                or self._get_current_airport()
         for position in ("GND", "DEL", "TWR"):
-            station = self._surface_position((position,))
+            station = self._surface_position((position,), airport=airport)
             if station is not None \
                     and (staffed is None or staffed(station)):
                 return station

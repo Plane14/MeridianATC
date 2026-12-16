@@ -3531,6 +3531,56 @@ def test_liftoff_is_the_airborne_read_that_persists():
     engine._update_phase(air1, air2, session)
     assert session.phase == Phase.DEPARTURE
     assert not session.cleared_takeoff
+    assert session.takeoff_clearance_spent_at == session.departed_at
+
+
+def test_a_spent_departure_clearance_covers_the_takeoffs_own_reliftoff():
+    """ELLX live: the Baron's first strut bounce persisted long enough for
+    the departure debounce to spend its takeoff clearance; the re-touch's
+    next liftoff was then misread as a new departure and the tower falsely
+    filed an unauthorised-departure report. The spent clearance belongs to
+    the same liftoff, and a settling re-liftoff does not start a new one."""
+    from meridianatc.atc.session import Phase
+    from meridianatc.atc.watch import SurfaceWatch
+    station = SimpleNamespace(ident="LEVX", position="TWR",
+                              callsign="Vigo Tower",
+                              callsign_in=lambda lang: "Vigo Tower")
+    p = SimpleNamespace(language="en")
+    p.departed_without_clearance = Mock(return_value="departed no clearance")
+    brain = SimpleNamespace(
+        issues_clearances=lambda s: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda *a, **k: p)
+    navdb = SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(
+            ident="LEVX", lat=42.232, lon=-8.627),
+        runway_at=lambda *a, **k: "01",
+        runway_strip=lambda *a, **k: "01",
+        station_for=lambda *a, **k: None)
+    engine = _hold_point_engine()
+    session = _departure_session(Phase.TAKEOFF)
+    session.cleared_takeoff = True
+    ground = _rolling_read(True, 50.0)
+    air1 = _rolling_read(False, 55.0)
+    air2 = _rolling_read(False, 58.0)
+    engine._update_phase(ground, air1, session)
+    first_departed_at = session.departed_at
+    engine._update_phase(air1, air2, session)
+    assert session.phase == Phase.DEPARTURE
+    assert session.takeoff_clearance_spent_at == first_departed_at
+    # The same takeoff settles back and lifts again: not a new departure.
+    down = _rolling_read(True, 54.0)
+    relift = _rolling_read(False, 60.0)
+    engine._update_phase(air2, down, session)
+    engine._update_phase(down, relift, session)
+    assert session.departed_at == first_departed_at
+    watch = SurfaceWatch(navdb, brain)
+    assert watch.look(session, station, relift, down) is None
+    p.departed_without_clearance.assert_not_called()
+    # Without the spent-clearance tie the same edge is still called.
+    session.takeoff_clearance_spent_at = 0.0
+    session.advisories.discard("departed_without_clearance")
+    assert watch.look(session, station, relift, down) is not None
 
 
 def test_a_roll_liftoff_is_never_off_a_landing_rollout():
@@ -5244,6 +5294,31 @@ def test_ready_for_departure_waits_until_crossings_are_done():
     flight._fo_say.assert_not_called()
 
 
+def test_arrival_taxi_authority_is_the_destination_not_the_departure():
+    """The live Baron stopped on Bitburg's runway because Luxembourg's
+    staffed tower -- the departure field -- counted as the authority that
+    would issue Bitburg's parking route. Inbound taxi authority belongs to
+    the airport the aeroplane has arrived at."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight,
+        AutonomousPhase,
+        AutonomousState,
+    )
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.session = SimpleNamespace(
+        departure=SimpleNamespace(ident="ELLX"),
+        destination=SimpleNamespace(ident="EDRB"))
+    flight.navdb = SimpleNamespace(stations=lambda ident, position=None: (
+        [SimpleNamespace(position="TWR", mhz=118.1)]
+        if ident == "ELLX" and position in (None, "TWR") else []))
+    flight.brain = SimpleNamespace(staffed=lambda station: True)
+    assert flight._taxi_issuing_position() is None
+    flight.state.phase = AutonomousPhase.TAXI_OUT
+    assert flight._taxi_issuing_position() is not None
+
+
 def test_a_crossing_hold_asks_for_the_crossing_not_the_departure():
     """The call owed at the crossing is the explicit runway crossing."""
     from meridianatc.atc.session import Phase
@@ -5256,6 +5331,24 @@ def test_a_crossing_hold_asks_for_the_crossing_not_the_departure():
     state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
     flight._work_the_calls(state, flight.session, 1000.0)
     flight._fo_say.assert_called_once_with("cross_runway")
+
+
+def test_fixed_wing_ready_call_waits_for_the_before_takeoff_checklist():
+    """The live Baron quick-start called ready while its skipped taxi
+    checklist had never turned the avionics bus back on; the autopilot then
+    could not engage at the climb handoff. "Ready" is the cockpit-ready
+    report, so the card gates it on every aeroplane."""
+    from meridianatc.atc.session import Phase
+    flight = _ready_flight("HOLDING_SHORT", lined_up=False,
+                           phase=Phase.HOLDING_SHORT)
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
+                            engines_running=True, engine_count=1)
+    flight._checklist_ready = Mock(return_value=False)
+    flight._work_the_calls(state, flight.session, 1000.0)
+    flight._fo_say.assert_not_called()
+    flight._checklist_ready = Mock(return_value=True)
+    flight._work_the_calls(state, flight.session, 1001.0)
+    flight._fo_say.assert_called_once_with("ready")
 
 
 def test_a_waited_ready_call_is_asked_again_on_the_crews_clock():

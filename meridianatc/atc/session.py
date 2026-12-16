@@ -496,6 +496,11 @@ class FlightSession:
     holding_at: str = ""
     # When the takeoff clearance was given (time.monotonic), for "expedite".
     cleared_takeoff_at: float = 0.0
+    # The liftoff timestamp whose clearance was spent. The surface watch
+    # can run after the liftoff debounce has already spent the flag; this
+    # ties that spent clearance to this departure rather than excusing a
+    # later roll merely because the flight once held one.
+    takeoff_clearance_spent_at: float = 0.0
     # The word "expedite" has a shelf life (time.monotonic): while it
     # stands the aeroplane is being told the runway wants it moving, and
     # the crew taxis it briskly rather than at the book's figure.

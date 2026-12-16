@@ -627,7 +627,15 @@ class PhasesGroundMixin:
             return
         if not self._departure_engines_ready(state, now):
             return
-        self._run_checklist_for_phase("after_start")
+        # A runway quick-start skips the taxi phase, but not the taxi
+        # checklist: the before-taxi card is the one that turns avionics
+        # back on after the start. The after-start card itself belongs
+        # only behind a start this phase actually performed; a quick-start
+        # already represents an aeroplane whose start is complete, and
+        # replaying that card at the bars switches avionics back off.
+        if self.state.engines_started_at:
+            self._run_checklist_for_phase("after_start")
+        self._run_checklist_for_phase("taxi")
         self._run_checklist_for_phase("before_takeoff")
 
         # "Line up and wait" puts the aeroplane on the runway; the takeoff

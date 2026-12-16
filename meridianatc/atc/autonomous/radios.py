@@ -778,10 +778,12 @@ class RadiosMixin:
                 # Cold engines are not a ready departure, however close
                 # to the runway the quick-start placed the aeroplane.
                 return
-            if getattr(self, "_heli", None) is not None                     and not self._checklist_ready("before_takeoff"):
-                # A rotorcraft's tower release is not permission to finish
-                # the before-takeoff card behind arriving traffic. Ready is
-                # the cockpit-ready report: the card belongs before it.
+            if not self._checklist_ready("before_takeoff"):
+                # Ready for departure is the cockpit-ready report: the
+                # before-takeoff card belongs before it, fixed-wing and
+                # rotorcraft alike. A runway quick-start still owes the
+                # after-start and taxi cards that configure the bus the
+                # departure is about to need.
                 return
             if session.lined_up or session.cleared_takeoff \
                     or session.phase in (Phase.LINED_UP, Phase.TAKEOFF):

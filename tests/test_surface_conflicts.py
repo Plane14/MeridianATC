@@ -546,6 +546,37 @@ def test_fo_cold_runway_spawn_starts_engines_before_ready():
     assert fo.state.engines_started_at == 100.0
 
 
+def test_fo_runway_quickstart_still_runs_the_taxi_checklist():
+    """The live Baron runway spawn skipped taxi-out, so the after-start
+    card's correct "avionics off during the start" was never reversed by
+    the before-taxi card's "avionics on". At the bars the whole missing
+    sequence is owed in order before departure."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    state = _state(49.6174, 6.1872, ground_speed_kt=0.0,
+                   engines_running=True, engine_count=1)
+    fo._phase_holding_short(state, 100.0)
+    names = [call.args[0] for call in fo._run_checklist_for_phase.call_args_list]
+    assert names == ["taxi", "before_takeoff"]
+
+    # When this same phase had to crank cold engines, the start card is
+    # still owed before the before-taxi restoration.
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.state.engines_started_at = 90.0
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    fo._phase_holding_short(state, 100.0)
+    names = [call.args[0] for call in fo._run_checklist_for_phase.call_args_list]
+    assert names == ["after_start", "taxi", "before_takeoff"]
+
+
 def test_fo_rejected_takeoff_recovers_to_a_fresh_lineup():
     """The await after a reject is not a parking spot mid-strip: once
     the aeroplane has been held a breath the reject is worked off and

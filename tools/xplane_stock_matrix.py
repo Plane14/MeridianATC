@@ -2,7 +2,7 @@
 
 The harness expects X-Plane 12.4+ with its Web API on ``--web_server_port``
 and a MeridianATC ``gui`` process on the panel port.  It uses X-Plane's v3
-flight-initialization API for a repeatable runway start with engines running,
+flight-initialization API for a repeatable cold-and-dark parking start,
 then asks MeridianATC to fly the leg and records the autonomous phase
 machine's result.
 
@@ -345,12 +345,11 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
     lat, lon, heading, _stand = pose
     common = {
         "aircraft": {"path": case.path},
-        # Start with engines running.  This matrix is an airframe/control
-        # validation pass, not a cold-start procedure qualification; the
-        # stock aircraft differ too much in starter, fuel and condition-lever
-        # plumbing for one spawn-time cold start to isolate flight-control
-        # compatibility.
-        "engine_status": {"all_engines": {"running": True}},
+        # Cold and dark at parking: the same state X-Plane's UI checkbox
+        # selects, made explicit through the API so the validation does not
+        # depend on a saved simulator preference.  The matrix is measuring
+        # the whole crew procedure now, not only the airborne control laws.
+        "engine_status": {"all_engines": {"running": False}},
         "failures": {
             "fix_everything": True,
             "mean_time_between_failures_in_hours": 5000.0,
@@ -378,39 +377,16 @@ def start_payload(case: Case, pose: tuple[float, float, float, str]) -> dict:
                 "tow_type": "winch",
             },
         }}
-    if case.group != "helo":
-        # Start just short of the runway rather than on it.  A runway_start is
-        # geometrically convenient but operationally false: the aircraft
-        # materialises on the active before any line-up clearance and the
-        # tower correctly treats the whole preflight as a runway incursion.
-        # The centreline hold-short keeps the departure geometry simple while
-        # still exercising the actual clearance/line-up/take-off chain.
-        end = runway_end("ELLX", "06")
-        if end is not None:
-            start_lat, start_lon = project(
-                end[0], end[1], (end[2] + 180.0) % 360.0, 25.0 / 1852.0)
-            return {"data": {
-                **common,
-                "lle_ground_start": {
-                    "latitude": start_lat,
-                    "longitude": start_lon,
-                    "heading_true": end[2],
-                },
-            }}
-        return {"data": {
-            **common,
-            "runway_start": {
-                "airport_id": "ELLX",
-                "runway": "06",
-                "tow_type": "none",
-            },
-        }}
+    # Every powered stock aircraft starts cold and dark at its class's
+    # parking position.  The ramp name is the exact apt.dat/X-Plane ramp key;
+    # using the simulator's own placement keeps the stand geometry honest and
+    # exercises preflight, engine start, pushback/taxi-out, clearance, line-up
+    # and takeoff rather than skipping directly to the runway.
     return {"data": {
         **common,
-        "lle_ground_start": {
-            "latitude": lat,
-            "longitude": lon,
-            "heading_true": heading,
+        "ramp_start": {
+            "airport_id": "ELLX",
+            "ramp": str(_stand),
         },
     }}
 

@@ -147,6 +147,9 @@ class SurfaceWatch:
         if (previous.on_ground and not state.on_ground
                 and previous.ground_speed_kt > ROLLING_KT
                 and not session.cleared_takeoff
+                and not (session.departed_at
+                         and session.takeoff_clearance_spent_at
+                         == session.departed_at)
                 and not session.rollout_liftoff_at
                 and session.advise_once("departed_without_clearance")):
             used = session.occupying_runway or session.departure_runway or runway
