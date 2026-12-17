@@ -77,23 +77,27 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
             case = Case(rel, name, "water", light, False, 0, 1500,
                         skip="water-only start/landing matrix is not automated yet")
         elif "robinson" in low or "s-76" in low:
-            case = Case(rel, name, "helo", light, False, 2500, 3600)
+            case = Case(rel, name, "helo", light, False, 2500, 5400)
         elif "a330.acf" in low or "b738.acf" in low or "md80.acf" in low:
-            case = Case(rel, name, "heavy", heavy_to, True, 9000, 5400)
+            case = Case(rel, name, "heavy", heavy_to, True, 9000, 7200)
         elif "citationx" in low or "sf50" in low:
-            case = Case(rel, name, "jet", light, False, 6500, 4500)
+            case = Case(rel, name, "jet", light, False, 6500, 6000)
         elif "f-14" in low or "f-4.acf" in low:
-            case = Case(rel, name, "jet", light, False, 7000, 4500)
+            case = Case(rel, name, "jet", light, False, 7000, 6000)
         elif "king air" in low or "c90b.acf" in low or "lancair" in low:
-            case = Case(rel, name, "prop", light, False, 5500, 3600)
+            case = Case(rel, name, "prop", light, False, 5500, 5400)
         else:
-            case = Case(rel, name, "prop", light, False, 4500, 3600)
+            case = Case(rel, name, "prop", light, False, 4500, 5400)
         cases.append(case)
-    # Smoke-test-friendly order first, then the rest alphabetically inside
-    # groups: aircraft with prior adaptation evidence earliest.
-    priority = {"Cessna_172SP.acf": 0, "Baron_58.acf": 1, "b738.acf": 2}
+    # Light-first order: the validation VM power-cycles roughly hourly
+    # (2026-12-17), so a case only passes when its whole flight fits
+    # inside one uptime window. Light prop/helo legs run 20-40 minutes
+    # against a heavy's 40-70; flying them first accumulates real passes
+    # while the heavies retry in whatever longer windows appear.
+    group_rank = {"prop": 0, "helo": 1, "jet": 2, "heavy": 3,
+                  "glider": 4, "water": 4}
     return sorted(cases, key=lambda c: (
-        priority.get(Path(c.path).name, 10), c.group, c.name.lower()))
+        group_rank.get(c.group, 5), c.name.lower()))
 
 
 def _get_json(url: str, timeout: float = 5.0) -> Any:
@@ -139,7 +143,7 @@ def xp_dataref_id(xp_api: str, name: str) -> int | None:
     # part of X-Plane's API, not a Python/requests structure.
     response = requests.get(
         f"{xp_api}/api/v3/datarefs?filter[name]={requests.utils.quote(name, safe='')}",
-        headers={"Accept": "application/json"}, timeout=8.0)
+        headers={"Accept": "application/json"}, timeout=20.0)
     response.raise_for_status()
     data = response.json().get("data", [])
     for row in data:
