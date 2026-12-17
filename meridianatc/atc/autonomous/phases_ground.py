@@ -356,6 +356,20 @@ class PhasesGroundMixin:
                         "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
                         gs, travelled, planned, self._sub_age(),
                         self.state.moved_since_push)
+            if self.state.moved_since_push and not self.state.push_stop_sent:
+                # Movement is the physical proof the push is on, and it
+                # outranks every attachment flag: MSFS's legacy toggle
+                # push velocity-injects the aeroplane whether or not
+                # PUSHBACK ATTACHED ever reads true, and the
+                # attachment-wait below is skipped entirely once the
+                # aeroplane moves. The brake therefore never came off in
+                # MSFS at all -- the live C90GTI at Malaga was shoved
+                # backwards with the parking brake fully set, the wheels
+                # skidding until the physics flung it through the air at
+                # 35 knots. However the moving started, a moving
+                # aeroplane's brake is off: the real release procedure is
+                # "brakes released" before the tug pushes, not after.
+                d.parking_brake(False)
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
                     and now - self.state.still_since < 2.0 \

@@ -6618,6 +6618,37 @@ def test_an_open_ended_push_is_let_go_at_the_planned_point():
     flight._transition.assert_called_once()
 
 
+
+
+def test_a_moving_push_releases_the_brake_without_attachment_flags():
+    """MSFS's legacy toggle push velocity-injects the aeroplane whether or
+    not PUSHBACK ATTACHED ever reads true, and the attachment-wait is
+    skipped entirely once the aeroplane moves -- so the brake never came
+    off and the live C90GTI at Malaga was shoved backwards at 35 knots
+    with the parking brake fully set until the physics flung it. A moving
+    aeroplane's brake is off, whatever the flags say."""
+    import time as _time
+
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight(stations=[_gnd()])
+    flight.state.phase = AutonomousPhase.PUSHBACK
+    flight.state.sub = "wait"
+    now = _time.monotonic()
+    flight.state.sub_entered_at = now
+    flight.state.moved_since_push = True
+    flight.state.push_moved_at = now - 2.0
+    flight.state.still_since = now          # still rolling
+    flight.state.push_start_lat = 36.668
+    flight.state.push_start_lon = -4.4826
+    flight.state.push_distance_m = 22.0
+    state = SimpleNamespace(
+        source="simconnect", pushback_wait=False, pushback_attached=False,
+        ground_speed_kt=4.0, on_ground=True,
+        latitude=36.66801, longitude=-4.48261)   # barely moved -- push young
+    flight._phase_pushback(state, now)
+    flight.director.parking_brake.assert_called_with(False)
+
+
 # ---------------------------------------------------------------------
 # the audit sweep: twins, wedges, and the calls nobody answered
 # ---------------------------------------------------------------------
