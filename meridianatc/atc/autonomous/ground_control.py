@@ -633,6 +633,30 @@ class GroundControlMixin:
         # soft ground. The twenty-second spacing keeps the escalation
         # progressive rather than a power slam.
         level = min(5, int((stuck - 12.0) // 20.0) + 1)
+        # But full power against an aeroplane that still will not move
+        # is not a recovery any more: it is a cook. A piston sitting
+        # stationary at breakaway power has no cooling airflow, and the
+        # live Baron's line-up stall held 98 percent for a quarter of an
+        # hour -- heads past their red line, both engines dead, batteries
+        # draining, the aeroplane never having moved an inch. No pilot
+        # does that: a minute at the stop with nothing to show for it
+        # and the power comes back off while the problem is rethought.
+        # The probe resets and rests a minute before it may build again.
+        if level >= 5:
+            full_since = getattr(self, "_probe_full_since", 0.0)
+            if not full_since:
+                self._probe_full_since = now
+            elif now - full_since > 60.0:
+                log.warning(
+                    "breakaway power abandoned: %d s at the stop without "
+                    "moving -- power off, engines spared the cook",
+                    int(now - full_since))
+                self._stuck_probe_level = 0
+                self._ground_still_since = now + 60.0
+                self._probe_full_since = 0.0
+                return 0
+        else:
+            self._probe_full_since = 0.0
         self._stuck_probe_level = level
         return level
 
