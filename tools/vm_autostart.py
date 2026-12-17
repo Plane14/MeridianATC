@@ -70,6 +70,33 @@ def main() -> None:
     else:
         say("autostart: X-Plane already running")
 
+    # The unclean shutdown that caused the reboot also trips X-Plane's
+    # safe-mode prompt on the next start, and the sim waits behind it
+    # forever. The dialog is rendered in X-Plane's own window at a fixed
+    # position, so the answer is a pair of clicks where "No Thanks" sits
+    # -- once to focus, once to press -- harmless when no prompt is up.
+    def dismiss_safe_mode() -> None:
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            width = user32.GetSystemMetrics(0)
+            height = user32.GetSystemMetrics(1)
+            bx = int(width * 627.0 / 1024.0)
+            by = int(height * 510.0 / 768.0)
+            for _ in range(2):
+                user32.SetCursorPos(bx, by)
+                time.sleep(0.3)
+                user32.mouse_event(0x0002, 0, 0, 0, 0)  # down
+                time.sleep(0.1)
+                user32.mouse_event(0x0004, 0, 0, 0, 0)  # up
+                time.sleep(1.0)
+        except Exception as exc:  # noqa: BLE001
+            say(f"autostart: safe-mode dismissal failed: {exc}")
+
+    time.sleep(75)
+    dismiss_safe_mode()
+    say("autostart: safe-mode prompt dismissed if present")
+
     # The sim reads scenery for minutes on a cold boot; wait it out.
     deadline = time.time() + 900
     while time.time() < deadline:
