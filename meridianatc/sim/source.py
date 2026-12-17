@@ -720,7 +720,7 @@ class SimConnectSource:
         # Not in the wrapper's table: defined by define_our_variables.
         ("TRANSPONDER_STATE:1", "transponder_state", "int", "slow"),
         ("DESIGN_TAKEOFF_SPEED", "design_takeoff_kt", "raw", "slow"),
-        ("DESIGN_SPEED_MIN_ROTATION", "min_rotation_kt", "raw", "slow"),
+        ("DESIGN_SPEED_MIN_ROTATION", "min_rotation_kt", "fps_kt", "slow"),
         # The model's own performance figures (MSFS "Design Performance"
         # variables). They are the aeroplane's, not a class's: where a
         # model declares them the first officer's targets come from here,
