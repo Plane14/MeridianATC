@@ -341,7 +341,18 @@ class PhasesGroundMixin:
                 # requirement: a native tug walking a push-and-start with
                 # the flight deck's pauses can genuinely take minutes, so
                 # it waits the pushback window like everything else.
-                failsafe = (gs > 8.0
+                # The speed test is the simulator's own: X-Plane's tug is
+                # physically driven and anything past a fast walk is a
+                # runaway, but SimConnect's legacy toggle push velocity-
+                # injects the aeroplane and fifteen to twenty knots IS its
+                # ordinary pace -- rejecting it as excessive rejected every
+                # MSFS pushback ever attempted, which is what the live
+                # C90GTI kept reporting at Malaga. There the speed guard is
+                # a runaway guard only; the travel and time bounds are what
+                # actually police the push.
+                runaway_kt = 25.0 if getattr(state, "source", "") \
+                    == "simconnect" else 8.0
+                failsafe = (gs > runaway_kt
                             or (moved_at and now - moved_at > 240.0)
                             or self._sub_age() > 300.0
                             or travelled > max(80.0, planned * 2.0))

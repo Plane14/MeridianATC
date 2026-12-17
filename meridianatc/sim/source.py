@@ -2318,6 +2318,8 @@ class SimConnectSource:
                     return False
                 self._push_sent_at = now
                 self._push_mode = "tug"
+                log.info("pushback: directional tug, heading %s at 4 ft/s",
+                         heading)
                 return True
         if self._send(b"TOGGLE_PUSHBACK", 0):
             if directional and heading is None:
@@ -2328,6 +2330,7 @@ class SimConnectSource:
                            else b"SELECT_2", 0)
             self._push_sent_at = now
             self._push_mode = "toggle"
+            log.info("pushback: legacy toggle push (velocity-injected)")
             return True
         return False
 
