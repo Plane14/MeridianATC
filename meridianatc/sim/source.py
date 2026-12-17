@@ -719,7 +719,7 @@ class SimConnectSource:
         ("ELECTRICAL_MAIN_BUS_VOLTAGE", "main_bus_volts", "raw", "slow"),
         # Not in the wrapper's table: defined by define_our_variables.
         ("TRANSPONDER_STATE:1", "transponder_state", "int", "slow"),
-        ("DESIGN_TAKEOFF_SPEED", "design_takeoff_kt", "raw", "slow"),
+        ("DESIGN_TAKEOFF_SPEED", "design_takeoff_kt", "fps_kt", "slow"),
         ("DESIGN_SPEED_MIN_ROTATION", "min_rotation_kt", "fps_kt", "slow"),
         # The model's own performance figures (MSFS "Design Performance"
         # variables). They are the aeroplane's, not a class's: where a
