@@ -228,8 +228,9 @@ class FlightDirector:
             # cosmetic pair of bars. On the other sims this is the normal
             # engagement state as well.
             self.flight_director(True)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_AP_1", "AUTOPILOT_AP*")
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
-        return ok or self.send(b"AP_MASTER", 0)
+        return ie or ok or self.send(b"AP_MASTER", 0)
 
     def flight_director(self, on: bool = True) -> bool:
         """The flight director, set rather than toggled where a variable
@@ -239,11 +240,13 @@ class FlightDirector:
             res = adapter.flight_director(on)
             if res is not None:
                 return res
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_FD_1_MODE", "AUTOPILOT_FD*")
         ok = self.write("AUTOPILOT FLIGHT DIRECTOR ACTIVE", 1.0 if on else 0.0)
-        return ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
+        return ie or ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
 
     def yaw_damper(self, on: bool = True) -> bool:
-        return self.send(b"YAW_DAMPER_ON" if on else b"YAW_DAMPER_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_YD_BUTTON")
+        return ie or self.send(b"YAW_DAMPER_ON" if on else b"YAW_DAMPER_OFF", 0)
 
     # -- lateral -----------------------------------------------------------
 
@@ -269,9 +272,11 @@ class FlightDirector:
             res = adapter.heading(degrees)
             if res is not None:
                 return bool(res)
+        ie_bug = self._ie(degrees % 360.0, "AUTOPILOT_HEADING")
+        ie_hold = self._ie(1.0, "AUTOPILOT_HEADING_MODE")
         ok = self.heading_bug(degrees)
         self.send(b"AP_HDG_HOLD_ON", 0)
-        return ok
+        return ok or ie_bug or ie_hold
 
     def nav(self, on: bool = True) -> bool:
         """NAV1 lateral guidance: the flight plan, legs and all. A NAV
@@ -285,7 +290,8 @@ class FlightDirector:
             res = adapter.nav(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_NAV_MODE")
+        return ie or self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
         """Which NAV receiver the holds follow (1 or 2)."""
@@ -315,6 +321,7 @@ class FlightDirector:
             res = adapter.altitude(feet)
             if res is not None:
                 return bool(res)
+        self._ie(float(feet), "AUTOPILOT_ALTITUDE")
         self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
         return True
 
@@ -324,7 +331,8 @@ class FlightDirector:
             res = adapter.alt_hold(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_ALTITUDE_BUTTON")
+        return ie or self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
         """A vertical-speed command, feet a minute."""
@@ -333,6 +341,7 @@ class FlightDirector:
             res = adapter.vertical_speed(fpm)
             if res is not None:
                 return bool(res)
+        self._ie(float(fpm), "AUTOPILOT_VERTICALSPEED")
         self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
         return True
 
@@ -342,7 +351,8 @@ class FlightDirector:
             res = adapter.vs_hold(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_VS_MODE")
+        return ie or self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
         """The managed climb/descent: power for the profile, airspeed held."""
@@ -351,9 +361,10 @@ class FlightDirector:
             res = adapter.level_change(on)
             if res is not None:
                 return bool(res)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_FLC_BUTTON")
         name = (b"FLIGHT_LEVEL_CHANGE_ON" if on
                 else b"FLIGHT_LEVEL_CHANGE_OFF")
-        return self.send(name, 0)
+        return ie or self.send(name, 0)
 
     def att_hold(self, on: bool = True) -> bool:
         """Wing leveler with pitch hold: wings level, attitude kept."""
@@ -382,6 +393,7 @@ class FlightDirector:
             res = adapter.speed(knots)
             if res is not None:
                 return bool(res)
+        self._ie(float(knots), "AUTOPILOT_SPEED")
         if abs(knots - round(knots)) > 0.05:
             ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
             if not ok:
@@ -402,7 +414,8 @@ class FlightDirector:
             controls = getattr(self.sim, "_controls", None)
             if controls is not None and hasattr(controls, "release_override"):
                 controls.release_override("override_throttles")
-        return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_SPEEDMACH_MODE")
+        return ie or self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
@@ -424,7 +437,8 @@ class FlightDirector:
             res = adapter.localizer(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_NAV_MODE")
+        return ie or self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
 
     def approach(self, on: bool = True) -> bool:
         """LOC and glideslope together, armed or engaged."""
@@ -437,7 +451,8 @@ class FlightDirector:
             res = adapter.approach(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_APPROACH_BUTTON")
+        return ie or self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------
 
@@ -766,7 +781,8 @@ class FlightDirector:
             res = adapter.gear(down)
             if res is not None:
                 return res
-        return self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
+        ie = self._ie(1.0 if down else 0.0, "LANDING_GEAR_GEAR")
+        return ie or self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
 
     def gear_set(self, position: float) -> bool:
         """``GEAR_SET`` takes 0 up or 1 down, not an axis value: the old
@@ -1165,7 +1181,8 @@ class FlightDirector:
         return self.send(b"KOHLSMAN_SET", int(round(hpa * 16.0)))
 
     def starter(self, on: bool = True, engine: int = 1) -> bool:
-        return self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
+        ie = self._ie(1.0 if on else 0.0, f"ENGINE_STARTER_IGNITION_{engine}")
+        return ie or self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
 
     def all_starters(self, on: bool = True) -> bool:
         """Every engine's starter, explicit per-engine SET forms across all slots."""

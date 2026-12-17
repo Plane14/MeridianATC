@@ -147,6 +147,16 @@ class ChecklistsMixin(GroundControlMixin):
         parked = on_ground and gs <= 5.0
         airborne = getattr(state, "on_ground", True) is False
 
+        def _ck_ie(event: str, value: float) -> bool:
+            """One aircraft-published input event, or False to fall through."""
+            try:
+                from ...sim.input_events import (
+                    find_input_event, write_input_event)
+                name = find_input_event(d, event)
+                return bool(name) and write_input_event(d, name, value)
+            except Exception:
+                return False
+
         table = {
             "parking_brake": lambda: self._ground_brake(state, want_on),
             "gear_down": lambda: (
@@ -211,10 +221,14 @@ class ChecklistsMixin(GroundControlMixin):
                                             1.0 if want_on else 0.0),
             "generator_on": lambda: (want_on or parked) and d.write(
                 "GENERAL ENG GENERATOR SWITCH:1", 1.0 if want_on else 0.0),
-            "alternator_on": lambda: (want_on or parked) and d.write(
-                "GENERAL ENG MASTER ALTERNATOR:1", 1.0 if want_on else 0.0),
-            "ignition_on": lambda: d.write("TURB ENG IGNITION SWITCH:1",
-                                           1.0 if want_on else 0.0),
+            "alternator_on": lambda: (want_on or parked) and (
+                _ck_ie("ELECTRICAL_ALTERNATOR_1", 1.0 if want_on else 0.0)
+                or d.write("GENERAL ENG MASTER ALTERNATOR:1",
+                           1.0 if want_on else 0.0)),
+            "ignition_on": lambda: (
+                _ck_ie("ENGINE_IGNITION_1", 1.0 if want_on else 0.0)
+                or d.write("TURB ENG IGNITION SWITCH:1",
+                           1.0 if want_on else 0.0)),
             "starter_active": lambda: self._starter(d, state, want_on),
             "magneto_pos": lambda: (want_on or parked) and self._magneto(d, 1, expected),
             "carb_heat_pct": lambda: d.write("GENERAL ENG ANTI ICE POSITION:1",
@@ -234,7 +248,10 @@ class ChecklistsMixin(GroundControlMixin):
             "apu_bleed_on": lambda: d.write("BLEED AIR APU", 1.0 if want_on else 0.0),
             "pack_left_on": lambda: d.write("APU PACKS", 1.0 if want_on else 0.0),
             "pack_right_on": lambda: d.write("PACK_RIGHT_SET", 1.0 if want_on else 0.0),
-            "bleed_air_on": lambda: d.write("BLEED AIR ENGINE:1", 1.0 if want_on else 0.0),
+            "bleed_air_on": lambda: (
+                (_ck_ie("INSTRUMENT_CAR_SWITCH_BLEEDAIR_L", 1.0 if want_on else 0.0)
+                 or _ck_ie("INSTRUMENT_CAR_SWITCH_BLEEDAIR_R", 1.0 if want_on else 0.0))
+                or d.write("BLEED AIR ENGINE:1", 1.0 if want_on else 0.0)),
             "engine_anti_ice_on": lambda: d.write("ENG ANTI ICE:1", 1.0 if want_on else 0.0),
             "wing_deice_on": lambda: d.write("STRUCTURAL DEICE SWITCH", 1.0 if want_on else 0.0),
             "window_heat_on": lambda: d.write("WINDSHIELD DEICE SWITCH", 1.0 if want_on else 0.0),
@@ -262,13 +279,16 @@ class ChecklistsMixin(GroundControlMixin):
                     1.0 if want_on else 0.0))
             table.setdefault(
                 f"eng{n}_alternator_on",
-                lambda n=n: (want_on or parked) and d.write(
-                    f"GENERAL ENG MASTER ALTERNATOR:{n}",
-                    1.0 if want_on else 0.0))
+                lambda n=n: (want_on or parked) and (
+                    _ck_ie(f"ELECTRICAL_ALTERNATOR_{n}", 1.0 if want_on else 0.0)
+                    or d.write(f"GENERAL ENG MASTER ALTERNATOR:{n}",
+                               1.0 if want_on else 0.0)))
             table.setdefault(
                 f"eng{n}_ignition_on",
-                lambda n=n: d.write(f"TURB ENG IGNITION SWITCH:{n}",
-                                    1.0 if want_on else 0.0))
+                lambda n=n: (
+                    _ck_ie(f"ENGINE_IGNITION_{n}", 1.0 if want_on else 0.0)
+                    or d.write(f"TURB ENG IGNITION SWITCH:{n}",
+                               1.0 if want_on else 0.0)))
             table.setdefault(
                 f"eng{n}_magneto_pos",
                 lambda n=n: (want_on or parked) and self._magneto(d, n, expected))
