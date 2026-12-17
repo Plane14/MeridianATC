@@ -510,7 +510,15 @@ class FlightDirector:
             return True
         value = int(round(position * 16383.0))
         ok = self.send(b"THROTTLE_SET", value)
+        # The plain per-engine events before the axis family: live probing
+        # on MSFS 2024's native aircraft showed the AXIS_THROTTLE events
+        # silently dead there -- the lever never moved -- while
+        # THROTTLE1_SET drives it. Fire-and-forget means a dead event
+        # still "sends", so the order is the whole fix.
         axis = int(round(-16383.0 + position * 32766.0))
+        for engine in slots:
+            if self.send(f"THROTTLE{engine}_SET".encode(), value):
+                ok = True
         for engine in slots:
             if self.send(f"AXIS_THROTTLE{engine}_SET".encode(), axis):
                 ok = True
@@ -832,10 +840,19 @@ class FlightDirector:
         """
         left_pos = max(0.0, min(1.0, left_pos))
         right_pos = max(0.0, min(1.0, right_pos))
-        left = self.send(b"AXIS_LEFT_BRAKE_SET",
-                         int(round(-16383.0 + left_pos * 32766.0)))
-        right = self.send(b"AXIS_RIGHT_BRAKE_SET",
-                          int(round(-16383.0 + right_pos * 32766.0)))
+        # The position simvars first: MSFS 2024's native aircraft ignore
+        # the AXIS brake events entirely -- live probing showed the pedal
+        # positions never moving for them, while writing BRAKE LEFT/RIGHT
+        # POSITION lands. Fire-and-forget means the dead events still
+        # "send", so without the simvar path the step fallback below
+        # never fired either and the aeroplane had no toe brakes at all.
+        left = self.write("BRAKE LEFT POSITION", left_pos)             or self.write("BRAKE LEFT POSITION", left_pos * 100.0)
+        right = self.write("BRAKE RIGHT POSITION", right_pos)             or self.write("BRAKE RIGHT POSITION", right_pos * 100.0)
+        if not (left or right):
+            left = self.send(b"AXIS_LEFT_BRAKE_SET",
+                             int(round(-16383.0 + left_pos * 32766.0)))
+            right = self.send(b"AXIS_RIGHT_BRAKE_SET",
+                              int(round(-16383.0 + right_pos * 32766.0)))
         if not (left or right):
             # No absolute brake axes: a hold can still be asked for by
             # stepping, which is better than rolling through the stop.
