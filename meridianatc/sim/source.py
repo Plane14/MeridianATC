@@ -2472,6 +2472,15 @@ class SimConnectSource:
         if not self._connected:
             return False
         raw_name = str(name or "")
+        # X-Plane-only abstractions: ``APU PACKS`` is a dataref name the
+        # X-Plane driver maps per airframe, and ``IGNITION_KEY:n`` the
+        # X-Plane ignition key array -- neither exists in MSFS, where the
+        # turbine chain is covered by TURB ENG IGNITION SWITCH and the
+        # piston one by the magneto writes. Attempting them cost one
+        # refused SimConnect define per name per session; they are no-ops
+        # here by design, not by failure.
+        if raw_name == "APU PACKS" or raw_name.startswith("IGNITION_KEY"):
+            return False
         # Resolve add-on alias BEFORE checking/recording _unwritable so repeated
         # writes using the original wire name hit the cache accurately.
         target = MSFS_ALIASES.get(self._model, {}).get(raw_name, raw_name)
