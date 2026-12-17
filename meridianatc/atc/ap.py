@@ -605,8 +605,16 @@ class FlightDirector:
 
     def rudder(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right; ignored where gyro controls
-        are enabled, which is the pilot's own business then."""
-        return self.send(b"AXIS_RUDDER_SET",
+        are enabled, which is the pilot's own business then.
+
+        RUDDER_SET, not the axis variant: live probing on MSFS 2024's
+        native aircraft (the default C90GTI at Malaga, December 2026)
+        showed every AXIS_* control event silently dead there -- aileron,
+        elevator and rudder positions never moved -- while the plain
+        *_SET events drive the surfaces. A roll steered through a dead
+        event is the takeoff that weathercocked off the side of the
+        runway at ninety knots without a single correction landing."""
+        return self.send(b"RUDDER_SET",
                          _axis(self._slewing(b"RUDDER", position,
                                              immediate=immediate)))
 
