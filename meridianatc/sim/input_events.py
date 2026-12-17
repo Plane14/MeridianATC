@@ -123,6 +123,58 @@ def procedure_autostart(director, state) -> bool:
     return True
 
 
+def find_input_event(director, *patterns: str) -> str:
+    """The aircraft's input event matching one of the glob-ish patterns.
+
+    A trailing ``*`` is a prefix match (``LIGHTING_LANDING*`` meets the
+    C90GTX's ``LIGHTING_LANDING_1`` and ``_2``); anything else is exact
+    but case-insensitive, same as :func:`input_event_name`. Returns the
+    aircraft's own spelling, or an empty string when the aircraft
+    publishes nothing matching -- which on a legacy-simvar aircraft is
+    the normal answer, not a failure.
+    """
+    bridge = input_event_bridge(director)
+    if bridge is None:
+        return ""
+    try:
+        hashes = getattr(bridge, "_hashes", None)
+        if not isinstance(hashes, dict):
+            return ""
+        lock = getattr(bridge, "_lock", None)
+        keys = list(hashes) if lock is None else list(hashes.copy())
+        for pattern in patterns:
+            pat = str(pattern)
+            if pat.endswith("*"):
+                prefix = pat[:-1].casefold()
+                matches = sorted(
+                    str(k) for k in keys
+                    if str(k).casefold().startswith(prefix))
+                if matches:
+                    return matches[0]
+            else:
+                exact = input_event_name(director, pat)
+                if exact:
+                    return exact
+    except Exception:
+        return ""
+    return ""
+
+
+def write_input_event(director, event: str, value: float) -> bool:
+    """Write one input event by its published name.
+
+    ``B:`` writes already travel the director's write path; this is only
+    the guard that keeps a bare name from being written when the aircraft
+    never published it.
+    """
+    if not event:
+        return False
+    try:
+        return bool(director.write("B:" + str(event), float(value)))
+    except Exception:
+        return False
+
+
 __all__ = [
     "AUTOSTART_INPUT_EVENT",
     "AUTOSTART_RETRY_S",
@@ -131,4 +183,6 @@ __all__ = [
     "input_event_bridge",
     "input_event_name",
     "procedure_autostart",
+    "find_input_event",
+    "write_input_event",
 ]

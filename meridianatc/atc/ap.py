@@ -500,7 +500,11 @@ class FlightDirector:
             if res is not None:
                 return bool(res)
         slots = self._engine_slots()
-        ok = False
+        ie = False
+        for engine in slots:
+            if self._ie(position, f"C90_IE_THROTTLE_LEVER_{engine}"):
+                ie = True
+        ok = ie
         for engine in slots:
             name = f"GENERAL ENG THROTTLE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
@@ -528,7 +532,11 @@ class FlightDirector:
         """The propeller levers, 0..1 of travel: 0 feathered, 1 full forward."""
         position = max(0.0, min(1.0, position))
         slots = self._engine_slots()
-        ok = False
+        ie = False
+        for engine in slots:
+            if self._ie(position, f"ENGINE_PROPELLER_{engine}"):
+                ie = True
+        ok = ie
         for engine in slots:
             name = f"GENERAL ENG PROPELLER LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
@@ -568,6 +576,12 @@ class FlightDirector:
         """The condition levers, as stops: 0 cut-off, 1 low idle, 2 high idle."""
         detent = max(0.0, min(2.0, float(detent)))
         slots = self._engine_slots()
+        ie = False
+        for engine in slots:
+            if self._ie(detent / 2.0, f"FUEL_{engine}_CONDITION_LEVER"):
+                ie = True
+        if ie:
+            return True
         ok = False
         for engine in slots:
             name = f"TURB ENG CONDITION LEVER POSITION:{engine}"
@@ -596,6 +610,23 @@ class FlightDirector:
         throttle ranges on every press on the models that honour it, and
         a 4 Hz loop would keep re-flooring the levers."""
         return self.once("takeoff_power", b"THROTTLE_FULL", 0)
+
+    def _ie(self, value: float, *patterns: str) -> bool:
+        """Write an aircraft-published MSFS input event, when there is one.
+
+        MSFS 2024's native modular aircraft ignore most of the legacy
+        event/simvar surface -- live probing on the default C90GTX showed
+        the lights, mixture and axis-control events all silently dead --
+        and publish their cockpit controls as ``B:`` input events instead.
+        Where the aircraft publishes one, it is the write that actually
+        lands. Where it publishes nothing -- every legacy aircraft -- the
+        answer is False and the caller's own path carries on.
+        """
+        from ..sim.input_events import find_input_event, write_input_event
+        event = find_input_event(self, *patterns)
+        if not event:
+            return False
+        return write_input_event(self, event, value)
 
     # -- flight controls, for the moments the AP cannot fly -----------------
 
@@ -714,6 +745,9 @@ class FlightDirector:
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
+        ie = self._ie(position, "HANDLING_FLAPS")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.flaps(position)
@@ -809,6 +843,9 @@ class FlightDirector:
     # -- ground --------------------------------------------------------------
 
     def parking_brake(self, on: bool) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LANDING_GEAR_PARKINGBRAKE")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.parking_brake(on)
@@ -928,6 +965,9 @@ class FlightDirector:
     def battery(self, on: bool = True) -> bool:
         """Every battery, the all-units setter first so a second bus
         is not left dead where the model has one."""
+        ie = self._ie(1.0 if on else 0.0, "ELECTRICAL_BATTERY*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.batteries(on)
@@ -937,10 +977,16 @@ class FlightDirector:
         return self.send(b"BATTERY1_SET", 1 if on else 0) or ok
 
     def avionics(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "ELECTRICAL_AVIONICS*")
+        if ie:
+            return True
         return self.send(b"AVIONICS_MASTER_SET", 1 if on else 0)
 
     def pitot_heat(self, on: bool = True) -> bool:
         """Every pitot/probe heat switch, not only the pilot-side one."""
+        ie = self._ie(1.0 if on else 0.0, "DEICE_PITOT*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.pitot_heat(on)
@@ -988,6 +1034,9 @@ class FlightDirector:
         return self.send(root + (b"_ON" if on else b"_OFF"), 0) or ok
 
     def beacon(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_BEACON*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("beacon", on)
@@ -996,6 +1045,9 @@ class FlightDirector:
         return self._light("LIGHT BEACON", b"BEACON_LIGHTS", on)
 
     def nav_lights(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_NAV*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("nav", on)
@@ -1004,6 +1056,9 @@ class FlightDirector:
         return self._light("LIGHT NAV", b"NAV_LIGHTS", on)
 
     def strobes(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_STROBE*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("strobe", on)
@@ -1012,6 +1067,9 @@ class FlightDirector:
         return self._light("LIGHT STROBE", b"STROBES", on)
 
     def taxi_light(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_TAXI*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("taxi", on)
@@ -1020,6 +1078,9 @@ class FlightDirector:
         return self._light("LIGHT TAXI", b"TAXI_LIGHTS", on)
 
     def landing_light(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_LANDING*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("landing", on)
