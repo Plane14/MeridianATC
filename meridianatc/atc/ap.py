@@ -517,7 +517,12 @@ class FlightDirector:
         slots = self._engine_slots()
         ie = False
         for engine in slots:
-            if self._ie(position, f"C90_IE_THROTTLE_LEVER_{engine}"):
+            # Verified live on the C90GTX: percent domain, but the bottom
+            # of the travel is beta/reverse -- inputs 0..4 drive the lever
+            # negative, 6..15 is the idle plateau, 20+ the forward range.
+            # Map 0..1 onto 10..100 so an idle write sits in the plateau.
+            if self._ie(10.0 + position * 90.0,
+                        f"C90_IE_THROTTLE_LEVER_{engine}"):
                 ie = True
         ok = ie
         for engine in slots:
@@ -593,7 +598,9 @@ class FlightDirector:
         slots = self._engine_slots()
         ie = False
         for engine in slots:
-            if self._ie(detent / 2.0, f"FUEL_{engine}_CONDITION_LEVER"):
+            # Verified live: the input event's domain is the raw detent
+            # 0/1/2 (clamped at 2.0), matching our own convention.
+            if self._ie(detent, f"FUEL_{engine}_CONDITION_LEVER"):
                 ie = True
         if ie:
             return True
@@ -760,7 +767,9 @@ class FlightDirector:
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
-        ie = self._ie(position, "HANDLING_FLAPS")
+        ie = False  # HANDLING_FLAPS probed inert at every value on the
+        # C90GTX; succeeding fire-and-forget it would shadow the working
+        # legacy step events below.
         if ie:
             return True
         adapter = self._adapter
