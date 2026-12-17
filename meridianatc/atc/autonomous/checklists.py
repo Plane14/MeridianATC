@@ -217,8 +217,13 @@ class ChecklistsMixin(GroundControlMixin):
             "kohlsman_hpa": lambda: d.kohlsman(self._altimeter_hpa(expected)),
             "flaps_index": lambda: self._checklist_flaps(state, expected),
             "spoilers": lambda: d.spoilers(min(1.0, float(expected))),
-            "fuel_pump_on": lambda: d.write("GENERAL ENG FUEL PUMP SWITCH:1",
-                                            1.0 if want_on else 0.0),
+            "fuel_pump_on": lambda: (
+                _ck_ie("INSTRUMENT_CUSTOM_FUEL_SWITCH_PUMP_1",
+                       1.0 if want_on else 0.0)
+                or _ck_ie("INSTRUMENT_CARSWITCH_IE_FUEL_TRANSFER_1",
+                          1.0 if want_on else 0.0)
+                or d.write("GENERAL ENG FUEL PUMP SWITCH:1",
+                           1.0 if want_on else 0.0)),
             "generator_on": lambda: (want_on or parked) and d.write(
                 "GENERAL ENG GENERATOR SWITCH:1", 1.0 if want_on else 0.0),
             "alternator_on": lambda: (want_on or parked) and (
@@ -270,8 +275,13 @@ class ChecklistsMixin(GroundControlMixin):
         for n in range(2, 17):
             table.setdefault(
                 f"eng{n}_fuel_pump_on",
-                lambda n=n: d.write(f"GENERAL ENG FUEL PUMP SWITCH:{n}",
-                                    1.0 if want_on else 0.0))
+                lambda n=n: (
+                    _ck_ie(f"INSTRUMENT_CUSTOM_FUEL_SWITCH_PUMP_{n}",
+                           1.0 if want_on else 0.0)
+                    or _ck_ie(f"INSTRUMENT_CARSWITCH_IE_FUEL_TRANSFER_{n}",
+                              1.0 if want_on else 0.0)
+                    or d.write(f"GENERAL ENG FUEL PUMP SWITCH:{n}",
+                               1.0 if want_on else 0.0)))
             table.setdefault(
                 f"eng{n}_generator_on",
                 lambda n=n: (want_on or parked) and d.write(

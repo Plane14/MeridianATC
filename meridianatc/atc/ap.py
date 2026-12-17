@@ -1025,6 +1025,9 @@ class FlightDirector:
             state = getattr(self.sim, "_state", None)
             if state is not None and hasattr(state, "seatbelt_sign"):
                 current_on = bool(state.seatbelt_sign)
+        if self._ie(1.0 if on else 0.0, "INSTRUMENT_CARSWITCH_IE_SEATBELTFSB",
+                    "SAFETY_SEATBELT*"):
+            return True
         if self.write("CABIN SEATBELTS ALERT SWITCH", 1.0 if on else 0.0):
             return True
         if current_on is not None and bool(current_on) == bool(on):
