@@ -124,6 +124,39 @@ class PhasesAirMixin:
             if not on_the_pavement and not self.session.cleared_takeoff                     and self._runway_inbound():
                 self._stop(state)
                 return
+            # "Behind the landing traffic, line up behind" is a
+            # conditional clearance: the strip may not be entered until
+            # the named traffic has landed and gone, and judging that
+            # moment is the crew's own job -- no further word comes.
+            # The bars are therefore held while the landing sequence
+            # still owns the strip: an arrival in the final cone out to
+            # eight miles or anything on the pavement. Once the traffic
+            # is down and clear the conditional has matured and the
+            # line-up proceeds on its own. The live C90GTI at Malaga
+            # rolled onto runway 31 thirty-six seconds after the
+            # conditional word with the landing traffic still on the
+            # final -- a genuine incursion the tower quite correctly
+            # called out, and it sent an Airbus around behind us.
+            if not on_the_pavement                     and getattr(self.session, "conditional_lineup_behind", ""):
+                hold = self._runway_blocked()
+                if not hold:
+                    try:
+                        from .. import occupancy
+                        session = self.session
+                        airport = getattr(session, "departure", None) \
+                            or self._get_current_airport()
+                        name = getattr(session, "departure_runway", "") \
+                            or (self.state.runway_key[1]
+                                if self.state.runway_key else "")
+                        if airport is not None and name:
+                            hold = bool(occupancy.on_final(
+                                self.navdb, airport, name,
+                                self._surface_contacts(), within_nm=8.0))
+                    except Exception:
+                        hold = True
+                if hold:
+                    self._stop(state)
+                    return
             # Taxi onto the centreline and align with the runway heading.
             # ``align`` says how far off the extended centreline the
             # aeroplane is and the heading that puts it back on; steering

@@ -1592,9 +1592,31 @@ class SharedHelpersMixin:
             if not name or airport is None:
                 return False
             from .. import occupancy
-            return bool(occupancy.on_final(
-                self.navdb, airport, name, self._surface_contacts(),
-                within_nm=self.LINEUP_FINAL_NM))
+            contacts = self._surface_contacts()
+            found = occupancy.on_final(
+                self.navdb, airport, name, contacts,
+                within_nm=self.LINEUP_FINAL_NM)
+            # The gate is only as good as its picture, and a silent empty
+            # answer is how the live C90GTI at Malaga lined up in front of
+            # traffic established on the localiser: once per line-up, say
+            # what the check actually saw -- the cone existing at all, how
+            # many aeroplanes the picture holds, and what the nearest one
+            # answered -- so the next capture names the broken leg instead
+            # of guessing at it.
+            if getattr(self, "_inbound_logged_phase", None) is not self.state.phase_entered_at:
+                self._inbound_logged_phase = self.state.phase_entered_at
+                final = occupancy.final_for(
+                    self.navdb, getattr(airport, "ident", ""), name)
+                airborne = sum(1 for c in contacts
+                               if not getattr(c, "on_ground", True))
+                log.info(
+                    "line-up inbound check: runway %s cone=%s contacts=%d "
+                    "airborne=%d on_final=%s",
+                    name, "yes" if final is not None else "MISSING",
+                    len(contacts), airborne,
+                    [(getattr(f.contact, "callsign", "?"), round(f.distance_nm, 1))
+                     for f in found[:3]] or "none")
+            return bool(found)
         except Exception:
             if not getattr(self, "_final_check_warned", False):
                 self._final_check_warned = True
