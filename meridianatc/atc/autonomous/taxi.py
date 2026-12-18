@@ -352,7 +352,6 @@ class TaxiMixin:
                 # the paint does not shut down where he stands.
                 self._taxi_rejoin_override = True
             elif now - self._off_path_since > self.REASK_AFTER_S \
-                    and outbound \
                     and self._taxi_issuing_position() is None \
                     and self._self_plan_taxi(state):
                 # Nobody to ask and no rejoin: the crew's own chart
