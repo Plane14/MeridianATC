@@ -477,6 +477,14 @@ def wait_for_live_weather(xp_api: str, cache: dict[str, int],
             # Keep reasserting real time until X-Plane's weather state settles.
             xp_dataref_write(xp_api, "sim/weather/region/rwx_time_source", 0,
                              cache)
+        if number("source") != 1:
+            # Same story for the real-weather handoff itself: the start
+            # payload asks for it, but a reload-in-progress drops the
+            # request -- the Aerolite and Baron cases both read back
+            # source 0 with time_source already taking. Reassert the
+            # source selection until it sticks.
+            xp_dataref_write(xp_api, "sim/weather/region/weather_source", 1,
+                             cache)
         if number("source") == 1 and number("change_mode") == 7 \
                 and number("time_source") == 0:
             return status, True
