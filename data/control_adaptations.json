@@ -125,16 +125,17 @@
  "ALIA": {
   "schema": 3,
   "trims": {
-   "taxi": 0.07980465719056744
+   "taxi": 0.38388678887907235
   },
   "scales": {},
   "signs": {
-   "steer": 5
+   "steer": -5
   },
   "values": {
-   "steer.authority.0": 6.179858133370661,
-   "steer.authority": 12.463879595629162,
-   "steer.authority.1": 13.201234422652025
+   "steer.authority.0": 5.0,
+   "steer.authority": 5.0,
+   "steer.authority.1": 13.201234422652025,
+   "taxi.breakaway": 0.435
   }
  },
  "BE9L": {

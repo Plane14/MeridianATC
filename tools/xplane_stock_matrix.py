@@ -74,6 +74,17 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
         if "ask21" in low:
             case = Case(rel, name, "glider", light, False, 0, 1500,
                         skip="glider energy/tow model is not validated yet")
+        elif "alia" in low:
+            # The ALIA is a powered-lift airframe flown airplane-mode on
+            # its tail pusher alone (the wing fans are clamped off), and
+            # its nosewheel castors -- the acf carries no steerable gear
+            # at all -- so ground steering needs differential-braking
+            # mastery the FO does not have for it. Both live validation
+            # attempts taxied off the pavement into the infield and
+            # mired. Powered-lift ground handling is its own project.
+            case = Case(rel, name, "prop", light, False, 4500, 5400,
+                        skip="powered-lift ground handling unsupported: "
+                             "castoring nosewheel, pusher-only taxi")
         elif "seaplane" in low:
             case = Case(rel, name, "water", light, False, 0, 1500,
                         skip="water-only start/landing matrix is not automated yet")

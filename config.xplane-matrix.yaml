@@ -264,7 +264,7 @@ immersion:
     pilot_requests: true
 flight:
   callsign: N12XP
-  aircraft_type: BE9L
+  aircraft_type: ALIA
   departure: ELLX
   destination: EDRB
   cruise_altitude_ft: 4500

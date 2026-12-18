@@ -256,3 +256,5 @@ WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt 
 │ ctrl-c here to stop                                                         │
 └─────────────────────────────────────────────────────────────────────────────┘
 WARNING meridianatc.logs: controls.tick took 634 ms
+WARNING meridianatc.logs: tick.crew took 2098 ms
+WARNING meridianatc.logs: tick took 6250 ms
