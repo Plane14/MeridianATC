@@ -223,11 +223,16 @@ class TaxiMixin:
         # A runway crossed on the way, granted or simply met, is strobes
         # on until the far side is behind it.
         self._clearance_strobes(state)
-        if getattr(self.session, "hold_position", False):
+        if getattr(self.session, "hold_position", False)                 and self._taxi_issuing_position() is not None:
             # "Hold position" is a stop where you are, not a hold at the
             # route's end: the brakes go on until the next movement
             # instruction -- a new route, a crossing grant, a line-up
-            # or the takeoff word -- releases it.
+            # or the takeoff word -- releases it. At a field with nobody
+            # issuing taxi instructions the latch can never be released
+            # by anything: the crew is the authority there, it announces
+            # and taxis, and the Baron that landed at Bitburg sat on the
+            # vacated runway for the rest of the case with nobody able
+            # to say the word.
             self._stop(state)
             now = time.monotonic()
             if now - getattr(self, "_taxi_hold_logged", 0.0) > 60.0:
