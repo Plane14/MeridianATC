@@ -42,15 +42,19 @@ def running(name: str) -> bool:
     return "True" in out.stdout
 
 
-def python_count() -> int:
+def matrix_running() -> bool:
+    # Counting python processes miscounts: this very script is one, so
+    # autostart + backend already reads as "matrix running" while no
+    # matrix exists. Only the matrix's own command line is proof.
     out = subprocess.run(
         ["powershell", "-c",
-         "(Get-Process python -ErrorAction SilentlyContinue).Count"],
-        capture_output=True, text=True, timeout=15)
+         "(Get-CimInstance Win32_Process | Where-Object "
+         "{$_.CommandLine -like '*xplane_stock_matrix*'}).Count"],
+        capture_output=True, text=True, timeout=20)
     try:
-        return int(out.stdout.strip() or 0)
+        return int(out.stdout.strip() or 0) > 0
     except ValueError:
-        return 0
+        return False
 
 
 def main() -> None:
@@ -128,7 +132,7 @@ def main() -> None:
             break
         time.sleep(10)
 
-    if python_count() < 2:
+    if not matrix_running():
         say("autostart: starting matrix")
         out = open(LOGDIR / "matrix.out", "a", encoding="utf-8")
         subprocess.Popen(
