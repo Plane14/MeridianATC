@@ -442,13 +442,6 @@ for _engine in range(1, 16):
         f"sim/cockpit2/engine/actuators/mixture_ratio[{_engine}]"
     EXTRA[f"prop{_engine}"] = \
         f"sim/cockpit2/engine/actuators/prop_ratio[{_engine}]"
-    # The thrust line's pitch, per engine: a powered-lift airframe's
-    # vertical lift fans read near +/-90 here while the cruise pusher
-    # reads level -- the only generic evidence of which engine is a
-    # lift fan, since Plane Maker numbers the roster any way it likes.
-    EXTRA[f"engpitch{_engine}"] = \
-        f"sim/flightmodel/engine/POINT_pitch_deg[{_engine}]"
-EXTRA["engpitch0"] = "sim/flightmodel/engine/POINT_pitch_deg[0]"
 for _tank in range(9):
     EXTRA[f"tank{_tank}"] = f"sim/flightmodel/weight/m_fuel[{_tank}]"
     EXTRA[f"tank_ratio{_tank}"] = f"sim/aircraft/overflow/acf_tank_rat[{_tank}]"

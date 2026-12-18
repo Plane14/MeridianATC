@@ -290,3 +290,8 @@ FLY ALIA-250 -> EDRB (prop)
 CRASHED ALIA-250: X-Plane reported has_crashed (722.4s)
 SKIP passed Baron_58
 FLY C90B -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (434.9s)
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)

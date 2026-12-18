@@ -292,18 +292,23 @@ class XPlaneControls:
             self._latched_overrides.discard(flag)
 
     def _lift_fan(self, index):
-        """Whether the engine's thrust line points at the ground: a
-        powered-lift airframe's vertical fans read near +/-90 degrees of
-        thrust pitch while the cruise engine reads level. The fans share
-        the throttle channel with the pusher, so any aeroplane-mode power
-        application spins them and the airframe leaves the ground
+        """Whether the engine is a powered-lift airframe's vertical fan
+        rather than a cruise engine. X-Plane models those fans as prop
+        type 7 -- the ALIA-250's acf carries type 7 on the four wing
+        fans and type 0 on the pusher, while the conventional fleet
+        reads 1 (constant-speed turboprop), 0 (fixed pitch) or the
+        rotor types 3/5 -- so the type is the clean discriminator.
+        (The thrust-pitch dataref is not: POINT_pitch_deg reads a flat
+        45 on the King Air's honestly horizontal engines.) The fans
+        share the throttle channel with the pusher, so any aeroplane-mode
+        power application spins them and the airframe leaves the ground
         vertically at taxi speed -- the live validation ALIA-250 lifted
-        at three knots on breakaway power, pitched seventy degrees over
-        and crashed inverted. There is no vertical-flight mode here, so
-        a lift fan is never given power."""
+        at three knots on breakaway power, pitched over and crashed
+        inverted. There is no vertical-flight mode here, so a lift fan
+        is never given power."""
         with self.source._lock:
-            pitch = self.source._values.get(f"engpitch{index}")
-        return pitch is not None and abs(float(pitch)) > 45.0
+            prop_type = self.source._values.get(f"prop_type{index}")
+        return prop_type is not None and int(round(float(prop_type))) == 7
 
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where

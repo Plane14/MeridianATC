@@ -268,7 +268,7 @@ flight:
   departure: ELLX
   destination: EDRB
   cruise_altitude_ft: 4500
-  ifr: false
+  ifr: true
   profile: general_aviation
   region: auto
 network:
