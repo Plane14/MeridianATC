@@ -100,8 +100,12 @@ def main() -> None:
     # The sim reads scenery for minutes on a cold boot; wait it out.
     deadline = time.time() + 900
     while time.time() < deadline:
-        if http_ok("http://127.0.0.1:8086/api/v3/datarefs?"
-                   "filter%5Bname%5D=sim%2Fversion%2Fxplane_internal_version"):
+        # The filtered-dataref probe was a 404 forever -- the dataref
+        # name does not exist in this build -- and the wait burned its
+        # whole fifteen minutes every single boot. The bare collection
+        # endpoint is the health signal: it only answers once the web
+        # server is actually serving.
+        if http_ok("http://127.0.0.1:8086/api/v3/datarefs"):
             break
         time.sleep(15)
     say("autostart: X-Plane web api up (or timed out waiting)")
