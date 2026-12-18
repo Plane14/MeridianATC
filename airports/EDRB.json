@@ -1,0 +1,36 @@
+{
+ "format": 1,
+ "ident": "EDRB",
+ "read_at": 1797627964.5973778,
+ "runways": [
+  {
+   "ident": "EDRB",
+   "le_ident": "05",
+   "he_ident": "23",
+   "length_ft": 3502.3686503488157,
+   "width_ft": 75.19685039340001,
+   "surface": "ASP",
+   "lighted": false,
+   "closed": false,
+   "le_lat": 49.9453229,
+   "le_lon": 6.5653446,
+   "le_heading": 54.81441176805811,
+   "he_lat": 49.9508543,
+   "he_lon": 6.5775389,
+   "he_heading": 234.8144117680581,
+   "le_elev_ft": 1227.0,
+   "he_elev_ft": 1227.0,
+   "source": "sim",
+   "le_ils": "",
+   "he_ils": "",
+   "le_ils_kind": "",
+   "he_ils_kind": "",
+   "le_displaced_ft": 0.0,
+   "he_displaced_ft": 0.0,
+   "le_closed": false,
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
+  }
+ ]
+}

@@ -1,0 +1,28 @@
+{
+  "transmissions": [
+    {
+      "at": 1797627521.8994896,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist when you're ready?"
+    },
+    {
+      "at": 1797627644.818795,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before start checklist when you're ready?"
+    },
+    {
+      "at": 1797627928.548605,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November one two Xray Papa, good evening, request taxi."
+    },
+    {
+      "at": 1797627928.5930545,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, standby."
+    }
+  ]
+}

@@ -1,0 +1,244 @@
+{
+  "transmissions": [
+    {
+      "at": 1797606295.975601,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist complete."
+    },
+    {
+      "at": 1797606296.4928806,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Beacon is on."
+    },
+    {
+      "at": 1797606298.2243264,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, King Air one two Xray Papa, good afternoon, request IFR clearance to Bitburg Airport."
+    },
+    {
+      "at": 1797606298.239735,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air one two Xray Papa, Luxembourg Tower, cleared to Bitburg via radar vectors, then as filed, departure runway 06, climb to 6 thousand feet, squawk 5457."
+    },
+    {
+      "at": 1797606298.2801619,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, verify squawk 5457."
+    },
+    {
+      "at": 1797606302.3793738,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "climb 6 thousand feet, squawk 5457, King Air two Xray Papa."
+    },
+    {
+      "at": 1797606302.386084,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797606302.7092638,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair four seven three four, Luxembourg Tower, runway 06, taxi via Lima, Bravo four."
+    },
+    {
+      "at": 1797606306.2567575,
+      "kind": "traffic",
+      "speaker": "Luxair four seven three four",
+      "text": "taxi via Lima Bravo four runway 06, Luxair four seven three four."
+    },
+    {
+      "at": 1797606310.0977435,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Propeller levers."
+    },
+    {
+      "at": 1797606311.635246,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Power levers."
+    },
+    {
+      "at": 1797606325.3648672,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "All switches."
+    },
+    {
+      "at": 1797606326.846564,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel quantity."
+    },
+    {
+      "at": 1797606328.3105543,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Exterior inspection."
+    },
+    {
+      "at": 1797606377.723684,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Sunturk niner Foxtrot Tango, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606386.4567397,
+      "kind": "traffic",
+      "speaker": "Sunturk niner Foxtrot Tango",
+      "text": "contact Luxembourg Departure 118.905, good day, Sunturk niner Foxtrot Tango."
+    },
+    {
+      "at": 1797606425.5835361,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair niner seven two, Luxembourg Tower, runway 06, line up and wait."
+    },
+    {
+      "at": 1797606434.1666288,
+      "kind": "traffic",
+      "speaker": "Luxair niner seven two",
+      "text": "line up and wait runway 06, Luxair niner seven two."
+    },
+    {
+      "at": 1797606440.6337276,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair niner seven two, Luxembourg Tower, runway 06, taxi via Delta, Bravo four."
+    },
+    {
+      "at": 1797606450.1598802,
+      "kind": "traffic",
+      "speaker": "Luxair niner seven two",
+      "text": "taxi via Delta Bravo four runway 06, Luxair niner seven two."
+    },
+    {
+      "at": 1797606548.5934007,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Hotel Romeo Echo one four Juliet, Luxembourg Tower, runway 06, taxi via Alpha, Bravo four."
+    },
+    {
+      "at": 1797606559.341424,
+      "kind": "traffic",
+      "speaker": "Hotel Romeo Echo one four Juliet",
+      "text": "taxi via Alpha Bravo four runway 06, Hotel Romeo Echo one four Juliet."
+    },
+    {
+      "at": 1797606583.332125,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Foxtrot Lima Oscar, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606591.340584,
+      "kind": "traffic",
+      "speaker": "Foxtrot Lima Oscar",
+      "text": "contact Luxembourg Departure 118.905, good day, Foxtrot Lima Oscar."
+    },
+    {
+      "at": 1797606603.3371234,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Cargolux seven six two four, Luxembourg Tower, runway 06, taxi via Alpha, Bravo four."
+    },
+    {
+      "at": 1797606613.5690012,
+      "kind": "traffic",
+      "speaker": "Cargolux seven six two four",
+      "text": "taxi via Alpha Bravo four runway 06, Cargolux seven six two four heavy."
+    },
+    {
+      "at": 1797606623.0467277,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Echo Tango Bravo, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606631.505731,
+      "kind": "traffic",
+      "speaker": "Echo Tango Bravo",
+      "text": "contact Luxembourg Departure 118.905, good day, Echo Tango Bravo."
+    },
+    {
+      "at": 1797606645.9514632,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Cargolux seven six two four, Luxembourg Tower, runway 06, taxi via Foxtrot, Bravo four."
+    },
+    {
+      "at": 1797606656.7322218,
+      "kind": "traffic",
+      "speaker": "Cargolux seven six two four",
+      "text": "taxi via Foxtrot Bravo four runway 06, Cargolux seven six two four heavy."
+    },
+    {
+      "at": 1797606731.6797066,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Charlie November Victor six three one two, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606740.3057296,
+      "kind": "traffic",
+      "speaker": "Charlie November Victor six three one two",
+      "text": "contact Luxembourg Departure 118.905, good day, Charlie November Victor six three one two."
+    },
+    {
+      "at": 1797606866.738997,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Golf Tango Echo, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606875.2593746,
+      "kind": "traffic",
+      "speaker": "Golf Tango Echo",
+      "text": "contact Luxembourg Departure 118.905, good day, Golf Tango Echo."
+    },
+    {
+      "at": 1797606967.9270854,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair niner five one three, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797606977.210364,
+      "kind": "traffic",
+      "speaker": "Luxair niner five one three",
+      "text": "contact Luxembourg Departure 118.905, good day, Luxair niner five one three."
+    },
+    {
+      "at": 1797607091.8233774,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Alpha Alpha Echo four one niner two, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797607101.0835423,
+      "kind": "traffic",
+      "speaker": "Alpha Alpha Echo four one niner two",
+      "text": "contact Luxembourg Departure 118.905, good day, Alpha Alpha Echo four one niner two heavy."
+    },
+    {
+      "at": 1797607122.1317997,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Cirrus eight Charlie Delta, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797607130.8228204,
+      "kind": "traffic",
+      "speaker": "Cirrus eight Charlie Delta",
+      "text": "contact Luxembourg Departure 118.905, good day, Cirrus eight Charlie Delta."
+    }
+  ]
+}

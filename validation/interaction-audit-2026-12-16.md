@@ -71,3 +71,32 @@ tighter cut-off (no new 06 sequences once the change is decided).
 - VFR flight receiving radar vectors and an RNAV approach clearance into an
   uncontrolled field. Once re-filed IFR (night) this is legal — but if the flight
   had stayed VFR it would be wrong. Worth a test pinning the transition.
+
+## Fixes landed (evening of 2026-12-16)
+
+- `3694bce` — the straight-in stabilization gate no longer judges circuit
+  positioning: the rejoin descends through the gate height miles out on the
+  downwind by design, and calling that an unstable final put the Baron into
+  a perpetual go-around loop. (Flight-execution oddity found during the audit.)
+- `a280d1a` — incursion advisories no longer re-arm on a detection flicker at
+  speed (the within-seconds repeats); when an accusation does fire, the log now
+  captures cleared_runway/cleared_takeoff/crossing state so the remaining
+  false-positive root cause is pinned on its next occurrence instead of guessed.
+- `a280d1a` — the second half of a cut taxi is never spoken once the departure
+  sequence has moved past taxiing: the Luxair inversion (takeoff clearance,
+  then a taxi clearance half a minute later) is closed. Regressions in
+  test_live_managed.py.
+
+## Still open
+
+- Incursion false-positive root cause: diagnostic capture armed, awaiting the
+  next occurrence in the live matrix.
+- Premature "ready for departure" while still taxiing: the phase timer advances
+  taxi->ready without positional proof the aircraft is at the holding point;
+  when the taxi object completes short of the hold (cut taxi, stopped taxi)
+  the sequence runs ahead of the aeroplane. Not yet fixed.
+- The machine-gun re-issue (duplicate "cleared for takeoff" within seconds):
+  the takeoff command does not advance the phase until physically executed,
+  so the work loop re-issues. Mitigated indirectly by the positional work but
+  worth its own guard.
+

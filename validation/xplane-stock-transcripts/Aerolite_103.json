@@ -1,0 +1,244 @@
+{
+  "transmissions": [
+    {
+      "at": 1797596246.2709234,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair seven Hotel, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797596265.518508,
+      "kind": "traffic",
+      "speaker": "Luxair seven Hotel",
+      "text": "contact Luxembourg Departure 118.905, good day, Luxair seven Hotel."
+    },
+    {
+      "at": 1797596266.6519253,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November two Xray Papa, good afternoon, request taxi."
+    },
+    {
+      "at": 1797596266.6834664,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, runway 06, taxi via Lima, Bravo four."
+    },
+    {
+      "at": 1797596270.7520146,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Lima, Bravo four runway 06, November two Xray Papa."
+    },
+    {
+      "at": 1797596270.7625847,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797596322.0770285,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Wing cables and battens."
+    },
+    {
+      "at": 1797596328.6178455,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flight controls."
+    },
+    {
+      "at": 1797596332.5377371,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Lima Uniform two, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797596335.4735856,
+      "kind": "traffic",
+      "speaker": "Lima Uniform two",
+      "text": "contact Luxembourg Departure 118.905, good day, Lima Uniform two."
+    },
+    {
+      "at": 1797596338.6059892,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist complete."
+    },
+    {
+      "at": 1797596352.4440942,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Luxair four three November, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797596353.9062293,
+      "kind": "traffic",
+      "speaker": "Luxair four three November",
+      "text": "contact Luxembourg Departure 118.905, good day, Luxair four three November."
+    },
+    {
+      "at": 1797596358.600111,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After start checklist complete."
+    },
+    {
+      "at": 1797596365.295964,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Ammeter."
+    },
+    {
+      "at": 1797596372.3939915,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Beacon is on."
+    },
+    {
+      "at": 1797596373.9339974,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flight instruments."
+    },
+    {
+      "at": 1797596381.335226,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After start checklist."
+    },
+    {
+      "at": 1797596393.2835577,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes released, cleared to push."
+    },
+    {
+      "at": 1797596398.261591,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Oil pressure."
+    },
+    {
+      "at": 1797596406.4831955,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes... I show five."
+    },
+    {
+      "at": 1797596413.3609982,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Heading indicator."
+    },
+    {
+      "at": 1797596418.4365144,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Throttle."
+    },
+    {
+      "at": 1797596423.746801,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Altimeter."
+    },
+    {
+      "at": 1797596424.705388,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Sierra Charlie two, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797596428.1574748,
+      "kind": "traffic",
+      "speaker": "Sierra Charlie two",
+      "text": "contact Luxembourg Departure 118.905, good day, Sierra Charlie two."
+    },
+    {
+      "at": 1797596431.0358226,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics master."
+    },
+    {
+      "at": 1797596439.8961678,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before start checklist complete, one item open."
+    },
+    {
+      "at": 1797596445.4227755,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi checklist."
+    },
+    {
+      "at": 1797596453.4994822,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before start checklist."
+    },
+    {
+      "at": 1797596461.3238702,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel quantity and cap."
+    },
+    {
+      "at": 1797596467.9961522,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Transponder."
+    },
+    {
+      "at": 1797596478.265289,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi checklist complete, one item open."
+    },
+    {
+      "at": 1797596481.9792438,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Radios."
+    },
+    {
+      "at": 1797596487.8948135,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes."
+    },
+    {
+      "at": 1797596493.198134,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Parking brake / chocks."
+    },
+    {
+      "at": 1797596501.5467725,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Throttle... I show one zero."
+    },
+    {
+      "at": 1797596599.0206528,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "ready for departure runway 06, November two Xray Papa."
+    },
+    {
+      "at": 1797596599.0365937,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, wind 120 degrees 4 knots, runway 06 at taxiway Bravo four, runway remaining tree niner one zero metres, cleared for takeoff."
+    },
+    {
+      "at": 1797596603.0463765,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "cleared for takeoff runway 06, at taxiway Bravo four, November two Xray Papa."
+    }
+  ]
+}

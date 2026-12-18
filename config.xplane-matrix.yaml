@@ -264,11 +264,11 @@ immersion:
     pilot_requests: true
 flight:
   callsign: N12XP
-  aircraft_type: C172
+  aircraft_type: ALIA
   departure: ELLX
   destination: EDRB
-  cruise_altitude_ft: 4500
-  ifr: false
+  cruise_altitude_ft: 5500
+  ifr: true
   profile: general_aviation
   region: auto
 network:

@@ -264,7 +264,7 @@ immersion:
     pilot_requests: true
 flight:
   callsign: 'BEL8KA'
-  aircraft_type: BE58
+  aircraft_type: SR22
   departure: ELLX
   destination: 'EDDM'
   cruise_altitude_ft: 9500

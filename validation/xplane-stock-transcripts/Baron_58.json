@@ -1,0 +1,244 @@
+{
+  "transmissions": [
+    {
+      "at": 1797605149.3651361,
+      "kind": "traffic",
+      "speaker": "Lima Xray Alpha India Delta",
+      "text": "Bitburg Traffic, Lima Xray Alpha India Delta, good afternoon, Cessna, descending 3300 feet, with information Charlie."
+    },
+    {
+      "at": 1797605166.7892046,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Circuit joining."
+    },
+    {
+      "at": 1797605170.1256652,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Circuit height."
+    },
+    {
+      "at": 1797605173.9879053,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Approach checklist complete."
+    },
+    {
+      "at": 1797605178.4685647,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Approach checklist."
+    },
+    {
+      "at": 1797605187.3421888,
+      "kind": "traffic",
+      "speaker": "Hotel Romeo Echo one four Juliet",
+      "text": "Bitburg Traffic, Hotel Romeo Echo one four Juliet, good afternoon, climbing flight level 051, with information Charlie."
+    },
+    {
+      "at": 1797605246.6877596,
+      "kind": "traffic",
+      "speaker": "Delta Echo November Romeo Kilo",
+      "text": "Bitburg Traffic, Delta Echo November Romeo Kilo, good afternoon, Piper, descending 2700 feet, with information Charlie."
+    },
+    {
+      "at": 1797605268.3450596,
+      "kind": "traffic",
+      "speaker": "Delta Echo Charlie Papa Xray",
+      "text": "Bitburg Traffic, Delta Echo Charlie Papa Xray, good afternoon, Cessna, descending 3300 feet, with information Charlie."
+    },
+    {
+      "at": 1797605426.1647074,
+      "kind": "traffic",
+      "speaker": "Delta Mike India Golf Xray",
+      "text": "Bitburg Traffic, Delta Mike India Golf Xray, good afternoon, descending 3300 feet, with information Echo."
+    },
+    {
+      "at": 1797605432.946414,
+      "kind": "traffic",
+      "speaker": "Papa Hotel Delta Kilo Juliet",
+      "text": "Bitburg Traffic, Papa Hotel Delta Kilo Juliet, good afternoon, descending 2800 feet, with information Echo."
+    },
+    {
+      "at": 1797605465.683048,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Landing checklist."
+    },
+    {
+      "at": 1797605468.1366258,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797605469.8846347,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi lights."
+    },
+    {
+      "at": 1797605474.3082137,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Landing checklist complete."
+    },
+    {
+      "at": 1797605477.1264255,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Landing lights."
+    },
+    {
+      "at": 1797605480.74191,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Power."
+    },
+    {
+      "at": 1797605482.383544,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Landing gear."
+    },
+    {
+      "at": 1797605483.7761402,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Prop levers."
+    },
+    {
+      "at": 1797605577.273555,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Bitburg Traffic, Baron two Xray Papa, taxiing to parking, Bitburg."
+    },
+    {
+      "at": 1797605589.9655967,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After landing checklist."
+    },
+    {
+      "at": 1797605593.1531422,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Landing and taxi lights."
+    },
+    {
+      "at": 1797605595.099093,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797605596.6514657,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Transponder."
+    },
+    {
+      "at": 1797605599.8673553,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After landing checklist complete."
+    },
+    {
+      "at": 1797605600.2295358,
+      "kind": "traffic",
+      "speaker": "Lima Xray Romeo Alpha Sierra",
+      "text": "Bitburg Traffic, Lima Xray Romeo Alpha Sierra, good afternoon, descending 3300 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605642.412611,
+      "kind": "traffic",
+      "speaker": "Delta Mike Mike Echo Sierra",
+      "text": "Bitburg Traffic, Delta Mike Mike Echo Sierra, good afternoon, descending 4500 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605673.4469576,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "runway vacated, Baron two Xray Papa."
+    },
+    {
+      "at": 1797605738.4371397,
+      "kind": "traffic",
+      "speaker": "Cirrus eight three eight Charlie Delta",
+      "text": "Bitburg Traffic, Cirrus eight three eight Charlie Delta, good afternoon, Cirrus, descending 4300 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605794.5327072,
+      "kind": "traffic",
+      "speaker": "Delta Echo Foxtrot November Charlie",
+      "text": "Bitburg Traffic, Delta Echo Foxtrot November Charlie, good afternoon, Cessna, descending 2700 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605888.7356856,
+      "kind": "traffic",
+      "speaker": "Delta Echo Tango Tango Sierra",
+      "text": "Bitburg Traffic, Delta Echo Tango Tango Sierra, good afternoon, Cessna, climbing 3100 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605894.8571346,
+      "kind": "traffic",
+      "speaker": "Delta Echo Xray Delta Romeo",
+      "text": "Bitburg Traffic, Delta Echo Xray Delta Romeo, good afternoon, climbing 2700 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797605949.265007,
+      "kind": "traffic",
+      "speaker": "Delta Echo Foxtrot Mike Delta",
+      "text": "Bitburg Traffic, Delta Echo Foxtrot Mike Delta, good afternoon, descending 2900 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797606021.3475494,
+      "kind": "traffic",
+      "speaker": "Delta Echo Charlie Golf Alpha",
+      "text": "Bitburg Traffic, Delta Echo Charlie Golf Alpha, good afternoon, Piper, descending 3600 feet, with information Foxtrot."
+    },
+    {
+      "at": 1797606160.0637898,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Shutdown checklist."
+    },
+    {
+      "at": 1797606161.813766,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Parking brake."
+    },
+    {
+      "at": 1797606164.0732324,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Electrical equipment."
+    },
+    {
+      "at": 1797606166.13479,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Parking brake... I show it released."
+    },
+    {
+      "at": 1797606169.418106,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics master."
+    },
+    {
+      "at": 1797606172.6249385,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixtures."
+    },
+    {
+      "at": 1797606176.1561072,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Magnetos."
+    }
+  ]
+}

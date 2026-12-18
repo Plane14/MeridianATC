@@ -19,6 +19,7 @@ import contextlib
 import json
 import math
 import sqlite3
+import subprocess
 import sys
 import time
 import urllib.error
@@ -136,6 +137,78 @@ def wait_for(predicate, timeout: float, every: float = 2.0,
 
 def xp_capabilities(xp_api: str) -> dict:
     return _get_json(f"{xp_api}/api/capabilities")
+
+
+def sim_time_value(xp_api: str, cache: dict) -> float | None:
+    """X-Plane's main-loop clock, or None when it cannot be read. The web
+    server answers on its own thread even while the flight loop is buried
+    in a load, so a frozen or crawling clock is the only honest evidence of
+    how far the runloop is backed up."""
+    try:
+        value = xp_dataref_value(
+            xp_api, "sim/time/total_running_time_sec", cache)
+        return float(value) if value is not None else None
+    except Exception:
+        return None
+
+
+def wait_runloop_caught_up(xp_api: str, cache: dict, timeout: float = 180.0) -> bool:
+    """Wait until the main loop is advancing at roughly real time.
+
+    A load posted onto a runloop still buried in the previous one only
+    lengthens the backlog -- the validation chain's error-out-and-repost
+    cycle once drove the sim to a six-thousand-times slowdown, every case
+    burning in sequence. Patience here is what breaks that feedback."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        first = sim_time_value(xp_api, cache)
+        if first is None:
+            time.sleep(8.0)
+            continue
+        time.sleep(5.0)
+        second = sim_time_value(xp_api, cache)
+        if second is None:
+            continue
+        if second - first > 2.5:
+            return True
+        time.sleep(6.0)
+    return False
+
+
+def relaunch_xplane(xp_api: str, xp_root: Path) -> None:
+    """Hard-restart a hung X-Plane and wait for its web API.
+
+    The safe-mode prompt follows every unclean kill; the dismissal is the
+    same pair of clicks the boot autostart uses."""
+    subprocess.run(["taskkill", "/F", "/IM", "X-Plane.exe"],
+                   capture_output=True)
+    time.sleep(8.0)
+    subprocess.Popen([str(xp_root / "X-Plane.exe"), "--web_server_port=8086"],
+                     shell=False)
+    time.sleep(60.0)
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        width = user32.GetSystemMetrics(0)
+        height = user32.GetSystemMetrics(1)
+        bx = int(width * 627.0 / 1024.0)
+        by = int(height * 510.0 / 768.0)
+        for _ in range(2):
+            user32.SetCursorPos(bx, by)
+            time.sleep(0.3)
+            user32.mouse_event(0x0002, 0, 0, 0, 0)
+            time.sleep(0.1)
+            user32.mouse_event(0x0004, 0, 0, 0, 0)
+            time.sleep(1.0)
+    except Exception:
+        pass
+    deadline = time.monotonic() + 300.0
+    while time.monotonic() < deadline:
+        try:
+            xp_capabilities(xp_api)
+            return
+        except Exception:
+            time.sleep(8.0)
 
 
 def xp_dataref_id(xp_api: str, name: str) -> int | None:
@@ -602,6 +675,14 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
     dataref_cache: dict[str, int] = {}
     try:
         payload = start_payload(case, pose, departure=departure)
+        # Never post a load onto a runloop still buried in the previous
+        # one -- the backlog compounds and every following case burns.
+        # A runloop flat-lined past four minutes is not a backlog but a
+        # hang, and patience does not fix a hang: hard-restart the sim
+        # and let the fresh process take the load.
+        if not wait_runloop_caught_up(xp_api, dataref_cache, timeout=240.0):
+            relaunch_xplane(xp_api, xp_root)
+            wait_runloop_caught_up(xp_api, dataref_cache, timeout=240.0)
         # A crashed airframe is repaired by the start, but the first
         # repaired load can preserve the crash attitude/gear state.  Load
         # it once to clear the damage, then load the actual start again so
@@ -741,14 +822,41 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
     # seconds.  Configuring the panel while it is holding the manual source
     # builds a session around the previous aircraft/airport; wait until the
     # engine has re-adopted X-Plane so the simulator remains the authority.
-    try:
-        wait_for(
-            lambda: (panel_state(panel_api)
-                     if panel_state(panel_api).get("source") == "xplane"
-                     and panel_state(panel_api).get("connected") else None),
-            90.0, 2.0, "MeridianATC X-Plane reconnect")
-    except Exception as exc:
-        row.update(result="error", reason=f"panel did not reconnect to X-Plane: {exc}")
+    # The reconnect window is the runloop's, not the network's: the UDP
+    # telemetry stream is serviced by X-Plane's main loop, so a heavy
+    # reload starves it for exactly as long as the load takes -- minutes
+    # on a full install.  Ninety seconds burned the C90B and the C172
+    # back to back on a sim that was merely slow.  A clock dead flat for
+    # four minutes inside the wait is a hang instead, and the sim is
+    # restarted rather than waited on forever.
+    reconnected = False
+    frozen_since = None
+    last_clock = None
+    deadline = time.monotonic() + 420.0
+    while time.monotonic() < deadline:
+        try:
+            state = panel_state(panel_api)
+            if state.get("source") == "xplane" and state.get("connected"):
+                reconnected = True
+                break
+        except Exception:
+            pass
+        clock = sim_time_value(xp_api, dataref_cache)
+        if clock is not None:
+            if last_clock is not None and clock > last_clock + 0.001:
+                frozen_since = None
+            elif last_clock is not None:
+                frozen_since = frozen_since or time.monotonic()
+            last_clock = clock if clock is not None else last_clock
+        if frozen_since and time.monotonic() - frozen_since > 240.0:
+            relaunch_xplane(xp_api, xp_root)
+            row.update(result="error",
+                       reason="X-Plane runloop hung after the load; sim restarted")
+            return row
+        time.sleep(4.0)
+    if not reconnected:
+        row.update(result="error",
+                   reason="panel did not reconnect to X-Plane within 420s")
         return row
 
     callsign = "BEL8KA" if case.group == "heavy" else "N12XP"

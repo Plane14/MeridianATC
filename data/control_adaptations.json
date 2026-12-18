@@ -2,23 +2,24 @@
  "BE58": {
   "schema": 3,
   "trims": {
-   "taxi": 0.548995809363723
+   "taxi": 0.15350465719005288
   },
   "scales": {},
   "signs": {
-   "steer": -5
+   "steer": 5
   },
   "values": {
-   "taxi.breakaway": 0.40247593489920636,
-   "steer.authority.1": 21.858437659174598,
-   "steer.authority": 19.625903005434967,
-   "steer.authority.0": 15.081874316550756,
-   "brake.authority.0": 45.133706973901454,
-   "brake.authority.1": 115.70544369082057,
-   "steer.authority.3": 25.57009949693185,
-   "steer.authority.2": 27.160825286924794,
+   "taxi.breakaway": 0.4893735651655737,
+   "steer.authority.1": 44.942282068920036,
+   "steer.authority": 44.94564460798497,
+   "steer.authority.0": 44.17135058991282,
+   "brake.authority.0": 119.31254650055277,
+   "brake.authority.1": 117.8061306653719,
+   "steer.authority.3": 18.67381138828042,
+   "steer.authority.2": 23.548608474415,
    "rotate.pitch": 10.963447570800781,
-   "steer.authority.4": 16.00244578122714
+   "steer.authority.4": 18.70297100544147,
+   "flare.bias": -50.0
   }
  },
  "SR22": {
@@ -92,6 +93,43 @@
   }
  },
  "C172": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.29741538874713713
+  },
+  "scales": {
+   "taxi": 0.6084
+  },
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "brake.authority.0": 58.0616240719302,
+   "steer.authority.0": 11.329394558720328,
+   "steer.authority": 11.3975442053128,
+   "taxi.breakaway": 0.4289420367425132,
+   "steer.authority.1": 18.605770777109353,
+   "flare.bias": -50.0,
+   "brake.authority.1": 122.49218566682815,
+   "steer.authority.4": 18.93292512019734,
+   "steer.authority.3": 20.167753989766517
+  }
+ },
+ "A333": {
+  "schema": 3,
+  "trims": {},
+  "scales": {},
+  "signs": {},
+  "values": {}
+ },
+ "ALIA": {
+  "schema": 3,
+  "trims": {},
+  "scales": {},
+  "signs": {},
+  "values": {}
+ },
+ "BE9L": {
   "schema": 3,
   "trims": {},
   "scales": {},

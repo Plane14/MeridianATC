@@ -291,12 +291,30 @@ class XPlaneControls:
             self.source._dref(OVR + flag, 0)
             self._latched_overrides.discard(flag)
 
+    def _lift_fan(self, index):
+        """Whether the engine's thrust line points at the ground: a
+        powered-lift airframe's vertical fans read near +/-90 degrees of
+        thrust pitch while the cruise engine reads level. The fans share
+        the throttle channel with the pusher, so any aeroplane-mode power
+        application spins them and the airframe leaves the ground
+        vertically at taxi speed -- the live validation ALIA-250 lifted
+        at three knots on breakaway power, pitched seventy degrees over
+        and crashed inverted. There is no vertical-flight mode here, so
+        a lift fan is never given power."""
+        with self.source._lock:
+            pitch = self.source._values.get(f"engpitch{index}")
+        return pitch is not None and abs(float(pitch)) > 45.0
+
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where
-        no index is named -- the _all lever writes' match."""
+        no index is named -- the _all lever writes' match. Lift fans
+        stay at zero either way (see _lift_fan)."""
         if index is None:
-            return all(self.source._dref(f"{THRO_USE}[{i}]", ratio)
-                       for i in range(16))
+            return all(self.source._dref(
+                f"{THRO_USE}[{i}]", 0.0 if self._lift_fan(i) else ratio)
+                for i in range(16))
+        if self._lift_fan(index):
+            ratio = 0.0
         return self.source._dref(f"{THRO_USE}[{index}]", ratio)
 
     def _pitch_range(self, index):
@@ -627,6 +645,11 @@ class XPlaneControls:
                 return False
             if not (0 <= index < 16 and 0 <= value <= 100):
                 return False
+            if self._lift_fan(index):
+                # The fan's lever stays at zero with its fan (see
+                # _lift_fan); the cockpit lever is the visible half of
+                # the same write.
+                value = 0.0
             self._latch_override("override_throttles")
             ok = self.source._dref(f"{THROTTLE}[{index}]", value / 100)
             # The override moves the engine's input from the lever to
