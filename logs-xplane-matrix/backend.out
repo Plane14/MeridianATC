@@ -4,3 +4,31 @@
 | push to talk: hold $ anywhere, or space on the page                         |
 | ctrl-c here to stop                                                         |
 +-----------------------------------------------------------------------------+
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: tick.traffic took 3035 ms
+WARNING meridianatc.logs: tick took 3266 ms
+WARNING meridianatc.logs: tick.traffic took 632 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: tick.traffic took 989 ms
+WARNING meridianatc.logs: controls.tick took 427 ms
+WARNING meridianatc.atc.autonomous._shared: chain: phase=preflight sub=systems gs=0.0kt lat=49.62918 lon=6.20907 parkbrake=True trap=False thr=0.01
+WARNING meridianatc.logs: tick took 9398 ms
+WARNING meridianatc.logs: controls.tick took 142 ms
+WARNING meridianatc.logs: controls.tick took 990 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: telemetry.read took 3097 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: tick took 3190 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1

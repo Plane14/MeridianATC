@@ -361,9 +361,19 @@ class PushbackHelpersMixin:
         error so a real failure is never silently taxied through a
         building."""
         from .. import aircraft_class as ac
+        # A King Air IS the light twin this gate describes: turboprop
+        # twins on a ramp power out exactly like the pistons (and real
+        # King Air crews do not call a tug for a tie-down). Leaving
+        # TURBOPROP_TWIN out meant the live validation C90B at ELLX had
+        # no escape at all when the push request could not get a word in
+        # on a saturated frequency: no tug ever attached, the powerout
+        # gate stayed shut, and the aeroplane sat in pushback for the
+        # full stall window. The geometry check in _powerout_possible is
+        # what keeps the way out clear of buildings; the class gate is
+        # only the coarse first filter.
         return getattr(self, "_aircraft_class", "airliner") in (
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
-            ac.HELICOPTER)
+            ac.TURBOPROP_TWIN, ac.HELICOPTER)
 
     def _powerout_possible(self, state) -> bool:
         """Whether a light aeroplane can drive forward out of this stand.

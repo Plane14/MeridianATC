@@ -1,28 +1,58 @@
 {
   "transmissions": [
     {
-      "at": 1797627521.8994896,
+      "at": 1797628684.5136566,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Preflight checklist when you're ready?"
     },
     {
-      "at": 1797627644.818795,
+      "at": 1797628807.5336144,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Before start checklist when you're ready?"
     },
     {
-      "at": 1797627928.548605,
+      "at": 1797629362.2656038,
       "kind": "pilot",
       "speaker": "First officer",
       "text": "Luxembourg Tower, November one two Xray Papa, good evening, request taxi."
     },
     {
-      "at": 1797627928.5930545,
+      "at": 1797629362.3260167,
       "kind": "atc",
       "speaker": "Luxembourg Tower",
       "text": "November two Xray Papa, standby."
+    },
+    {
+      "at": 1797629383.4202933,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November two Xray Papa, good evening, request taxi."
+    },
+    {
+      "at": 1797629383.438585,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, runway 06, taxi via Lima, Bravo four, QNH 1002."
+    },
+    {
+      "at": 1797629387.4681857,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Lima, Bravo four runway 06, QNH 1002, November two Xray Papa."
+    },
+    {
+      "at": 1797629387.4766338,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797629388.791394,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist."
     }
   ]
 }

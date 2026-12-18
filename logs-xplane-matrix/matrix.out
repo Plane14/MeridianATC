@@ -285,3 +285,8 @@ ERROR Cessna_172SP_G1000: panel did not reconnect to X-Plane: timed out waiting 
 FLY Cirrus SR22 -> EDRB (prop)
 ERROR Cirrus SR22: panel did not reconnect to X-Plane: timed out waiting for MeridianATC X-Plane reconnect (0s)
 FLY L5_Sentinel -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (722.4s)
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
