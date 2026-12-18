@@ -5471,11 +5471,45 @@ def test_a_hold_position_stops_the_taxi_where_it_is():
     flight._stop = Mock()
     flight._steer = Mock(
         side_effect=AssertionError("steered on a hold position"))
+    # The hold binds at a staffed field: a controller exists who can
+    # release it. (At an uncontrolled one the latch can never be
+    # released by anything, and the crew taxis on its own authority.)
+    flight._taxi_issuing_position = Mock(return_value=object())
     flight.session = SimpleNamespace(
         hold_position=True, taxi_path=[(0.0, 0.0), (0.01, 0.01)])
     state = SimpleNamespace(taxi_light=True, ground_speed_kt=8.0)
     flight._taxi_along_path(state, outbound=True)
     flight._stop.assert_called_once_with(state)
+
+
+def test_a_hold_position_does_not_bind_where_nobody_can_release_it():
+    """At an uncontrolled field the crew is the authority: the latch
+    nothing can ever release must not stop the taxi."""
+    from meridianatc.atc.autonomous import (
+        AutonomousFlight,
+        AutonomousState,
+    )
+    flight = AutonomousFlight.__new__(AutonomousFlight)
+    flight.state = AutonomousState()
+    flight.sim = object()
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._clearance_strobes = Mock()
+    flight._stop = Mock(
+        side_effect=AssertionError("stopped on a releasable-by-nobody hold"))
+    flight._steer = Mock(return_value=None)
+    flight._taxi_issuing_position = Mock(return_value=None)
+    flight.session = SimpleNamespace(
+        hold_position=True, taxi_path=[(0.0, 0.0), (0.01, 0.01)])
+    state = SimpleNamespace(taxi_light=True, ground_speed_kt=8.0,
+                            lat=0.0, lon=0.0, heading_deg=45.0)
+    try:
+        flight._taxi_along_path(state, outbound=True)
+    except AssertionError:
+        raise
+    except Exception:
+        # The walk's machinery is not the pin: not stopping is.
+        pass
 
 
 def _roll_flight(**session_kw):
