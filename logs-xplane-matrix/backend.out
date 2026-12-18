@@ -126,3 +126,133 @@ ERROR meridianatc.audio.io: playback failed: Error querying device -1
 WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
 WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
 WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MeridianATC -- local ATC for Microsoft Flight Simulator                     │
+│ panel: http://127.0.0.1:8787                                                │
+│ push to talk: hold $ anywhere, or space on the page                         │
+│ ctrl-c here to stop                                                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+WARNING meridianatc.logs: controls.tick took 476 ms
+WARNING meridianatc.logs: tick.crew took 2177 ms
+WARNING meridianatc.logs: tick took 6198 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 623 ms
+WARNING meridianatc.logs: tick took 3478 ms
+WARNING meridianatc.atc.autonomous._shared: chain: phase=preflight sub=systems gs=0.0kt lat=49.62918 lon=6.20907 parkbrake=True trap=False thr=0.01
+WARNING meridianatc.logs: controls.tick took 232 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 121 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub=wait gs=0.0kt lat=49.62918 lon=6.20907 parkbrake=True trap=False thr=0.00
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 101 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 104 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 116 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: tick.crew took 538 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 155 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub=wait gs=2.0kt lat=49.62921 lon=6.20903 parkbrake=False trap=False thr=0.00
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 137 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=7.3kt lat=49.62900 lon=6.20874 parkbrake=False trap=False thr=0.07
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 123 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 161 ms
+WARNING meridianatc.logs: controls.tick took 139 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=6.4kt lat=49.62801 lon=6.20869 parkbrake=False trap=False thr=0.22
+WARNING meridianatc.atc.autonomous._shared: the aeroplane is 50 m off the taxi route (heading 194 for 307, leg 3 of 13); holding rather than crossing the apron
+WARNING meridianatc.atc.autonomous._shared: the aeroplane is 55 m off the taxi route (heading 196 for 323, leg 3 of 13); holding rather than crossing the apron
+WARNING meridianatc.atc.autonomous._shared: the aeroplane is 55 m off the taxi route (heading 196 for 323, leg 3 of 13); holding rather than crossing the apron
+WARNING meridianatc.atc.autonomous._shared: the aeroplane is 55 m off the taxi route (heading 196 for 323, leg 3 of 13); holding rather than crossing the apron
+WARNING meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=0.0kt lat=49.62779 lon=6.20863 parkbrake=True trap=False thr=0.00
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 147 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 249 ms
+WARNING meridianatc.logs: tick.follow took 584 ms
+WARNING meridianatc.logs: tick.crew took 1179 ms
+WARNING meridianatc.logs: tick took 3566 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 212 ms
+WARNING meridianatc.logs: tick.follow took 927 ms
+WARNING meridianatc.logs: tick.crew took 2097 ms
+WARNING meridianatc.logs: tick took 3357 ms
+WARNING meridianatc.atc.autonomous._shared: chain: phase=preflight sub=systems gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=True trap=True thr=0.00
+WARNING meridianatc.logs: controls.tick took 228 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 186 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 217 ms
+WARNING meridianatc.logs: controls.tick took 134 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 103 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 121 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: Engines will not start after several attempts; starter rested to save the battery
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ MeridianATC -- local ATC for Microsoft Flight Simulator                     │
+│ panel: http://127.0.0.1:8787                                                │
+│ push to talk: hold $ anywhere, or space on the page                         │
+│ ctrl-c here to stop                                                         │
+└─────────────────────────────────────────────────────────────────────────────┘
+WARNING meridianatc.logs: controls.tick took 634 ms

@@ -604,7 +604,11 @@ def movement_key(state: dict) -> tuple:
         round(float(pos.get("longitude") or 0.0), 4),
         round(float(pos.get("altitude_ft") or 0.0), -2),
         round(float(pos.get("ground_speed_kt") or 0.0), -1),
-        flight.get("phase"), flight.get("progress"),
+        flight.get("phase"),
+        # flight.progress is a clock, not motion: it ticks for as long as
+        # the leg sits cranked on the stand, which hid the live C90B's
+        # dead-engine pushback wedge from the stall watchdog for the full
+        # case timeout.
     )
 
 
