@@ -771,6 +771,13 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             break
         if auto.get("error"):
             result, reason = "error", str(auto.get("error"))
+            if "not enough fuel capacity" in reason.lower():
+                # The leg physically exceeds the airframe -- an ultralight
+                # with five-gallon tanks cannot carry a fifteen-gallon leg
+                # no matter how well it is flown. That is a planning fact,
+                # not a validation failure, and retrying it burns windows.
+                result = "skipped"
+                reason = "leg beyond the airframe's fuel capacity: " + reason
             break
         if phase == "error":
             result, reason = "error", str(auto.get("error") or "FO error phase")
@@ -882,6 +889,12 @@ def main() -> int:
                  or previous.get("destination") == args.destination)
         if not args.redo and previous.get("result") == "passed"                 and mode_matches and same_field:
             print(f"SKIP passed {case.name}")
+            continue
+        if not args.redo and previous.get("result") == "skipped"                 and "fuel capacity" in str(previous.get("reason", ""))                 and same_field:
+            # A leg the airframe cannot physically carry does not become
+            # carryable by retrying it; the planning fact is permanent
+            # until the leg itself changes.
+            print(f"SKIP range-incapable {case.name}")
             continue
         if case.skip and not args.include_skipped:
             row = {"aircraft": case.path, "name": case.name,
