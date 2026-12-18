@@ -627,6 +627,26 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
         # the web server drops the request, but the sim itself is still
         # coming up, and the same POST seconds later is the ordinary
         # load. Retry through the warm-up instead of burning the case.
+        # The heavy-reload API drop is not a failed start: X-Plane's web
+        # server goes silent for the whole aircraft/scenery load (the
+        # runloop backs up for minutes on a full install) while the load
+        # it was asked for proceeds behind the silence. Re-POSTing into
+        # the blackout only queues duplicate loads. The honest protocol
+        # is: POST once, then wait out the blackout and read back which
+        # aircraft actually loaded -- retrying the POST only when the
+        # sim came back having never taken the request at all.
+        wanted_tail = case.path.lower().split("/")[-1]
+
+        def loaded_is_requested() -> bool:
+            try:
+                raw = xp_dataref_value(
+                    xp_api, "sim/aircraft/view/acf_relative_path",
+                    dataref_cache)
+                acf = xp_string(raw).replace("\\", "/").lower()
+                return acf.endswith(wanted_tail)
+            except Exception:
+                return False
+
         last_exc = None
         for _attempt in range(4):
             try:
@@ -638,7 +658,26 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             except (requests.exceptions.ConnectionError,
                     ConnectionError, urllib.error.URLError) as exc:
                 last_exc = exc
-                time.sleep(20.0)
+                # Wait out the reload blackout before deciding anything:
+                # five minutes of silence is an ordinary heavy load, and
+                # the aircraft identity after it is the verdict.
+                recovered = False
+                deadline = time.monotonic() + 300.0
+                while time.monotonic() < deadline:
+                    try:
+                        xp_capabilities(xp_api)
+                        recovered = True
+                        break
+                    except Exception:
+                        time.sleep(10.0)
+                if recovered and loaded_is_requested():
+                    last_exc = None
+                    break
+                if not recovered:
+                    # Five minutes with no API at all is not a load, it
+                    # is a dead sim; re-posting is pointless.
+                    break
+                time.sleep(5.0)
         if last_exc is not None:
             raise last_exc
         row["failure_datarefs_cleared"] = clear_xplane_failures(xp_api, xp_root)
