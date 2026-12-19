@@ -1288,3 +1288,70 @@ WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept 
 ERROR meridianatc.audio.io: playback failed: Error querying device -1
 WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept gs=93.0kt lat=49.98064 lon=6.66190 parkbrake=False trap=False thr=0.58
 ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=final gs=0.3kt lat=49.62917 lon=6.20906 parkbrake=True trap=True thr=0.55
+WARNING meridianatc.logs: controls.tick took 394 ms
+WARNING meridianatc.logs: tick.follow took 516 ms
+WARNING meridianatc.logs: telemetry.read took 808 ms
+WARNING meridianatc.logs: controls.tick took 2549 ms
+WARNING meridianatc.logs: tick.phase took 2050 ms
+WARNING meridianatc.logs: tick took 3820 ms
+WARNING meridianatc.logs: controls.tick took 609 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 126 ms
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 118 ms
+WARNING meridianatc.logs: controls.tick took 129 ms
+WARNING meridianatc.logs: controls.tick took 104 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 121 ms
+WARNING meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=17.9kt lat=49.62888 lon=6.20970 parkbrake=False trap=True thr=0.00
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 111 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 124 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 108 ms
+WARNING meridianatc.logs: controls.tick took 120 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.logs: controls.tick took 110 ms
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=23.9kt lat=49.62615 lon=6.20503 parkbrake=False trap=True thr=0.00
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1
+ERROR meridianatc.audio.io: cabin playback failed: Error querying device -1

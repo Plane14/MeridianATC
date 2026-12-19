@@ -1,244 +1,130 @@
 {
   "transmissions": [
     {
-      "at": 1797638328.4011428,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "going around, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797638452.4875095,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "unable to land, diverting to ETAD"
-    },
-    {
-      "at": 1797638453.1972709,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "Spangdahlem Approach, Cessna two Xray Papa, good morning, 3700 feet."
-    },
-    {
-      "at": 1797638453.2119138,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, Spangdahlem Approach, identified."
-    },
-    {
-      "at": 1797638467.0838597,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, turn left heading 041, vectoring for visual approach runway 23."
-    },
-    {
-      "at": 1797638467.223226,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "heading 041, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797638467.2333114,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, readback correct."
-    },
-    {
-      "at": 1797638500.1551476,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, Spangdahlem airport twelve o'clock, 3 miles, report the field in sight."
-    },
-    {
-      "at": 1797638561.9214225,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, low altitude alert, check your altitude immediately."
-    },
-    {
-      "at": 1797638593.0493348,
-      "kind": "traffic",
-      "speaker": "November four seven seven Romeo Hotel",
-      "text": "Spangdahlem Approach, November four seven seven Romeo Hotel, good morning, descending 2700 feet, with information Bravo."
-    },
-    {
-      "at": 1797638596.2787697,
-      "kind": "traffic",
-      "speaker": "Spangdahlem Approach",
-      "text": "November four seven seven Romeo Hotel, Spangdahlem Approach, identified."
-    },
-    {
-      "at": 1797638681.945732,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, low altitude alert, check your altitude immediately."
-    },
-    {
-      "at": 1797638902.5072129,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, turn right heading 131."
-    },
-    {
-      "at": 1797638902.516252,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "heading 131, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797638902.5279186,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, readback correct."
-    },
-    {
-      "at": 1797638929.4383357,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, turn right heading 191, cleared visual approach runway 23, report established."
-    },
-    {
-      "at": 1797638929.9252114,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "heading 191, cleared visual approach runway 23, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797638929.940768,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, readback correct."
-    },
-    {
-      "at": 1797638966.783326,
-      "kind": "atc",
-      "speaker": "Spangdahlem Approach",
-      "text": "Cessna two Xray Papa, contact Spangdahlem Tower 122.205. So long."
-    },
-    {
-      "at": 1797638967.979606,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "contact Spangdahlem Tower 122.205, good day, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797638972.011969,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "Spangdahlem Tower, Cessna two Xray Papa, good morning, climbing 3000 feet."
-    },
-    {
-      "at": 1797638972.027704,
-      "kind": "atc",
-      "speaker": "Spangdahlem Tower",
-      "text": "Cessna two Xray Papa, Spangdahlem Tower, wind 210 degrees 13 knots, runway 23, cleared to land."
-    },
-    {
-      "at": 1797638976.0660133,
-      "kind": "pilot",
-      "speaker": "First officer",
-      "text": "cleared to land runway 23, Cessna two Xray Papa."
-    },
-    {
-      "at": 1797639324.0212936,
+      "at": 1797642975.0966015,
       "kind": "pilot",
       "speaker": "First officer",
       "text": "Luxembourg Tower, King Air one two Xray Papa, good morning, request IFR clearance to Bitburg Airport."
     },
     {
-      "at": 1797639324.036538,
+      "at": 1797642975.2089515,
       "kind": "atc",
       "speaker": "Luxembourg Tower",
-      "text": "King Air one two Xray Papa, Luxembourg Tower, cleared to Bitburg via radar vectors, then as filed, departure runway 24, climb to 5000 feet, squawk 5457."
+      "text": "King Air one two Xray Papa, Luxembourg Tower, cleared to Bitburg via radar vectors, then as filed, departure runway 06, climb to 4000 feet, squawk 5457."
     },
     {
-      "at": 1797639324.1037302,
-      "kind": "atc",
-      "speaker": "Luxembourg Tower",
-      "text": "King Air two Xray Papa, verify squawk 5457."
-    },
-    {
-      "at": 1797639328.064161,
+      "at": 1797642979.369285,
       "kind": "pilot",
       "speaker": "First officer",
-      "text": "climb 5000 feet, squawk 5457, King Air two Xray Papa."
+      "text": "climb 4000 feet, squawk 5457, King Air one two Xray Papa."
     },
     {
-      "at": 1797639328.078858,
+      "at": 1797642979.3840256,
       "kind": "atc",
       "speaker": "Luxembourg Tower",
       "text": "King Air two Xray Papa, readback correct."
     },
     {
-      "at": 1797639377.9023492,
-      "kind": "crew",
-      "speaker": "First officer",
-      "text": "Brakes released, cleared to push."
+      "at": 1797642997.465553,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, hold position, you have entered runway 24 without a clearance."
     },
     {
-      "at": 1797639378.0244317,
-      "kind": "crew",
-      "speaker": "First officer",
-      "text": "Before starting engines checklist complete."
-    },
-    {
-      "at": 1797639380.6802254,
-      "kind": "crew",
-      "speaker": "First officer",
-      "text": "Fuel quantity."
-    },
-    {
-      "at": 1797639381.7825897,
-      "kind": "crew",
-      "speaker": "First officer",
-      "text": "Beacon is on."
-    },
-    {
-      "at": 1797639382.0963256,
+      "at": 1797643031.3456016,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Before starting engines checklist."
     },
     {
-      "at": 1797639384.5851917,
+      "at": 1797643035.5971563,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Exterior inspection."
     },
     {
-      "at": 1797639386.4814272,
+      "at": 1797643038.822186,
       "kind": "crew",
       "speaker": "First officer",
-      "text": "All switches."
+      "text": "No preflight checklist on this aeroplane."
     },
     {
-      "at": 1797639387.9472735,
-      "kind": "crew",
-      "speaker": "First officer",
-      "text": "Battery switch."
-    },
-    {
-      "at": 1797639389.5049527,
+      "at": 1797643041.6835823,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Power levers."
     },
     {
-      "at": 1797639390.8912778,
+      "at": 1797643045.517074,
       "kind": "crew",
       "speaker": "First officer",
-      "text": "Propeller levers."
+      "text": "Propeller levers... I show nine zero."
     },
     {
-      "at": 1797639392.369365,
+      "at": 1797643053.165876,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "At twelve percent turbine RPM, right condition lever."
+    },
+    {
+      "at": 1797643061.098719,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist complete, one item open."
+    },
+    {
+      "at": 1797643065.5738266,
       "kind": "crew",
       "speaker": "First officer",
       "text": "Condition levers."
     },
     {
-      "at": 1797639393.9500287,
+      "at": 1797643069.3862824,
       "kind": "crew",
       "speaker": "First officer",
-      "text": "No preflight checklist on this aeroplane."
+      "text": "All switches."
+    },
+    {
+      "at": 1797643076.8185189,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Right ignition and engine start switch."
+    },
+    {
+      "at": 1797643082.7501314,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Engine start checklist."
+    },
+    {
+      "at": 1797643086.3364983,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel quantity."
+    },
+    {
+      "at": 1797643091.100448,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Inverter one or two."
+    },
+    {
+      "at": 1797643098.7504907,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Right engine auto ignition arm."
+    },
+    {
+      "at": 1797643099.6083906,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, King Air two Xray Papa, good morning, request taxi."
+    },
+    {
+      "at": 1797643099.6275864,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, runway 06, taxi via Lima, Bravo, Foxtrot, QNH 998."
     }
   ]
 }

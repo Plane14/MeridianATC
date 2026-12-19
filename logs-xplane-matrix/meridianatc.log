@@ -13930,3 +13930,562 @@
 2026-12-19 01:09:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97879 lon 6.67419 hdg 153 trk 138 gs 69.1 ias 77 vs -484 alt 2557 agl 1553 pitch -4.8 bank +12.6 thr 40% v 27.5 gnd 0 ap 1 wind 207@23
 2026-12-19 01:09:27 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 150 parameter changes
 2026-12-19 01:09:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 75.1 lever 0.34 cmd 0.34 pid 0.38 appcap 0.34 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97768 lon 6.67539 hdg 166 trk 152 gs 60.8 ias 74 vs -452 alt 2526 agl 1491 pitch -4.1 bank +11.7 thr 34% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:32 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 143 parameter changes
+2026-12-19 01:09:32 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:09:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 71.3 lever 0.30 cmd 0.30 pid 0.30 appcap 0.34 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97656 lon 6.67603 hdg 179 trk 168 gs 53.3 ias 70 vs -407 alt 2492 agl 1487 pitch -2.5 bank +10.4 thr 29% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:37 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 146 parameter changes
+2026-12-19 01:09:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 65.3 lever 0.32 cmd 0.32 pid 0.32 appcap 0.51 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:40 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97536 lon 6.67609 hdg 194 trk 189 gs 46.1 ias 64 vs -237 alt 2469 agl 1490 pitch -1.4 bank +10.9 thr 32% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:40 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:09:41 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:09:42 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 147 parameter changes
+2026-12-19 01:09:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 61.6 lever 0.34 cmd 0.34 pid 0.34 appcap 0.64 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:45 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97443 lon 6.67555 hdg 211 trk 212 gs 42.2 ias 61 vs -101 alt 2457 agl 1501 pitch -0.1 bank +11.2 thr 34% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:47 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 145 parameter changes
+2026-12-19 01:09:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 58.1 lever 0.48 cmd 0.48 pid 0.48 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:50 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97373 lon 6.67452 hdg 225 trk 234 gs 43.3 ias 58 vs -193 alt 2436 agl 1487 pitch +0.4 bank +9.8 thr 48% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:52 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 145 parameter changes
+2026-12-19 01:09:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 60.1 lever 0.50 cmd 0.50 pid 0.50 appcap 0.65 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:55 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97330 lon 6.67308 hdg 240 trk 255 gs 46.8 ias 60 vs -42 alt 2431 agl 1486 pitch +0.0 bank +9.8 thr 50% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:09:57 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 147 parameter changes
+2026-12-19 01:09:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 60.2 lever 0.57 cmd 0.57 pid 0.57 appcap 0.65 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:10:00 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97327 lon 6.67293 hdg 241 trk 256 gs 47.1 ias 60 vs -36 alt 2431 agl 1486 pitch -0.0 bank +9.5 thr 52% v 27.5 gnd 0 ap 1 wind 207@22
+2026-12-19 01:10:02 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 6 parameter changes
+2026-12-19 01:10:07 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:12 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:17 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:22 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 5 positions
+2026-12-19 01:10:27 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1499 parameter changes
+2026-12-19 01:10:32 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:36 INFO    [426282104d5c] meridianatc.sim.source: simulator not available: Did not find Flight Simulator running.
+2026-12-19 01:10:37 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:42 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:47 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:52 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:10:53 INFO    [426282104d5c] meridianatc.sim.source: simulator not available: Did not find Flight Simulator running.
+2026-12-19 01:10:55 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 5 positions
+2026-12-19 01:10:57 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:02 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:07 INFO    [426282104d5c] meridianatc.engine._shared: state trace: full snapshot
+2026-12-19 01:11:10 INFO    [426282104d5c] meridianatc.sim.source: simulator not available: Did not find Flight Simulator running.
+2026-12-19 01:11:13 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:18 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:23 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 5 positions
+2026-12-19 01:11:28 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1 parameter changes
+2026-12-19 01:11:28 INFO    [426282104d5c] meridianatc.sim.source: simulator not available: Did not find Flight Simulator running.
+2026-12-19 01:11:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.3 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 55% v -1.0 gnd 1 ap 0 wind 152@3
+2026-12-19 01:11:30 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=approach sub=final gs=0.3kt lat=49.62917 lon=6.20906 parkbrake=True trap=True thr=0.55
+2026-12-19 01:11:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 4 bearing 39 hdg 64 ias 0 alt 1235 tgt 2227 dist 23.7
+2026-12-19 01:11:31 WARNING [426282104d5c] meridianatc.logs: controls.tick took 394 ms
+2026-12-19 01:11:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Aircraft C172: estimated range 430 NM
+2026-12-19 01:11:32 WARNING [426282104d5c] meridianatc.logs: tick.follow took 516 ms
+2026-12-19 01:11:33 WARNING [426282104d5c] meridianatc.logs: telemetry.read took 808 ms
+2026-12-19 01:11:34 WARNING [426282104d5c] meridianatc.logs: controls.tick took 2549 ms
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.navdata.simspace: airspace.txt: 24017 airspace volumes
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Aircraft C172: estimated range 430 NM
+2026-12-19 01:11:34 WARNING [426282104d5c] meridianatc.logs: tick.phase took 2050 ms
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.navdata.simspace: borders.txt: 196 airspace volumes
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.navdata.simspace: X-Plane airspace: 24213 volumes
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:11:34 WARNING [426282104d5c] meridianatc.logs: tick took 3820 ms
+2026-12-19 01:11:34 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 1147 parameter changes
+2026-12-19 01:11:34 WARNING [426282104d5c] meridianatc.logs: controls.tick took 609 ms
+2026-12-19 01:11:35 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Aircraft BE9L: estimated range 1000 NM
+2026-12-19 01:11:35 INFO    [426282104d5c] meridianatc.engine._shared: COM1 118.100 at 49.63, 6.21: Bitburg Traffic -> Luxembourg Tower
+2026-12-19 01:11:35 INFO    [426282104d5c] meridianatc.atc.crew._shared: crew: pushback queued 2 line(s)
+2026-12-19 01:11:35 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 55% v 24.0 gnd 1 ap 0 wind 195@3
+2026-12-19 01:11:36 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:11:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Autonomous phase: preflight -> request_clearance (deterministic)
+2026-12-19 01:11:39 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 833 parameter changes
+2026-12-19 01:11:40 INFO    [426282104d5c] meridianatc.engine._shared: landing: 0 fpm, butter, score 96
+2026-12-19 01:11:40 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 55% v 23.9 gnd 1 ap 0 wind 167@3
+2026-12-19 01:11:41 INFO    [426282104d5c] meridianatc.engine._shared: EDFH: terminal procedures from xplane: 20 departures, 16 arrivals
+2026-12-19 01:11:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Aircraft BE9L: estimated range 1000 NM
+2026-12-19 01:11:41 INFO    [426282104d5c] meridianatc.engine._shared: EDFH: approaches from the simulator: {'03': ['ILS', 'NDB', 'RNAV'], '21': ['ILS', 'NDB', 'RNAV']}
+2026-12-19 01:11:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Aircraft BE9L: estimated range 1000 NM
+2026-12-19 01:11:42 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:43 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Autonomous phase: preflight -> request_clearance (deterministic)
+2026-12-19 01:11:44 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 511 parameter changes
+2026-12-19 01:11:45 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:11:45 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:45 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 0% v 23.9 gnd 1 ap 0 wind 164@3
+2026-12-19 01:11:47 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:49 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:49 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 133 parameter changes
+2026-12-19 01:11:50 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 0% v 23.9 gnd 1 ap 0 wind 164@3
+2026-12-19 01:11:52 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:54 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:11:54 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 129 parameter changes
+2026-12-19 01:11:55 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:11:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 0% v 23.8 gnd 1 ap 0 wind 143@3
+2026-12-19 01:11:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Autonomous phase: request_clearance -> pushback (deterministic)
+2026-12-19 01:11:59 WARNING [426282104d5c] meridianatc.logs: controls.tick took 126 ms
+2026-12-19 01:11:59 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 177 parameter changes
+2026-12-19 01:12:01 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.8 gnd 1 ap 0 wind 146@4
+2026-12-19 01:12:04 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:12:05 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 170 parameter changes
+2026-12-19 01:12:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.6 gnd 1 ap 0 wind 154@4
+2026-12-19 01:12:10 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 129 parameter changes
+2026-12-19 01:12:11 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:12:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.4 gnd 1 ap 0 wind 165@4
+2026-12-19 01:12:12 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:12:14 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:12:15 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 139 parameter changes
+2026-12-19 01:12:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.3 gnd 1 ap 0 wind 186@3
+2026-12-19 01:12:16 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:12:20 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 127 parameter changes
+2026-12-19 01:12:20 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:12:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.3 gnd 1 ap 0 wind 160@3
+2026-12-19 01:12:25 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 134 parameter changes
+2026-12-19 01:12:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:12:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.2 gnd 1 ap 0 wind 207@4
+2026-12-19 01:12:30 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 132 parameter changes
+2026-12-19 01:12:31 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+2026-12-19 01:12:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.2 gnd 1 ap 0 wind 195@4
+2026-12-19 01:12:34 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:12:34 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:12:35 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 126 parameter changes
+2026-12-19 01:12:36 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 23.1 gnd 1 ap 0 wind 163@4
+2026-12-19 01:12:40 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 151 parameter changes
+2026-12-19 01:12:40 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:12:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.9 gnd 1 ap 0 wind 211@4
+2026-12-19 01:12:45 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 133 parameter changes
+2026-12-19 01:12:46 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.7 gnd 1 ap 0 wind 173@4
+2026-12-19 01:12:46 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:12:50 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 140 parameter changes
+2026-12-19 01:12:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.5 gnd 1 ap 0 wind 193@4
+2026-12-19 01:12:55 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 137 parameter changes
+2026-12-19 01:12:55 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:12:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.5 gnd 1 ap 0 wind 207@4
+2026-12-19 01:13:00 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 131 parameter changes
+2026-12-19 01:13:01 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.5 gnd 1 ap 0 wind 201@5
+2026-12-19 01:13:04 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:13:05 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 132 parameter changes
+2026-12-19 01:13:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.4 gnd 1 ap 0 wind 203@5
+2026-12-19 01:13:10 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 135 parameter changes
+2026-12-19 01:13:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.4 gnd 1 ap 0 wind 175@5
+2026-12-19 01:13:15 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 132 parameter changes
+2026-12-19 01:13:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.2 gnd 1 ap 0 wind 177@5
+2026-12-19 01:13:20 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 127 parameter changes
+2026-12-19 01:13:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 22.0 gnd 1 ap 0 wind 178@6
+2026-12-19 01:13:25 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 127 parameter changes
+2026-12-19 01:13:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:13:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.9 gnd 1 ap 0 wind 189@6
+2026-12-19 01:13:30 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 134 parameter changes
+2026-12-19 01:13:31 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=pushback sub= gs=0.0kt lat=49.62917 lon=6.20906 parkbrake=False trap=True thr=0.25
+2026-12-19 01:13:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.9 gnd 1 ap 0 wind 181@6
+2026-12-19 01:13:34 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:13:35 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 127 parameter changes
+2026-12-19 01:13:36 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.8 gnd 1 ap 0 wind 184@6
+2026-12-19 01:13:40 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 134 parameter changes
+2026-12-19 01:13:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.8 gnd 1 ap 0 wind 186@6
+2026-12-19 01:13:45 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 131 parameter changes
+2026-12-19 01:13:46 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.7 gnd 1 ap 0 wind 186@6
+2026-12-19 01:13:50 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 133 parameter changes
+2026-12-19 01:13:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 25% v 21.7 gnd 1 ap 0 wind 186@6
+2026-12-19 01:13:55 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 178 parameter changes
+2026-12-19 01:13:55 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:13:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 0% v 23.8 gnd 1 ap 0 wind 186@6
+2026-12-19 01:13:58 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:13:58 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Autonomous phase: pushback -> taxi_out (deterministic)
+2026-12-19 01:14:00 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 285 parameter changes
+2026-12-19 01:14:00 WARNING [426282104d5c] meridianatc.logs: controls.tick took 118 ms
+2026-12-19 01:14:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs -0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 0% v 27.6 gnd 1 ap 0 wind 186@6
+2026-12-19 01:14:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +39 rate +0.0 pedal +0.15 gs 0.0->8.7 kt at 49.62917 6.20906 thr 0
+2026-12-19 01:14:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +39 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 0
+2026-12-19 01:14:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 1
+2026-12-19 01:14:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 3
+2026-12-19 01:14:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 5
+2026-12-19 01:14:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 7
+2026-12-19 01:14:05 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:14:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 8
+2026-12-19 01:14:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 10
+2026-12-19 01:14:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 11
+2026-12-19 01:14:06 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 203 parameter changes
+2026-12-19 01:14:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 14
+2026-12-19 01:14:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 15
+2026-12-19 01:14:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 17
+2026-12-19 01:14:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.4 thr 18% v 23.7 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 18
+2026-12-19 01:14:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 18
+2026-12-19 01:14:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 22
+2026-12-19 01:14:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 23
+2026-12-19 01:14:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 25
+2026-12-19 01:14:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 26
+2026-12-19 01:14:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 29
+2026-12-19 01:14:09 WARNING [426282104d5c] meridianatc.logs: controls.tick took 129 ms
+2026-12-19 01:14:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 29
+2026-12-19 01:14:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 32
+2026-12-19 01:14:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 32
+2026-12-19 01:14:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 35
+2026-12-19 01:14:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 37
+2026-12-19 01:14:11 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 167 parameter changes
+2026-12-19 01:14:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 38
+2026-12-19 01:14:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 39
+2026-12-19 01:14:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 41
+2026-12-19 01:14:11 WARNING [426282104d5c] meridianatc.logs: controls.tick took 104 ms
+2026-12-19 01:14:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 41
+2026-12-19 01:14:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62917 lon 6.20906 hdg 64 trk 64 gs 0.0 ias 0 vs +0 alt 1235 agl 0 pitch +0.4 bank +0.3 thr 43% v 28.1 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 43
+2026-12-19 01:14:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.20 gs 0.0->8.7 kt at 49.62917 6.20906 thr 45
+2026-12-19 01:14:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.0 pedal +0.21 gs 0.0->8.7 kt at 49.62917 6.20906 thr 47
+2026-12-19 01:14:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.21 gs 0.1->8.7 kt at 49.62917 6.20906 thr 48
+2026-12-19 01:14:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.21 gs 0.1->8.7 kt at 49.62917 6.20906 thr 50
+2026-12-19 01:14:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.22 gs 0.1->8.7 kt at 49.62917 6.20906 thr 52
+2026-12-19 01:14:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.1 pedal +0.22 gs 0.2->8.7 kt at 49.62917 6.20906 thr 54
+2026-12-19 01:14:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 64 want 103 err +38 rate +0.3 pedal +0.24 gs 0.3->8.7 kt at 49.62917 6.20906 thr 55
+2026-12-19 01:14:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +38 rate +0.2 pedal +0.25 gs 0.3->8.7 kt at 49.62917 6.20906 thr 55
+2026-12-19 01:14:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.5 pedal +0.10 gs 0.5->8.7 kt at 49.62917 6.20906 thr 55
+2026-12-19 01:14:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.5 pedal +0.00 gs 0.6->8.7 kt at 49.62917 6.20906 thr 56
+2026-12-19 01:14:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.4 pedal +0.00 gs 0.8->8.7 kt at 49.62917 6.20906 thr 57
+2026-12-19 01:14:16 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:16 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:14:16 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 163 parameter changes
+2026-12-19 01:14:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.3 pedal +0.00 gs 0.9->8.7 kt at 49.62917 6.20906 thr 57
+2026-12-19 01:14:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.2 pedal +0.00 gs 1.2->8.7 kt at 49.62917 6.20907 thr 58
+2026-12-19 01:14:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 103 err +0 rate +0.2 pedal +0.00 gs 1.5->8.7 kt at 49.62917 6.20907 thr 56
+2026-12-19 01:14:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 104 err +0 rate +0.2 pedal +0.00 gs 1.9->8.7 kt at 49.62918 6.20907 thr 55
+2026-12-19 01:14:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 104 err +15 rate +0.1 pedal +0.13 gs 2.1->8.7 kt at 49.62918 6.20907 thr 55
+2026-12-19 01:14:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62918 lon 6.20907 hdg 65 trk 65 gs 2.2 ias 0 vs -0 alt 1235 agl 0 pitch +0.3 bank +0.3 thr 55% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 65 want 104 err +15 rate +0.1 pedal +0.13 gs 2.4->8.7 kt at 49.62918 6.20908 thr 55
+2026-12-19 01:14:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 66 want 104 err +15 rate +0.9 pedal +0.13 gs 2.9->8.7 kt at 49.62918 6.20908 thr 62
+2026-12-19 01:14:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 66 want 105 err +15 rate +1.6 pedal +0.13 gs 3.5->8.7 kt at 49.62918 6.20909 thr 65
+2026-12-19 01:14:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 67 want 105 err +15 rate +2.4 pedal +0.13 gs 4.2->8.7 kt at 49.62918 6.20910 thr 0
+2026-12-19 01:14:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 68 want 106 err +15 rate +2.3 pedal +0.13 gs 4.6->8.6 kt at 49.62918 6.20910 thr 0
+2026-12-19 01:14:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 69 want 106 err +15 rate +2.7 pedal +0.13 gs 5.1->8.6 kt at 49.62918 6.20911 thr 0
+2026-12-19 01:14:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 70 want 108 err +15 rate +3.3 pedal +0.13 gs 5.8->8.5 kt at 49.62919 6.20912 thr 0
+2026-12-19 01:14:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 72 want 109 err +15 rate +4.7 pedal +0.13 gs 6.5->8.4 kt at 49.62919 6.20913 thr 0
+2026-12-19 01:14:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 72 want 109 err +15 rate +2.7 pedal +0.13 gs 6.6->8.4 kt at 49.62919 6.20913 thr 0
+2026-12-19 01:14:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 74 want 110 err +15 rate +4.4 pedal +0.13 gs 7.5->8.3 kt at 49.62920 6.20915 thr 53
+2026-12-19 01:14:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 77 want 117 err +40 rate +6.5 pedal +0.19 gs 8.3->6.0 kt at 49.62920 6.20917 thr 52
+2026-12-19 01:14:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 78 want 120 err +42 rate +5.8 pedal +0.19 gs 8.7->8.1 kt at 49.62920 6.20918 thr 49
+2026-12-19 01:14:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 81 want 124 err +43 rate +6.6 pedal +0.19 gs 9.3->6.0 kt at 49.62920 6.20920 thr 51
+2026-12-19 01:14:21 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 171 parameter changes
+2026-12-19 01:14:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 83 want 127 err +44 rate +7.5 pedal +0.19 gs 9.7->6.0 kt at 49.62920 6.20921 thr 48
+2026-12-19 01:14:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 85 want 130 err +45 rate +8.3 pedal +0.19 gs 10.2->6.0 kt at 49.62920 6.20923 thr 47
+2026-12-19 01:14:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 88 want 133 err +45 rate +7.9 pedal +0.34 gs 10.6->6.0 kt at 49.62920 6.20924 thr 31
+2026-12-19 01:14:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 90 want 135 err +45 rate +8.7 pedal +0.37 gs 11.0->6.0 kt at 49.62920 6.20926 thr 12
+2026-12-19 01:14:22 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:14:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62920 lon 6.20926 hdg 91 trk 93 gs 11.1 ias 5 vs -1 alt 1235 agl 0 pitch +0.5 bank +0.3 thr 12% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 95 want 137 err +42 rate +12.5 pedal +0.36 gs 11.4->6.0 kt at 49.62920 6.20928 thr 0
+2026-12-19 01:14:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 101 want 140 err +38 rate +14.2 pedal +0.36 gs 11.8->6.0 kt at 49.62920 6.20930 thr 0
+2026-12-19 01:14:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 105 want 140 err +35 rate +14.0 pedal +0.35 gs 12.1->6.0 kt at 49.62920 6.20931 thr 0
+2026-12-19 01:14:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 111 want 141 err +30 rate +14.6 pedal +0.33 gs 12.5->6.0 kt at 49.62919 6.20933 thr 0
+2026-12-19 01:14:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 117 want 139 err +23 rate +18.7 pedal -0.11 gs 12.8->6.0 kt at 49.62919 6.20934 thr 0
+2026-12-19 01:14:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 120 want 140 err +20 rate +13.7 pedal -0.05 gs 12.9->6.0 kt at 49.62918 6.20935 thr 0
+2026-12-19 01:14:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 126 want 141 err +15 rate +17.4 pedal -0.16 gs 13.5->6.0 kt at 49.62918 6.20938 thr 0
+2026-12-19 01:14:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 129 want 142 err +13 rate +12.5 pedal -0.09 gs 14.0->6.0 kt at 49.62917 6.20940 thr 0
+2026-12-19 01:14:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 128 want 142 err +14 rate +5.3 pedal +0.25 gs 14.2->6.4 kt at 49.62916 6.20941 thr 0
+2026-12-19 01:14:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 126 want 143 err +17 rate +0.3 pedal +0.32 gs 14.7->6.2 kt at 49.62915 6.20944 thr 0
+2026-12-19 01:14:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 126 want 144 err +18 rate +0.6 pedal +0.32 gs 15.0->6.0 kt at 49.62914 6.20946 thr 0
+2026-12-19 01:14:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 3 positions
+2026-12-19 01:14:26 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 171 parameter changes
+2026-12-19 01:14:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 127 want 145 err +18 rate +1.3 pedal +0.32 gs 15.1->6.0 kt at 49.62913 6.20947 thr 0
+2026-12-19 01:14:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 137 want 147 err +9 rate +18.0 pedal -0.13 gs 15.4->6.0 kt at 49.62911 6.20950 thr 0
+2026-12-19 01:14:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 145 want 148 err +2 rate +21.4 pedal -0.28 gs 15.7->6.0 kt at 49.62909 6.20952 thr 0
+2026-12-19 01:14:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 150 want 148 err -2 rate +15.3 pedal -0.31 gs 16.0->6.0 kt at 49.62908 6.20954 thr 0
+2026-12-19 01:14:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62907 lon 6.20955 hdg 150 trk 148 gs 16.1 ias 18 vs -11 alt 1235 agl 0 pitch +0.2 bank -0.1 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 150 want 147 err -3 rate +8.6 pedal -0.21 gs 16.1->6.0 kt at 49.62907 6.20955 thr 0
+2026-12-19 01:14:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 148 want 147 err -1 rate +1.4 pedal -0.06 gs 16.3->6.0 kt at 49.62905 6.20957 thr 0
+2026-12-19 01:14:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 145 want 162 err +17 rate -5.9 pedal +0.14 gs 16.5->7.1 kt at 49.62903 6.20958 thr 0
+2026-12-19 01:14:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 143 want 172 err +29 rate -6.2 pedal +0.17 gs 16.8->6.0 kt at 49.62902 6.20960 thr 0
+2026-12-19 01:14:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 144 want 182 err +38 rate -2.3 pedal +0.17 gs 16.9->6.7 kt at 49.62901 6.20962 thr 0
+2026-12-19 01:14:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 147 want 185 err +39 rate +5.2 pedal +0.17 gs 17.2->6.4 kt at 49.62898 6.20964 thr 0
+2026-12-19 01:14:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 149 want 187 err +38 rate +5.8 pedal +0.17 gs 17.3->6.3 kt at 49.62897 6.20965 thr 0
+2026-12-19 01:14:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 153 want 189 err +36 rate +9.2 pedal +0.16 gs 17.5->6.0 kt at 49.62896 6.20966 thr 0
+2026-12-19 01:14:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 159 want 191 err +33 rate +14.0 pedal +0.16 gs 17.7->6.0 kt at 49.62893 6.20968 thr 0
+2026-12-19 01:14:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 160 want 192 err +32 rate +10.2 pedal +0.16 gs 17.7->6.0 kt at 49.62893 6.20968 thr 0
+2026-12-19 01:14:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 165 want 195 err +29 rate +11.8 pedal +0.29 gs 17.8->6.0 kt at 49.62891 6.20969 thr 0
+2026-12-19 01:14:31 WARNING [426282104d5c] meridianatc.logs: controls.tick took 121 ms
+2026-12-19 01:14:31 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=17.9kt lat=49.62888 lon=6.20970 parkbrake=False trap=True thr=0.00
+2026-12-19 01:14:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 173 want 197 err +25 rate +15.2 pedal -0.05 gs 17.9->6.0 kt at 49.62888 6.20970 thr 0
+2026-12-19 01:14:31 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 160 parameter changes
+2026-12-19 01:14:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 177 want 199 err +22 rate +15.3 pedal -0.07 gs 17.9->6.0 kt at 49.62886 6.20970 thr 0
+2026-12-19 01:14:31 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:14:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 179 want 200 err +20 rate +11.8 pedal -0.02 gs 17.9->6.0 kt at 49.62886 6.20970 thr 0
+2026-12-19 01:14:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 183 want 201 err +18 rate +12.6 pedal -0.06 gs 18.0->6.0 kt at 49.62884 6.20970 thr 0
+2026-12-19 01:14:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 185 want 203 err +19 rate +8.0 pedal +0.28 gs 18.1->6.0 kt at 49.62882 6.20970 thr 0
+2026-12-19 01:14:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 185 want 205 err +20 rate +4.4 pedal +0.28 gs 18.3->6.0 kt at 49.62880 6.20970 thr 0
+2026-12-19 01:14:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62879 lon 6.20970 hdg 185 trk 185 gs 18.3 ias 24 vs -20 alt 1234 agl 0 pitch +0.2 bank -0.2 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 186 want 208 err +22 rate +4.0 pedal +0.28 gs 18.3->6.0 kt at 49.62878 6.20970 thr 0
+2026-12-19 01:14:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 192 want 212 err +20 rate +11.4 pedal -0.02 gs 18.2->6.0 kt at 49.62875 6.20969 thr 0
+2026-12-19 01:14:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 199 want 216 err +17 rate +17.7 pedal -0.17 gs 18.3->6.0 kt at 49.62873 6.20968 thr 0
+2026-12-19 01:14:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 202 want 218 err +16 rate +12.2 pedal -0.11 gs 18.3->6.0 kt at 49.62872 6.20968 thr 0
+2026-12-19 01:14:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 204 want 229 err +24 rate +10.8 pedal +0.16 gs 18.4->6.0 kt at 49.62869 6.20966 thr 0
+2026-12-19 01:14:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 203 want 239 err +36 rate +3.8 pedal +0.16 gs 18.4->10.5 kt at 49.62867 6.20965 thr 0
+2026-12-19 01:14:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 204 want 245 err +41 rate +2.8 pedal +0.16 gs 18.5->10.3 kt at 49.62865 6.20963 thr 0
+2026-12-19 01:14:35 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:14:35 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 205 want 246 err +41 rate +3.1 pedal +0.16 gs 18.5->10.4 kt at 49.62864 6.20962 thr 0
+2026-12-19 01:14:35 WARNING [426282104d5c] meridianatc.logs: controls.tick took 111 ms
+2026-12-19 01:14:35 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 208 want 247 err +38 rate +8.6 pedal +0.16 gs 18.6->6.0 kt at 49.62862 6.20961 thr 0
+2026-12-19 01:14:35 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 211 want 247 err +36 rate +9.4 pedal +0.16 gs 18.6->6.0 kt at 49.62860 6.20959 thr 0
+2026-12-19 01:14:36 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 214 want 248 err +34 rate +9.2 pedal +0.16 gs 18.6->6.0 kt at 49.62859 6.20958 thr 0
+2026-12-19 01:14:36 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 165 parameter changes
+2026-12-19 01:14:36 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 249 err +31 rate +9.1 pedal +0.16 gs 18.6->6.0 kt at 49.62858 6.20957 thr 0
+2026-12-19 01:14:36 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:36 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 249 err +26 rate +16.8 pedal -0.08 gs 18.7->6.0 kt at 49.62856 6.20954 thr 0
+2026-12-19 01:14:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 250 err +22 rate +13.8 pedal -0.07 gs 18.7->6.0 kt at 49.62854 6.20951 thr 0
+2026-12-19 01:14:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 250 err +21 rate +9.1 pedal +0.15 gs 18.7->6.0 kt at 49.62853 6.20949 thr 0
+2026-12-19 01:14:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62852 lon 6.20947 hdg 229 trk 229 gs 18.8 ias 23 vs +3 alt 1233 agl 0 pitch +1.0 bank -0.8 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 251 err +21 rate +4.9 pedal +0.15 gs 18.8->13.8 kt at 49.62852 6.20947 thr 0
+2026-12-19 01:14:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 251 err +22 rate +2.4 pedal +0.15 gs 18.8->13.7 kt at 49.62851 6.20946 thr 0
+2026-12-19 01:14:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 231 want 251 err +20 rate +3.5 pedal +0.15 gs 18.8->13.9 kt at 49.62849 6.20943 thr 0
+2026-12-19 01:14:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 232 want 252 err +20 rate +3.8 pedal +0.15 gs 18.8->14.0 kt at 49.62849 6.20942 thr 0
+2026-12-19 01:14:39 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 235 want 252 err +16 rate +7.5 pedal +0.14 gs 18.9->6.0 kt at 49.62848 6.20939 thr 0
+2026-12-19 01:14:39 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 238 want 252 err +14 rate +7.5 pedal +0.13 gs 18.9->6.0 kt at 49.62847 6.20938 thr 0
+2026-12-19 01:14:39 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 241 want 252 err +11 rate +8.3 pedal -0.07 gs 18.9->6.0 kt at 49.62846 6.20935 thr 0
+2026-12-19 01:14:40 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 246 want 252 err +6 rate +11.1 pedal -0.09 gs 19.0->14.0 kt at 49.62844 6.20931 thr 0
+2026-12-19 01:14:40 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:14:40 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 247 want 252 err +5 rate +6.6 pedal -0.09 gs 19.1->14.0 kt at 49.62843 6.20928 thr 0
+2026-12-19 01:14:40 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 246 want 252 err +6 rate +2.1 pedal +0.09 gs 19.1->14.0 kt at 49.62843 6.20925 thr 0
+2026-12-19 01:14:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 245 want 252 err +7 rate -1.4 pedal +0.10 gs 19.2->14.0 kt at 49.62842 6.20923 thr 0
+2026-12-19 01:14:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 252 err +7 rate -1.4 pedal +0.10 gs 19.2->14.0 kt at 49.62841 6.20919 thr 0
+2026-12-19 01:14:41 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 166 parameter changes
+2026-12-19 01:14:41 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 245 want 252 err +6 rate +1.2 pedal +0.10 gs 19.3->14.0 kt at 49.62840 6.20916 thr 0
+2026-12-19 01:14:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 247 want 252 err +4 rate +4.2 pedal -0.05 gs 19.3->14.0 kt at 49.62839 6.20913 thr 0
+2026-12-19 01:14:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 248 want 252 err +3 rate +3.5 pedal -0.05 gs 19.4->14.0 kt at 49.62839 6.20912 thr 0
+2026-12-19 01:14:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 251 err +2 rate +3.8 pedal -0.08 gs 19.4->14.0 kt at 49.62838 6.20909 thr 0
+2026-12-19 01:14:42 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62837 lon 6.20906 hdg 250 trk 249 gs 19.5 ias 21 vs +7 alt 1234 agl 0 pitch +1.2 bank -0.3 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:43 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 251 err +2 rate +1.8 pedal -0.03 gs 19.5->14.0 kt at 49.62837 6.20905 thr 0
+2026-12-19 01:14:43 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 251 err +2 rate -0.4 pedal +0.08 gs 19.6->14.0 kt at 49.62836 6.20903 thr 0
+2026-12-19 01:14:43 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 248 want 251 err +3 rate -1.5 pedal +0.08 gs 19.6->14.0 kt at 49.62836 6.20900 thr 0
+2026-12-19 01:14:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 248 want 251 err +3 rate -0.5 pedal +0.08 gs 19.7->14.0 kt at 49.62835 6.20896 thr 0
+2026-12-19 01:14:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 251 err +1 rate +1.9 pedal -0.03 gs 19.7->14.0 kt at 49.62834 6.20893 thr 0
+2026-12-19 01:14:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 251 want 251 err -0 rate +3.5 pedal -0.08 gs 19.8->14.0 kt at 49.62833 6.20890 thr 0
+2026-12-19 01:14:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 251 want 251 err -0 rate +2.3 pedal -0.07 gs 19.8->14.0 kt at 49.62833 6.20888 thr 0
+2026-12-19 01:14:45 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 251 want 251 err +0 rate +0.2 pedal +0.00 gs 19.9->14.0 kt at 49.62832 6.20885 thr 0
+2026-12-19 01:14:45 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 249 err -0 rate -2.3 pedal +0.07 gs 19.9->14.0 kt at 49.62831 6.20881 thr 0
+2026-12-19 01:14:45 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 248 want 248 err +0 rate -2.2 pedal +0.07 gs 20.0->14.0 kt at 49.62830 6.20877 thr 0
+2026-12-19 01:14:46 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 248 err -1 rate -0.0 pedal +0.00 gs 20.1->14.0 kt at 49.62829 6.20873 thr 0
+2026-12-19 01:14:46 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 250 want 247 err -2 rate +1.7 pedal -0.08 gs 20.1->14.0 kt at 49.62828 6.20870 thr 0
+2026-12-19 01:14:46 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 160 parameter changes
+2026-12-19 01:14:46 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 250 want 247 err -3 rate +1.1 pedal -0.08 gs 20.1->14.0 kt at 49.62828 6.20870 thr 0
+2026-12-19 01:14:46 WARNING [426282104d5c] meridianatc.logs: controls.tick took 124 ms
+2026-12-19 01:14:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 250 want 246 err -3 rate +0.6 pedal -0.08 gs 20.2->14.0 kt at 49.62827 6.20866 thr 0
+2026-12-19 01:14:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 249 want 246 err -3 rate -1.1 pedal -0.05 gs 20.2->14.0 kt at 49.62827 6.20863 thr 0
+2026-12-19 01:14:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 246 want 245 err -0 rate -5.6 pedal +0.08 gs 20.3->14.0 kt at 49.62825 6.20857 thr 0
+2026-12-19 01:14:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62825 lon 6.20855 hdg 244 trk 245 gs 20.3 ias 22 vs +9 alt 1234 agl 0 pitch +1.0 bank -0.2 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:48 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 245 err +1 rate -6.1 pedal +0.08 gs 20.3->14.0 kt at 49.62824 6.20854 thr 0
+2026-12-19 01:14:48 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 245 err +1 rate -3.3 pedal +0.08 gs 20.4->14.0 kt at 49.62823 6.20851 thr 0
+2026-12-19 01:14:48 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 244 err -0 rate -0.0 pedal +0.00 gs 20.4->14.0 kt at 49.62822 6.20848 thr 0
+2026-12-19 01:14:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 246 want 244 err -2 rate +2.3 pedal -0.08 gs 20.4->14.0 kt at 49.62821 6.20845 thr 0
+2026-12-19 01:14:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 246 want 243 err -3 rate +1.9 pedal -0.08 gs 20.5->14.0 kt at 49.62820 6.20842 thr 0
+2026-12-19 01:14:49 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 245 want 243 err -2 rate -0.8 pedal -0.04 gs 20.5->14.0 kt at 49.62819 6.20838 thr 0
+2026-12-19 01:14:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 243 err -1 rate -1.3 pedal +0.02 gs 20.5->14.0 kt at 49.62819 6.20837 thr 0
+2026-12-19 01:14:50 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 243 want 242 err -0 rate -2.8 pedal +0.08 gs 20.6->14.0 kt at 49.62818 6.20833 thr 0
+2026-12-19 01:14:50 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 242 want 242 err -0 rate -2.2 pedal +0.06 gs 20.7->14.0 kt at 49.62816 6.20829 thr 0
+2026-12-19 01:14:50 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 243 want 242 err -1 rate +0.3 pedal +0.00 gs 20.8->14.0 kt at 49.62815 6.20826 thr 0
+2026-12-19 01:14:51 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 241 err -2 rate +1.6 pedal -0.08 gs 20.9->14.0 kt at 49.62815 6.20824 thr 0
+2026-12-19 01:14:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 241 err -3 rate +1.5 pedal -0.08 gs 20.9->14.0 kt at 49.62814 6.20822 thr 0
+2026-12-19 01:14:51 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 244 want 241 err -3 rate +0.4 pedal -0.08 gs 21.0->14.0 kt at 49.62813 6.20818 thr 0
+2026-12-19 01:14:51 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:14:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 242 want 240 err -2 rate -2.4 pedal +0.04 gs 21.1->14.0 kt at 49.62812 6.20815 thr 0
+2026-12-19 01:14:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 241 want 240 err -1 rate -3.0 pedal +0.06 gs 21.2->14.0 kt at 49.62811 6.20813 thr 0
+2026-12-19 01:14:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 240 want 239 err -1 rate -4.2 pedal +0.08 gs 21.3->14.0 kt at 49.62809 6.20808 thr 0
+2026-12-19 01:14:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62809 lon 6.20806 hdg 240 trk 240 gs 21.4 ias 23 vs -26 alt 1234 agl 0 pitch +0.0 bank -0.3 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:53 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 240 want 238 err -2 rate -1.5 pedal +0.01 gs 21.4->14.0 kt at 49.62808 6.20805 thr 0
+2026-12-19 01:14:53 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 241 want 237 err -3 rate +0.3 pedal -0.08 gs 21.5->14.0 kt at 49.62807 6.20802 thr 0
+2026-12-19 01:14:53 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 242 want 237 err -5 rate +1.3 pedal -0.09 gs 21.6->14.0 kt at 49.62806 6.20799 thr 0
+2026-12-19 01:14:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 241 want 236 err -5 rate -0.2 pedal -0.09 gs 21.6->14.0 kt at 49.62805 6.20796 thr 0
+2026-12-19 01:14:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 239 want 235 err -4 rate -3.2 pedal +0.03 gs 21.7->14.0 kt at 49.62804 6.20793 thr 0
+2026-12-19 01:14:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 237 want 235 err -3 rate -5.2 pedal +0.08 gs 21.8->14.0 kt at 49.62803 6.20790 thr 0
+2026-12-19 01:14:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 237 want 234 err -3 rate -4.0 pedal +0.07 gs 21.8->14.0 kt at 49.62801 6.20786 thr 0
+2026-12-19 01:14:54 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:55 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 237 want 234 err -4 rate -0.9 pedal -0.08 gs 21.9->14.0 kt at 49.62800 6.20783 thr 0
+2026-12-19 01:14:55 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 238 want 234 err -5 rate +0.7 pedal -0.09 gs 22.0->14.0 kt at 49.62799 6.20780 thr 0
+2026-12-19 01:14:55 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 238 want 233 err -5 rate -0.0 pedal -0.09 gs 22.0->14.0 kt at 49.62798 6.20777 thr 0
+2026-12-19 01:14:55 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 3 positions
+2026-12-19 01:14:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 237 want 231 err -6 rate -1.7 pedal -0.09 gs 22.1->14.0 kt at 49.62796 6.20774 thr 0
+2026-12-19 01:14:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 235 want 231 err -4 rate -3.5 pedal +0.04 gs 22.1->14.0 kt at 49.62795 6.20771 thr 0
+2026-12-19 01:14:56 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:14:56 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 233 want 230 err -2 rate -5.1 pedal +0.08 gs 22.2->14.0 kt at 49.62793 6.20768 thr 0
+2026-12-19 01:14:56 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 163 parameter changes
+2026-12-19 01:14:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 232 want 230 err -2 rate -3.4 pedal +0.07 gs 22.2->14.0 kt at 49.62792 6.20766 thr 0
+2026-12-19 01:14:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 232 want 230 err -2 rate -1.7 pedal +0.01 gs 22.3->14.0 kt at 49.62791 6.20763 thr 0
+2026-12-19 01:14:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 233 want 229 err -3 rate +0.2 pedal -0.08 gs 22.3->14.0 kt at 49.62790 6.20761 thr 0
+2026-12-19 01:14:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62789 lon 6.20760 hdg 233 trk 233 gs 22.3 ias 25 vs -27 alt 1232 agl 0 pitch +0.1 bank -0.2 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:14:58 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 233 want 229 err -4 rate +0.9 pedal -0.09 gs 22.4->14.0 kt at 49.62788 6.20758 thr 0
+2026-12-19 01:14:58 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 233 want 228 err -4 rate -0.2 pedal -0.09 gs 22.4->14.0 kt at 49.62787 6.20756 thr 0
+2026-12-19 01:14:58 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 230 want 228 err -2 rate -2.9 pedal +0.05 gs 22.5->14.0 kt at 49.62785 6.20751 thr 0
+2026-12-19 01:14:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 228 err -2 rate -2.8 pedal +0.05 gs 22.5->14.0 kt at 49.62785 6.20750 thr 0
+2026-12-19 01:14:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 227 err -1 rate -3.5 pedal +0.08 gs 22.6->14.0 kt at 49.62783 6.20747 thr 0
+2026-12-19 01:14:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 227 err -1 rate -2.1 pedal +0.05 gs 22.6->14.0 kt at 49.62781 6.20743 thr 0
+2026-12-19 01:15:00 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 227 err -2 rate +0.1 pedal -0.06 gs 22.7->14.0 kt at 49.62779 6.20741 thr 0
+2026-12-19 01:15:00 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 226 err -3 rate +1.4 pedal -0.08 gs 22.7->14.0 kt at 49.62778 6.20739 thr 0
+2026-12-19 01:15:00 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 226 err -3 rate +0.4 pedal -0.08 gs 22.8->14.0 kt at 49.62775 6.20734 thr 0
+2026-12-19 01:15:00 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 229 want 226 err -3 rate -0.3 pedal -0.08 gs 22.8->14.0 kt at 49.62775 6.20734 thr 0
+2026-12-19 01:15:01 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 225 err -1 rate -5.2 pedal +0.08 gs 22.8->14.0 kt at 49.62772 6.20729 thr 0
+2026-12-19 01:15:01 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 225 err +0 rate -4.2 pedal +0.08 gs 22.9->14.0 kt at 49.62772 6.20728 thr 0
+2026-12-19 01:15:01 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 225 err +2 rate -4.5 pedal +0.08 gs 22.8->14.0 kt at 49.62770 6.20725 thr 0
+2026-12-19 01:15:01 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 165 parameter changes
+2026-12-19 01:15:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 225 err +2 rate -2.4 pedal +0.08 gs 22.8->14.0 kt at 49.62769 6.20724 thr 0
+2026-12-19 01:15:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 225 err +0 rate +0.5 pedal +0.00 gs 22.8->14.0 kt at 49.62767 6.20720 thr 0
+2026-12-19 01:15:02 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 225 err -0 rate +1.7 pedal -0.06 gs 22.8->14.0 kt at 49.62766 6.20718 thr 0
+2026-12-19 01:15:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62764 lon 6.20716 hdg 225 trk 225 gs 22.8 ias 27 vs -18 alt 1231 agl 0 pitch +0.7 bank -0.3 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 225 err -1 rate +1.7 pedal -0.08 gs 22.8->14.0 kt at 49.62764 6.20716 thr 0
+2026-12-19 01:15:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 225 err -1 rate +0.5 pedal +0.00 gs 22.9->14.0 kt at 49.62762 6.20714 thr 0
+2026-12-19 01:15:03 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 223 err -1 rate -1.0 pedal +0.00 gs 22.9->14.0 kt at 49.62761 6.20711 thr 0
+2026-12-19 01:15:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 223 err -0 rate -2.2 pedal +0.06 gs 22.9->14.0 kt at 49.62758 6.20708 thr 0
+2026-12-19 01:15:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 223 err -0 rate -1.6 pedal +0.04 gs 22.9->14.0 kt at 49.62756 6.20705 thr 0
+2026-12-19 01:15:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 222 err -1 rate -0.5 pedal +0.00 gs 22.9->14.0 kt at 49.62755 6.20703 thr 0
+2026-12-19 01:15:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 222 err -1 rate +0.6 pedal +0.00 gs 22.9->14.0 kt at 49.62754 6.20701 thr 0
+2026-12-19 01:15:05 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 3 aircraft, 3 slotted, capable=1
+2026-12-19 01:15:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 222 err -2 rate +1.2 pedal -0.08 gs 22.9->14.0 kt at 49.62751 6.20697 thr 0
+2026-12-19 01:15:05 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 222 err -3 rate +0.6 pedal -0.08 gs 22.9->14.0 kt at 49.62750 6.20696 thr 0
+2026-12-19 01:15:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 221 err -2 rate -1.6 pedal +0.02 gs 22.9->14.0 kt at 49.62748 6.20692 thr 0
+2026-12-19 01:15:06 WARNING [426282104d5c] meridianatc.logs: controls.tick took 108 ms
+2026-12-19 01:15:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 221 err -1 rate -2.3 pedal +0.06 gs 22.9->14.0 kt at 49.62746 6.20690 thr 0
+2026-12-19 01:15:06 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 221 err -0 rate -2.6 pedal +0.07 gs 22.9->14.0 kt at 49.62744 6.20687 thr 0
+2026-12-19 01:15:07 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 164 parameter changes
+2026-12-19 01:15:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 221 err -0 rate -1.3 pedal +0.03 gs 22.9->14.0 kt at 49.62743 6.20686 thr 0
+2026-12-19 01:15:07 WARNING [426282104d5c] meridianatc.logs: controls.tick took 120 ms
+2026-12-19 01:15:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 220 err -2 rate +1.7 pedal -0.08 gs 22.9->14.0 kt at 49.62740 6.20682 thr 0
+2026-12-19 01:15:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 220 err -3 rate +2.7 pedal -0.08 gs 22.9->14.0 kt at 49.62738 6.20679 thr 0
+2026-12-19 01:15:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 220 err -4 rate +1.3 pedal -0.08 gs 22.9->14.0 kt at 49.62737 6.20677 thr 0
+2026-12-19 01:15:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62737 lon 6.20676 hdg 223 trk 223 gs 22.9 ias 27 vs -9 alt 1230 agl 0 pitch +0.7 bank -0.2 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 220 err -2 rate -1.2 pedal -0.04 gs 22.9->14.0 kt at 49.62735 6.20675 thr 0
+2026-12-19 01:15:08 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 220 err -0 rate -3.9 pedal +0.08 gs 22.9->14.0 kt at 49.62733 6.20672 thr 0
+2026-12-19 01:15:08 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 220 want 220 err +0 rate -3.1 pedal +0.08 gs 22.9->14.0 kt at 49.62732 6.20671 thr 0
+2026-12-19 01:15:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 219 want 221 err +2 rate -3.2 pedal +0.08 gs 22.9->14.0 kt at 49.62730 6.20668 thr 0
+2026-12-19 01:15:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 219 want 221 err +1 rate -1.0 pedal +0.00 gs 22.9->14.0 kt at 49.62729 6.20666 thr 0
+2026-12-19 01:15:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 220 want 221 err +1 rate +0.5 pedal +0.00 gs 22.9->14.0 kt at 49.62727 6.20665 thr 0
+2026-12-19 01:15:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 221 err +0 rate +1.4 pedal -0.04 gs 23.0->14.0 kt at 49.62725 6.20662 thr 0
+2026-12-19 01:15:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 222 err +0 rate +1.4 pedal -0.04 gs 23.0->14.0 kt at 49.62723 6.20658 thr 0
+2026-12-19 01:15:10 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 222 err +1 rate +0.1 pedal +0.00 gs 23.1->14.0 kt at 49.62721 6.20656 thr 0
+2026-12-19 01:15:10 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 220 want 222 err +2 rate -1.2 pedal +0.08 gs 23.1->14.0 kt at 49.62719 6.20653 thr 0
+2026-12-19 01:15:11 WARNING [426282104d5c] meridianatc.logs: controls.tick took 110 ms
+2026-12-19 01:15:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 220 want 222 err +2 rate -0.9 pedal +0.08 gs 23.1->14.0 kt at 49.62718 6.20652 thr 0
+2026-12-19 01:15:11 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 222 err +2 rate +0.5 pedal +0.04 gs 23.1->14.0 kt at 49.62716 6.20648 thr 0
+2026-12-19 01:15:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 223 err +1 rate +2.1 pedal -0.05 gs 23.1->14.0 kt at 49.62714 6.20646 thr 0
+2026-12-19 01:15:12 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:15:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 223 err +0 rate +2.5 pedal -0.07 gs 23.2->14.0 kt at 49.62712 6.20644 thr 0
+2026-12-19 01:15:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 223 err +0 rate +1.9 pedal -0.05 gs 23.2->14.0 kt at 49.62711 6.20642 thr 0
+2026-12-19 01:15:12 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 223 err +1 rate +0.2 pedal +0.00 gs 23.2->14.0 kt at 49.62709 6.20640 thr 0
+2026-12-19 01:15:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62709 lon 6.20639 hdg 222 trk 222 gs 23.2 ias 28 vs -24 alt 1229 agl 0 pitch +0.3 bank +0.3 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 223 err +1 rate -1.0 pedal +0.00 gs 23.2->14.0 kt at 49.62708 6.20638 thr 0
+2026-12-19 01:15:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 223 err +2 rate -1.6 pedal +0.08 gs 23.3->14.0 kt at 49.62706 6.20636 thr 0
+2026-12-19 01:15:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 223 err +2 rate -1.4 pedal +0.08 gs 23.3->14.0 kt at 49.62705 6.20634 thr 0
+2026-12-19 01:15:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 223 err +2 rate -0.7 pedal +0.08 gs 23.3->14.0 kt at 49.62704 6.20633 thr 0
+2026-12-19 01:15:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 224 err +2 rate +1.2 pedal -0.01 gs 23.3->14.0 kt at 49.62703 6.20631 thr 0
+2026-12-19 01:15:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 224 err +1 rate +2.8 pedal -0.06 gs 23.3->14.0 kt at 49.62701 6.20628 thr 0
+2026-12-19 01:15:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 224 err +1 rate +2.5 pedal -0.06 gs 23.4->14.0 kt at 49.62699 6.20626 thr 0
+2026-12-19 01:15:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 225 err +1 rate +0.9 pedal +0.00 gs 23.4->14.0 kt at 49.62697 6.20623 thr 0
+2026-12-19 01:15:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 225 err +3 rate -2.0 pedal +0.08 gs 23.4->14.0 kt at 49.62695 6.20620 thr 0
+2026-12-19 01:15:15 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 222 want 225 err +3 rate -1.5 pedal +0.08 gs 23.4->14.0 kt at 49.62694 6.20619 thr 0
+2026-12-19 01:15:15 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 221 want 225 err +3 rate -0.9 pedal +0.08 gs 23.4->14.0 kt at 49.62693 6.20617 thr 0
+2026-12-19 01:15:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 225 err +3 rate +1.5 pedal -0.01 gs 23.5->14.0 kt at 49.62690 6.20614 thr 0
+2026-12-19 01:15:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 225 err +2 rate +2.7 pedal -0.05 gs 23.5->14.0 kt at 49.62689 6.20612 thr 0
+2026-12-19 01:15:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 225 err +1 rate +2.5 pedal -0.05 gs 23.5->14.0 kt at 49.62688 6.20610 thr 0
+2026-12-19 01:15:17 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:15:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 226 err +1 rate +1.6 pedal -0.03 gs 23.5->14.0 kt at 49.62686 6.20607 thr 0
+2026-12-19 01:15:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 226 err +2 rate -0.1 pedal +0.05 gs 23.5->14.0 kt at 49.62685 6.20605 thr 0
+2026-12-19 01:15:17 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 226 err +2 rate -0.9 pedal +0.08 gs 23.6->14.0 kt at 49.62683 6.20603 thr 0
+2026-12-19 01:15:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62682 lon 6.20601 hdg 223 trk 224 gs 23.6 ias 28 vs -23 alt 1228 agl 0 pitch +0.4 bank +0.4 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 223 want 226 err +2 rate -0.5 pedal +0.08 gs 23.6->14.0 kt at 49.62682 6.20601 thr 0
+2026-12-19 01:15:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 226 err +2 rate +0.7 pedal +0.04 gs 23.6->14.0 kt at 49.62680 6.20598 thr 0
+2026-12-19 01:15:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 226 err +1 rate +2.7 pedal -0.06 gs 23.6->14.0 kt at 49.62678 6.20595 thr 0
+2026-12-19 01:15:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 226 err +0 rate +2.8 pedal -0.07 gs 23.6->14.0 kt at 49.62677 6.20594 thr 0
+2026-12-19 01:15:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 226 err +0 rate +2.0 pedal -0.05 gs 23.7->14.0 kt at 49.62675 6.20591 thr 0
+2026-12-19 01:15:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 226 err +0 rate +0.7 pedal +0.00 gs 23.7->14.0 kt at 49.62675 6.20590 thr 0
+2026-12-19 01:15:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 226 err +1 rate -0.4 pedal +0.00 gs 23.7->14.0 kt at 49.62674 6.20588 thr 0
+2026-12-19 01:15:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 227 err +2 rate -1.8 pedal +0.08 gs 23.7->14.0 kt at 49.62671 6.20585 thr 0
+2026-12-19 01:15:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 227 err +2 rate -1.7 pedal +0.08 gs 23.8->14.0 kt at 49.62669 6.20582 thr 0
+2026-12-19 01:15:20 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 227 err +2 rate -0.6 pedal +0.08 gs 23.8->14.0 kt at 49.62668 6.20579 thr 0
+2026-12-19 01:15:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 227 err +1 rate +1.4 pedal -0.02 gs 23.8->14.0 kt at 49.62666 6.20576 thr 0
+2026-12-19 01:15:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 227 want 227 err +0 rate +3.0 pedal -0.08 gs 23.8->14.0 kt at 49.62664 6.20574 thr 0
+2026-12-19 01:15:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 227 want 227 err -0 rate +2.5 pedal -0.08 gs 23.9->14.0 kt at 49.62663 6.20572 thr 0
+2026-12-19 01:15:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 227 want 227 err -0 rate +1.0 pedal -0.03 gs 23.9->14.0 kt at 49.62662 6.20569 thr 0
+2026-12-19 01:15:22 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:15:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 227 err +1 rate -1.1 pedal +0.05 gs 23.9->14.0 kt at 49.62660 6.20567 thr 0
+2026-12-19 01:15:22 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 227 err +2 rate -1.8 pedal +0.08 gs 23.9->14.0 kt at 49.62659 6.20565 thr 0
+2026-12-19 01:15:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 227 err +2 rate -1.4 pedal +0.08 gs 24.0->14.0 kt at 49.62658 6.20563 thr 0
+2026-12-19 01:15:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62657 lon 6.20561 hdg 226 trk 226 gs 24.0 ias 28 vs -33 alt 1226 agl 0 pitch +0.1 bank +0.0 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 227 err +2 rate -0.2 pedal +0.05 gs 24.0->14.0 kt at 49.62656 6.20561 thr 0
+2026-12-19 01:15:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 227 err +1 rate +0.6 pedal +0.00 gs 24.0->14.0 kt at 49.62655 6.20559 thr 0
+2026-12-19 01:15:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 227 want 227 err +0 rate +1.7 pedal -0.05 gs 24.0->14.0 kt at 49.62654 6.20556 thr 0
+2026-12-19 01:15:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 227 err -1 rate +2.7 pedal -0.08 gs 24.1->14.0 kt at 49.62652 6.20553 thr 0
+2026-12-19 01:15:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 228 want 227 err -1 rate +1.3 pedal -0.05 gs 24.1->14.0 kt at 49.62650 6.20551 thr 0
+2026-12-19 01:15:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 227 want 228 err +0 rate -0.6 pedal +0.00 gs 24.2->14.0 kt at 49.62648 6.20547 thr 0
+2026-12-19 01:15:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 228 err +2 rate -1.6 pedal +0.08 gs 24.2->14.0 kt at 49.62647 6.20545 thr 0
+2026-12-19 01:15:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 228 err +2 rate -2.2 pedal +0.08 gs 24.2->14.0 kt at 49.62645 6.20542 thr 0
+2026-12-19 01:15:25 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 228 err +2 rate -1.2 pedal +0.08 gs 24.2->14.0 kt at 49.62645 6.20542 thr 0
+2026-12-19 01:15:25 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:15:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 218 err -8 rate +0.1 pedal -0.10 gs 24.2->13.0 kt at 49.62643 6.20539 thr 0
+2026-12-19 01:15:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 217 err -10 rate +0.8 pedal -0.11 gs 24.3->12.8 kt at 49.62642 6.20537 thr 0
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 226 want 217 err -10 rate +0.5 pedal -0.11 gs 24.3->12.4 kt at 49.62639 6.20533 thr 0
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.engine._shared: sim flight plan ignored, flight already taxi_out
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 225 want 216 err -9 rate -1.9 pedal -0.11 gs 24.3->12.2 kt at 49.62638 6.20531 thr 0
+2026-12-19 01:15:27 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:15:27 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 224 want 216 err -8 rate -2.4 pedal -0.10 gs 24.3->12.0 kt at 49.62637 6.20529 thr 0
+2026-12-19 01:15:27 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 220 want 216 err -5 rate -7.2 pedal +0.09 gs 24.2->11.6 kt at 49.62634 6.20525 thr 0
+2026-12-19 01:15:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62632 lon 6.20522 hdg 217 trk 219 gs 24.2 ias 28 vs -25 alt 1225 agl 0 pitch +0.6 bank +0.1 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 216 err -2 rate -8.7 pedal +0.08 gs 24.2->11.3 kt at 49.62632 6.20522 thr 0
+2026-12-19 01:15:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 216 want 216 err -1 rate -6.9 pedal +0.08 gs 24.1->11.1 kt at 49.62630 6.20520 thr 0
+2026-12-19 01:15:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 216 want 216 err -1 rate -3.4 pedal +0.08 gs 24.1->10.7 kt at 49.62628 6.20518 thr 0
+2026-12-19 01:15:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 215 err -1 rate -0.9 pedal +0.00 gs 24.0->10.6 kt at 49.62627 6.20516 thr 0
+2026-12-19 01:15:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 218 want 215 err -3 rate +1.8 pedal -0.08 gs 24.0->10.2 kt at 49.62624 6.20513 thr 0
+2026-12-19 01:15:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 218 want 215 err -3 rate +1.2 pedal -0.08 gs 24.0->10.2 kt at 49.62624 6.20512 thr 0
+2026-12-19 01:15:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 218 want 215 err -3 rate +0.7 pedal -0.08 gs 24.0->9.9 kt at 49.62622 6.20510 thr 0
+2026-12-19 01:15:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 215 err -2 rate -1.1 pedal +0.00 gs 24.0->9.6 kt at 49.62619 6.20508 thr 0
+2026-12-19 01:15:30 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 216 want 215 err -0 rate -3.2 pedal +0.08 gs 23.9->9.3 kt at 49.62617 6.20505 thr 0
+2026-12-19 01:15:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 214 want 215 err +1 rate -3.6 pedal +0.08 gs 23.9->9.1 kt at 49.62616 6.20503 thr 0
+2026-12-19 01:15:31 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:31 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=taxi_out sub= gs=23.9kt lat=49.62615 lon=6.20503 parkbrake=False trap=True thr=0.00
+2026-12-19 01:15:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 214 want 215 err +1 rate -1.9 pedal +0.08 gs 23.9->8.8 kt at 49.62614 6.20501 thr 0
+2026-12-19 01:15:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 215 want 215 err +0 rate -0.4 pedal +0.00 gs 23.8->8.7 kt at 49.62613 6.20500 thr 0
+2026-12-19 01:15:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 216 want 215 err -1 rate +2.5 pedal -0.08 gs 23.8->8.3 kt at 49.62610 6.20497 thr 0
+2026-12-19 01:15:32 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 163 parameter changes
+2026-12-19 01:15:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 215 err -2 rate +2.1 pedal -0.08 gs 23.8->8.2 kt at 49.62609 6.20496 thr 0
+2026-12-19 01:15:32 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 215 err -2 rate +1.6 pedal -0.08 gs 23.8->7.9 kt at 49.62607 6.20494 thr 0
+2026-12-19 01:15:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62606 lon 6.20492 hdg 217 trk 216 gs 23.8 ias 29 vs -13 alt 1224 agl 0 pitch +0.3 bank +0.1 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 217 want 215 err -2 rate +0.2 pedal -0.06 gs 23.8->7.7 kt at 49.62606 6.20492 thr 0
+2026-12-19 01:15:33 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 215 want 215 err +0 rate -2.3 pedal +0.07 gs 23.8->7.4 kt at 49.62603 6.20489 thr 0
+2026-12-19 01:15:33 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: steer: hdg 214 want 215 err +1 rate -2.1 pedal +0.08 gs 23.8->7.3 kt at 49.62602 6.20488 thr 0
+2026-12-19 01:15:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: Autonomous phase: taxi_out -> holding_short (deterministic)
+2026-12-19 01:15:35 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 4 aircraft, 4 slotted, capable=1
+2026-12-19 01:15:35 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:15:37 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 164 parameter changes
+2026-12-19 01:15:38 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62575 lon 6.20456 hdg 220 trk 221 gs 23.9 ias 28 vs -23 alt 1223 agl 0 pitch +0.5 bank +0.4 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:39 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:42 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 156 parameter changes
+2026-12-19 01:15:42 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:43 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62540 lon 6.20412 hdg 218 trk 218 gs 24.1 ias 29 vs -22 alt 1221 agl 0 pitch +0.4 bank +0.2 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:44 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:47 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 156 parameter changes
+2026-12-19 01:15:48 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62505 lon 6.20372 hdg 214 trk 214 gs 20.6 ias 26 vs -20 alt 1220 agl 0 pitch +0.1 bank +0.3 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:50 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:52 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 160 parameter changes
+2026-12-19 01:15:53 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.62478 lon 6.20345 hdg 212 trk 213 gs 17.4 ias 23 vs -18 alt 1218 agl 0 pitch +0.5 bank +0.0 thr 0% v 28.2 gnd 1 ap 0 wind 185@6
+2026-12-19 01:15:54 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:56 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 5 positions
+2026-12-19 01:15:56 ERROR   [426282104d5c] meridianatc.audio.io: cabin playback failed: Error querying device -1
+2026-12-19 01:15:57 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 162 parameter changes
+2026-12-19 01:16:02 INFO    [473c8ae3adcf] meridianatc.logs: logging started
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] meridianatc.audio.stt: loaded whisper small (cpu/int8) in 2.0s
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] faster_whisper: Processing audio with duration 00:00.500
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] faster_whisper: VAD filter removed 00:00.500 of audio
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] supertonic.loader: Loading model from C:\Users\Administrator\repos\MeridianATC\data\voices\supertonic3
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] supertonic.loader: Using ONNX providers: ['CPUExecutionProvider']
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] supertonic.loader: ONNX Runtime config: intra_threads=auto, inter_threads=auto
+2026-12-19 01:16:06 INFO    [473c8ae3adcf] supertonic.loader: Loading ONNX models with providers: ['CPUExecutionProvider']
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] supertonic.loader: Successfully loaded all ONNX models
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] supertonic.core: Loaded unicode indexer from C:\Users\Administrator\repos\MeridianATC\data\voices\supertonic3\onnx\unicode_indexer.json (65536 entries)
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] supertonic.loader: Model loaded successfully
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] supertonic.core: Initialized Supertonic engine (sample_rate=44100Hz, latent_dim=24)
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] meridianatc.atc.autonomous._shared: Aircraft BE9L: estimated range 1000 NM
+2026-12-19 01:16:07 INFO    [473c8ae3adcf] meridianatc.engine._shared: state trace: full snapshot

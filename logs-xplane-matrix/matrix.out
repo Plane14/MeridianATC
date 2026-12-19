@@ -328,3 +328,12 @@ SKIP range-incapable Aerolite_103
 SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
 SKIP passed Baron_58
 FLY C90B -> EDFH (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDFH (prop)
+CRASHED C90B: X-Plane reported has_crashed (109.6s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDFH (prop)
+STALLED Cessna_172SP_G1000: no autonomous/position progress for 900s in taxi_out/ (2259.1s)
+FLY Cirrus SR22 -> EDRB (prop)

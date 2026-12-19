@@ -1,0 +1,244 @@
+{
+  "transmissions": [
+    {
+      "at": 1797643395.5209293,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797643399.879711,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Beacon."
+    },
+    {
+      "at": 1797643401.2756927,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Navigation lights."
+    },
+    {
+      "at": 1797643404.3755817,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel selector."
+    },
+    {
+      "at": 1797643405.8229434,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Exterior inspection."
+    },
+    {
+      "at": 1797643407.6543956,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist."
+    },
+    {
+      "at": 1797643410.2577093,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixture."
+    },
+    {
+      "at": 1797643414.0061102,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Exterior inspection."
+    },
+    {
+      "at": 1797643415.8581622,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Strobes."
+    },
+    {
+      "at": 1797643419.174048,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Ignition switch."
+    },
+    {
+      "at": 1797643421.421569,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixture."
+    },
+    {
+      "at": 1797643426.9863565,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before taxi checklist complete."
+    },
+    {
+      "at": 1797643433.176957,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes... I show zero."
+    },
+    {
+      "at": 1797643437.6719306,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixture."
+    },
+    {
+      "at": 1797643439.1987343,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Battery voltage."
+    },
+    {
+      "at": 1797643442.8040395,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics bus one and two."
+    },
+    {
+      "at": 1797643444.7598412,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics bus one and two."
+    },
+    {
+      "at": 1797643448.1174903,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Transponder."
+    },
+    {
+      "at": 1797643449.4913416,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797643454.471719,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes."
+    },
+    {
+      "at": 1797643462.3926485,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist complete."
+    },
+    {
+      "at": 1797643468.6328561,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Oil pressure."
+    },
+    {
+      "at": 1797643470.5582666,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Ignition switch."
+    },
+    {
+      "at": 1797643474.7915688,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before taxi checklist."
+    },
+    {
+      "at": 1797643479.0962975,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Radios."
+    },
+    {
+      "at": 1797643483.0335119,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi lights."
+    },
+    {
+      "at": 1797643488.0419173,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist complete."
+    },
+    {
+      "at": 1797644183.5917397,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, Cessna two Xray Papa, good morning, request taxi."
+    },
+    {
+      "at": 1797644183.6021905,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, runway 06, taxi via Bravo four, QNH 997."
+    },
+    {
+      "at": 1797644199.5787375,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Bravo four runway 06, QNH 997, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797644199.5873473,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797644305.5682194,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, Cessna two Xray Papa, good morning, request taxi."
+    },
+    {
+      "at": 1797644305.584218,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, runway 06, taxi via Bravo four, QNH 997."
+    },
+    {
+      "at": 1797644321.5399127,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Bravo four runway 06, QNH 997, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797644321.5451958,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797644404.1647081,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, Cessna two Xray Papa, good morning, request taxi."
+    },
+    {
+      "at": 1797644404.1746047,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, runway 06, taxi via Bravo four, QNH 997."
+    },
+    {
+      "at": 1797644420.1569014,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Bravo four runway 06, QNH 997, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797644420.1622553,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797644435.5698073,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "Cessna two Xray Papa, hold position, you have entered runway 24 without a clearance."
+    }
+  ]
+}

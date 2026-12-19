@@ -231,7 +231,7 @@ immersion:
   captain_name: Theo
   interphone: true
   verbosity: normal
-  autonomous_flight: true
+  autonomous_flight: false
   autonomous_chained_flights: false
   autonomous_chain_delay_s: 45.0
   autonomous_request_ifr: true
@@ -264,9 +264,9 @@ immersion:
     pilot_requests: true
 flight:
   callsign: N12XP
-  aircraft_type: BE9L
+  aircraft_type: SR22
   departure: ELLX
-  destination: EDRB
+  destination: EDFH
   cruise_altitude_ft: 4500
   ifr: true
   profile: general_aviation
