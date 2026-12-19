@@ -1012,7 +1012,20 @@ class ApproachExecMixin:
                 cut = abs((assigned - course + 540.0) % 360.0 - 180.0)
                 cleared = "arrival:cleared_approach" in getattr(
                     self.session, "advisories", set())
-                if cleared and cut > 60.0:
+                # The parallel vector is the same deadlock with the sign
+                # flipped: "turn right heading two one one, cleared the
+                # ILS" with the final's course at two one one is no
+                # intercept at all -- the aeroplane flies parallel to
+                # the centreline a mile beside it for as long as the
+                # vector is obeyed, level at the until-established
+                # altitude, straight over the runway and away. The live
+                # EDFH second approach did exactly that for twenty
+                # minutes, cleared to land and never descending. Once
+                # the clearance exists the crew owns the intercept: a
+                # vector within a few degrees of the course that is not
+                # already on the centreline is spent.
+                parallel = cut < 5.0 and abs(side) > 0.2
+                if cleared and (cut > 60.0 or parallel):
                     self.session.assigned_heading = None
                     self.session.vector_leg = ""
                     self.session.vector_side = None
