@@ -795,10 +795,21 @@ class GroundLayout:
             # the hold, then the strip it commits to -- the pavement leg,
             # the drive back to the threshold from wherever it enters,
             # and the turn-round at the end -- all at backtrack pace.
+            # The join itself is not free: entering the strip mid-length
+            # asks for a pivot onto the runway heading the capture then
+            # has to perform at walking speed, and the live validation
+            # evidence is that the manoeuvre costs minutes where a
+            # straight-in threshold join costs seconds -- long enough
+            # that the traffic window the clearance was timed against is
+            # gone. Price it like the thirty-plus seconds it honestly is
+            # even when it goes well, so an intersection only wins when
+            # the drive it saves is real. The threshold join pays nothing:
+            # the roll-out of the turn in IS the alignment.
+            pivot = 0.0 if along < 100.0 else 60.0
             cost = (self._metres(out) / TAXI_MS
                     + (self._metres(onto) + along + PAST_ENTRY_M)
                     / BACKTRACK_MS
-                    + TURN_S)
+                    + TURN_S + pivot)
             options.append((cost, out, onto, along, entry,
                             first_on - hold_at))
             if best is None or cost < best[0]:
