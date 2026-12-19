@@ -5,8 +5,8 @@
     "cessna citation x"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -142,7 +142,12 @@
             "op": "max",
             "value": 10
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Right engine",
           "response": "start, monitor ITT",

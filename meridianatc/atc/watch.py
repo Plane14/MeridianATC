@@ -44,11 +44,11 @@ import math
 import time
 
 from ..logs import decision
-from ..navdata.build import bearing_deg, project
+from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import NavDB, Station
 from .controller import ControllerBrain, Reply
 from .phraseology import language_of
-from .session import FlightSession, Phase
+from .session import FlightSession, Phase, mark_going_around
 
 log = logging.getLogger(__name__)
 
@@ -123,6 +123,13 @@ class SurfaceWatch:
 
         runway = self._runway_under(airport.ident, state)
         if state.on_ground:
+            if not runway and session.occupying_runway and                     float(getattr(state, "ground_speed_kt", 0.0) or 0.0)                     > ROLLING_KT:
+                # Detection flicker at speed: an aeroplane rolling down the
+                # strip at eighty knots is on it, whatever one noisy sample
+                # says -- and re-arming the accusation off a flicker is how
+                # a lawful takeoff roll collected the same incursion call
+                # twice in five seconds. Keep the last strip instead.
+                runway = session.occupying_runway
             session.occupying_runway = runway
             if not runway:
                 # Off the pavement again. Entering later is a fresh event, so
@@ -147,6 +154,9 @@ class SurfaceWatch:
         if (previous.on_ground and not state.on_ground
                 and previous.ground_speed_kt > ROLLING_KT
                 and not session.cleared_takeoff
+                and not (session.departed_at
+                         and session.takeoff_clearance_spent_at
+                         == session.departed_at)
                 and not session.rollout_liftoff_at
                 and session.advise_once("departed_without_clearance")):
             used = session.occupying_runway or session.departure_runway or runway
@@ -203,6 +213,14 @@ class SurfaceWatch:
                 and self._aligned(runway, self.magnetic_heading(state))):
             key = f"incursion:{self.navdb.runway_strip(airport.ident, runway)}"
             if session.advise_once(key):
+                log.warning(
+                    "incursion accused: %s on %s cleared_runway=%r "
+                    "cleared_takeoff=%s lined_up=%s occupying=%r "
+                    "crossing_granted=%r hold_short_of=%r phase=%s",
+                    aircraft.callsign, runway, session.cleared_runway,
+                    session.cleared_takeoff, getattr(session, "lined_up", None),
+                    session.occupying_runway, session.crossing_granted,
+                    session.hold_short_of, session.phase)
                 session.tell_to_wait(hold=True)
                 return Reply(p.hold_position_incursion(aircraft, runway), station)
 
@@ -286,6 +304,17 @@ class SurfaceWatch:
         if cleared:
             return (self.navdb.runway_strip(ident, cleared)
                     == self.navdb.runway_strip(ident, runway))
+        # A crew still flying the taxi clearance the tower itself issued is
+        # where the tower's own routing put it: at a backtrack field the
+        # only way to the holding point runs along the strip, and accusing
+        # the aeroplane of an incursion for following its own clearance is
+        # the tower contradicting itself. The exemption ends where the taxi
+        # does -- holding short, the incursion watch reads the pavement the
+        # same as ever.
+        if (session.phase == "taxi_out" and session.departure_runway
+                and self.navdb.runway_strip(ident, session.departure_runway)
+                    == self.navdb.runway_strip(ident, runway)):
+            return True
         if getattr(session, "conditional_lineup_behind", "") and session.departure_runway:
             airport = self.navdb.airport(ident)
             same_strip = (
@@ -459,14 +488,65 @@ class CrossingWatch:
             self._held.pop(strip, None)
         return reply
 
+    # A runway strip is not just the paved rectangle: its end zone reaches
+    # past the threshold. Crossing taxiways commonly meet the centreline
+    # exactly there, so strict endpoint geometry never sees the aeroplane
+    # "on" the runway and the crossing is never spent.
+    END_ZONE_FT = 200.0
+
     def _runway_under(self, ident: str, state) -> str:
         heading = getattr(state, "heading_true", None)
         try:
-            return self.navdb.runway_at(
+            found = self.navdb.runway_at(
                 ident, state.latitude, state.longitude, heading
             )
         except Exception:
             log.debug("runway lookup failed at %s", ident, exc_info=True)
+            return ""
+        if found:
+            return found
+        try:
+            from ..navdata.db import _segment_position
+
+            best = ""
+            best_offset = float("inf")
+            for runway in self.navdb.runways(ident):
+                if None in (runway.le_lat, runway.le_lon,
+                            runway.he_lat, runway.he_lon):
+                    continue
+                along, offset = _segment_position(
+                    state.latitude, state.longitude,
+                    runway.le_lat, runway.le_lon,
+                    runway.he_lat, runway.he_lon)
+                length_ft = float(getattr(runway, "length_ft", 0.0) or 0.0)
+                if not math.isfinite(length_ft) or length_ft <= 0.0:
+                    length_ft = haversine_nm(
+                        runway.le_lat, runway.le_lon,
+                        runway.he_lat, runway.he_lon) * 6076.12
+                length_ft = max(length_ft, 1.0)
+                end_fraction = self.END_ZONE_FT / length_ft
+                half_width_ft = (max(float(getattr(runway, "width_ft", 0.0)
+                                           or 0.0), 75.0) / 2.0) + 60.0
+                if not (-end_fraction <= along <= 1.0 + end_fraction) \
+                        or offset > half_width_ft:
+                    continue
+                if offset < best_offset:
+                    best_offset = offset
+                    best = runway.le_ident
+                    if heading is not None:
+                        le_heading = getattr(runway, "le_heading", None)
+                        if le_heading is None:
+                            digits = "".join(ch for ch in str(runway.le_ident)
+                                             if ch.isdigit())
+                            le_heading = int(digits or "0") * 10.0
+                        apart = abs(((float(heading) - float(le_heading))
+                                     + 180.0) % 360.0 - 180.0)
+                        best = runway.he_ident if apart > 90.0 \
+                            else runway.le_ident
+            return best
+        except Exception:
+            log.debug("runway end-zone lookup failed at %s", ident,
+                      exc_info=True)
             return ""
 
     def _side_of_runway(self, ident: str, strip: str, state) -> int:
@@ -738,6 +818,9 @@ class DeviationAssistWatch:
         self._seen: dict[str, list] = {}
         self._vs_avg = 0.0
         self._vs_at = 0.0
+        self._hdg_avg = 0.0
+        self._hdg_at = 0.0
+        self._hdg_last = 0.0
 
     def look(self, session: FlightSession, station: Station | None, state,
              language: str = "en") -> Reply | None:
@@ -747,8 +830,24 @@ class DeviationAssistWatch:
             self._seen.clear()
             self._vs_at = 0.0
             self._vs_avg = 0.0
+            self._hdg_at = 0.0
+            self._hdg_avg = 0.0
             return None
         now = time.monotonic()
+        heading = self._magnetic(state)
+        if self._hdg_at:
+            elapsed = max(0.1, now - self._hdg_at)
+            delta = (heading - self._hdg_last + 540.0) % 360.0 - 180.0
+            rate = delta / elapsed
+            # The same gust-smoothing the vertical judge uses. A turn is
+            # the manoeuvre being assessed here, so the instantaneous
+            # heading sample is too noisy to call a deviation by itself.
+            span = min(elapsed, self.VS_TAU_S)
+            self._hdg_avg += (rate - self._hdg_avg) * (span / self.VS_TAU_S)
+        else:
+            self._hdg_avg = 0.0
+        self._hdg_last = heading
+        self._hdg_at = now
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         if self._vs_at:
             span = min(now - self._vs_at, self.VS_TAU_S)
@@ -843,10 +942,20 @@ class DeviationAssistWatch:
                     or (delta < 0.0 and vs <= -100.0)
                 if not closing:
                     out.append("altitude")
-        if session.assigned_heading \
-                and _heading_off(self._magnetic(state),
-                                 session.assigned_heading) > self.HDG_DEG:
-            out.append("heading")
+        if session.assigned_heading:
+            heading = self._magnetic(state)
+            error = (session.assigned_heading - heading
+                     + 540.0) % 360.0 - 180.0
+            if abs(error) > self.HDG_DEG:
+                # A wide vector takes most of a minute at standard rate.
+                # Heading error during that turn is compliance, not a
+                # deviation; only a stopped or wrong-way turn is challenged.
+                # Positive error needs a clockwise/right-heading increase,
+                # negative error the opposite.
+                closing = (error > 0.0 and self._hdg_avg >= 0.5) \
+                    or (error < 0.0 and self._hdg_avg <= -0.5)
+                if not closing:
+                    out.append("heading")
         if not released and session.assigned_speed_kt \
                 and abs((getattr(state, "indicated_airspeed_kt", 0.0)
                          or getattr(state, "true_airspeed_kt", 0.0) or 0.0)
@@ -1227,29 +1336,37 @@ class RunwayWatch:
         elif (airborne and session.cleared_landing
                 and session.arrival_runway == was):
             # FAA JO 7110.65 3-10-5 "change to runway X, runway X cleared to
-            # land" applies for parallel/closely aligned runways (<= 45 deg) or
-            # when still above short final; a reciprocal/crossing runway switch
-            # on short final requires a go-around.
-            hdg_fn = getattr(self.navdb, "runway_heading", None)
-            old_hdg = hdg_fn(station.ident, was) if callable(hdg_fn) else None
-            new_hdg = hdg_fn(station.ident, now) if callable(hdg_fn) else None
+            # land" applies only while the arrival still has room to fly the
+            # sidestep. Below the flare floor even a parallel runway change is
+            # not written underneath the aircraft: it is an explicit go-around.
             agl = getattr(state, "altitude_agl_ft", None)
             dist = getattr(state, "distance_nm", None)
+            if dist is None:
+                try:
+                    from .final import final_for
+                    final = final_for(self.navdb, station.ident, was)
+                    if final is not None:
+                        measured = final.distance(state)
+                        if math.isfinite(measured):
+                            dist = measured
+                except Exception:
+                    dist = None
             short_final = (
                 (agl is not None and 0.0 < float(agl) <= 500.0)
                 or (dist is not None and float(dist) <= 2.0)
             )
-            aligned = (
-                old_hdg is None or new_hdg is None or not short_final
-                or abs((old_hdg - new_hdg + 540.0) % 360.0 - 180.0) <= 45.0
-            )
             session.aircraft.language = language_of(p)
-            if not aligned:
-                go = p.go_around(session.aircraft, reason=f"runway change to runway {p.rwy(now)}",
-                                 station=name, abbreviated=True)
+            if short_final:
+                # Inside the flare floor a runway change is not a sidestep
+                # clearance: even on a parallel strip it is a missed-approach
+                # instruction in practice. Say so plainly rather than writing
+                # a new landing runway under an aircraft seconds from touchdown.
+                go = p.go_around(
+                    session.aircraft,
+                    reason=f"runway change to runway {p.rwy(now)}")
                 text = f"{text} {go}"
                 session.cleared_landing = False
-                session.going_around = True
+                mark_going_around(session)
                 session.arrival_runway = now
                 session.allow_runway("")
                 flight = "go_around_runway_change"

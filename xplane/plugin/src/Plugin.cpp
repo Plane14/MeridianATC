@@ -1,22 +1,26 @@
 #include "CockpitWindow.h"
 #include "Common.h"
 #include "FmsWeatherGround.h"
+#include "Pushback.h"
 #include "TcasObserver.h"
 #include "TelemetryBridge.h"
 #include "Traffic.h"
 #include "TrafficRenderer.h"
+#include "StickyRelease.h"
 #include "Udp.h"
 #include "XPLMDataAccess.h"
 #include "XPLMMenus.h"
 #include "XPLMPlugin.h"
 #include "XPLMProcessing.h"
 #include "XPLMUtilities.h"
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
 #include <vector>
+#include <cstdint>
 
 namespace {
 using namespace Meridian;
@@ -33,6 +37,7 @@ sockaddr_in peer{};
 Session session;
 ChunkReassembler chunkReassembler;
 TrafficRenderer renderer;
+bool userAircraftReady = true;
 TelemetryBridge telemetry;
 TcasObserver tcasObserver;
 CockpitWindow cockpitWindow;
@@ -42,6 +47,79 @@ XPLMMenuID menu = nullptr;
 int menuIndex = -1;
 XPLMDataRef connectedRef = nullptr, aircraftRef = nullptr;
 std::map<std::string, XPLMCommandRef> commands;
+
+// X-Plane consumes the control-input datarefs every flight frame: a value
+// written once is read by the flight model that frame and zeroed before the
+// next. The backend cannot write at frame rate -- it ticks at a handful of
+// hertz -- so writes to those channels are remembered here and re-applied
+// every frame, which is the only way an input can act on the aircraft for
+// longer than one frame. Keyed by the full path, index brackets included.
+struct StickyWrite {
+    XPLMDataRef ref = nullptr;
+    int index = 0;
+    float value = 0.0f;
+    double refreshedAt = 0.0;
+};
+std::map<std::string, StickyWrite> stickyWrites;
+
+bool StickyControlPath(const std::string& path) {
+    return path.rfind("sim/multiplayer/controls/", 0) == 0 ||
+           path.rfind("sim/joystick/", 0) == 0 ||
+           path.rfind("sim/flightmodel2/controls/", 0) == 0 ||
+           path.rfind("sim/operation/override/", 0) == 0;
+}
+
+void RememberSticky(const DrefWrite& write, double now) {
+    if (!write.hasScalar || !StickyControlPath(write.path)) return;
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (ReleasedBy(it->first, write.path, write.value)) it = stickyWrites.erase(it);
+        else ++it;
+    }
+    // A released override is persistent simulator state, not a control
+    // position. Keeping zero on the rebroadcast list would veto any later
+    // override raised outside Meridian after the handoff.
+    if (write.path.rfind("sim/operation/override/", 0) == 0 && write.value == 0.0) return;
+    const auto open = write.path.find('[');
+    const auto close = write.path.find(']');
+    StickyWrite entry;
+    entry.value = static_cast<float>(write.value);
+    if (open != std::string::npos && close != std::string::npos && close > open + 1) {
+        try {
+            entry.index = std::stoi(write.path.substr(open + 1, close - open - 1));
+            entry.ref = XPLMFindDataRef(write.path.substr(0, open).c_str());
+        } catch (const std::exception&) { entry.ref = nullptr; }
+    } else {
+        entry.ref = XPLMFindDataRef(write.path.c_str());
+    }
+    entry.refreshedAt = now;
+    if (entry.ref) stickyWrites[write.path] = entry;
+}
+
+void ReapplySticky(double now) {
+    // A sticky the backend stops refreshing dies within seconds: the
+    // rewrite exists because the backend cannot write at frame rate,
+    // not because a value should outlive the writer. The validation
+    // chain's evidence was brutal -- a rotation's final pull survived
+    // the crash, the backend restart and the flight reload (the new
+    // backend re-claims the session before the ten-second ownership
+    // timeout ever fires), and the next takeoff roll fought a yoke
+    // pinned by a ghost. Three seconds is far longer than any active
+    // control write interval and far shorter than a validation cycle.
+    for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
+        if (now - it->second.refreshedAt > 3.0) it = stickyWrites.erase(it);
+        else ++it;
+    }
+    for (const auto& [path, entry] : stickyWrites) {
+        const XPLMDataTypeID types = XPLMGetDataRefTypes(entry.ref);
+        float fv = entry.value;
+        int iv = static_cast<int>(std::lround(entry.value));
+        if (types & xplmType_FloatArray) XPLMSetDatavf(entry.ref, &fv, entry.index, 1);
+        else if (types & xplmType_IntArray) XPLMSetDatavi(entry.ref, &iv, entry.index, 1);
+        else if (types & xplmType_Float) XPLMSetDataf(entry.ref, fv);
+        else if (types & xplmType_Int) XPLMSetDatai(entry.ref, iv);
+        else if (types & xplmType_Double) XPLMSetDatad(entry.ref, fv);
+    }
+}
 
 void SendKeyCommand(const std::string& cmd, bool down = true) {
     if (!session.Connected(Now())) return;
@@ -119,12 +197,16 @@ void DispatchPacket(const Packet& packet, const sockaddr_in& from, double now) {
     if (packet.kind == "weather_at") { HandleWeatherAt(packet.weatherAt, udp, from); return; }
     if (packet.kind == "fms_load") { HandleFmsLoad(packet.fmsLoad, udp, from); peer = from; return; }
     if (packet.kind == "ground_op") { HandleGroundOp(packet.groundOp, udp, from); peer = from; return; }
-    if (packet.kind == "set_dref") { telemetry.SetDataRef(packet.dref); peer = from; return; }
+    if (packet.kind == "set_dref") { if (telemetry.SetDataRef(packet.dref)) RememberSticky(packet.dref, now); peer = from; return; }
     if (packet.kind == "cmd") { telemetry.ExecuteCommand(packet.cmd); peer = from; return; }
     if (packet.kind == "overlay") { cockpitWindow.ApplyOverlay(packet.overlay); Checks(); peer = from; return; }
     if (packet.kind == "telemetry_cfg") { telemetry.Configure(packet.telemetryCfg); peer = from; return; }
     if (packet.kind == "native") {
-        renderer.ApplyRoster(packet.native, packet.exclusive, config);
+        // X-Plane's AI-plane/model APIs are not reload-safe.  The backend
+        // reoffers the roster every couple of seconds, so deferring it while
+        // the user's aircraft is being replaced loses nothing.
+        if (userAircraftReady)
+            renderer.ApplyRoster(packet.native, packet.exclusive, config);
         peer = from;
         return;
     }
@@ -137,11 +219,13 @@ float Poll(float, float, int, void*) {
     try {
         const double now = Now();
         if (session.Expire(now)) {
+            PushbackStop();
             renderer.RetireAllAircraft();
             renderer.UnmatchedClear();
-            renderer.ClearNative(config);
+            if (userAircraftReady) renderer.ClearNative(config);
+            else renderer.ReleaseNativeForReload();
         }
-        renderer.MaintainNative();
+        if (userAircraftReady) renderer.MaintainNative();
 
         std::string wire; sockaddr_in from{};
         for (int n = 0; n < 64 && udp.Receive(wire, from); ++n) {
@@ -162,6 +246,19 @@ float Poll(float, float, int, void*) {
             }
         }
 
+        if (!session.Connected(now) && !stickyWrites.empty()) {
+            // The backend that owned these writes is gone. Letting go is
+            // the whole handback: the channels die within a frame once
+            // nothing re-applies them, which is exactly how a pilot's
+            // release of the stick reads to the flight model.
+            stickyWrites.clear();
+        }
+        ReapplySticky(now);
+        static double lastFrameAt = -1e9;
+        const double frameDt = lastFrameAt < 0.0 ? 0.0 : now - lastFrameAt;
+        lastFrameAt = now;
+        if (userAircraftReady) renderer.IntegrateNative(frameDt, now);
+        PushbackTick(now, frameDt);
         renderer.FollowMeCar(session, now);
         const bool connected = session.Connected(now);
         telemetry.Tick(now, connected, udp, peer);
@@ -173,8 +270,8 @@ float Poll(float, float, int, void*) {
             udp.SendChunked(renderer.StatusJson(session, Version, FmsPlan(), now).dump(), peer);
             lastStatus = now;
         }
-        const Json nativePos = renderer.NativePositions();
-        if (connected && !nativePos["ac"].empty() && now - lastNativePositions >= 0.2) {
+        const Json nativePos = userAircraftReady ? renderer.NativePositions() : Json{};
+        if (connected && userAircraftReady && !nativePos["ac"].empty() && now - lastNativePositions >= 0.2) {
             udp.SendChunked(nativePos.dump(), peer);
             lastNativePositions = now;
         }
@@ -285,4 +382,15 @@ PLUGIN_API void XPluginStop() {
     if (menuIndex >= 0) XPLMRemoveMenuItem(XPLMFindPluginsMenu(), menuIndex);
 }
 
-PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int, void*) {}
+PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void* param) {
+    const int plane = static_cast<int>(reinterpret_cast<intptr_t>(param));
+    if (plane != 0) return;
+    if (message == XPLM_MSG_PLANE_UNLOADED) {
+        userAircraftReady = false;
+        renderer.ReleaseNativeForReload();
+        Log("user aircraft unloading; native traffic mutation paused");
+    } else if (message == XPLM_MSG_PLANE_LOADED) {
+        userAircraftReady = true;
+        Log("user aircraft loaded; native traffic mutation resumed");
+    }
+}

@@ -1,0 +1,36 @@
+{
+ "format": 1,
+ "ident": "ELLX",
+ "read_at": 1797390304.5192137,
+ "runways": [
+  {
+   "ident": "ELLX",
+   "le_ident": "06",
+   "he_ident": "24",
+   "length_ft": 13101.441880743714,
+   "width_ft": 147.637795275,
+   "surface": "ASP",
+   "lighted": true,
+   "closed": false,
+   "le_lat": 49.6175209,
+   "le_lon": 6.1875084,
+   "le_heading": 60.15174250097317,
+   "he_lat": 49.6353849,
+   "he_lon": 6.2356036,
+   "he_heading": 240.15174250097317,
+   "le_elev_ft": 1229.0,
+   "he_elev_ft": 1229.0,
+   "source": "sim",
+   "le_ils": "",
+   "he_ils": "",
+   "le_ils_kind": "ILS",
+   "he_ils_kind": "ILS",
+   "le_displaced_ft": 0.0,
+   "he_displaced_ft": 0.0,
+   "le_closed": false,
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
+  }
+ ]
+}

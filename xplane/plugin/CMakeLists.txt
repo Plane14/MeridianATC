@@ -26,6 +26,7 @@ if(MERIDIAN_BUILD_PLUGIN)
         src/TelemetryBridge.cpp
         src/TcasObserver.cpp
         src/FmsWeatherGround.cpp
+        src/Pushback.cpp
         src/TrafficRenderer.cpp
         src/CockpitWindow.cpp
     )

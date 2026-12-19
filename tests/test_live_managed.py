@@ -104,6 +104,21 @@ def _seen(**over):
     return one
 
 
+def test_an_observed_final_must_fit_the_descent_profile():
+    """A low en-route transit can line up with the extended centreline by
+    coincidence. It is final traffic only when its height also fits the
+    approach path; otherwise the pilot would be sent around for traffic
+    that was never landing here."""
+    injector = _injector()
+    lat, lon = _on_strip(THRESHOLD_25R, along_nm=-6.0)
+    final = _seen(latitude=lat, longitude=lon, heading=247.0,
+                  altitude_ft=2200.0, destination="")
+    high = _seen(latitude=lat, longitude=lon, heading=247.0,
+                 altitude_ft=4600.0, destination="")
+    assert injector._final_for(final) is not None
+    assert injector._final_for(high) is None
+
+
 def test_a_live_arrival_on_final_is_adopted_into_the_model():
     injector = _injector(_final_distance=Mock(return_value=6.0))
     flight = _flight()
@@ -870,3 +885,36 @@ def test_a_known_live_aeroplane_landing_far_away_leaves():
                        destination="EBBR")
     far_ground.positioned = True
     assert not injector._works_here(far_ground, known=True)
+
+def test_the_rest_of_a_taxi_is_never_spoken_after_the_runway_sequence():
+    """Luxair live at ELLX: the second half of a cut taxi went out half a
+    minute after the same aircraft was cleared for takeoff -- a taxi
+    clearance behind a takeoff clearance, an order no tower gives. Once
+    the departure has moved past taxiing the rest of the route is spent
+    in silence."""
+    from unittest.mock import Mock
+    from types import SimpleNamespace
+    from meridianatc.atc.traffic.sim_tools import SimToolsMixin
+    host = SimToolsMixin()
+    host.ground = SimpleNamespace(to_xy=lambda lat, lon: (0.0, 0.0))
+    host.field = SimpleNamespace(stations={"TWR": 118.1}, departure_runway="06")
+    spoken = []
+    host._exchange = lambda *a, **k: spoken.append((a, k))
+    flight = SimpleNamespace(
+        taxi_rest=["Alpha", "Bravo"], taxi_split_xy=(0.0, 0.0),
+        latitude=49.0, longitude=6.0, runway="06", phase="taxi")
+
+    # Still taxiing: the rest is given.
+    host._rest_of_taxi(flight, 1000.0, inbound=False)
+    assert len(spoken) == 1
+
+    # Same geometry once the tower sequence owns the aeroplane: silence.
+    for phase in ("waiting", "lineup", "takeoff", "departed"):
+        spoken.clear()
+        flight2 = SimpleNamespace(
+            taxi_rest=["Alpha", "Bravo"], taxi_split_xy=(0.0, 0.0),
+            latitude=49.0, longitude=6.0, runway="06", phase=phase)
+        host._rest_of_taxi(flight2, 1000.0, inbound=False)
+        assert spoken == [], phase
+        assert flight2.taxi_rest == []
+

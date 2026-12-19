@@ -38,10 +38,6 @@ class EntryMixin:
         self._aircraft_class = profile.aircraft_class
         return profile.flight_mode
 
-    def _detect_helicopter(self, session: FlightSession) -> bool:
-        """Whether the aeroplane in the sim is a helicopter."""
-        return self._detect_flight_mode(session) == "rotorcraft"
-
     @property
     def enabled(self) -> bool:
         return self._enabled
@@ -311,7 +307,24 @@ class EntryMixin:
         spawn = (self._runway_spawn(state, session)
                  if session is not None else None)
         if spawn is None:
-            self._transition(AutonomousPhase.PUSHBACK)
+            if getattr(self.state, "parked_off_stand", False):
+                # No pushback phase means no chock removal either -- and
+                # the chocks the arrival put on are the one thing a
+                # taxiing aeroplane cannot pull against.
+                if not getattr(self.state, "chocks_removed", False):
+                    # The chained state object is rebuilt for the leg, so
+                    # it no longer remembers the chocks the physical
+                    # aeroplane is still sitting on. Removal is idempotent;
+                    # skipping it because the fresh bookkeeping says nothing
+                    # leaves the taxi pulling against the chocks.
+                    self.director.remove_chocks()
+                    self.state.chocks_removed = True
+                self._transition(AutonomousPhase.TAXI_OUT)
+                self._emit("info", "No stand pushback needed; taxiing from "
+                           "where the last leg parked",
+                           "autonomous.chain.off_stand")
+            else:
+                self._transition(AutonomousPhase.PUSHBACK)
             return
         if not getattr(session, "departure_runway", ""):
             session.departure_runway = spawn["runway"]
@@ -490,6 +503,9 @@ class EntryMixin:
         # first tick.
         self._fuel_leg_since = 0.0
         self._fuel_min_since = 0.0
+        self._depart_fuel_wrote_at = 0.0
+        self._flow_ema = 0.0
+        self._flow_ema_at = 0.0
         self._electrical_since = 0.0
         self._engines_since = 0.0
         self._nav_off_since = 0.0
@@ -517,9 +533,14 @@ class EntryMixin:
         self._ground_still_since = 0.0
         self._held_at_split = False
         self._taxi_announced = False
+        self._taxi_in_announced = False
         self._pickup_announced = False
         self._taxi_reask = False
         self._taxi_reasks = 0
+        # The once-per-arrival stale-route cleanup is once per leg, not
+        # once per process: a chained arrival otherwise keeps the previous
+        # airport's taxi route because the cleanup was spent on leg one.
+        self._arrival_taxi_reset = False
         self._off_path_since = 0.0
         self._self_plan_at = float("-inf")
         # The brake check belongs to a leg's first roll: a new flight
@@ -533,6 +554,14 @@ class EntryMixin:
         # reported all start clean here.
         self._rejoin_path = None
         self._crab_deg = 0.0
+        self._unstable_since = None
+        self._ga_marked_at = 0.0
+        self._ga_slow_since = None
+        self._recovery_at = 0.0
+        self._weather_reclearance_at = 0.0
+        self._query_answered_at = -1.0
+        self._intentions_answered_at = -1.0
+        self._unstick_roll_since = 0.0
         self._over_since = {}
         self._limit_cap = 1.0
         self._limit_clean = 0.0
@@ -559,15 +588,35 @@ class EntryMixin:
         self._off_ground_since = 0.0
         self._lineup_done = False
         self._lineup_on = None
+        self._lineup_synth = None
         self._lineup_progress = 0.0
         self._taxi_route = None
         self._taxi_progress = 0.0
+        self._stand_overshot = False
+        self._stranded_rejoin = False
+        self._taxi_rejoin_override = False
+        self._strobe_for_crossing = False
+        self._taxi_engine_restart_at = None
+        self._self_plan_in_at = float("-inf")
+        self._com_dial_target = None
+        self._com_dialled_at = 0.0
+        self._com_retry_at = float("-inf")
+        self._procedure_path_key = None
+        self._procedure_path_index = 0
+        self._circle_seg = None
+        self._circle_seg_at = 0.0
+        self._circuit_pursue = None
+        self._circuit_pursue_pt = None
         self._ready_asked_on = ""
         self._ready_asked_at = 0.0
         self._departure_deviation_said = False
         self._weather_deviation_requested_at = 0.0
         self._step_climb_at = 0.0
         self._step_climb_target = 0.0
+        self._step_climb_asked_at = 0.0
+        self._step_climb_session = None
+        self._step_climb_level = 0.0
+        self._step_climb_reference_lb = 0.0
         self._touchdown_since = 0.0
         self._last_ga_flap_at = 0.0
         self._short_final_ap_at = 0.0
@@ -668,6 +717,19 @@ class EntryMixin:
         self._heli = None
         self._powered_lift = None
         self._reset_scratch()
+        # A new ownership boundary starts from a clean control ownership
+        # boundary too. X-Plane's joystick override flags are simulator
+        # state, not process state: a killed or crashed prior backend can
+        # leave them latched into the next flight, where the "fresh" run
+        # is secretly flown by the last run's frozen stick positions.
+        # Physical joystick input is not an override; releasing these is
+        # exactly the handoff the old process never got to make.
+        sim = getattr(self, "sim", None)
+        if sim is not None and hasattr(sim, "release_overrides"):
+            try:
+                sim.release_overrides()
+            except Exception:
+                log.debug("begin-flight override release raised", exc_info=True)
         # Compute aircraft performance for chain planning
         self._compute_aircraft_performance(session)
         if aircraft is not None:

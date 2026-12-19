@@ -16,6 +16,28 @@ class DeparturesMixin:
     # How long a departure with a door still open waits before looking again.
     PUSH_RETRY_S = 10.0
 
+    @staticmethod
+    def _holding_point_xy(flight: Flight):
+        """The ground-frame x/z of this departure's holding point: the end
+        of the taxi out, which is the start of the line-up leg onto the
+        runway. None when the layout never gave one -- a stand-in start or
+        a field without taxi data has nothing positional to prove."""
+        onto = getattr(flight, "line_up", None)
+        if onto is not None and getattr(onto, "points", None):
+            try:
+                pt = onto.points[0]
+                return float(pt[0]), float(pt[1])
+            except (TypeError, IndexError, ValueError):
+                pass
+        taxi = getattr(flight, "taxi", None)
+        if taxi is not None and getattr(taxi, "points", None):
+            try:
+                pt = taxi.points[-1]
+                return float(pt[0]), float(pt[1])
+            except (TypeError, IndexError, ValueError):
+                pass
+        return None
+
     def _may_push(self, flight: Flight) -> bool:
         """Whether this departure's doors are shut, as far as anybody knows."""
         if self.can_push is None:
@@ -169,10 +191,23 @@ class DeparturesMixin:
             return
 
         if phase == "ready":
-            # At the holding point and asking for the runway. What happens
-            # next is not this flight's decision. At an AFIS the call opens
-            # the exchange that gives the runway (``_afis_exchange``), so it
-            # is not made twice.
+            # At the holding point and asking for the runway -- and "at"
+            # is positional, not the taxi object's say-so: a route cut in
+            # two ends its first half at the hold-short taxiway, and a
+            # consumed path reads as arrived while the aeroplane is still
+            # a taxiway short of the bars. Announcing ready from there is
+            # how the live ELLX departures were cleared for takeoff still
+            # taxiing, and the whole sequence ran ahead of the aeroplane.
+            hold = self._holding_point_xy(flight)
+            if hold is not None and self.ground is not None:
+                x, z = self.ground.to_xy(flight.latitude, flight.longitude)
+                import math as _math
+                if _math.hypot(x - hold[0], z - hold[1]) > 150.0:
+                    flight.next_at = now + 4.0
+                    return
+            # What happens next is not this flight's decision. At an AFIS
+            # the call opens the exchange that gives the runway
+            # (``_afis_exchange``), so it is not made twice.
             if not (self.uncontrolled and self.field.afis is not None):
                 self._say(flight, now, "TWR", from_pilot=True,
                           make=lambda p, a, s: p.ready_for_departure(

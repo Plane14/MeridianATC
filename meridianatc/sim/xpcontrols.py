@@ -35,7 +35,10 @@ MODES = {
     "AP_LOC_HOLD": ("nav_status", "NAV", "NAV", "lateral", 1),
     "AP_APR_HOLD": ("approach_status", "approach", "approach", "approach", 1),
     "AP_ALT_HOLD": ("altitude_hold_status", "altitude_hold", "pitch_sync", "vertical", 2),
-    "AP_VS": ("vvi_status", "vertical_speed", "pitch_sync", "vertical", 2),
+    # ``vertical_speed`` is X-Plane's synchronising button: it rewrites the
+    # dial to whatever the VSI happens to be that frame. The FO has already
+    # written the rate it wants flown, so engage the pre-selected dial instead.
+    "AP_VS": ("vvi_status", "vertical_speed_pre_sel", "pitch_sync", "vertical", 2),
     "FLIGHT_LEVEL_CHANGE": ("speed_status", "level_change", "pitch_sync", "vertical", 2),
     "AP_BANK_HOLD": ("roll_status", "wing_leveler", "heading", "lateral", 1),
     "AP_WING_LEVELER": ("roll_status", "wing_leveler", "heading", "lateral", 1),
@@ -43,6 +46,8 @@ MODES = {
 READS = {"control:" + mode[0]: AP + mode[0] for mode in MODES.values()}
 READS["control:autothrottle"] = AP + "autothrottle_enabled"
 READS["control:ap_on"] = AP + "autopilot_on"
+READS["control:fuel_selector_left"] = "sim/cockpit2/fuel/fuel_tank_selector_left"
+READS["control:fuel_selector_right"] = "sim/cockpit2/fuel/fuel_tank_selector_right"
 
 # name: (path, minimum, maximum, scale)
 VARIABLES = {
@@ -51,7 +56,11 @@ VARIABLES = {
     "AUTOPILOT VERTICAL HOLD VAR": (AP + "vvi_dial_fpm", -20000, 20000, 1),
     "AUTOPILOT AIRSPEED HOLD VAR": (AP + "airspeed_dial_kts", 0, 2000, 1),
     "AUTOPILOT MACH HOLD VAR": (AP + "airspeed_dial_kts_mach", 0, 5, 1),
-    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_command_bars_pilot", 0, 1, 1),
+    # The mode switch itself, not merely the command-bar display: the
+    # bars can be visible while the FD mode remains off, and X-Plane's
+    # servos refuse to engage from that state. Zero/one/two is the
+    # cockpit switch's own enum (off / FD / FD plus servos).
+    "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_mode", 0, 2, 1),
 }
 BUGS = {
     "AP_HEADING_BUG_SET_EX1": ("AUTOPILOT HEADING LOCK DIR", 360 / 16384),
@@ -123,6 +132,18 @@ LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
                    "override_mixture", "override_flap_handle",
                    "override_speedbrakes", "override_cowl_flaps")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
+# The input channels each stick override hands to whoever latched it. The
+# rewrite loops (the plugin's per-frame reapplication, the Web API's sticky
+# rebroadcast) must stop re-applying them once the flag is released, or the
+# released pedals stay frozen at the last value the FO wrote.
+DIRECT_HEADING = "sim/flightmodel2/controls/heading_ratio"
+OVERRIDE_CHANNELS = {
+    "override_joystick_heading": ("sim/joystick/yoke_heading_ratio", DIRECT_HEADING),
+    "override_joystick_pitch": ("sim/joystick/yoke_pitch_ratio",),
+    "override_joystick_roll": ("sim/joystick/yoke_roll_ratio",),
+}
+OVERRIDE_CHANNELS["override_joystick"] = tuple(
+    path for paths in list(OVERRIDE_CHANNELS.values()) for path in paths)
 # What each lever override feeds the engine through, per DataRefs.txt:
 # override_throttles -> "use ENGN_thro_use to control them",
 # override_prop_pitch -> "use POINT_pitch_deg_use to edit",
@@ -217,11 +238,31 @@ class XPlaneControls:
         source._dref(OVR + flag, 0)
 
     def _latch_override(self, flag: str) -> None:
+        if flag == "override_artstab" and getattr(self, "_xplane_artstab_flies", False):
+            # A bare-airframe rotorcraft whose gains Meridian wrote itself
+            # WANTS X-Plane's frame-rate loop in the cascade; overriding
+            # artstab here would switch the inner loop back off while the
+            # outer loop believes it exists.
+            return
         self._latched_overrides.add(flag)
         self.source._dref(OVR + flag, 1)
         # Artificial stability is not latched here merely because a
         # joystick axis is: fixed-wing models rarely use it, while the
         # helicopter's cyclic path below takes explicit control of it.
+
+    def enable_xplane_artstab(self) -> None:
+        """Hand the artificial-stability channel back to X-Plane's own loop.
+
+        The default cyclic path overrides artstab because an equipped
+        airframe's augmentation is additive with the FO's own feedback.
+        A bare airframe is the opposite case: the gains Meridian writes
+        are the ONLY frame-rate damping the cascade has, and the override
+        that silences them is the difference between an inner loop and
+        none.
+        """
+        self._xplane_artstab_flies = True
+        self._latched_overrides.discard("override_artstab")
+        self.source._dref(OVR + "override_artstab", 0)
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:
@@ -250,12 +291,35 @@ class XPlaneControls:
             self.source._dref(OVR + flag, 0)
             self._latched_overrides.discard(flag)
 
+    def _lift_fan(self, index):
+        """Whether the engine is a powered-lift airframe's vertical fan
+        rather than a cruise engine. X-Plane models those fans as prop
+        type 7 -- the ALIA-250's acf carries type 7 on the four wing
+        fans and type 0 on the pusher, while the conventional fleet
+        reads 1 (constant-speed turboprop), 0 (fixed pitch) or the
+        rotor types 3/5 -- so the type is the clean discriminator.
+        (The thrust-pitch dataref is not: POINT_pitch_deg reads a flat
+        45 on the King Air's honestly horizontal engines.) The fans
+        share the throttle channel with the pusher, so any aeroplane-mode
+        power application spins them and the airframe leaves the ground
+        vertically at taxi speed -- the live validation ALIA-250 lifted
+        at three knots on breakaway power, pitched over and crashed
+        inverted. There is no vertical-flight mode here, so a lift fan
+        is never given power."""
+        with self.source._lock:
+            prop_type = self.source._values.get(f"prop_type{index}")
+        return prop_type is not None and int(round(float(prop_type))) == 7
+
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where
-        no index is named -- the _all lever writes' match."""
+        no index is named -- the _all lever writes' match. Lift fans
+        stay at zero either way (see _lift_fan)."""
         if index is None:
-            return all(self.source._dref(f"{THRO_USE}[{i}]", ratio)
-                       for i in range(16))
+            return all(self.source._dref(
+                f"{THRO_USE}[{i}]", 0.0 if self._lift_fan(i) else ratio)
+                for i in range(16))
+        if self._lift_fan(index):
+            ratio = 0.0
         return self.source._dref(f"{THRO_USE}[{index}]", ratio)
 
     def _pitch_range(self, index):
@@ -420,6 +484,55 @@ class XPlaneControls:
             self.pending[status] = on, now + 1.0
             return True
 
+    def _guarded_button(self, key, observed, wanted, command) -> bool:
+        """Press a possibly-toggling panel button only when the mode needs it.
+
+        X-Plane labels several autopilot commands ``*_on`` but wires them as
+        the panel button rather than an idempotent setter: a second
+        ``servos_on`` while the servos are already live disconnects them,
+        and ``fdir_on`` pressed in the combined FD+servo mode drops both.
+        The control loop asks every tick while its telemetry catches up, so
+        the readback and a short unconfirmed-command window are the guard.
+        """
+        now = time.monotonic()
+        pending = self.pending.get(key)
+        current = None if observed is None else bool(observed)
+        if pending is not None:
+            pending_want, deadline = pending
+            if current == wanted or now >= deadline:
+                self.pending.pop(key, None)
+            elif pending_want == wanted:
+                return True
+        if current == wanted:
+            return True
+        if not self.source._command(command):
+            return False
+        self.pending[key] = wanted, now + 1.0
+        return True
+
+    def _autopilot_master(self, on: bool) -> bool:
+        if not on:
+            # The full-disconnect command also drops armed modes, so an
+            # already-off servo readback is not proof there is nothing to
+            # disconnect. Unlike the on-button, repeating it cannot engage
+            # anything.
+            return self.source._command(COMMANDS["AUTOPILOT_OFF"])
+        with self.source._lock:
+            observed = self.source._values.get("autopilot_mode")
+        return self._guarded_button(
+            "servos", observed, True, COMMANDS["AUTOPILOT_ON"])
+
+    def _flight_director_on(self) -> bool:
+        with self.source._lock:
+            mode = self.source._values.get("fd_mode")
+        # The cockpit switch is already in either FD-present position.
+        if mode is not None and int(round(mode)) in (1, 2):
+            self.pending.pop("fd_mode", None)
+            return True
+        return self._guarded_button(
+            "fd_mode", 1 if mode is not None and int(round(mode)) in (1, 2) else 0,
+            True, "sim/autopilot/fdir_on")
+
     def _autothrottle(self, mode):
         if self.source._dref(AP + "autothrottle_enabled", mode):
             self.autothrottle = mode, time.monotonic() + 1.0
@@ -439,12 +552,97 @@ class XPlaneControls:
         if unit is not None and str(unit).strip().lower() not in (
                 "", "percent", "number", "bool", "boolean", "position", "ratio"):
             return False
+        if name == "AUTOPILOT VERTICAL HOLD VAR":
+            # The FO's capture shaping slews the demand continuously. Passing
+            # every few-fpm step through is not a pilot flying the thumbwheel:
+            # it is the autopilot's target being twisted under it twenty times
+            # a second, and the stock X-Plane C172 answers with a pitch
+            # oscillation and eventual disconnect. A real selector moves in
+            # coarse steps. Keep the capture direction and every hundred-fpm
+            # step, but do not rewrite the dial for noise between them.
+            try:
+                vs = float(value)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            last = getattr(self, "_vs_dial_written", None)
+            if last is not None:
+                same_side = (vs == 0.0) == (last == 0.0) and (vs >= 0.0) == (last >= 0.0)
+                if same_side and abs(vs - last) < 100.0:
+                    return True
+            mapping = VARIABLES[name]
+            path, minimum, maximum, factor = mapping
+            if not minimum <= vs <= maximum:
+                return False
+            if self.source._dref(path, vs * factor):
+                self._vs_dial_written = vs
+                return True
+            return False
         if name == "GPS DRIVES NAV1":
             return value in (0, 1) and self.source._dref(HSI, 2 if value else 0)
+        if name == "AUTOPILOT FLIGHT DIRECTOR ACTIVE":
+            if value not in (0, 1):
+                return False
+            if value:
+                # The mode dataref is labelled writable, but the running
+                # simulator does not honour the write on the custom light
+                # autopilots; the explicit panel command does. It is still
+                # a button, though, so it is pressed only while the switch
+                # readback says the FD is absent.
+                return self._flight_director_on()
+            return self.source._dref(AP + "flight_director_mode", 0)
         if name == "AUTOPILOT MASTER":
-            return value in (0, 1) and self.send("AUTOPILOT_ON" if value else "AUTOPILOT_OFF", 0)
+            return value in (0, 1) and self._autopilot_master(bool(value))
         if name == "AUTOPILOT THROTTLE ARM":
             return value in (0, 1) and (self._arm_autothrottle() if value else self._autothrottle(-1))
+        if name.startswith("FUEL TANK SELECTOR:"):
+            try:
+                index = int(name.rsplit(":", 1)[1]) - 1
+            except ValueError:
+                return False
+            if not (0 <= index < 16):
+                return False
+            # The cockpit2 selector datarefs are labelled writable but
+            # the fuel system re-derives them every frame, so writes
+            # silently vanish -- the live Baron cranked a full day of
+            # attempts with the selector physically closed, fuel flow
+            # exactly zero, because this SimConnect variable used to
+            # fall through unhandled. The panel commands do move the
+            # lever: the live probe opened both sides with them and the
+            # engines fired within one crank window.
+            side = ("sim/cockpit2/fuel/fuel_tank_selector_left",
+                    "sim/cockpit2/fuel/fuel_tank_selector_right")[index % 2] \
+                if getattr(self.source, "_values", None) is not None else None
+            current = 0
+            if side:
+                with self.source._lock:
+                    current = int(self.source._values.get(side, 0) or 0)
+            if value:
+                # Fire the asked side's command unconditionally: a
+                # click at the detent already selected is absorbed
+                # (verified live: repeated firing held the position),
+                # so the re-asks a tank switch depends on are safe,
+                # while a closed selector opens and a wrong-side
+                # selection corrects. SimConnect's positions are
+                # 1 all, 2 left, 3 right.
+                if int(value) == 3:
+                    return self.source._command("sim/fuel/fuel_selector_rgt")
+                if int(value) == 1:
+                    # The UDP command write cannot know whether the
+                    # airframe carries ALL/BOTH, so both go out in
+                    # order: the left detent opens every feeding
+                    # selector, and where ALL exists it answers last
+                    # and wins -- exactly what a both-tanks checklist
+                    # means, harmless where it does not exist. The
+                    # verdict is the feeding click's, not the optional
+                    # one's: an airframe without ALL has not failed
+                    # the write.
+                    ok = self.source._command("sim/fuel/fuel_selector_lft")
+                    self.source._command("sim/fuel/fuel_selector_all")
+                    return ok
+                return self.source._command("sim/fuel/fuel_selector_lft")
+            if not current:
+                return True
+            return self.source._command("sim/fuel/fuel_selector_off")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1
@@ -452,6 +650,11 @@ class XPlaneControls:
                 return False
             if not (0 <= index < 16 and 0 <= value <= 100):
                 return False
+            if self._lift_fan(index):
+                # The fan's lever stays at zero with its fan (see
+                # _lift_fan); the cockpit lever is the visible half of
+                # the same write.
+                value = 0.0
             self._latch_override("override_throttles")
             ok = self.source._dref(f"{THROTTLE}[{index}]", value / 100)
             # The override moves the engine's input from the lever to
@@ -491,6 +694,16 @@ class XPlaneControls:
                     return False
                 if not (0 <= index < 16 and 0 <= value <= 100):
                     return False
+                if path == ACT + "prop_ratio":
+                    with self.source._lock:
+                        prop_type = self.source._values.get(f"prop_type{index}")
+                    if prop_type is not None and int(round(prop_type)) == 0:
+                        # A fixed-pitch propeller has no rpm lever and no
+                        # governor for the override to replace. Latching
+                        # override_prop_pitch on the stock C172 turns its
+                        # structural blade angle into a software-controlled
+                        # one and the aeroplane cannot make takeoff power.
+                        return True
                 if flag:
                     self._latch_override(flag)
                 ok = self.source._dref(f"{path}[{index}]", value / 100)
@@ -599,16 +812,19 @@ class XPlaneControls:
             if "HEADING" in variable:
                 value %= 360
             return self.set_variable(variable, value)
+        if name in ("AUTOPILOT_ON", "AUTOPILOT_OFF"):
+            return self._autopilot_master(name == "AUTOPILOT_ON")
         if name == "PARKING_BRAKE_SET" and value in (0.0, 1.0):
-            # X-Plane 12.2's brake model is hydraulic on some aircraft:
-            # writing the legacy ratio can fight the pressure-holding
-            # valve. The documented command sequences pressure and the
-            # valve correctly; the legacy write remains only for old
-            # simulators that predate those commands.
-            if source.version is None or source.version >= 120200:
-                return source._command(
-                    "sim/flight_controls/park_brake_set" if value
-                    else "sim/flight_controls/park_brake_release")
+            # X-Plane 12.2's brake model is hydraulic on some aircraft,
+            # and on a trapped-pressure system the park_brake_set /
+            # release commands are dead letters: probed live on the 12.4.4
+            # Baron, neither the commands nor a write of the legacy
+            # ratio ever released a brake the accumulator was holding --
+            # the aeroplane then taxied at 60-80% throttle fighting its
+            # own brakes and cooked the cylinders past redline. The
+            # cockpit2 ratio, written directly, engages and releases
+            # cleanly every time, pressure or no; that is the write the
+            # commands were preferred over, and the preference was wrong.
             return source.set_variable("BRAKE PARKING POSITION", value)
         if name in ("PITOT_HEAT_ON", "PITOT_HEAT_OFF"):
             # The single heat event is the checklist's "the pitot heat",
@@ -650,7 +866,7 @@ class XPlaneControls:
             self._latch_override("override_joystick_heading")
             self._latch_override("override_artstab")
             stick = source._dref(JSTICK + "yoke_heading_ratio", ratio)
-            direct = source._dref("sim/flightmodel2/controls/heading_ratio", ratio)
+            direct = source._dref(DIRECT_HEADING, ratio)
             return stick and direct
         if name in AXES:
             axis, flag = AXES[name]
@@ -658,6 +874,16 @@ class XPlaneControls:
             # Latch the override first: a packet that writes the ratio
             # without it loses to the pilot's hardware the same frame.
             self._latch_override(flag)
+            if "RUDDER" in name:
+                # The heading axis is the one channel the roll cannot
+                # lose: the joystick path alone leaves the flight
+                # model's own clipping and the hardware mixer in the
+                # way, and the live Baron's pedals never answered at
+                # speed. The flight model's own channel is written with
+                # it exactly as the rotorcraft tail rotor already is.
+                stick = source._dref(JSTICK + axis, ratio)
+                direct = source._dref(DIRECT_HEADING, ratio)
+                return stick or direct
             if name.startswith("AXIS_CYCLIC"):
                 # The stock S76's stability augmentation is additive rather
                 # than transparent: a measured +0.5 cyclic input became
@@ -706,6 +932,7 @@ class XPlaneControls:
             # the pilot's hardware happens to be sitting.
             for axis in {axis for axis, _flag in AXES.values()}:
                 source._dref(JSTICK + axis, 0.0)
+            source._dref(DIRECT_HEADING, 0.0)
             for path in STEER_DREFS:
                 source._dref(path, 0.0)
             for path in BRAKES.values():

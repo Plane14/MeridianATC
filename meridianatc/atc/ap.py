@@ -100,11 +100,6 @@ class FlightDirector:
             return None
         return values.get("alias:" + attr)
 
-    def _colimata_path(self, attr: str) -> str:
-        from ..sim.models import XP_READ_ALIASES
-        entry = XP_READ_ALIASES.get("colimata_concorde", {}).get(attr)
-        return entry[0] if entry else ""
-
     def _engine_slots(self) -> range:
         """1-based engine slots: at least 4 (legacy multi-engine), up to max_engines."""
         cap = getattr(getattr(self.sim, "capabilities", None), "max_engines", 16) or 16
@@ -227,8 +222,15 @@ class FlightDirector:
             res = adapter.autopilot(on)
             if res is not None:
                 return res
+        if on:
+            # X-Plane's servos refuse to engage while its flight-director
+            # mode is fully off; the FD is the mode's prerequisite, not a
+            # cosmetic pair of bars. On the other sims this is the normal
+            # engagement state as well.
+            self.flight_director(True)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_AP_1", "AUTOPILOT_AP*")
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
-        return ok or self.send(b"AP_MASTER", 0)
+        return ie or ok or self.send(b"AP_MASTER", 0)
 
     def flight_director(self, on: bool = True) -> bool:
         """The flight director, set rather than toggled where a variable
@@ -238,11 +240,13 @@ class FlightDirector:
             res = adapter.flight_director(on)
             if res is not None:
                 return res
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_FD_1_MODE", "AUTOPILOT_FD*")
         ok = self.write("AUTOPILOT FLIGHT DIRECTOR ACTIVE", 1.0 if on else 0.0)
-        return ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
+        return ie or ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
 
     def yaw_damper(self, on: bool = True) -> bool:
-        return self.send(b"YAW_DAMPER_ON" if on else b"YAW_DAMPER_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_YD_BUTTON")
+        return ie or self.send(b"YAW_DAMPER_ON" if on else b"YAW_DAMPER_OFF", 0)
 
     # -- lateral -----------------------------------------------------------
 
@@ -268,9 +272,11 @@ class FlightDirector:
             res = adapter.heading(degrees)
             if res is not None:
                 return bool(res)
+        ie_bug = self._ie(degrees % 360.0, "AUTOPILOT_HEADING")
+        ie_hold = self._ie(1.0, "AUTOPILOT_HEADING_MODE")
         ok = self.heading_bug(degrees)
         self.send(b"AP_HDG_HOLD_ON", 0)
-        return ok
+        return ok or ie_bug or ie_hold
 
     def nav(self, on: bool = True) -> bool:
         """NAV1 lateral guidance: the flight plan, legs and all. A NAV
@@ -284,7 +290,8 @@ class FlightDirector:
             res = adapter.nav(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_NAV_MODE")
+        return ie or self.send(b"AP_NAV1_HOLD_ON" if on else b"AP_NAV1_HOLD_OFF", 0)
 
     def nav_source(self, index: int = 1) -> bool:
         """Which NAV receiver the holds follow (1 or 2)."""
@@ -314,6 +321,7 @@ class FlightDirector:
             res = adapter.altitude(feet)
             if res is not None:
                 return bool(res)
+        self._ie(float(feet), "AUTOPILOT_ALTITUDE")
         self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
         return True
 
@@ -323,7 +331,8 @@ class FlightDirector:
             res = adapter.alt_hold(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_ALTITUDE_BUTTON")
+        return ie or self.send(b"AP_ALT_HOLD_ON" if on else b"AP_ALT_HOLD_OFF", 0)
 
     def vertical_speed(self, fpm: float) -> bool:
         """A vertical-speed command, feet a minute."""
@@ -332,6 +341,7 @@ class FlightDirector:
             res = adapter.vertical_speed(fpm)
             if res is not None:
                 return bool(res)
+        self._ie(float(fpm), "AUTOPILOT_VERTICALSPEED")
         self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
         return True
 
@@ -341,7 +351,8 @@ class FlightDirector:
             res = adapter.vs_hold(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_VS_MODE")
+        return ie or self.send(b"AP_VS_ON" if on else b"AP_VS_OFF", 0)
 
     def level_change(self, on: bool = True) -> bool:
         """The managed climb/descent: power for the profile, airspeed held."""
@@ -350,9 +361,10 @@ class FlightDirector:
             res = adapter.level_change(on)
             if res is not None:
                 return bool(res)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_FLC_BUTTON")
         name = (b"FLIGHT_LEVEL_CHANGE_ON" if on
                 else b"FLIGHT_LEVEL_CHANGE_OFF")
-        return self.send(name, 0)
+        return ie or self.send(name, 0)
 
     def att_hold(self, on: bool = True) -> bool:
         """Wing leveler with pitch hold: wings level, attitude kept."""
@@ -381,6 +393,7 @@ class FlightDirector:
             res = adapter.speed(knots)
             if res is not None:
                 return bool(res)
+        self._ie(float(knots), "AUTOPILOT_SPEED")
         if abs(knots - round(knots)) > 0.05:
             ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
             if not ok:
@@ -401,7 +414,8 @@ class FlightDirector:
             controls = getattr(self.sim, "_controls", None)
             if controls is not None and hasattr(controls, "release_override"):
                 controls.release_override("override_throttles")
-        return self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_SPEEDMACH_MODE")
+        return ie or self.send(b"AP_AIRSPEED_ON" if on else b"AP_AIRSPEED_OFF", 0)
 
     def mach_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
@@ -423,7 +437,8 @@ class FlightDirector:
             res = adapter.localizer(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_NAV_MODE")
+        return ie or self.send(b"AP_LOC_HOLD_ON" if on else b"AP_LOC_HOLD_OFF", 0)
 
     def approach(self, on: bool = True) -> bool:
         """LOC and glideslope together, armed or engaged."""
@@ -436,7 +451,8 @@ class FlightDirector:
             res = adapter.approach(on)
             if res is not None:
                 return bool(res)
-        return self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
+        ie = self._ie(1.0 if on else 0.0, "AUTOPILOT_APPROACH_BUTTON")
+        return ie or self.send(b"AP_APR_HOLD_ON" if on else b"AP_APR_HOLD_OFF", 0)
 
     # -- takeoff and go-around power ---------------------------------------
 
@@ -499,7 +515,16 @@ class FlightDirector:
             if res is not None:
                 return bool(res)
         slots = self._engine_slots()
-        ok = False
+        ie = False
+        for engine in slots:
+            # Verified live on the C90GTX: percent domain, but the bottom
+            # of the travel is beta/reverse -- inputs 0..4 drive the lever
+            # negative, 6..15 is the idle plateau, 20+ the forward range.
+            # Map 0..1 onto 10..100 so an idle write sits in the plateau.
+            if self._ie(10.0 + position * 90.0,
+                        f"C90_IE_THROTTLE_LEVER_{engine}"):
+                ie = True
+        ok = ie
         for engine in slots:
             name = f"GENERAL ENG THROTTLE LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
@@ -509,7 +534,15 @@ class FlightDirector:
             return True
         value = int(round(position * 16383.0))
         ok = self.send(b"THROTTLE_SET", value)
+        # The plain per-engine events before the axis family: live probing
+        # on MSFS 2024's native aircraft showed the AXIS_THROTTLE events
+        # silently dead there -- the lever never moved -- while
+        # THROTTLE1_SET drives it. Fire-and-forget means a dead event
+        # still "sends", so the order is the whole fix.
         axis = int(round(-16383.0 + position * 32766.0))
+        for engine in slots:
+            if self.send(f"THROTTLE{engine}_SET".encode(), value):
+                ok = True
         for engine in slots:
             if self.send(f"AXIS_THROTTLE{engine}_SET".encode(), axis):
                 ok = True
@@ -519,7 +552,11 @@ class FlightDirector:
         """The propeller levers, 0..1 of travel: 0 feathered, 1 full forward."""
         position = max(0.0, min(1.0, position))
         slots = self._engine_slots()
-        ok = False
+        ie = False
+        for engine in slots:
+            if self._ie(position, f"ENGINE_PROPELLER_{engine}"):
+                ie = True
+        ok = ie
         for engine in slots:
             name = f"GENERAL ENG PROPELLER LEVER POSITION:{engine}"
             if self.write(name, position, unit="Percent over 100") \
@@ -559,6 +596,14 @@ class FlightDirector:
         """The condition levers, as stops: 0 cut-off, 1 low idle, 2 high idle."""
         detent = max(0.0, min(2.0, float(detent)))
         slots = self._engine_slots()
+        ie = False
+        for engine in slots:
+            # Verified live: the input event's domain is the raw detent
+            # 0/1/2 (clamped at 2.0), matching our own convention.
+            if self._ie(detent, f"FUEL_{engine}_CONDITION_LEVER"):
+                ie = True
+        if ie:
+            return True
         ok = False
         for engine in slots:
             name = f"TURB ENG CONDITION LEVER POSITION:{engine}"
@@ -588,6 +633,23 @@ class FlightDirector:
         a 4 Hz loop would keep re-flooring the levers."""
         return self.once("takeoff_power", b"THROTTLE_FULL", 0)
 
+    def _ie(self, value: float, *patterns: str) -> bool:
+        """Write an aircraft-published MSFS input event, when there is one.
+
+        MSFS 2024's native modular aircraft ignore most of the legacy
+        event/simvar surface -- live probing on the default C90GTX showed
+        the lights, mixture and axis-control events all silently dead --
+        and publish their cockpit controls as ``B:`` input events instead.
+        Where the aircraft publishes one, it is the write that actually
+        lands. Where it publishes nothing -- every legacy aircraft -- the
+        answer is False and the caller's own path carries on.
+        """
+        from ..sim.input_events import find_input_event, write_input_event
+        event = find_input_event(self, *patterns)
+        if not event:
+            return False
+        return write_input_event(self, event, value)
+
     # -- flight controls, for the moments the AP cannot fly -----------------
 
     def aileron(self, position: float, immediate: bool = False) -> bool:
@@ -604,8 +666,16 @@ class FlightDirector:
 
     def rudder(self, position: float, immediate: bool = False) -> bool:
         """-1 full left .. +1 full right; ignored where gyro controls
-        are enabled, which is the pilot's own business then."""
-        return self.send(b"AXIS_RUDDER_SET",
+        are enabled, which is the pilot's own business then.
+
+        RUDDER_SET, not the axis variant: live probing on MSFS 2024's
+        native aircraft (the default C90GTI at Malaga, December 2026)
+        showed every AXIS_* control event silently dead there -- aileron,
+        elevator and rudder positions never moved -- while the plain
+        *_SET events drive the surfaces. A roll steered through a dead
+        event is the takeoff that weathercocked off the side of the
+        runway at ninety knots without a single correction landing."""
+        return self.send(b"RUDDER_SET",
                          _axis(self._slewing(b"RUDDER", position,
                                              immediate=immediate)))
 
@@ -676,7 +746,15 @@ class FlightDirector:
             self._axis_pos[axis] = 0.0
             self._axis_at[axis] = now
         ok = self.send(b"CENTER_AILER_RUDDER", 0)
-        self.send(b"ELEVATOR_SET", 0)
+        centres_pitch = bool(getattr(
+            self.sim, "center_event_centres_elevator", False))
+        if not ok or not centres_pitch:
+            # X-Plane's translated centre event already zeroes and releases
+            # the stick axes; sending the elevator there relatches its pitch
+            # override frozen at zero. MSFS's own CENTER_AILER_RUDDER is
+            # documented as ailerons and rudder only, so it still owes the
+            # elevator its explicit centre.
+            self.send(b"ELEVATOR_SET", 0)
         return ok
 
     # -- configuration ------------------------------------------------------
@@ -689,6 +767,11 @@ class FlightDirector:
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
+        ie = False  # HANDLING_FLAPS probed inert at every value on the
+        # C90GTX; succeeding fire-and-forget it would shadow the working
+        # legacy step events below.
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.flaps(position)
@@ -707,7 +790,8 @@ class FlightDirector:
             res = adapter.gear(down)
             if res is not None:
                 return res
-        return self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
+        ie = self._ie(1.0 if down else 0.0, "LANDING_GEAR_GEAR")
+        return ie or self.send(b"GEAR_DOWN" if down else b"GEAR_UP", 0)
 
     def gear_set(self, position: float) -> bool:
         """``GEAR_SET`` takes 0 up or 1 down, not an axis value: the old
@@ -784,6 +868,9 @@ class FlightDirector:
     # -- ground --------------------------------------------------------------
 
     def parking_brake(self, on: bool) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LANDING_GEAR_PARKINGBRAKE")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.parking_brake(on)
@@ -815,10 +902,19 @@ class FlightDirector:
         """
         left_pos = max(0.0, min(1.0, left_pos))
         right_pos = max(0.0, min(1.0, right_pos))
-        left = self.send(b"AXIS_LEFT_BRAKE_SET",
-                         int(round(-16383.0 + left_pos * 32766.0)))
-        right = self.send(b"AXIS_RIGHT_BRAKE_SET",
-                          int(round(-16383.0 + right_pos * 32766.0)))
+        # The position simvars first: MSFS 2024's native aircraft ignore
+        # the AXIS brake events entirely -- live probing showed the pedal
+        # positions never moving for them, while writing BRAKE LEFT/RIGHT
+        # POSITION lands. Fire-and-forget means the dead events still
+        # "send", so without the simvar path the step fallback below
+        # never fired either and the aeroplane had no toe brakes at all.
+        left = self.write("BRAKE LEFT POSITION", left_pos)             or self.write("BRAKE LEFT POSITION", left_pos * 100.0)
+        right = self.write("BRAKE RIGHT POSITION", right_pos)             or self.write("BRAKE RIGHT POSITION", right_pos * 100.0)
+        if not (left or right):
+            left = self.send(b"AXIS_LEFT_BRAKE_SET",
+                             int(round(-16383.0 + left_pos * 32766.0)))
+            right = self.send(b"AXIS_RIGHT_BRAKE_SET",
+                              int(round(-16383.0 + right_pos * 32766.0)))
         if not (left or right):
             # No absolute brake axes: a hold can still be asked for by
             # stepping, which is better than rolling through the stop.
@@ -894,6 +990,9 @@ class FlightDirector:
     def battery(self, on: bool = True) -> bool:
         """Every battery, the all-units setter first so a second bus
         is not left dead where the model has one."""
+        ie = self._ie(1.0 if on else 0.0, "ELECTRICAL_BATTERY*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.batteries(on)
@@ -903,10 +1002,16 @@ class FlightDirector:
         return self.send(b"BATTERY1_SET", 1 if on else 0) or ok
 
     def avionics(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "ELECTRICAL_AVIONICS*")
+        if ie:
+            return True
         return self.send(b"AVIONICS_MASTER_SET", 1 if on else 0)
 
     def pitot_heat(self, on: bool = True) -> bool:
         """Every pitot/probe heat switch, not only the pilot-side one."""
+        ie = self._ie(1.0 if on else 0.0, "DEICE_PITOT*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.pitot_heat(on)
@@ -929,6 +1034,9 @@ class FlightDirector:
             state = getattr(self.sim, "_state", None)
             if state is not None and hasattr(state, "seatbelt_sign"):
                 current_on = bool(state.seatbelt_sign)
+        if self._ie(1.0 if on else 0.0, "INSTRUMENT_CARSWITCH_IE_SEATBELTFSB",
+                    "SAFETY_SEATBELT*"):
+            return True
         if self.write("CABIN SEATBELTS ALERT SWITCH", 1.0 if on else 0.0):
             return True
         if current_on is not None and bool(current_on) == bool(on):
@@ -954,6 +1062,9 @@ class FlightDirector:
         return self.send(root + (b"_ON" if on else b"_OFF"), 0) or ok
 
     def beacon(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_BEACON*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("beacon", on)
@@ -962,6 +1073,9 @@ class FlightDirector:
         return self._light("LIGHT BEACON", b"BEACON_LIGHTS", on)
 
     def nav_lights(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_NAV*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("nav", on)
@@ -970,6 +1084,9 @@ class FlightDirector:
         return self._light("LIGHT NAV", b"NAV_LIGHTS", on)
 
     def strobes(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_STROBE*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("strobe", on)
@@ -978,6 +1095,9 @@ class FlightDirector:
         return self._light("LIGHT STROBE", b"STROBES", on)
 
     def taxi_light(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_TAXI*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("taxi", on)
@@ -986,6 +1106,9 @@ class FlightDirector:
         return self._light("LIGHT TAXI", b"TAXI_LIGHTS", on)
 
     def landing_light(self, on: bool = True) -> bool:
+        ie = self._ie(1.0 if on else 0.0, "LIGHTING_LANDING*")
+        if ie:
+            return True
         adapter = self._adapter
         if adapter is not None:
             res = adapter.exterior_light("landing", on)
@@ -1070,7 +1193,8 @@ class FlightDirector:
         return self.send(b"KOHLSMAN_SET", int(round(hpa * 16.0)))
 
     def starter(self, on: bool = True, engine: int = 1) -> bool:
-        return self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
+        ie = self._ie(1.0 if on else 0.0, f"ENGINE_STARTER_IGNITION_{engine}")
+        return ie or self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
 
     def all_starters(self, on: bool = True) -> bool:
         """Every engine's starter, explicit per-engine SET forms across all slots."""

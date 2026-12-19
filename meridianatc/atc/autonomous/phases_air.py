@@ -16,10 +16,50 @@ from ._shared import (
 
 
 class PhasesAirMixin:
+    # Off the pavement the runway intercept is a recovery, not a final
+    # approach: pick a point close ahead and walk back at the speed a
+    # stopped nosewheel can still answer. On the planner's paved
+    # connector this cap does not apply -- that path is the plan, not
+    # an excursion.
+    RUNWAY_REJOIN_LOOKAHEAD_M = 35.0
+    RUNWAY_REJOIN_KT = 4.0
+
+    def _lineup_alignment(self, state, course: float,
+                          lookahead_m: float) -> tuple[dict, bool]:
+        """Centreline geometry for a line-up manoeuvre.
+
+        Outside the strip the ordinary speed-scaled lookahead is too far
+        ahead: twenty metres of offset becomes a few degrees of rejoin,
+        which is how an aeroplane parallels the runway in the grass for
+        hundreds of metres. Recompute the same geometry against a short
+        paved-width recovery point whenever the tyres are outside the
+        edge. The offset/along figures themselves do not depend on the
+        lookahead, so the rest of the phase keeps one geometry truth.
+        """
+        err = auto_nav.align(state.latitude, state.longitude,
+                             self.state.runway_lat, self.state.runway_lon,
+                             course, lookahead_m=lookahead_m)
+        off_pavement = abs(err["offset_m"]) > self._runway_half_m()
+        if off_pavement:
+            err = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon, course,
+                lookahead_m=self.RUNWAY_REJOIN_LOOKAHEAD_M)
+        return err, off_pavement
+
     def _phase_line_up(self, state, now: float) -> None:
         """Line up on runway and prepare for takeoff."""
         d = self.director
         sub = self.state.sub or "align"
+
+        if getattr(state, "parking_brake", False):
+            # However the aeroplane arrived at the hold -- a chain that
+            # began at an intersection with no taxi behind it, a release
+            # some model never took -- the strip is not entered with
+            # the brake set. The no-sim C750 rolled for the line-up with
+            # the parking brake still holding it in place, because the
+            # release lived at taxi start and there had been no taxi.
+            d.parking_brake(False)
 
         if not getattr(state, "taxi_light", False):
             d.taxi_light(True)
@@ -55,11 +95,25 @@ class PhasesAirMixin:
                                "autonomous.wrong_pavement")
                 return
             self.state.wrong_pavement_said = False
+            # The occupancy holds belong to an aeroplane still short of
+            # the bars. Once the tyres are on the pavement the situation
+            # is reversed: a crew caught mid-turn on the active runway
+            # expedites the line-up and gets rolling, because standing
+            # still on the strip IS the incursion. The live Baron at
+            # ELLX froze at 74 degrees off the runway heading for a
+            # quarter of an hour exactly here -- every busy-traffic tick
+            # the blocked check stopped it (parking brake set), every
+            # gap the capture released it and powered up, and the
+            # alternating fight parked the airframe on the runway for
+            # ever.
+            pre_err, _pre_off = self._lineup_alignment(
+                state, self.state.runway_heading, 30.0)
+            on_the_pavement = abs(pre_err["offset_m"])                 <= self._runway_half_m() + 2.0 and pre_err["along_m"] > -60.0
             # Somebody on the strip the aeroplane is cleared onto: wait
             # where the hold is rather than drive on behind them. A
             # departure rolling frees the strip in seconds; an arrival
             # rolling out is gone by the time the lineup is steered.
-            if self._runway_blocked():
+            if not on_the_pavement and self._runway_blocked():
                 self._stop(state)
                 return
             # "Line up and wait" is not the takeoff word: the arrival it
@@ -67,9 +121,42 @@ class PhasesAirMixin:
             # to the occupancy check above. The bars are held until its
             # final is no longer landing inside the window; once it is
             # on the pavement the blocked check owns it again.
-            if not self.session.cleared_takeoff and self._runway_inbound():
+            if not on_the_pavement and not self.session.cleared_takeoff                     and self._runway_inbound():
                 self._stop(state)
                 return
+            # "Behind the landing traffic, line up behind" is a
+            # conditional clearance: the strip may not be entered until
+            # the named traffic has landed and gone, and judging that
+            # moment is the crew's own job -- no further word comes.
+            # The bars are therefore held while the landing sequence
+            # still owns the strip: an arrival in the final cone out to
+            # eight miles or anything on the pavement. Once the traffic
+            # is down and clear the conditional has matured and the
+            # line-up proceeds on its own. The live C90GTI at Malaga
+            # rolled onto runway 31 thirty-six seconds after the
+            # conditional word with the landing traffic still on the
+            # final -- a genuine incursion the tower quite correctly
+            # called out, and it sent an Airbus around behind us.
+            if not on_the_pavement                     and getattr(self.session, "conditional_lineup_behind", ""):
+                hold = self._runway_blocked()
+                if not hold:
+                    try:
+                        from .. import occupancy
+                        session = self.session
+                        airport = getattr(session, "departure", None) \
+                            or self._get_current_airport()
+                        name = getattr(session, "departure_runway", "") \
+                            or (self.state.runway_key[1]
+                                if self.state.runway_key else "")
+                        if airport is not None and name:
+                            hold = bool(occupancy.on_final(
+                                self.navdb, airport, name,
+                                self._surface_contacts(), within_nm=8.0))
+                    except Exception:
+                        hold = True
+                if hold:
+                    self._stop(state)
+                    return
             # Taxi onto the centreline and align with the runway heading.
             # ``align`` says how far off the extended centreline the
             # aeroplane is and the heading that puts it back on; steering
@@ -86,10 +173,8 @@ class PhasesAirMixin:
             lineup_look_m = max(30.0, min(
                 120.0, float(getattr(state, "ground_speed_kt", 0.0)
                              or 0.0) * 12.0))
-            err = auto_nav.align(state.latitude, state.longitude,
-                                 self.state.runway_lat, self.state.runway_lon,
-                                 self.state.runway_heading,
-                                 lookahead_m=lineup_look_m)
+            err, off_pavement = self._lineup_alignment(
+                state, self.state.runway_heading, lineup_look_m)
             hdg_err = abs((self.state.runway_heading
                             - (state.heading_true or 0.0) + 540.0)
                            % 360.0 - 180.0)
@@ -116,6 +201,70 @@ class PhasesAirMixin:
             # on the connector, and neither the intercept below nor a
             # backtrack's reciprocal heading is the way there.
             lineup = list(getattr(self.session, "lineup_path", None) or [])
+            lineup_is_synth = False
+            taxi_route = list(getattr(self.session, "taxi_path", None) or [])
+            # The paint is lazy in exactly the way the taxi continuation
+            # is live: while the route to the bars is still being flown
+            # there is nothing to lead in from -- the lead-in starts
+            # where the taxiway ends. A hold short fifty metres off the
+            # paint with the route already complete has no route left
+            # to prefer, whatever the distance: the paint is for him.
+            route_live = False
+            if len(taxi_route) >= 2 \
+                    and abs(auto_nav.align(
+                        *taxi_route[-1], self.state.runway_lat,
+                        self.state.runway_lon,
+                        self.state.runway_heading)["offset_m"]) > 15.0:
+                at = min(getattr(self, "_taxi_progress", 0),
+                         len(taxi_route) - 2)
+                probe = auto_nav.path_steering(
+                    state.latitude, state.longitude, taxi_route[at:],
+                    lookahead_m=30.0)
+                route_live = bool(probe
+                                  and probe.get("heading") is not None
+                                  and not probe.get("done"))
+            far_with_a_route = route_live \
+                and abs(err["offset_m"]) > 40.0
+            if not lineup and far_with_a_route                     and getattr(self, "_lineup_synth", None) is None                     and not getattr(self, "_paint_wait_logged", False):
+                self._paint_wait_logged = True
+                log.info("lineup paint waiting: off %.0f route_live %s",
+                         err["offset_m"], route_live)
+            if not lineup and not far_with_a_route:
+                # No paved connector in the plan -- an intersection
+                # joining the runway straight off the taxiway. Painted
+                # only once the taxi route is behind: cleared while
+                # still on the parallel, the way to the bars is the
+                # taxiway -- the lead-in starts where it is used. The free
+                # capture that then steered this phase hunted the moving
+                # intercept geometry in circles (the live Baron at
+                # India, four minutes cancelled off the runway twice),
+                # because a capture whose references recompute from the
+                # aircraft's own swinging position is not a capture at
+                # all. A real crew neither computes nor needs one: they
+                # follow the painted lead-in onto the centreline. Paint
+                # it once, at entry, from fixed geometry: a run-in from
+                # where the aeroplane sits to the centreline far enough
+                # ahead for a deliberate intercept, then a straight
+                # final segment to square away on. The taxi pursuit
+                # already flies paths well; the line-up is a path.
+                synth = getattr(self, "_lineup_synth", None)
+                if synth is None:
+                    intercept_m = max(40.0, abs(err["offset_m"]) * 1.5)
+                    rwy_hdg = float(self.state.runway_heading or 0.0)
+                    base = max(0.0, err["along_m"])
+                    join = auto_nav.project(
+                        self.state.runway_lat, self.state.runway_lon,
+                        rwy_hdg, (base + intercept_m) / 1852.0)
+                    down = auto_nav.project(
+                        self.state.runway_lat, self.state.runway_lon,
+                        rwy_hdg, (base + intercept_m + 60.0) / 1852.0)
+                    synth = [(state.latitude, state.longitude),
+                             join, down]
+                    self._lineup_synth = synth
+                    log.info("lineup paint: off %.0f along %.0f intercept %.0f",
+                             err["offset_m"], err["along_m"], intercept_m)
+                lineup = list(synth)
+                lineup_is_synth = True
             on_path = False
             if len(lineup) >= 2:
                 # The walk only moves forward, the way the taxi pursuit
@@ -138,7 +287,19 @@ class PhasesAirMixin:
                     lineup[-1][0], lineup[-1][1],
                     self.state.runway_lat, self.state.runway_lon,
                     self.state.runway_heading)["along_m"]
-                if err["along_m"] > end_along + 20.0:
+                near_start = auto_nav.haversine_nm(
+                    state.latitude, state.longitude,
+                    lineup[0][0], lineup[0][1]) * 1852.0 < 100.0
+                if err["along_m"] > end_along + 20.0 and not near_start:
+                    # ...but never an aeroplane still at the path's own
+                    # start. The hold short stands where the connector
+                    # begins, and a taxiway joining at an angle projects
+                    # its waiting point past the connector's end on the
+                    # centreline however little runway it has ever
+                    # touched -- the live Baron at India projected
+                    # ninety metres past from the bars, latched this
+                    # done the moment the line-up opened, and the paved
+                    # way in was never walked at all.
                     self._lineup_done = True
                 at = min(getattr(self, "_lineup_progress", 0),
                          len(lineup) - 2)
@@ -162,9 +323,31 @@ class PhasesAirMixin:
                     paved = auto_nav.path_steering(
                         state.latitude, state.longitude, lineup[at:],
                         lookahead_m=lookahead)
+                walk_key = (round(lineup[0][0], 5), round(lineup[0][1], 5),
+                            len(lineup), lineup_is_synth)
+                if getattr(self, "_walk_logged_on", None) != walk_key:
+                    self._walk_logged_on = walk_key
+                    log.info(
+                        "lineup walk: n %d synth %s hdg %s xt %s done %s "
+                        "along %.0f endalong %.0f ld %s",
+                        len(lineup), lineup_is_synth,
+                        paved.get("heading") if paved else None,
+                        round(paved.get("cross_track_m") or 0.0, 1)
+                        if paved else None,
+                        paved.get("done") if paved else None,
+                        err["along_m"], end_along,
+                        getattr(self, "_lineup_done", False))
+                handoff_ready = False
+                if paved is not None and paved.get("done"):
+                    runway_heading = float(
+                        getattr(self.state, "runway_heading", 0.0) or 0.0)
+                    heading_gap = abs((runway_heading - float(
+                        getattr(state, "heading_true", 0.0) or 0.0)
+                        + 540.0) % 360.0 - 180.0)
+                    handoff_ready = heading_gap <= 45.0
                 if paved is not None \
                         and paved.get("heading") is not None \
-                        and not paved.get("done") \
+                        and not handoff_ready \
                         and abs(paved.get("cross_track_m") or 0.0) <= 60.0:
                     # A pivot is not progress along the path. While the
                     # nose is still far from the leg, nearest-point picking
@@ -192,15 +375,43 @@ class PhasesAirMixin:
                     # recovery pointed up the connector; the pursuit
                     # answer above still owns progress and remaining
                     # distance.
+                    # ``nearest`` is relative to the sliced path. Using the
+                    # slice base for the tracked leg left the aeroplane on
+                    # the perpendicular connector heading after the pursuit
+                    # had reached the down-runway leg; with the connector's
+                    # end only forty metres past the pavement, the endpoint's
+                    # fifty-metre "done" radius then abandoned the path in
+                    # the middle of the turn. Track the leg the pursuit is
+                    # actually on, and keep that guidance through the radius.
+                    leg_index = min(at + int(paved.get("nearest") or 0),
+                                    len(lineup) - 2)
                     leg_hdg = auto_nav.bearing_deg(
-                        lineup[at][0], lineup[at][1],
-                        lineup[at + 1][0], lineup[at + 1][1])
+                        lineup[leg_index][0], lineup[leg_index][1],
+                        lineup[leg_index + 1][0], lineup[leg_index + 1][1])
                     line = auto_nav.align(
                         state.latitude, state.longitude,
-                        lineup[at][0], lineup[at][1], leg_hdg,
+                        lineup[leg_index][0], lineup[leg_index][1], leg_hdg,
                         lookahead_m=60.0)
                     steer_hdg = (leg_hdg
                                  + line["correction_deg"]) % 360.0
+                    joining = next(((at_m, deg) for at_m, deg in
+                                    auto_nav.turns_ahead(
+                                        state.latitude, state.longitude,
+                                        lineup[at:], self.CORNER_LOOK_M,
+                                        skip_penalty_m=self.NEAREST_SKIP_M)
+                                    if abs(deg) >= self.CORNER_CUT_DEG),
+                                   None)
+                    if joining is not None and joining[0] <= max(
+                            25.0, lookahead * 1.5):
+                        # Line tracking must not hold the old leg through
+                        # the join: nearest-leg ownership changes only at
+                        # the vertex itself, which orders the ninety-degree
+                        # turn after the centreline has already been
+                        # crossed. Inside the pursuit's own anticipation
+                        # reach, its lookahead target is already around
+                        # the corner on the down-runway leg; that is the
+                        # heading a pilot turning onto the strip uses.
+                        steer_hdg = path_hdg
                     on_path = True
                     # The path ends on the numbers: roll up to that end
                     # at the pace a stop wants, not still at taxi
@@ -219,7 +430,8 @@ class PhasesAirMixin:
             close_to_the_join = bool(lineup) and auto_nav.haversine_nm(
                 state.latitude, state.longitude,
                 lineup[-1][0], lineup[-1][1]) * 1852.0 < 100.0
-            if not on_path and abs(err["offset_m"]) > 40.0 \
+            if (not on_path or lineup_is_synth) \
+                    and abs(err["offset_m"]) > 40.0 \
                     and not close_to_the_join:
                 taxi = list(getattr(self.session, "taxi_path", None) or [])
                 if len(taxi) >= 2:
@@ -268,7 +480,7 @@ class PhasesAirMixin:
                         self._steer(state, on_taxi["heading"], taxi_kt,
                                     brake_turn=ask > 45.0)
                         return
-            if not on_path and err["along_m"] > self.BACKTRACK_MIN_M \
+            if (not on_path or lineup_is_synth)                     and err["along_m"] > self.BACKTRACK_MIN_M \
                     and abs(err["offset_m"]) <= 60.0 \
                     and not getattr(self, "_backtrack_turned", False) \
                     and not getattr(self.session,
@@ -300,6 +512,7 @@ class PhasesAirMixin:
                 needed_m = roll_m * 1.25 + 500.0
                 remaining_m = runway_m - max(0.0, err["along_m"])
                 if runway_m <= 0.0 or remaining_m < needed_m:
+                    self._lineup_synth = None
                     self._goto_sub("backtrack")
                     return
             if not on_path and hdg_err < 30.0 \
@@ -313,6 +526,11 @@ class PhasesAirMixin:
                 # further on at taxi speed, where the roll then starts
                 # with the pavement the departure was promised gone.
                 lineup_kt = min(lineup_kt, 4.0)
+            # Off the pavement the recovery is walked back to the strip.
+            # A paved connector is exempt because it is the cleared way
+            # onto the runway, not grass being crossed at taxi speed.
+            if off_pavement and (not on_path or lineup_is_synth):
+                lineup_kt = min(lineup_kt, self.RUNWAY_REJOIN_KT)
             # The corner's price is the turn the steering asks for and
             # the sharp vertex the path still turns at -- the swing
             # onto the runway heading is made at the join, where the
@@ -353,8 +571,40 @@ class PhasesAirMixin:
                                             * self.CORNER_BRAKE_KT_M)
                             break
             d.parking_brake(False)
-            self._steer(state, steer_hdg, lineup_kt,
-                        brake_turn=turn_need > 45.0)
+            from .. import tailwheel as _tw
+            if not _tw.is_castoring(state) and not on_path:
+                # Free capture belongs to the dedicated controller at any
+                # offset: two fixed references -- the runway heading and
+                # the centreline -- rather than the pursuit point the
+                # general servo orbits. The live Baron proved the orbit
+                # is not a near-pavement edge case: cleared at the India
+                # intersection forty metres off the paint, it circled the
+                # pursuit point at a constant fifteen degrees of error
+                # for two minutes without moving. The capture's
+                # correction saturates at a thirty-five degree intercept,
+                # which is the deliberate rejoin the excursion doctrine
+                # asks for, and its pace is the same walking speed. A
+                # paved connector under the tyres is different business:
+                # the pursuit follows the planned route's own corners,
+                # priced like taxi. Castering gear keeps the servo its
+                # brake-and-override technique was written for.
+                # The correction the alignment geometry computes is the
+                # angle to a point ahead on the line -- a moving
+                # reference, and the chase the live Baron flew at India:
+                # the swing translated it sideways faster than the angle
+                # closed, the intercept flipped size and side, and the
+                # capture hunted a full circle. A line capture has no
+                # business referencing anything but the line: offset
+                # times a gain, saturated, the localizer law.
+                self._lineup_steer(
+                    state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)),
+                    geom_ready=abs(err["offset_m"])
+                               < min(4.0, self._runway_half_m() * 0.25)
+                               and err["along_m"] > -40.0
+                               and hdg_err < 4.0)
+            else:
+                self._steer(state, steer_hdg, lineup_kt,
+                            brake_turn=turn_need > 45.0)
             # "Lined up" means on the paint, not merely on the pavement:
             # within a few metres of the centreline and a few degrees of
             # the heading. The old gate -- inside the strip's own
@@ -371,12 +621,74 @@ class PhasesAirMixin:
             # unattainable sub-metre chase that carried the live SR22
             # a kilometre down LOWS while oscillating either side of
             # the line.
-            if abs(err["offset_m"]) < min(8.0, self._runway_half_m() * 0.5) \
-                    and err["along_m"] > -40.0 and hdg_err < 4.0:
-                self.state.aligned = True
-                self._goto_sub("set")
-                self._emit("info", "Lined up on runway",
-                           "autonomous.lined_up")
+            last_hdg = float(getattr(self, "_lineup_last_hdg",
+                                      state.heading_true or 0.0))
+            last_hdg_at = float(getattr(self, "_lineup_last_hdg_at", now - 1.0))
+            swing = abs((float(state.heading_true or 0.0) - last_hdg
+                         + 540.0) % 360.0 - 180.0) \
+                / max(0.5, now - last_hdg_at)
+            self._lineup_last_hdg = float(state.heading_true or 0.0)
+            self._lineup_last_hdg_at = now
+            # Alignment the roll can use is rotational as well as
+            # positional: the nose still swinging through the gate is
+            # the carry-over the first seconds of the roll then have to
+            # catch -- the live Baron's +9 degrees in the first second.
+            # Centred means centred: the roll inherits whatever offset
+            # the completion accepts, and the fast half of the roll's
+            # disturbances feed on it -- the live traces show the drift
+            # always growing toward whichever side the roll started
+            # from, crown or crosswind, a positive feedback the eight
+            # metres the old gate allowed were more than enough seed
+            # for. A pilot lines up on the paint, not inside it.
+            within = abs(err["offset_m"]) < min(4.0, self._runway_half_m() * 0.25) \
+                    and err["along_m"] > -40.0 and hdg_err < 4.0 \
+                    and swing < 2.0
+            if within:
+                # Momentary agreement is not alignment: the swing into
+                # the paint passes every gate at once for a second while
+                # the nose is still travelling, and a latch taken there
+                # is the 16-metre offset the roll then starts with (the
+                # live Baron at ELLX). Alignment is the condition held,
+                # not the condition met.
+                held = getattr(self.state, "_lineup_within_since", 0.0)
+                if not held:
+                    self.state._lineup_within_since = now
+                elif now - held >= 3.0:
+                    self.state.aligned = True
+                    self.state._lineup_within_since = 0.0
+                    if self.state.rejected:
+                        # A fresh line-up is a fresh attempt: the latch
+                        # that keeps a rejected roll from re-rolling is
+                        # the aeroplane's unknown state after the abort,
+                        # and an aeroplane that has just driven itself
+                        # back onto the numbers and aligned is not in an
+                        # unknown state. Without the reset a routine
+                        # traffic cancellation -- the commonest rejection
+                        # there is -- grounds the airframe for the rest
+                        # of the session, which is how the live Baron
+                        # sat aligned and silent on ELLX 06 forever.
+                        self.state.rejected = False
+                    self._goto_sub("set")
+                    self._emit("info", "Lined up on runway",
+                               "autonomous.lined_up")
+            else:
+                self.state._lineup_within_since = 0.0
+                # The gate is silent about which leg fails, and the
+                # live chain has now sat stopped on the numbers twice
+                # with the nose inside a degree of the strip heading
+                # and nothing to show for it. Say which leg is
+                # unmet, throttled -- the answer is the whole
+                # diagnosis.
+                last_diag = float(getattr(self, "_lineup_diag_at", 0.0))
+                if now - last_diag > 15.0:
+                    self._lineup_diag_at = now
+                    log.info(
+                        "lineup gate unmet: off %.1f need<%.1f along %.1f "
+                        "need>-40 hdg_err %.1f need<4 swing %.1f need<2 gs %.1f",
+                        abs(err["offset_m"]),
+                        min(8.0, self._runway_half_m() * 0.5),
+                        err["along_m"], hdg_err, swing,
+                        float(state.ground_speed_kt or 0.0))
 
         elif sub == "backtrack":
             # Somebody turning onto the strip while the aeroplane is
@@ -404,10 +716,8 @@ class PhasesAirMixin:
             # direction being driven: the correction is applied at
             # every offset -- it self-nulls on the paint -- so the
             # backtrack is down the centreline, not a parallel track.
-            steer_err = auto_nav.align(
-                state.latitude, state.longitude,
-                self.state.runway_lat, self.state.runway_lon, back_hdg,
-                lookahead_m=120.0)
+            steer_err, back_off_pavement = self._lineup_alignment(
+                state, back_hdg, 120.0)
             steer_hdg = (back_hdg + steer_err["correction_deg"]) % 360.0
             # The end of the drive is a 180 on the pavement that is
             # left: slow toward it the way a crew does, and slower
@@ -417,6 +727,8 @@ class PhasesAirMixin:
                             max(4.0, 3.0 + to_turn_m * 0.05))
             if abs(steer_err["offset_m"]) > 20.0:
                 target_kt = min(target_kt, 6.0)
+            if back_off_pavement:
+                target_kt = min(target_kt, self.RUNWAY_REJOIN_KT)
             d.parking_brake(False)
             self._steer(state, steer_hdg, target_kt)
             if err["along_m"] <= self.BACKTRACK_TURN_M:
@@ -439,10 +751,8 @@ class PhasesAirMixin:
                           % 360.0 - 180.0)
             steer_hdg = self.state.runway_heading
             if hdg_err < 60.0:
-                err = auto_nav.align(
-                    state.latitude, state.longitude,
-                    self.state.runway_lat, self.state.runway_lon,
-                    self.state.runway_heading, lookahead_m=60.0)
+                err, _off_pavement = self._lineup_alignment(
+                    state, self.state.runway_heading, 60.0)
                 steer_hdg = (steer_hdg + err["correction_deg"]) % 360.0
             self._steer(state, steer_hdg, 3.0)
             if hdg_err < 15.0:
@@ -464,15 +774,16 @@ class PhasesAirMixin:
                 hdg_err = abs((self.state.runway_heading
                                - (state.heading_true or 0.0) + 540.0)
                               % 360.0 - 180.0)
-                # Beside the paint is a re-align, not a takeoff waited
-                # for half a lane off -- the slack over the align gate
-                # is the creep a hold brake allows, no more.
-                if abs(err["offset_m"]) > min(10.0, self._runway_half_m() * 0.7) \
-                        or hdg_err > 10.0:
+                # Beside the paint is a re-align, and the retention gate
+                # is the roll gate itself: a hold looser than the roll's
+                # own check ping-pongs the phase machine, every
+                # transition another brake writer fighting the last.
+                if abs(err["offset_m"]) > min(8.0, self._runway_half_m() * 0.5) \
+                        or hdg_err > 6.0:
                     self.state.aligned = False
                     self._goto_sub("align")
                     return
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._stop(state)
             self._configure_for_takeoff(state)
             if (self.session.cleared_takeoff
@@ -492,7 +803,7 @@ class PhasesAirMixin:
                 self.state.airborne_at = self.state.airborne_at or now
                 self._goto_sub("initial_climb")
                 return
-            d.parking_brake(True)
+            self._ground_brake(state, True)
             self._stop(state)
             # Held for the clearance: as long as the aeroplane is on the
             # numbers with its engines running it is doing exactly what
@@ -520,13 +831,30 @@ class PhasesAirMixin:
                     # mid-sentence on a clearance it has not
                     # acknowledged.
                     return
-                if self.state.runway_heading > 0 \
-                        and not self.state.aligned:
-                    # Cleared but never made the lineup: the roll starts
-                    # on the centreline pointing down it, so the lineup
-                    # is made first.
-                    self._transition(AutonomousPhase.LINE_UP)
-                    return
+                if self.state.runway_heading > 0:
+                    # The latch is not the check: a line-up can be
+                    # disturbed after it completes -- and a rejected
+                    # roll's own veer is exactly that -- so the roll
+                    # asks the compass. Twenty degrees off the strip's
+                    # heading is where every lost roll of the
+                    # validation campaign began.
+                    err = abs((float(getattr(state, "heading_true", 0.0) or 0.0)
+                               - self.state.runway_heading + 180.0) % 360.0 - 180.0)
+                    offset = 0.0
+                    if self.state.runway_lat:
+                        cl = auto_nav.align(
+                            getattr(state, "latitude", 0.0) or 0.0,
+                            getattr(state, "longitude", 0.0) or 0.0,
+                            self.state.runway_lat, self.state.runway_lon,
+                            self.state.runway_heading, lookahead_m=200.0)
+                        offset = abs(cl["offset_m"])
+                    if not self.state.aligned or err > 6.0                             or offset > min(8.0, self._runway_half_m() * 0.5):
+                        # Cleared but never made the lineup: the roll
+                        # starts on the centreline pointing down it, so
+                        # the lineup is made first.
+                        self.state.aligned = False
+                        self._transition(AutonomousPhase.LINE_UP)
+                        return
                 # The power events are one-shot: a new roll is a new
                 # press of TO/GA and THROTTLE_FULL.
                 self.director.forget("takeoff_power", "toga")
@@ -637,8 +965,28 @@ class PhasesAirMixin:
                     state.latitude, state.longitude,
                     self.state.runway_lat, self.state.runway_lon,
                     self.state.runway_heading, lookahead_m=200.0)
-                keep_hdg = (self.state.runway_heading + min(
-                    8.0, max(-8.0, cl["correction_deg"]))) % 360.0
+                # The rejoin the live-sim series proved: proportional
+                # to the offset for the intercept, damped by the lateral
+                # rate so a closing line is not chased past the paint --
+                # the undamped version weaves across the centreline for
+                # the whole roll, and the weave is the drag that keeps
+                # the acceleration down. Five degrees is the whole
+                # envelope: a wider ask at roll speed is the swerve
+                # itself.
+                import time as _t
+                now = _t.monotonic()
+                prev_off = getattr(self, "_roll_prev_off", None)
+                prev_at = getattr(self, "_roll_prev_off_at", 0.0)
+                off_now = cl["offset_m"]
+                latrate = 0.0
+                if prev_off is not None and now - prev_at > 0.05:
+                    latrate = (off_now - prev_off) / max(0.05, now - prev_at)
+                    latrate = max(-10.0, min(10.0, latrate))
+                self._roll_prev_off = off_now
+                self._roll_prev_off_at = now
+                rejoin = -off_now * 0.30 - latrate * 1.8
+                rejoin = max(-5.0, min(5.0, rejoin))
+                keep_hdg = (self.state.runway_heading + rejoin) % 360.0
                 # The roll the books abandon: a heading forty-odd
                 # degrees off the strip's own is the swing a takeoff
                 # is lost to -- the wheel and rudder demand never asks
@@ -736,6 +1084,38 @@ class PhasesAirMixin:
             d.rudder(keep)
             if not tailwheel.is_castoring(state):
                 d.steering(keep * _nws_fade(gs))
+            last_trace = getattr(self, "_roll_trace_at", 0.0)
+            if now - last_trace >= 1.0:
+                self._roll_trace_at = now
+                cl_off = 0.0
+                if self.state.runway_lat:
+                    cl_off = auto_nav.align(
+                        state.latitude, state.longitude,
+                        self.state.runway_lat, self.state.runway_lon,
+                        self.state.runway_heading,
+                        lookahead_m=200.0)["offset_m"]
+                log.info(
+                    "roll trace: gs %.0f hdg %.1f want %.1f off %.1f "
+                    "pedal %.2f err %.1f rate %.1f",
+                    gs, float(getattr(state, "heading_true", 0.0) or 0.0),
+                    keep_hdg, cl_off, keep,
+                    getattr(self, "_roll_err", 0.0) or 0.0,
+                    getattr(self, "_roll_rate", 0.0) or 0.0)
+                try:
+                    ff = getattr(self, "_last_right_foot", 0.0) or 0.0
+                    thro = [round(float(x), 2) for x in
+                            (getattr(state, "throttle_use", None) or [])[:2]]
+                    with open(r"C:\temp\rolltrace.log", "a") as _rt:
+                        _rt.write(
+                            f"{now:.1f} gs{gs:.1f} hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
+                            f"want{keep_hdg:.1f} off{cl_off:.1f} pedal{keep:.2f} "
+                            f"err{(getattr(self, '_roll_err', 0.0) or 0.0):.1f} "
+                            f"rate{(getattr(self, '_roll_rate', 0.0) or 0.0):.1f} "
+                            f"ff{ff:.3f} thro{thro} "
+                            f"lat{float(getattr(state, 'latitude', 0.0) or 0.0):.6f} "
+                            f"lon{float(getattr(state, 'longitude', 0.0) or 0.0):.6f}\n")
+                except (OSError, TypeError, ValueError):
+                    pass
             # The pedal runs out before the torque does: a piston single
             # at full power on a wet runway wants more yaw than a third
             # of the rudder and three degrees of nosewheel can buy below
@@ -784,12 +1164,27 @@ class PhasesAirMixin:
                 d.aileron(tw_ail)
             else:
                 d.aileron(ail)
-                # Before rotation the nose stays on the runway attitude:
-                # a nose-up trim or propwash pulling it early is not a
-                # rotation.
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+                # Past seventy per cent of the rotate speed the aeroplane
+                # is flown like a soft-field departure: a few degrees of
+                # nose-up unloads the nosewheel while the mains still
+                # carry. XP12's ground model weaves divergently with the
+                # nosewheel loaded at speed -- the campaign's open-loop
+                # series measured it with zero input at all, and every
+                # fatal roll of the campaign died in exactly that band --
+                # but the weave needs weight on the tire to grow in. The
+                # real-world answer is the same one a pilot uses on rough
+                # strip: get the weight off the nose early and keep it
+                # off. Below that band the runway attitude is held: a
+                # nose-up trim or propwash pulling it early is not a
+                # rotation.
                 hold_pitch = 0.0
-                if pitch_now > 3.0:
+                if rotate_at > 0.0 and ias >= 0.7 * rotate_at:
+                    if pitch_now < 4.0:
+                        hold_pitch = min(0.18, 0.05 * (4.0 - pitch_now))
+                    elif pitch_now > 6.0:
+                        hold_pitch = max(-0.08, -0.03 * (pitch_now - 6.0))
+                elif pitch_now > 3.0:
                     hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
                 d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
@@ -835,7 +1230,40 @@ class PhasesAirMixin:
             indicated = float(state.indicated_airspeed_kt or 0.0)
             flying_speed = (indicated if indicated >= 8.0
                             else float(state.ground_speed_kt or 0.0))
-            if flying_speed >= rotate_at:
+            # The soft-field rotation point: the campaign's live evidence
+            # is that XP12's Baron rotates readily at fifty-nine knots
+            # (the open-loop experiment pitched eleven degrees in
+            # seven-tenths of a second) and will not rotate at ninety at
+            # all, however firmly the pull is held -- while every knot
+            # past fifty-eight deepens the ground-model weave that has
+            # killed every fast roll of the campaign. The rough-strip
+            # answer predates the simulator: rotate early, lift the
+            # weight off the wheels in ground effect, accelerate there
+            # and climb out at the book speed. Rotation still fires at
+            # the book figure where the weave never showed -- the early
+            # point only leads it, never replaces it.
+            soft_rotate = 0.68 * rotate_at if rotate_at > 0.0 else 0.0
+            # The weave's onset is a ground-speed phenomenon and the pitot
+            # lags the spool by half a dozen knots: keyed on the needle
+            # alone the trigger fires deep inside the band it exists to
+            # beat. Ground speed leads it instead -- the pull starts at
+            # fifty and the wheels are free before the shimmy's country.
+            # The lead is only the pitot's lag, though, never its
+            # contradiction: a needle a dozen knots behind the wheels is
+            # shear, not lag, and rotating into shear is the balloon and
+            # the settle the books warn about.
+            gs_now = float(state.ground_speed_kt or 0.0)
+            soft_gs = 0.58 * rotate_at if rotate_at > 0.0 else 0.0
+            if flying_speed >= rotate_at or (
+                    rotate_at > 0.0
+                    and rotate_at <= 100.0
+                    and soft_rotate > 50.0
+                    and flying_speed >= soft_rotate) or (
+                    rotate_at > 0.0
+                    and rotate_at <= 100.0
+                    and soft_gs > 45.0
+                    and gs_now >= soft_gs
+                    and indicated >= gs_now - 12.0):
                 self._goto_sub("rotate")
                 self.state.rotate_at = now
             else:
@@ -919,23 +1347,121 @@ class PhasesAirMixin:
                           if self.performance.turn_rate < fly.RATE_LIGHT
                           else 0.8)
             target_pitch = self._pitch_target_deg()
+            ias_early = state.indicated_airspeed_kt or 0.0
+            rotate_book = self.state.rotate_speed_kt or 0.0
+            if rotate_book > 0.0 and ias_early < rotate_book:
+                # Rotated early, soft-field style: the wings are not
+                # ready for the climb attitude, so the nose comes up
+                # only enough to lift the wheels free and the aeroplane
+                # accelerates in ground effect -- the rough-strip
+                # technique exactly. The full attitude is owed only
+                # once the book rotation speed arrives.
+                # The shallow ceiling is speed-banded: slow, the nose is
+                # only light -- five degrees unloads the wheel and no
+                # more, because deeper is the wheelie that has ended two
+                # rolls; once the wings are nearly ready the attitude
+                # that actually flies the aeroplane off is closer to
+                # ten. Six everywhere was measured too shallow: the
+                # Baron accelerated the whole strip away at two degrees
+                # of pitch and was still rolling when the pavement ran
+                # out.
+                gs_att = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                target_pitch = min(target_pitch,
+                                   5.0 if gs_att < 55.0 else 10.0)
             err_deg = target_pitch - pitch
-            if err_deg >= 0.0:
-                pull = min(0.55, 0.05 * err_deg) * pull_scale
+            # Rotation is a rate-damped attitude manoeuvre: the live
+            # Baron trace of the first instrumented rotation showed a
+            # textbook pilot-induced oscillation -- the nose rising to
+            # four degrees, the proportional-only pull tapering as the
+            # error shrank, the nose-heavy airframe dropping it back,
+            # the pull firming again -- never once reaching the mark,
+            # all the way down the runway at 113 knots. A pilot does
+            # not fly it that way: they pull firmly until the nose is
+            # moving, then trade pull against pitch rate so the nose
+            # arrives at the attitude and stays. The damping term is
+            # that anticipation: a nose rising fast needs little more
+            # pull, a nose that has stalled needs it all.
+            # The rate is differentiated from the attitude itself: the
+            # telemetry pitch-rate dataref's sign convention is not the
+            # same everywhere, and anti-damping is worse than no
+            # damping at all.
+            last_pitch = getattr(self.state, "_rot_last_pitch", None)
+            last_at = getattr(self.state, "_rot_last_at", None)
+            if last_pitch is not None and last_at and now > last_at:
+                pitch_rate = (pitch - last_pitch) / (now - last_at)
             else:
-                pull = max(-0.12, 0.025 * err_deg) * pull_scale
-            # A pilot stops pulling as the aeroplane comes unstuck: the
-            # vertical speed coming alive is the cue, the way a hand
-            # comes off the yoke once the nose stops needing help.
-            if vs_now > 300.0 and err_deg > 0.0:
-                pull = min(pull, 0.08 * pull_scale)
+                pitch_rate = 0.0
+            self.state._rot_last_pitch = pitch
+            self.state._rot_last_at = now
+            if err_deg >= 0.0:
+                pull = (0.06 * err_deg - 0.09 * max(0.0, pitch_rate)) \
+                    * pull_scale
+                pull = max(0.10 * pull_scale, min(0.55, pull))
+            else:
+                # The pitch pop at liftoff is the kill: the wheels leave,
+                # the ground drag vanishes, the nose jumps six degrees in
+                # a second, and a recovery that only answers the error
+                # arrives after the stall. While the nose is high AND
+                # still rising the rate itself is the emergency -- damp
+                # the rise, not only the fall.
+                pull = (0.045 * err_deg - 0.09 * min(0.0, pitch_rate)
+                        - 0.06 * max(0.0, pitch_rate)) \
+                    * pull_scale
+                pull = max(-0.30 if (state.indicated_airspeed_kt or 0.0)
+                          < (self.state.rotate_speed_kt or 999.0)
+                          else -0.18, min(0.0, pull))
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0
             v1 = self.state.v1_kt or (self.state.rotate_speed_kt - 10.0)
             if int(getattr(state, "engine_count", 0) or 0) == 1:
                 v1 = 9999.0
-            late = elapsed > 8.0
+            if elapsed < 3.0 and err_deg > 3.0:
+                # The rotation itself is a definite motion, not a gentle
+                # lean: the live traces show a proportional pull
+                # trickling in while the speed builds simply holds the
+                # nose down in ground effect -- ground effect pins the
+                # pitch at speed, and once the aeroplane is fast and
+                # flat no pull rotationally available moves it. A pilot
+                # rotates by pulling firmly the moment the speed comes
+                # and easing off as the nose answers; the firmness is
+                # what the first seconds owe, and it ends where the
+                # attitude arrives. The open-loop experiment's instant
+                # half-travel pull at fifty-nine knots pitched the
+                # Baron eleven degrees in seven-tenths of a second.
+                # The early rotation is not a rotation at all: started
+                # below flying speed it is the soft-field nosewheel
+                # unload, a finger's pressure -- started as a rotation
+                # it wheelies, because at fifty knots there is no
+                # liftoff to arrest the pitch and even a third of
+                # travel pins the nose past fifteen degrees inside the
+                # first second (both endings measured live). The wings
+                # fly the aeroplane off when they are ready; the stick's
+                # only job early is to keep the nose light.
+                floor = (0.14 if pitch_rate < 2.0 else
+                         max(0.0, 0.14 * (4.0 - pitch_rate) / 2.0))
+                pull = max(pull, floor)
+            # A pilot stops pulling as the aeroplane comes unstuck --
+            # but the vertical speed reads alive in ground effect long
+            # before the wheels leave the pavement (the trace showed
+            # +250 fpm with the mains still rolling), so the cue has to
+            # be the aeroplane actually flying, not the needle stirring.
+            # The release comes after the firm floor: ordered before it
+            # the floor simply raised the pull again, and the hand never
+            # came off -- the aeroplane dragging full rotation pressure
+            # into the climb.
+            agl_now = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+            if agl_now > 2.0 and vs_now > 300.0 and err_deg > 0.0:
+                pull = min(pull, 0.08 * pull_scale)
+            # Eight seconds is a slow rotation only once the aeroplane has
+            # reached the speed whose rotation it is. The soft-field entry
+            # deliberately leads the book figure by a third; timing the
+            # clock from that nosewheel-unload point rejects a healthy roll
+            # still accelerating through the sixties, exactly the live
+            # Baron's first ELLX departure. Below the book speed the answer
+            # is to keep accelerating in ground effect until the runway
+            # budget itself says otherwise.
+            late = elapsed > 8.0 and ias >= rotate_book
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
                 # the runway that is left, so the takeoff is continued --
@@ -945,7 +1471,31 @@ class PhasesAirMixin:
                 pull = max(pull, min(0.65, 0.35 + 0.03 * (elapsed - 8.0)))
             self._roll_note(state, ias,
                             self.state.rotate_speed_kt or 0.0, "rotate")
-            d.elevator(self._g_pull_cap(state, pull))
+            try:
+                with open("C:\\temp\\rolltrace.log", "a") as _rt:
+                    _rt.write(
+                        f"{now:.1f} ROTATE ias{ias:.1f} "
+                        f"gs{float(state.ground_speed_kt or 0.0):.1f} "
+                        f"pitch{float(getattr(state, 'pitch_deg', 0.0) or 0.0):+.1f} "
+                        f"vs{float(getattr(state, 'vertical_speed_fpm', 0.0) or 0.0):+.0f} "
+                        f"pull{float(pull):+.2f} "
+                        f"elw{float(getattr(d, '_axis_pos', {}).get(b'ELEVATOR', 0.0) or 0.0):+.2f} "
+                        f"trim{float(getattr(state, 'elevator_trim', 0.0) or 0.0):+.2f} "
+                        f"hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
+                        f"agl{float(getattr(state, 'altitude_agl_ft', 0.0) or 0.0):.0f}"
+                        + chr(10))
+            except (OSError, TypeError, ValueError):
+                pass
+            # The rotation write arrives unslewed: the graduated live
+            # experiment measured the same aeroplane rotating cleanly on
+            # a step of merely 0.3 -- the nose moving within half a
+            # second and the rotation completing itself -- where the
+            # slewed ramp of twice that never moved it at all. The
+            # longitudinal stability answers every small deflection in
+            # kind, so a pull that trickles in is met in equilibrium at
+            # every step; the rotation a pilot makes is a definite one,
+            # and the control law above already shapes what follows it.
+            d.elevator(self._g_pull_cap(state, pull), immediate=True)
             d.takeoff_power()
             if late and ias < v1:
                 # Rotated and still on the ground below V1 with the
@@ -1009,8 +1559,23 @@ class PhasesAirMixin:
                         d.throttle_idle()
                 # Maximum braking until the aeroplane is stopped on the
                 # runway; above sixty the reverse does the work, so the
-                # wheels are eased while it is in.
+                # wheels are eased while it is in. "Maximum" is what the
+                # tyres can still steer with, not the whole pedal: a
+                # light twin has no anti-skid, and a stomp at speed
+                # locks the mains -- the skid then owns the directional
+                # control the rudder was holding, which is how the live
+                # Baron's reject at fifty knots ground-looped two
+                # hundred degrees across ELLX 06 and folded the gear.
+                # The books' order is directional control first,
+                # braking second: any swing building is answered by
+                # easing the pedals, exactly the pilot's instinctive
+                # release, and the full bite only arrives as the
+                # aeroplane slows into the part of the stop where the
+                # brakes are most of what is left.
+                yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
                 brake = 0.7 if gs > 60.0 else 1.0
+                if yaw_rate > 1.0:
+                    brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
                 if not tail and not castor:
                     d.brakes(brake)
                 else:
@@ -1107,7 +1672,6 @@ class PhasesAirMixin:
             # descent into the trees off the end. Wings level toward
             # the runway's heading, the departure every pilot holds
             # until there is height to turn with.
-            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
             hdg_err = (((runway_hdg
@@ -1116,8 +1680,7 @@ class PhasesAirMixin:
                         + 180.0) % 360.0) - 180.0 \
                 if runway_hdg > 0.0 else 0.0
             bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
-            d.aileron(max(-0.7, min(0.7,
-                                    (bank_want - bank) / 30.0 * 0.8)))
+            d.aileron(self._damped_wing_level_aileron(state, bank_want))
             # The climb attitude is flown, not left where the rotation
             # put it: held while the rate builds, eased once the VSI
             # agrees the aeroplane is climbing -- and the nose is lowered
@@ -1175,7 +1738,7 @@ class PhasesAirMixin:
             # the gate, a low fast aeroplane is not ready either.
             if state.flaps_index and ias > self._flap_up_kt() \
                     and not shear and agl > 400.0:
-                d.flaps(0.0)
+                self._set_flaps(state, 0.0)
             # Gear up after a positive rate, where the model has one.
             # AGL alone is not the rate: an aeroplane settling back is
             # kept on its wheels until the VSI agrees it is climbing.
@@ -1186,12 +1749,12 @@ class PhasesAirMixin:
             # neutral first: an AP handed a stick still pulled from the
             # rotation fights the climb it is being asked to fly.
             # Handing the aeroplane to the AP is a stable-aircraft
-            # handover, not a timer expiry. Wait for the initial climb to
-            # be inside a hand-over band; the longer elapsed fallback
-            # covers a model whose rate readback never quite settles, not
-            # one still zooming or sinking at low height.
+            # handover, not a timer expiry. There is no elapsed fallback:
+            # a slow or broken climb handed off low merely lets the mode
+            # capture the upset, as the live C172 did when the clock fired
+            # at 340 ft still forty degrees off runway heading.
             stable_handover = agl > 400.0 and 100.0 <= vs_now <= 1400.0                 and abs(pitch) <= 16.0
-            if stable_handover or elapsed > 45.0:
+            if stable_handover:
                 # The whole stick is handed over, not only its pitch
                 # channel: otherwise a wing-level aileron input remains
                 # frozen behind X-Plane's joystick override and the AP
@@ -1216,7 +1779,7 @@ class PhasesAirMixin:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if state.flaps_index and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
-            self.director.flaps(0.0)
+            self._set_flaps(state, 0.0)
         adapter = real_adapter(self.director)
         if adapter is not None:
             with contextlib.suppress(Exception):
@@ -1255,9 +1818,14 @@ class PhasesAirMixin:
         # seconds, not once at the handover.
         if now - getattr(self, "_climb_trace_at", 0.0) >= 5.0:
             self._climb_trace_at = now
+            sim = getattr(getattr(self, "director", None), "sim", None)
+            read = getattr(sim, "value", None)
+            def control(key):
+                return read(key) if read is not None else None
             log.info(
                 "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
-                "vs %+.0f pitch %+.1f lever %.2f ap %s athr %s",
+                "vs %+.0f pitch %+.1f lever %.2f ap %s athr %s av %s "
+                "hst %s vst %s",
                 self._flown_altitude_ft(state),
                 float(target or 0.0),
                 float(getattr(state, "indicated_airspeed_kt", 0.0)
@@ -1268,7 +1836,10 @@ class PhasesAirMixin:
                 float(getattr(state, "pitch_deg", 0.0) or 0.0),
                 self._lever_position(state),
                 bool(getattr(state, "autopilot", False)),
-                bool(getattr(state, "autothrottle", False)))
+                bool(getattr(state, "autothrottle", False)),
+                bool(getattr(state, "avionics_master", False)),
+                control("control:heading_status"),
+                control("control:vvi_status"))
         if sid is not None:
             # A filed/cleared SID owns the lateral path until its last
             # leg; the assigned heading still wins where ATC gave one.
@@ -1292,7 +1863,14 @@ class PhasesAirMixin:
             lateral = self._route_lateral(state, now)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
-            if runway_hdg > 0.0 and agl < 1000.0:
+            if runway_hdg > 0.0 and (agl < 1000.0
+                                     or getattr(self.session,
+                                                "runway_heading", False)):
+                # "Fly runway heading" is itself the lateral clearance.
+                # It is not merely a low-altitude energy hint: until
+                # departure clears the flight direct or onto a vector,
+                # turning toward the destination on the FO's own reading
+                # of the route is an uncleared turn.
                 lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target, vs_fpm=vs,
@@ -1834,6 +2412,17 @@ class PhasesAirMixin:
         if not getattr(state, "landing_light", False):
             d.landing_light(True)
 
+        # A tower go-around remains mandatory at any height above the
+        # runway. The full instability gates are deliberately quiet here --
+        # the flare's own speed bleed would trip them -- but an airborne
+        # aeroplane still answers the controller even when it is only feet
+        # above the runway, and the order must beat whatever landing sub-step
+        # the phase machine happened to be in.
+        if not getattr(state, "on_ground", False) \
+                and self._controller_go_around():
+            self._start_go_around(state)
+            return
+
         if sub == "flare":
             self._run_checklist_for_phase("before_landing")
             # A tower-phase handoff can reach this phase before the
@@ -2160,7 +2749,16 @@ class PhasesAirMixin:
                 d.elevator(0.6)
             lahso_m = self._lahso_stop_distance_m(state)
             lahso_stop = lahso_m is not None
-            if lahso_stop or gs > self._expedite_kt(
+            speed_ms = gs * 0.514444
+            # v^2/(2a) at a conservative 3 m/s^2, plus the control
+            # latency the rollout itself has. The same energy answer
+            # protects both a LAHSO point and the end of the pavement:
+            # taxi speed is only safe while the runway left is.
+            stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+            remaining_m = self._rollout_runway_remaining_m(state)
+            end_stop = bool(remaining_m is not None and gs > 1.0
+                            and 0.0 < remaining_m <= stopping_m)
+            if lahso_stop or end_stop or gs > self._expedite_kt(
                     state, self.performance.taxi_kt) + 5.0:
                 # Reverse out to sixty knots where a fast aeroplane has
                 # it -- then the wheel brakes, graduated with speed the
@@ -2206,16 +2804,15 @@ class PhasesAirMixin:
                 # autobrake detents a crew actually selects are.
                 brake = 0.4 if gs > 60.0 else 0.7 if gs > 30.0 else 1.0
                 if lahso_stop:
-                    speed_ms = gs * 0.514444
-                    # v^2/(2a) at a conservative 3 m/s^2, plus the control
-                    # latency the rollout itself has. Inside that figure the
-                    # hold is made with full braking; further out the normal
-                    # rollout braking continues toward it.
-                    stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+                    # Inside the hold's energy figure the hold is made with
+                    # full braking; further out the normal rollout braking
+                    # continues toward it.
                     if lahso_m <= stopping_m:
                         brake = 1.0
                     elif lahso_m < 140.0:
                         brake = max(brake, 0.7)
+                if end_stop:
+                    brake = 1.0
                 if not tail and not castor:
                     d.brakes(brake)
                 else:

@@ -35,7 +35,10 @@ class SidOpsMixin:
                       procedures) -> tuple:
         """Where the SID's first leg begins: the runway end where the
         navdata knows it, the airport reference where it does not."""
-        found = auto_nav.runway_end(self.navdb.runways(ident), runway)
+        found = auto_nav.runway_end(
+            self.navdb.runways(ident), runway,
+            reference_lat=getattr(procedures, "lat", None),
+            reference_lon=getattr(procedures, "lon", None))
         if found is not None:
             return found[0], found[1]
         return (getattr(procedures, "lat", 0.0) or 0.0,

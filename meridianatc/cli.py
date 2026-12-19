@@ -77,6 +77,7 @@ from .config import CONFIG_PATH
 
 Config = _cli_cmds.Config
 NavDB = _cli_cmds.NavDB
+_configured_synth = _cli_cmds._configured_synth
 _frequencies_from_sim = _cli_cmds._frequencies_from_sim
 _port = _cli_cmds._port
 _set_fields = _cli_cmds._set_fields

@@ -1,0 +1,130 @@
+{
+  "transmissions": [
+    {
+      "at": 1797642975.0966015,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, King Air one two Xray Papa, good morning, request IFR clearance to Bitburg Airport."
+    },
+    {
+      "at": 1797642975.2089515,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air one two Xray Papa, Luxembourg Tower, cleared to Bitburg via radar vectors, then as filed, departure runway 06, climb to 4000 feet, squawk 5457."
+    },
+    {
+      "at": 1797642979.369285,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "climb 4000 feet, squawk 5457, King Air one two Xray Papa."
+    },
+    {
+      "at": 1797642979.3840256,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797642997.465553,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, hold position, you have entered runway 24 without a clearance."
+    },
+    {
+      "at": 1797643031.3456016,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist."
+    },
+    {
+      "at": 1797643035.5971563,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Exterior inspection."
+    },
+    {
+      "at": 1797643038.822186,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "No preflight checklist on this aeroplane."
+    },
+    {
+      "at": 1797643041.6835823,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Power levers."
+    },
+    {
+      "at": 1797643045.517074,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Propeller levers... I show nine zero."
+    },
+    {
+      "at": 1797643053.165876,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "At twelve percent turbine RPM, right condition lever."
+    },
+    {
+      "at": 1797643061.098719,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist complete, one item open."
+    },
+    {
+      "at": 1797643065.5738266,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Condition levers."
+    },
+    {
+      "at": 1797643069.3862824,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "All switches."
+    },
+    {
+      "at": 1797643076.8185189,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Right ignition and engine start switch."
+    },
+    {
+      "at": 1797643082.7501314,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Engine start checklist."
+    },
+    {
+      "at": 1797643086.3364983,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel quantity."
+    },
+    {
+      "at": 1797643091.100448,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Inverter one or two."
+    },
+    {
+      "at": 1797643098.7504907,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Right engine auto ignition arm."
+    },
+    {
+      "at": 1797643099.6083906,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, King Air two Xray Papa, good morning, request taxi."
+    },
+    {
+      "at": 1797643099.6275864,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "King Air two Xray Papa, runway 06, taxi via Lima, Bravo, Foxtrot, QNH 998."
+    }
+  ]
+}

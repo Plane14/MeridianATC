@@ -207,6 +207,7 @@ def _fo(**attrs):
     fo._dir.sim = fo.sim
     fo._stop = Mock()
     fo._steer = Mock()
+    fo._lineup_steer = Mock()
     fo._ground_still = Mock(return_value=False)
     fo._find_runway = Mock()
     fo._configure_for_takeoff = Mock()
@@ -339,7 +340,8 @@ def test_fo_does_not_call_aligned_at_the_runway_edge():
     assert fo.state.sub == "align"
     # And on the paint it does line up.
     state = _state(51.15002, -0.19, heading_true=90.0)
-    fo._phase_line_up(state, 101.0)
+    for beat in (101.0, 102.0, 103.0, 104.5):
+        fo._phase_line_up(state, beat)
     assert fo.state.aligned is True
     assert fo.state.sub == "set"
 
@@ -439,7 +441,11 @@ def test_fo_on_the_strip_never_bounces_to_holding_short():
     fo._phase_line_up(state, 100.0)
     assert fo.state.phase == AutonomousPhase.LINE_UP
     assert fo.state.sub == "align"
+    # On the pavement the painted lead-in owns the steering: the same
+    # pursuit that taxis the aeroplane, following the line synthesised
+    # at entry -- not a free capture chasing moving geometry.
     fo._steer.assert_called()
+    fo._lineup_steer.assert_not_called()
 
 
 def test_fo_keeps_the_taxi_route_until_the_bars():
@@ -505,10 +511,15 @@ def test_fo_does_not_follow_a_lineup_path_it_is_nowhere_near():
     fo.state.sub_entered_at = time.monotonic()
     state = _state(51.1491, -0.185, heading_true=90.0)
     fo._phase_line_up(state, 100.0)
-    assert fo._steer.call_args[0][1] != pytest.approx(
-        auto_nav.path_steering(state.latitude, state.longitude,
-                               lineup, lookahead_m=30.0)["heading"],
-        abs=1.0)
+    if fo._steer.call_args is not None:
+        assert fo._steer.call_args[0][1] != pytest.approx(
+            auto_nav.path_steering(state.latitude, state.longitude,
+                                   lineup, lookahead_m=30.0)["heading"],
+            abs=1.0)
+    else:
+        # The free capture aims at the runway itself, never back at the
+        # distant connector -- the same infield protection by design.
+        fo._lineup_steer.assert_called()
 
 
 def test_fo_cold_runway_spawn_starts_engines_before_ready():
@@ -533,6 +544,37 @@ def test_fo_cold_runway_spawn_starts_engines_before_ready():
     assert not any(call.args and call.args[0] == "before_takeoff"
                    for call in fo._run_checklist_for_phase.call_args_list)
     assert fo.state.engines_started_at == 100.0
+
+
+def test_fo_runway_quickstart_still_runs_the_taxi_checklist():
+    """The live Baron runway spawn skipped taxi-out, so the after-start
+    card's correct "avionics off during the start" was never reversed by
+    the before-taxi card's "avionics on". At the bars the whole missing
+    sequence is owed in order before departure."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    from meridianatc.atc.session import Phase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    state = _state(49.6174, 6.1872, ground_speed_kt=0.0,
+                   engines_running=True, engine_count=1)
+    fo._phase_holding_short(state, 100.0)
+    names = [call.args[0] for call in fo._run_checklist_for_phase.call_args_list]
+    assert names == ["taxi", "before_takeoff"]
+
+    # When this same phase had to crank cold engines, the start card is
+    # still owed before the before-taxi restoration.
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.HOLDING_SHORT
+    fo.state.engines_started_at = 90.0
+    fo.session = _fo_session([], phase=Phase.HOLDING_SHORT)
+    fo._runway_crossing_ahead = Mock(return_value=False)
+    fo._clearance_strobes = Mock()
+    fo._phase_holding_short(state, 100.0)
+    names = [call.args[0] for call in fo._run_checklist_for_phase.call_args_list]
+    assert names == ["after_start", "taxi", "before_takeoff"]
 
 
 def test_fo_rejected_takeoff_recovers_to_a_fresh_lineup():
@@ -1198,11 +1240,35 @@ def test_rotate_pull_answers_the_attitude_gap():
     fo._phase_takeoff(state, time.monotonic())
     early = fo._dir.elevator.call_args.args[0]
     assert early > 0.4
-    # Near the attitude it eases itself off, the way a hand does.
-    state.pitch_deg = 8.0
+    # Near the attitude it eases itself off, the way a hand does --
+    # the firmness the first seconds owe ends where the nose arrives.
+    state.pitch_deg = fo._pitch_target_deg() - 0.5
     fo._phase_takeoff(state, time.monotonic())
     late = fo._dir.elevator.call_args.args[0]
     assert 0.0 < late < early
+
+
+def test_soft_field_rotation_below_book_speed_is_not_aborted_on_a_clock():
+    """The live Baron entered the soft-field rotation at fifty knots and
+    was still accelerating cleanly through the sixties eight seconds later.
+    That is ground-effect acceleration below the 85-knot book rotation, not
+    a slow rotation to reject."""
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    now = time.monotonic()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = now - 9.0
+    fo.state.rotate_speed_kt = 85.0
+    fo.state.v1_kt = 75.0
+    fo.session = _fo_session(_path())
+    fo._compute_speeds = Mock()
+    state = _state(51.15, -0.19, on_ground=True, pitch_deg=3.8,
+                   indicated_airspeed_kt=69.0, ground_speed_kt=74.0,
+                   vertical_speed_fpm=120.0)
+    fo._phase_takeoff(state, now)
+    assert fo.state.rejected is False
+    assert fo.state.sub == "rotate"
 
 
 def test_sim_rotation_speed_skips_the_negative_sentinel():
@@ -1337,6 +1403,18 @@ def test_fo_initial_climb_levels_the_wings_off_the_departure():
     assert fo2._dir.aileron.call_args.args[0] < 0.0
 
 
+def test_fo_initial_climb_arrests_roll_rate_before_wings_level():
+    # The live X-Plane C172 climbed cleanly off ELLX 06, then the
+    # bank-angle-only loop crossed wings level still rolling and wound the
+    # overshoot into an inverted dive. At wings level a right roll rate
+    # already needs left aileron; waiting for bank error is too late.
+    fo, state = _fo_in_initial_climb(bank_deg=0.0, heading_true=60.0,
+                                     roll_rate_degs=8.0)
+    fo.state.runway_heading = 60.0
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo._dir.aileron.call_args.args[0] < 0.0
+
+
 def test_fo_initial_climb_lowers_the_nose_below_the_safe_speed():
     # The exact picture the log drew: 67 kt against a 90 kt safe speed
     # and sinking a thousand feet a minute -- the nose is lowered
@@ -1369,6 +1447,19 @@ def test_fo_initial_climb_engages_the_ap_only_once_stable():
     fo._engage_climb.assert_called_once()
     from meridianatc.atc.autonomous import AutonomousPhase
     assert fo.state.phase == AutonomousPhase.CLIMB
+
+
+def test_fo_initial_climb_has_no_clock_fallback_into_the_ap():
+    """A slow or mis-trimmed initial climb is still hand-flown after the
+    old forty-five-second fallback; the clock is not a stable handover."""
+    fo, state = _fo_in_initial_climb(altitude_agl_ft=340.0,
+                                     indicated_airspeed_kt=66.0,
+                                     vertical_speed_fpm=320.0,
+                                     pitch_deg=6.0, gear_down=False)
+    fo.state.airborne_at = time.monotonic() - 60.0
+    fo._engage_climb = Mock()
+    fo._phase_takeoff(state, time.monotonic())
+    fo._engage_climb.assert_not_called()
 
 
 def test_fo_rollout_centres_the_surfaces_at_touchdown():
@@ -1504,8 +1595,13 @@ def test_a_single_marginal_tick_is_not_a_go_around():
     assert not fo._should_go_around(state)
     # Sustained divergence is the call.
     diverging = _state(51.15, -0.19, on_ground=False,
-                       altitude_agl_ft=150.0, vertical_speed_fpm=-1400.0,
+                       altitude_agl_ft=150.0, vertical_speed_fpm=-600.0,
+                       bank_deg=20.0,
                        indicated_airspeed_kt=95.0, gear_down=True)
+    fo._unstable_since = None
+    assert not fo._should_go_around(diverging)
+    assert fo._unstable_since is not None
+    fo._unstable_since -= 3.0
     assert fo._should_go_around(diverging)
     # And below eighty feet there is no two seconds left to wait for.
     fo._unstable_since = time.monotonic()

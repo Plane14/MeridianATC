@@ -38,7 +38,7 @@ from types import SimpleNamespace
 
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm
-from .session import Instruction, station_key
+from .session import Instruction, Phase, station_key
 
 # A traffic call is made for anything converging inside these (FAA JO
 # 7110.65 2-1-21 leaves it to judgement; these are the figures commonly
@@ -68,6 +68,12 @@ ALERT_COOLDOWN_S = 60.0
 # the floor carries terrain clearance inside it, so a small dip under it
 # is not yet a check-your-altitude.
 LOW_ALT_MARGIN_FT = 500.0
+# A departure is below the vectoring floor by definition for its first
+# miles. The alert is for the aeroplane that has stopped climbing away,
+# not for the normal initial climb the controller just launched.
+LOW_ALT_DEPARTURE_GRACE_S = 90.0
+LOW_ALT_DEPARTURE_CLIMB_FPM = 300.0
+LOW_ALT_DEPARTURE_NM = 10.0
 # On a real final the aeroplane is supposed to be low: inside this far of
 # a runway's cone the terrain floor does not apply the way it does en
 # route, and the alert would cry wolf on every approach.
@@ -461,12 +467,32 @@ class TrafficWatch:
         from .vectors import mva_ft
 
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        now = time.monotonic()
+        if getattr(session, "phase", None) in (Phase.TAKEOFF, Phase.DEPARTURE):
+            since_takeoff = now - float(
+                getattr(session, "cleared_takeoff_at", 0.0) or 0.0)
+            if 0.0 <= since_takeoff < LOW_ALT_DEPARTURE_GRACE_S:
+                return None
+            departure = getattr(session, "departure", None)
+            if departure is not None and getattr(state, "has_position", False):
+                try:
+                    distance = haversine_nm(
+                        state.latitude, state.longitude,
+                        float(getattr(departure, "lat", 0.0) or 0.0),
+                        float(getattr(departure, "lon", 0.0) or 0.0))
+                except (TypeError, ValueError):
+                    distance = None
+                climb = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+                if (distance is not None
+                        and distance <= LOW_ALT_DEPARTURE_NM
+                        and climb >= LOW_ALT_DEPARTURE_CLIMB_FPM):
+                    return None
         # The reference the mountain margin is measured against is the
         # field being flown to, the way an MSA is -- zero where the flight
         # has none in hand, which errs on the cautious side.
         reference = 0.0
         for airport in (getattr(session, "destination", None),
-                        getattr(session, "origin", None)):
+                        getattr(session, "departure", None)):
             elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
             if elev:
                 reference = elev
@@ -483,7 +509,7 @@ class TrafficWatch:
                 from .final import final_for
                 fields = set()
                 for airport in (getattr(session, "destination", None),
-                                getattr(session, "origin", None)):
+                                getattr(session, "departure", None)):
                     ident = getattr(airport, "ident", airport)
                     if isinstance(ident, str) and ident:
                         fields.add(ident)
@@ -502,7 +528,6 @@ class TrafficWatch:
                                 return None
             except Exception:
                 pass
-        now = time.monotonic()
         alerted = getattr(self, "_low_alerted_at", 0.0)
         if now - alerted < LOW_ALT_COOLDOWN_S:
             return None

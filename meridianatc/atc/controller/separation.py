@@ -95,12 +95,39 @@ class SeparationMixin:
         category III.
         """
         self._scan_departure_wake(airport, runway)
-        return (not self._runway_blocked(airport, runway)
-                and self.landing_on_top(airport, runway) is None
-                and not self.departure_conflicts(airport, runway, behind_type)
-                and self._wake_delay_s(airport, runway,
-                                       intersection=intersection,
-                                       behind_type=behind_type) <= 0.0)
+        blocked = self._runway_blocked(airport, runway)
+        on_top = self.landing_on_top(airport, runway)
+        conflicts = self.departure_conflicts(airport, runway, behind_type)
+        wake = self._wake_delay_s(airport, runway,
+                                  intersection=intersection,
+                                  behind_type=behind_type)
+        available = not blocked and on_top is None and not conflicts             and wake <= 0.0
+        if not available:
+            # The live-ELLX question: a departure in position at a busy
+            # field can wait for ever, and the picture alone does not say
+            # which leg of the gate is the one that never opens. Say it,
+            # throttled -- the answer decides whether the wait is real
+            # traffic or a phantom.
+            now = time.monotonic()
+            key = (getattr(airport, "ident", ""), runway)
+            last = getattr(self, "_unavailable_logged", {})
+            if now - float(last.get(key, 0.0) or 0.0) > 60.0:
+                last[key] = now
+                self._unavailable_logged = last
+                occupants = self.runway_occupants(airport, runway)
+                log.info(
+                    "runway %s %s unavailable: blocked %s occupants %s "
+                    "on_top %s conflicts %s wake %.0fs",
+                    getattr(airport, "ident", "?"), runway, blocked,
+                    [(getattr(o.contact, "written", "?"),
+                      round(o.along_nm, 2), o.moving)
+                     for o in occupants[:4]],
+                    (getattr(on_top, "written", "?"),
+                     round(getattr(on_top, "distance_nm", -1.0), 1))
+                    if on_top is not None else None,
+                    [(getattr(c, "written", "?"),) for c in conflicts[:3]],
+                    wake)
+        return available
 
     def departure_conflicts(self, airport, runway: str,
                             behind_type: str = "") -> list:

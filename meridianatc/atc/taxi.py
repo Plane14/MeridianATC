@@ -834,15 +834,51 @@ def _along_runway(line: RunwayLine, runway: str, point) -> float:
     return ((point[0] - a[0]) * dx + (point[1] - a[1]) * dz) / span
 
 
+def _runway_frame(line: RunwayLine, point) -> tuple[float, float]:
+    """Metres along and across ``line``'s pavement frame for ``point``.
+
+    Unlike a point-to-segment distance, the along coordinate keeps counting
+    past the threshold. Runway-end connectors and turn pads live there --
+    X-Plane's apt.dat marks the holding/turning links as runway-zone edges --
+    so they must still be recognised as part of the runway environment.
+    """
+    dx, dz = line.b[0] - line.a[0], line.b[1] - line.a[1]
+    span = math.hypot(dx, dz)
+    if not span:
+        return 0.0, 0.0
+    along = ((point[0] - line.a[0]) * dx
+             + (point[1] - line.a[1]) * dz) / span
+    across = abs((point[0] - line.a[0]) * dz
+                 - (point[1] - line.a[1]) * dx) / span
+    return along, across
+
+
+def _in_runway_environment(line: RunwayLine, point,
+                           end_pad_m: float = 60.0,
+                           edge_pad_m: float = 15.0) -> bool:
+    """Whether ``point`` lies on the strip or its connector/shoulder pads.
+
+    The fifteen-metre edge pad matches the runway-zone classification the
+    X-Plane apt.dat reader uses: the link leaving the pavement commonly
+    starts on the shoulder, outside the painted edge but still part of the
+    runway environment.
+    """
+    along, across = _runway_frame(line, point)
+    span = math.dist(line.a, line.b)
+    return -end_pad_m <= along <= span + end_pad_m         and across <= line.half_width_m + edge_pad_m
+
+
 def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
                   at) -> object | None:
     """The taxi node a landing rollout can actually leave ``runway`` by.
 
-    apt.dat's runway connectors are runway segments ending at a taxi node
-    off the pavement. The nearest taxi node to the stopped aeroplane can
-    instead be a parallel taxiway with no connector at all; planning from
-    it was the LOWS beeline across the grass. Prefer the first connector
-    still ahead in the landing direction, then the nearest one behind.
+    A runway connector is any edge from a runway-surface node to a node
+    outside the strip: some scenery marks that link as runway zone, some
+    (including EDRB) as an ordinary taxi segment. The nearest taxi node to
+    the stopped aeroplane can instead be a parallel taxiway with no
+    connector at all; planning from it was the LOWS beeline across the
+    grass. Prefer the first connector still ahead in the landing direction,
+    then the nearest one behind.
     """
     line = next((one for one in lines
                  if normalize_runway(runway) in one.ends), None)
@@ -851,12 +887,11 @@ def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
     own = _along_runway(line, runway, at)
     candidates = []
     for node in layout.runway_nodes:
-        if node not in layout.xy or _point_to_segment(
-                layout.xy[node], line.a, line.b) > line.half_width_m + 5.0:
+        if node not in layout.xy or not _in_runway_environment(
+                line, layout.xy[node]):
             continue
-        for neighbour, _length, is_runway, _name in layout.edges.get(node, ()):
-            if not is_runway or neighbour in layout.runway_nodes \
-                    or neighbour not in layout.xy:
+        for neighbour, _length, _is_runway, _name in layout.edges.get(node, ()):
+            if neighbour in layout.runway_nodes or neighbour not in layout.xy:
                 continue
             along = _along_runway(line, runway, layout.xy[node])
             candidates.append((along - own, neighbour))

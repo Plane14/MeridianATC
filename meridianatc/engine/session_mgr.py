@@ -537,19 +537,9 @@ class SessionMixin:
         return self.load_route_text(
             Path(path).read_text(encoding="utf-8-sig", errors="replace"))
 
-    def load_route_text(self, text: str) -> str:
-        """A simulator flight plan (``.pln``) as the flight's route: the
-        file's text, which is what the panel's button sends.
-
-        Each fix the file does not place itself is asked of the simulator,
-        then of the database (atc/route.py ``resolver``); what neither knows
-        is listed in the route's notes. Returns the route, described. Raises
-        :class:`NotAFlightPlan` for a file that is not one, so the panel can
-        say so in the pilot's language rather than show a parser's error.
-        """
-        from xml.etree.ElementTree import ParseError
-
-        from ..atc.route import from_pln, resolver
+    def _route_resolver(self):
+        """The fix resolver every hand-loaded route shares."""
+        from ..atc.route import resolver
 
         sim = None
         if self.config.sim.enabled:
@@ -565,12 +555,10 @@ class SessionMixin:
                     sysroot=getattr(self.simtraffic, "sysroot", ""))
         departure = self.navdb.airport(self.config.flight.departure or "")
         near = (departure.lat, departure.lon) if departure else None
-        try:
-            route = from_pln(text, resolver(self.navdb, sim, near=near))
-        except ParseError as exc:
-            raise NotAFlightPlan(str(exc)) from exc
-        if not (route.origin or route.destination or route.fixes):
-            raise NotAFlightPlan("no departure, destination or fix")
+        return resolver(self.navdb, sim, near=near)
+
+    def _use_loaded_route(self, route) -> str:
+        """A parsed route as the flight's, with the session rebuilt."""
         flight = self.config.flight
         if route.origin:
             flight.departure = route.origin
@@ -590,6 +578,45 @@ class SessionMixin:
         if self.session is not None:
             self.begin_session()
         return route.described()
+
+    def load_route_text(self, text: str) -> str:
+        """A simulator flight plan (``.pln``) as the flight's route: the
+        file's text, which is what the panel's button sends.
+
+        Each fix the file does not place itself is asked of the simulator,
+        then of the database (atc/route.py ``resolver``); what neither knows
+        is listed in the route's notes. Returns the route, described. Raises
+        :class:`NotAFlightPlan` for a file that is not one, so the panel can
+        say so in the pilot's language rather than show a parser's error.
+        """
+        from xml.etree.ElementTree import ParseError
+
+        from ..atc.route import from_pln
+
+        try:
+            route = from_pln(text, self._route_resolver())
+        except ParseError as exc:
+            raise NotAFlightPlan(str(exc)) from exc
+        if not (route.origin or route.destination or route.fixes):
+            raise NotAFlightPlan("no departure, destination or fix")
+        return self._use_loaded_route(route)
+
+    def load_route_string(self, text: str, origin: str, destination: str,
+                          cruise_ft: int = 0) -> str:
+        """A typed route string as the flight's route.
+
+        This is the panel editor's format -- ``ROUSY DCT GTQ UN852 XIBIL``
+        without the airports at either end. The same resolver a ``.pln``
+        uses places every fix, and the route's notes say which ones nobody
+        could place rather than dropping them silently.
+        """
+        from ..atc.route import from_string
+
+        route = from_string(text, origin, destination,
+                            self._route_resolver(), cruise_ft=cruise_ft)
+        if not route:
+            raise ValueError("the route could not be placed")
+        return self._use_loaded_route(route)
 
     def _follow_route(self, state: AircraftState) -> None:
         """Where the aeroplane is along the route; a row at each new leg."""

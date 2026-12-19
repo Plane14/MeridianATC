@@ -72,6 +72,10 @@ def test_input_event_bridge_enum_get_and_set():
     bridge._handle_subscribe(sub_body)
     assert bridge.read(["AS1000_PFD_RANGE_INC"]) == {"AS1000_PFD_RANGE_INC": 42.5}
 
+    bridge.clear_events()
+    assert not bridge._hashes
+    assert not bridge.read(["AS1000_PFD_RANGE_INC"])
+
 
 def test_simconnect_source_alias_resolution_and_rpn_routing():
     src = SimConnectSource()
@@ -96,6 +100,25 @@ def test_simconnect_source_alias_resolution_and_rpn_routing():
     assert src.set_variable("B:LIGHTING_LANDING_1", 1.0) is True
     iev.write.assert_called_with("B:LIGHTING_LANDING_1", 1.0)
     assert isinstance(src._unwritable, set)
+
+
+def test_input_events_are_enumerated_again_when_aircraft_title_changes():
+    """Input-event hashes belong to the loaded aircraft: changing from a
+    Baron to a C90 in one simulator session must not leave the old aircraft's
+    table in charge."""
+    src = SimConnectSource()
+    iev = Mock()
+    iev.available = True
+    iev.enumerate.return_value = True
+    src.set_input_event_bridge(iev)
+
+    src._refresh_input_events_for_title("Beech Baron G58")
+    src._refresh_input_events_for_title("Beech Baron G58")
+    assert iev.enumerate.call_count == 1
+
+    src._refresh_input_events_for_title("King Air C90 GTX Passengers")
+    assert iev.enumerate.call_count == 2
+    assert iev.clear_events.call_count == 2
 
 
 def test_engine_attach_msfs_bridges_wires_wasm_and_input_events(monkeypatch):

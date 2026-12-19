@@ -209,24 +209,28 @@ class RadarDepartureMixin:
                 # correct answer; issuing a "descent" to a higher level is not.
                 return Reply(p.unable_lower(aircraft), station)
             airport = self.navdb.airport(station.ident)
-            if not parsed.get("altitude_ft"):
-                target = self.out_of_the_layer(airport, weather, target)
             # Never below the floor, whoever asked for it, and issued as a
-            # whole thousand.
-            target = max(target, math.ceil(self.descent_floor(
+            # whole thousand. That rounding cannot put the level in the
+            # transition layer either, whether the pilot asked for the
+            # number or the step arithmetic did.
+            floor = math.ceil(self.descent_floor(
                 session.destination or airport, state,
-                session.arrival_runway) / 1000.0) * 1000.0)
+                session.arrival_runway) / 1000.0) * 1000.0
+            target = self.out_of_the_layer(
+                airport, weather, max(target, floor), floor_ft=floor)
             if current and target >= current - 200:
                 return Reply(p.unable_lower(aircraft), station)
-            text = p.descend_maintain(
-                aircraft, target,
-                **self.descent_terms(
-                    airport, weather, p,
-                    max(current, float(session.assigned_altitude_ft or 0.0)),
-                    target))
+            terms = self.descent_terms(
+                airport, weather, p,
+                max(current, float(session.assigned_altitude_ft or 0.0)),
+                target)
+            text = p.descend_maintain(aircraft, target, **terms)
             instruction = session.remember(
                 Instruction("altitude", station_key(station), text,
-                            {"altitude_ft": int(round(target / 100.0) * 100)})
+                            {"altitude_ft": int(round(target / 100.0) * 100),
+                             "climbing": False,
+                             "transition_level": int(
+                                 terms.get("transition_level", 0) or 0)})
             )
             return Reply(text, station, instruction=instruction)
 

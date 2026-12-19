@@ -63,9 +63,14 @@ class DispatchMixin:
         # listening approves it itself, the way a tower without a ground
         # position does. Silence read as "not heard", and the first
         # officer's own ask waited on an approval that was never coming.
-        if not self.ground_control and parsed.intent is Intent.REQUEST_PUSHBACK:
-            session.establish(station)
-            return Reply(p.pushback_approved(session.aircraft), station)
+        if parsed.intent is Intent.REQUEST_PUSHBACK:
+            surface = (self.controller_at(station.ident, "GND")
+                       or self.controller_at(station.ident, "RMP"))
+            tower_works_surface = station.position == "TWR" and surface is None
+            if not self.ground_control or tower_works_surface:
+                session.establish(station)
+                return Reply(p.pushback_approved(session.aircraft), station,
+                             ground="pushback")
 
         # A distress call is answered by whoever hears it, before anything
         # else is considered -- including an outstanding readback, and

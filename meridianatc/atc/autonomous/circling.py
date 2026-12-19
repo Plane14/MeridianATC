@@ -614,6 +614,29 @@ class CirclingMixin:
         log.info("go-around trigger: %s", reason)
         return True
 
+    def _controller_go_around(self) -> bool:
+        """The tower's own go-around order, once for each fresh order.
+
+        ``going_around`` is a latch, not an edge: it stays up for the whole
+        missed approach and can therefore still be true when the tower orders
+        the next one. The revision is the order's identity; legacy sessions
+        without one still honor the boolean's own rising edge.
+        """
+        flag = bool(getattr(self.session, "going_around", False))
+        revision = int(getattr(self.session, "going_around_revision", 0) or 0)
+        if flag:
+            seen_revision = int(getattr(self, "_ga_revision_seen", 0) or 0)
+            fresh = revision != seen_revision if revision else \
+                not self._ga_flag_seen
+            if fresh:
+                self._ga_revision_seen = revision
+                self._ga_flag_seen = True
+                return self._mark_go_around("the controller ordered it")
+        else:
+            self._ga_flag_seen = False
+            self._ga_revision_seen = 0
+        return False
+
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
         # Wheels on the runway are the commitment: a go-around is an
@@ -630,12 +653,8 @@ class CirclingMixin:
         # the controller's, to refuse. The flag stays up until the
         # controller sees the aeroplane back on a final, so it is honoured
         # on its rising edge only -- once per call, not once per tick.
-        flag = bool(self.session.going_around)
-        if flag and not self._ga_flag_seen:
-            self._ga_flag_seen = True
-            return self._mark_go_around("the controller ordered it")
-        if not flag:
-            self._ga_flag_seen = False
+        if self._controller_go_around():
+            return True
         agl = state.altitude_agl_ft or 0.0
         # The weather's gates, below a thousand feet: the wind past the
         # limits on this runway, or the field's own report below what the
@@ -697,22 +716,50 @@ class CirclingMixin:
                             or 0.0)
             last_at = float(getattr(self.state, "terrain_last_at", 0.0)
                             or 0.0)
+            last_lat = float(getattr(self.state, "terrain_last_lat", 0.0)
+                             or 0.0)
+            last_lon = float(getattr(self.state, "terrain_last_lon", 0.0)
+                             or 0.0)
             if terrain > 0.0 and last_ft > 0.0 and last_at > 0.0:
                 dt = now - last_at
-                if 0.2 < dt < 5.0:
-                    drop_fpm = (last_ft - terrain) / dt * 60.0
-                    descent_fpm = max(
-                        0.0,
-                        -float(getattr(state, "vertical_speed_fpm", 0.0)
-                               or 0.0))
-                    closure_fpm = drop_fpm - descent_fpm
-                    closing = closure_fpm > 300.0
+                if 0.2 < dt < 5.0 and last_lat and last_lon:
+                    # Closure over the ground, not per wall-clock second:
+                    # under simulator time acceleration the radio-height
+                    # drop per real second is multiplied while the vertical
+                    # speed still reads per simulated minute, so the old
+                    # subtraction invented rising terrain on every flat final.
+                    travelled_nm = auto_nav.haversine_nm(
+                        last_lat, last_lon, state.latitude, state.longitude)
+                    speed_kt = float(getattr(state, "ground_speed_kt", 0.0)
+                                     or getattr(state, "indicated_airspeed_kt", 0.0)
+                                     or 0.0)
+                    if travelled_nm > 0.012 and speed_kt > 20.0:
+                        minutes = travelled_nm / speed_kt * 60.0
+                        drop_fpm = (last_ft - terrain) / minutes
+                        descent_fpm = max(
+                            0.0,
+                            -float(getattr(state, "vertical_speed_fpm", 0.0)
+                                   or 0.0))
+                        closure_fpm = drop_fpm - descent_fpm
+                        closing = closure_fpm > 300.0
             if terrain > 0.0:
-                self.state.terrain_last_ft = terrain
-                self.state.terrain_last_at = now
+                travelled_nm = 0.0
+                if last_lat and last_lon:
+                    travelled_nm = auto_nav.haversine_nm(
+                        last_lat, last_lon, state.latitude, state.longitude)
+                # Keep one reference long enough for a usable horizontal
+                # gradient. Replacing it every tick measured only timer and
+                # quantisation noise, especially in a slow light aeroplane.
+                if not last_at or travelled_nm > 0.012 or now - last_at >= 5.0:
+                    self.state.terrain_last_ft = terrain
+                    self.state.terrain_last_at = now
+                    self.state.terrain_last_lat = state.latitude
+                    self.state.terrain_last_lon = state.longitude
             else:
                 self.state.terrain_last_ft = 0.0
                 self.state.terrain_last_at = 0.0
+                self.state.terrain_last_lat = 0.0
+                self.state.terrain_last_lon = 0.0
             aligned = abs(where["offset_m"]) < 1000.0
             hard_low = 0.0 < terrain < 300.0 and distance > 1.0
             closure_fps = closure_fpm / 60.0 if closing else 0.0
@@ -751,7 +798,17 @@ class CirclingMixin:
             # what a botched visual final becomes.
             visual_segment = self.state.circling \
                 or getattr(self.state, "circle_done", False)
-            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not gear_up_committed:
+            # Positioning is not the final: while the rejoin circuit
+            # still owns the flying, the aeroplane is on a downwind or a
+            # base by design -- unaligned with the runway, turning,
+            # descending through the gate's height miles from the
+            # threshold, all of it exactly what a circuit looks like.
+            # Judging it unstable for that sent the live Baron around
+            # six kilometres out on the downwind, and the repositioning
+            # it then flew descended through the gate's height in the
+            # same place -- the loop that burned the rest of its leg.
+            positioning = bool(getattr(self, "_rejoin_path", None))
+            if 200.0 < height_above_field < gate                     and not self.state.stabilized                     and not visual_segment                     and not positioning                     and not gear_up_committed:
                 return self._mark_go_around(
                     "approach not stabilized by the gate")
         # Over the threshold still hundreds of feet up is not a landing
@@ -877,9 +934,13 @@ class CirclingMixin:
             diverging = sink > 1200.0 or bank > 15.0 or off_m > 150.0
             if diverging:
                 since = getattr(self, "_unstable_since", None)
-                if since is None or time.monotonic() - since >= 2.0:
+                if since is None:
+                    self._unstable_since = time.monotonic()
+                elif time.monotonic() - since >= 2.0:
                     return self._mark_go_around(
                         "still not stabilized at two hundred")
+            else:
+                self._unstable_since = None
         clearance_needed = self._landing_clearance_needed()
         if 0.0 < agl < 30.0 and clearance_needed                 and not self.session.cleared_landing                 and state.on_ground is not True:
             return self._mark_go_around("no landing clearance at the flare")
@@ -952,6 +1013,8 @@ class CirclingMixin:
         # a fresh external go-around sends the aeroplane around again the
         # moment the first missed approach completes.
         self._ga_flag_seen = True
+        self._ga_revision_seen = int(getattr(
+            self.session, "going_around_revision", 0) or 0)
         marked = getattr(self, "_ga_marked_at", 0.0) or 0.0
         if time.monotonic() - marked > 2.0:
             # Every gate is supposed to name itself through
@@ -1191,7 +1254,6 @@ class CirclingMixin:
             # deliberately kept out of the pull. Fly the same wings-level
             # runway-heading loop used after liftoff until the mode
             # handoff.
-            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
             runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
                                or 0.0)
             hdg_err = (((runway_hdg
@@ -1199,8 +1261,7 @@ class CirclingMixin:
                                 or 0.0))
                         + 180.0) % 360.0) - 180.0                 if runway_hdg > 0.0 else 0.0
             bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
-            d.aileron(max(-0.7, min(0.7,
-                                    (bank_want - bank) / 30.0 * 0.8)))
+            d.aileron(self._damped_wing_level_aileron(state, bank_want))
             d.elevator(self._g_pull_cap(state, pull))
             # And the trim follows the pressure, the way the pilot's
             # thumb works it: the glide trim is wound nose-down for the

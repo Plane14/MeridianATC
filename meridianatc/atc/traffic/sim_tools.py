@@ -173,6 +173,15 @@ class SimToolsMixin:
                 controller=lambda c, a, s: c.taxi_to_parking(a, s, rest),
                 pilot_back=lambda p, a, s: p.leaving(a))
             return
+        # The rest of a taxi is only a taxi while the aeroplane is still
+        # taxiing. Once the tower sequence has moved on -- asked for the
+        # runway, lined up, cleared, rolling -- re-issuing it inverts the
+        # order the frequency heard, the live Luxair chain that was
+        # cleared for takeoff and then told to taxi half a minute later.
+        # The runway instruction outranks the route: say nothing, and the
+        # rest of the taxi is simply spent.
+        if flight.phase not in ("clearance", "pushback", "taxi", "ready"):
+            return
         runway = flight.runway or self.field.departure_runway
         self._exchange(
             flight, now, position,

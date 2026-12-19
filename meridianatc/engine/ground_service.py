@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..atc.session import SETTLING_TOUCH_S, clear_going_around, mark_going_around
 from ..sim.state import combustion
 from ._shared import (
     AircraftState,
@@ -606,7 +607,7 @@ class GroundServiceMixin:
         station = self.station
         if station is None or field is None or not self.brain.staffed(station):
             session.cleared_landing = False
-            session.going_around = True
+            mark_going_around(session)
             session.phase = Phase.APPROACH
             return
         spoken = self._language_for(station.ident, self.last_language)
@@ -685,9 +686,16 @@ class GroundServiceMixin:
             state.on_ground or not rolling_out
         ) else session.roll_air_ticks + 1
         if previous.on_ground and not state.on_ground:
-            # Every liftoff edge, whichever phase read it: the re-touch
-            # inside the settling window below is measured from here.
-            session.departed_at = time.monotonic()
+            # The departure time is the first liftoff's. A strut bounce can
+            # re-touch and lift again inside the settling window; refreshing
+            # the stamp on that second liftoff makes the same departure look
+            # like a new, clearance-less one after the first has correctly
+            # spent the takeoff clearance.
+            now = time.monotonic()
+            if not (session.phase is Phase.DEPARTURE
+                    and session.departed_at
+                    and now - session.departed_at < SETTLING_TOUCH_S):
+                session.departed_at = now
         if previous.on_ground and not state.on_ground and session.rollout_liftoff_at:
             # Off the rollout, not a takeoff: back to the approach, and the
             # "landed without a clearance" advisory stays spent so a bounce
@@ -702,6 +710,7 @@ class GroundServiceMixin:
             # The clearance was for this departure and is now spent. Leaving
             # it set meant a circuit could be flown all day on one clearance.
             session.cleared_takeoff = False
+            session.takeoff_clearance_spent_at = session.departed_at
             # A new flight from the ground, so the last circuit's legs are
             # history: the tower waits for this one to report its own.
             session.pattern_leg = ""
@@ -717,7 +726,7 @@ class GroundServiceMixin:
                 and not getattr(state, "crashed", False) \
                 and not session.re_touch_is_the_takeoffs():
             session.phase = Phase.LANDED
-            session.going_around = False
+            clear_going_around(session)
             # Remembered, so a liftoff straight off this rollout can be told
             # from a takeoff.
             session.touchdown_at = time.monotonic()

@@ -1,0 +1,220 @@
+{
+  "transmissions": [
+    {
+      "at": 1797630051.8359013,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before starting engines checklist when you're ready?"
+    },
+    {
+      "at": 1797630122.9626272,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November one two Xray Papa, good evening, request IFR clearance to Bitburg Airport."
+    },
+    {
+      "at": 1797630123.0248666,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November one two Xray Papa, Luxembourg Tower, cleared to Bitburg via radar vectors, then as filed, departure runway 24, climb to 4000 feet, squawk 5457."
+    },
+    {
+      "at": 1797630127.264873,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "climb 4000 feet, squawk 5457, November one two Xray Papa."
+    },
+    {
+      "at": 1797630127.2724621,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797630131.5196388,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November two Xray Papa, good evening, request pushback."
+    },
+    {
+      "at": 1797630131.5355015,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, push and start approved, advise ready to taxi."
+    },
+    {
+      "at": 1797630143.7725818,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist."
+    },
+    {
+      "at": 1797630180.431519,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Parking brake."
+    },
+    {
+      "at": 1797630184.888127,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Battery and HV packs."
+    },
+    {
+      "at": 1797630190.1243384,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After start checklist complete."
+    },
+    {
+      "at": 1797630196.9470937,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before start checklist."
+    },
+    {
+      "at": 1797630201.4561055,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After start checklist."
+    },
+    {
+      "at": 1797630207.5831385,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Lift and pusher motors."
+    },
+    {
+      "at": 1797630213.4762194,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics."
+    },
+    {
+      "at": 1797630218.1450913,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Altimeter."
+    },
+    {
+      "at": 1797630220.2920184,
+      "kind": "traffic",
+      "speaker": "Luxembourg Tower",
+      "text": "Quality two Lima Alpha, contact Luxembourg Departure 118.905."
+    },
+    {
+      "at": 1797630223.8715377,
+      "kind": "traffic",
+      "speaker": "Quality two Lima Alpha",
+      "text": "contact Luxembourg Departure 118.905, good day, Quality two Lima Alpha."
+    },
+    {
+      "at": 1797630225.958884,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before start checklist complete."
+    },
+    {
+      "at": 1797630235.5298457,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Preflight checklist complete."
+    },
+    {
+      "at": 1797630240.341982,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Anti-collision beacon."
+    },
+    {
+      "at": 1797630248.4866984,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes released, cleared to push."
+    },
+    {
+      "at": 1797630253.7077188,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Beacon is on."
+    },
+    {
+      "at": 1797630268.9460459,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November two Xray Papa, good evening, request taxi."
+    },
+    {
+      "at": 1797630268.9956906,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, runway 24, taxi via Lima, Bravo, Golf, QNH 999."
+    },
+    {
+      "at": 1797630273.200548,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Lima, Bravo, Golf runway 24, QNH 999, November two Xray Papa."
+    },
+    {
+      "at": 1797630273.2090824,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797630299.207051,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi checklist."
+    },
+    {
+      "at": 1797630304.6506612,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Brakes or hover check."
+    },
+    {
+      "at": 1797630310.0723188,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Navigation source."
+    },
+    {
+      "at": 1797630313.4642148,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flight instruments."
+    },
+    {
+      "at": 1797630318.8536108,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Taxi checklist complete."
+    },
+    {
+      "at": 1797630426.2218122,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Luxembourg Tower, November two Xray Papa, good evening, request taxi."
+    },
+    {
+      "at": 1797630426.233531,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, runway 24, taxi via Bravo, Golf, QNH 999."
+    },
+    {
+      "at": 1797630442.423158,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "taxi via Bravo, Golf runway 24, QNH 999, November two Xray Papa."
+    },
+    {
+      "at": 1797630442.429843,
+      "kind": "atc",
+      "speaker": "Luxembourg Tower",
+      "text": "November two Xray Papa, readback correct."
+    }
+  ]
+}

@@ -145,8 +145,21 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
     vtol_kind = _vtol_kind(code, name, ac_class, state)
     if ac_class == ac.HELICOPTER:
         flight_mode = "rotorcraft"
-    elif vtol_kind != "none" or ac_class == ac.POWERED_LIFT:
+    elif vtol_kind in ("tiltrotor", "stovl"):
         flight_mode = "powered_lift"
+    elif vtol_kind == "lift_cruise" or ac_class == ac.POWERED_LIFT:
+        # A lift+cruise airframe is an aeroplane whose vertical fans fold
+        # away in wingborne flight: BETA's ALIA certifies for runway
+        # operations and flies its commercial legs as CTOL because the
+        # fans cost the energy the wing does not. The dedicated vertical
+        # controller cannot hover it regardless -- a hover without
+        # fly-by-wire stabilization is an unstable inverted pendulum, and
+        # the live validation aircraft nose-dragged itself inverted the
+        # moment hover power hit the pusher -- so the aeroplane flies as
+        # the aeroplane it is: rolling takeoff, wingborne cruise,
+        # conventional landing, fans never powered (the xpcontrols
+        # throttle clamp holds them at zero).
+        flight_mode = "fixed_wing"
     else:
         flight_mode = "fixed_wing"
 

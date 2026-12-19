@@ -1,0 +1,339 @@
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+FAILED Baron_58: timeout after 3600s (3665.8s)
+FLY b738 -> EBBR (heavy)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+ERROR Baron_58: X-Plane did not load the requested aircraft (got nothing) (0s)
+FLY b738 -> EBBR (heavy)
+STALLED b738: no autonomous/position progress for 900s in climb/ (1194.2s)
+SKIP ASK21: glider energy/tow model is not validated yet
+FLY A330 -> EBBR (heavy)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+STALLED Baron_58: no autonomous/position progress for 900s in line_up/align (1792.5s)
+FLY b738 -> EBBR (heavy)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+ERROR Baron_58: X-Plane real weather did not take control: {'source': 0, 'change_mode': 3, 'time_source': 0, 'visibility_sm': 25.0} (0s)
+FLY b738 -> EBBR (heavy)
+Traceback (most recent call last):
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connection.py", line 239, in _new_conn
+    sock = connection.create_connection(
+        (self._dns_host, self.port),
+    ...<2 lines>...
+        socket_options=self.socket_options,
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\util\connection.py", line 85, in create_connection
+    raise err
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\util\connection.py", line 73, in create_connection
+    sock.connect(sa)
+    ~~~~~~~~~~~~^^^^
+ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine actively refused it
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 793, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 499, in _make_request
+    conn.request(
+    ~~~~~~~~~~~~^
+        method,
+        ^^^^^^^
+    ...<6 lines>...
+        enforce_content_length=enforce_content_length,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connection.py", line 567, in request
+    self.endheaders()
+    ~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\http\client.py", line 1353, in endheaders
+    self._send_output(message_body, encode_chunked=encode_chunked)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\http\client.py", line 1113, in _send_output
+    self.send(msg)
+    ~~~~~~~~~^^^^^
+  File "C:\Program Files\Python313\Lib\http\client.py", line 1057, in send
+    self.connect()
+    ~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connection.py", line 398, in connect
+    self.sock = self._new_conn()
+                ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connection.py", line 254, in _new_conn
+    raise NewConnectionError(
+        self, f"Failed to establish a new connection: {e}"
+    ) from e
+urllib3.exceptions.NewConnectionError: HTTPConnection(host='127.0.0.1', port=8086): Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Program Files\Python313\Lib\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 847, in urlopen
+    retries = retries.increment(
+        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\util\retry.py", line 555, in increment
+    raise MaxRetryError(_pool, url, reason) from reason  # type: ignore[arg-type]
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+urllib3.exceptions.MaxRetryError: HTTPConnectionPool(host='127.0.0.1', port=8086): Max retries exceeded with url: /api/v3/datarefs?filter%5Bname%5D=sim%2Fflightmodel2%2Fmisc%2Fhas_crashed (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=8086): Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it"))
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 904, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 892, in main
+    row = fly_case(case, starts.get(case.group, starts["prop"]),
+                   args.xp_api, args.panel_api, TRANSCRIPTS,
+                   Path(args.xp_root), departure=args.departure)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 763, in fly_case
+    crashed = xp_dataref_value(
+        xp_api, "sim/flightmodel2/misc/has_crashed", dataref_cache)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 208, in xp_dataref_value
+    ident = xp_dataref_id(xp_api, name)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 140, in xp_dataref_id
+    response = requests.get(
+        f"{xp_api}/api/v3/datarefs?filter[name]={requests.utils.quote(name, safe='')}",
+        headers={"Accept": "application/json"}, timeout=8.0)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\api.py", line 87, in get
+    return request("get", url, params=params, **kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\adapters.py", line 729, in send
+    raise ConnectionError(e, request=request)
+requests.exceptions.ConnectionError: HTTPConnectionPool(host='127.0.0.1', port=8086): Max retries exceeded with url: /api/v3/datarefs?filter%5Bname%5D=sim%2Fflightmodel2%2Fmisc%2Fhas_crashed (Caused by NewConnectionError("HTTPConnection(host='127.0.0.1', port=8086): Failed to establish a new connection: [WinError 10061] No connection could be made because the target machine actively refused it"))
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+ERROR Baron_58: panel did not reconnect to X-Plane: timed out waiting for MeridianATC X-Plane reconnect (0s)
+FLY b738 -> EBBR (heavy)
+ERROR b738: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+SKIP ASK21: glider energy/tow model is not validated yet
+FLY A330 -> EBBR (heavy)
+ERROR A330: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY MD80 -> EBBR (heavy)
+ERROR MD80: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY Robinson R22 Beta II -> EDRB (helo)
+ERROR Robinson R22 Beta II: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY Robinson R22 Beta II_mariner -> EDRB (helo)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+Traceback (most recent call last):
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 540, in _make_request
+    response = conn.getresponse()
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connection.py", line 638, in getresponse
+    httplib_response = super().getresponse()
+  File "C:\Program Files\Python313\Lib\http\client.py", line 1450, in getresponse
+    response.begin()
+    ~~~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\http\client.py", line 336, in begin
+    version, status, reason = self._read_status()
+                              ~~~~~~~~~~~~~~~~~^^
+  File "C:\Program Files\Python313\Lib\http\client.py", line 297, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\socket.py", line 719, in readinto
+    return self._sock.recv_into(b)
+           ~~~~~~~~~~~~~~~~~~~~^^^
+TimeoutError: timed out
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "C:\Program Files\Python313\Lib\site-packages\requests\adapters.py", line 696, in send
+    resp = conn.urlopen(
+        method=request.method,
+    ...<9 lines>...
+        chunked=chunked,
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 847, in urlopen
+    retries = retries.increment(
+        method, url, error=new_e, _pool=self, _stacktrace=sys.exc_info()[2]
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\util\retry.py", line 510, in increment
+    raise reraise(type(error), error, _stacktrace)
+          ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\util\util.py", line 39, in reraise
+    raise value
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 793, in urlopen
+    response = self._make_request(
+        conn,
+    ...<10 lines>...
+        **response_kw,
+    )
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 542, in _make_request
+    self._raise_timeout(err=e, url=url, timeout_value=read_timeout)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\site-packages\urllib3\connectionpool.py", line 373, in _raise_timeout
+    raise ReadTimeoutError(
+        self, url, f"Read timed out. (read timeout={timeout_value})"
+    ) from err
+urllib3.exceptions.ReadTimeoutError: HTTPConnectionPool(host='127.0.0.1', port=8086): Read timed out. (read timeout=8.0)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 904, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 892, in main
+    row = fly_case(case, starts.get(case.group, starts["prop"]),
+                   args.xp_api, args.panel_api, TRANSCRIPTS,
+                   Path(args.xp_root), departure=args.departure)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 682, in fly_case
+    weather_status, live_ok = wait_for_live_weather(xp_api, dataref_cache)
+                              ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 474, in wait_for_live_weather
+    xp_dataref_write(xp_api, "sim/weather/region/rwx_time_source", 0,
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                     cache)
+                     ^^^^^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 225, in xp_dataref_write
+    ident = xp_dataref_id(xp_api, name)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 140, in xp_dataref_id
+    response = requests.get(
+        f"{xp_api}/api/v3/datarefs?filter[name]={requests.utils.quote(name, safe='')}",
+        headers={"Accept": "application/json"}, timeout=8.0)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\api.py", line 87, in get
+    return request("get", url, params=params, **kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\api.py", line 71, in request
+    return session.request(method=method, url=url, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Program Files\Python313\Lib\site-packages\requests\sessions.py", line 651, in request
+    resp = self.send(prep, **send_kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\sessions.py", line 784, in send
+    r = adapter.send(request, **kwargs)
+  File "C:\Program Files\Python313\Lib\site-packages\requests\adapters.py", line 742, in send
+    raise ReadTimeout(e, request=request)
+requests.exceptions.ReadTimeout: HTTPConnectionPool(host='127.0.0.1', port=8086): Read timed out. (read timeout=8.0)
+SKIP passed Cessna_172SP
+FLY Baron_58 -> EDRB (prop)
+FAILED Baron_58: timeout after 3600s (4032.0s)
+FLY b738 -> EBBR (heavy)
+FLY Aerolite_103 -> EDRB (prop)
+ERROR Aerolite_103: Not enough fuel capacity: 5 gal for a leg needing 15 with the reserve (807.1s)
+FLY ALIA-250 -> EDRB (prop)
+ERROR ALIA-250: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY Baron_58 -> EDRB (prop)
+ERROR Baron_58: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY C90B -> EDRB (prop)
+ERROR C90B: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+ERROR Cessna_172SP_G1000: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY Cirrus SR22 -> EDRB (prop)
+FLY Aerolite_103 -> EDRB (prop)
+ERROR Aerolite_103: X-Plane real weather did not take control: {'source': 0, 'change_mode': 3, 'time_source': 0, 'visibility_sm': 25.0} (0s)
+FLY ALIA-250 -> EDRB (prop)
+STALLED ALIA-250: no autonomous/position progress for 900s in climb/ (1259.5s)
+FLY Baron_58 -> EDRB (prop)
+FLY Aerolite_103 -> EDRB (prop)
+SKIPPED Aerolite_103: leg beyond the airframe's fuel capacity: Not enough fuel capacity: 5 gal for a leg needing 15 with the reserve (774.9s)
+FLY ALIA-250 -> EDRB (prop)
+ERROR ALIA-250: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY Baron_58 -> EDRB (prop)
+ERROR Baron_58: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+FLY C90B -> EDRB (prop)
+ERROR C90B: X-Plane flight start failed: ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')) (0s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (137.1s)
+FLY Baron_58 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (128.3s)
+FLY Baron_58 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (109.5s)
+FLY Baron_58 -> EDRB (prop)
+PASSED Baron_58: autonomous phase complete at destination (2374.8s)
+FLY C90B -> EDRB (prop)
+STALLED C90B: no autonomous/position progress for 900s in pushback/ (1030.4s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (425.6s)
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+ERROR C90B: panel did not reconnect to X-Plane: timed out waiting for MeridianATC X-Plane reconnect (0s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+ERROR Cessna_172SP_G1000: panel did not reconnect to X-Plane: timed out waiting for MeridianATC X-Plane reconnect (0s)
+FLY Cirrus SR22 -> EDRB (prop)
+ERROR Cirrus SR22: panel did not reconnect to X-Plane: timed out waiting for MeridianATC X-Plane reconnect (0s)
+FLY L5_Sentinel -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (722.4s)
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+CRASHED ALIA-250: X-Plane reported has_crashed (434.9s)
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+FLY ALIA-250 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+STALLED C90B: no autonomous/position progress for 900s in pushback/ (1017.1s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+STALLED C90B: no autonomous/position progress for 900s in pushback/ (1033.1s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 1105, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 1046, in main
+    cases = aircraft_cases(xp_root, destination=args.destination)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 115, in aircraft_cases
+    case.destination = "EDFH"
+    ^^^^^^^^^^^^^^^^
+  File "<string>", line 22, in __setattr__
+dataclasses.FrozenInstanceError: cannot assign to field 'destination'
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDFH (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDFH (prop)
+CRASHED C90B: X-Plane reported has_crashed (109.6s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDFH (prop)
+STALLED Cessna_172SP_G1000: no autonomous/position progress for 900s in taxi_out/ (2259.1s)
+FLY Cirrus SR22 -> EDRB (prop)

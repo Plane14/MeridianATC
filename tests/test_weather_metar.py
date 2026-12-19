@@ -40,6 +40,15 @@ def test_nsw_and_non_weather_tokens_ignored():
     assert wx.present == ""
 
 
+def test_trend_clouds_are_not_the_observed_ceiling():
+    """A TEMPO group is a forecast, not the cloud observed in the METAR."""
+    wx = parse_metar(
+        "EBLG 120350Z 27008KT 9999 FEW004 SCT012 BKN045 04/03 Q1021 "
+        "TEMPO BKN003")
+    assert ("BKN", 300) not in wx.clouds
+    assert ("BKN", 4500) in wx.clouds
+
+
 def test_weather_only_after_wind():
     # A weather-shaped word ahead of the wind group is not observed weather.
     assert weather_tokens("FURA 121851Z 18005KT CAVOK") == []

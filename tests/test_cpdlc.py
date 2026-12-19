@@ -88,6 +88,15 @@ def test_centre_handoff_transfers_the_link_to_the_new_authority():
     assert session.cpdlc.authority == station_key(new)
 
 
+def test_phase_handoff_without_a_current_station_is_a_noop():
+    from meridianatc.engine.handoff_cpdlc import HandoffCpdlcMixin
+
+    engine = HandoffCpdlcMixin.__new__(HandoffCpdlcMixin)
+    engine.station = None
+
+    engine._hand_off_on_phase(SimpleNamespace(on_ground=True), SimpleNamespace())
+
+
 class TestUplink:
     def test_authority_instruction_rides_the_link(self):
         link = open_link("Shanwick Radio")

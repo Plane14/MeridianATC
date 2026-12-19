@@ -114,10 +114,17 @@ TABLE: dict[str, Speeds] = {
     # The X-Plane 12 native fleet, from its own manuals (x-plane.com/support/
     # manuals/). The jets' speeds are by weight; where the manual prints an
     # example set at a stated weight the entry is unverified, as the 738's.
-    "BE58": Speeds(
+    # The ICAO type designator is B58, not BE58: keyed wrong the lookup
+    # missed entirely and the class fallback rotated the Baron at 140
+    # knots -- the 08:45 roll that held the centreline beautifully to
+    # 89 and never rotated, because it never could.
+    "B58": Speeds(
         vr=85, vapp=95,
         source="X-Plane 12 Beechcraft Baron 58 manual: rotate at 85 KIAS; "
                "normal approach ~95 KIAS, Vso 74"),
+    "BE58": Speeds(
+        vr=85, vapp=95,
+        source="Alias of B58 for connectors that report the long form"),
     "PA18": Speeds(
         vr=40, vapp=50,
         source="X-Plane 12 Piper PA-18 Super Cub manual: rotate at 40 KIAS; "

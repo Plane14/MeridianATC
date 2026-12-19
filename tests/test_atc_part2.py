@@ -568,6 +568,34 @@ def test_taxi_watch_ignores_a_stopped_aeroplane():
     assert watch.look(session, station, state) is None
 
 
+def test_deviation_watch_allows_a_turn_toward_the_assigned_heading():
+    """The live ELLX vector was a 169-degree right turn at standard rate:
+    still off the assigned heading fifteen seconds in, but converging exactly
+    as cleared. That is not a "verify heading" deviation; a wrong-way or
+    stopped turn is."""
+    from unittest.mock import Mock
+
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import DeviationAssistWatch
+    from meridianatc.sim.state import AircraftState
+
+    brain = ControllerBrain(Mock(), Phraseology())
+    watch = DeviationAssistWatch(Mock(), brain)
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.assigned_heading = 232.0
+    state = AircraftState(heading_magnetic=100.0, on_ground=False)
+
+    watch._hdg_avg = 2.5
+    assert "heading" not in watch._off_now(session, state)
+    watch._hdg_avg = 0.0
+    assert "heading" in watch._off_now(session, state)
+    watch._hdg_avg = -2.5
+    assert "heading" in watch._off_now(session, state)
+
+
 def test_deviation_watch_escalates_to_an_offer():
     from unittest.mock import Mock
 
@@ -653,7 +681,9 @@ class TestTrafficChatter:
         from meridianatc.atc.traffic.pilot_calls import (
             PilotsTalkingMixin as PilotsTalking,
         )
-        return PilotsTalking()
+        inj = PilotsTalking()
+        inj.field = type("Field", (), {"elevation_ft": 1000.0})()
+        return inj
 
     def _flight(self, spoken="delta four five", **kw):
         from unittest.mock import MagicMock
@@ -666,6 +696,8 @@ class TestTrafficChatter:
         f.language = "en"
         f.written = "DAL45"
         f.distance_nm = 6.0
+        f.altitude_ft = 2500.0
+        f.on_ground = False
         ac = MagicMock()
         cs = MagicMock()
         cs.spoken_full = spoken
@@ -753,6 +785,56 @@ class TestTrafficChatter:
             None, None, None)
         # throttled: no second call inside the window
         assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.5)
+
+    def test_overflights_do_not_talk_on_the_field_frequency(self):
+        """Live Bitburg validation filled the CTAF with high-level ADS-B
+        aircraft asking the user for intentions. An overflight is not in
+        the field's circuit and is not coordinating on its channel."""
+        from unittest.mock import MagicMock
+        inj = self._injector()
+        inj.flights = [self._flight(phase="overflight")]
+        inj._say = MagicMock()
+        assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.0)
+        inj._say.assert_not_called()
+
+    def test_distant_or_high_enroute_flights_do_not_call_on_ctaf(self):
+        """A live aircraft can keep a departure-looking phase long after
+        leaving the circuit. Geography and altitude decide whether it can
+        plausibly be on the field frequency."""
+        from unittest.mock import MagicMock
+        inj = self._injector()
+        far = self._flight(phase="departed")
+        far.distance_nm = 18.0
+        high = self._flight(phase="departed")
+        high.altitude_ft = 9000.0
+        inj.flights = [far, high]
+        inj._say = MagicMock()
+        assert not inj.maybe_call_the_user(self._session(), "CTAF", 9999.0)
+        inj._say.assert_not_called()
+
+
+    def test_observed_traffic_only_talks_on_ctaf_near_the_circuit(self):
+        """Bitburg live: hundreds of real aeroplanes crossed inside the wide
+        ADS-B radius at three to six thousand feet and every one checked in
+        on CTAF. They remain traffic strips, but the field frequency belongs
+        to aircraft close and low enough to be in its circuit."""
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from meridianatc.atc.traffic.radio import RadioComposeMixin
+
+        radio = RadioComposeMixin()
+        radio.field = SimpleNamespace(stations={}, advisory=object(),
+                                      afis=None, elevation_ft=1227.0)
+        radio._queue = MagicMock()
+        high = SimpleNamespace(observed=True, on_ground=False,
+                               distance_nm=8.0, altitude_ft=6000.0)
+        near = SimpleNamespace(observed=True, on_ground=False,
+                               distance_nm=8.0, altitude_ft=2200.0)
+        radio._say(high, 0.0, "APP", from_pilot=True, make=lambda *_: "high")
+        radio._queue.assert_not_called()
+        radio._say(near, 0.0, "APP", from_pilot=True, make=lambda *_: "near")
+        assert radio._queue.call_args.args[2] == "CTAF"
 
 
 class TestFollowMeCar:

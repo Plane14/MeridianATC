@@ -205,6 +205,21 @@ def test_short_music_beds_wrap_as_many_times_as_needed(length):
     assert np.array_equal(second[:, 0], np.arange(1024, 2048) % length)
 
 
+def test_a_missing_sounddevice_loses_the_bed_without_killing_the_player(monkeypatch):
+    """The cabin's optional output dependency is exactly that: optional.
+    Boarding music must fail silent once, not end the player thread with an
+    unhandled ModuleNotFoundError on a minimal install."""
+    monkeypatch.setitem(sys.modules, "sounddevice", None)
+    player = CabinPlayer()
+    trouble = []
+    player.on_trouble = trouble.append
+    player._bed = np.ones((32, 1), dtype=np.float32)
+    player._bed_rate = 16000
+    player._play_bed()
+    assert player._bed is None
+    assert len(trouble) == 1
+
+
 def test_player_stop_does_not_poison_restart(device):
     sd, _ = device
     sd.play = lambda *args, **kwargs: None

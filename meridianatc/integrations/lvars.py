@@ -1167,6 +1167,15 @@ class InputEventBridge(Bridge):
             self._hashes[name] = int(hash_id)
             self._hash_to_name[int(hash_id)] = name
 
+    def clear_events(self) -> None:
+        """Forget one aircraft's input-event table before enumerating another's."""
+        with self._lock:
+            self._hashes.clear()
+            self._hash_to_name.clear()
+            self._types.clear()
+            self._values.clear()
+            self._pending_gets.clear()
+
     def has(self, name: str) -> bool:
         clean = name[2:] if name.startswith(("B:", "b:")) else name
         with self._lock:

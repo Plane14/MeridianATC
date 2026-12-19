@@ -19,14 +19,14 @@ from meridianatc.config import Config
 from meridianatc.sim.state import AircraftState
 
 
-def _machine(sim_enabled=True, autonomous=True):
+def _machine(sim_enabled=True, autonomous=True, sim=None):
     from meridianatc.atc.autonomous import create_autonomous_flight
     config = Config()
     config.sim.enabled = sim_enabled
     config.immersion.autonomous_flight = autonomous
     state = AircraftState(source="manual", connected=True, on_ground=True)
     fo = create_autonomous_flight(
-        config, Mock(), None, None, Mock(), Mock(),
+        config, Mock(), sim, None, Mock(), Mock(),
         lambda: state, Mock(), use_route=None)
     return fo, config
 
@@ -63,6 +63,18 @@ def test_no_sim_mode_still_says_autonomous_is_unavailable():
     fo, config = _machine(sim_enabled=False, autonomous=True)
     fo.begin_flight(_session())
     assert not fo.enabled
+
+
+def test_a_new_begin_releases_overrides_a_dead_owner_left_latched():
+    """X-Plane's override flags live in the simulator, not the backend
+    process. A killed owner's last stick position must not become the
+    next flight's hidden initial control state."""
+    sim = Mock()
+    fo, _config = _machine(sim=sim)
+
+    fo.begin_flight(_session())
+
+    sim.release_overrides.assert_called_once_with()
 
 
 def test_a_capable_simulator_state_never_trips_the_guard():

@@ -1212,11 +1212,14 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
     final = Final("21", 42.0, -8.0, 210.0)
     monkeypatch.setattr(arrival, "final_for", lambda *a, **k: final)
+    monkeypatch.setattr(arrival.vec, "mva_ft", lambda *a: 0.0)
     watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
     watch.navdb = SimpleNamespace()
     watch.brain = SimpleNamespace(
         realism=SimpleNamespace(vectors=True, speed_control=False),
         controller_at=lambda ident, position: False,
+        intercept_altitude=lambda *a, **k: 2000.0,
+        descent_terms=lambda *a, **k: {},
         approach_choice=lambda *a, **k: SimpleNamespace(
             kind="ILS", approach=SimpleNamespace(runway="21",
                                                  name="ILS Z 21"),
@@ -1246,12 +1249,13 @@ def _arrival_watch(monkeypatch, altitude_ft: float):
 
 def test_a_flight_too_high_for_the_gate_is_sent_back_out(monkeypatch):
     """Arriving at the intercept still high is not an approach clearance:
-    the controller sends it round again to make the room -- the real
-    "unable, maintain heading, expect a re-sequence"."""
+    the controller first descends it on the vector it already has, then
+    re-sequences it once there is room to turn back in."""
     watch, session, reply = _arrival_watch(monkeypatch, 9000.0)
     watch._intercept.assert_not_called()
-    assert session.vector_leg == "downwind"
     assert reply is not None
+    assert reply.instruction.kind == "altitude"
+    assert session.vector_leg == "base"
 
 
 def test_a_flight_low_enough_for_the_gate_is_cleared(monkeypatch):
@@ -1735,6 +1739,52 @@ def test_no_incursion_no_cancel():
         is None
     assert session.takeoff_cancelled is False
     p.cancel_takeoff.assert_not_called()
+
+
+def test_a_fresh_takeoff_clearance_settles_the_spent_cancel():
+    """A departure cancelled before it rolled and then re-cleared must not
+    keep obeying the cancellation flag the new clearance replaces."""
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
+    from meridianatc.atc.session import FlightSession, Phase
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    airport = SimpleNamespace(ident="LPPR", lat=41.24, lon=-8.67)
+    navdb = SimpleNamespace(
+        airport=lambda ident: airport,
+        runway_ends=lambda ident: [],
+        runway_at=lambda *a, **k: "",
+        at_the_runway=lambda *a, **k: True)
+    brain = ControllerBrain(navdb, Phraseology())
+    brain.realism.conditional_clearances = False
+    brain._below_vmc = lambda *a, **k: None
+    brain.landing_on_top = lambda *a, **k: None
+    brain._wake_delay_s = lambda *a, **k: 0.0
+    brain._runway_blocked = lambda *a, **k: False
+    brain.departure_conflicts = lambda *a, **k: []
+    brain.arrivals_on_final = lambda *a, **k: []
+    brain.acknowledged_lahso_traffic = lambda *a, **k: ""
+    brain._intersecting_departure_traffic = lambda *a, **k: ""
+    brain._caution = lambda *a, **k: ""
+    brain._departing_airliner = lambda *a, **k: None
+
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.departure_runway = "17"
+    session.lined_up = True
+    session.phase = Phase.HOLDING_SHORT
+    session.cleared_takeoff = False
+    session.takeoff_cancelled = True
+    station = Station("LPPR", "TWR", 118.0, "Porto Tower")
+    parsed = SimpleNamespace(get=lambda key, default=None: default)
+
+    reply = brain._issue_takeoff(
+        session, station, Weather(wind_dir=0.0, wind_kt=0.0),
+        brain.for_station(station), parsed)
+
+    assert "cleared for takeoff" in reply.text.lower()
+    assert session.cleared_takeoff
+    assert session.takeoff_cancelled is False
 
 
 def test_a_cleared_arrival_is_sent_round_for_an_incursion():
@@ -2359,6 +2409,35 @@ def test_the_heli_pedal_check_learns_authority_per_band():
     assert heli._pedal_authority_b[1] == pytest.approx(20.0, rel=1e-3)
     assert learned["pedals.authority.1"] == pytest.approx(20.0, rel=1e-3)
     assert "pedals.authority" in learned
+
+
+def test_the_heli_pedal_check_does_not_learn_a_decelerating_swing():
+    """A nose already rotating the demand's way but slowing down is not
+    pedal authority. Writing that raw rate down as a tiny sample collapsed
+    the live R22's learned full-pedal figure from tens of degrees a second
+    to five, after which anti-torque demands were metered into a pirouette."""
+    from meridianatc.atc.autonomous_heli import PEDAL_MAX, _pedal_check
+    heli = SimpleNamespace(
+        _pedal_demand=None, _pedal_hdg=None, _pedal_at=0.0,
+        _demand_streak=0, _pedal_votes=0, _pedal_flip=False,
+        _pedal_authority_b={})
+    heli._adapt = SimpleNamespace(
+        learn=lambda key, value, blend=0.0: None,
+        learn_votes=lambda key, votes: None,
+        set=lambda key, value: None,
+    )
+    # Let a positive swing develop before the positive pedal demand begins.
+    _pedal_check(heli, 0, 100.0, gs=0.0)
+    heli._pedal_at -= 0.6
+    _pedal_check(heli, 0, 104.0, gs=0.0)       # +6.7 deg/s carried in
+    _pedal_check(heli, PEDAL_MAX // 2, 104.0, gs=0.0)
+    heli._pedal_at -= 1.2
+    _pedal_check(heli, PEDAL_MAX // 2, 107.0, gs=0.0)
+
+    # Still moving the demand's way, but slower than the entry rate: the
+    # pedal is decelerating that swing, not causing it, so there is no
+    # authority sample at all.
+    assert heli._pedal_authority_b == {}
 
 
 def test_the_heli_authority_figure_falls_back_through_the_bands():
@@ -3243,6 +3322,30 @@ def test_xplane_managed_climb_engagement_has_a_vertical_mode_at_once():
     assert flight.state.ap_vs_mode is True
 
 
+def test_tower_runway_heading_clearance_is_the_first_ap_heading():
+    """A "fly runway heading" clearance is not the FO's cue to invent a
+    direct-to turn at the climb handoff; it is the lateral clearance until
+    departure turns the flight on course."""
+    flight = _flight()
+    flight._ap_mode = "managed"
+    flight._perf = SimpleNamespace(climb_fpm=1000.0)
+    flight.state.runway_heading = 60.0
+    flight.session = SimpleNamespace(
+        assigned_heading=None, assigned_altitude_ft=5000.0,
+        runway_heading=True)
+    flight.brain = SimpleNamespace(route=None)
+    flight.sim = SimpleNamespace(flc_pitch_only=True)
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._speed_target = Mock(return_value=120.0)
+    flight._route_lateral = Mock(return_value=90.0)
+    flight._manage_throttle = Mock()
+
+    flight._engage_climb(SimpleNamespace(autothrottle=False))
+
+    flight._dir.heading.assert_called_with(60.0)
+
+
 def test_a_go_around_drops_every_autopilot_mode_not_only_the_master():
     """A stale HDG/NAV/ALT/FLC mode is still a second pilot in the first
     hand-flown seconds of the missed approach."""
@@ -3461,6 +3564,84 @@ def test_low_altitude_alert_fires_below_the_terrain_floor():
         vec_mod.mva_ft = real
 
 
+def test_a_normal_initial_climb_is_not_a_low_altitude_alert():
+    """Every departure is below the vectoring floor for its first miles.
+    The alert is for a departure that has stopped climbing away, not for
+    the aeroplane still cleaning up on the tower's departure path."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession, Phase
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="A320")
+    session = FlightSession(aircraft)
+    session.phase = Phase.DEPARTURE
+    session.departure = SimpleNamespace(
+        ident="EBBR", lat=50.9014, lon=4.4844, elev_ft=175.0)
+    p = Phraseology("icao")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.navdb = None
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="EBBR", position="DEP", mhz=126.63)
+    state = SimpleNamespace(
+        latitude=50.9000, longitude=4.5000, altitude_ft=500.0,
+        heading_true=250.0, track_true=250.0, ground_speed_kt=160.0,
+        vertical_speed_fpm=1800.0, on_ground=False, has_position=True)
+
+    import meridianatc.atc.vectors as vec_mod
+    real = vec_mod.mva_ft
+    try:
+        vec_mod.mva_ft = lambda *a, **k: 3000.0
+        assert watch._low_altitude_alert(
+            session, station, state, 250.0, p, "en") is None
+        # The same aeroplane level or sinking below the floor is the
+        # warning the rule exists for.
+        state.vertical_speed_fpm = 0.0
+        assert watch._low_altitude_alert(
+            session, station, state, 250.0, p, "en") is not None
+    finally:
+        vec_mod.mva_ft = real
+
+
+def test_low_altitude_floor_uses_the_departure_field_elevation():
+    """FlightSession calls the origin airport ``departure``. Looking for
+    ``origin`` instead silently priced the terrain floor from sea level
+    at a high field."""
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession, Phase
+    from meridianatc.atc.trafficinfo import TrafficWatch
+    aircraft = Aircraft(parse_callsign("N1"), type_code="C172")
+    session = FlightSession(aircraft)
+    session.phase = Phase.ENROUTE
+    session.departure = SimpleNamespace(
+        ident="HIGH", lat=40.0, lon=-105.0, elev_ft=5500.0)
+    p = Phraseology("icao")
+    brain = Mock()
+    brain.for_station = Mock(return_value=p)
+    brain.navdb = None
+    watch = TrafficWatch(brain)
+    station = SimpleNamespace(ident="TEST", position="CTR", mhz=124.5)
+    state = SimpleNamespace(
+        latitude=40.1, longitude=-105.1, altitude_ft=5000.0,
+        heading_true=90.0, track_true=90.0, ground_speed_kt=100.0,
+        vertical_speed_fpm=0.0, on_ground=False, has_position=True)
+    elevations = []
+
+    import meridianatc.atc.vectors as vec_mod
+    real = vec_mod.mva_ft
+    try:
+        def floor(lat, lon, heading, elev):
+            elevations.append(elev)
+            return 7000.0
+        vec_mod.mva_ft = floor
+        assert watch._low_altitude_alert(
+            session, station, state, 90.0, p, "en") is not None
+        assert elevations == [5500.0]
+    finally:
+        vec_mod.mva_ft = real
+
+
 def test_emergency_arrival_never_holds_and_squawks_7700():
     """Priority traffic is worked straight in: no hold, whatever the queue."""
     # The hold decision is the behaviour: an emergency flight answers no.
@@ -3631,6 +3812,9 @@ def test_a_slow_wrong_way_taxi_answer_still_flips_the_steering_polarity():
     way at one degree a second never met the old full-pedal, fast-swing gate,
     so the polarity learner watched the grass approach without acting."""
     flight = _steerable()
+    # The flip is the MSFS transport's accommodation; the vote only ever
+    # counts where a backwards axis can exist.
+    flight.sim = SimpleNamespace(kind="simconnect")
     flight._adapt = SimpleNamespace(
         learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
         set=lambda *a, **k: None)
@@ -3641,11 +3825,28 @@ def test_a_slow_wrong_way_taxi_answer_still_flips_the_steering_polarity():
 
 def test_a_slow_correct_taxi_answer_does_not_flip_the_steering_polarity():
     flight = _steerable()
+    flight.sim = SimpleNamespace(kind="simconnect")
     flight._adapt = SimpleNamespace(
         learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
         set=lambda *a, **k: None)
     for _ in range(10):
         flight._pedal_check(0.2, 1.5, gs=1.0)
+    assert flight._pedal_flip is False
+
+
+def test_a_wrong_way_answer_off_msfs_never_flips_the_steering_polarity():
+    """The chain harness proved the negative: where the transport honours
+    positive-means-right by construction -- a replay, a mock, the no-sim
+    plant -- a capture braked with counter-pedal scores exactly like a
+    backwards axis, and the vote invented ten flips inside one flight.
+    Inversion evidence is only evidence where inversion can exist."""
+    flight = _steerable()
+    flight.sim = SimpleNamespace(kind="scripted-test-double")
+    flight._adapt = SimpleNamespace(
+        learn=lambda *a, **k: None, learn_votes=lambda *a, **k: None,
+        set=lambda *a, **k: None)
+    for _ in range(10):
+        flight._pedal_check(0.2, -1.5, gs=1.0)
     assert flight._pedal_flip is False
 
 

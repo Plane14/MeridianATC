@@ -1,0 +1,244 @@
+{
+  "transmissions": [
+    {
+      "at": 1797439002.796989,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Cruise checklist complete."
+    },
+    {
+      "at": 1797439110.930201,
+      "kind": "atc",
+      "speaker": "Luxembourg Departure",
+      "text": "Cessna two Xray Papa, turn right heading 052."
+    },
+    {
+      "at": 1797439110.9428368,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "heading 052, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797439110.959862,
+      "kind": "atc",
+      "speaker": "Luxembourg Departure",
+      "text": "Cessna two Xray Papa, readback correct."
+    },
+    {
+      "at": 1797439238.0743237,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Bitburg Traffic, Cessna two Xray Papa, good evening, ten miles southwest, 4000 feet, inbound for landing runway 23, Bitburg."
+    },
+    {
+      "at": 1797439238.3368955,
+      "kind": "traffic",
+      "speaker": "Delta Echo November Foxtrot Mike",
+      "text": "Bitburg Traffic, Delta Echo November Foxtrot Mike, good evening, Cirrus, descending flight level 092, with information Hotel."
+    },
+    {
+      "at": 1797439281.4665895,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Descent checklist."
+    },
+    {
+      "at": 1797439283.0257866,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel selector valve."
+    },
+    {
+      "at": 1797439284.8785682,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixture."
+    },
+    {
+      "at": 1797439286.221447,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Power."
+    },
+    {
+      "at": 1797439292.3082612,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Descent checklist complete."
+    },
+    {
+      "at": 1797439299.0691335,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Approach checklist."
+    },
+    {
+      "at": 1797439303.3958948,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Approach briefing."
+    },
+    {
+      "at": 1797439308.6534085,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Minimums."
+    },
+    {
+      "at": 1797439313.9543626,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Altimeter."
+    },
+    {
+      "at": 1797439315.33587,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Navigation source."
+    },
+    {
+      "at": 1797439321.3607168,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Approach checklist complete."
+    },
+    {
+      "at": 1797439538.482044,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "downwind, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797439589.8456302,
+      "kind": "traffic",
+      "speaker": "Romeo Whiskey Lima five four four",
+      "text": "Bitburg Traffic, Romeo Whiskey Lima five four four, good evening, descending 4000 feet, with information Juliet."
+    },
+    {
+      "at": 1797439841.8219664,
+      "kind": "traffic",
+      "speaker": "Foxtrot Hotel Kilo Alpha Foxtrot",
+      "text": "Bitburg Traffic, Foxtrot Hotel Kilo Alpha Foxtrot, good evening, Diamond, descending 3000 feet, with information Lima."
+    },
+    {
+      "at": 1797439969.7654161,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "final, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797439992.8323288,
+      "kind": "traffic",
+      "speaker": "Delta Echo November Foxtrot Mike",
+      "text": "Cessna two Xray Papa, November Foxtrot Mike: say your position and intentions"
+    },
+    {
+      "at": 1797440046.3995352,
+      "kind": "traffic",
+      "speaker": "Foxtrot Hotel Alpha Bravo Quebec",
+      "text": "Bitburg Traffic, Foxtrot Hotel Alpha Bravo Quebec, good evening, Diamond, descending flight level 073, with information November."
+    },
+    {
+      "at": 1797440100.333398,
+      "kind": "traffic",
+      "speaker": "Foxtrot Hotel Alpha Bravo Mike",
+      "text": "Bitburg Traffic, Foxtrot Hotel Alpha Bravo Mike, good evening, Diamond, descending 4500 feet, with information Oscar."
+    },
+    {
+      "at": 1797440271.743743,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Fuel selector valve."
+    },
+    {
+      "at": 1797440273.6171079,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Mixture."
+    },
+    {
+      "at": 1797440274.9264684,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before landing checklist."
+    },
+    {
+      "at": 1797440277.0890217,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797440284.5639367,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Before landing checklist complete."
+    },
+    {
+      "at": 1797440303.9980156,
+      "kind": "traffic",
+      "speaker": "Delta Echo Tango Papa Sierra",
+      "text": "Bitburg Traffic, Delta Echo Tango Papa Sierra, good evening, Piper, descending 2900 feet, with information Romeo."
+    },
+    {
+      "at": 1797440317.4449284,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "runway vacated, Cessna two Xray Papa."
+    },
+    {
+      "at": 1797440339.1848588,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After landing checklist."
+    },
+    {
+      "at": 1797440341.4837697,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Flaps."
+    },
+    {
+      "at": 1797440342.484595,
+      "kind": "pilot",
+      "speaker": "First officer",
+      "text": "Bitburg Traffic, Cessna two Xray Papa, taxiing to parking, Bitburg."
+    },
+    {
+      "at": 1797440357.7584007,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Strobe lights."
+    },
+    {
+      "at": 1797440365.8403158,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "After landing checklist complete."
+    },
+    {
+      "at": 1797440371.1301677,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Trim."
+    },
+    {
+      "at": 1797440419.5386164,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Parking brake."
+    },
+    {
+      "at": 1797440421.1572764,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Engine shutdown and securing checklist."
+    },
+    {
+      "at": 1797440425.9080093,
+      "kind": "crew",
+      "speaker": "First officer",
+      "text": "Avionics."
+    }
+  ]
+}

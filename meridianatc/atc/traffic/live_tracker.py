@@ -651,6 +651,20 @@ class LiveTrackerMixin:
                 continue
             if abs((one.heading - end[2] + 540.0) % 360.0 - 180.0) > 30.0:
                 continue
+            # Lateral alignment alone is not a final. ADS-B transits cross
+            # extended centrelines all the time, and at Bitburg several low
+            # en-route aeroplanes were otherwise indistinguishable from a
+            # runway-23 arrival. The descent profile is the other half of
+            # the shape: generous enough for a non-precision or visual
+            # join, strict enough that a thousands-of-feet-high transit is
+            # not sequenced as landing traffic.
+            expected_ft = (float(getattr(self.field, "elevation_ft", 0.0)
+                                 or 0.0)
+                           + 50.0 + to_run * 318.0)
+            tolerance_ft = max(600.0, to_run * 150.0)
+            if abs(float(getattr(one, "altitude_ft", 0.0) or 0.0)
+                   - expected_ft) > tolerance_ft:
+                continue
             if best is None or abs(across) < best[0]:
                 best = (abs(across), to_run, name)
         return None if best is None else (best[1], best[2])

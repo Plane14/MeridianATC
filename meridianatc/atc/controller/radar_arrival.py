@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..session import clear_going_around, mark_going_around
 from ._shared import (
     Any,
     Approach,
@@ -116,6 +117,13 @@ class RadarArrivalMixin:
                     return False
                 if source == "db":
                     return None
+                if kind in ("ILS", "VOR"):
+                    # The approaches already told this end's navaid apart:
+                    # their verdict stands even where the scan could not
+                    # name the transmitter (the apt.dat ends carry no
+                    # idents, so without this the no-sim selector read
+                    # every confirmed localizer as absent).
+                    return kind == "ILS"
                 if not navaid:
                     return False
                 return {"ILS": True, "VOR": False}.get(kind)
@@ -272,7 +280,7 @@ class RadarArrivalMixin:
             return self._back_into_the_circuit(session, station, weather, p,
                                                airport, told, reason)
         session.cleared_landing = False
-        session.going_around = True
+        mark_going_around(session)
         session.final_low_ft = 0.0
         session.climb_since = 0.0
         session.phase = Phase.APPROACH
@@ -336,7 +344,7 @@ class RadarArrivalMixin:
         # Not the instrument go-around state: that holds the landing
         # clearance back until the aeroplane is re-established on an approach
         # and hands it back to approach control on the way.
-        session.going_around = False
+        clear_going_around(session)
         session.phase = Phase.APPROACH
         session.pattern_leg = "upwind"
         session.expected_report = "downwind"
@@ -373,11 +381,31 @@ class RadarArrivalMixin:
 
         final = final_for(self.navdb, getattr(airport, "ident", ""),
                           session.arrival_runway)
-        in_cone = final.in_cone(state, self.LANDING_CLEARANCE_NM)             if final is not None else False
+        in_cone = (final.in_cone(state, self.LANDING_CLEARANCE_NM)
+                   if final is not None else False)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        tracked_order = int(getattr(session, "going_around_revision", 0) or 0) > 0
+        if tracked_order and not getattr(session, "going_around_climbed", False):
+            # The first seconds after the order still look exactly like the
+            # final it was given on: in the cone, descending, close and low.
+            # Calling that "re-established" erases the latch before the crew
+            # has had one tick to power up and pitch away. A tracked order is
+            # only eligible for re-establishment after the aeroplane has first
+            # demonstrated the missed-approach climb.
+            altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+            reference = float(getattr(
+                session, "going_around_reference_altitude_ft", 0.0) or 0.0)
+            if altitude > 0.0 and reference <= 0.0:
+                reference = altitude
+                session.going_around_reference_altitude_ft = reference
+            if vs >= 300.0 or (
+                    altitude > 0.0 and reference > 0.0
+                    and altitude >= reference + 100.0):
+                session.going_around_climbed = True
+            return False
         if in_cone and vs <= -300.0:
             # The instrument re-approach: descending on the final again.
-            session.going_around = False
+            clear_going_around(session)
             return True
         # The visual re-entry: a circling or visual-pattern return is
         # LEVEL flight until short final, so the descending-in-cone test
@@ -389,7 +417,7 @@ class RadarArrivalMixin:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         close = self._distance_to(state, airport) <= self.LANDING_CLEARANCE_NM
         if close and 0.0 < agl < 1200.0 and vs < 200.0:
-            session.going_around = False
+            clear_going_around(session)
             return True
         return False
 
@@ -463,19 +491,23 @@ class RadarArrivalMixin:
         return float(floor)
 
     def out_of_the_layer(self, airport, weather: Weather | None,
-                         target_ft: float) -> float:
+                         target_ft: float, floor_ft: float = 0.0) -> float:
         """A descent target moved out of the transition layer.
 
         Between the transition altitude and level nothing is assigned: the
         level would be a flight level nobody may use and the altitude one
         above the altitude everybody changes over at. The target goes down to
-        the last whole thousand at or under the transition altitude.
+        the last whole thousand at or under the transition altitude. Where
+        terrain or the approach intercept does not permit even that, the next
+        valid level is the transition level itself -- which usually means the
+        step is simply not issued yet.
         """
         ta = self._transition_altitude(airport)
         tl = transition_level(ta, (weather or Weather()).qnh_hpa,
                               getattr(airport, "ident", ""))
         if ta < target_ft < tl:
-            return float(int(ta / 1000.0) * 1000)
+            lowered = float(int(ta / 1000.0) * 1000)
+            return lowered if lowered >= floor_ft else float(tl)
         return float(target_ft)
 
     def bearing_to(self, state, airport) -> tuple[int, float]:

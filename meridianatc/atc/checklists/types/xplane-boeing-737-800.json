@@ -6,8 +6,8 @@
     "737-800"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -130,7 +130,12 @@
             "on",
             "set"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Engine one",
           "response": "ground start",

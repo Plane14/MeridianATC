@@ -1,5 +1,7 @@
 #include "Udp.h"
+#include "StickyRelease.h"
 #include "Traffic.h"
+#include "StickyRelease.h"
 #include <iostream>
 #include <thread>
 
@@ -301,7 +303,19 @@ void ProtocolV2AndChunking() {
     Check(reassembler.PendingCount() == 0, "bucket cleared after completion");
 }
 
+void StickyRelease() {
+    const std::string heading = "sim/operation/override/override_joystick_heading";
+    Check(ReleasedBy(heading, heading, 0.0), "release drops its own latch");
+    Check(ReleasedBy("sim/flightmodel2/controls/heading_ratio", heading, 0.0), "heading release drops direct rudder");
+    Check(ReleasedBy("sim/joystick/yoke_heading_ratio", heading, 0.0), "heading release drops stick rudder");
+    Check(!ReleasedBy("sim/flightmodel2/controls/heading_ratio", heading, 1.0), "latch keeps rudder");
+    Check(!ReleasedBy("sim/joystick/yoke_pitch_ratio", heading, 0.0), "heading release leaves pitch");
+    Check(ReleasedBy("sim/joystick/yoke_roll_ratio", "sim/operation/override/override_joystick", 0.0), "master release");
+    Check(!ReleasedBy("sim/joystick/yoke_roll_ratio", "sim/joystick/yoke_heading_ratio", 0.0), "axis write is not a release");
+    Check(!ReleasedBy("sim/joystick/yoke_roll_ratio", "sim/operation/override/override_throttles", 0.0), "lever release leaves stick");
+}
+
 int main() {
-    try { Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Rotation(); Socket(); ProtocolV2AndChunking(); std::cout << "protocol, v2, chunking, ownership, snapshot lifecycle, motion, rotation and UDP tests passed\n"; }
+    try { StickyRelease(); Protocol(); FollowMePacket(); RouteAndMetar(); MatchPacket(); NativeRoster(); Ownership(); Claiming(); Movement(); Rotation(); Socket(); ProtocolV2AndChunking(); std::cout << "protocol, v2, chunking, ownership, snapshot lifecycle, motion, rotation and UDP tests passed\n"; }
     catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
 }

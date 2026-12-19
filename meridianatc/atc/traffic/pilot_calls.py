@@ -15,7 +15,7 @@ from __future__ import annotations
 import random
 
 from ..intents import normalize
-from ._shared import log
+from ._shared import close_to_field_frequency, log
 
 # A crew says where it is in the words its own strip would use. Position is
 # never invented: a flight that has not left the apron is on the apron.
@@ -173,7 +173,16 @@ class PilotsTalkingMixin:
             # A moving aeroplane is the one that wonders who else is on the
             # frequency; somebody parked or shutting down does not care.
             if flight.done or flight.phase in (
-                    "parked", "waiting", "clearance", "landed", "taxi_in"):
+                    "parked", "waiting", "clearance", "landed", "taxi_in",
+                    "overflight"):
+                continue
+            # Live ADS-B traffic has no frequency of its own in the
+            # simulation. Only an aeroplane actually in the field's circuit
+            # area can plausibly be self-announcing there; without this
+            # geographic gate every en-route strip within the wide live
+            # traffic radius asks the pilot's intentions on the CTAF.
+            if not close_to_field_frequency(
+                    flight, getattr(self, "field", None)):
                 continue
             own = flight.aircraft.for_language(flight.language).spoken_short
             theirs = session.aircraft.for_language(

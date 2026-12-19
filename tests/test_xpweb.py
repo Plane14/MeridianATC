@@ -207,3 +207,24 @@ def test_web_api_encode_value_respects_int_and_float_types():
     assert src._encode_value("b", 0.0) == 0
     assert src._encode_value("c", 1) == 1.0
     assert src._encode_value("d", 2) == 2.0
+
+
+def test_web_api_override_release_stops_rebroadcasting_its_channels():
+    from meridianatc.sim.xpweb import XPlaneWebSource
+
+    src = XPlaneWebSource()
+    src._dataref_ids = {"sim/joystick/yoke_heading_ratio": 1,
+                        "sim/flightmodel2/controls/heading_ratio": 2,
+                        "sim/joystick/yoke_pitch_ratio": 3}
+    src._sticky_thread = type("Alive", (), {"is_alive": lambda self: True})()
+    src._stick(1, None, 0.4, "sim/joystick/yoke_heading_ratio")
+    src._stick(2, None, 0.4, "sim/flightmodel2/controls/heading_ratio")
+    src._stick(3, None, 0.1, "sim/joystick/yoke_pitch_ratio")
+    src._stick(9, None, 1, "sim/operation/override/override_joystick_heading")
+    assert (1, None) in src._sticky
+    assert (2, None) in src._sticky
+    src._stick(9, None, 0, "sim/operation/override/override_joystick_heading")
+    assert (1, None) not in src._sticky
+    assert (2, None) not in src._sticky
+    assert (3, None) in src._sticky
+    assert (9, None) not in src._sticky

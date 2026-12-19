@@ -1,39 +1,155 @@
 {
  "BE58": {
-  "schema": 2,
+  "schema": 3,
   "trims": {
-   "taxi": 0.030771689672586953,
-   "throttle": 0.5584790656331691
+   "taxi": 0.15350465719005288
   },
-  "scales": {
-   "taxi": 2.5,
-   "throttle": 2.44140625
-  },
+  "scales": {},
   "signs": {
-   "steer": 3
+   "steer": 5
   },
   "values": {
-   "taxi.breakaway": 0.3060342604478215,
-   "steer.authority.0": 40.944638629869615,
-   "steer.authority": 22.57982865814035,
-   "steer.authority.4": 20.89676486181756,
-   "rotate.pitch": 4.593868732452393
+   "taxi.breakaway": 0.4893735651655737,
+   "steer.authority.1": 44.942282068920036,
+   "steer.authority": 44.94564460798497,
+   "steer.authority.0": 44.17135058991282,
+   "brake.authority.0": 119.31254650055277,
+   "brake.authority.1": 117.8061306653719,
+   "steer.authority.3": 18.67381138828042,
+   "steer.authority.2": 23.548608474415,
+   "rotate.pitch": 10.963447570800781,
+   "steer.authority.4": 18.70297100544147,
+   "flare.bias": -50.0
   }
  },
  "SR22": {
-  "schema": 2,
-  "trims": {
-   "taxi": 0.2014127876623288
-  },
-  "scales": {
-   "rotation": 1.5625
-  },
+  "schema": 3,
+  "trims": {},
+  "scales": {},
   "signs": {},
   "values": {
    "brake.authority.0": 50.29324630950417,
    "taxi.breakaway": 0.3516802641311587,
-   "brake.authority.1": 29.609966887990566,
-   "rotate.pitch": 10.873567
+   "brake.authority.1": 29.609966887990566
+  }
+ },
+ "B738": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.016032990147829718
+  },
+  "scales": {},
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "steer.authority.0": 25.49202022559309,
+   "steer.authority": 25.492020225598722,
+   "brake.authority.0": 123.61741165282803,
+   "taxi.breakaway": 0.15000000000000568,
+   "flare.bias": -41.13616943359375,
+   "steer.flip": 1.0,
+   "steer.authority.1": 32.130884609366326,
+   "brake.authority.1": 34.26863092356645
+  }
+ },
+ "C750": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.0044301342062594605
+  },
+  "scales": {},
+  "signs": {
+   "steer": 5
+  },
+  "values": {
+   "steer.authority.0": 18.566117645895442,
+   "steer.authority": 18.56611764588633,
+   "brake.authority.0": 81.10853704458853,
+   "taxi.breakaway": 0.15303466350861922,
+   "steer.authority.1": 22.28957583694491
+  }
+ },
+ "R22": {
+  "schema": 3,
+  "trims": {
+   "pedals": -494.2403246644797,
+   "cyclic": 1917.048597282915
+  },
+  "scales": {},
+  "signs": {},
+  "values": {
+   "pedals.anti_torque": -1.5644949826841623,
+   "coll_trim": 19.52,
+   "pedals.authority.0": 15.000000000000986,
+   "pedals.authority": 15.00435857806037,
+   "pedals.authority.1": 16.170112463979905,
+   "pedals.authority.2": 16.365599175257117,
+   "pedals.authority.3": 15.000000000815511,
+   "pedals.authority.4": 15.0,
+   "pedals.authority.5": 15.27894899586358,
+   "cyclic.trim": -92771.6,
+   "coll.trim.cruise": 36.37
+  }
+ },
+ "C172": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.3232624432320274
+  },
+  "scales": {
+   "taxi": 0.6084
+  },
+  "signs": {
+   "steer": -5
+  },
+  "values": {
+   "brake.authority.0": 37.29239185782191,
+   "steer.authority.0": 6.452540446898823,
+   "steer.authority": 8.110639583411729,
+   "taxi.breakaway": 0.4304518995928178,
+   "steer.authority.1": 8.108757083282939,
+   "flare.bias": -50.0,
+   "brake.authority.1": 76.17643084272011,
+   "steer.authority.4": 18.93292512019734,
+   "steer.authority.3": 20.167753989766517
+  }
+ },
+ "A333": {
+  "schema": 3,
+  "trims": {},
+  "scales": {},
+  "signs": {},
+  "values": {}
+ },
+ "ALIA": {
+  "schema": 3,
+  "trims": {
+   "taxi": 0.38388678887907235
+  },
+  "scales": {},
+  "signs": {
+   "steer": -5
+  },
+  "values": {
+   "steer.authority.0": 5.0,
+   "steer.authority": 5.0,
+   "steer.authority.1": 13.201234422652025,
+   "taxi.breakaway": 0.435
+  }
+ },
+ "BE9L": {
+  "schema": 3,
+  "trims": {},
+  "scales": {},
+  "signs": {
+   "steer": 2
+  },
+  "values": {
+   "taxi.breakaway": 0.5,
+   "steer.authority.1": 38.02334241452277,
+   "steer.authority": 23.687455580899204,
+   "steer.authority.2": 23.57245182423186
   }
  }
 }

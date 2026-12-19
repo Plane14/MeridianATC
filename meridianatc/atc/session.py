@@ -496,6 +496,11 @@ class FlightSession:
     holding_at: str = ""
     # When the takeoff clearance was given (time.monotonic), for "expedite".
     cleared_takeoff_at: float = 0.0
+    # The liftoff timestamp whose clearance was spent. The surface watch
+    # can run after the liftoff debounce has already spent the flag; this
+    # ties that spent clearance to this departure rather than excusing a
+    # later roll merely because the flight once held one.
+    takeoff_clearance_spent_at: float = 0.0
     # The word "expedite" has a shelf life (time.monotonic): while it
     # stands the aeroplane is being told the runway wants it moving, and
     # the crew taxis it briskly rather than at the book's figure.
@@ -614,8 +619,16 @@ class FlightSession:
     cleared_landing: bool = False
     # Sent round, and not yet back on the final. No landing clearance is
     # issued while this is set: it is cleared when the aeroplane is in the
-    # cone again and descending, or when it lands.
+    # cone again and descending, or when it lands. The revision is the
+    # order's identity: the boolean alone cannot distinguish a second
+    # controller order while the first latch is still up, and the climb
+    # witnesses stop the tower judging the still-descending first seconds
+    # of the missed approach as "re-established" before the crew has had
+    # one tick to execute it.
     going_around: bool = False
+    going_around_revision: int = 0
+    going_around_reference_altitude_ft: float = 0.0
+    going_around_climbed: bool = False
     # Cleared for the option: the touch-and-go, the low approach or the full
     # stop. Not a landing clearance, and not a takeoff clearance either, but
     # it covers both halves of a touch-and-go.
@@ -942,6 +955,14 @@ class FlightSession:
         if hold:
             self.hold_position = True
 
+    def mark_going_around(self) -> None:
+        """Latch a fresh missed-approach order with a new identity."""
+        mark_going_around(self)
+
+    def clear_going_around(self) -> None:
+        """Clear the missed-approach latch and its climb witnesses."""
+        clear_going_around(self)
+
     def advise_once(self, key: str) -> bool:
         """True the first time an advisory is due, False every time after."""
         if key in self.advisories:
@@ -977,6 +998,30 @@ class FlightSession:
         """The open offer, taken or declined -- which closes it either way."""
         offered, self.assist_offered = self.assist_offered, ""
         return offered
+
+
+def mark_going_around(session) -> None:
+    """Record a fresh go-around order on any session-shaped object.
+
+    The boolean remains the controller-facing state; the revision is the
+    rising edge an autonomous crew can act on even when a second order is
+    issued while the first latch is still up. Each fresh order also resets
+    the climb witnesses: until the aeroplane has demonstrably climbed away,
+    its continued descent on the final is the order not yet executed, never
+    evidence of being re-established.
+    """
+    session.going_around = True
+    session.going_around_revision = int(
+        getattr(session, "going_around_revision", 0) or 0) + 1
+    session.going_around_reference_altitude_ft = 0.0
+    session.going_around_climbed = False
+
+
+def clear_going_around(session) -> None:
+    """Clear a completed or abandoned go-around on any session-shaped object."""
+    session.going_around = False
+    session.going_around_reference_altitude_ft = 0.0
+    session.going_around_climbed = False
 
 
 def station_key(station: Station | None) -> str:

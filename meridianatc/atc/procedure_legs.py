@@ -321,10 +321,6 @@ def choose_star(procedures: AirportProcedures | None, name: str,
 # ----------------------------------------------------------------------
 
 
-def _point(lat: float, lon: float, alt_ft: float = 0.0) -> tuple[float, float]:
-    return lat, lon
-
-
 def _offset(lat: float, lon: float, bearing: float, distance_nm: float
             ) -> tuple[float, float]:
     """A point ``distance_nm`` along ``bearing`` from a position."""

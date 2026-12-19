@@ -392,11 +392,6 @@ def _vendors_required(matches: list[str]) -> frozenset[str]:
     return frozenset(vendors)
 
 
-def _vendor_required(matches: list[str]) -> str:
-    """The first vendor a file declares, for narrow callers/tests."""
-    return next(iter(sorted(_vendors_required(matches))), "")
-
-
 def _vendor_from_stem(stem: str) -> str:
     """The vendor declared by the type file's own filename.
 

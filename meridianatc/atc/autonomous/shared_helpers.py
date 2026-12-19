@@ -22,6 +22,29 @@ _BANK_CAP_DEG = {"smooth": 20.0, "gentle": 15.0, "urgent": 30.0}
 class SharedHelpersMixin:
     # -- shared helpers ------------------------------------------------------
 
+    def _damped_wing_level_aileron(self, state, bank_want: float,
+                                   cap: float = 0.7) -> float:
+        """Aileron demand for a hand-flown wings-level capture.
+
+        Bank angle alone is the unstable half of the loop: the aeroplane
+        answers aileron with roll RATE, so a proportional bank correction
+        reaches wings level with the wing still rolling and the next pass
+        has to arrest an overshoot the command itself created.  The live
+        X-Plane C172 did exactly that off ELLX -- first a few degrees left,
+        then seventeen, then inverted inside one five-second telemetry
+        gap.  Fly the roll-rate capture instead: bank error chooses the
+        rate, measured body roll rate closes the fast loop.  The divisor
+        preserves the prior zero-rate gain (thirty degrees a second of roll
+        authority at full yoke), so types with less authority simply close
+        more slowly rather than being driven end-to-end.
+        """
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        rate = float(getattr(state, "roll_rate_degs", 0.0) or 0.0)
+        rate_want = max(-12.0, min(12.0,
+                                   (float(bank_want) - bank) * 0.8))
+        rate_err = rate_want - rate
+        return max(-float(cap), min(float(cap), rate_err / 30.0))
+
     # How far off the bearing to the fix the active leg runs to the track
     # may sit before the armed NAV is judged to be steering nothing, and
     # how long it may sit there before the FO flies the heading itself.
@@ -1159,7 +1182,12 @@ class SharedHelpersMixin:
             err = ias - target_kt
             if err > 8.0:
                 lever -= min(0.06, 0.02 + err * 0.003)
-            elif err < -15.0:
+            elif err < -8.0:
+                # Ten knots low on final is already an energy state a crew
+                # corrects; a fifteen-knot deadband leaves the open-loop
+                # servo watching a persistent underspeed as if it were a
+                # gust. Keep enough deadband for noise, not for a real
+                # speed deviation.
                 lever += min(0.06, 0.02 + (-err) * 0.003)
             elif limit_cap >= 1.0 \
                     and (not descent_cap or lever <= descent_cap) \
@@ -1213,14 +1241,14 @@ class SharedHelpersMixin:
                 float(getattr(self, "_flaps_asked", 0.0) or 0.0),
                 getattr(state, "flaps_index", "?"))
 
-    def _surface_position(self, positions: tuple[str, ...]):
-        """The departure field's station in one of these positions, where
+    def _surface_position(self, positions: tuple[str, ...], airport=None):
+        """The chosen field's station in one of these positions, where
         one is actually published. ``station_for`` cannot answer this:
         its fallback chain hands back Tower for Ground, and what is
         being asked here is whether the position itself exists at all.
         """
         session = self.session
-        airport = getattr(session, "departure", None) \
+        airport = airport or getattr(session, "departure", None) \
             or self._get_current_airport()
         if airport is None or getattr(self, "navdb", None) is None:
             return None
@@ -1441,8 +1469,14 @@ class SharedHelpersMixin:
         never comes.
         """
         staffed = getattr(getattr(self, "brain", None), "staffed", None)
+        airport = None
+        if self.state.phase in (AutonomousPhase.TAXI_IN,
+                                AutonomousPhase.SHUTDOWN,
+                                AutonomousPhase.COMPLETE):
+            airport = getattr(self.session, "destination", None) \
+                or self._get_current_airport()
         for position in ("GND", "DEL", "TWR"):
-            station = self._surface_position((position,))
+            station = self._surface_position((position,), airport=airport)
             if station is not None \
                     and (staffed is None or staffed(station)):
                 return station
@@ -1558,9 +1592,31 @@ class SharedHelpersMixin:
             if not name or airport is None:
                 return False
             from .. import occupancy
-            return bool(occupancy.on_final(
-                self.navdb, airport, name, self._surface_contacts(),
-                within_nm=self.LINEUP_FINAL_NM))
+            contacts = self._surface_contacts()
+            found = occupancy.on_final(
+                self.navdb, airport, name, contacts,
+                within_nm=self.LINEUP_FINAL_NM)
+            # The gate is only as good as its picture, and a silent empty
+            # answer is how the live C90GTI at Malaga lined up in front of
+            # traffic established on the localiser: once per line-up, say
+            # what the check actually saw -- the cone existing at all, how
+            # many aeroplanes the picture holds, and what the nearest one
+            # answered -- so the next capture names the broken leg instead
+            # of guessing at it.
+            if getattr(self, "_inbound_logged_phase", None) is not self.state.phase_entered_at:
+                self._inbound_logged_phase = self.state.phase_entered_at
+                final = occupancy.final_for(
+                    self.navdb, getattr(airport, "ident", ""), name)
+                airborne = sum(1 for c in contacts
+                               if not getattr(c, "on_ground", True))
+                log.info(
+                    "line-up inbound check: runway %s cone=%s contacts=%d "
+                    "airborne=%d on_final=%s",
+                    name, "yes" if final is not None else "MISSING",
+                    len(contacts), airborne,
+                    [(getattr(f.contact, "callsign", "?"), round(f.distance_nm, 1))
+                     for f in found[:3]] or "none")
+            return bool(found)
         except Exception:
             if not getattr(self, "_final_check_warned", False):
                 self._final_check_warned = True

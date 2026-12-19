@@ -40,7 +40,9 @@ def restate(instruction, p, aircraft: Aircraft) -> str:
             feet = float(values["altitude_ft"])
             if _climbing(instruction):
                 return p.climb_maintain(aircraft, feet)
-            return p.descend_maintain(aircraft, feet)
+            return p.descend_maintain(
+                aircraft, feet,
+                transition_level=int(values.get("transition_level", 0) or 0))
         if kind == "go_around" and "altitude_ft" in values:
             return p.go_around_standard(aircraft, float(values["altitude_ft"]))
         if kind in ("handoff", "frequency_change") and "frequency" in values:

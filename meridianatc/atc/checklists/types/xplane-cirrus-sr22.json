@@ -6,8 +6,8 @@
     "sr22"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -95,7 +95,12 @@
             "value": true
           },
           "note": "The manual: no beacon on this aircraft; strobes warn of engine start."
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "cold and dark to engine start",
+      "items": [
         {
           "challenge": "Engine",
           "response": "start",

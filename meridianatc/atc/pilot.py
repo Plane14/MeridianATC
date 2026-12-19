@@ -148,6 +148,12 @@ class PilotBook:
     deviation_readback: str = "deviation {degrees} degrees {side}"
     clear_of_weather: str = "clear of weather, resuming course"
     deviating_course: str = "deviating {side} of course for weather"
+    # Traffic-frequency broadcasts: position, intention and surface movement.
+    # UNVERIFIED outside English; the books fall back to these plain-language
+    # forms until each local CTAF/AAIC phraseology is researched.
+    traffic_position: str = "{miles} miles {direction}"
+    traffic_taxi_to_runway: str = "taxiing to runway {runway}"
+    traffic_taxi_to_parking: str = "taxiing to parking"
 
 
 ENGLISH = PilotBook(
@@ -652,6 +658,55 @@ class PilotSpeech:
                 else _spell(atis_letter)))
         return body
 
+    def _traffic_call(self, aircraft: Aircraft, station: str, body: str,
+                      field: str = "") -> str:
+        """A broadcast on a traffic frequency, ended with the field's name.
+
+        The repeated aerodrome name is the uncontrolled-field form --
+        "Townsend Traffic, Cessna 12345, five miles southeast, Townsend" --
+        because nobody on the frequency owns the call the way a controller
+        does.
+        """
+        text = self.call(aircraft, station, body, greeting=True)
+        if field:
+            text = text[:-1] + ", " + field + "."
+        return text
+
+    def traffic_position(self, aircraft: Aircraft, station: str, miles: int,
+                         direction: str, vertical: str, runway: str,
+                         field: str = "") -> str:
+        """The inbound position/intention broadcast on a CTAF."""
+        if self.language == "fr":
+            from .speech_fr import cardinal
+            miles_words = cardinal(int(miles))
+        elif self.language == "en":
+            from .speech import cardinal
+            miles_words = cardinal(int(miles))
+        else:
+            from .numbers import cardinal
+            miles_words = cardinal(int(miles), self.language)
+        parts = [self.book.traffic_position.format(
+            miles=miles_words, direction=direction)]
+        if vertical:
+            parts.append(vertical)
+        if runway:
+            parts.append(self.book.request_landing
+                         + " runway " + self.p.rwy(runway))
+        return self._traffic_call(
+            aircraft, station, ", ".join(parts), field)
+
+    def traffic_taxi(self, aircraft: Aircraft, station: str, runway: str = "",
+                     parking: bool = False, field: str = "") -> str:
+        """The surface-intention broadcast on a field nobody controls."""
+        if parking:
+            body = self.book.traffic_taxi_to_parking
+        elif runway:
+            body = self.book.traffic_taxi_to_runway.format(
+                runway=self.p.rwy(runway))
+        else:
+            body = self.book.traffic_taxi_to_parking
+        return self._traffic_call(aircraft, station, body, field)
+
     def request_clearance(self, aircraft: Aircraft, station: str,
                           destination: str, atis_letter: str = "",
                           type_name: str = "") -> str:
@@ -887,6 +942,10 @@ class PilotSpeech:
         return self.report(
             aircraft, self.book.cross_runway.format(runway=self.p.rwy(runway)))
 
+    def hold_short(self, aircraft: Aircraft, runway: str) -> str:
+        return self.report(
+            aircraft, self.book.hold_short.format(runway=self.p.rwy(runway)))
+
     def line_up(self, aircraft: Aircraft, runway: str,
                 intersection: str = "") -> str:
         body = self.book.line_up.format(runway=self.p.rwy(runway))
@@ -991,10 +1050,13 @@ class PilotSpeech:
                            f"descend via the {self.p.procedure(arrival)} arrival")
 
     def level(self, aircraft: Aircraft, altitude_ft: float,
-              climbing: bool = True) -> str:
+              climbing: bool = True, transition_level: int = 0) -> str:
         frame = self.book.climb if climbing else self.book.descend
-        return self.report(aircraft,
-                           frame.format(altitude=self.p.alt(altitude_ft)))
+        level_from = 0 if climbing else int(transition_level or 0)
+        return self.report(
+            aircraft,
+            frame.format(altitude=self.p.alt(altitude_ft,
+                                             level_from=level_from)))
 
     def heading(self, aircraft: Aircraft, degrees: float) -> str:
         return self.report(

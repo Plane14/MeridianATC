@@ -1744,6 +1744,24 @@ select:focus, input[type="text"]:focus, input[type="number"]:focus {
   box-shadow: 0 0 0 4px color-mix(in oklch, var(--accent) 25%, transparent);
 }
 
+textarea {
+  border: 1px solid rgba(var(--tint), 0.12);
+  border-radius: 12px;
+  background: var(--field);
+  color: var(--ink);
+  padding: 10px 14px;
+  font-size: 13px;
+  outline: none;
+  min-width: 0;
+  max-width: 100%;
+  resize: vertical;
+}
+
+textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in oklch, var(--accent) 25%, transparent);
+}
+
 /* The list a select opens is drawn by the system, so it is given a solid
    ground rather than the glass's 6% tint, which it would draw on white. */
 option { background: rgb(var(--bg-rgb)); color: var(--ink); }

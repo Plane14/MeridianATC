@@ -51,9 +51,12 @@ def confirmation(instruction: Instruction, language: str = "en") -> str:
     parts: list[str] = []
 
     if "altitude_ft" in values:
+        level_from = (0 if _climbing(instruction)
+                      else int(values.get("transition_level", 0) or 0))
         parts.append(book["altitude"].format(
             value=_altitude_words(values["altitude_ft"], language,
-                                  _transition_for(instruction))))
+                                  _transition_for(instruction),
+                                  level_from)))
     if "heading" in values:
         parts.append(book["heading"].format(
             value=_digits(int(values["heading"]), 3)))
@@ -123,6 +126,8 @@ def readback(instruction: Instruction, aircraft: Aircraft,
                                _spoken_route(values.get("route"), language),
                                str(values.get("hold_short", "")),
                                pressure=float(values.get("altimeter", 0) or 0))
+        if kind == "taxi_in" and values.get("hold_short"):
+            return speech.hold_short(aircraft, str(values["hold_short"]))
         if kind == "cross_runway":
             return speech.cross_runway(aircraft,
                                        str(values.get("runway", "")))
@@ -189,8 +194,11 @@ def readback(instruction: Instruction, aircraft: Aircraft,
         if kind == "descend_via" and values.get("star"):
             return speech.descend_via(aircraft, str(values["star"]))
         if kind in ("altitude", "vfr_altitude") and "altitude_ft" in values:
-            return speech.level(aircraft, float(values["altitude_ft"]),
-                                climbing=_climbing(instruction))
+            climbing = _climbing(instruction)
+            return speech.level(
+                aircraft, float(values["altitude_ft"]), climbing=climbing,
+                transition_level=(0 if climbing else int(
+                    values.get("transition_level", 0) or 0)))
         if "heading" in values:
             return speech.heading(aircraft, float(values["heading"]))
         if "speed_kt" in values:
@@ -287,20 +295,23 @@ def _transition_for(instruction: Instruction) -> int:
 
 
 def _altitude_words(feet, language: str = "en",
-                    transition: int = 18_000) -> str:
+                    transition: int = 18_000, level_from: int = 0) -> str:
     """An altitude as the flight deck says it back to itself.
 
     ``transition`` is where the region turns feet into flight levels. It used
     to be eighteen thousand and nothing else, which is the American figure --
     so over London the controller issued a flight level and the first officer
     confirmed it in thousands of feet, which is the one thing the confirmation
-    exists to stop.
+    exists to stop. On a descent the boundary is the transition level, as it
+    was in the clearance itself.
     """
+    from .speech import is_flight_level
+
     try:
         value = int(round(float(feet) / 100.0) * 100)
     except (TypeError, ValueError):
         return str(feet)
-    if value >= (transition or 18_000):
+    if is_flight_level(value, transition or 18_000, level_from):
         # Digit by digit, which is how a level is said and is also the only
         # reading a synthesiser gives back: handed "flight level 180" it says
         # "one hundred eighty", which is not a level anybody has ever read

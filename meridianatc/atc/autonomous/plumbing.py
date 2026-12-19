@@ -10,6 +10,46 @@ from ._shared import (
 
 
 class PlumbingMixin:
+    def _ground_brake(self, state, on: bool) -> None:
+        """Set the parking brake -- or, on a trapped-pressure hydraulic
+        aeroplane, hold the toe brakes instead. The hydraulic valve is a
+        ratchet: once it parks with the accumulator pressurised nothing
+        reachable from outside releases it (probed live on the 12.4.4
+        Baron -- valve writes, ratio writes, commands all dead), and the
+        aeroplane then fights its own brakes at full power until the
+        cylinders cook or the gear fails. The toe brakes vent the moment
+        they are released, so they are the only safe holding brake on
+        those aeroplanes anywhere in ground operations."""
+        # There is no safe moment for the handle at all: set it before
+        # the start and the engines pressurise the system while it is
+        # parked -- the ratchet closes with the flight still ahead, which
+        # is exactly how the 22:51 roll came to be run against a brake
+        # that could never again release. The toe brakes hold everything
+        # the chain ever needs held; a parked aeroplane rolling away
+        # after shutdown is the small price beside a takeoff run against
+        # full braking.
+        if getattr(state, "parking_brake_trap", False):
+            if on:
+                self.director.brakes(0.6)
+            else:
+                # The substitute must release what it set: the toe brakes
+                # the ratchet guard applied are still brake, and a release
+                # that only moves the handle leaves the aeroplane held at
+                # sixty percent pedal while the chain powers against it --
+                # the line-up wedge the heartbeat caught, throttle a third
+                # open and the airframe standing still.
+                self.director.brakes(0.0)
+            # On a trap aeroplane the handle is written off no matter what
+            # was asked: the valve is a ratchet, and the handle left set
+            # while the engines pressurise the system is the brake that
+            # never releases again -- the spawn state carries it set, and
+            # every start that follows closes the ratchet before the roll.
+            self.director.parking_brake(False)
+            return True
+        self.director.parking_brake(on)
+        return True
+
+
     # -- plumbing ---------------------------------------------------------
 
     def _type_code_now(self) -> str:
@@ -223,11 +263,13 @@ class PlumbingMixin:
         if sub == "roll":
             self._roll_pedal_out = 0.0
             self._takeoff_pedal_out = 0.0
+            self._roll_integral = 0.0
             self._roll_bug_sent = False
         if sub in ("taxi", "roll", "rollout", "align"):
             self._pedal_out = 0.0
             self._roll_pedal_out = 0.0
             self._takeoff_pedal_out = 0.0
+            self._roll_integral = 0.0
             self._steer_want = None
             self._turn_commit = 0
             self._turn_rate_dps = 0.0

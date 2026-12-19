@@ -110,6 +110,8 @@ struct NativeAssign {
     bool pos = false;
     double lat = 0, lon = 0, ele = 0;
     double hdg = 0, gs = 0, vs = 0;
+    double track = 0;
+    bool hasTrack = false;
     bool ground = true;
 };
 
@@ -289,7 +291,10 @@ inline Packet Parse(const std::string& wire) {
             assign.op = Text(a, "op", 3);
             if (!a.at("slot").is_number_integer()) throw std::invalid_argument("slot");
             assign.slot = a.at("slot").get<int>();
-            if (assign.slot < 1 || assign.slot > 63 ||
+            // Nineteen planes is all X-Plane models; a wider index would
+            // walk off the renderer's tables downstream, so it is a
+            // malformed packet here rather than a crash there.
+            if (assign.slot < 1 || assign.slot > 19 ||
                 !slots.insert(assign.slot).second)
                 throw std::invalid_argument("slot");
             if (a.contains("lat") || a.contains("lon") || a.contains("alt")) {
@@ -299,6 +304,10 @@ inline Packet Parse(const std::string& wire) {
                 if (a.contains("hdg")) assign.hdg = Number(a, "hdg", -360, 720);
                 if (a.contains("gs")) assign.gs = Number(a, "gs", 0, 1200);
                 if (a.contains("vs")) assign.vs = Number(a, "vs", -30000, 30000);
+                if (a.contains("trk")) {
+                    assign.track = Number(a, "trk", -360, 720);
+                    assign.hasTrack = true;
+                }
                 if (a.contains("gnd") && a.at("gnd").is_boolean()) assign.ground = a.at("gnd").get<bool>();
                 assign.pos = true;
             }
@@ -591,7 +600,12 @@ public:
     std::vector<std::pair<double, double>> route;
     bool Connected(double now) const { return ownerKnown && now - ownerAt < 10; }
     void Claim(uint64_t sender, double now) {
-        if (sender == owner && ownerKnown) return;
+        // A re-claim from the owner IS the keepalive: the hello stream is
+        // the only message guaranteed to arrive while the backend lives,
+        // and ownerAt is the clock the session expiry reads. Early-returning
+        // without touching it expired the session ten seconds after the
+        // first hello no matter how many followed.
+        if (sender == owner && ownerKnown) { ownerAt = now; return; }
         if (Connected(now) && now - ownerAt < .5) return;
         Clear();
         owner = sender; ownerKnown = true; ownerAt = now;

@@ -127,7 +127,8 @@ gsx:
   client: MeridianATC
 traffic:
   enabled: true
-  invented: false
+  xplane_renderer: native
+  invented: true
   from_simulator: true
   in_simulator: true
   in_simulator_limit: 12
@@ -263,10 +264,10 @@ immersion:
     pilot_requests: true
 flight:
   callsign: 'BEL8KA'
-  aircraft_type: BE58
+  aircraft_type: SR22
   departure: ELLX
-  destination: 'LIRF'
-  cruise_altitude_ft: 37000
+  destination: 'EDDM'
+  cruise_altitude_ft: 9500
   ifr: false
   profile: general_aviation
   region: auto

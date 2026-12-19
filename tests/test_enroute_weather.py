@@ -59,6 +59,19 @@ def test_avoidance_plan_gives_side_degrees_and_severe_clearance():
     assert 0.0 <= plan.heading_true < 360.0
 
 
+def test_avoidance_scan_stops_at_the_route_distance():
+    """A cell beyond the destination is not a threat on this leg: the
+    EBSH-EBSP/R22 validation otherwise deviated around weather seventy
+    miles past a twenty-six-mile flight and flew away from the airport."""
+    cell = HazardCell(51.0, 8.0, 5.0, .85, "test", "beyond destination")
+    short = avoidance_plan([cell], 50.0, 8.0, 0.0, 30000.0,
+                           ahead_nm=30.0)
+    long = avoidance_plan([cell], 50.0, 8.0, 0.0, 30000.0,
+                          ahead_nm=80.0)
+    assert not short.threatening
+    assert long.threatening
+
+
 def test_sigmet_polygon_is_explicit_convection_and_altitude_filtered():
     rows = [{
         "hazard": "CONV",

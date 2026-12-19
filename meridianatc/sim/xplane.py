@@ -4,7 +4,8 @@ Names and units checked against X-Plane's 1208 DataRefs.txt, mirrored at
 https://github.com/X-Plane/XPlane2Blender/blob/master/io_xplane2blender/resources/DataRefs.txt
 Commands checked against Resources/plugins/Commands.txt mirrored at
 https://github.com/Rororo098/Xplane-Dataref-Bridge/blob/main/Commands.txt
-The 12.1.1+ Web API (8086) is deliberately not needed by this link.
+UDP remains the control loop's low-latency command transport; the 12.1.1+
+Web API (8086) is a fallback for command activation when UDP cannot send.
 """
 
 from __future__ import annotations
@@ -18,6 +19,8 @@ import threading
 import time
 from dataclasses import fields
 from pathlib import Path
+
+import requests
 
 from .capabilities import capabilities as sim_capabilities
 from .models import (
@@ -195,7 +198,6 @@ DATAREFS = {
     "pitot_heat": ("sim/cockpit2/ice/ice_pitot_heat_on_pilot", 1),
     "avionics_master": ("sim/cockpit2/switches/avionics_power_on", 1),
     "battery_master": ("sim/cockpit2/electrical/battery_on[0]", 1),
-    "main_bus_volts": ("sim/cockpit2/electrical/bus_volts[0]", 1),
     "nav1_freq": (RADIOS + "nav1_frequency_hz", .01),
     "adf1_freq_khz": (RADIOS + "adf1_frequency_hz", 1),
     "ap_airspeed_kt": ("sim/cockpit2/autopilot/airspeed_dial_kts", 1),
@@ -324,6 +326,11 @@ EXTRA = {
     "speedbrake": "sim/cockpit2/controls/speedbrake_ratio",
     "transmit": RADIOS + "audio_com_selection",
     "autopilot_mode": "sim/cockpit2/autopilot/servos_on",
+    # The FD/servo switch's own enum (0 off, 1 FD, 2 FD plus servos).
+    # The master engagement guard reads it because X-Plane's labelled
+    # "on" commands still behave as panel-button toggles once the
+    # combined mode is up.
+    "fd_mode": "sim/cockpit2/autopilot/flight_director_mode",
     # DataRefs.txt says 'appears to be in lbs'; in practice this is kg,
     # matching m_fuel_total and the per-tank quantities.
     "fuel_capacity_kg": "sim/aircraft/weight/acf_m_fuel_tot",
@@ -391,6 +398,11 @@ for _step in range(6):
 EXTRA["bank_mode"] = "sim/cockpit2/autopilot/bank_angle_mode"
 for _engine in range(16):
     EXTRA[f"running{_engine}"] = f"sim/flightmodel/engine/ENGN_running[{_engine}]"
+    # Positive power is the combustion flag's physical cross-check: a
+    # windmilling prop can still turn after the fire is out, but it does
+    # not make power. ENGN_power is watts per DataRefs.txt's per-engine
+    # output figure.
+    EXTRA[f"power{_engine}"] = f"sim/flightmodel/engine/ENGN_power[{_engine}]"
     EXTRA[f"flow{_engine}"] = f"sim/flightmodel/engine/ENGN_FF_[{_engine}]"
     # The governor's pitch stops per prop: the scale the override's
     # POINT_pitch_deg_use writes are mapped through (props forward is
@@ -494,6 +506,13 @@ for _engine in range(16):
     EXTRA[f"prop_type{_engine}"] = (
         f"sim/aircraft/prop/acf_prop_type[{_engine}]")
 
+for _bus in range(6):
+    # bus_volts is a set of independent rails, not one guaranteed main
+    # bus at index zero: the stock XP12 C172 wires its powered bus on
+    # index one while index zero stays zero. The scalar state reads the
+    # strongest live rail; a genuinely collapsed electrical system still
+    # reads zero.
+    EXTRA[f"bus_volts{_bus}"] = f"sim/cockpit2/electrical/bus_volts[{_bus}]"
 EXTRA.update(READS)
 
 STRINGS = {
@@ -609,6 +628,10 @@ for _w in range(16):
     "request_flight_plan", "flight_plan_reply", "load_fms_plan",
     "fuel_tanks", "set_fuel", "close")
 class XPlaneSource:
+    # ``XPlaneControls`` translates CENTER_AILER_RUDDER into zeroing and
+    # releasing pitch, roll and yaw itself. The generic SimConnect event
+    # of the same name does not include pitch.
+    center_event_centres_elevator = True
     # The simulator's level-change is pitch-for-speed: the throttle
     # manager chases the same airspeed, and two controllers on one
     # variable is a phugoid -- the descent it owned porpoised the
@@ -641,8 +664,12 @@ class XPlaneSource:
 
     def __init__(self, host="127.0.0.1", port=49000, poll_interval=.25,
                  timeout_s=1.0, disconnect_s=5.0, gone_s=30.0,
-                 discovery_s=1.1):
+                 discovery_s=1.1, web_port=0):
         self.host, self.port = host, int(port)
+        self.web_port = int(web_port or 0)
+        self._command_ids: dict[str, int] = {}
+        self._web_commands_down_until = 0.0
+        self._http = requests.Session()
         self.version = None
         self.timeout_s, self.disconnect_s = timeout_s, disconnect_s
         self.gone_s = max(gone_s, disconnect_s)
@@ -951,6 +978,13 @@ class XPlaneSource:
                      else bool(raw))
                     if isinstance(default, bool)
                     else int(raw) if isinstance(default, int) else raw)
+        bus_volts = [values.get(f"bus_volts{index}") for index in range(6)]
+        live_buses = [float(volts) for volts in bus_volts
+                      if volts is not None and float(volts) > 1.0]
+        if live_buses:
+            state.main_bus_volts = max(live_buses)
+        elif any(volts is not None for volts in bus_volts):
+            state.main_bus_volts = 0.0
         gear_contacts = [values.get(f"gear_on_ground{index}")
                          for index in range(10)]
         gear_contacts = [contact for contact in gear_contacts
@@ -1011,7 +1045,17 @@ class XPlaneSource:
             state.parking_brake_valve = None if valve is None else bool(valve)
             state.parking_brake_trap = None if trap is None else bool(trap)
             if ratio is not None:
-                state.parking_brake = bool(valve) if trap else ratio >= 0.5
+                # The valve position is not the braking: XP12 persists
+                # it across flight reloads even when the pressure it
+                # trapped is long gone, so a valve-only reading had the
+                # watchdog crying wolf through rolls that were in fact
+                # rolling free. The ratio is the pressure actually at
+                # the slave cylinders -- the thing a crew asked "is the
+                # parking brake on" means by it. The valve is kept as
+                # corroboration where the ratio is somehow absent.
+                state.parking_brake = bool(
+                    ratio >= 0.5
+                    or (trap and bool(valve) and ratio >= 0.1))
         for key, (_path, size) in STRINGS.items():
             raw = bytes(max(0, min(255, int(values.get(f"{key}:{i}", 0)))) for i in range(size))
             setattr(state, key, raw.split(b"\0", 1)[0].decode("utf-8", errors="replace").strip())
@@ -1049,10 +1093,27 @@ class XPlaneSource:
         state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
         state.autothrottle_enabled = float(
             values.get("control:autothrottle", 0.0) or 0.0)
-        state.engines_running = any(values.get(f"running{i}", 0) for i in range(16))
+        def combusting(index: int) -> bool:
+            flag = values.get(f"running{index}")
+            if flag is not None and bool(flag):
+                return True
+            power = values.get(f"power{index}")
+            if power is not None:
+                # A few hundred watts is far below even idle output on the
+                # smallest stock engine, and far above the zero/negative
+                # figure a windmilling or stopped engine makes.
+                return float(power) > 500.0
+            return bool(flag)
+
+        # The scalar is engine one's combustion flag, matching the
+        # cross-sim state contract used by the engine-out logic. It is not
+        # an any-engine summary: on a twin, engine one's fire being out is
+        # exactly what has to read False here even while number two runs.
+        state.engines_running = combusting(0)
         for i in range(1, 16):
-            if f"running{i}" in values and state.engine_count > i:
-                setattr(state, f"eng{i + 1}_combustion", bool(values[f"running{i}"]))
+            if (f"running{i}" in values or f"power{i}" in values) \
+                    and state.engine_count > i:
+                setattr(state, f"eng{i + 1}_combustion", combusting(i))
         state.engine_type = _engine_type(values.get("xp_engine_type", -1))
         state.is_electric = (int(values.get("xp_engine_type", -1)) == 3)
         state.is_vtol = bool(state.is_vtol) or bool(self._acf_design.get("is_vtol", False))
@@ -1226,15 +1287,17 @@ class XPlaneSource:
         # audio_com_selection is the mic selector: 0 COM1, 1 COM2. Absent
         # means "assume the radio the pilot was last on" -- COM1.
         state.com1_transmit = values.get("transmit", 0) == 0
-        # servos_on is a boolean, not the autopilot_mode enum of
-        # sim/cockpit/autopilot: the AP is engaged where it reads non-zero.
+        # servos_on is the autopilot's engaged answer. cockpit2's
+        # autopilot_on is a flight-director/power annunciation on the
+        # stock light-aircraft panels, not the servo state: it reads one
+        # with the servos still off, so preferring it invents an AP that
+        # is not flying the aeroplane.
         alias = alias_read("autopilot")
         alias2 = alias_read("autopilot2")  # a second AP channel (CMD B)
         if alias is not None or alias2 is not None:
             state.autopilot = bool(alias) or bool(alias2)
         else:
-            state.autopilot = bool(values.get("control:ap_on",
-                                              values.get("autopilot_mode")))
+            state.autopilot = bool(values.get("autopilot_mode"))
         # X-Plane's selector is its own enum (0 none, 1 left, 2 centre,
         # 3 right, 4 all, 5 aft); the state carries the SimConnect one.
         alias = alias_read("fuel_selector")
@@ -1619,6 +1682,53 @@ class XPlaneSource:
         if self.connected:
             self._subscribe(index, path, frequency or self.frequency)
 
+    def _web_command(self, command) -> bool:
+        """Activate one command through X-Plane 12's Web API.
+
+        UDP CMND is fire-and-forget; the Web API activation is acknowledged
+        but too slow to be the control loop's every-tick transport. It is
+        kept for the cases where the UDP datagram itself cannot be sent.
+        """
+        if not self.web_port:
+            return False
+        now = time.monotonic()
+        if now < self._web_commands_down_until:
+            return False
+        api = f"http://{self.host}:{self.web_port}/api/v3"
+        timeout = min(0.45, max(0.1, float(self.timeout_s)))
+        try:
+            for _attempt in range(2):
+                ident = self._command_ids.get(command)
+                if ident is None:
+                    answer = self._http.get(
+                        f"{api}/commands",
+                        params=[("filter[name]", command), ("limit", 1),
+                                ("fields", "id,name")],
+                        timeout=timeout)
+                    rows = answer.json().get("data", []) \
+                        if answer.status_code == 200 else []
+                    row = next((row for row in rows
+                                if row.get("name") == command), None)
+                    if row is None:
+                        return False
+                    ident = int(row["id"])
+                    self._command_ids[command] = ident
+                answer = self._http.post(
+                    f"{api}/command/{ident}/activate",
+                    json={"duration": 0}, timeout=timeout)
+                if 200 <= answer.status_code < 300:
+                    return True
+                if answer.status_code in (400, 404):
+                    # IDs are session-local: a simulator restart makes the
+                    # cached one meaningless. Drop it and ask once more.
+                    self._command_ids.pop(command, None)
+                    continue
+                return False
+        except (OSError, ValueError, TypeError, requests.RequestException):
+            pass
+        self._web_commands_down_until = now + 5.0
+        return False
+
     def _command(self, command):
         if not self.connected:
             return False
@@ -1630,7 +1740,11 @@ class XPlaneSource:
             self._packet(b"CMND\0" + command.encode("ascii") + b"\0")
             return True
         except OSError:
-            return False
+            # UDP is the low-latency transport the control loop is timed
+            # around. The acknowledged Web API costs several milliseconds
+            # a press, so it is the fallback for a failed datagram rather
+            # than the every-tick path.
+            return self._web_command(command)
 
     # How long a write is given to show in the subscribed readback before
     # it is called a refusal -- the same pattern SimConnect's set_com uses.

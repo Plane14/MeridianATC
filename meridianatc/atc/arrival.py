@@ -67,9 +67,47 @@ from .phraseology import Weather, language_of
 from .procedures import ON_STAR_NM, along_to, frame, star_join
 from .procedures import written as written_procedure
 from .route import DSC
-from .session import FlightSession, Instruction, Phase, station_key
+from .session import (
+    FlightSession,
+    Instruction,
+    Phase,
+    clear_going_around,
+    station_key,
+)
 
 log = logging.getLogger(__name__)
+
+
+def _out_of_the_layer(brain, airport, weather, target_ft: float,
+                      floor_ft: float = 0.0) -> float:
+    adjust = getattr(brain, "out_of_the_layer", None)
+    if callable(adjust):
+        return adjust(airport, weather, target_ft, floor_ft=floor_ft)
+    return float(target_ft)
+
+
+def _height_recovery_vector(final, lat: float, lon: float,
+                            heading_true: float, session,
+                            leg: vec.Vector) -> vec.Vector:
+    """The downwind a too-high arrival is held on while it is descended.
+
+    Re-running the pattern every few seconds turns base one way and back
+    out the other, so the level step that would fix the height is never
+    issued. Once the aeroplane is established outbound, keep that vector
+    until the height check passes; the next normal pattern calculation
+    sequences it back in from wherever the descent ends.
+    """
+    outbound = (final.course + 180.0) % 360.0
+    away = abs((heading_true - outbound + 540.0) % 360.0 - 180.0)
+    if getattr(session, "vector_leg", "") == "downwind" and away <= 45.0:
+        out, lateral = frame(final, lat, lon)
+        side = float(getattr(session, "vector_side", 0.0)
+                     or (1.0 if lateral >= 0.0 else -1.0))
+        return vec.Vector(outbound, "downwind",
+                          max(float(leg.track_nm), math.hypot(out, lateral)),
+                          side)
+    return vec.extended(final, lat, lon)
+
 
 # Three miles per thousand feet is what a jet descends at and close enough for
 # everything slower. The margin is where the profile reaches the intercept
@@ -348,8 +386,14 @@ class ArrivalWatch:
             return None
         if state.on_ground or session.phase.on_ground:
             return None
-        if session.emergency:
-            return None
+        # An emergency does not suspend the arrival service: it is exactly
+        # the flight that must be vectored, descended and cleared without
+        # having to ask. The baseline gate here left a declared aircraft
+        # with one vector and then silence -- the ELLX Baron flew its
+        # single divert heading for twenty-five minutes, thirty miles
+        # past the field, because nothing proactive could ever speak to
+        # it again. The reactive emergency answers still own the priority
+        # and the runway; this loop owns getting the aeroplane there.
 
         # Which field this is an arrival at. For a radar position it is the
         # one the flight is going to, and there is nothing to do without one.
@@ -686,7 +730,8 @@ class ArrivalWatch:
                        or getattr(route, "cruise_ft", 0) or level)
         plan = self.arrival_plan(destination, state, cruise)
         weather = self._weather(weather_for, destination)
-        target = self.brain.out_of_the_layer(destination, weather, plan["centre"])
+        target = _out_of_the_layer(self.brain, destination, weather,
+                                   plan["centre"])
         late = to_go < start or float(getattr(state, "vertical_speed_fpm", 0.0)
                                       or 0.0) <= DESCENDING_FPM
         star = (getattr(session, "requested_star", "")
@@ -741,6 +786,7 @@ class ArrivalWatch:
         name = self._name(session, station, p)
         abbreviated = bool(session.established_with(station))
         terms = self.brain.descent_terms(destination, weather, p, level, target)
+        values["transition_level"] = int(terms.get("transition_level", 0) or 0)
         if form in ("descend via", "star named"):
             text = p.descend_via(session.aircraft, star, station=name,
                                  abbreviated=abbreviated, level_ft=target,
@@ -816,9 +862,9 @@ class ArrivalWatch:
         # the steps off the altimeter reading makes every one after the first
         # a short one, and turns a three-step descent into six.
         weather = self._weather(weather_for, destination)
-        target = self.brain.out_of_the_layer(
-            destination, weather, self._step_down(assigned or current, floor))
-        target = max(target, floor)
+        target = max(self._step_down(assigned or current, floor), floor)
+        target = _out_of_the_layer(self.brain, destination, weather,
+                                   target, floor_ft=floor)
         if target >= current - 500.0:
             return None
         # The profile has to have come down to the level the aeroplane is at
@@ -842,16 +888,19 @@ class ArrivalWatch:
                                    destination, session.arrival_runway)))
         session.assigned_altitude_ft = target
         session.phase = Phase.DESCENT
+        terms = self.brain.descent_terms(destination, weather, p,
+                                         cleared_from, target)
         text = p.descend_maintain(
             session.aircraft, target,
             station=self._name(session, station, p),
             abbreviated=bool(session.established_with(station)),
-            **self.brain.descent_terms(destination, weather, p,
-                                       cleared_from, target),
+            **terms,
         )
         instruction = session.remember(
             Instruction("altitude", station_key(station), text,
-                        {"altitude_ft": int(target), "climbing": False}))
+                        {"altitude_ft": int(target), "climbing": False,
+                         "transition_level": int(
+                             terms.get("transition_level", 0) or 0)}))
         return Reply(text, station, instruction=instruction)
 
     # ------------------------------------------------------------------
@@ -944,9 +993,22 @@ class ArrivalWatch:
         # base or intercept it has not made gets sent round again. A
         # controller does this on every leg, not only the first.
         if vec.too_high(leg, altitude, elevation, slow):
-            leg = vec.extended(final, state.latitude, state.longitude)
+            leg = _height_recovery_vector(
+                final, state.latitude, state.longitude, heading, session, leg)
             decision("vectors", airport=destination.ident, event="too high",
                      altitude_ft=round(altitude), track_nm=round(leg.track_nm, 1))
+            # Height is the problem to solve before the next turn matters.
+            # Waiting for the same vector to repeat before stepping down is
+            # circular exactly here: the recovery geometry changes the leg
+            # first, so the level is never issued and the height check keeps
+            # sawing base against downwind forever -- the live TBM left
+            # Salzburg still at FL140 and simply flew on across Europe.
+            # Give the descent on the heading the aircraft already has;
+            # vectoring resumes once that descent is underway.
+            step = self._vector_step(session, station, state, destination,
+                                     leg, choice, weather, p, now)
+            if step is not None:
+                return step
 
         # A visual is cleared only with the field in sight: asked once, in
         # time, and the instrument approach carried by the intercept if the
@@ -1022,19 +1084,23 @@ class ArrivalWatch:
             math.ceil((elevation + VECTOR_STEP_MAX_ABOVE_FIELD_FT)
                       / 100.0) * 100.0))
         target = min(profile, terminal_cap)
+        target = _out_of_the_layer(self.brain, destination, weather,
+                                   target, floor_ft=floor)
         if target >= assigned - 500.0:
             return None
         session.vector_at = now
         session.assigned_altitude_ft = target
+        session.phase = Phase.DESCENT
         decision("vectors", airport=destination.ident, event="step down",
                  to_ft=int(target), track_nm=round(leg.track_nm, 1),
                  intercept_ft=int(intercept), terrain_ft=int(mva))
-        text = p.descend_maintain(
-            session.aircraft, target,
-            **self.brain.descent_terms(destination, weather, p, assigned, target))
+        terms = self.brain.descent_terms(destination, weather, p,
+                                         assigned, target)
+        text = p.descend_maintain(session.aircraft, target, **terms)
         instruction = session.remember(Instruction(
             "altitude", station_key(station), text,
-            {"altitude_ft": int(target), "climbing": False}))
+            {"altitude_ft": int(target), "climbing": False,
+             "transition_level": int(terms.get("transition_level", 0) or 0)}))
         return Reply(text, station, instruction=instruction)
 
     def _intercept(self, session, station, state, destination, runway, choice,
@@ -1061,7 +1127,7 @@ class ArrivalWatch:
         # Left set, the LECO re-entry ping-ponged: handed to the tower
         # at the circle and handed straight back twenty-six seconds
         # later, over and over, never once re-cleared to land.
-        session.going_around = False
+        clear_going_around(session)
         session.phase = Phase.APPROACH
         session.vector_leg = leg.leg
         heading = int(round(self._magnetic(leg.heading_true, state))) or 360
@@ -1534,7 +1600,8 @@ class ArrivalWatch:
             return None
 
         runway = self._runway(session, destination, weather_for)
-        session.phase = Phase.DESCENT
+        if not session.phase.outbound:
+            session.phase = Phase.DESCENT
 
         if not session.ifr:
             # A VFR arrival is not given an instrument approach. It is told

@@ -281,10 +281,7 @@ def extract_runway_fr(text: str) -> str | None:
     could not be got out of.
     """
     collapsed = digit_runs_fr(normalize_fr(text))
-    collapsed = re.sub(
-        rf"\b(?:{_HOLD_SHORT_FR})\s+avant\b"
-        r"(?:\s+(?:de\s+)?la)?(?:\s+piste)?\s+\d{1,2}\s*"
-        r"(?:gauche|droite|centre)?", " ", collapsed)
+    collapsed = _without_hold_short_fr(collapsed)
     m = _RE_RUNWAY_FR.search(collapsed)
     if not m:
         return None

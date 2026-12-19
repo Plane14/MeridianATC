@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 
+from ...sim.input_events import procedure_autostart
 from ._shared import (
     AutonomousPhase,
     FlightSession,
@@ -174,10 +175,34 @@ class PushbackHelpersMixin:
     def _start_engines(self, state) -> None:
         """Start engines using fuel, ignition, and starter controls."""
         out, seen = self._engines_out(state)
+        lit = seen - out
+        if lit > int(getattr(self, "_crank_lit_count", 0) or 0):
+            # Progress resets the episode: the attempt budget is per
+            # engine, not per airframe -- otherwise a quad whose first
+            # engine took three attempts would leave one attempt for
+            # the remaining three.
+            self.state.crank_attempts = 0
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = 0.0
+        self._crank_lit_count = lit
         if seen and not out:
+            # Running engines close any cranking episode wherever it
+            # left off -- including the one a restart after a taxi-in
+            # shutdown would otherwise inherit.
+            self.state.crank_attempts = 0
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = 0.0
+            if getattr(self, "_crank_throttle_cracked", False):
+                # The crack the cranking wrote is start power, not
+                # idle: left standing it creeps the aircraft against
+                # its brakes while the tug is still being waited for.
+                self.director.throttle(0.0)
+                self._crank_throttle_cracked = False
             return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
+            return
+        if procedure_autostart(self.director, state):
             return
         from .. import aircraft_class as ac
 
@@ -188,6 +213,14 @@ class PushbackHelpersMixin:
         # relying exclusively on async checklists when immersion is disabled.
         for idx in range(1, min(count, 4) + 1):
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
+            # The selector is crew plumbing the checklists are too
+            # fragile to trust with the start: left closed there is no
+            # fuel flow at all, which is exactly what an entire
+            # validation campaign cranked against. In X-Plane the
+            # write becomes the panel command that opens the lever;
+            # the click is absorbed once open, so repeating it every
+            # pass here is safe.
+            d.write(f"FUEL TANK SELECTOR:{idx}", 1.0)
         if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
             self._prop_levers()
             for idx in range(1, min(count, 4) + 1):
@@ -202,11 +235,113 @@ class PushbackHelpersMixin:
                 d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
         else:
             self._prop_levers()
+            # A jet's start lever is its fuel condition, and X-Plane
+            # maps it onto the mixture axis: cold and dark it sits at
+            # cut-off, where cranking motors the engine with the pumps
+            # on and not a drop of fuel in it -- the live b738 cranked
+            # four hopeless attempts at thirty percent N2 with the
+            # mixture at zero. The lever goes to idle with the crank,
+            # the way the start procedure introduces fuel once the
+            # engine is turning. Ignition is continuous on a jet:
+            # the igniters fire with the start switch.
+            for idx in range(1, min(count, 4) + 1):
+                d.write(f"GENERAL ENG MIXTURE LEVER POSITION:{idx}",
+                        1.0, unit="Percent over 100")
+                d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
+            d.mixture(1.0)
+        # A starter is a two-hundred-amp load with a duty cycle, not a
+        # switch to be left on: held continuously it flattens the ship
+        # battery in minutes, the bus collapses under it, the cranking
+        # slows below what combustion needs, and the spiral is
+        # self-sealing -- the live X-Plane Baron cranked a fresh battery
+        # to zero volts across two aircraft reloads without ever firing.
+        # A pilot cranks for a counted number of seconds, then rests the
+        # starter for twice that while the battery surface charge
+        # recovers and the starter cools -- and after a few such cycles
+        # stops and finds out why, rather than cranking the aircraft
+        # dead. The alternator of any engine that does light breaks the
+        # cycle for the rest, so only the cranking itself is rationed.
+        import time as _time
+        now = _time.monotonic()
+        cycle_at = float(getattr(self.state, "crank_cycle_at", 0.0) or 0.0)
+        engaged = bool(getattr(self.state, "crank_engaged", False))
+        attempts = int(getattr(self.state, "crank_attempts", 0) or 0)
+        if not engaged and not attempts:
+            # The first attempt begins at once; the first rest never
+            # gates it. The autostart event is re-armed with the
+            # episode: an episode that ended before its first rest
+            # never cleared the flag, and a chained flight's cold
+            # cockpit would otherwise crank without the sequence.
+            engaged = True
+            self.state.crank_engaged = True
+            self.state.crank_cycle_at = now
+            self.state.crank_attempts = 1
+            self._crank_event_sent = False
+        elif engaged and now - cycle_at >= 12.0:
+            d.all_starters(False)
+            self.state.crank_engaged = False
+            self.state.crank_cycle_at = now
+            self._crank_event_sent = False
+            engaged = False
+        elif not engaged and now - cycle_at >= 24.0:
+            if attempts >= 4:
+                # Four honest attempts is a diagnosis, not a start: the
+                # battery is protected by stopping here, and the crew
+                # says so rather than cranking the ship flat.
+                self._phase_overdue(
+                    "start", now - self.state.engines_started_at,
+                    1.0,
+                    "Engines will not start after several attempts; "
+                    "starter rested to save the battery")
+                return
+            engaged = True
+            self.state.crank_engaged = True
+            self.state.crank_cycle_at = now
+            self.state.crank_attempts = attempts + 1
+        if not engaged:
+            return
+        # Crank with the throttle cracked open: a fuel-injected engine
+        # does not fire on a fully closed throttle, and every pass
+        # that holds the aircraft stationary otherwise stomps the
+        # lever to zero. Written here too, because caller ordering
+        # decides which write the frame keeps. A turbine takes no crack:
+        # its fuel arrives on the condition lever and the lever write
+        # only fights the simulator's own start sequence.
+        turbine = cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN,
+                          ac.BUSINESS_JET, ac.AIRLINER)
+        if not turbine:
+            d.throttle(0.25)
+            self._crank_throttle_cracked = True
         if out >= seen:
-            self._send_event(b"ENGINE_AUTO_START", 1)
-            d.all_starters(True)
-        else:
-            # Start any remaining unlit engine individually via write + starters
+            # The autostart event is a sequence, not a state: fired
+            # once at the top of the window it runs the crank the
+            # window then protects, where firing it every pass would
+            # restart the sequence against itself. The starter writes
+            # below it are the renewal the simulators that expire them
+            # actually hold the crank with.
+            # The battery-splitting lesson is a piston twin's. A turbine
+            # twin cranks through the autostart sequence like everything
+            # else turbine -- the live X-Plane C90B evidence: the
+            # individual engage-starter commands this exclusion routed
+            # it to never motor the gas generator at all in the 12.4
+            # beta, while the autostart sequence spools both engines to
+            # idle in twenty seconds.
+            autostart = count == 1 or cls != ac.PISTON_TWIN
+            if autostart and not getattr(self, "_crank_event_sent", False):
+                self._send_event(b"ENGINE_AUTO_START", 1)
+                self._crank_event_sent = True
+            if autostart:
+                d.all_starters(True)
+            # A light twin is started one engine at a time, never both
+            # at once -- and never through the autostart event, which is
+            # itself an all-engines sequence: two starters on one
+            # battery split the current and each engine cranks at half
+            # speed -- the live Baron turned both at 30-40 RPM, below
+            # combustion speed, until the duty cycle gave up. The
+            # individual branch below cranks the first unlit engine
+            # only, so falling through to it is the whole fix.
+        if out < seen or (count > 1 and cls == ac.PISTON_TWIN):
+            # Start the first unlit engine individually via write + starters
             # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
             for idx in range(1, count + 1):
                 running = (
@@ -214,16 +349,21 @@ class PushbackHelpersMixin:
                     if idx == 1 else getattr(state, f"eng{idx}_combustion", None)
                 )
                 if running is False:
-                    d.write(f"STARTER:{idx}", 1.0)
-            d.all_starters(True)
+                    # The event form, not the variable write: X-Plane
+                    # maps STARTER2_SET onto the spring-loaded key and
+                    # the engage commands, where the colon variable is
+                    # a name it simply does not have. One at a time:
+                    # the loop breaks after the first unlit engine so a
+                    # twin never splits its battery across two starters.
+                    d.starter(True, idx)
+                    break
+            # No all-engines starter here: the one write above is the
+            # whole point of the branch. A blanket engagement cranks
+            # the starter of the engine already running against its own
+            # combustion -- the grind a pilot is trained never to make
+            # -- every renewing pass, exactly when the twin's second
+            # engine is the slow one.
 
-    def _release_parking_brake(self) -> None:
-        self._send_event(b"PARKING_BRAKE_SET", 0)
-        self.director.parking_brake(False)
-
-    def _set_parking_brake(self) -> None:
-        self._send_event(b"PARKING_BRAKE_SET", 1)
-        self.director.parking_brake(True)
 
     def _pushback_skippable(self) -> bool:
         """Whether this aeroplane can leave the stand under its own power
@@ -233,9 +373,19 @@ class PushbackHelpersMixin:
         error so a real failure is never silently taxied through a
         building."""
         from .. import aircraft_class as ac
+        # A King Air IS the light twin this gate describes: turboprop
+        # twins on a ramp power out exactly like the pistons (and real
+        # King Air crews do not call a tug for a tie-down). Leaving
+        # TURBOPROP_TWIN out meant the live validation C90B at ELLX had
+        # no escape at all when the push request could not get a word in
+        # on a saturated frequency: no tug ever attached, the powerout
+        # gate stayed shut, and the aeroplane sat in pushback for the
+        # full stall window. The geometry check in _powerout_possible is
+        # what keeps the way out clear of buildings; the class gate is
+        # only the coarse first filter.
         return getattr(self, "_aircraft_class", "airliner") in (
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
-            ac.HELICOPTER)
+            ac.TURBOPROP_TWIN, ac.HELICOPTER)
 
     def _powerout_possible(self, state) -> bool:
         """Whether a light aeroplane can drive forward out of this stand.
@@ -519,6 +669,15 @@ class PushbackHelpersMixin:
                 self.state.ap_hdg_mode = True
             else:
                 own = self._route_lateral(state)
+                runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                                   or 0.0)
+                if runway_hdg > 0.0 and getattr(
+                        self.session, "runway_heading", False):
+                    # The tower's "fly runway heading" is the lateral
+                    # clearance until departure explicitly turns the
+                    # flight on course; the first AP bug must not be the
+                    # FO's own shortcut toward the route.
+                    own = runway_hdg
                 if own >= 0.0:
                     d.heading(own)
                     self.state.ap_hdg_mode = True
@@ -546,11 +705,18 @@ class PushbackHelpersMixin:
                 d.level_change(True)
             self._manage_throttle(state, speed)
         else:
+            lateral = assigned_hdg
+            if lateral is None:
+                lateral = self._route_lateral(state)
+                runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                                   or 0.0)
+                if runway_hdg > 0.0 and getattr(
+                        self.session, "runway_heading", False):
+                    lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target,
                 vs_fpm=self.performance.climb_fpm,
-                heading=(assigned_hdg if assigned_hdg is not None
-                         else self._route_lateral(state)),
+                heading=lateral,
                 speed_kt=speed)
 
     def _level_off_at_cruise(self, state) -> None:

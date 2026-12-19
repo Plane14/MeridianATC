@@ -105,6 +105,12 @@ class TaxiMixin:
     # pursuit's "reached" answer is for route legs. Inbound the aeroplane
     # creeps until the datum is on the parking position, then stops.
     STAND_REACHED_M = 6.0
+    # A small overshoot is stopped, not orbited: once the parking
+    # position is astern, steering back at it is a U-turn across the
+    # apron. The first fifteen metres are still the stand's own
+    # manoeuvring area; past them the route-refresh logic owns the
+    # recovery.
+    STAND_OVERSHOOT_M = 15.0
     # (degrees, knots): a vertex is arrived at this fast -- a hairpin at
     # walking pace, a mild bend barely under taxi speed -- plus the run
     # in metres at CORNER_BRAKE_KT_M sheds beforehand: shallow enough
@@ -217,12 +223,22 @@ class TaxiMixin:
         # A runway crossed on the way, granted or simply met, is strobes
         # on until the far side is behind it.
         self._clearance_strobes(state)
-        if getattr(self.session, "hold_position", False):
+        if getattr(self.session, "hold_position", False)                 and self._taxi_issuing_position() is not None:
             # "Hold position" is a stop where you are, not a hold at the
             # route's end: the brakes go on until the next movement
             # instruction -- a new route, a crossing grant, a line-up
-            # or the takeoff word -- releases it.
+            # or the takeoff word -- releases it. At a field with nobody
+            # issuing taxi instructions the latch can never be released
+            # by anything: the crew is the authority there, it announces
+            # and taxis, and the Baron that landed at Bitburg sat on the
+            # vacated runway for the rest of the case with nobody able
+            # to say the word.
             self._stop(state)
+            now = time.monotonic()
+            if now - getattr(self, "_taxi_hold_logged", 0.0) > 60.0:
+                self._taxi_hold_logged = now
+                log.warning("taxi stopped: hold_position is set "
+                            "(%sbound)", "out" if outbound else "in")
             return
         if not path or len(path) < 2:
             self._taxi_without_path(state, outbound)
@@ -234,6 +250,7 @@ class TaxiMixin:
             self._taxi_progress = 0
             self._off_path_since = 0.0
             self._taxi_reask = False
+            self._stand_overshot = False
 
         # The walk only moves forward: the nearest segment of what is
         # left, never of what is behind. A whole-path search re-picks a
@@ -292,6 +309,12 @@ class TaxiMixin:
             lookahead_m=lookahead, skip_penalty_m=self.NEAREST_SKIP_M)
         if steer is None or steer.get("heading") is None:
             self._stop(state)
+            now = time.monotonic()
+            if now - getattr(self, "_taxi_nosteer_logged", 0.0) > 60.0:
+                self._taxi_nosteer_logged = now
+                log.warning("taxi stopped: no steering solution along "
+                            "%d remaining path points (%sbound)",
+                            len(remaining_path), "out" if outbound else "in")
             return
         self._taxi_progress = at + steer["nearest"]
 
@@ -329,7 +352,6 @@ class TaxiMixin:
                 # the paint does not shut down where he stands.
                 self._taxi_rejoin_override = True
             elif now - self._off_path_since > self.REASK_AFTER_S \
-                    and outbound \
                     and self._taxi_issuing_position() is None \
                     and self._self_plan_taxi(state):
                 # Nobody to ask and no rejoin: the crew's own chart
@@ -350,6 +372,13 @@ class TaxiMixin:
                     steer["heading"] or 0.0,
                     getattr(self, "_taxi_progress", 0), len(path) - 1)
             if not stranded and not getattr(self, "_taxi_rejoin_override", False):
+                # A crew unsure of its position stops while the chart or
+                # the tower answers -- the pushback released the brake
+                # and nothing in this early return ever re-engaged it,
+                # so a held aeroplane at idle power kept creeping across
+                # the apron (the live Baron drifted past 600 m off its
+                # route while "holding").
+                self._stop(state)
                 return
             # No crew is abandoned in the runway safety area because a
             # route refresh never arrives. Creep back to the taxiway at a
@@ -358,6 +387,8 @@ class TaxiMixin:
         self._off_path_since = 0.0
         self._taxi_rejoin_override = False
         rejoining = off > self.REJOIN_M
+        if not rejoining:
+            self._stranded_rejoin = False
         if rejoining:
             rejoin = auto_nav.path_steering(
                 state.latitude, state.longitude, remaining_path,
@@ -485,6 +516,7 @@ class TaxiMixin:
         if corner_cap is not None:
             target_kt = min(target_kt, corner_cap)
         if outbound:
+            crossing_ahead = self._runway_crossing_ahead()
             crossing = self._pending_crossing_distance(state)
             if crossing is not None:
                 crossing_m, half_width_m = crossing
@@ -498,20 +530,45 @@ class TaxiMixin:
                     target_kt = min(target_kt, 4.0)
             # Creep the last metres to the bars instead of stopping a
             # taxiway short of them.
-            if end_m <= self._bars_stop_m():
+            if end_m <= self._bars_stop_m() and not crossing_ahead:
+                # The departure hold is only a stop once every crossing on
+                # the way to it is behind. Where the crossing runway's bars
+                # and the departure bars sit in the same patch of pavement,
+                # stopping for the route end first strands the aeroplane
+                # short of a crossing it has already been cleared across.
                 target_kt = 0.0
             elif end_m < 60.0:
                 target_kt = min(target_kt, 4.0)
         elif end_m <= self.STAND_REACHED_M:
             target_kt = 0.0
+        elif end_m < 100.0:
+            # Parking speed is owed before the lead-in corner, not only
+            # after the turn: a stand reached still fast is a stand
+            # already behind by the time the brakes have done their work.
+            target_kt = min(target_kt, max(2.5, end_m * 0.05))
         elif remaining < 25.0:
             # Not the neighbourhood of the stand -- on it. The old
             # full stop here parked the aeroplane a whole path-pursuit
             # tolerance short of the parking position.
             target_kt = min(target_kt, 2.5)
+        past_stand = bool(getattr(self, "_stand_overshot", False))
+        if (not outbound and end_m <= self.STAND_OVERSHOOT_M
+                and remaining <= 1.0):
+            past_stand = self._stand_overshot = True
+        if past_stand:
+            target_kt = 0.0
 
         if target_kt <= 0.0:
             self._stop(state)
+            if not outbound and end_m > self.STAND_REACHED_M:
+                now = time.monotonic()
+                if now - getattr(self, "_taxi_zero_logged", 0.0) > 60.0:
+                    self._taxi_zero_logged = now
+                    log.warning(
+                        "taxi stopped: target speed zero %.0f m from the "
+                        "stand (remaining %.0f m, turn %.0f, off %.0f m, "
+                        "past_stand %s, rejoining %s)",
+                        end_m, remaining, turn, off, past_stand, rejoining)
         else:
             now = time.monotonic()
             # The brake check rides the steering rather than replacing
@@ -593,7 +650,7 @@ class TaxiMixin:
         else:
             # Inbound: the stand is the end of the path -- the point
             # itself, not the pursuit's fifty-metre route-leg tolerance.
-            if end_m <= self.STAND_REACHED_M \
+            if (end_m <= self.STAND_REACHED_M or past_stand) \
                     and (state.ground_speed_kt or 0.0) <= 1.0:
                 self._goto_sub("park")
                 return
@@ -847,8 +904,22 @@ class TaxiMixin:
                 if off is not None and abs(off) <= 30.0 \
                         and self._self_plan_arrival(state):
                     return
-                # With no layout honest enough to plan on, stop and wait
-                # rather than roll blindly across the field.
+                # With no layout honest enough to plan on, an uncontrolled
+                # aeroplane still may not park on the runway. A grass field
+                # is exactly the case the database cannot describe: vacate
+                # to the nearest side at walking pace, then sort out parking
+                # once the strip is behind. At a staffed field the missing
+                # route is the controller's answer to wait for, so the old
+                # stop-and-wait rule remains.
+                if self._taxi_issuing_position() is None and off is not None:
+                    width_m = (self.state.runway_width_ft or 100.0) * 0.3048
+                    clear_m = max(30.0, width_m * 0.5 + 10.0)
+                    if abs(off) < clear_m:
+                        side = 1.0 if off >= 0.0 else -1.0
+                        vacate_hdg = (self.state.runway_heading
+                                      + 90.0 * side) % 360.0
+                        self._steer(state, vacate_hdg, 4.0)
+                        return
                 self._stop(state)
 
     # A failed self-plan is not retried every tick -- the answer is the
@@ -974,6 +1045,11 @@ class TaxiMixin:
         self.session.taxi_stand = getattr(plan.stand, "number", None)
         self.session.crossing_index = 0
         self.session.crossing_granted = ""
+        # A fresh route owns the next few minutes: without the reset the
+        # stillness clock that provoked this plan stayed expired, the next
+        # tick replanned the same geometry again, and the aeroplane never
+        # held one plan long enough to start rolling on it.
+        self._ground_still_since = 0.0
         log.info("%s: vacating on the airport's own taxiways "
                  "(no usable route issued)", airport.ident)
         return True
