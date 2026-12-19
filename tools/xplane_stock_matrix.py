@@ -16,6 +16,7 @@ import argparse
 import base64
 import concurrent.futures
 import contextlib
+import dataclasses
 import json
 import math
 import sqlite3
@@ -111,9 +112,8 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
         # keep the visual leg and its weather lottery.
         vfr_only = any(s in low for s in (
             "pa-18", "l5", "n844x", "aerolite", "rv-10", "r22"))
-        if case.group in ("prop", "helo", "jet") and not vfr_only:
-            case.destination = "EDFH"
-            case.ifr = True
+        if case.group in ("prop", "helo", "jet") and not vfr_only and not case.skip:
+            case = dataclasses.replace(case, destination="EDFH", ifr=True)
         cases.append(case)
     # Light-first order: the validation VM power-cycles roughly hourly
     # (2026-12-17), so a case only passes when its whole flight fits

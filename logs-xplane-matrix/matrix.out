@@ -313,3 +313,14 @@ FLY C90B -> EDRB (prop)
 STALLED C90B: no autonomous/position progress for 900s in pushback/ (1033.1s)
 SKIP passed Cessna_172SP
 FLY Cessna_172SP_G1000 -> EDRB (prop)
+Traceback (most recent call last):
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 1105, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 1046, in main
+    cases = aircraft_cases(xp_root, destination=args.destination)
+  File "C:\Users\Administrator\repos\MeridianATC\tools\xplane_stock_matrix.py", line 115, in aircraft_cases
+    case.destination = "EDFH"
+    ^^^^^^^^^^^^^^^^
+  File "<string>", line 22, in __setattr__
+dataclasses.FrozenInstanceError: cannot assign to field 'destination'
