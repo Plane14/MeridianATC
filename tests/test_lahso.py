@@ -708,9 +708,8 @@ def test_taxiway_lahso_readback_names_the_taxiway():
 
 
 def test_observed_contact_headings_arrive_true():
-    # Simulator headings are magnetic; the controller's geometry is true.
-    # The conversion belongs at ingestion, so a contact deep inside the
-    # picture needs no magnetic/true caveat of its own.
+    # Observed simulator headings (PLANE HEADING DEGREES TRUE, ADS-B track,
+    # TCAS psi) already arrive true; default ingestion must not double-convert.
     from meridianatc.atc.trafficinfo import from_seen
     from meridianatc.navdata.magvar import to_true, variation
     one = SimpleNamespace(callsign="N1", registration="", type_code="C172",
@@ -718,7 +717,11 @@ def test_observed_contact_headings_arrive_true():
                           heading=90.0, ground_speed_kt=100.0,
                           vertical_speed_fpm=0.0, on_ground=False)
     contact = from_seen(one)
+    assert contact.heading == 90.0
+    # Callers with magnetic input opt in explicitly via heading_is_true=False.
+    one.heading_is_true = False
+    mag_contact = from_seen(one)
     expected = to_true(90.0, variation(47.6, -122.3))
-    assert abs(contact.heading - expected) < 0.01
+    assert abs(mag_contact.heading - expected) < 0.01
     # Seattle variation is ~15 degrees: the conversion is not a no-op.
-    assert abs(contact.heading - 90.0) > 5.0
+    assert abs(mag_contact.heading - 90.0) > 5.0

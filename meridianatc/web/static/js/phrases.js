@@ -14,7 +14,7 @@
     enroute: ["request climb", "request descent", "request direct"],
     descent: ["request descent", "request approach", "field in sight"],
     approach: ["request approach", "field in sight", "going around"],
-    landing: ["going around", "request taxi to parking"],
+    landing: ["going around"],
     landed: ["request taxi to parking"],
     taxi_in: ["request taxi to parking"],
   };
@@ -25,7 +25,7 @@
   ];
 
   const FALLBACK_VFR = {
-    preflight: ["request taxi", "radio check"],
+    preflight: ["request vfr departure", "request taxi", "radio check"],
     cleared: ["request taxi"],
     taxi_out: ["ready for departure", "say again"],
     holding_short: ["ready for departure"],
@@ -65,11 +65,11 @@
   function forFlight(flight) {
     const f = flight || {};
     const phase = f.phase || "preflight";
-    if ((f.rules || "IFR") !== "VFR") {
-      return [phase, currentIfr[phase] || ["say again", "radio check"]];
-    }
     if (f.pattern_work && AIRBORNE.has(phase)) {
       return ["vfr-circuit", currentVfrCircuit];
+    }
+    if ((f.rules || "IFR") !== "VFR") {
+      return [phase, currentIfr[phase] || ["say again", "radio check"]];
     }
     return [`vfr-${phase}`, currentVfr[phase] || ["say again", "radio check"]];
   }

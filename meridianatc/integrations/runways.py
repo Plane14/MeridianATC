@@ -54,6 +54,8 @@ from __future__ import annotations
 import logging
 import math
 import struct
+import threading
+import time
 
 from ..atc.approaches import runway_from
 from ..logs import decision
@@ -119,7 +121,11 @@ def merge_extras(rows: list[dict], extras: dict, ident: str) -> list[dict]:
     """Each extra request's facts added to the base rows, where its blocks
     match them one for one by number; an extra that does not is left out
     (and said, at INFO)."""
-    numbers = [int(row["primary"][:2]) if row["primary"] else 0 for row in rows]
+    try:
+        numbers = [int(row["primary"][:2]) if row["primary"] else 0 for row in rows]
+    except ValueError:
+        log.info("%s: non-numeric runway designators; skipping extras", ident)
+        return rows
     for name, blocks in (extras or {}).items():
         if name not in EXTRAS or blocks is None:
             continue
@@ -141,10 +147,14 @@ def merge_extras(rows: list[dict], extras: dict, ident: str) -> list[dict]:
                 log.info("%s: %d thresholds for %d runways; not used",
                          ident, len(lengths), len(rows))
                 continue
-            for i, row in enumerate(rows):
-                row["primary_displaced_m"] = struct.unpack("<f", lengths[2 * i])[0]
-                row["secondary_displaced_m"] = struct.unpack(
-                    "<f", lengths[2 * i + 1])[0]
+            try:
+                for i, row in enumerate(rows):
+                    row["primary_displaced_m"] = struct.unpack("<f", lengths[2 * i])[0]
+                    row["secondary_displaced_m"] = struct.unpack(
+                        "<f", lengths[2 * i + 1])[0]
+            except struct.error:
+                log.info("%s: malformed threshold block; not used", ident)
+                continue
         elif name == "closed":
             for row, (_n, primary, secondary) in zip(rows, unpacked, strict=False):
                 row["primary_closed"], row["secondary_closed"] = primary, secondary
@@ -298,33 +308,44 @@ class SimRunways:
         self.dll_path = dll_path
         self._ask = ask
         self._rows: dict[str, list[dict] | None] = {}
+        self._retry_at: dict[str, float] = {}
+        self._lock = threading.Lock()
 
     def _read(self, ident: str):
         ident = (ident or "").strip().upper()
         if not ident:
             return None
-        if ident not in self._rows:
-            try:
-                blocks = self._ask(self.dll_path, b"MeridianATC runways",
-                                   FIELDS, ident, self.TIMEOUT_S)
-                rows = None if blocks is None else decode_blocks(blocks, ident)
-                if rows:
-                    extras = {}
-                    for name, (fields, _shape) in EXTRAS.items():
-                        try:
-                            extras[name] = self._ask(
-                                self.dll_path, b"MeridianATC runways", fields,
-                                ident, self.TIMEOUT_S)
-                        except Exception:
-                            log.info("asking for %s's %s raised", ident, name,
-                                     exc_info=True)
-                    rows = merge_extras(rows, extras, ident)
+        with self._lock:
+            if ident in self._rows and self._rows[ident] is not None:
+                return self._rows[ident]
+            if time.monotonic() < self._retry_at.get(ident, 0.0):
+                return None
+        try:
+            blocks = self._ask(self.dll_path, b"MeridianATC runways",
+                               FIELDS, ident, self.TIMEOUT_S)
+            rows = None if blocks is None else decode_blocks(blocks, ident)
+            if rows:
+                extras = {}
+                for name, (fields, _shape) in EXTRAS.items():
+                    try:
+                        extras[name] = self._ask(
+                            self.dll_path, b"MeridianATC runways", fields,
+                            ident, self.TIMEOUT_S)
+                    except Exception:
+                        log.info("asking for %s's %s raised", ident, name,
+                                 exc_info=True)
+                rows = merge_extras(rows, extras, ident)
+        except Exception:
+            log.info("asking the simulator for %s's runways raised",
+                     ident, exc_info=True)
+            rows = None
+        with self._lock:
+            if rows is not None:
                 self._rows[ident] = rows
-            except Exception:
-                log.info("asking the simulator for %s's runways raised",
-                         ident, exc_info=True)
-                self._rows[ident] = None
-        return self._rows[ident]
+                self._retry_at.pop(ident, None)
+            else:
+                self._retry_at[ident] = time.monotonic() + 30.0
+        return rows
 
     def for_airport(self, ident: str):
         """The field's runways as the simulator has them, or None when the

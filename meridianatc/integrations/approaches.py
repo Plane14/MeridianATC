@@ -31,6 +31,8 @@ from __future__ import annotations
 
 import logging
 import struct
+import threading
+import time
 
 from ..atc.approaches import KINDS, Approach, FieldApproaches, runway_from
 from ..atc.procedure_legs import ProcedureTransition
@@ -178,13 +180,18 @@ class SimApproaches:
     def __init__(self, dll_path: str = ""):
         self.dll_path = dll_path
         self._cache: dict[str, FieldApproaches | None] = {}
+        self._retry_at: dict[str, float] = {}
+        self._lock = threading.Lock()
 
     def approaches(self, ident: str) -> FieldApproaches | None:
         ident = (ident or "").strip().upper()
         if not ident:
             return None
-        if ident in self._cache:
-            return self._cache[ident]
+        with self._lock:
+            if ident in self._cache and self._cache[ident] is not None:
+                return self._cache[ident]
+            if time.monotonic() < self._retry_at.get(ident, 0.0):
+                return None
         try:
             records = ask_facility_records(
                 self.dll_path, b"MeridianATC approaches",
@@ -194,7 +201,12 @@ class SimApproaches:
             log.info("asking the simulator for %s's approaches raised", ident,
                      exc_info=True)
             found = None
-        self._cache[ident] = found
+        with self._lock:
+            if found is not None:
+                self._cache[ident] = found
+                self._retry_at.pop(ident, None)
+            else:
+                self._retry_at[ident] = time.monotonic() + 30.0
         return found
 
 

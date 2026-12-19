@@ -80,6 +80,10 @@ _MEASURED_IN: frozenset[str] = frozenset({
 #: becomes an altitude.
 _THOUSAND: frozenset[str] = frozenset({"thousand"})
 _HUNDRED: frozenset[str] = frozenset({"hundred"})
+_TENS_WORD: dict[str, int] = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fourty": 40,
+    "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
 
 # What each spoken digit can look like. The ICAO forms ("tree", "fower",
 # "fife") appear when strict_icao_digits is on, and a recogniser hearing a
@@ -318,7 +322,18 @@ def _numerals(tokens: list[str]) -> list[str]:
             continue
 
         if next_word in _HUNDRED:
-            out.append(str(int("".join(d for _i, d in run)) * 100))
+            digits = "".join(d for _i, d in run)
+            prev_idx = len(out) - 1
+            while prev_idx >= 0 and out[prev_idx].isspace():
+                prev_idx -= 1
+            prev_word = out[prev_idx].lower() if prev_idx >= 0 else ""
+            if len(digits) == 1 and prev_word in _TENS_WORD:
+                # "twenty nine hundred" -> "2900", never "twenty 900".
+                out[prev_idx] = str((_TENS_WORD[prev_word] + int(digits)) * 100)
+                del out[prev_idx + 1:]
+                index = after + 1
+                continue
+            out.append(str(int(digits) * 100))
             index = after + 1
             continue
 

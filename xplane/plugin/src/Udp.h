@@ -12,7 +12,9 @@
 #endif
 #include <algorithm>
 #include <cstdint>
+#include <random>
 #include <string>
+#include <vector>
 
 namespace Meridian {
 class Udp {
@@ -22,10 +24,11 @@ class Udp {
 #else
     int fd = -1;
 #endif
-    uint64_t nextChunkId = 1;
+    uint64_t nextChunkId = static_cast<uint64_t>(std::random_device{}()) << 16 | 1;
 public:
     static constexpr size_t ChunkThreshold = 8192;
     static constexpr size_t ChunkSliceSize = 7500;
+    static constexpr size_t MaxChunks = 64;
 
     ~Udp() { Close(); }
     bool Open(int port) {
@@ -44,7 +47,8 @@ public:
         setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive));
 #else
         if (fd < 0) return false;
-        if (fcntl(fd, F_SETFL, O_NONBLOCK) < 0) { Close(); return false; }
+        const int flags = fcntl(fd, F_GETFL, 0);
+        if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) { Close(); return false; }
 #endif
         sockaddr_in address{};
         address.sin_family = AF_INET;
@@ -74,18 +78,33 @@ public:
             Send(text, to);
             return;
         }
+        // Slice on UTF-8 codepoint boundaries so multi-byte characters are
+        // never bisected across chunks (which would make json::dump throw).
+        std::vector<std::string> slices;
+        size_t offset = 0;
+        while (offset < text.size()) {
+            size_t end = std::min(offset + ChunkSliceSize, text.size());
+            if (end < text.size()) {
+                size_t back = end;
+                while (back > offset && (static_cast<unsigned char>(text[back]) & 0xC0) == 0x80)
+                    --back;
+                if (back > offset) end = back;
+            }
+            if (end == offset) end = std::min(offset + ChunkSliceSize, text.size());
+            slices.push_back(text.substr(offset, end - offset));
+            offset = end;
+        }
+        if (slices.size() > MaxChunks) return;
         const uint64_t id = nextChunkId++;
-        const size_t total = (text.size() + ChunkSliceSize - 1) / ChunkSliceSize;
+        const size_t total = slices.size();
         for (size_t i = 0; i < total; ++i) {
-            const size_t offset = i * ChunkSliceSize;
-            const size_t len = std::min(ChunkSliceSize, text.size() - offset);
             nlohmann::json chunk = {
                 {"v", 2},
                 {"t", "chunk"},
                 {"id", id},
                 {"i", i},
                 {"n", total},
-                {"d", text.substr(offset, len)}
+                {"d", slices[i]}
             };
             Send(chunk.dump(), to);
         }

@@ -17,7 +17,11 @@ namespace fs = std::filesystem;
 namespace {
 
 int Preferences(const char*, const char* key, int fallback) {
-    return std::string(key) == XPMP_CFG_ITM_SUPPORT_REMOTE ? -1 : fallback;
+    const std::string k(key);
+    if (k == XPMP_CFG_ITM_SUPPORT_REMOTE) return -1;
+    if (k == XPMP_CFG_ITM_ACTIVATE_SOUND) return 1;
+    if (k == XPMP_CFG_ITM_MUTE_ON_PAUSE) return 1;
+    return fallback;
 }
 
 float DestroyRetiredCallback(float, float, int, void* refcon) {
@@ -171,7 +175,10 @@ bool TrafficRenderer::Init(const Config& cfg) {
     retiredParams.callbackFunc = DestroyRetiredCallback;
     retiredParams.refcon = this;
     retireLoop = XPLMCreateFlightLoop(&retiredParams);
-    if (!retireLoop) return false;
+    if (!retireLoop) {
+        XPMPMultiplayerCleanup();
+        return false;
+    }
 
     LoadCSL(cfg);
     ApplyLabels(cfg.labels);
@@ -207,13 +214,30 @@ void TrafficRenderer::FlushRetired() {
 
 void TrafficRenderer::ToggleVisible() {
     visible = !visible;
-    for (auto& [id, ac] : aircraft) ac->SetVisible(visible);
+    for (auto& [id, ac] : aircraft) {
+        if (!visible) ac->ContrailRemove();
+        ac->SetVisible(visible);
+    }
 }
 
 std::set<int> TrafficRenderer::OwnModeSIds() const {
     std::set<int> ids;
     for (const auto& [id, ac] : aircraft) {
         if (ac) ids.insert(ac->ModeSId());
+    }
+    // Exclude our own native AI planes (slots 1..N) from TCAS observation.
+    if (!nativeSlots.empty()) {
+        XPLMDataRef modeSRef = tcasModeSRef
+            ? tcasModeSRef
+            : XPLMFindDataRef("sim/cockpit2/tcas/targets/modeS_id");
+        if (modeSRef) {
+            int modeS[20]{};
+            const int n = XPLMGetDatavi(modeSRef, modeS, 0, 20);
+            for (const auto& [slot, pair] : nativeSlots) {
+                if (slot >= 1 && slot < n && modeS[slot] > 0)
+                    ids.insert(modeS[slot]);
+            }
+        }
     }
     return ids;
 }
@@ -272,7 +296,8 @@ void TrafficRenderer::FollowMeCar(const Session& session, double now) {
     }
     if (!followmeObject) return;
     if (!followmeInstance) {
-        followmeInstance = XPLMCreateInstance(followmeObject, nullptr);
+        static const char* noRefs[] = {nullptr};
+        followmeInstance = XPLMCreateInstance(followmeObject, noRefs);
         if (!followmeInstance) return;
     }
     if (!followmeProbe) followmeProbe = XPLMCreateProbe(xplm_ProbeY);
@@ -280,11 +305,22 @@ void TrafficRenderer::FollowMeCar(const Session& session, double now) {
     double x, y, z;
     XPLMWorldToLocal(f.lat, f.lon, 0, &x, &y, &z);
     if (followmeProbe) {
-        XPLMProbeInfo_t info{}; info.structSize = sizeof(info);
-        if (XPLMProbeTerrainXYZ(followmeProbe, static_cast<float>(x),
-                static_cast<float>(y), static_cast<float>(z), &info)
-                == xplm_ProbeHitTerrain)
-            y = info.locationY;
+        const bool reprobe = !followmeProbeValid
+            || (now - followmeProbeAt >= 0.5)
+            || ApproxDistMeters(f.lat, f.lon, followmeProbeLat, followmeProbeLon) > 5.0;
+        if (reprobe) {
+            XPLMProbeInfo_t info{}; info.structSize = sizeof(info);
+            if (XPLMProbeTerrainXYZ(followmeProbe, static_cast<float>(x),
+                    static_cast<float>(y + 5000.0), static_cast<float>(z), &info)
+                    == xplm_ProbeHitTerrain) {
+                followmeTerrainY = info.locationY;
+                followmeProbeLat = f.lat;
+                followmeProbeLon = f.lon;
+                followmeProbeAt = now;
+                followmeProbeValid = true;
+            }
+        }
+        if (followmeProbeValid) y = followmeTerrainY;
     }
     XPLMDrawInfo_t draw{}; draw.structSize = sizeof(draw);
     draw.x = static_cast<float>(x); draw.y = static_cast<float>(y);
@@ -321,27 +357,33 @@ void TrafficRenderer::Sync(const Session& session, double now) {
 }
 
 void TrafficRenderer::ScanAcf() {
-    if (!acfList.empty()) return;
+    if (acfScanned) return;
+    acfScanned = true;
     char system[1024]{}; XPLMGetSystemPath(system);
     std::error_code ec;
     const fs::path base = fs::path(system) / "Aircraft";
-    for (auto it = fs::recursive_directory_iterator(base, ec);
-         !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
-        if (!it->is_regular_file(ec) || it->path().extension() != ".acf") continue;
-        const fs::path p = it->path();
-        const std::string rel = p.lexically_relative(base).generic_string();
-        if (rel.rfind("Experimental/", 0) == 0 || rel.find("/plugins/") != std::string::npos)
-            continue;
-        acfList.push_back(p);
-        std::ifstream in(p);
-        std::string line;
-        while (std::getline(in, line)) {
-            while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
-            if (line.rfind("P acf/_ICAO ", 0) == 0 && line.size() > 12) {
-                acfByIcao[line.substr(12)].push_back(p);
-                break;
+    for (auto it = fs::recursive_directory_iterator(
+             base, fs::directory_options::skip_permission_denied, ec);
+         it != fs::recursive_directory_iterator(); ) {
+        if (ec) { ec.clear(); it.increment(ec); continue; }
+        if (it->is_regular_file(ec) && it->path().extension() == ".acf") {
+            const fs::path p = it->path();
+            const std::string rel = p.lexically_relative(base).generic_string();
+            if (rel.rfind("Experimental/", 0) != 0 && rel.find("/plugins/") == std::string::npos) {
+                acfList.push_back(p);
+                std::ifstream in(p);
+                std::string line;
+                while (std::getline(in, line)) {
+                    while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+                    if (line.rfind("P acf/_ICAO ", 0) == 0 && line.size() > 12) {
+                        acfByIcao[line.substr(12)].push_back(p);
+                        break;
+                    }
+                }
             }
         }
+        ec.clear();
+        it.increment(ec);
     }
     Log("installed airframes: " + std::to_string(acfList.size()) +
         " across " + std::to_string(acfByIcao.size()) + " types");
@@ -386,7 +428,7 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
     static const std::map<std::string, std::vector<const char*>> family = {
         {"A318", {"A320", "A319"}}, {"A319", {"A320", "A318"}},
         {"A20N", {"A320", "A20N"}}, {"A21N", {"A321", "A320", "A20N"}},
-        {"A321", {"A320", "A319", "A20N"}}, {"A319CJ", {"A319", "A320"}},
+        {"A321", {"A320", "A319", "A20N"}}, {"A319", {"A320", "A318"}},
         {"A332", {"A333", "A339"}}, {"A338", {"A339", "A333"}},
         {"A342", {"A343"}}, {"A359", {"A333", "A339", "A343"}},
         {"A35K", {"A359", "A333"}}, {"A306", {"B763", "A333"}},
@@ -405,8 +447,8 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         {"B712", {"B717"}}, {"B717", {"B712", "MD82"}},
         {"B721", {"B722"}}, {"B722", {"B721"}}, {"B720", {"B721"}},
         {"MD81", {"MD82"}}, {"MD83", {"MD82"}}, {"MD87", {"MD82"}},
-        {"MD88", {"MD82"}}, {"MD90", {"MD82"}}, {"MD11", {"B767"}},
-        {"DC10", {"B767"}}, {"E135", {"E170"}}, {"E145", {"E170"}},
+        {"MD88", {"MD82"}}, {"MD90", {"MD82"}}, {"MD11", {"B763"}},
+        {"DC10", {"B763"}}, {"E135", {"E170"}}, {"E145", {"E170"}},
         {"E170", {"E190"}}, {"E75L", {"E170", "E190"}},
         {"E195", {"E190"}}, {"E290", {"E190", "E170"}},
         {"E295", {"E190", "E170"}}, {"CRJ1", {"CRJ9", "E170"}},
@@ -465,7 +507,7 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         {"F16", {"F18", "F4"}}, {"F18", {"F4"}}, {"F22", {"F18"}},
         {"A10", {"F4"}}, {"HAR", {"AV8B", "F4"}}, {"AV8B", {"HAR"}},
         {"AS21", {"ASK", "GLID"}}, {"GLID", {"AS21"}},
-        {"B06", {"B407", "Jetranger"}}, {"B407", {"B06"}},
+        {"B06", {"B407", "R44"}}, {"B407", {"B06"}},
         {"B429", {"B407", "B06"}}, {"B412", {"B407", "UH1"}},
         {"UH1", {"B06", "B412"}}, {"H500", {"R22", "B06"}},
         {"R44", {"R22"}}, {"R66", {"R44", "R22"}},
@@ -505,9 +547,8 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         {"CIT", "Citation"}, {"C75", "Citation"}, {"B58", "Baron 58"},
         {"BE5", "Baron"}, {"BE9", "King Air"}, {"C90", "King Air"},
         {"PA1", "Super Cub"}, {"RV1", "RV-10"}, {"EVO", "Evolution"},
-        {"A10", "Aerolite"}, {"F14", "Tomcat"}, {"ASK", "ASK"}, {"GLI", "ASK"},
-        {"R22", "R22"}, {"R44", "R22"}, {"S76", "S-76"}, {"EVT", "ALIA"},
-        {"ALI", "ALIA"}, {"C17", "172"}, {"C15", "172"}, {"C18", "172"},
+        {"F14", "Tomcat"}, {"ASK", "ASK"}, {"GLI", "ASK"},
+        {"C17", "172"}, {"C15", "172"}, {"C18", "172"},
         {"PA2", "172"}, {"P28", "172"},
     };
     if (!heli)
@@ -518,7 +559,8 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         for (const char* needle : {"S-76", "R22", "ALIA"})
             if (auto p = FindAcf(needle); !p.empty()) return p.string();
     static const std::set<std::string> propTwin = {
-        "AT7", "DH8", "DHC", "SW4", "SF3", "JS4", "E110", "B190"
+        "AT72", "AT75", "AT76", "DH8A", "DH8B", "DH8C", "DH8D", "DHC6",
+        "SW4", "SF34", "JS31", "JS32", "JS41", "E110", "B190"
     };
     const char* needle = type.size() && (type[0] == 'A' || type[0] == 'B'
             || type[0] == 'E' || type[0] == 'D' || type[0] == 'M')
@@ -589,7 +631,26 @@ void TrafficRenderer::IntegrateNative(double dt, double now) {
             refThe[slot] = XPLMFindDataRef(path);
             std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_phi", slot);
             refPhi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_lat", slot);
+            posRefLat[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_lon", slot);
+            posRefLon[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_el", slot);
+            posRefEl[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_psi", slot);
+            posRefPsi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_phi", slot);
+            posRefPhi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_the", slot);
+            posRefThe[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_x", slot);
+            posRefVx[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_y", slot);
+            posRefVy[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_z", slot);
+            posRefVz[slot] = XPLMFindDataRef(path);
         }
+        tcasModeSRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/modeS_id");
     }
     if (!terrainProbe) terrainProbe = XPLMCreateProbe(xplm_ProbeY);
     dt = std::min(dt, 0.5);
@@ -687,27 +748,56 @@ void TrafficRenderer::MaintainNative() {
 }
 
 Json TrafficRenderer::NativePositions() {
+    if (!nativeRefsResolved) {
+        char path[96];
+        for (int slot = 1; slot < 20; ++slot) {
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_lat", slot);
+            posRefLat[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_lon", slot);
+            posRefLon[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_el", slot);
+            posRefEl[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_psi", slot);
+            posRefPsi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_phi", slot);
+            posRefPhi[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_the", slot);
+            posRefThe[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_x", slot);
+            posRefVx[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_y", slot);
+            posRefVy[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_v_z", slot);
+            posRefVz[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_x", slot);
+            refX[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_y", slot);
+            refY[slot] = XPLMFindDataRef(path);
+            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_z", slot);
+            refZ[slot] = XPLMFindDataRef(path);
+            refPsi[slot] = posRefPsi[slot];
+            refThe[slot] = posRefThe[slot];
+            refPhi[slot] = posRefPhi[slot];
+        }
+        tcasModeSRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/modeS_id");
+        nativeRefsResolved = true;
+    }
     Json outAc = Json::object();
     for (const auto& [slot, pair] : nativeSlots) {
-        char path[128];
-        auto refFor = [&](const char* leaf) {
-            std::snprintf(path, sizeof(path), "sim/multiplayer/position/plane%d_%s", slot, leaf);
-            return XPLMFindDataRef(path);
-        };
-        XPLMDataRef lat = refFor("lat"), lon = refFor("lon"), ele = refFor("el");
-        XPLMDataRef psi = refFor("psi"), phi = refFor("phi"), the = refFor("the");
-        XPLMDataRef vx = refFor("v_x"), vy = refFor("v_y"), vz = refFor("v_z");
-        if (!lat || !lon || !ele || !psi || !phi || !the || !vx || !vy || !vz) continue;
+        if (slot < 1 || slot >= 20) continue;
+        if (!posRefLat[slot] || !posRefLon[slot] || !posRefEl[slot] ||
+            !posRefPsi[slot] || !posRefPhi[slot] || !posRefThe[slot] ||
+            !posRefVx[slot] || !posRefVy[slot] || !posRefVz[slot]) continue;
         outAc[pair.first] = {
-            XPLMGetDatad(lat), XPLMGetDatad(lon), XPLMGetDatad(ele),
-            XPLMGetDataf(psi), XPLMGetDataf(phi), XPLMGetDataf(the),
-            XPLMGetDataf(vx), XPLMGetDataf(vy), XPLMGetDataf(vz),
+            XPLMGetDatad(posRefLat[slot]), XPLMGetDatad(posRefLon[slot]), XPLMGetDatad(posRefEl[slot]),
+            XPLMGetDataf(posRefPsi[slot]), XPLMGetDataf(posRefPhi[slot]), XPLMGetDataf(posRefThe[slot]),
+            XPLMGetDataf(posRefVx[slot]), XPLMGetDataf(posRefVy[slot]), XPLMGetDataf(posRefVz[slot]),
         };
     }
     return {{"v", 1}, {"t", "nativepos"}, {"ac", outAc}};
 }
 
-void TrafficRenderer::ClearNative(const Config& cfg) {
+void TrafficRenderer::ClearNative(const Config& cfg, bool reenableTcas) {
     if (nativeSlots.empty() && !nativeAcquired && !nativeBlocked) return;
     int zero = 0;
     for (const auto& [slot, pair] : nativeSlots) {
@@ -723,7 +813,7 @@ void TrafficRenderer::ClearNative(const Config& cfg) {
         nativeAcquired = false;
     }
     nativeBlocked = false;
-    if (cfg.tcas && !xpmpOwned) ApplyTCAS(true);
+    if (reenableTcas && cfg.tcas && !xpmpOwned) ApplyTCAS(true);
 }
 
 void TrafficRenderer::ReleaseNativeForReload() {
@@ -771,7 +861,10 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
         auto it = nativeSlots.find(assign.slot);
         if (it == nativeSlots.end() || it->second.first != assign.id
                 || it->second.second != acf) {
-            if (!acf.empty()) XPLMSetAircraftModel(assign.slot, acf.c_str());
+            if (acf.empty()) continue;
+            // Clear stale dead-reckoning drift and gear height on slot reuse.
+            nativeDrift.erase(assign.slot);
+            XPLMSetAircraftModel(assign.slot, acf.c_str());
             SeedPosition(assign.slot, assign);
             next[assign.slot] = {assign.id, acf};
             if (ovrAuto) XPLMSetDatavi(ovrAuto, &one, assign.slot, 1);
@@ -813,22 +906,26 @@ Json TrafficRenderer::StatusJson(const Session& session, const char* version,
     Json status = {
         {"v", 1}, {"t", "status"}, {"plugin", "MeridianATC-XP"},
         {"version", version}, {"protocol", 2},
-        {"capabilities", {"telemetry", "tcas", "fms_load", "weather_at", "ground_op", "overlay", "chunk"}},
+        {"capabilities", {"telemetry", "telemetry_cfg", "tcas", "set_dref", "cmd",
+                          "fms_load", "weather_at", "ground_op", "overlay", "chunk",
+                          "native", "followme", "route", "metar", "match", "fmod_sound"}},
         {"xpmp2", MERIDIAN_XPMP2_VERSION}, {"xplane", xp},
         {"csl_models", XPMPGetNumberOfInstalledModels()},
         {"aircraft", session.snapshot.size()}, {"drawn", drawn},
         {"unmatched", unmatched}, {"followme", session.FollowmeActive(now)},
-        {"sysroot", system}, {"native_cap", nativeBlocked ? 0 : 1},
+        {"sysroot", SanitizeUtf8(system)}, {"native_cap", nativeBlocked ? 0 : 1},
         {"native", static_cast<int>(nativeSlots.size())},
         {"native_ac", nativeIds}, {"fms", fms}, {"models", models}
     };
-    if (status.dump().size() > 60000) {
+    std::string serialized = status.dump();
+    if (serialized.size() > 60000) {
         for (auto& [id, entry] : models.items())
             for (const char* key : {"pos", "agl", "gnd", "gear", "flaps", "thr", "lights"})
                 entry.erase(key);
         status["models"] = models;
+        serialized = status.dump();
     }
-    if (status.dump().size() > 60000) {
+    if (serialized.size() > 60000) {
         Json drawnOnly = Json::object();
         for (const auto& id : drawn)
             if (models.contains(id)) drawnOnly[id] = models[id];
@@ -851,7 +948,20 @@ void TrafficRenderer::Shutdown() {
     retiredAircraft.clear();
     if (followmeInstance) { XPLMDestroyInstance(followmeInstance); followmeInstance = nullptr; }
     if (followmeProbe) { XPLMDestroyProbe(followmeProbe); followmeProbe = nullptr; }
+    followmeProbeValid = false;
     if (followmeObject) { XPLMUnloadObject(followmeObject); followmeObject = nullptr; }
+    if (terrainProbe) { XPLMDestroyProbe(terrainProbe); terrainProbe = nullptr; }
+    ovrAuto = ovrPath = tcasModeSRef = nullptr;
+    for (int i = 0; i < 20; ++i) {
+        refX[i] = refY[i] = refZ[i] = refPsi[i] = refThe[i] = refPhi[i] = nullptr;
+        posRefLat[i] = posRefLon[i] = posRefEl[i] = nullptr;
+        posRefPsi[i] = posRefPhi[i] = posRefThe[i] = nullptr;
+        posRefVx[i] = posRefVy[i] = posRefVz[i] = nullptr;
+    }
+    nativeRefsResolved = false;
+    acfScanned = false;
+    acfList.clear();
+    acfByIcao.clear();
     aircraft.clear();
     unmatched.clear();
 }

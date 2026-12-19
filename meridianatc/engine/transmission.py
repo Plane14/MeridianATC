@@ -490,19 +490,19 @@ class TransmissionMixin:
             reply = self.brain.respond(parsed, session, station, weather,
                                        self.state)
 
-        if reply.instruction is not None:
-            session.remember(reply.instruction)
-
+        held_for_congestion = False
         if congested and reply.speak and parsed.intent is Intent.READBACK:
             # A readback is not a request: "standby" to it told the pilot
             # their correct readback was something to wait on. Its answer
             # waits, unannounced, for the other exchange to end.
             self._held_reply = (reply, station, spoken, time.monotonic())
+            held_for_congestion = True
             decision("congestion", station=station.callsign, said="nothing",
                      held="readback")
             reply = Reply("", station, silent=True)
         elif congested and reply.speak:
             self._held_reply = (reply, station, spoken, time.monotonic())
+            held_for_congestion = True
             p = self.brain.for_station(station, spoken)
             session.aircraft.language = getattr(p, "language", "en")
             decision("congestion", station=station.callsign, said="standby",
@@ -510,6 +510,8 @@ class TransmissionMixin:
                            if reply.instruction is not None else "answer"))
             session.tell_to_wait()
             reply = Reply(p.standby(session.aircraft), station)
+        elif reply.instruction is not None:
+            session.remember(reply.instruction)
 
         if reply.speak:
             # An uplink is sent, not said: the message is in the log and
@@ -533,14 +535,14 @@ class TransmissionMixin:
             if not datalink:
                 self.speak(reply.text, station, language=spoken)
 
-        if reply.handoff_to is not None:
+        if reply.handoff_to is not None and not held_for_congestion:
             session.handoff_pending = reply.handoff_to
             session.handoff_offered_at = time.monotonic()
 
         # An approval that reaches the ramp. A controller who says "push-back
         # approved" and then leaves the pilot to go and find the tug in a
         # menu has broken the one thing this program is for.
-        if reply.ground == "pushback":
+        if reply.ground == "pushback" and not held_for_congestion:
             # The session's move past "cleared" is how the first officer
             # knows the call was answered: an approval is asked for once,
             # and the push it sends is what the wait on the tug watches.

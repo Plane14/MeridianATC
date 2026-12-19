@@ -410,6 +410,9 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
         # can hear, rather than against nothing.
         if self.config.traffic.enabled:
             self.brain.traffic = self.traffic
+            self.brain.traffic_disabled = False
+        else:
+            self.brain.traffic_disabled = True
         # And the traffic flies the same procedures the controller and the
         # First Officer are given: the dicts are populated asynchronously as
         # the provider reads them, so sharing the references is the wiring.

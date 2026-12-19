@@ -56,7 +56,7 @@ cadence.
 
 Invented and live traffic use interchangeable render backends: `SimTraffic` drives
 MSFS AI objects; `XPlaneTraffic` sends JSON snapshots (or chunked v2 packets) over
-localhost UDP (default 49010) to the modular C++17 `MeridianATC-XP v0.3.0` plugin
+localhost UDP (default 49020) to the modular C++17 `MeridianATC-XP v0.4.0` plugin
 (`xplane/plugin/src/`: `TelemetryBridge`, `TcasObserver`, `FmsWeatherGround`,
 `TrafficRenderer`, `CockpitWindow`). `MeridianATC-XP v0.3.0` adds 10 Hz ownship
 telemetry, fast dataref/command writes, live TCAS target observation (`xpobserved.py`),

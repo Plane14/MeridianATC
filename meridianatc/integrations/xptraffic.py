@@ -12,6 +12,7 @@ import json
 import logging
 import math
 import re
+import secrets
 import select
 import socket
 import threading
@@ -192,7 +193,7 @@ class XPlaneTraffic:
         self._cruise_probe_running = False
         self._cruise_probe_next_at = 0.0
         # v0.3.0 / protocol v2 state
-        self._chunk_seq = 0
+        self._chunk_seq = secrets.randbelow(0x7FFF0000) + 1
         self._chunks = {}
         self._telemetry = {}
         self._telemetry_at = 0.0
@@ -217,32 +218,45 @@ class XPlaneTraffic:
             wire = json.dumps(message, separators=(",", ":"), allow_nan=False).encode("utf-8")
             if chunk_if_large and len(wire) > 8192 and self.supports_v2:
                 text = wire.decode("utf-8")
-                slice_len = 7500
-                total = (len(text) + slice_len - 1) // slice_len
-                if 0 < total <= 64:
-                    self._chunk_seq += 1
-                    cid = self._chunk_seq
-                    for idx in range(total):
-                        part = text[idx * slice_len:(idx + 1) * slice_len]
-                        chunk = json.dumps(
-                            {"v": 2, "t": "chunk", "id": cid, "i": idx, "n": total, "d": part},
-                            separators=(",", ":"),
-                            allow_nan=False,
-                        ).encode("utf-8")
-                        self._socket.sendto(chunk, self._endpoint)
-                    return True
+                # Slice on UTF-8 codepoint boundaries so every serialized chunk
+                # stays well below 8192 bytes even for multibyte text.
+                parts = []
+                start = 0
+                raw_len = len(text)
+                while start < raw_len:
+                    end = min(raw_len, start + 7000)
+                    while end > start and len(text[start:end].encode("utf-8")) > 7000:
+                        end = start + max(1, (end - start) // 2)
+                    parts.append(text[start:end])
+                    start = end
+                total = len(parts)
+                if total <= 0 or total > 64:
+                    log.debug("chunked packet rejected (%d parts)", total)
+                    return False
+                self._chunk_seq = (self._chunk_seq + 1) & 0x7FFFFFFF or 1
+                cid = self._chunk_seq
+                for idx, part in enumerate(parts):
+                    chunk = json.dumps(
+                        {"v": 2, "t": "chunk", "id": cid, "i": idx, "n": total, "d": part},
+                        separators=(",", ":"),
+                        allow_nan=False,
+                    ).encode("utf-8")
+                    self._socket.sendto(chunk, self._endpoint)
+                return True
+            if len(wire) > 65507:
+                return False
             self._socket.sendto(wire, self._endpoint)
             return True
         except (OSError, AttributeError, ValueError):
             return False
 
     def _reassemble_chunk(self, packet, now):
-        try:
-            cid = int(packet["id"])
-            idx = int(packet["i"])
-            total = int(packet["n"])
-            data = str(packet["d"])
-        except (KeyError, TypeError, ValueError):
+        cid = packet.get("id")
+        idx = packet.get("i")
+        total = packet.get("n")
+        data = packet.get("d")
+        if (type(cid) is not int or type(idx) is not int
+                or type(total) is not int or not isinstance(data, str)):
             return None
         if total <= 0 or total > 64 or not (0 <= idx < total):
             return None
@@ -251,17 +265,24 @@ class XPlaneTraffic:
                 self._chunks.pop(k, None)
         bucket = self._chunks.get(cid)
         if bucket is None or bucket["n"] != total:
-            bucket = {"n": total, "parts": [None] * total, "count": 0, "ts": now}
+            if bucket is None and len(self._chunks) >= 32:
+                return None
+            bucket = {"n": total, "parts": [None] * total, "count": 0, "bytes": 0, "ts": now}
             self._chunks[cid] = bucket
-        bucket["ts"] = now
+        data_bytes = len(data.encode("utf-8"))
         if bucket["parts"][idx] is None:
+            if bucket["bytes"] + data_bytes > 512 * 1024:
+                self._chunks.pop(cid, None)
+                return None
             bucket["parts"][idx] = data
             bucket["count"] += 1
+            bucket["bytes"] += data_bytes
+        bucket["ts"] = now
         if bucket["count"] == total:
             self._chunks.pop(cid, None)
             try:
                 return json.loads("".join(bucket["parts"]))
-            except ValueError:
+            except (ValueError, RecursionError):
                 return None
         return None
 
@@ -299,8 +320,10 @@ class XPlaneTraffic:
                 self._tcas = parse_tcas_packet(status, now)
                 self._tcas_at = now
                 return
-            if kind == "weather_at" and isinstance(status.get("id"), int):
+            if kind == "weather_at" and type(status.get("id")) is int:
                 self._weather_replies[status["id"]] = (now, dict(status))
+                while len(self._weather_replies) > 64:
+                    self._weather_replies.pop(next(iter(self._weather_replies)))
                 return
             if kind == "fms_loaded":
                 self._fms_loaded = dict(status)
@@ -340,6 +363,7 @@ class XPlaneTraffic:
                         or len(ident.encode()) > 64
                         or not isinstance(row, list) or len(row) != 9
                         or any(type(value) not in (int, float)
+                               or not math.isfinite(float(value))
                                for value in row)):
                     continue
                 valid[ident] = (now, dict(zip(keys, row, strict=True)))
@@ -379,8 +403,11 @@ class XPlaneTraffic:
                        or not isinstance(e.get("id"), str)
                        or len(e["id"].encode()) > 64
                        or type(e.get("lat")) not in (int, float)
+                       or not math.isfinite(float(e["lat"]))
                        or type(e.get("lon")) not in (int, float)
+                       or not math.isfinite(float(e["lon"]))
                        or type(e.get("alt")) not in (int, float)
+                       or not math.isfinite(float(e["alt"]))
                        or not -2000 <= float(e["alt"]) <= 100000
                        or ("active" in e
                            and type(e["active"]) is not bool)
@@ -415,7 +442,7 @@ class XPlaneTraffic:
         with self._lock:
             if self._socket is None:
                 return
-            now = time.monotonic()
+            now = time.monotonic() if now is None else now
             self._receive(now)
             if now - self._last_hello >= self.HELLO_EVERY_S:
                 self._send({"v": 1, "t": "hello"})
@@ -490,25 +517,45 @@ class XPlaneTraffic:
         threading.Thread(target=self._probe_cruise, daemon=True).start()
 
     def _xp_api_json(self, path, payload=None, timeout=.5):
-        url = f"http://{self.host}:{self.web_port}/api/v2{path}"
+        version = getattr(self, "_xp_api_version", "")
+        if not version:
+            try:
+                cap_req = urllib.request.Request(
+                    f"http://{self.host}:{self.web_port}/api/capabilities",
+                    headers={"Accept": "application/json"},
+                )
+                with urllib.request.urlopen(cap_req, timeout=timeout) as reply:
+                    cap = json.loads(reply.read() or b"null")
+                versions = ((cap.get("api", {}) if isinstance(cap, dict) else {}) or {}).get("versions", [])
+                version = next((v for v in ("v3", "v2", "v1") if isinstance(versions, list) and v in versions), "v2")
+            except urllib.error.HTTPError as exc:
+                version = "v1" if exc.code == 404 else "v2"
+            except Exception:
+                version = "v2"
+            self._xp_api_version = version
+        url = f"http://{self.host}:{self.web_port}/api/{version}{path}"
         data = None if payload is None else json.dumps(payload).encode()
-        req = urllib.request.Request(url, data=data,
-            headers={"Accept": "application/json", "Content-Type": "application/json"})
+        headers = {"Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(url, data=data, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as reply:
             return json.loads(reply.read() or b"null")
 
     def _xp_named_id(self, kind, name):
         query = urllib.parse.urlencode({"filter[name]": name})
-        rows = self._xp_api_json(f"/{kind}?{query}").get("data") or []
-        return rows[0]["id"] if rows and rows[0].get("id") else None
+        payload = self._xp_api_json(f"/{kind}?{query}")
+        rows = payload.get("data") if isinstance(payload, dict) else None
+        rows = rows if isinstance(rows, list) else []
+        return rows[0]["id"] if rows and isinstance(rows[0], dict) and rows[0].get("id") else None
 
     def _xp_float_dataref(self, name):
         ident = self._xp_named_id("datarefs", name)
         if not ident:
             return 0.0
         try:
-            return float(self._xp_api_json(f"/datarefs/{ident}/value").get("data")
-                         or 0.0)
+            payload = self._xp_api_json(f"/datarefs/{ident}/value")
+            return float((payload.get("data") if isinstance(payload, dict) else 0.0) or 0.0)
         except (TypeError, ValueError):
             return 0.0
 
@@ -519,8 +566,12 @@ class XPlaneTraffic:
             ident = self._xp_named_id("datarefs", name)
             if not ident:
                 return []
-            value = self._xp_api_json(f"/datarefs/{ident}/value").get("data")
-            raw = base64.b64decode(value or b"")
+            payload = self._xp_api_json(f"/datarefs/{ident}/value")
+            value = payload.get("data") if isinstance(payload, dict) else None
+            try:
+                raw = base64.b64decode(value or b"")
+            except (ValueError, TypeError):
+                raw = value.encode("utf-8", "replace") if isinstance(value, str) else b""
             lines.append(raw.split(b"\0", 1)[0].decode("utf-8", "replace"))
         return lines
 
@@ -559,34 +610,41 @@ class XPlaneTraffic:
 
     @property
     def available(self):
-        self.on_frame()
-        return (self.enabled and self._socket is not None
-                and time.monotonic() - self._last_status < self.STATUS_WITHIN_S)
+        with self._lock:
+            self.on_frame()
+            return (self.enabled and self._socket is not None
+                    and time.monotonic() - self._last_status < self.STATUS_WITHIN_S)
 
     @property
     def drawing(self):
-        return self.available and self._status.get("csl_models", 0) > 0
+        with self._lock:
+            return self.available and self._status.get("csl_models", 0) > 0
 
     @property
     def refused(self):
-        return (self.enabled and self._attached_at is not None and not self.drawing
-                and (bool(self._status) or time.monotonic() - self._attached_at >= self.STATUS_WITHIN_S))
+        with self._lock:
+            return (self.enabled and self._attached_at is not None and not self.drawing
+                    and (bool(self._status) or time.monotonic() - self._attached_at >= self.STATUS_WITHIN_S))
 
     @property
     def count(self):
-        return len(self._drawn & self._wanted.keys()) if self.available else 0
+        with self._lock:
+            return len(self._drawn & self._wanted.keys()) if self.available else 0
 
     def has(self, callsign):
-        return self.available and callsign in self._wanted and callsign in self._drawn and callsign not in self._unmatched
+        with self._lock:
+            return (self.available and callsign in self._wanted
+                    and callsign in self._drawn and callsign not in self._unmatched)
 
     def failed(self, callsign):
-        self.on_frame()
-        asked = self._wanted.get(callsign)
-        if asked is None:
-            return False
-        if self.available and callsign in self._unmatched:
-            return True
-        return not self.has(callsign) and time.monotonic() - asked >= self.ANSWER_WITHIN_S
+        with self._lock:
+            self.on_frame()
+            asked = self._wanted.get(callsign)
+            if asked is None:
+                return False
+            if self.available and callsign in self._unmatched:
+                return True
+            return not self.has(callsign) and time.monotonic() - asked >= self.ANSWER_WITHIN_S
 
     def attach(self, simconnect=None):
         with self._lock:
@@ -649,7 +707,7 @@ class XPlaneTraffic:
                 pts = [[_number(lat, -90, 90), _number(lon, -180, 180)]
                        for lat, lon in points][:512]
                 return self._send({"v": 1, "t": "route", "on": int(bool(on)),
-                                   "pts": pts})
+                                   "pts": pts}, chunk_if_large=True)
             except (ValueError, TypeError, OverflowError):
                 return False
 
@@ -712,7 +770,7 @@ class XPlaneTraffic:
                 aircraft.pop()
             if self._send(message, chunk_if_large=True):
                 self._sequence += 1
-                current = time.monotonic()
+                current = time.monotonic() if now is None else now
                 wanted = {a["id"]: self._wanted.get(a["id"], current) for a in aircraft}
                 self._drawn.intersection_update(wanted)
                 self._unmatched.intersection_update(wanted)
@@ -757,6 +815,13 @@ class XPlaneTraffic:
             self._fms_loaded = None
             self._ground_op_reply = None
             self._overlay_actions.clear()
+            self._nativepos.clear()
+            self.sysroot = ""
+            self.fms = []
+            self.fms_cruise_ft = 0
+            self._cruise_probe_key = None
+            self._cruise_probe_next_at = 0.0
+            self._xp_api_version = ""
 
     def send_dref(self, path: str, value, *, kind: str = "", index: int | None = None) -> bool:
         """Write an X-Plane dataref through the v0.3.0+ plugin bridge."""
@@ -779,18 +844,43 @@ class XPlaneTraffic:
             }
             if kind:
                 msg["kind"] = str(kind)[:16]
-            if isinstance(value, (list, tuple)):
+            if kind in ("bytes", "data") or isinstance(value, (bytes, bytearray)):
+                raw = value if isinstance(value, (bytes, bytearray)) else str(value).encode("utf-8")
+                msg["kind"] = "bytes"
+                msg["data"] = base64.b64encode(bytes(raw)).decode("ascii")
+            elif isinstance(value, (list, tuple)):
                 msg["values"] = [float(v) for v in value]
             else:
                 msg["value"] = float(value)
-            return self._send(msg)
+            return self._send(msg, chunk_if_large=True)
 
     def send_command(self, path: str, action: str = "once") -> bool:
         """Trigger an X-Plane command through the v0.3.0+ plugin bridge."""
         with self._lock:
             if not self.supports_v2 or not path or action not in ("once", "begin", "end"):
                 return False
-            return self._send({"v": 2, "t": "cmd", "path": str(path)[:256], "action": action})
+            return self._send({"v": 2, "t": "cmd", "path": str(path)[:256], "action": action},
+                              chunk_if_large=True)
+
+    def send_telemetry_cfg(self, refs) -> bool:
+        """Configure custom telemetry datarefs streamed by v0.3.0+."""
+        with self._lock:
+            if not self.supports_v2:
+                return False
+            return self._send({"v": 2, "t": "telemetry_cfg", "refs": list(refs)},
+                              chunk_if_large=True)
+
+    def fms_loaded(self) -> dict | None:
+        """Latest fms_loaded reply from the plugin, or None."""
+        with self._lock:
+            self.on_frame()
+            return dict(self._fms_loaded) if self._fms_loaded is not None else None
+
+    def ground_op_reply(self) -> dict | None:
+        """Latest ground_op reply from the plugin, or None."""
+        with self._lock:
+            self.on_frame()
+            return dict(self._ground_op_reply) if self._ground_op_reply is not None else None
 
     def send_fms_load(self, fms_text: str, device: int = 0) -> bool:
         """Load a v1100 FMS flight plan via XPLMLoadFMSFlightPlan in v0.3.0+."""
@@ -851,7 +941,7 @@ class XPlaneTraffic:
             }
             if show is not None:
                 msg["show"] = bool(show)
-            return self._send(msg)
+            return self._send(msg, chunk_if_large=True)
 
     def latest_telemetry(self, max_age_s: float = 2.0) -> dict | None:
         """Latest high-rate telemetry packet from v0.3.0+, or None if stale."""
@@ -878,12 +968,13 @@ class XPlaneTraffic:
             return items
 
     def describe(self):
-        if not self.enabled:
-            return "X-Plane traffic: off"
-        if not self.available:
-            return "X-Plane traffic: plugin not connected"
-        return (f"X-Plane traffic: {self.count} drawn, {len(self._unmatched)} unmatched, "
-                f"{self._status['csl_models']} CSL models")
+        with self._lock:
+            if not self.enabled:
+                return "X-Plane traffic: off"
+            if not self.available:
+                return "X-Plane traffic: plugin not connected"
+            return (f"X-Plane traffic: {self.count} drawn, {len(self._unmatched)} unmatched, "
+                    f"{self._status['csl_models']} CSL models")
 
     def object_id(self, callsign):
         return None
@@ -898,9 +989,10 @@ class XPlaneTraffic:
         predates them answers None forever, the same as no read)."""
         # Only a plane the plugin still draws counts: a hidden one keeps
         # reporting where it was, which is a drawing that is not there.
-        if callsign not in self._drawn:
-            return None
-        pos = self._model(callsign).get("pos")
+        with self._lock:
+            if callsign not in self._drawn:
+                return None
+            pos = self._model(callsign).get("pos")
         if isinstance(pos, list) and len(pos) == 3 \
                 and all(type(v) in (int, float) for v in pos):
             return tuple(pos)
@@ -911,9 +1003,10 @@ class XPlaneTraffic:
         the plugin's probe of the drawn spot; None airborne or before
         the first ground probe answers. Its doors hang from it the same
         way the SimConnect read does."""
-        if callsign not in self._drawn:
-            return None
-        model = self._model(callsign)
+        with self._lock:
+            if callsign not in self._drawn:
+                return None
+            model = self._model(callsign)
         agl = model.get("agl")
         if model.get("gnd") and type(agl) in (int, float) and agl >= 0:
             return agl * 0.3048
@@ -923,8 +1016,9 @@ class XPlaneTraffic:
         return 0.0
 
     def _model(self, callsign):
-        self.on_frame()
-        return self._models.get(callsign) or {}
+        with self._lock:
+            self.on_frame()
+            return self._models.get(callsign) or {}
 
     def title_of(self, callsign):
         """The CSL model this aeroplane was drawn as, or ''."""
@@ -944,22 +1038,32 @@ class XPlaneTraffic:
     def _match_bits(self, quality):
         return quality - 1 if quality and quality > 0 else None
 
-    def _match_quality(self, type_code, operator, callsign=""):
+    def _match_quality(self, type_code, operator, callsign="", livery=""):
         """XPMP2's score for this match, or None while the plugin has
         not answered. Asking is fire-and-forget; the reply lands the
         next time the socket drains."""
-        if not self.available:
+        with self._lock:
+            if not self.available:
+                return None
+            key = ((type_code or "").upper(), (operator or "").upper(),
+                   (callsign or "").upper(), (livery or "").upper())
+            legacy = key[:3]
+            if key in self._match:
+                return self._match[key]
+            if not key[3] and legacy in self._match:
+                return self._match[legacy]
+            if not any(k == key or (not key[3] and k == legacy)
+                       for k in self._match_pending.values()):
+                self._match_seq = (self._match_seq + 1) & 0xFFFF
+                self._match_pending[self._match_seq] = legacy if not key[3] else key
+                while len(self._match_pending) > 256:
+                    self._match_pending.pop(next(iter(self._match_pending)))
+                payload = {"v": 1, "t": "match", "q": self._match_seq,
+                           "type": key[0], "op": key[1], "cs": key[2]}
+                if key[3]:
+                    payload["livery"] = key[3]
+                self._send(payload)
             return None
-        key = ((type_code or "").upper(), (operator or "").upper(),
-               (callsign or "").upper())
-        if key in self._match:
-            return self._match[key]
-        if not any(k == key for k in self._match_pending.values()):
-            self._match_seq = (self._match_seq + 1) & 0xFFFF
-            self._match_pending[self._match_seq] = key
-            self._send({"v": 1, "t": "match", "q": self._match_seq,
-                        "type": key[0], "op": key[1], "cs": key[2]})
-        return None
 
     def level_of(self, callsign):
         """What the plugin drew: "detailed" for a type or related-group
@@ -981,12 +1085,12 @@ class XPlaneTraffic:
     def swapping(self, callsign):
         return False
 
-    def has_detailed(self, type_code, operator=""):
+    def has_detailed(self, type_code, operator="", livery=""):
         """Whether CSL can draw this type closely: the exact type or its
         related group, with the operator's paint where one is asked.
         Unanswered means not yet known -- treated as available, because
         a wrong guess starves every type of its turn."""
-        quality = self._match_quality(type_code, operator)
+        quality = self._match_quality(type_code, operator, livery=livery)
         if quality is None:
             return True
         bits = self._match_bits(quality)
@@ -994,13 +1098,13 @@ class XPlaneTraffic:
             return False
         return not (bits & self._MATCH_TYPE and bits & self._MATCH_RELATED)
 
-    def livery_matches(self, type_code, operator, callsign=""):
+    def livery_matches(self, type_code, operator, callsign="", livery=""):
         """Whether the match wears this operator's paint. Nothing to
         match against -- a flight with no airline asked -- matches by
         definition; an unanswered question is not yet a mismatch."""
-        if not operator and not callsign:
+        if not operator and not callsign and not livery:
             return True
-        quality = self._match_quality(type_code, operator, callsign)
+        quality = self._match_quality(type_code, operator, callsign, livery=livery)
         if quality is None:
             return True
         bits = self._match_bits(quality)

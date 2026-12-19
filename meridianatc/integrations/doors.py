@@ -271,6 +271,8 @@ class SimDoors:
         self._indices: tuple[int, ...] = ()
         self._plans: dict[int, DoorPlan] = {}
         self._lock = threading.RLock()
+        self._deferred_lock = threading.Lock()
+        self._deferred: list[tuple[int, int, list[float]]] = []
         # The pilot's own aeroplane, as the simulator names it (IS USER SIM,
         # read by meridianatc.integrations.simaircraft). Never registered,
         # never toggled: on 13 October its doors were opened by this layer
@@ -352,40 +354,62 @@ class SimDoors:
         def heard(data):
             if data.contents.dwID != _RECV_SIMOBJECT_DATA:
                 return False
+            if int(data.contents.dwSize) < ctypes.sizeof(_Reply):
+                return False
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
-            with self._lock:
-                if reply.dwRequestID not in self._asked:
+            if int(reply.dwDefineID) != _DEF_DOORS:
+                return False
+            request_id = int(reply.dwRequestID)
+            object_id = int(reply.dwObjectID)
+            values = list(reply.values)
+            # Avoid AB-BA deadlock with the SimConnect serial lock: if our lock
+            # is held by a tick making a SimConnect call, defer to the side queue.
+            if not self._lock.acquire(blocking=False):
+                with self._deferred_lock:
+                    self._deferred.append((request_id, object_id, values))
+                return True
+            try:
+                self._drain_deferred()
+                if request_id not in self._asked:
                     return False
-                self.on_reading(reply.dwRequestID, reply.dwObjectID,
-                                list(reply.values))
+                self.on_reading(request_id, object_id, values)
+            finally:
+                self._lock.release()
             return True
 
         self._hook = install_dispatch(simconnect, heard)
         return self._hook is not None
 
-    def detach(self) -> None:
-        """Shut what this opened, on the way out.
+    def _drain_deferred(self) -> None:
+        with self._deferred_lock:
+            pending, self._deferred = self._deferred, []
+        for request_id, object_id, values in pending:
+            if request_id in self._asked:
+                try:
+                    self.on_reading(request_id, object_id, values)
+                except Exception:
+                    log.debug("a deferred door reading was lost", exc_info=True)
 
-        There is no pump to wait for a reading, so the last one is used
-        however old it is, and a door this opened and has no reading of is
-        toggled shut on trust: the one blind toggle, and it is on the way
-        out.
-        """
+    def detach(self) -> None:
+        """Shut what this opened, on the way out."""
         if self._ready:
             try:
                 for plan in list(self._plans.values()):
                     for index in sorted(plan.opened):
-                        state = plan.is_open(index)
-                        if state is True or state is None:
+                        if plan.is_open(index) is True:
                             self._toggle(plan, index)
             except Exception:
                 log.debug("could not shut the doors", exc_info=True)
+        with self._deferred_lock:
+            self._deferred.clear()
         with self._lock:
             self._plans.clear()
             self._asked.clear()
         remove_dispatch(self._sim, self._hook)
         self._hook = None
         self._ready = False
+        self._refused = False
+        self._indices = ()
         self._sim = self._dll = self._handle = None
 
     # -- what is wanted -----------------------------------------------
@@ -486,6 +510,7 @@ class SimDoors:
         now = time.monotonic() if now is None else now
         try:
             with self._lock:
+                self._drain_deferred()
                 for object_id, (title, key, roles) in wanted.items():
                     if self.register(object_id, title, key):
                         self.want(object_id, set(roles), now)

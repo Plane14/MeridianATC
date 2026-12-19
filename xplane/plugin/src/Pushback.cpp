@@ -1,7 +1,10 @@
 #include "Pushback.h"
 #include "Common.h"
 #include "XPLMDataAccess.h"
+#include "XPLMGraphics.h"
+#include "XPLMScenery.h"
 #define _USE_MATH_DEFINES
+#include <algorithm>
 #include <cmath>
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
@@ -10,20 +13,11 @@
 namespace Meridian {
 namespace {
 
-// The native tug gets this long to attach before the plugin takes the
-// push over itself: X-Plane 12.4's service accepts the command and then
-// never moves a muscle, and BetterPushback v0.48 never starts in this
-// beta either -- but a beta that fixes the tug is used the moment it
-// attaches, so the fallback ordering costs nothing.
 constexpr double NativeGraceS = 8.0;
 constexpr double PushMps = 1.5;
-// Straight first, the way a tug does it: the turn only starts once the
-// tail is clear of the stand, then at a walking yaw rate.
 constexpr double StraightBeforeTurnM = 6.0;
 constexpr double YawRateDegS = 5.0;
 constexpr double MaxTurnDeg = 70.0;
-// A backend that dies mid-push never sends the stop: the safety release
-// is generous against a real brief and short against a runaway.
 constexpr double MaxPushM = 120.0;
 constexpr double MaxPushS = 300.0;
 
@@ -34,8 +28,8 @@ struct State {
     double since = 0.0;
     bool noseLeft = false, noseRight = false;
     double lat0 = 0.0, lon0 = 0.0, elev0 = 0.0;
-    float psi0 = 0.0f;
     double lat = 0.0, lon = 0.0;
+    double gearHeight = 0.0;
     float psi = 0.0f;
     double pushedM = 0.0, turnedDeg = 0.0;
     bool overrideEngaged = false;
@@ -44,20 +38,30 @@ struct State {
 State push;
 
 XPLMDataRef towRef = nullptr;
+XPLMDataRef bpStateRef = nullptr;
 XPLMDataRef latRef = nullptr, lonRef = nullptr, elevRef = nullptr;
+XPLMDataRef lxRef = nullptr, lyRef = nullptr, lzRef = nullptr;
 XPLMDataRef psiRef = nullptr, overrideRef = nullptr;
+XPLMProbeRef pushProbe = nullptr;
 
 void ResolveRefs() {
     if (!towRef) towRef = XPLMFindDataRef("sim/flightmodel2/misc/tow_in_progress");
+    if (!bpStateRef) bpStateRef = XPLMFindDataRef("bp/started");
     if (!latRef) latRef = XPLMFindDataRef("sim/flightmodel/position/latitude");
     if (!lonRef) lonRef = XPLMFindDataRef("sim/flightmodel/position/longitude");
     if (!elevRef) elevRef = XPLMFindDataRef("sim/flightmodel/position/elevation");
+    if (!lxRef) lxRef = XPLMFindDataRef("sim/flightmodel/position/local_x");
+    if (!lyRef) lyRef = XPLMFindDataRef("sim/flightmodel/position/local_y");
+    if (!lzRef) lzRef = XPLMFindDataRef("sim/flightmodel/position/local_z");
     if (!psiRef) psiRef = XPLMFindDataRef("sim/flightmodel/position/psi");
     if (!overrideRef) overrideRef = XPLMFindDataRef("sim/operation/override/override_planepath");
+    if (!pushProbe) pushProbe = XPLMCreateProbe(xplm_ProbeY);
 }
 
-bool TowInProgress() {
-    return towRef && XPLMGetDatai(towRef) != 0;
+bool TugActive() {
+    if (towRef && XPLMGetDatai(towRef) != 0) return true;
+    if (bpStateRef && XPLMGetDatai(bpStateRef) != 0) return true;
+    return false;
 }
 
 void EngageOverride() {
@@ -76,10 +80,18 @@ void ReleaseOverride() {
     Log("pushback: plane path override released");
 }
 
+float WrapHeading(double deg) {
+    double h = std::fmod(deg, 360.0);
+    if (h < 0.0) h += 360.0;
+    return static_cast<float>(h);
+}
+
 } // namespace
 
 void PushbackStart(bool noseLeft, bool noseRight) {
     ResolveRefs();
+    // Always release any prior override before resetting state.
+    ReleaseOverride();
     push = State{};
     push.mode = Mode::NativeWait;
     push.noseLeft = noseLeft;
@@ -88,7 +100,8 @@ void PushbackStart(bool noseLeft, bool noseRight) {
 }
 
 void PushbackStop() {
-    if (push.mode == Mode::Idle) return;
+    const bool hadOverride = push.overrideEngaged;
+    if (push.mode == Mode::Idle && !hadOverride) return;
     ReleaseOverride();
     push = State{};
     Log("pushback: stopped");
@@ -101,26 +114,34 @@ bool PushbackActive() {
 void PushbackTick(double now, double dt) {
     if (push.mode == Mode::Idle) return;
     ResolveRefs();
-    if (!latRef || !lonRef || !elevRef || !psiRef) return;
+    if (!latRef || !lonRef || !elevRef || !lxRef || !lyRef || !lzRef || !psiRef) return;
     if (push.since == 0.0) push.since = now;
     const double age = now - push.since;
 
     if (push.mode == Mode::NativeWait) {
-        if (TowInProgress()) {
-            // The native service attached: the tug owns the push from
-            // here and the plugin never interferes. The state resets
-            // rather than idles so a second push starts clean.
+        if (TugActive()) {
             push = State{};
-            Log("pushback: native tug attached, plugin standing down");
+            Log("pushback: tug attached, plugin standing down");
             return;
         }
         if (age < NativeGraceS) return;
-        // The dead-beta case: no tug ever came. Capture the geometry
-        // the push starts from and take the plane's path over.
         push.lat0 = push.lat = XPLMGetDatad(latRef);
         push.lon0 = push.lon = XPLMGetDatad(lonRef);
         push.elev0 = XPLMGetDatad(elevRef);
-        push.psi0 = push.psi = XPLMGetDataf(psiRef);
+        push.psi = WrapHeading(XPLMGetDataf(psiRef));
+        push.gearHeight = 0.0;
+        if (pushProbe) {
+            const double lx = XPLMGetDatad(lxRef);
+            const double ly = XPLMGetDatad(lyRef);
+            const double lz = XPLMGetDatad(lzRef);
+            XPLMProbeInfo_t info{};
+            info.structSize = sizeof(info);
+            if (XPLMProbeTerrainXYZ(pushProbe, static_cast<float>(lx),
+                                    static_cast<float>(ly + 50.0),
+                                    static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
+                push.gearHeight = ly - static_cast<double>(info.locationY);
+            }
+        }
         push.pushedM = 0.0;
         push.turnedDeg = 0.0;
         EngageOverride();
@@ -128,30 +149,22 @@ void PushbackTick(double now, double dt) {
         return;
     }
 
-    // PluginPush: terminate on the safety envelope alone -- the backend's
-    // own stop is the ordinary end.
     if (push.pushedM >= MaxPushM || age >= MaxPushS) {
         PushbackStop();
         return;
     }
     if (dt <= 0.0 || dt > 0.5) dt = 0.02;
 
-    // The turn's direction: nose_left swings the nose toward decreasing
-    // heading while the tail leads. Only once the straight segment has
-    // the tail clear.
-    double yaw = 0.0;
     if (push.pushedM >= StraightBeforeTurnM && (push.noseLeft || push.noseRight)) {
         const double room = MaxTurnDeg - push.turnedDeg;
         if (room > 0.0) {
-            yaw = std::min(YawRateDegS * dt, room);
+            double yaw = std::min(YawRateDegS * dt, room);
             if (push.noseLeft) yaw = -yaw;
             push.turnedDeg += std::fabs(yaw);
-            push.psi = static_cast<float>(push.psi + yaw);
+            push.psi = WrapHeading(static_cast<double>(push.psi) + yaw);
         }
     }
 
-    // Travel backwards along where the nose points: the tail leads the
-    // way the tug pushes.
     const double stepM = PushMps * dt;
     const double tailRad = (static_cast<double>(push.psi) + 180.0) * M_PI / 180.0;
     const double dNorth = stepM * std::cos(tailRad);
@@ -161,11 +174,21 @@ void PushbackTick(double now, double dt) {
     if (cosLat > 1e-6) push.lon += dEast / (111320.0 * cosLat);
     push.pushedM += stepM;
 
-    XPLMSetDatad(latRef, push.lat);
-    XPLMSetDatad(lonRef, push.lon);
-    // The apron is flat for the length of any brief: holding the start
-    // elevation keeps the gear exactly on the pavement it left.
-    XPLMSetDatad(elevRef, push.elev0);
+    // Convert WGS84 target to X-Plane local coordinates (lat/lon/elev are read-only!).
+    double lx = 0.0, ly = 0.0, lz = 0.0;
+    XPLMWorldToLocal(push.lat, push.lon, push.elev0, &lx, &ly, &lz);
+    if (pushProbe) {
+        XPLMProbeInfo_t info{};
+        info.structSize = sizeof(info);
+        if (XPLMProbeTerrainXYZ(pushProbe, static_cast<float>(lx),
+                                static_cast<float>(ly + 50.0),
+                                static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
+            ly = static_cast<double>(info.locationY) + push.gearHeight;
+        }
+    }
+    XPLMSetDatad(lxRef, lx);
+    XPLMSetDatad(lyRef, ly);
+    XPLMSetDatad(lzRef, lz);
     XPLMSetDataf(psiRef, push.psi);
 }
 

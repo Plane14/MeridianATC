@@ -66,25 +66,21 @@ class TrafficBridgeMixin:
         self.traffic.radio_silence = bool(
             getattr(session, "emergency", "") or "") if session else False
         if station is None or not station.ident:
-            # Nobody to talk to, so nothing is said -- but the airport is
-            # still there. Whoever is already flying keeps flying, and the
-            # field under the aeroplane is worked silently: its stands set
-            # out, FSLTL's aeroplanes read off the simulator and handled,
-            # all of it on the map. A pilot on 122.800 at the gate used to
-            # see an empty airport with nobody on it, because every one of
-            # those things waited for a controller to be tuned.
+            self.traffic.density = self.config.traffic.density
+            self.traffic.expedite = getattr(self.config.traffic, "expedite", True)
+            self.brain.traffic = self.traffic
             self._work_the_field_here(state, session)
-            self.traffic.advance(time.monotonic())
-            self._keep_traffic_real(time.monotonic())
+            now = time.monotonic()
+            self.traffic.advance(now)
+            self._keep_traffic_real(now)
             return
 
         from ..atc.enroute import is_oceanic
 
         if station.position == "CTR" and not is_oceanic(station):
-            # A centre's frequency is worked by its own traffic
-            # (atc/centre_traffic.py); the field's goes on silently, as
-            # with nobody tuned. Pointing the field's injector at the FIR
-            # was an airfield with no runway and an hour of silence.
+            self.traffic.density = self.config.traffic.density
+            self.traffic.expedite = getattr(self.config.traffic, "expedite", True)
+            self.brain.traffic = self.traffic
             self._work_the_field_here(state, session)
             now = time.monotonic()
             self.traffic.advance(now)
@@ -144,8 +140,8 @@ class TrafficBridgeMixin:
         now = time.monotonic()
         if self.autonomous_flight is not None:
             self.traffic.enroute_cells = (
-                lambda af=self.autonomous_flight, st=state:
-                af._enroute_weather_cells(st))
+                lambda af=self.autonomous_flight:
+                af._enroute_weather_cells(self.state))
         # Whatever has fallen due joins the back of the queue. It is not spoken
         # here: the frequency may be busy, and a transmission that cannot be
         # heard has to wait rather than disappear.
@@ -254,7 +250,7 @@ class TrafficBridgeMixin:
             if self.traffic.ambient_fill:
                 room = self.simtraffic.MAX_SLOTS - len(positions)
                 if room > 0:
-                    positions += self.traffic.ambient_positions(now, room)
+                    positions = positions + self.traffic.ambient_positions(now, room)
         else:
             self.traffic.ambient_fill = False
         with timed("tick.traffic.sync", warn_over_ms=500):
@@ -325,9 +321,11 @@ class TrafficBridgeMixin:
             xp.followme(True, *car)
             self._followme_on = True
         elif getattr(self, "_followme_on", False):
-            if isinstance(xp, XPlaneTraffic):
-                xp.followme(False)
-            self._followme_on = False
+            if isinstance(xp, XPlaneTraffic) and xp.available:
+                if xp.followme(False):
+                    self._followme_on = False
+            elif not isinstance(xp, XPlaneTraffic):
+                self._followme_on = False
 
     # A standing route is re-sent on this clock; the plugin lets one that
     # stops arriving fade, so a silent engine leaves no stale line.
@@ -574,14 +572,14 @@ class TrafficBridgeMixin:
             # stands at (servicepoints.standing).
             # This aeroplane's own height where it is one of ours: the one
             # read with the points is another object's, at another moment.
-            standing = None if one.observed else (
+            stand_alt = None if one.observed else (
                 self.simtraffic.height_above_ground(one.callsign))
             pitch = 0.0
-            if standing is None:
-                standing = points_reader.standing(title)
+            if stand_alt is None:
+                stand_alt = points_reader.standing(title)
             else:
                 pitch = self.simtraffic.resting_pitch(one.callsign)
-            fittings = fittings_for(points, standing,
+            fittings = fittings_for(points, stand_alt,
                                     self._service_layout, titles, pitch,
                                     listed=self.simvehicles.listed_gsx())
             chosen = dict(titles)
@@ -682,7 +680,7 @@ class TrafficBridgeMixin:
             layout = self.traffic.ground
             user = self.traffic.user
             user_xy = None
-            if layout is not None and user is not None and user.latitude:
+            if layout is not None and user is not None and user.has_position:
                 user_xy = layout.to_xy(user.latitude, user.longitude)
             # The pilot's aeroplane, for keeping the buses off it: its type
             # if known, else as long as the longest the buses serve.
@@ -821,15 +819,22 @@ class TrafficBridgeMixin:
         and station and seeded from both, so the same flight is treated the
         same way every time it is replayed. The next call is answered."""
         key = station_key(station)
-        if session.first_call_missed == key:
+        missed_set = getattr(session, "first_call_missed", None)
+        if isinstance(missed_set, set):
+            if key in missed_set:
+                return False
+        elif missed_set == key:
             return False
         seed = hashlib.sha256(
             f"{session.aircraft.callsign.written}|{key}".encode()).digest()
-        missed = seed[0] / 255.0 < self.MISSED_FIRST_CALL
+        missed = seed[0] / 256.0 < self.MISSED_FIRST_CALL
         decision("congestion", station=station.callsign,
                  said="nothing" if missed else "answered", why="first call")
         if missed:
-            session.first_call_missed = key
+            if isinstance(missed_set, set):
+                missed_set.add(key)
+            else:
+                session.first_call_missed = key
         return missed
 
     def _say_held_reply(self, now: float) -> bool:
@@ -851,11 +856,21 @@ class TrafficBridgeMixin:
         self._held_reply = None
         session = self.session
         if reply.instruction is not None:
-            # Issued now, so the readback is chased from when it was heard.
+            # Issued now, so the readback is chased and CPDLC uplinked only
+            # once the pilot actually hears it.
             reply.instruction.issued_at = time.monotonic()
+            if session is not None:
+                session.remember(reply.instruction)
+            if getattr(self, "crew", None) is not None and hasattr(self.crew, "confirm"):
+                self.crew.confirm(reply.instruction)
+        if reply.handoff_to is not None and session is not None:
+            session.handoff_pending = reply.handoff_to
+            session.handoff_offered_at = time.monotonic()
         decision("congestion", station=station.callsign, said="answered_after",
                  waited_s=round(now - since, 1))
-        self.emit("atc", reply.text, station.callsign)
+        datalink = reply.instruction is not None \
+            and reply.instruction.delivery == "cpdlc"
+        self.emit("cpdlc" if datalink else "atc", reply.text, station.callsign)
         if session is not None:
             session.note("atc", as_written(reply.text))
         RADIO.write("atc", text=reply.text, language=spoken,
@@ -863,7 +878,8 @@ class TrafficBridgeMixin:
                     instruction=(reply.instruction.kind
                                  if reply.instruction is not None else ""),
                     held=True)
-        self.speak(reply.text, station, language=spoken)
+        if not datalink:
+            self.speak(reply.text, station, language=spoken)
         if reply.ground == "pushback":
             # The approval that waited out the congestion is still the one
             # that calls the tug -- and the one the first officer reads as
@@ -901,12 +917,12 @@ class TrafficBridgeMixin:
         #
         # So: an exchange that has been started is always finished, and one
         # that has gone stale before a word of it was said is dropped whole.
+        is_closed = self.brain.closed(station)
         keep: list = []
         for call in self._traffic_queue:
             # A closed position has no controller for the traffic to talk to
             # either, so its frequency carries nobody's half of an exchange.
-            if not self._on_this_channel(call, station) \
-                    or self.brain.closed(station):
+            if not self._on_this_channel(call, station) or is_closed:
                 continue
             decided = self._exchanges.get(call.exchange)
             if decided is not None and not decided[0]:
@@ -930,9 +946,18 @@ class TrafficBridgeMixin:
         # the aeroplane is already climbing away while it is said.
         self._traffic_queue.sort(key=lambda call: not call.urgent)
 
-        # Never on top of the user, never on top of the controller answering
-        # the user, and never on top of the cabin.
-        if not self.quiet_enough() or now < self._frequency_clear_at:
+        # Never on top of the user, the controller answering the user, the
+        # cabin, or queued TTS renders already piling up on CPU. Non-urgent
+        # AI chatter also defers while the pilot owes a readback.
+        if (not self.quiet_enough() or now < self._frequency_clear_at
+                or int(getattr(self, "_traffic_renders", 0) or 0) > 0
+                or int(getattr(self, "_radio_renders", 0) or 0) > 0):
+            return
+        head = self._traffic_queue[0]
+        if (not head.urgent and self.session is not None
+                and self.session.pending is not None
+                and self.session.pending.readback_required
+                and not self.session.pending.read_back):
             return
 
         call = self._traffic_queue.pop(0)
@@ -971,7 +996,7 @@ class TrafficBridgeMixin:
             rules=("IFR" if call.flight and call.flight.ifr else "VFR"),
             phase=call.flight.phase if call.flight else "",
         )
-        if call.from_pilot:
+        if call.from_pilot and call.flight is not None:
             operator = call.flight.operator
             home = (operator.home[0] if operator and operator.home
                     else station.ident)
@@ -991,10 +1016,14 @@ class TrafficBridgeMixin:
         # what these aeroplanes are heard on, and the cabin yields to it the
         # moment it is asked for rather than once it can be heard.
         _traffic_render_count(self, 1)
-        self.synth.render_soon(
-            lambda: self.synth.speak(spoken, radio=radio_fx, **args),
-            on_done=lambda tr, err: self._traffic_spoken(tr, err, call),
-            priority=0)
+        try:
+            self.synth.render_soon(
+                lambda: self.synth.speak(spoken, radio=radio_fx, **args),
+                on_done=lambda tr, err: self._traffic_spoken(tr, err, call),
+                priority=0)
+        except Exception:
+            _traffic_render_count(self, -1)
+            log.debug("traffic render submission failed", exc_info=True)
 
     def _traffic_spoken(self, transmission, error, call) -> None:
         """An AI transmission back from the lane: put it on the player."""

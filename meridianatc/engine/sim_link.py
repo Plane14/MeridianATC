@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ..navdata import simspace
 from ._shared import (
     Future,
@@ -127,13 +129,68 @@ class SimLinkMixin:
         self.open_simulator_frequencies()
         # The airports whose frequencies were read from the last session are
         # not this session's; ask again.
-        self._facilities_done.clear()
+        self._reset_caches_for_source(self.state.source)
         # The sim's own airspace: X-Plane's files start parsing, MSFS's
         # panel starts feeding back the boundaries it finds.
         simspace.attach(self.state.source)
         return True
 
+    def _reset_caches_for_source(self, source_name: str = "") -> None:
+        """Invalidate per-simulator caches, sticky flags, and in-flight IO workers."""
+        self._source_gen = getattr(self, "_source_gen", 0) + 1
+        self._facilities_done.clear()
+        for set_attr in ("_ground_asked", "_ground_dead", "_procedures_asked",
+                         "_approaches_asked", "_runways_said", "_stairs_said"):
+            coll = getattr(self, set_attr, None)
+            if isinstance(coll, set):
+                coll.clear()
+        ready = getattr(self, "_ground_ready", None)
+        if isinstance(ready, dict):
+            ready.clear()
+        if hasattr(self, "_weather_lock"):
+            with self._weather_lock:
+                self._weather_cache.clear()
+                self._weather_checked.clear()
+        if hasattr(self, "_atis_lock"):
+            with self._atis_lock:
+                self._atis.clear()
+                self._atis_letters.clear()
+                self._atis_stale.clear()
+        self._sim_plan_requested = False
+        self._sim_plan_at = 0.0
+        self._sim_plan_seen = ""
+        self._sim_plan_path = ""
+        self._sim_plan_mtime = 0.0
+        self._sim_plan_stat_at = 0.0
+        self._sim_plan_fp = None
+        self._ground_seen = None
+        self._ground_disagrees = 0
+        self._last_com1 = 0.0
+        self._last_com2 = 0.0
+        self._xplane_csl_fallback = False
+        self._xptraffic_notice = False
+        self._xp_msfs_notice = False
+        self._followme_on = False
+        self._route_sent = None
+        if hasattr(self, "_refresh_live_feed"):
+            try:
+                self._refresh_live_feed()
+            except Exception:
+                log.debug("live feed re-evaluation failed during source reset",
+                          exc_info=True)
+        if source_name == "xplane" and hasattr(self, "traffic"):
+            self.traffic.has_livery = None
+        elif source_name != "xplane":
+            src = getattr(self, "source", None)
+            for attr in ("fms_reader", "fms_cruise_prober", "fms_cycle_reader"):
+                if src is not None and hasattr(src, attr):
+                    setattr(src, attr, None)
+            if src is not None and hasattr(src, "set_plugin_bridge"):
+                with contextlib.suppress(Exception):
+                    src.set_plugin_bridge(None)
+
     def _detach_simulator_integrations(self) -> None:
+        self._source_gen = getattr(self, "_source_gen", 0) + 1
         simspace.detach()
         for integration in (self.simvehicles, self.simdoors, self.simsystems,
                             self.servicepoints, self.simtraffic, self.simwatch):
@@ -144,6 +201,9 @@ class SimLinkMixin:
             bridge.close()
         self.gsx.attach(None)
         self.traffic.await_observed = False
+        self.traffic.has_livery = None
+        self._followme_on = False
+        self._route_sent = None
 
     def _start_simulator_attempt(self) -> None:
         options = self._simulator_options()

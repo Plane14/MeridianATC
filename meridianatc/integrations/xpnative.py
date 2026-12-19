@@ -36,6 +36,7 @@ HELICOPTER_TYPES = frozenset({
     "R22", "R44", "R66", "S76", "B407", "B429", "B06", "B412",
     "AS50", "AS55", "AS32", "EC30", "EC35", "EC45", "A109", "A139",
     "MD52", "MD60", "UH1", "H500", "H160", "H145", "H47", "H53", "H64",
+    "EVOT", "ALIA", "V22",
 })
 
 # Rotorcraft types whose gear is wheels rather than skids. Everything
@@ -276,6 +277,9 @@ class NativePilot:
             self._pitch.update(vs_demand - vs)
             - (pitch_deg or 0.0) * self.PITCH_DAMP,
             -1.0, 1.0)
+        out[yoke_hdg] = 0.0
+        out[f"{_CONTROLS}/l_brake_add[{slot}]"] = 0.0
+        out[f"{_CONTROLS}/r_brake_add[{slot}]"] = 0.0
         out[throttle] = self._throttle.update(t_gs - gs)
         return out
 
@@ -448,7 +452,7 @@ class XPNativeTraffic(XPlaneTraffic):
             self.on_frame()
             if self._socket is None:
                 return
-            now = time.monotonic()
+            now = time.monotonic() if now is None else now
 
             # Keep the slots already flying somebody, then fill the rest
             # in the order the injector offered -- nearest first.
@@ -459,28 +463,7 @@ class XPNativeTraffic(XPlaneTraffic):
                 try:
                     ident = _text(position["callsign"], 64, True)
                     tcode = _text(position.get("type") or "C172", 4, True)
-                except (ValueError, TypeError, KeyError):
-                    continue
-                if ident in wanted:
-                    continue
-                wanted[ident] = self._wanted.get(ident, now)
-                self._departed.pop(ident, None)
-                slot = self._slots.get(ident)
-                if slot is None and len(taken) < self.MAX_SLOTS:
-                    slot = next(s for s in range(1, self.MAX_SLOTS + 1)
-                                if s not in taken)
-                    self._slots[ident] = slot
-                    self._assigned_at[ident] = now
-                    # The source serialises its own lock; taking it while
-                    # this lock is held deadlocks against the control
-                    # writes that hold the source lock and ring this one.
-                    # Everything the source is asked for is collected
-                    # here and asked after the lock is released.
-                    to_subscribe.append(slot)
-                if slot is None:
-                    continue
-                taken.add(slot)
-                try:
+                    op = _text(position.get("operator") or "", 3)
                     pos = (_number(position["lat"], -90, 90),
                            _number(position["lon"], -180, 180),
                            _number(position["altitude_ft"], -2000, 100000),
@@ -508,10 +491,26 @@ class XPNativeTraffic(XPlaneTraffic):
                                                      position.get("heading", 0.0)),
                                    -1000, 1000) % 360)
                 except (ValueError, TypeError, KeyError):
-                    pos = None
-                if pos is None:
                     continue
-                op = _text(position.get("operator") or "", 3)
+                if ident in wanted:
+                    continue
+                wanted[ident] = self._wanted.get(ident, now)
+                self._departed.pop(ident, None)
+                slot = self._slots.get(ident)
+                if slot is None and len(taken) < self.MAX_SLOTS:
+                    slot = next(s for s in range(1, self.MAX_SLOTS + 1)
+                                if s not in taken)
+                    self._slots[ident] = slot
+                    self._assigned_at[ident] = now
+                    # The source serialises its own lock; taking it while
+                    # this lock is held deadlocks against the control
+                    # writes that hold the source lock and ring this one.
+                    # Everything the source is asked for is collected
+                    # here and asked after the lock is released.
+                    to_subscribe.append(slot)
+                if slot is None:
+                    continue
+                taken.add(slot)
                 roster.append((slot, ident, tcode, op, pos))
                 position["_slot"] = slot
             roster.sort()
@@ -617,7 +616,12 @@ class XPNativeTraffic(XPlaneTraffic):
             self._slots.clear()
             self._pilots.clear()
             self._assigned_at.clear()
+            self._departed.clear()
+            self._confirmed.clear()
+            self._exclusive_sent = False
+            self._nativepos.clear()
             self._roster = ()
+            self._roster_at = 0.0
         super().detach()
 
 
@@ -651,6 +655,7 @@ class XPHybridTraffic(XPNativeTraffic):
         """
         if callsign not in self._slots:
             return False
+        self._refresh_confirmed()
         if callsign in self._confirmed:
             return True
         return (time.monotonic()
@@ -705,9 +710,10 @@ class XPHybridTraffic(XPNativeTraffic):
             seen.add(packet["id"])
         message = {"v": 1, "t": "traffic", "seq": self._sequence,
                    "ac": aircraft}
-        while len(json.dumps(message, separators=(",", ":")).encode()) > 65507:
+        while (not self.supports_v2
+               and len(json.dumps(message, separators=(",", ":")).encode()) > 65507):
             aircraft.pop()
-        if self._send(message):
+        if self._send(message, chunk_if_large=True):
             self._sequence += 1
             wanted = {a["id"]: self._wanted.get(a["id"], now)
                       for a in aircraft}
@@ -733,4 +739,4 @@ class XPHybridTraffic(XPNativeTraffic):
             # XPMP2's visible instances. Overflow traffic is still drawn,
             # albeit without TCAS/dataref visibility while native owns the
             # slots.
-            self._sync_csl(csl, time.monotonic())
+            self._sync_csl(csl, time.monotonic() if now is None else now)

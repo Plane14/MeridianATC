@@ -325,13 +325,17 @@ def test_final_for_picks_the_aligned_parallel():
     from meridianatc.navdata.build import project
     lat, lon = project(end[0], end[1], (end[2] + 180.0) % 360.0, 6.0)
     one = SimpleNamespace(on_ground=False, latitude=lat, longitude=lon,
-                          heading=160.0)
+                          heading=160.0, altitude_ft=2000.0)
     found = injector._final_for(one)
     assert found is not None
     dist, name = found
     assert name == "16R" and 5.0 < dist < 7.0
     assert injector._final_distance(one) == dist
+    # Overflight on the extended centreline is not a final approach.
+    high = SimpleNamespace(on_ground=False, latitude=lat, longitude=lon,
+                           heading=160.0, altitude_ft=8000.0)
+    assert injector._final_for(high) is None
     # Nothing aligned: not a final.
     far = SimpleNamespace(on_ground=False, latitude=lat, longitude=lon,
-                          heading=90.0)
+                          heading=90.0, altitude_ft=2000.0)
     assert injector._final_for(far) is None

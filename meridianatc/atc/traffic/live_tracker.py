@@ -512,13 +512,14 @@ class LiveTrackerMixin:
         flight.latitude = one.latitude
         flight.longitude = one.longitude
         flight.altitude_ft = one.altitude_ft
-        # The simulator reports magnetic headings; everywhere else a
-        # flight's heading is true, because the geometry it is compared
-        # against -- runway courses, final cones -- is true.
+        # MSFS PLANE HEADING DEGREES TRUE, ADS-B track, and X-Plane TCAS psi
+        # are already true headings. Only convert explicitly magnetic inputs.
         try:
-            from ...navdata.magvar import to_true, variation
-            flight.heading = to_true(float(one.heading or 0.0),
-                                     variation(one.latitude, one.longitude))
+            heading = float(one.heading or 0.0)
+            if getattr(one, "heading_is_true", True) is False:
+                from ...navdata.magvar import to_true, variation
+                heading = to_true(heading, variation(one.latitude, one.longitude))
+            flight.heading = heading
         except (TypeError, ValueError):
             flight.heading = one.heading
         flight.ground_speed_kt = one.ground_speed_kt
@@ -559,7 +560,7 @@ class LiveTrackerMixin:
                 # are composed on the situation loop like everybody else's.
                 flight.step = 0
                 flight.next_at = now
-        if (under := self._runway_under(one)) and (
+        if one.on_ground and (under := self._runway_under(one)) and (
                 flight.phase in ("takeoff", "final", "landed")
                 or self._lined_up(one)):
             # The strip the aeroplane is actually on, not the one its strip

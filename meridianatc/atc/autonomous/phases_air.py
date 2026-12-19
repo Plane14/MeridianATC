@@ -1508,7 +1508,11 @@ class PhasesAirMixin:
                     if not castor:
                         d.steering(rudder * _nws_fade(gs))
                 caps = capabilities(getattr(state, "source", ""))
-                if self.performance.cruise_kt >= 180.0 and caps.flight_axes:
+                eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+                can_reverse = (eng_type in (1, 5)
+                               or (eng_type not in (0, 2, 3, 4)
+                                   and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                if can_reverse and caps.flight_axes:
                     # The event is a toggle: the flag only moves when the
                     # send is accepted, or a refused one leaves the flag
                     # and the buckets a stroke apart for the rest of the
@@ -1596,8 +1600,15 @@ class PhasesAirMixin:
             # clearance is gone, the lineup starts over, and the tower
             # hears the ready call again -- the next roll is a fresh
             # clearance's, not a latch on the rejected one.
-            if (state.ground_speed_kt or 0.0) <= 1.0 \
-                    and self._sub_age() > 10.0:
+            # Only auto-reset to line-up after a cancelled clearance with
+            # healthy engines; never blindly re-attempt takeoff from mid-strip
+            # after an engine failure or runway-distance abort.
+            reason = str(getattr(self.state, "abort_reason", "") or "").lower()
+            fatal_abort = any(tok in reason for tok in (
+                "engine", "fire", "distance", "runway", "accel", "failure"))
+            if (not fatal_abort
+                    and (state.ground_speed_kt or 0.0) <= 1.0
+                    and self._sub_age() > 10.0):
                 self.state.rejected = False
                 self.state.abort_announced = False
                 self.state.stopping_call = False
@@ -1902,7 +1913,13 @@ class PhasesAirMixin:
             if vector is None:
                 self._fms_departure_direct(state)
                 route_hdg = self._route_lateral(state, now)
-            self.director.airspeed_hold(True)
+            self.director.airspeed_hold(True) if (
+                not getattr(self, "_at_distrusted", False)
+                and (int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1) == 1
+                     or getattr(state, "autothrottle", False)
+                     or (int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1) not in (0, 2, 3, 4, 5)
+                         and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
+            ) else None
             target = self._altitude_target(state)
             alt = self._flown_altitude_ft(state)
             # The filed profile's next crossing level, while the fix
@@ -2735,7 +2752,11 @@ class PhasesAirMixin:
                 # the strip walked down at the book's taxi speed.
                 d.parking_brake(False)
                 caps = capabilities(state.source)
-                if (self.performance.cruise_kt >= 180.0 and caps.flight_axes):
+                eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+                can_reverse = (eng_type in (1, 5)
+                               or (eng_type not in (0, 2, 3, 4)
+                                   and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                if can_reverse and caps.flight_axes:
                     adapter = real_adapter(d)
                     adapter_handled = False
                     if adapter is not None:
@@ -2798,6 +2819,9 @@ class PhasesAirMixin:
                 # disarmed -- a crew does not taxi to the stand with
                 # the spoilers out -- taxi in.
                 d.brakes(0.0)
+                if self.state.reversers_out:
+                    d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0)
+                    self.state.reversers_out = False
                 d.spoilers(0.0)
                 d.spoilers_arm(False)
                 off = self._centreline_offset_m(state)

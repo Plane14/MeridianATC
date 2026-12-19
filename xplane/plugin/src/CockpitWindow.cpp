@@ -1,6 +1,7 @@
 #include "CockpitWindow.h"
 #include "XPLMGraphics.h"
 #include <algorithm>
+#include <cmath>
 
 namespace Meridian {
 
@@ -49,12 +50,15 @@ void CockpitWindow::Init() {
 }
 
 void CockpitWindow::ApplyOverlay(const OverlayState& next) {
-    if (!next.title.empty()) state.title = next.title;
-    if (!next.freq.empty()) state.freq = next.freq;
-    if (!next.station.empty()) state.station = next.station;
-    if (!next.status.empty()) state.status = next.status;
-    if (!next.lines.empty()) state.lines = next.lines;
-    if (!next.actions.empty()) state.actions = next.actions;
+    state.title = next.title.empty() ? "MeridianATC" : next.title;
+    state.freq = next.freq;
+    state.station = next.station;
+    state.status = next.status;
+    state.lines = next.lines;
+    state.actions = next.actions;
+    if (window && !state.title.empty()) {
+        XPLMSetWindowTitle(window, state.title.c_str());
+    }
     if (next.hasShow) SetVisible(next.show);
 }
 
@@ -81,25 +85,30 @@ void CockpitWindow::Draw(XPLMWindowID id) {
     float muted[] = {0.72f, 0.76f, 0.82f};
 
     int y = t - 22;
+    int wrap = std::max(120, r - l - 24);
     const std::string header = (!state.freq.empty() ? state.freq + "  " : "") +
         (!state.station.empty() ? state.station : state.title);
-    XPLMDrawString(cyan, l + 12, y, const_cast<char*>(header.c_str()), nullptr, xplmFont_Proportional);
+    auto wrappedRows = [wrap](const std::string& text) -> int {
+        if (text.empty()) return 1;
+        const float width = XPLMMeasureString(xplmFont_Proportional, text.c_str(),
+                                              static_cast<int>(text.size()));
+        return std::max(1, static_cast<int>(std::ceil(width / static_cast<float>(wrap))));
+    };
+    XPLMDrawString(cyan, l + 12, y, const_cast<char*>(header.c_str()), &wrap, xplmFont_Proportional);
 
-    y -= 18;
+    y -= 14 * wrappedRows(header) + 6;
     if (!state.status.empty()) {
-        int wrap = std::max(120, r - l - 24);
         XPLMDrawString(amber, l + 12, y, const_cast<char*>(state.status.c_str()), &wrap, xplmFont_Proportional);
-        y -= 20;
+        y -= 14 * wrappedRows(state.status) + 6;
     }
 
-    const int buttonsBandBottom = b + 36;
-    const size_t maxLines = 6;
+    const int buttonsBandBottom = b + 38;
+    const size_t maxLines = 8;
     const size_t start = state.lines.size() > maxLines ? state.lines.size() - maxLines : 0;
     for (size_t i = start; i < state.lines.size() && y > buttonsBandBottom + 14; ++i) {
-        int wrap = std::max(120, r - l - 24);
         XPLMDrawString(muted, l + 12, y, const_cast<char*>(state.lines[i].c_str()),
                        &wrap, xplmFont_Proportional);
-        y -= 18;
+        y -= 14 * wrappedRows(state.lines[i]) + 4;
     }
 
     buttons.clear();
@@ -133,7 +142,11 @@ int CockpitWindow::HandleClick(XPLMWindowID, int x, int y, XPLMMouseStatus mouse
 }
 
 void CockpitWindow::FlushActions(bool connected, Udp& udp, const sockaddr_in& peer) {
-    if (!connected) return;
+    if (!connected) {
+        // Discard clicks made while disconnected so stale actions never fire on reconnect.
+        pendingActions.clear();
+        return;
+    }
     while (!pendingActions.empty()) {
         Json msg = {{"v", 2}, {"t", "overlay_action"}, {"action", pendingActions.front()}};
         udp.Send(msg.dump(), peer);
@@ -148,6 +161,7 @@ void CockpitWindow::Shutdown() {
     }
     buttons.clear();
     pendingActions.clear();
+    state = OverlayState{};
 }
 
 } // namespace Meridian

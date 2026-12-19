@@ -234,9 +234,13 @@ def ask_facility_records(dll_path: str, client: bytes, fields, ident: str,
                 continue
             which = data.contents.dwID
             if which == _RECV_FACILITY_DATA:
+                if int(data.contents.dwSize) < ctypes.sizeof(_FacilityData):
+                    continue
                 block = ctypes.cast(
                     data, ctypes.POINTER(_FacilityData)).contents
-                length = block.dwSize - ctypes.sizeof(_FacilityData)
+                if int(block.UserRequestId) != _REQ_ID:
+                    continue
+                length = int(block.dwSize) - ctypes.sizeof(_FacilityData)
                 raw = ctypes.string_at(
                     ctypes.addressof(block) + ctypes.sizeof(_FacilityData),
                     max(0, length))
@@ -250,6 +254,8 @@ def ask_facility_records(dll_path: str, client: bytes, fields, ident: str,
                 ended = True
                 break
             elif which in (_RECV_EXCEPTION, _RECV_QUIT):
+                if which == _RECV_EXCEPTION:
+                    log.debug("SimConnect exception on facility query %s", ident)
                 return None
         # Only a read the simulator closed is the whole list: a read the
         # deadline cut short is a part of one, and a caller that cached it

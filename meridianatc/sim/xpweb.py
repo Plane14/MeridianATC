@@ -87,6 +87,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._req_lock = threading.Lock()
         self._ws_writes = False
         self._ws_set_probe_req_id: int | None = None
+        self._ws_probe_done = threading.Event()
         self._web_lock = threading.Lock()
         self._override_state: dict[str, bool] = {}
         # X-Plane zeroes the joystick input, the override datarefs and the
@@ -99,6 +100,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         # one id across every AI slot, so the bare id cannot tell slot two
         # from slot nine.
         self._sticky: dict[tuple, dict] = {}
+        self._sticky_at: dict[tuple, float] = {}
         self._sticky_lock = threading.Lock()
         self._sticky_thread = None
 
@@ -125,12 +127,15 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._ws_failed.clear()
         self._ws_writes = False
         self._ws_set_probe_req_id = None
+        self._ws_probe_done.clear()
         self._last_packet = 0.0
         base = f"http://{self.host}:{self.web_port}"
         try:
             answer = self._http.get(f"{base}/api/capabilities", timeout=self.timeout_s)
             if answer.status_code == 200:
-                versions = ((answer.json().get("api", {}) or {}).get("versions", []))
+                body = answer.json()
+                api_obj = body.get("api", {}) if isinstance(body, dict) else {}
+                versions = api_obj.get("versions", []) if isinstance(api_obj, dict) else []
             elif answer.status_code == 404:
                 # 12.1.1's original v1 server predates the capabilities root.
                 versions = []
@@ -167,13 +172,16 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 self._send_subscriptions(
                     list(self._web_paths)[chunk_start:chunk_start + self.SUBSCRIBE_CHUNK])
             if self._api_version != "v1":
-                self._req_id += 1
-                self._ws_set_probe_req_id = self._req_id
+                with self._req_lock:
+                    self._req_id += 1
+                    probe_id = self._req_id
+                self._ws_set_probe_req_id = probe_id
                 self._outbox.put(json.dumps({
-                    "req_id": self._req_id,
+                    "req_id": probe_id,
                     "type": "dataref_set_values",
                     "params": {"datarefs": []},
                 }))
+                self._ws_probe_done.wait(min(0.25, self.timeout_s))
             if self._answered.wait(self.timeout_s) and self.connected:
                 self._start_udp_plan_socket()
                 return True
@@ -199,7 +207,10 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 rows = _rows(answer.json())
                 if not rows:
                     break
+                before = len(self._dataref_ids)
                 for row in rows:
+                    if not isinstance(row, dict):
+                        continue
                     try:
                         ident = int(row.get("id"))
                         name = str(row.get("name", ""))
@@ -210,7 +221,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                         self._dataref_ids[name] = ident
                         if vtype:
                             self._dataref_types[name] = vtype
-                if len(rows) < limit:
+                if len(rows) < limit or len(self._dataref_ids) == before:
                     break
                 start += len(rows)
         except (ValueError, TypeError, requests.RequestException):
@@ -329,9 +340,12 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             return
         if packet.get("type") == "result":
             if (self._ws_set_probe_req_id is not None
-                    and packet.get("req_id") == self._ws_set_probe_req_id
-                    and packet.get("success")):
-                self._ws_writes = True
+                    and packet.get("req_id") == self._ws_set_probe_req_id):
+                self._ws_writes = bool(packet.get("success"))
+                self._ws_probe_done.set()
+            elif not packet.get("success"):
+                log.debug("X-Plane Web API WS error (req=%s): %s",
+                          packet.get("req_id"), packet.get("error_message") or packet)
             return
         if packet.get("type") != "dataref_update_values":
             return
@@ -458,7 +472,9 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             with self._sticky_lock:
                 for key in [key for key in self._sticky if key[0] in released]:
                     del self._sticky[key]
+                    self._sticky_at.pop(key, None)
                 self._sticky.pop((ident, element), None)
+                self._sticky_at.pop((ident, element), None)
             # The release itself is persistent simulator state, not a
             # control position. Rebroadcasting zero forever would veto an
             # override another plugin or the pilot's own setup raises after
@@ -469,6 +485,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             entry["index"] = element
         with self._sticky_lock:
             self._sticky[(ident, element)] = entry
+            self._sticky_at[(ident, element)] = time.monotonic()
             if self._sticky_thread is None or not self._sticky_thread.is_alive():
                 self._sticky_thread = threading.Thread(
                     target=self._sticky_loop, daemon=True,
@@ -477,10 +494,15 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
 
     def _sticky_loop(self) -> None:
         while not self._stop.is_set():
+            now = time.monotonic()
             with self._sticky_lock:
+                stale = [k for k, ts in self._sticky_at.items() if now - ts > 3.0]
+                for k in stale:
+                    self._sticky.pop(k, None)
+                    self._sticky_at.pop(k, None)
                 entries = list(self._sticky.values())
-            if entries and self._ws_ready.is_set() \
-                    and not self._ws_failed.is_set():
+            if (entries and self._ws_writes and self._ws_ready.is_set()
+                    and not self._ws_failed.is_set()):
                 self._send_ws("dataref_set_values", {"datarefs": entries})
             time.sleep(1.0 / 30.0)
 
@@ -547,6 +569,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         # would fight the hardware it was just returned to.
         with self._sticky_lock:
             self._sticky.clear()
+            self._sticky_at.clear()
         # Unconditional on purpose: a restarted backend inherits latches its
         # fresh cache never saw, and releasing only cached flags strands a
         # stale stick or lever into the next flight.
@@ -554,14 +577,14 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
             path = OVR + flag
             ident = self._verified_dataref_id(path)
             if ident is None:
+                self._override_state[path] = False
                 continue
             encoded_zero = self._encode_value(path, 0.0)
             with contextlib.suppress(requests.RequestException):
-                answer = self._http.patch(
+                self._http.patch(
                     f"{self._api}/datarefs/{ident}/value",
                     json={"data": encoded_zero}, timeout=.25)
-                if 200 <= answer.status_code < 300:
-                    self._override_state[path] = False
+            self._override_state[path] = False
 
     def _verified_dataref_id(self, path: str) -> int | None:
         """The current session's ID for a path, verified before a close-time write.
@@ -595,6 +618,10 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 and self._ws_thread is not threading.current_thread()):
             self._ws_thread.join(timeout=1.0)
         self._ws_thread = None
+        if (self._sticky_thread is not None
+                and self._sticky_thread is not threading.current_thread()):
+            self._sticky_thread.join(timeout=0.5)
+        self._sticky_thread = None
         self._ws_ready.clear()
         self._answered.clear()
         if self._socket is not None:

@@ -1828,15 +1828,20 @@ class XPlaneSource:
         confirmed = self._await("squawk", lambda seen: int(seen) == int(code))
         return confirmed is not False
 
+    PUSH_ASK_S = 150.0
+
     def pushback(self, direction="straight", heading=None):
         """Start the tug in the direction the crew briefed.
 
-        X-Plane names the turn by where the nose finishes: its commands are
-        literally "Nose 90 left" and "Nose 90 right". This is the opposite
-        of the tail-left/tail-right wording MSFS and GSX inherited from the
-        classic pushback keys, so callers keep one nose-referenced direction
-        and the translation lives here.
+        Guards against double-dispatching a tug that is already attached or
+        was requested inside PUSH_ASK_S (matching SimConnectSource.pushback).
         """
+        now = time.monotonic()
+        lock = getattr(self, "_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
+            attached = bool((getattr(self, "_values", None) or {}).get("pushback_attached", 0.0))
+        if attached or now - getattr(self, "_pushback_asked_at", -1e9) < self.PUSH_ASK_S:
+            return False
         bridge = getattr(self, "_plugin_bridge", None)
         if bridge is not None and getattr(bridge, "supports_v2", False):
             ok = (
@@ -1845,12 +1850,16 @@ class XPlaneSource:
                 else bridge.send_ground_op("pushback_start")
             )
             if ok:
+                self._pushback_asked_at = now
                 return True
         command = {
             "nose_left": "sim/ground_ops/pushback_left",
             "nose_right": "sim/ground_ops/pushback_right",
         }.get(direction, "sim/ground_ops/pushback_straight")
-        return self._command(command)
+        ok = self._command(command)
+        if ok:
+            self._pushback_asked_at = now
+        return ok
 
     def remove_chocks(self):
         """Take the wheel chocks off. A no-op command where none are on."""

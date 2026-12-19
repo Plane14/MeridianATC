@@ -255,10 +255,17 @@ class _ClientData(_Recv):
 def find_simconnect(extra: str = "") -> Path | None:
     """A SimConnect library that can carry client data, if there is one.
 
-    The wrapper's own bundled copy counts, and is tried last so that an SDK
-    install -- which is newer and is what the simulator itself uses -- wins
-    where a pilot has one.
+    Reuses dynamic SDK/Steam/Xbox discovery from :mod:`facilities`, then
+    falls back to the wrapper's bundled SimConnect.dll.
     """
+    import os
+
+    from .facilities import find_simconnect as _find_modern
+
+    modern = _find_modern(extra)
+    if modern is not None:
+        return modern
+
     candidates = [extra] if extra else []
     candidates += list(_SEARCH)
     try:
@@ -275,8 +282,6 @@ def find_simconnect(extra: str = "") -> Path | None:
         if not candidate or candidate in seen:
             continue
         seen.add(candidate)
-        import os
-
         path = Path(os.path.expandvars(candidate))
         if not path.is_file():
             continue
@@ -361,6 +366,7 @@ class MobiFlightBridge(Bridge):
         self._stop = threading.Event()
         self._pump: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
         # The variables asked for, in the order they were asked for, which is
         # the order the module writes them in.
         self._registered: list[str] = []
@@ -451,9 +457,10 @@ class MobiFlightBridge(Bridge):
         # Hear what the module says back. Without this the handshake below
         # can only ever time out.
         try:
-            dll.SimConnect_RequestClientData(
-                handle, area_response, req_response, def_response,
-                SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0)
+            if dll.SimConnect_RequestClientData(
+                    handle, area_response, req_response, def_response,
+                    SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0) != 0:
+                return False
         except Exception:
             log.debug("could not subscribe to the module's answers",
                       exc_info=True)
@@ -470,13 +477,16 @@ class MobiFlightBridge(Bridge):
         kept: sharing it works, it is only fragile if something else is doing
         the same thing at the same time.
         """
-        self._answers.clear()
+        with self._lock:
+            self._answers.clear()
         if not self._send(f"MF.Clients.Add.{self.client}"):
             return
         wanted = f"{self.client}.Finished"
         deadline = time.monotonic() + self.CLIENT_WAIT_S
         while time.monotonic() < deadline:
-            if any(wanted in answer for answer in list(self._answers)):
+            with self._lock:
+                found = any(wanted in answer for answer in self._answers)
+            if found:
                 break
             time.sleep(self.PUMP_S)
         else:
@@ -523,23 +533,23 @@ class MobiFlightBridge(Bridge):
             return False
         data = ctypes.POINTER(_Recv)()
         size = w.DWORD()
-        if self._dll.SimConnect_GetNextDispatch(
-                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
-            return False
-        if not data:
-            return False
-        which = data.contents.dwID
-        if which == _RECV_CLIENT_DATA:
-            self._heard(ctypes.cast(data,
-                                    ctypes.POINTER(_ClientData)).contents)
-        elif which == _RECV_QUIT:
-            self._ready = False
-        elif which == _RECV_EXCEPTION:
-            # Not fatal and not silent. The commonest one is a definition the
-            # module has never heard of, which is a name in the config rather
-            # than a fault here.
-            log.debug("SimConnect refused something on the lvar channel")
-        return True
+        with self._dispatch_lock:
+            if self._dll is None or self._handle is None:
+                return False
+            if self._dll.SimConnect_GetNextDispatch(
+                    self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+                return False
+            if not data:
+                return False
+            which = data.contents.dwID
+            if which == _RECV_CLIENT_DATA:
+                self._heard(ctypes.cast(data,
+                                        ctypes.POINTER(_ClientData)).contents)
+            elif which == _RECV_QUIT:
+                self._ready = False
+            elif which == _RECV_EXCEPTION:
+                log.debug("SimConnect refused something on the lvar channel")
+            return True
 
     def _heard(self, message) -> None:
         """One client data message: a variable's value, or an answer.
@@ -557,8 +567,9 @@ class MobiFlightBridge(Bridge):
             raw = bytes(message.data[:min(carried, MESSAGE_SIZE)])
             answer = raw.split(NUL, 1)[0].decode("ascii", "ignore").strip()
             if answer:
-                self._answers.append(answer)
-                del self._answers[:-16]
+                with self._lock:
+                    self._answers.append(answer)
+                    del self._answers[:-16]
             return
         if carried < VALUE_SIZE:
             return
@@ -619,17 +630,18 @@ class MobiFlightBridge(Bridge):
             except Exception:
                 log.debug("could not subscribe to %s", name, exc_info=True)
                 with self._lock:
-                    # The new names past this one were marked but never
-                    # subscribed: unmark them so the next ask tries again
-                    # rather than skipping them as already registered.
-                    del self._registered[offset:]
+                    for bad in wanted[offset - start:]:
+                        if bad in self._registered and bad not in self._values:
+                            self._registered.remove(bad)
                 self._failed = True
                 return False
             # The module is told last, so that the subscription is already in
             # place when the first value is written.
             if not self._send(f"MF.SimVars.Add.(L:{name})"):
                 with self._lock:
-                    del self._registered[offset:]
+                    for bad in wanted[offset - start:]:
+                        if bad in self._registered and bad not in self._values:
+                            self._registered.remove(bad)
                 return False
         return True
 
@@ -747,6 +759,7 @@ class DirectBridge(Bridge):
         self._stop = threading.Event()
         self._pump: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
         self._registered: list[str] = []
         self._values: dict[str, float] = {}
         # The probe's verdict: an exception during the probe window means the
@@ -857,23 +870,26 @@ class DirectBridge(Bridge):
             return False
         data = ctypes.POINTER(_Recv)()
         size = w.DWORD()
-        if self._dll.SimConnect_GetNextDispatch(
-                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
-            return False
-        if not data:
-            return False
-        which = data.contents.dwID
-        if which == _RECV_SIMOBJECT_DATA:
-            self._heard(ctypes.cast(data,
-                                    ctypes.POINTER(_ClientData)).contents)
-        elif which == _RECV_QUIT:
-            self._ready = False
-        elif which == _RECV_EXCEPTION:
-            if self._probing:
-                self._probe_refused = True
-            else:
-                log.debug("SimConnect refused a direct lvar request")
-        return True
+        with self._dispatch_lock:
+            if self._dll is None or self._handle is None:
+                return False
+            if self._dll.SimConnect_GetNextDispatch(
+                    self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+                return False
+            if not data:
+                return False
+            which = data.contents.dwID
+            if which == _RECV_SIMOBJECT_DATA:
+                self._heard(ctypes.cast(data,
+                                        ctypes.POINTER(_ClientData)).contents)
+            elif which == _RECV_QUIT:
+                self._ready = False
+            elif which == _RECV_EXCEPTION:
+                if self._probing:
+                    self._probe_refused = True
+                else:
+                    log.debug("SimConnect refused a direct lvar request")
+            return True
 
     def _heard(self, message) -> None:
         carried = max(0, int(message.dwSize) - _PAYLOAD_AT)
@@ -907,16 +923,17 @@ class DirectBridge(Bridge):
                         handle, _DEF_LVAR_DIRECT + offset, datum,
                         b"number", _DATATYPE_FLOAT64, 0.0, 0) != 0:
                     raise OSError("the definition was refused")
-                dll.SimConnect_RequestDataOnSimObject(
-                    handle, _REQ_LVAR_DIRECT + offset,
-                    _DEF_LVAR_DIRECT + offset, SIMCONNECT_OBJECT_ID_USER,
-                    _PERIOD_SECOND, _REQUEST_DEFAULT, 0, 0, 0)
+                if dll.SimConnect_RequestDataOnSimObject(
+                        handle, _REQ_LVAR_DIRECT + offset,
+                        _DEF_LVAR_DIRECT + offset, SIMCONNECT_OBJECT_ID_USER,
+                        _PERIOD_SECOND, _REQUEST_DEFAULT, 0, 0, 0) != 0:
+                    raise OSError("the data request was refused")
             except Exception:
                 log.debug("could not subscribe to %s", name, exc_info=True)
                 with self._lock:
-                    # The new names past this one were marked but never
-                    # subscribed: unmark them so the next ask tries again.
-                    del self._registered[offset:]
+                    for bad in wanted[offset - start:]:
+                        if bad in self._registered and bad not in self._values:
+                            self._registered.remove(bad)
                 self._failed = True
                 return False
         return True
@@ -999,6 +1016,7 @@ class InputEventBridge(Bridge):
         self._stop = threading.Event()
         self._pump: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
         self._enum_done = threading.Event()
         self._hashes: dict[str, int] = {}
         self._hash_to_name: dict[int, str] = {}
@@ -1089,14 +1107,19 @@ class InputEventBridge(Bridge):
             return False
         data = ctypes.POINTER(_Recv)()
         size = w.DWORD()
-        if self._dll.SimConnect_GetNextDispatch(
-                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
-            return False
-        if not data:
-            return False
-        which = data.contents.dwID
-        total_size = int(size.value or data.contents.dwSize)
-        raw_bytes = ctypes.string_at(data, total_size)
+        with self._dispatch_lock:
+            if self._dll is None or self._handle is None:
+                return False
+            if self._dll.SimConnect_GetNextDispatch(
+                    self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+                return False
+            if not data:
+                return False
+            which = data.contents.dwID
+            total_size = int(size.value or data.contents.dwSize)
+            if total_size < 12:
+                return True
+            raw_bytes = ctypes.string_at(data, total_size)
         if which == _RECV_ENUMERATE_INPUT_EVENTS:
             self._handle_enum(raw_bytes[12:])
         elif which == _RECV_GET_INPUT_EVENT:
@@ -1131,12 +1154,11 @@ class InputEventBridge(Bridge):
             return
         req_id, etype = _IE_GET_HDR_STRUCT.unpack_from(body, 0)
         val_bytes = body[_IE_GET_HDR_STRUCT.size:]
-        if etype == 0 and len(val_bytes) >= 8:
-            value = struct.unpack("<d", val_bytes[:8])[0]
-            with self._lock:
-                name = self._pending_gets.pop(int(req_id), "")
-                if name:
-                    self._values[name] = float(value)
+        with self._lock:
+            name = self._pending_gets.pop(int(req_id), "")
+            if name and etype == 0 and len(val_bytes) >= 8:
+                value = struct.unpack("<d", val_bytes[:8])[0]
+                self._values[name] = float(value)
 
     def _handle_subscribe(self, body: bytes) -> None:
         if len(body) < _IE_SUB_HDR_STRUCT.size:
@@ -1172,6 +1194,16 @@ class InputEventBridge(Bridge):
         with self._lock:
             return clean in self._hashes or name in self._hashes
 
+    def reset_for_aircraft(self) -> None:
+        """Clear cached input-event hashes/values and re-enumerate after an aircraft swap."""
+        with self._lock:
+            self._hashes.clear()
+            self._hash_to_name.clear()
+            self._types.clear()
+            self._values.clear()
+            self._pending_gets.clear()
+        self.enumerate()
+
     def request(self, name: str) -> bool:
         if not self.available:
             return False
@@ -1184,9 +1216,13 @@ class InputEventBridge(Bridge):
             req_id = self._next_get_id
             self._pending_gets[req_id] = clean
         try:
-            return self._dll.SimConnect_GetInputEvent(self._handle, req_id, hash_id) == 0
+            ok = self._dll.SimConnect_GetInputEvent(self._handle, req_id, hash_id) == 0
         except Exception:
-            return False
+            ok = False
+        if not ok:
+            with self._lock:
+                self._pending_gets.pop(req_id, None)
+        return ok
 
     def read(self, names) -> dict[str, float]:
         with self._lock:
@@ -1250,6 +1286,7 @@ class MeridianWasmBridge(Bridge):
         self._failed = False
         self.trouble = ""
         self._lock = threading.Lock()
+        self._dispatch_lock = threading.Lock()
         self._cv = threading.Condition(self._lock)
         self._stop = threading.Event()
         self._pump: threading.Thread | None = None
@@ -1324,12 +1361,13 @@ class MeridianWasmBridge(Bridge):
                 if self._dll.SimConnect_MapClientDataNameToID(
                         self._handle, area_name, area_id) != 0:
                     raise OSError(f"cannot map {area_name.decode('ascii')}")
-                self._dll.SimConnect_AddToClientDataDefinition(
-                    self._handle, def_id, 0, MESSAGE_SIZE, 0.0, 0)
-            # Flag 0 (not FLAG_CHANGED) ensures identical repeated responses still arrive.
-            self._dll.SimConnect_RequestClientData(
-                self._handle, _AREA_WASM_RESP, _REQ_WASM_RESP, _DEF_WASM_RESP,
-                SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0)
+                if self._dll.SimConnect_AddToClientDataDefinition(
+                        self._handle, def_id, 0, MESSAGE_SIZE, 0.0, 0) != 0:
+                    raise OSError(f"cannot define {area_name.decode('ascii')}")
+            if self._dll.SimConnect_RequestClientData(
+                    self._handle, _AREA_WASM_RESP, _REQ_WASM_RESP, _DEF_WASM_RESP,
+                    SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0) != 0:
+                raise OSError("cannot subscribe to MeridianATC.Response")
             self._ready = True
             self._start_pump()
             if not self.ping(timeout=1.5):
@@ -1340,6 +1378,7 @@ class MeridianWasmBridge(Bridge):
             return True
         except Exception as exc:
             self.trouble = str(exc)
+            self.close()
             self._failed = True
             return False
 
@@ -1364,26 +1403,30 @@ class MeridianWasmBridge(Bridge):
             return False
         data = ctypes.POINTER(_Recv)()
         size = w.DWORD()
-        if self._dll.SimConnect_GetNextDispatch(
-                self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
-            return False
-        if not data:
-            return False
-        which = data.contents.dwID
-        if which == _RECV_CLIENT_DATA:
-            msg = ctypes.cast(data, ctypes.POINTER(_ClientData)).contents
-            if int(msg.dwRequestID) == _REQ_WASM_RESP:
-                seq, text = self.unpack_response(bytes(msg.data[:MESSAGE_SIZE]))
-                with self._cv:
-                    self._last_response = text
-                    self._responses[seq] = text
-                    if len(self._responses) > 256:
-                        oldest = next(iter(self._responses))
-                        self._responses.pop(oldest, None)
-                    self._cv.notify_all()
-        elif which == _RECV_QUIT:
-            self._ready = False
-        return True
+        with self._dispatch_lock:
+            if self._dll is None or self._handle is None:
+                return False
+            if self._dll.SimConnect_GetNextDispatch(
+                    self._handle, ctypes.byref(data), ctypes.byref(size)) != 0:
+                return False
+            if not data:
+                return False
+            which = data.contents.dwID
+            if which == _RECV_CLIENT_DATA:
+                msg = ctypes.cast(data, ctypes.POINTER(_ClientData)).contents
+                carried = max(0, min(MESSAGE_SIZE, int(msg.dwSize) - _PAYLOAD_AT))
+                if int(msg.dwRequestID) == _REQ_WASM_RESP and carried >= 4:
+                    seq, text = self.unpack_response(bytes(msg.data[:carried]))
+                    with self._cv:
+                        self._last_response = text
+                        self._responses[seq] = text
+                        if len(self._responses) > 256:
+                            oldest = next(iter(self._responses))
+                            self._responses.pop(oldest, None)
+                        self._cv.notify_all()
+            elif which == _RECV_QUIT:
+                self._ready = False
+            return True
 
     def _send_packet(self, payload: bytes) -> tuple[bool, int]:
         if not self.available or not payload:
@@ -1426,9 +1469,10 @@ class MeridianWasmBridge(Bridge):
         if not ok:
             return False
         reply = self._await_response(seq, timeout=timeout)
-        if not reply and timeout > 0 and self._last_response.startswith("PONG:"):
-            # Fallback if a legacy WASM without seq header responded PONG with seq=0
-            return True
+        if not reply and timeout > 0:
+            with self._cv:
+                if self._last_response.startswith("PONG:"):
+                    return True
         return reply.startswith("PONG:")
 
     def execute_rpn(self, code: str, *, wait_reply: bool = False, timeout: float = 1.0) -> bool:
@@ -1442,10 +1486,17 @@ class MeridianWasmBridge(Bridge):
             return reply.startswith("OK:")
         return True
 
-    def set_com_standby_hz(self, hz: int, radio: int = 1) -> bool:
+    def set_com_standby_hz(self, hz: int, radio: int = 1, *,
+                           wait_reply: bool = False, timeout: float = 1.0) -> bool:
         if radio not in (1, 2) or not (118_000_000 <= int(hz) <= 136_999_999):
             return False
-        return self._send_raw(self.format_standby_hz_command(int(hz), radio=radio))
+        ok, seq = self._send_packet(self.format_standby_hz_command(int(hz), radio=radio))
+        if not ok:
+            return False
+        if wait_reply:
+            reply = self._await_response(seq, timeout=timeout)
+            return reply.startswith("OK:")
+        return True
 
     def write(self, name: str, value: float) -> bool:
         var = name if ":" in name else f"L:{name}"

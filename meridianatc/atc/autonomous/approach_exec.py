@@ -188,11 +188,14 @@ class ApproachExecMixin:
             speed = self._approach_speed(state)
             if speed:
                 d.speed(speed)
-                if getattr(self, "_at_distrusted", False):
+                eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+                has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
+                          or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
+                if getattr(self, "_at_distrusted", False) or not has_at:
                     d.airspeed_hold(False)
                 else:
                     d.airspeed_hold(True)
-                self.state.ap_speed_mode = True
+                self.state.ap_speed_mode = has_at
                 self._manage_throttle(state, speed)
             return True
         if family == "loc" and has_loc and self.session.ifr \
@@ -783,11 +786,14 @@ class ApproachExecMixin:
             self.state.ap_apr_mode = True
             vapp = self._vapp(state) or self.performance.approach_kt
             d.speed(vapp)
-            if getattr(self, "_at_distrusted", False):
+            eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+            has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
+                      or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
+            if getattr(self, "_at_distrusted", False) or not has_at:
                 d.airspeed_hold(False)
             else:
                 d.airspeed_hold(True)
-            self.state.ap_speed_mode = True
+            self.state.ap_speed_mode = has_at
             self._manage_throttle(state, vapp)
             return
         self._fly_visual_final(state)

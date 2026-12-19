@@ -643,13 +643,13 @@ class PushbackHelpersMixin:
                     d.heading(own)
                     self.state.ap_hdg_mode = True
             d.speed(speed)
-            d.airspeed_hold(True)
-            # Speed hold only drives the levers where an autothrottle is
-            # armed -- aircraft.cfg's autothrottle_arming_required makes
-            # the arm a separate ask, sent once and only while the sim
-            # says the AT is not already live.
-            if not getattr(state, "autothrottle", False):
-                d.autothrottle_arm()
+            eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+            has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
+                      or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
+            if has_at and not getattr(self, "_at_distrusted", False):
+                d.airspeed_hold(True)
+                if not getattr(state, "autothrottle", False):
+                    d.autothrottle_arm()
             if target:
                 d.altitude(target)
             if getattr(self.sim, "flc_pitch_only", False) is True:
@@ -693,10 +693,14 @@ class PushbackHelpersMixin:
         own = self._route_lateral(state)
         if own >= 0.0:
             self.director.heading(own)
-        self.director.airspeed_hold(True)
+        eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+        has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
+                  or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
         self.director.speed(self._speed_target(state))
-        if not getattr(state, "autothrottle", False):
-            self.director.autothrottle_arm()
+        if has_at and not getattr(self, "_at_distrusted", False):
+            self.director.airspeed_hold(True)
+            if not getattr(state, "autothrottle", False):
+                self.director.autothrottle_arm()
         self.director.vs_hold(False)
         self.state.ap_alt_mode = True
         self.state.ap_speed_mode = True

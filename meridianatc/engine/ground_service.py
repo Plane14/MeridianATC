@@ -146,24 +146,30 @@ class GroundServiceMixin:
         self._ask_for_ground(ident)
 
     def _ask_for_ground(self, ident: str) -> None:
+        ident = (ident or "").upper()
         if not ident or ident in self._ground_asked:
             return
-        if not self.state.connected:
+        state_snap = self.state
+        if not state_snap.connected:
             return
         # Whichever simulator is asked, it is asked its own way: the
         # facility API on SimConnect, the apt.dat scenery is loaded from
         # on X-Plane.
-        source = capabilities(self.state.source)
-        if source.facilities:
+        cap = capabilities(state_snap.source)
+        sysroot = ""
+        if cap.facilities:
             reader = self.simground
-        elif self.state.source == "xplane":
-            sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "")
-            if sysroot and self.xpground is not None:
+        elif state_snap.source == "xplane":
+            if self.xpground is None:
+                return
+            sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "") or ""
+            if sysroot:
                 self.xpground.set_root(sysroot)
             reader = self.xpground
         else:
             return
         self._ground_asked.add(ident)
+        gen = getattr(self, "_source_gen", 0)
 
         def read() -> None:
             try:
@@ -171,6 +177,8 @@ class GroundServiceMixin:
             except Exception:
                 log.debug("could not read %s's taxiways", ident, exc_info=True)
                 found = None
+            if gen != getattr(self, "_source_gen", 0):
+                return
             if found is not None:
                 log.info("%s: %d stands and %d taxi nodes from %s",
                          ident, len(found.stands), len(found.xy),
@@ -300,12 +308,16 @@ class GroundServiceMixin:
         none of it should stall the controller's loop. The answer lands
         in ``brain.terminal_procedures`` for the First Officer.
         """
+        ident = (ident or "").upper()
         if not ident or ident in self._procedures_asked:
             return
+        state_snap = self.state
         procedures_reader, _ = self._procedure_sources()
-        if procedures_reader is None or not self.state.connected:
+        if procedures_reader is None or not state_snap.connected:
             return
         self._procedures_asked.add(ident)
+        src_name = state_snap.source
+        gen = getattr(self, "_source_gen", 0)
 
         def read() -> None:
             try:
@@ -314,11 +326,13 @@ class GroundServiceMixin:
                 log.debug("could not read %s's procedures", ident,
                           exc_info=True)
                 return
+            if gen != getattr(self, "_source_gen", 0):
+                return
             if found is not None:
                 self.brain.terminal_procedures[ident] = found
                 log.info("%s: terminal procedures from %s: "
                          "%d departures, %d arrivals",
-                         ident, self.state.source,
+                         ident, src_name,
                          len(found.departures), len(found.arrivals))
 
         if hasattr(self, "_submit_io"):
@@ -328,71 +342,68 @@ class GroundServiceMixin:
                              daemon=True).start()
 
     def _ask_for_approaches(self, ident: str) -> None:
+        ident = (ident or "").upper()
         # Said whether or not the simulator can be asked: without it, the
         # row says the cache or the database is what is being used.
         self.say_runway_source(ident)
         self._ask_for_terminal_procedures(ident)
         if not ident or ident in self._approaches_asked:
             return
+        state_snap = self.state
         _, approaches_reader = self._procedure_sources()
-        if approaches_reader is None or not self.state.connected:
+        if approaches_reader is None or not state_snap.connected:
             return
         self._approaches_asked.add(ident)
+        use_facilities = capabilities(state_snap.source).facilities
+        runways_reader = self.simrunways if use_facilities else self.xpground
+        sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "") or ""
+        gen = getattr(self, "_source_gen", 0)
 
         def read() -> None:
+            found = None
             try:
                 found = approaches_reader.approaches(ident)
             except Exception:
                 log.debug("could not read %s's approaches", ident, exc_info=True)
+            if gen != getattr(self, "_source_gen", 0):
                 return
             if found is not None:
                 log.info("%s: approaches from the simulator: %s", ident,
                          {rw: sorted(kinds) for rw, kinds in found.by_runway.items()})
                 self.brain.approach_data[ident] = found
-                # Any ATIS already issued for the field named the ILS; the
-                # next one is re-issued on what is really there. Marked here
-                # and done by atis_for on the engine's own thread: walking
-                # the table from this worker raced the engine adding to it.
                 with self._atis_lock:
                     self._atis_stale.add(ident)
-            # The runways themselves, and from the same answer each one's
-            # pattern altitude: the scenery's are the ones the aeroplane
-            # rolls on, so from here they are the field's. SimConnect asks
-            # the facilities API; X-Plane's equivalent is the apt.dat the
-            # scenery packs carry.
-            runways_reader = self.simrunways \
-                if capabilities(self.state.source).facilities \
-                else self.xpground
-            if runways_reader is self.xpground and self.xpground is not None:
-                sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "")
-                if sysroot:
-                    self.xpground.set_root(sysroot)
+            if runways_reader is None:
+                return
+            if runways_reader is self.xpground and sysroot:
+                self.xpground.set_root(sysroot)
             try:
                 runways = runways_reader.for_airport(ident)
                 patterns = runways_reader.patterns(ident)
             except Exception:
                 log.debug("could not read %s's runways", ident, exc_info=True)
                 return
+            if gen != getattr(self, "_source_gen", 0):
+                return
             if runways:
                 from ..integrations.runways import LOCALIZER_KINDS, with_ils_kinds
 
-                if capabilities(self.state.source).facilities:
-                    # Which end's navaid is a localizer and which a VOR, from
-                    # the approaches read just above.
+                if use_facilities:
                     runways = with_ils_kinds(runways, found)
                 else:
-                    # The apt.dat ends have no navaid idents, so only the
-                    # approaches can say an end has a localizer at all.
                     from dataclasses import replace
                     kinds = getattr(found, "by_runway", {}) or {}
+                    def _kind(end_name: str) -> str:
+                        end_kinds = kinds.get(normalize_runway(end_name), set())
+                        if "ILS" in end_kinds:
+                            return "ILS"
+                        if end_kinds & LOCALIZER_KINDS:
+                            return "LOC"
+                        return ""
                     runways = tuple(
                         replace(rw,
-                                le_ils_kind="ILS" if kinds.get(
-                                    normalize_runway(rw.le_ident), set())
-                                & LOCALIZER_KINDS else "",
-                                he_ils_kind="ILS" if kinds.get(
-                                    normalize_runway(rw.he_ident), set())
-                                & LOCALIZER_KINDS else "")
+                                le_ils_kind=_kind(rw.le_ident),
+                                he_ils_kind=_kind(rw.he_ident))
                         for rw in runways)
                 self.navdb.set_sim_runways(ident, runways)
                 cache = getattr(self, "runway_cache", None)
@@ -705,7 +716,7 @@ class GroundServiceMixin:
             return
         if (previous.on_ground and not state.on_ground and not rolling_out) \
                 or (rolling_out and session.roll_air_ticks >= 2):
-            if session.phase.outbound:
+            if session.phase.outbound or session.phase in (Phase.PARKED, Phase.LANDED):
                 session.phase = Phase.DEPARTURE
             # The clearance was for this departure and is now spent. Leaving
             # it set meant a circuit could be flown all day on one clearance.

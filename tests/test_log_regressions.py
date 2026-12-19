@@ -5816,8 +5816,9 @@ def test_an_approved_push_calls_the_sim_tug_when_the_ramp_is_silent():
     engine.gsx = SimpleNamespace(start_pushback=lambda: "")
     engine._start_pushback()
     assert pushed == [1]
-    # GSX off entirely: same tug.
+    # GSX off entirely: same tug (reset cooldown for the second scenario).
     pushed.clear()
+    engine._pushback_dispatched_at = -1e9
     engine.config.gsx.enabled = False
     engine._start_pushback()
     assert pushed == [1]
@@ -7959,7 +7960,10 @@ def test_pushback_direction_is_nose_referenced_in_both_simulators():
     commands = []
     xp._command = lambda command: commands.append(command) or True
     assert xp.pushback(direction="nose_left")
+    assert not xp.pushback(direction="nose_right")
+    xp._pushback_asked_at = -1e9
     assert xp.pushback(direction="nose_right")
+    xp._pushback_asked_at = -1e9
     assert xp.pushback()
     assert commands == [
         "sim/ground_ops/pushback_left",

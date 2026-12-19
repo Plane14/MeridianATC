@@ -59,8 +59,9 @@ Json FmsEntries(int count, int displayed, int destination,
         XPLMNavType type = xplm_Nav_Unknown; char id[256]{};
         int altitude = 0; float lat = 0, lon = 0;
         entryInfo(i, &type, id, &altitude, &lat, &lon);
+        id[sizeof(id) - 1] = '\0';
         entries.push_back({{"i", i}, {"t", static_cast<int>(type)},
-            {"id", id}, {"alt", altitude}, {"lat", lat}, {"lon", lon},
+            {"id", SanitizeUtf8(id)}, {"alt", altitude}, {"lat", lat}, {"lon", lon},
             {"active", i == destination}, {"shown", i == displayed}});
     }
     return entries;
@@ -101,11 +102,17 @@ Json FmsPlan() {
 }
 
 void AnswerMetar(const std::string& icao, Udp& udp, const sockaddr_in& to) {
-    XPLMFixedString150_t metar{};
-    XPLMGetMETARForAirport(icao.c_str(), &metar);
-    metar.buffer[sizeof(metar.buffer) - 1] = '\0';
-    Json reply = {{"v", 1}, {"t", "metar"}, {"icao", icao},
-                  {"metar", std::string(metar.buffer)}};
+    using GetMetarFn = void (*)(const char*, XPLMFixedString150_t*);
+    static GetMetarFn getMetar = reinterpret_cast<GetMetarFn>(
+        XPLMFindSymbol("XPLMGetMETARForAirport"));
+    std::string text;
+    if (getMetar) {
+        XPLMFixedString150_t metar{};
+        getMetar(icao.c_str(), &metar);
+        metar.buffer[sizeof(metar.buffer) - 1] = '\0';
+        text = SanitizeUtf8(metar.buffer);
+    }
+    Json reply = {{"v", 1}, {"t", "metar"}, {"icao", icao}, {"metar", text}};
     udp.Send(reply.dump(), to);
 }
 
@@ -151,7 +158,7 @@ void HandleWeatherAt(const WeatherQuery& query, Udp& udp, const sockaddr_in& to)
         {"v", 2},
         {"t", "weather_at"},
         {"id", query.id},
-        {"ok", true},
+        {"ok", detailed != 0},
         {"detailed", detailed != 0},
         {"temp_c", info.temperature_alt},
         {"dewp_c", info.dewpoint_alt},
@@ -180,8 +187,6 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
     if (op.op == "pushback_plan") {
         if (TryCommand("BetterPushback/start_planner")) {
             ok = true; via = "betterpushback";
-        } else if (TryCommand(nativePushbackCmd())) {
-            ok = true; via = "xplane";
         }
     } else if (op.op == "pushback_start") {
         XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
@@ -194,20 +199,21 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         } else if (bpPresent && TryCommand("BetterPushback/connect_first")) {
             ok = true; via = "betterpushback";
         }
-        // Whatever answered above is given its grace to attach; if the
-        // tug never comes -- the 12.4 beta regression -- the plugin
-        // drives the push itself. A beta whose service works again is
-        // detected inside and the plugin stands down.
-        PushbackStart(op.direction == "nose_left",
-                      op.direction == "nose_right");
+        // Never hijack BetterPushback with the plugin fallback override.
+        if (via != "betterpushback") {
+            PushbackStart(op.direction == "nose_left",
+                          op.direction == "nose_right");
+        }
     } else if (op.op == "pushback_stop") {
         XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
         const bool bpReady = bpConnected && XPLMGetDatai(bpConnected) != 0;
-        if (bpReady && TryCommand("BetterPushback/stop_planner")) {
+        if (bpReady && (TryCommand("BetterPushback/disconnect")
+                        || TryCommand("BetterPushback/stop_planner"))) {
             ok = true; via = "betterpushback";
         } else if (TryCommand("sim/ground_ops/pushback_stop")) {
             ok = true; via = "xplane";
-        } else if (TryCommand("BetterPushback/stop_planner")) {
+        } else if (TryCommand("BetterPushback/disconnect")
+                   || TryCommand("BetterPushback/stop_planner")) {
             ok = true; via = "betterpushback";
         }
         PushbackStop();

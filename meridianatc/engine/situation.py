@@ -3,6 +3,7 @@ from __future__ import annotations
 from ._shared import (
     Station,
     XPlaneTraffic,
+    capabilities,
     log,
     time,
     timed,
@@ -117,11 +118,6 @@ class SituationMixin:
         self._trace_state_parameters(state, session)
         if session is None:
             return
-        # Every watcher below reads the debounced on-ground flag: the raw one
-        # flickers on a hard landing, and each flicker was a takeoff and a
-        # touchdown. ``self.state`` keeps the raw reading for the panel.
-        previous, state = self._debounced_ground(previous, state)
-
         # Nothing is happening in the aeroplane.
         #
         # While the simulator is paused or the user is in its menus, every
@@ -164,6 +160,10 @@ class SituationMixin:
             if held is not None:
                 held.hold_off()
             return
+        # Every watcher below reads the debounced on-ground flag: the raw one
+        # flickers on a hard landing, and each flicker was a takeoff and a
+        # touchdown. ``self.state`` keeps the raw reading for the panel.
+        previous, state = self._debounced_ground(previous, state)
         if self._was_paused or self._was_stalled:
             self._was_paused = False
             if getattr(self, "_paused_said", True):
@@ -177,7 +177,9 @@ class SituationMixin:
                 # window starts over from now rather than counting the
                 # stall against it.
                 now = time.monotonic()
-                for writer in (self.simtraffic, self.simvehicles):
+                for writer in (self.simtraffic, self.simvehicles,
+                               self.simdoors, self.simsystems,
+                               self.servicepoints):
                     stall_ended = getattr(writer, "stall_ended", None)
                     if stall_ended is not None:
                         stall_ended(now)
@@ -255,7 +257,7 @@ class SituationMixin:
 
         # What the tug and the jetway are doing, so the controller does not
         # clear an aeroplane to move that is bolted to the stand.
-        if self.config.gsx.enabled:
+        if self.config.gsx.enabled and capabilities(state.source).supports_gsx:
             with timed("tick.gsx", warn_over_ms=500):
                 self.gsx.poll(state)
             for line in (self.gsx.changed(), self.gsx.notice()):
@@ -391,6 +393,16 @@ class SituationMixin:
             self.traffic.observed_count = 0
             self.traffic.pending.clear()
             self._traffic_queue.clear()
+            self._exchanges.clear()
+            self._held_reply = None
+            if getattr(self, "centre_traffic", None) is not None:
+                self.centre_traffic = None
             self.simtraffic.sync([])
             self.simvehicles.sync([])
+            if getattr(self, "simdoors", None) is not None:
+                self.simdoors.sync({}, time.monotonic())
+        # Keep pilot visual taxi guidance active even when AI traffic is off.
+        if not self.config.traffic.enabled:
+            self._follow_me_car()
+            self._taxi_route_overlay()
 

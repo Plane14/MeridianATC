@@ -117,8 +117,12 @@ def _scan_index(path: Path) -> dict[str, tuple[int, int]]:
         for raw in handle:
             if raw.startswith(b"1 ") or raw == b"1\n" or raw == b"1\r\n":
                 fields = raw.split(None, 5)
-                if len(fields) >= 5 and fields[1].lstrip(b"-").isdigit() \
-                        and 3 <= len(fields[4]) <= 6:
+                if len(fields) >= 5 and 3 <= len(fields[4]) <= 7:
+                    try:
+                        float(fields[1])
+                    except ValueError:
+                        offset = handle.tell()
+                        continue
                     icao = fields[4].decode("ascii", "ignore").upper()
                     if icao not in found:
                         found[icao] = offset
@@ -246,7 +250,8 @@ def _parse_block(text: str) -> _AirportBlock:
                 block.edges.append((int(fields[1]), int(fields[2]),
                                     fields[3].lower() == "twoway", name))
                 last_edge = len(block.edges) - 1
-            elif code == "1204" and last_edge >= 0:
+            elif code == "1204" and last_edge >= 0 \
+                    and len(fields) >= 2 and fields[1].lower() == "runway":
                 a, b, _two, _name = block.edges[last_edge]
                 block.edges[last_edge] = (a, b, _two, "runway")
             elif code == "1206" and len(fields) >= 3:
@@ -414,46 +419,56 @@ class XPlaneGround:
         packs are lying there, global airports last -- the airport the
         simulator loaded is still the likeliest one found.
         """
-        if self._packs is not None:
-            return self._packs
-        files: list[Path] = []
-        seen: set[Path] = set()
-        for root in self._roots:
-            ini = root / "Custom Scenery" / "scenery_packs.ini"
-            ordered: list[Path] = []
-            try:
-                for raw in ini.read_text(encoding="utf-8",
-                                         errors="replace").splitlines():
-                    line = raw.strip()
-                    if not line.startswith("SCENERY_PACK "):
-                        continue
-                    entry = line[len("SCENERY_PACK "):].strip()
-                    if not entry or entry.startswith("DISABLED"):
-                        continue
-                    if entry == "*GLOBAL_AIRPORTS*":
-                        folder = root / "Global Scenery" / "Global Airports"
-                    else:
-                        folder = Path(entry)
-                        if not folder.is_absolute():
-                            folder = root / folder
-                    ordered.append(folder / "Earth nav data" / "apt.dat")
-            except OSError:
-                pass
-            if not ordered:
-                custom = root / "Custom Scenery"
+        with self._io_lock:
+            if self._packs is not None:
+                return self._packs
+            files: list[Path] = []
+            seen: set[Path] = set()
+            seen_roots: set[str] = set()
+            for root in self._roots:
+                rkey = str(root).casefold()
+                if rkey in seen_roots:
+                    continue
+                seen_roots.add(rkey)
+                ini = root / "Custom Scenery" / "scenery_packs.ini"
+                ordered: list[Path] = []
+                saw_global = False
                 try:
-                    ordered = sorted(custom.glob("*/Earth nav data/apt.dat"))
-                    ordered.append(root / "Global Scenery" /
-                                   "Global Airports" /
-                                   "Earth nav data" / "apt.dat")
+                    for raw in ini.read_text(encoding="utf-8",
+                                             errors="replace").splitlines():
+                        line = raw.strip()
+                        if not line.startswith("SCENERY_PACK "):
+                            continue
+                        entry = line[len("SCENERY_PACK "):].strip()
+                        if not entry or entry.startswith("DISABLED"):
+                            continue
+                        if entry == "*GLOBAL_AIRPORTS*":
+                            folder = root / "Global Scenery" / "Global Airports"
+                            saw_global = True
+                        else:
+                            folder = Path(entry)
+                            if not folder.is_absolute():
+                                folder = root / folder
+                        ordered.append(folder / "Earth nav data" / "apt.dat")
                 except OSError:
                     pass
-            for path in ordered:
-                if path not in seen and path.is_file():
-                    seen.add(path)
-                    files.append(path)
-        self._packs = files
-        return files
+                global_apt = (root / "Global Scenery" / "Global Airports"
+                              / "Earth nav data" / "apt.dat")
+                if not ordered:
+                    custom = root / "Custom Scenery"
+                    try:
+                        ordered = sorted(custom.glob("*/Earth nav data/apt.dat"))
+                        ordered.append(global_apt)
+                    except OSError:
+                        pass
+                elif not saw_global:
+                    ordered.append(global_apt)
+                for path in ordered:
+                    if path not in seen and path.is_file():
+                        seen.add(path)
+                        files.append(path)
+            self._packs = files
+            return files
 
     def _index_for(self, path: Path) -> dict[str, tuple[int, int]]:
         """The file's airports by byte offset, from cache or one scan."""
@@ -463,7 +478,7 @@ class XPlaneGround:
             index: dict[str, tuple[int, int]] = {}
             try:
                 stat = path.stat()
-                stamp = (stat.st_mtime_ns, stat.st_size)
+                stamp = [stat.st_mtime_ns, stat.st_size]
                 disk = _index_path(path)
                 try:
                     cached = json.loads(disk.read_text("utf-8"))
@@ -497,10 +512,11 @@ class XPlaneGround:
         ident = (ident or "").strip().upper()
         if not ident:
             return None
-        if ident in self._cache:
-            return self._cache[ident]
-        found = self._find(ident)
-        self._cache[ident] = found
+        with self._io_lock:
+            if ident in self._cache:
+                return self._cache[ident]
+            found = self._find(ident)
+            self._cache[ident] = found
         if found is not None:
             log.info("%s: %d stands and %d taxi nodes from apt.dat",
                      ident, len(found.stands), len(found.xy))
@@ -562,7 +578,8 @@ class XPlaneGround:
         cos = math.cos(math.radians(lat0))
 
         def xy(lat: float, lon: float) -> tuple[float, float]:
-            return (math.radians(lon - lon0) * EARTH_M * cos,
+            dlon = (lon - lon0 + 180.0) % 360.0 - 180.0
+            return (math.radians(dlon) * EARTH_M * cos,
                     math.radians(lat - lat0) * EARTH_M)
 
         order = sorted(block.nodes)
@@ -595,7 +612,7 @@ class XPlaneGround:
             if a_id not in index or b_id not in index:
                 continue
             paths.append((PATH_ROAD, 0.0, 0, 0, index[a_id], index[b_id],
-                          0))
+                          name_index("")))
 
         parkings = []
         stand_xy: list[tuple[float, float]] = []
@@ -731,40 +748,49 @@ class XPlaneFixes:
                               else [Path(r) for r in roots])
         except Exception:
             log.debug("could not list X-Plane installs", exc_info=True)
-        self._roots = candidates
-        self._fixes: dict[str, list[tuple[float, float, int]]] | None = None
+        seen: set[str] = set()
+        self._roots = []
+        for cand in candidates:
+            key = str(cand).casefold()
+            if key not in seen:
+                seen.add(key)
+                self._roots.append(cand)
+        self._lock = threading.RLock()
+        self._fixes: dict[str, list[tuple[float, float, int, str]]] | None = None
 
     def _load(self) -> None:
-        if self._fixes is not None:
-            return
-        found: dict[str, list[tuple[float, float, int]]] = {}
-        # Custom Data (priority 0) strictly takes precedence over Resources/default data (priority 1).
-        for root in self._roots:
-            for priority, path in (
-                    (0, root / "Custom Data" / "earth_fix.dat"),
-                    (1, root / "Resources" / "default data" / "earth_fix.dat")):
-                try:
-                    text = path.read_text(encoding="utf-8",
-                                          errors="replace")
-                except OSError:
-                    continue
-                for line in text.splitlines():
-                    fields = line.split()
-                    # XP11/XP12 earth_fix.dat: "lat lon IDENT terminal
-                    # region numeric-id [name]" -- six fields minimum,
-                    # the same shape cifp.py's index reads.
-                    if len(fields) < 3:
-                        continue
+        with self._lock:
+            if self._fixes is not None:
+                return
+            found: dict[str, list[tuple[float, float, int, str]]] = {}
+            # Custom Data (priority 0) strictly takes precedence over Resources/default data (priority 1).
+            for root in self._roots:
+                for priority, path in (
+                        (0, root / "Custom Data" / "earth_fix.dat"),
+                        (1, root / "Resources" / "default data" / "earth_fix.dat")):
                     try:
-                        lat, lon = float(fields[0]), float(fields[1])
-                    except ValueError:
+                        text = path.read_text(encoding="utf-8",
+                                              errors="replace")
+                    except OSError:
                         continue
-                    if -90 <= lat <= 90 and -180 <= lon <= 180:
-                        found.setdefault(fields[2].upper(), []).append(
-                            (lat, lon, priority))
-        for entries in found.values():
-            entries.sort(key=lambda item: item[2])
-        self._fixes = found
+                    for line in text.splitlines():
+                        fields = line.split()
+                        # XP11/XP12 earth_fix.dat: "lat lon IDENT terminal
+                        # region numeric-id [name]" -- six fields minimum,
+                        # the same shape cifp.py's index reads.
+                        if len(fields) < 3:
+                            continue
+                        try:
+                            lat, lon = float(fields[0]), float(fields[1])
+                        except ValueError:
+                            continue
+                        if -90 <= lat <= 90 and -180 <= lon <= 180:
+                            reg = fields[4].upper() if len(fields) >= 5 else ""
+                            found.setdefault(fields[2].upper(), []).append(
+                                (lat, lon, priority, reg))
+            for entries in found.values():
+                entries.sort(key=lambda item: item[2])
+            self._fixes = found
 
     def __call__(self, ident: str, region: str = "", kind: str = "",
                  near: tuple[float, float] | None = None):
@@ -775,19 +801,28 @@ class XPlaneFixes:
         be the one it finds.
         """
         ident = (ident or "").strip().upper()
+        region = (region or "").strip().upper()
         if not ident or kind not in ("", "wpt"):
             return None
         self._load()
         candidates = self._fixes.get(ident) if self._fixes else None
         if not candidates:
             return None
-        # Prefer highest-priority source (Custom Data); break ties by proximity if given.
+        # Prefer highest-priority source (Custom Data); honor region and break ties by proximity.
         top_priority = candidates[0][2]
         top = [c for c in candidates if c[2] == top_priority]
+        if region:
+            regional = [c for c in top if c[3] == region]
+            if regional:
+                top = regional
         if near is not None and len(top) > 1:
             nlat, nlon = near
             cos_lat = math.cos(math.radians(nlat))
-            best = min(top, key=lambda c: (c[0] - nlat) ** 2 + ((c[1] - nlon) * cos_lat) ** 2)
+            best = min(
+                top,
+                key=lambda c: (c[0] - nlat) ** 2
+                + ((((c[1] - nlon + 180.0) % 360.0) - 180.0) * cos_lat) ** 2,
+            )
             return (best[0], best[1])
         return (top[0][0], top[0][1])
 

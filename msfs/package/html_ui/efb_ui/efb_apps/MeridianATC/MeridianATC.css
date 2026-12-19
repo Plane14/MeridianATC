@@ -30,8 +30,12 @@ html, body {
   background: rgba(255, 255, 255, 0.08);
   font-size: 11px;
   font-weight: 700;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .efb-pill.is-on { background: rgba(56, 189, 248, 0.22); color: #7dd3fc; }
+.efb-pill.is-err { background: rgba(242, 104, 92, 0.22); color: #f87171; }
+.efb-fo-btn { cursor: pointer; }
 .efb-columns { flex: 1 1 auto; display: flex; min-height: 0; }
 .efb-col { display: flex; flex-direction: column; min-height: 0; }
 .efb-col-left { width: 38%; padding-right: 12px; }
@@ -59,6 +63,8 @@ html, body {
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .efb-btn:hover { background: rgba(255, 255, 255, 0.16); }
 .efb-btn-primary { background: #2563eb; border-color: #3b82f6; }
@@ -90,6 +96,8 @@ html, body {
 .efb-msg { margin-bottom: 8px; padding: 8px 10px; border-radius: 10px; font-size: 13px; }
 .efb-msg-atc { background: rgba(255, 255, 255, 0.06); }
 .efb-msg-pilot { background: rgba(37, 99, 235, 0.28); text-align: right; }
+.efb-msg-crew { background: rgba(94, 234, 212, 0.12); }
+.efb-msg-traffic { background: transparent; color: #94a3b8; font-size: 11px; padding: 3px 6px; text-align: center; }
 .efb-msg-who { font-size: 10px; font-weight: 800; color: #94a3b8; margin-bottom: 2px; }
 .efb-replies { display: flex; flex-wrap: wrap; margin-bottom: 8px; }
 .efb-reply {
@@ -100,6 +108,8 @@ html, body {
   background: rgba(255, 255, 255, 0.06);
   font-size: 12px;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .efb-compose { display: flex; align-items: center; }
 .efb-input {

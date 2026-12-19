@@ -147,26 +147,31 @@ void Claiming() {
                                {"ac", Json::array({Aircraft()})}}.dump());
     auto traffic0 = traffic5; traffic0.seq = 0;
     Check(session.Apply(traffic5, 0, 1), "first engine claims");
-    // A restarted engine announces itself with hello from a new port; the
-    // claim hands it the session at once -- its seq restarts from zero
-    // and the old owner's packets stop landing.
-    session.Claim(2, 1);
-    Check(session.Connected(1), "claim connects the new owner");
-    Check(session.Apply(traffic0, 1, 2) && session.snapshot.size() == 1,
+    // A foreign claim inside the 3.0 s keepalive window is refused.
+    Check(!session.Claim(9, 2.5), "foreign claim inside grace window refused");
+    // A restarted engine announces itself after the old owner goes quiet
+    // (past 3.0 s): claim hands it the session and resets sequence.
+    Check(session.Claim(2, 3.1), "claim succeeds after grace window");
+    Check(session.Connected(3.1), "claim connects the new owner");
+    Check(session.Apply(traffic0, 3.1, 2) && session.snapshot.size() == 1,
           "restarted sequence accepted after claim");
-    Check(!session.Apply(traffic5, 1, 1), "old owner rejected after claim");
+    Check(!session.Apply(traffic5, 3.1, 1), "old owner rejected after claim");
     // The owner's own hello is a no-op: it must not clear its snapshot.
-    session.Claim(2, 2);
+    session.Claim(2, 3.5);
     Check(session.snapshot.size() == 1, "owner claim is a no-op");
     // A status probe's hello while the owner is still sending is not a
     // takeover: the snapshot and the ownership both stay.
     auto traffic6 = traffic5; traffic6.seq = 6;
     auto traffic7 = traffic5; traffic7.seq = 7;
-    Check(session.Apply(traffic6, 2.0, 2), "owner's traffic still lands");
-    session.Claim(3, 2.1);
-    Check(session.Apply(traffic7, 2.2, 2) && session.snapshot.size() == 1,
+    Check(session.Apply(traffic6, 4.0, 2), "owner's traffic still lands");
+    Check(!session.Claim(3, 4.1), "probe's claim refused");
+    Check(session.Apply(traffic7, 4.2, 2) && session.snapshot.size() == 1,
           "live owner survives a probe's claim");
-    Check(!session.Apply(traffic7, 2.3, 3), "probe's traffic still refused");
+    Check(!session.Apply(traffic7, 4.3, 3), "probe's traffic still refused");
+    // Native lease expires independently of CSL traffic.
+    session.TouchNative(2, 5.0);
+    Check(!session.ExpireNative(14.9) && session.ExpireNative(15.0),
+          "native lease expires after 10 s");
 }
 void Movement() {
     auto a = Parse(Json{{"v", 1}, {"t", "traffic"}, {"seq", 1}, {"ac", Json::array({Aircraft()})}}.dump()).aircraft.begin()->second;

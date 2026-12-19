@@ -34,6 +34,7 @@ import logging
 import os
 import re
 import string
+import struct
 import threading
 import time
 from dataclasses import dataclass
@@ -183,16 +184,31 @@ def _discover_simconnect_paths() -> list[str]:
     return discovered
 
 
+_FIND_LOCK = threading.Lock()
+_FIND_CACHE: dict[str, Path | None] = {}
+
+
+def invalidate_simconnect_cache() -> None:
+    """Clear cached SimConnect.dll discovery results."""
+    with _FIND_LOCK:
+        _FIND_CACHE.clear()
+
+
 def find_simconnect(extra: str = "") -> Path | None:
     """A SimConnect library that can answer facility questions, if there is one.
 
     ``extra`` is tried first, so a pilot with the library somewhere unusual can
     say where in the config rather than being told it is missing.
     """
+    cache_key = os.path.expandvars(extra or "")
+    with _FIND_LOCK:
+        if cache_key in _FIND_CACHE:
+            return _FIND_CACHE[cache_key]
     candidates = [extra] if extra else []
     candidates += list(SEARCH)
     candidates += _discover_simconnect_paths()
     seen = set()
+    found: Path | None = None
     for candidate in candidates:
         if not candidate or candidate in seen:
             continue
@@ -205,8 +221,11 @@ def find_simconnect(extra: str = "") -> Path | None:
             getattr(library, NEEDS)
         except (OSError, AttributeError):
             continue
-        return path
-    return None
+        found = path
+        break
+    with _FIND_LOCK:
+        _FIND_CACHE[cache_key] = found
+    return found
 
 
 class SimFacilities:
@@ -221,6 +240,8 @@ class SimFacilities:
         self._dll = None
         self._handle = None
         self._cache: dict[str, list[Frequency]] = {}
+        self._retry_at: dict[str, float] = {}
+        self._next_req_id = _REQ_ID
         self._failed = False
         self._ask_lock = threading.Lock()
 
@@ -230,60 +251,61 @@ class SimFacilities:
 
     def open(self) -> bool:
         """Find a library, connect, and describe the shape we want back."""
-        if self.available:
-            return True
-        found = find_simconnect(self.dll_path)
-        if found is None:
-            log.info("no SimConnect library with the facility API; "
-                     "the published frequencies will be used")
-            return False
-        try:
-            dll = ctypes.WinDLL(str(found))
-            dll.SimConnect_Open.argtypes = [
-                ctypes.POINTER(w.HANDLE), ctypes.c_char_p, w.HWND,
-                w.DWORD, w.HANDLE, w.DWORD]
-            dll.SimConnect_AddToFacilityDefinition.argtypes = [
-                w.HANDLE, w.DWORD, ctypes.c_char_p]
-            dll.SimConnect_RequestFacilityData.argtypes = [
-                w.HANDLE, w.DWORD, w.DWORD, ctypes.c_char_p, ctypes.c_char_p]
-            dll.SimConnect_GetNextDispatch.argtypes = [
-                w.HANDLE, ctypes.POINTER(ctypes.POINTER(_Recv)),
-                ctypes.POINTER(w.DWORD)]
-            dll.SimConnect_Close.argtypes = [w.HANDLE]
+        with self._ask_lock:
+            if self.available:
+                return True
+            found = find_simconnect(self.dll_path)
+            if found is None:
+                log.info("no SimConnect library with the facility API; "
+                         "the published frequencies will be used")
+                return False
+            try:
+                dll = ctypes.WinDLL(str(found))
+                dll.SimConnect_Open.argtypes = [
+                    ctypes.POINTER(w.HANDLE), ctypes.c_char_p, w.HWND,
+                    w.DWORD, w.HANDLE, w.DWORD]
+                dll.SimConnect_AddToFacilityDefinition.argtypes = [
+                    w.HANDLE, w.DWORD, ctypes.c_char_p]
+                dll.SimConnect_RequestFacilityData.argtypes = [
+                    w.HANDLE, w.DWORD, w.DWORD, ctypes.c_char_p, ctypes.c_char_p]
+                dll.SimConnect_GetNextDispatch.argtypes = [
+                    w.HANDLE, ctypes.POINTER(ctypes.POINTER(_Recv)),
+                    ctypes.POINTER(w.DWORD)]
+                dll.SimConnect_Close.argtypes = [w.HANDLE]
 
-            handle = w.HANDLE()
-            if dll.SimConnect_Open(ctypes.byref(handle), b"MeridianATC facilities",
-                                   None, 0, None, 0) != 0:
+                handle = w.HANDLE()
+                if dll.SimConnect_Open(ctypes.byref(handle), b"MeridianATC facilities",
+                                       None, 0, None, 0) != 0:
+                    return False
+
+                for field in (b"OPEN AIRPORT", b"OPEN FREQUENCY", b"TYPE",
+                              b"FREQUENCY", b"NAME", b"CLOSE FREQUENCY",
+                              b"CLOSE AIRPORT"):
+                    if dll.SimConnect_AddToFacilityDefinition(
+                            handle, _DEF_ID, field) != 0:
+                        dll.SimConnect_Close(handle)
+                        log.info("the simulator would not accept the facility "
+                                 "definition")
+                        return False
+            except Exception:
+                log.info("could not open a facility connection", exc_info=True)
                 return False
 
-            # Every frequency on the airport: what kind it is, what it is, and
-            # what the simulator calls it.
-            for field in (b"OPEN AIRPORT", b"OPEN FREQUENCY", b"TYPE",
-                          b"FREQUENCY", b"NAME", b"CLOSE FREQUENCY",
-                          b"CLOSE AIRPORT"):
-                if dll.SimConnect_AddToFacilityDefinition(
-                        handle, _DEF_ID, field) != 0:
-                    dll.SimConnect_Close(handle)
-                    log.info("the simulator would not accept the facility "
-                             "definition")
-                    return False
-        except Exception:
-            log.info("could not open a facility connection", exc_info=True)
-            return False
-
-        self._dll = dll
-        self._handle = handle
-        return True
+            self._dll = dll
+            self._handle = handle
+            self._failed = False
+            return True
 
     def close(self) -> None:
-        if self._dll is not None and self._handle is not None:
-            try:
-                self._dll.SimConnect_Close(self._handle)
-            except Exception:
-                log.debug("closing the facility connection raised",
-                          exc_info=True)
-        self._dll = self._handle = None
-        self._failed = False
+        with self._ask_lock:
+            if self._dll is not None and self._handle is not None:
+                try:
+                    self._dll.SimConnect_Close(self._handle)
+                except Exception:
+                    log.debug("closing the facility connection raised",
+                              exc_info=True)
+            self._dll = self._handle = None
+            self._failed = False
 
     def frequencies(self, icao: str) -> list[Frequency]:
         """Every frequency the simulator has at this airport.
@@ -297,27 +319,34 @@ class SimFacilities:
         with self._ask_lock:
             if icao in self._cache:
                 return self._cache[icao]
-            if not self.available:
+            if not self.available or time.monotonic() < self._retry_at.get(icao, 0.0):
                 return []
 
             try:
-                found = self._ask(icao)
+                found, complete = self._ask(icao)
             except Exception:
                 log.info("asking the simulator about %s raised", icao,
                          exc_info=True)
                 self._failed = True
                 return []
-            self._cache[icao] = found
+            if complete:
+                self._cache[icao] = found
+                self._retry_at.pop(icao, None)
+            else:
+                self._retry_at[icao] = time.monotonic() + 30.0
             return found
 
-    def _ask(self, icao: str) -> list[Frequency]:
+    def _ask(self, icao: str) -> tuple[list[Frequency], bool]:
         dll, handle = self._dll, self._handle
+        self._next_req_id += 1
+        req_id = self._next_req_id
         if dll.SimConnect_RequestFacilityData(
-                handle, _DEF_ID, _REQ_ID, icao.encode("ascii", "ignore"),
+                handle, _DEF_ID, req_id, icao.encode("ascii", "ignore"),
                 b"") != 0:
-            return []
+            return [], False
 
         found: list[Frequency] = []
+        complete = False
         data = ctypes.POINTER(_Recv)()
         size = w.DWORD()
         deadline = time.monotonic() + self.TIMEOUT_S
@@ -329,30 +358,34 @@ class SimFacilities:
                 continue
             which = data.contents.dwID
             if which == _RECV_FACILITY_DATA:
+                if int(data.contents.dwSize) < ctypes.sizeof(_FacilityData):
+                    continue
+                block = ctypes.cast(data, ctypes.POINTER(_FacilityData)).contents
+                if int(block.UserRequestId) != req_id:
+                    continue
                 one = self._read(data)
                 if one is not None:
                     found.append(one)
-            elif which == _RECV_FACILITY_DATA_END or which in (_RECV_EXCEPTION, _RECV_QUIT):
+            elif which == _RECV_FACILITY_DATA_END:
+                complete = True
                 break
-        return found
+            elif which == _RECV_QUIT:
+                self._failed = True
+                break
+            elif which == _RECV_EXCEPTION:
+                break
+        return found, complete
 
     @staticmethod
     def _read(data) -> Frequency | None:
-        """One frequency out of one message.
-
-        The payload is the fields in the order they were asked for: two
-        four-byte integers and then a name that runs to its terminator.
-        """
+        """One frequency out of one message."""
         block = ctypes.cast(data, ctypes.POINTER(_FacilityData)).contents
-        length = block.dwSize - ctypes.sizeof(_FacilityData)
+        length = int(block.dwSize) - ctypes.sizeof(_FacilityData)
         if length < 8:
             return None
-        payload = ctypes.cast(
-            ctypes.addressof(block) + ctypes.sizeof(_FacilityData),
-            ctypes.POINTER(ctypes.c_char))
-        raw = bytes(payload[:length])
-        kind, hertz = ctypes.cast(
-            raw, ctypes.POINTER(ctypes.c_int32 * 2)).contents[:]
+        raw = ctypes.string_at(
+            ctypes.addressof(block) + ctypes.sizeof(_FacilityData), length)
+        kind, hertz = struct.unpack("<ii", raw[:8])
         name = raw[8:].split(b"\x00")[0].decode("utf-8", "replace").strip()
         position = position_for(int(kind), name)
         if position is None or hertz <= 0:
@@ -368,6 +401,7 @@ class SimFacilities:
                 f"({len(self._cache)} airports read)")
 
 
-__all__ = ["SimFacilities", "Frequency", "find_simconnect", "POSITIONS",
+__all__ = ["SimFacilities", "Frequency", "find_simconnect",
+           "invalidate_simconnect_cache", "POSITIONS",
            "position_for",
            "SEARCH", "NEEDS"]

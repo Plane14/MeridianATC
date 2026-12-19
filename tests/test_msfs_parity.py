@@ -22,7 +22,7 @@ def _strip_comments(js_text: str) -> str:
 def test_panel_and_efb_js_css_are_coherent_gt_safe():
     for js_rel in (
         "html_ui/InGamePanels/WilcoATC/WilcoATC.js",
-        "html_ui/EFB/MeridianATC/MeridianEfb.js",
+        "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.js",
     ):
         raw = (PKG / js_rel).read_text(encoding="utf-8")
         code = _strip_comments(raw)
@@ -33,7 +33,7 @@ def test_panel_and_efb_js_css_are_coherent_gt_safe():
 
     for css_rel in (
         "html_ui/InGamePanels/WilcoATC/WilcoATC.css",
-        "html_ui/EFB/MeridianATC/MeridianEfb.css",
+        "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.css",
     ):
         css = (PKG / css_rel).read_text(encoding="utf-8")
         assert not re.search(r"(?<![a-z-])gap\s*:", css), f"Coherent-unsafe CSS gap: in {css_rel}"
@@ -44,13 +44,15 @@ def test_wasm_module_has_valid_magic_and_package_assets_exist():
     assert wasm.is_file()
     assert wasm.read_bytes()[:4] == b"\x00asm"
     assert (PKG / "InGamePanels" / "wilcoatc.spb").is_file()
-    assert (PKG / "html_ui" / "EFB" / "MeridianATC" / "efb_manifest.json").is_file()
+    assert (PKG / "html_ui" / "efb_ui" / "efb_apps" / "MeridianATC" / "efb_manifest.json").is_file()
+    assert (PKG / "html_ui" / "efb_ui" / "efb_apps" / "MeridianATC" / "MeridianATC.js").is_file()
     assert (PKG / "html_ui" / "icons" / "toolbar" / "ICON_TOOLBAR_MERIDIANATC.svg").is_file()
 
     layout = json.loads((PKG / "layout.json").read_text(encoding="utf-8"))
     entries = {e["path"]: e["size"] for e in layout["content"]}
     assert "modules/MeridianATC.wasm" in entries
-    assert "html_ui/EFB/MeridianATC/MeridianEfb.html" in entries
+    assert "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.js" in entries
+    assert "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.html" in entries
     for rel, size in entries.items():
         p = PKG / rel
         assert p.is_file(), f"missing in package: {rel}"
@@ -61,7 +63,7 @@ def test_msfs_panel_install_patches_port_and_writes_exact_layout(tmp_path):
     community = tmp_path / "Community"
     installed = msfs_panel.install(PKG, community, port=9898)
     js = (installed / "html_ui/InGamePanels/WilcoATC/WilcoATC.js").read_text(encoding="utf-8")
-    efb = (installed / "html_ui/EFB/MeridianATC/MeridianEfb.js").read_text(encoding="utf-8")
+    efb = (installed / "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.js").read_text(encoding="utf-8")
     assert "var PORT = 9898;" in js
     assert "var PORT = 9898;" in efb
     layout = json.loads((installed / "layout.json").read_text(encoding="utf-8"))

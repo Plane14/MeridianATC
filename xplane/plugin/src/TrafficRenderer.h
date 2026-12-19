@@ -78,7 +78,7 @@ class TrafficRenderer {
             if (corrLat == 0 && corrLon == 0 && corrEle == 0) return;
             const double f = 1.0 - std::exp(-dt / 1.5);
             lat += corrLat * f; corrLat *= (1.0 - f);
-            lon += corrLon * f; corrLon *= (1.0 - f);
+            lon = WrapLon(lon + corrLon * f); corrLon *= (1.0 - f);
             ele += corrEle * f; corrEle *= (1.0 - f);
         }
     };
@@ -86,7 +86,12 @@ class TrafficRenderer {
     std::map<int, NativeDrift> nativeDrift;
     std::map<int, NativeAssign> nativeRoster;
     XPLMDataRef refX[20]{}, refY[20]{}, refZ[20]{}, refPsi[20]{}, refThe[20]{}, refPhi[20]{};
+    XPLMDataRef posRefLat[20]{}, posRefLon[20]{}, posRefEl[20]{};
+    XPLMDataRef posRefPsi[20]{}, posRefPhi[20]{}, posRefThe[20]{};
+    XPLMDataRef posRefVx[20]{}, posRefVy[20]{}, posRefVz[20]{};
+    XPLMDataRef tcasModeSRef = nullptr;
     bool nativeRefsResolved = false;
+    bool acfScanned = false;
     std::vector<std::filesystem::path> acfList;
     std::map<std::string, std::vector<std::filesystem::path>> acfByIcao;
 
@@ -97,6 +102,10 @@ class TrafficRenderer {
     XPLMObjectRef followmeObject = nullptr;
     XPLMInstanceRef followmeInstance = nullptr;
     XPLMProbeRef followmeProbe = nullptr;
+    double followmeProbeAt = -1e9;
+    double followmeProbeLat = 0.0, followmeProbeLon = 0.0;
+    float followmeTerrainY = 0.0f;
+    bool followmeProbeValid = false;
     XPLMFlightLoopID retireLoop = nullptr;
 
     void ScanAcf();
@@ -120,9 +129,11 @@ public:
     void MaintainNative();
     void ApplyRoster(const std::vector<NativeAssign>& roster, bool exclusive, const Config& cfg);
     void IntegrateNative(double dt, double now);
-    void ClearNative(const Config& cfg);
+    void ClearNative(const Config& cfg, bool reenableTcas = true);
     void ReleaseNativeForReload();
     Json NativePositions();
+    size_t NativeCount() const { return nativeSlots.size(); }
+    bool NativeAcquired() const { return nativeAcquired; }
     Json StatusJson(const Session& session, const char* version, const Json& fms, double now);
     void AnswerMatch(const Packet& packet, Udp& udp, const sockaddr_in& to);
     void RetireAllAircraft();

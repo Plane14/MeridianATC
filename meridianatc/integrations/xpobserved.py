@@ -57,8 +57,8 @@ def parse_tcas_packet(packet: dict, received_at: float) -> list[ObservedTcasAirc
             lat = float(row["lat"])
             lon = float(row["lon"])
             alt_ft = float(row["alt_ft"])
-            hdg = float(row.get("hdg", 0.0)) % 360.0
-            gs = max(0.0, float(row.get("gs_kt", 0.0)))
+            raw_hdg = float(row.get("hdg", 0.0))
+            gs_raw = float(row.get("gs_kt", 0.0))
             vs = float(row.get("vs_fpm", 0.0))
         except (KeyError, TypeError, ValueError):
             continue
@@ -66,8 +66,11 @@ def parse_tcas_packet(packet: dict, received_at: float) -> list[ObservedTcasAirc
                 or not (math.isfinite(lat) and -90.0 <= lat <= 90.0)
                 or not (math.isfinite(lon) and -180.0 <= lon <= 180.0)
                 or not (math.isfinite(alt_ft) and -2000.0 <= alt_ft <= 100000.0)
-                or not math.isfinite(gs) or not math.isfinite(vs)):
+                or not math.isfinite(raw_hdg)
+                or not math.isfinite(gs_raw) or not math.isfinite(vs)):
             continue
+        hdg = raw_hdg % 360.0
+        gs = max(0.0, gs_raw)
         callsign = str(row.get("id") or f"{mode_s:06X}").strip()[:16]
         ac_type = str(row.get("type") or "").strip().upper()[:8]
         out.append(ObservedTcasAircraft(

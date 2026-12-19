@@ -22,6 +22,7 @@ whole point of having more than two:
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import time
@@ -216,6 +217,7 @@ def _simulator(config: Config) -> Check:
     source = open_source(simulator=config.sim.simulator,
                          xplane_host=config.sim.xplane_host,
                          xplane_port=config.sim.xplane_port,
+                         xplane_web_port=config.sim.xplane_web_port,
                          dll_path=config.sim.simconnect_dll)
     if isinstance(source, ManualSource):
         return Check("simulator", "Simulator", "warn",
@@ -314,10 +316,15 @@ def _xplane_plugin(config: Config) -> Check:
         return Check("xplane_plugin", "X-Plane traffic plugin", "warn",
                      "no hello response; install/enable MeridianATC-XP; see xplane/README.md")
     models = status["csl_models"]
+    native_cap = bool(status.get("native_cap"))
+    renderer = config.traffic.xplane_renderer
     detail = f"hello answered: version {status['version']}, {models} CSL models"
+    if renderer in ("native", "hybrid") and native_cap:
+        detail += f", native AI ready ({renderer})"
     if port != configured:
         detail += f"; on INI port {port}, not the configured {configured}"
-    return Check("xplane_plugin", "X-Plane traffic plugin", "ok" if models else "warn",
+    healthy = bool(models) or (renderer in ("native", "hybrid") and native_cap)
+    return Check("xplane_plugin", "X-Plane traffic plugin", "ok" if healthy else "warn",
                  detail)
 
 
@@ -332,7 +339,28 @@ def _ground(config: Config) -> Check | None:
     the ramp and one that can call the tug.
     """
     if config.sim.simulator == "xplane":
-        return Check("ground", "Ground handling", "off", "GSX is MSFS-only")
+        from .xplane_plugin import install_roots, probe, resolve_port
+
+        found_plugins: list[str] = []
+        for root in install_roots():
+            plugins_dir = root / "Resources" / "plugins"
+            for name in ("BetterPushback", "openSAM", "SAM"):
+                if (plugins_dir / name).is_dir() and name not in found_plugins:
+                    found_plugins.append(name)
+        port = config.traffic.xplane_plugin_port
+        with contextlib.suppress(Exception):
+            port = resolve_port(config.traffic.xplane_plugin_host, port)
+        status = probe(config.traffic.xplane_plugin_host, port)
+        caps = set(status.get("capabilities") or ()) if isinstance(status, dict) else set()
+        if found_plugins or "ground_op" in caps:
+            bits = []
+            if found_plugins:
+                bits.append(", ".join(found_plugins))
+            if "ground_op" in caps:
+                bits.append("plugin ground_op ready")
+            return Check("ground", "Ground handling", "ok", "; ".join(bits))
+        return Check("ground", "Ground handling", "warn",
+                     "BetterPushback/openSAM not detected; using X-Plane native pushback")
     if not config.gsx.enabled:
         return Check("ground", "Ground handling", "off", "switched off")
 
@@ -381,6 +409,7 @@ def _com1(config: Config) -> Check | None:
     source = open_source(simulator=config.sim.simulator,
                          xplane_host=config.sim.xplane_host,
                          xplane_port=config.sim.xplane_port,
+                         xplane_web_port=config.sim.xplane_web_port,
                          dll_path=config.sim.simconnect_dll)
     if isinstance(source, ManualSource):
         return None
@@ -405,8 +434,14 @@ def _frequencies(config: Config) -> Check:
     from .integrations.facilities import find_simconnect
 
     if config.sim.simulator == "xplane":
-        return Check("frequencies", "Airport frequencies", "ok",
-                     "published data -- simulator facilities are MSFS-only")
+        from .integrations.xpground import XPlaneGround
+
+        xp_ground = XPlaneGround()
+        if xp_ground.available:
+            return Check("frequencies", "Airport frequencies", "ok",
+                         "from X-Plane apt.dat (row 1050/50) with published fallback")
+        return Check("frequencies", "Airport frequencies", "warn",
+                     "published data only -- no X-Plane apt.dat found")
     if not config.sim.frequencies_from_sim:
         return Check("frequencies", "Frequencies", "warn",
                      "published only -- sim.frequencies_from_sim is off")
@@ -466,6 +501,12 @@ def _runways(config: Config) -> Check:
 
     kept = RunwayCache(data_root() / "airports").airports()
     fresh = [(ident, age) for ident, age in kept if age <= MAX_AGE_DAYS]
+    if config.sim.simulator == "xplane":
+        from .integrations.xpground import XPlaneGround
+
+        if XPlaneGround().available:
+            return Check("runways", "Runways", "ok",
+                         "from X-Plane apt.dat (row 100/101/102) with OurAirports fallback")
     if not fresh:
         return Check("runways", "Runways", "ok",
                      "from the simulator while it runs; none kept yet, so "

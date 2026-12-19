@@ -4,12 +4,12 @@
   "title": "MeridianATC (Panel, EFB & WASM)",
   "manufacturer": "MeridianATC",
   "creator": "MeridianATC",
-  "package_version": "2.0.0",
+  "package_version": "2.1.0",
   "minimum_game_version": "1.32.7",
   "release_notes": {
     "neutral": {
-      "LastUpdate": "2.0.0: Modernized panel, MSFS 2024 EFB app, and MeridianATC.wasm bridge.",
-      "OlderHistory": ""
+      "LastUpdate": "2.1.0: Dual MSFS 2020/2024 PANEL_WILCOATC, native html_ui/efb_ui/efb_apps/MeridianATC/ EFB app, and MeridianATC.wasm 0.5.0 with readback-verified COM standby tuning.",
+      "OlderHistory": "2.0.0: Modernized panel, EFB app, and MeridianATC.wasm bridge."
     }
   }
 }

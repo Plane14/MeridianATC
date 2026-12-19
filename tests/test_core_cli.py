@@ -58,8 +58,18 @@ def test_frequency_import_uses_custom_dll_and_refuses_xplane(cli, monkeypatch):
     client.close.assert_called_once()
     settings.sim.simulator = "xplane"
     lookup.reset_mock()
-    assert cli._frequencies_from_sim("KJFK", settings) == 1
+    from meridianatc.integrations import xpground
+
+    xp_reader = Mock(available=True)
+    xp_reader.frequencies.return_value = [("TWR", 119.1)]
+    monkeypatch.setattr(xpground, "XPlaneGround", lambda: xp_reader)
+    replace = Mock(return_value=(1, 0))
+    monkeypatch.setattr(localdata, "replace_airport", replace)
+    assert cli._frequencies_from_sim("KJFK", settings) == 0
     lookup.assert_not_called()
+    replace.assert_called_once_with("KJFK", [("TWR", 119.1)])
+    xp_reader.available = False
+    assert cli._frequencies_from_sim("KJFK", settings) == 1
 
 
 @pytest.mark.parametrize("command", ["console", "gui"])

@@ -802,6 +802,8 @@ class FlightSession:
             # position" waits for; a wind check or a handoff is not.
             self.hold_position = False
         if instruction.readback_required:
+            if self.pending is instruction:
+                return instruction
             if self.pending is not None and self.pending.values:
                 # A second owed readback displaces the first. The displaced
                 # instruction was still given, so what it changed is

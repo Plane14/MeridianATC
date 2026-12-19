@@ -88,8 +88,23 @@ def _frequencies_from_sim(ident: str, config: Config) -> int:
     from ..navdata.localdata import replace_airport
 
     if config.sim.simulator == "xplane":
-        console.print("X-Plane facility frequency import is unavailable; use published frequencies.")
-        return 1
+        from ..integrations.xpground import XPlaneGround
+
+        xp_ground = XPlaneGround()
+        if not xp_ground.available:
+            console.print("No X-Plane apt.dat found; keeping published frequencies.")
+            return 1
+        found = xp_ground.frequencies(ident)
+        if not found:
+            console.print(f"[yellow]X-Plane apt.dat has no frequencies for "
+                          f"{ident.upper()}.[/yellow] Keeping what is published.")
+            return 1
+        added, gone = replace_airport(ident, found)
+        console.print(
+            f"[green]{ident.upper()}: imported {len(found)} frequencies from X-Plane apt.dat[/green] "
+            f"(+{added} / -{gone})."
+        )
+        return 0
     library = find_simconnect(config.sim.simconnect_dll)
     if library is None:
         console.print(

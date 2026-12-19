@@ -32,6 +32,15 @@ class SimulatorCapabilities:
     ap_status_engaged: float = 1.0
     box_nav: bool = True
     max_engines: int = 16
+    # Semantic dual-sim descriptors (preferred over sim-named flags above).
+    airport_data_source: str = "navdb"
+    traffic_backend: str = "none"
+    supports_gsx: bool = False
+    supports_follow_me: bool = False
+    supports_route_overlay: bool = False
+    supports_fms_load: bool = False
+    supports_weather_probe: bool = False
+    supports_native_pushback_planner: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,6 +88,14 @@ _PROVIDERS = {
         ap_status_engaged=1.0,
         box_nav=True,
         max_engines=16,
+        airport_data_source="simconnect_facilities",
+        traffic_backend="simconnect_ai",
+        supports_gsx=True,
+        supports_follow_me=False,
+        supports_route_overlay=False,
+        supports_fms_load=False,
+        supports_weather_probe=False,
+        supports_native_pushback_planner=False,
     ),
     "xplane": SimulatorCapabilities(
         "X-Plane 12",
@@ -100,6 +117,14 @@ _PROVIDERS = {
         ap_status_engaged=2.0,
         box_nav=False,
         max_engines=16,
+        airport_data_source="apt_dat",
+        traffic_backend="xplane_plugin",
+        supports_gsx=False,
+        supports_follow_me=True,
+        supports_route_overlay=True,
+        supports_fms_load=True,
+        supports_weather_probe=True,
+        supports_native_pushback_planner=True,
     ),
 }
 

@@ -278,22 +278,16 @@ class SeparationMixin:
     @staticmethod
     def _lahso_acknowledged(arrival, runway: str) -> bool:
         """Whether this crossing arrival has acknowledged holding short of
-        ``runway``. Reciprocal ends are the same physical strip."""
+        ``runway``. Reciprocal ends are the same physical strip (L<->R)."""
         accepted = str(getattr(getattr(arrival, "contact", arrival),
                                "lahso_runway", "") or "")
         if not accepted or not runway:
             return False
+        from meridianatc.atc.traffic._shared import _reciprocal_of
         from meridianatc.navdata.db import normalize_runway
-        def strip(name):
-            name = normalize_runway(name)
-            digits = "".join(ch for ch in name if ch.isdigit())
-            suffix = "".join(ch for ch in name if ch.isalpha())
-            try:
-                reciprocal = f"{(int(digits) + 18) % 36 or 36:02d}"
-            except ValueError:
-                reciprocal = digits
-            return {digits + suffix, reciprocal + suffix}
-        return normalize_runway(runway) in strip(accepted)
+        norm = normalize_runway(accepted)
+        recip = _reciprocal_of(norm)
+        return normalize_runway(runway) in {norm, recip}
 
 
     def _intersecting_departure_traffic(self, airport, runway, p):
@@ -373,11 +367,8 @@ class SeparationMixin:
 
     @staticmethod
     def _reciprocal_runway(runway: str) -> str:
-        digits = "".join(ch for ch in (runway or "") if ch.isdigit())
-        suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
-        if not digits:
-            return ""
-        return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+        from meridianatc.atc.traffic._shared import _reciprocal_of
+        return _reciprocal_of(runway)
 
     @staticmethod
     def _before_intersection(one, hit, length_nm: float, course: float | None) -> bool:

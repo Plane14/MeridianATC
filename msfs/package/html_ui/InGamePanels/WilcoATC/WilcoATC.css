@@ -126,6 +126,7 @@
   letter-spacing: 0.5px;
   color: var(--wa-ink-55);
   cursor: pointer;
+  -webkit-user-select: none;
   user-select: none;
 }
 .wa-fo:hover { color: var(--wa-ink-85); border-color: rgba(255, 255, 255, 0.2); }
@@ -150,6 +151,8 @@
   font-weight: 800;
   color: var(--wa-ink-55);
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .wa-tab:last-child { margin-right: 0; }
 .wa-tab:hover { color: var(--wa-ink); }
@@ -165,6 +168,7 @@
   overflow: hidden;
 }
 .wa-page.is-on { display: flex; animation: wa-rise 0.25s ease both; }
+#wa-page-flight, #wa-page-set { overflow-y: auto; }
 .wa-page > * { margin-bottom: 12px; }
 .wa-page > *:last-child { margin-bottom: 0; }
 
@@ -275,6 +279,8 @@
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .wa-reply:hover { border-color: var(--wa-accent); color: var(--wa-ink); }
 .wa-reply.is-sent { border-color: var(--wa-accent); background: var(--wa-accent-22); color: var(--wa-ink); }
@@ -326,6 +332,8 @@
   color: #fff;
   text-align: center;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
   box-shadow: 0 10px 26px rgba(91, 141, 239, 0.35);
 }
 .wa-mic.is-live { background: var(--wa-accent); animation: wa-pulse 1s ease-out infinite; }
@@ -490,6 +498,8 @@
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .wa-cpdlc-btn:hover { background: rgba(255, 255, 255, 0.18); }
 .wa-cpdlc-btn.is-unable { color: #f87171; }

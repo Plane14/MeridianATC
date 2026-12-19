@@ -289,24 +289,33 @@ def decode_nav_frequency(raw) -> float:
         value = float(raw)
     except (TypeError, ValueError):
         return 0.0
-    if value <= 0:
+    if not math.isfinite(value) or value <= 0:
         return 0.0
-    # MHz already: VOR/LOC tops out at 117.95 and an NDB at 0.535, so
-    # nothing a NAV radio says is between about 120 and 100,000 -- which
-    # is what keeps a kHz figure like 500 (an NDB) out of this branch.
-    if 0.1 <= value <= 130.0:
+    # MHz already: NDB sits in 0.1-2.0 MHz and VOR/LOC in 108-118 MHz.
+    if 0.1 <= value <= 2.0 or 108.0 <= value <= 118.0:
         return round(value, 4)
-    # kHz. The ADF band is only a few hundred kHz and the VOR/LOC band
-    # is 108-118 MHz, so neither reaches the hundreds of thousands of
-    # kHz this previously accepted -- which swallowed a Hz reading such
-    # as 350000 and reported it as a 350 MHz NAV frequency.
+    # kHz.
     if 100.0 <= value <= 2_000.0 or 108_000.0 <= value <= 118_000.0:
         return round(value / 1000.0, 4)
     # Hz.
     if 100_000.0 <= value <= 2_000_000.0 \
             or 108_000_000.0 <= value <= 118_000_000.0:
         return round(value / 1_000_000.0, 4)
-    # BCD, the same packing the COM decoder knows.
+    # BCD16 for VOR/LOC (0x0800 -> 108.00 MHz, 0x1795 -> 117.95 MHz).
+    packed = int(value)
+    if 0x0800 <= packed <= 0x1795:
+        digits = []
+        for shift in (12, 8, 4, 0):
+            nibble = (packed >> shift) & 0xF
+            if nibble > 9:
+                digits = []
+                break
+            digits.append(str(nibble))
+        if digits:
+            candidate = float(f"1{digits[0]}{digits[1]}.{digits[2]}{digits[3]}")
+            if 108.0 <= candidate <= 118.0:
+                return round(candidate, 4)
+    # BCD fallback for COM-band values.
     return decode_frequency(raw)
 
 
@@ -1063,6 +1072,9 @@ class SimConnectSource:
         self._batch_req_id = None
         self._batch_hook = None
         self._batch_fails = 0
+        self._batch_retry_at = 0.0
+        self._batch_backoff_s = 2.0
+        self._batch_lock = threading.Lock()
         # Send id -> name for the definition's AddToDataDefinition calls,
         # so an UNRECOGNIZED exception can be tied to the variable that
         # raised it (they arrive on the pump, not as the call's result).
@@ -1191,8 +1203,11 @@ class SimConnectSource:
         if sim is None or requests is None:
             return
         try:
-            from ..integrations.aitraffic import install_dispatch
+            from ..integrations.aitraffic import install_dispatch, remove_dispatch
 
+            if self._batch_hook is not None:
+                remove_dispatch(sim, self._batch_hook)
+                self._batch_hook = None
             def_id = sim.new_def_id()
             req_id = sim.new_request_id()
         except Exception:
@@ -1266,9 +1281,11 @@ class SimConnectSource:
                     int(exc.UNKNOWN_SENDID), None)
                 if refused is not None:
                     self._missing.add(refused)
-                    self._batch_names = tuple(
-                        n for n in self._batch_names if n != refused)
-                    self._batch_set = frozenset(self._batch_names)
+                    lock = getattr(self, "_batch_lock", None)
+                    with lock if lock is not None else contextlib.nullcontext():
+                        self._batch_names = tuple(
+                            n for n in self._batch_names if n != refused)
+                        self._batch_set = frozenset(self._batch_names)
                     log.info("simvar %s refused in the batched "
                              "definition; reading without it", refused)
                     return False
@@ -1283,14 +1300,13 @@ class SimConnectSource:
                 refused = self._event_send_names.pop(
                     int(exc.UNKNOWN_SENDID), None)
                 if refused is not None:
-                    # An event name the sim never heard of: the send
-                    # answers True anyway, so the refusal has to be
-                    # learned here and remembered, or an ``ok``-chained
-                    # fallback could never fire.
                     self._dead_events.add(refused)
                     self._events.pop(refused, None)
                     log.info("sim event %s refused; "
                              "marked uncallable", refused)
+                elif int(exc.dwException) == 3:
+                    log.debug("SimConnect NAME_UNRECOGNIZED (send_id=%s)",
+                              int(exc.UNKNOWN_SENDID))
                 return False
             if data.contents.dwID not in _objectdata_ids():
                 return False
@@ -1299,10 +1315,11 @@ class SimConnectSource:
             if self._batch_req_id is None \
                     or reply.dwRequestID != self._batch_req_id.value:
                 return False
-            count = len(self._batch_names)
+            lock = getattr(self, "_batch_lock", None)
+            with lock if lock is not None else contextlib.nullcontext():
+                names = self._batch_names
+            count = len(names)
             if reply.dwDefineCount != count:
-                # A definition the simulator read differently than it was
-                # written would shift every value after the first.
                 log.debug("batched reply holds %d datums, expected %d",
                           reply.dwDefineCount, count)
                 self._batch_at = 0.0
@@ -1310,9 +1327,9 @@ class SimConnectSource:
             base = (ctypes.addressof(data.contents)
                     + ctypes.sizeof(_BatchHeader))
             values = (ctypes.c_double * count).from_address(base)
-            self._batch_raw = dict(
-                zip(self._batch_names, values, strict=True))
-            self._batch_at = time.monotonic()
+            with lock if lock is not None else contextlib.nullcontext():
+                self._batch_raw = dict(zip(names, values, strict=True))
+                self._batch_at = time.monotonic()
         except Exception:
             log.debug("could not read a batched reply", exc_info=True)
             return False
@@ -1341,6 +1358,8 @@ class SimConnectSource:
         if fresh:
             self._batch_consumed_at = self._batch_at
             self._batch_fails = 0
+            self._batch_backoff_s = 2.0
+            self._batch_retry_at = 0.0
         asked_at = float(getattr(self, "_batch_asked_at", 0.0) or 0.0)
         # No ask outstanding -- or one the simulator has had far longer
         # than a frame to answer, which is the ask that was never heard
@@ -1649,17 +1668,16 @@ class SimConnectSource:
         if not self._connected:
             return AircraftState(connected=False, source="simconnect")
 
-        # Everything that moves, every time. One ask for the whole
-        # definition fills _batch_raw for every batched name; a run of
-        # unanswered asks drops the batch and every variable is read on
-        # its own again, exactly as before it existed.
-        self._batch_read()
-        if self._batch_names and self._batch_fails >= self.BATCH_FAILURES:
-            log.info("the batched read never answered; reading each "
-                     "variable on its own")
-            self._batch_names = ()
-            self._batch_set = frozenset()
-            self._batch_raw = {}
+        now_batch = time.monotonic()
+        if self._batch_names and now_batch >= self._batch_retry_at:
+            self._batch_read()
+            if self._batch_fails >= self.BATCH_FAILURES:
+                log.info("batched read stalled; falling back temporarily for %.0f s",
+                         self._batch_backoff_s)
+                self._batch_retry_at = now_batch + self._batch_backoff_s
+                self._batch_backoff_s = min(30.0, self._batch_backoff_s * 2.0)
+                self._batch_fails = 0
+                self._batch_raw = {}
         fresh = 0
         for name, attribute, kind in self._fast:
             if self._fetch(name, attribute, kind):
@@ -2210,19 +2228,18 @@ class SimConnectSource:
             and self._took(key, value))
 
     def _reads(self, key: tuple[int, bool], wanted: float) -> bool:
-        """Whether a radio is already showing a frequency."""
+        """Whether a radio is already showing a frequency (8.33 kHz aware)."""
         name = self._COM_VARIABLES.get(key, "")
         if not name:
             return False
         found = decode_frequency(self._get_live(name))
-        return bool(found) and abs(found - wanted) < 0.013
+        return bool(found) and abs(found - wanted) < 0.002
 
     def _took(self, key: tuple[int, bool], wanted: float) -> bool:
         """Whether the radio actually moved to the frequency just sent.
 
-        The tolerance is a 25 kHz step, because the BCD event cannot express
-        anything finer and a radio that rounded to the nearest channel it has
-        did what it was asked.
+        Uses a 2 kHz tolerance so adjacent 8.33 kHz channels never masquerade
+        as a successful tune.
         """
         name = self._COM_VARIABLES.get(key, "")
         if not name:
@@ -2231,7 +2248,7 @@ class SimConnectSource:
         while time.monotonic() < deadline:
             time.sleep(self.CONFIRM_STEP_S)
             found = decode_frequency(self._get_live(name))
-            if found and abs(found - wanted) < 0.013:
+            if found and abs(found - wanted) < 0.002:
                 return True
         return False
 
@@ -2462,8 +2479,12 @@ class SimConnectSource:
             if (ie is not None and getattr(ie, "available", False)
                     and ie.write(target, float(value))):
                 return True
-            if self.execute_rpn(f"{float(value)} (>{target})"):
-                return True
+            return bool(self.execute_rpn(f"{float(value)} (>{target})"))
+        if target.startswith(("H:", "h:")):
+            wasm = getattr(self, "_wasm_bridge", None)
+            if wasm is not None and getattr(wasm, "available", False):
+                return bool(wasm.execute_rpn(f"(>{target})"))
+            return False
         if self._sim is None:
             if target.startswith(("L:", "l:", "H:", "h:")):
                 wasm = getattr(self, "_wasm_bridge", None)

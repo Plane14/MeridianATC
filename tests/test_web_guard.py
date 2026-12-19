@@ -62,6 +62,7 @@ def test_origin_ok_accepts_own_pages():
                    "http://[::1]:8787", "https://127.0.0.1:8787",
                    "coui://html_ui/InGamePanels/WilcoATC",
                    "coui://html_ui/InGamePanels/MeridianATC",
+                   "coui://html_ui/efb_ui/efb_apps/MeridianATC",
                    "coui://html_ui/EFB/MeridianATC",
                    "null"):
         assert server._origin_ok(origin), origin

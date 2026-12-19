@@ -110,7 +110,7 @@ class FlightPlanMixin:
         old = getattr(self, "_sim_plan_fp", None)
         if fingerprint == old:
             return
-        if old is not None and len(fingerprint) < len(old) \
+        if old is not None and fingerprint and len(fingerprint) < len(old) \
                 and old[len(old) - len(fingerprint):] == fingerprint:
             # The FMS sequenced past its head entries -- the same plan
             # with legs already passed consumed. That is this plan being
@@ -136,27 +136,34 @@ class FlightPlanMixin:
             # ALT probe can still refine the level of that same route.
             if route.cruise_ft and route.cruise_exact:
                 self.config.flight.cruise_altitude_ft = route.cruise_ft
+                if self.session is not None:
+                    self.session.cruise_altitude_ft = route.cruise_ft
+                if hasattr(current, "cruise_ft"):
+                    self.route = replace(current, cruise_ft=route.cruise_ft,
+                                         cruise_exact=True)
             return
         flight = self.config.flight
-        if route.origin:
-            flight.departure = route.origin
-        if route.destination:
-            # The box's own word for where the flight is going: the
-            # session's destination -- the clearance's "cleared to" --
-            # is built from the flight setting, so a sim plan adopted
-            # without this sync is announced as the last field filed.
-            flight.destination = route.destination
-        if route.cruise_ft and route.cruise_ft > 0 \
-                and (route.source != "sim"
-                     or not flight.cruise_altitude_ft):
-            # A route that files a level fills a blank cruise field. An
-            # FMS read-back's figure is only inferred from leg heights,
-            # though -- the level the pilot filed on the flight's own
-            # form beats it, and a guess may not unseat it.
-            flight.cruise_altitude_ft = route.cruise_ft
-        self.use_route(route)
-        if self.session is not None:
-            self.begin_session()
+        text_lock = getattr(self, "_text_lock", None)
+        def _apply():
+            if route.origin:
+                flight.departure = route.origin
+            if route.destination:
+                flight.destination = route.destination
+            if route.cruise_ft and route.cruise_ft > 0 \
+                    and (route.cruise_exact
+                         or route.source != "sim"
+                         or not flight.cruise_altitude_ft):
+                flight.cruise_altitude_ft = route.cruise_ft
+            if hasattr(self, "brain") and hasattr(self.brain, "plan_runways"):
+                self.brain.plan_runways = {}
+            self.use_route(route)
+            if self.session is not None:
+                self.begin_session()
+        if text_lock is not None:
+            with text_lock:
+                _apply()
+        else:
+            _apply()
         self.emit("info", f"Flight plan from the simulator: {route.described()}",
                   key="log.simplan")
 
@@ -176,7 +183,8 @@ class FlightPlanMixin:
             except (TypeError, ValueError):
                 continue
             if kind is None \
-                    or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    or not (-90 <= lat <= 90 and -180 <= lon <= 180) \
+                    or (lat == 0.0 and lon == 0.0):
                 continue
             ident = str(e.get("id") or "").strip().upper() \
                 or f"{lat:+.4f}{lon:+.4f}"
@@ -222,9 +230,17 @@ class FlightPlanMixin:
                 origin_ft = next((f.alt_ft for f in fixes
                                   if f.kind == "apt"
                                   and f.ident == airports[0]), 0.0)
-        exact = next((int(e.get("cruise_ft", 0) or 0) for e in entries[:8]
-                      if isinstance(e, dict)
-                      and 1000 <= int(e.get("cruise_ft", 0) or 0) <= 59000), 0)
+        exact = 0
+        for e in entries[:8]:
+            if not isinstance(e, dict):
+                continue
+            try:
+                candidate = int(e.get("cruise_ft", 0) or 0)
+            except (TypeError, ValueError):
+                continue
+            if 1000 <= candidate <= 59000:
+                exact = candidate
+                break
         inferred = max((f.alt_ft for f in fixes
                         if f.kind != "apt"
                         and not self._RUNWAY_IDENT.match(f.ident)
@@ -245,12 +261,16 @@ class FlightPlanMixin:
         hand is only replaced when the simulator's plan itself changes --
         which is exactly the moment the sim's plan is the newer one.
         """
+        now = time.monotonic()
+        if path == getattr(self, "_sim_plan_path", "") and now - getattr(self, "_sim_plan_stat_at", 0.0) < 2.0:
+            return
+        self._sim_plan_stat_at = now
         try:
             mtime = os.path.getmtime(path)
         except OSError:
             return
-        if os.path.abspath(path) == getattr(
-                self.source, "_pln_uploaded", ""):
+        uploaded = getattr(self.source, "_pln_uploaded", "")
+        if uploaded and os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(uploaded)):
             # The active .pln is the one this engine wrote for
             # ``FlightPlanLoad`` -- the echo of the upload, not a plan
             # the pilot loaded. Adopting it would reset a live session

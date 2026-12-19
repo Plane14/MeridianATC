@@ -752,9 +752,10 @@ class XPlaneControls:
         if name == "FLAPS HANDLE INDEX":
             with self.source._lock:
                 detents = self.source._values.get("flap_detents", 0)
-            return (detents > 1 and 0 <= value < detents and value == int(value)
-                    and self.source._dref(OVR + "override_flap_handle", 1)
-                    and self.source._dref(FLAPS, value / (detents - 1)))
+            if not (detents > 1 and 0 <= value < detents and value == int(value)):
+                return False
+            self._latch_override("override_flap_handle")
+            return self.source._dref(FLAPS, value / (detents - 1))
         mapping = VARIABLES.get(name)
         if mapping is None:
             return False
@@ -1100,23 +1101,23 @@ class XPlaneControls:
             ratio = (value - minimum) / (16383 - minimum)
             # A quadrant flap or spoiler axis left at a different detent
             # fights the write the same way a throttle quadrant does.
-            source._dref(OVR + ("override_flap_handle" if "FLAPS" in name
-                                else "override_speedbrakes"), 1)
+            self._latch_override("override_flap_handle" if "FLAPS" in name
+                                 else "override_speedbrakes")
             return source._dref(FLAPS if "FLAPS" in name else "sim/cockpit2/controls/speedbrake_ratio", ratio)
         if name in ("SPOILERS_ARM_ON", "SPOILERS_ARM_OFF"):
-            source._dref(OVR + "override_speedbrakes", 1)
+            self._latch_override("override_speedbrakes")
             return source._dref("sim/cockpit2/controls/speedbrake_ratio", -.5 if name.endswith("_ON") else 0)
         if name == "KOHLSMAN_SET":
             return source.set_variable("KOHLSMAN SETTING MB", value / 16)
         if name in ("THROTTLE_FULL", "THROTTLE_CUT", "THROTTLE_IDLE"):
-            source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ratio = float(name == "THROTTLE_FULL")
             ok = source._dref(THROTTLE + "_all", ratio)
             return self._throttle_use(ratio) and ok
         if name == "THROTTLE_SET":
             if not 0 <= value <= 16383:
                 return False
-            source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ratio = value / 16383.0
             ok = source._dref(THROTTLE + "_all", ratio)
             return self._throttle_use(ratio) and ok
@@ -1127,7 +1128,7 @@ class XPlaneControls:
                 return False
             if not (0 <= index < 16 and -16384 <= value <= 16384):
                 return False
-            source._dref(OVR + "override_throttles", 1)
+            self._latch_override("override_throttles")
             ratio = max(0.0, min(1.0, (value + 16383.0) / 32766.0))
             ok = source._dref(f"{THROTTLE}[{index}]", ratio)
             return self._throttle_use(ratio, index) and ok

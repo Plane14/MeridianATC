@@ -139,8 +139,8 @@ class AircraftState(_ExtraEngines):
     # it through aircraft_class.amphibious(type, on_floats).
     on_floats: bool = False
     # SimConnect's SURFACE TYPE under the aircraft (0 concrete, 1 grass,
-    # 2 water, ...); X-Plane does not fill it.
-    surface_type: int = 0
+    # 2 water, ...); -1 when unpublished (X-Plane does not fill it).
+    surface_type: int = -1
     flaps_index: int = 0
     flaps_detents: int = 0
     # The two switches the crew talk about. Nothing on the radio needs them --
@@ -328,10 +328,11 @@ class AircraftState(_ExtraEngines):
     # AUTOTHROTTLE ACTIVE: whether the sim's own autothrottle is driving
     # the levers -- the FO's throttle servo reads this before touching them.
     autothrottle: bool = False
-    # X-Plane's autothrottle mode where published: -1 hard off, 0 armed
-    # but declutched, 1 airspeed hold, 2 N1 hold, 3 retard. A mode can be
-    # commanded even when ``autothrottle`` never becomes really working.
-    autothrottle_enabled: float = 0.0
+    # X-Plane's autothrottle mode where published: -1 hard off (or
+    # unpublished / no autothrottle), 0 armed but declutched, 1 airspeed
+    # hold, 2 N1 hold, 3 retard. A mode can be commanded even when
+    # ``autothrottle`` never becomes really working.
+    autothrottle_enabled: float = -1.0
     # What the first officer notices (meridianatc.atc.notices): engine 1's
     # throttle, per cent; the fuel either side, gallons; the total by
     # weight, pounds.
@@ -684,20 +685,17 @@ def combustion(state) -> tuple:
         getattr(state, f"eng{n}_combustion", None) for n in range(2, 17))
 
 
-def normalize_angle(value: float, source_is_radians: bool | None = None) -> float:
-    """Return an angle in degrees, tolerating a source that reports radians.
+def normalize_angle(value: float, source_is_radians: bool = False) -> float:
+    """Return an angle in degrees ``[0, 360)``.
 
-    SimConnect's native unit for headings is radians, but wrappers vary in
-    whether they convert. A heading is indistinguishable from radians only when
-    it is under about 6.3, which is a real heading of 006 -- rare enough that
-    guessing wrong costs little, and detectable when the caller knows.
+    Callers that receive radians (SimConnect headings, trig outputs) must pass
+    ``source_is_radians=True``. Guessing from magnitude corrupted real headings
+    between 000 and 006 degrees (``5.0`` deg became ``286.5`` deg).
     """
     if value is None:
         return 0.0
     value = float(value)
-    if source_is_radians is True or (
-        source_is_radians is None and -2 * math.pi <= value <= 2 * math.pi
-    ):
+    if source_is_radians:
         value = math.degrees(value)
     return value % 360.0
 

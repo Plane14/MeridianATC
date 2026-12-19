@@ -83,13 +83,23 @@ class WeatherServiceMixin:
 
     def _read_state_now(self) -> AircraftState:
         """A synchronous read, used before startup and by cheap manual sources."""
+        io_lock = getattr(self, "_source_io_lock", None)
+        src = self.source
         try:
-            state = self.source.read()
+            if io_lock is not None:
+                with io_lock:
+                    if self.source is not src:
+                        return self.state
+                    state = src.read()
+            else:
+                state = src.read()
         except Exception as exc:
             if not getattr(self, "_state_read_failed", False):
                 log.warning("state read failed; flying on the last "
                             "numbers: %s", exc, exc_info=True)
             self._state_read_failed = True
+            return self.state
+        if self.source is not src:
             return self.state
         if getattr(self, "_state_read_failed", False):
             log.info("state reads recovered")
@@ -135,8 +145,8 @@ class WeatherServiceMixin:
         if session is None:
             return
         reported = (getattr(self.state, "type_code", "") or "").upper()
-        believed = getattr(getattr(session, "aircraft", None),
-                           "type_code", "") or ""
+        believed = (getattr(getattr(session, "aircraft", None),
+                            "type_code", "") or "").upper()
         if reported and reported != believed:
             self.begin_session()
 
@@ -170,10 +180,11 @@ class WeatherServiceMixin:
         station = self.config.weather.station_override or (
             airport.icao if airport and airport.icao else airport_ident
         )
-        sample = self.weather_provider.metar(station, wait=False)
         own = self._plugin_metar(station)
         if own is not None:
             sample = own
+        else:
+            sample = self.weather_provider.metar(station, wait=False)
         if sample.source == "default" and airport is not None:
             sample = self.weather_provider.nearest_metar(
                 airport.lat, airport.lon, self.navdb, wait=False)
@@ -207,7 +218,8 @@ class WeatherServiceMixin:
         # it -- writing this field's variation into it gave them all the last
         # field's.
         weather = replace(sample.weather,
-                                      clouds=list(sample.weather.clouds))
+                          clouds=list(sample.weather.clouds),
+                          wind_from=dict(sample.weather.wind_from or {}))
         if not weather.wind_from:
             weather.wind_from = dict.fromkeys(
                 ("direction", "speed", "gust"),
@@ -281,7 +293,10 @@ class WeatherServiceMixin:
         # The pinned region is the broadcast's too: a pilot who pinned FAA
         # wording does not get ICAO from the ATIS.
         region = FlightProfile.of(self.config.flight).region
-        key = (airport_ident, language, region)
+        key = (airport_ident, language, region,
+               bool(self.config.atc.strict_icao_digits),
+               getattr(self.state, "source", ""))
+        need_approaches = False
         with self._atis_lock:
             if airport_ident in self._atis_stale:
                 self._atis_stale.discard(airport_ident)
@@ -301,23 +316,16 @@ class WeatherServiceMixin:
                                     region=region),
                     letter_state=letter_state,
                 )
-                # The approach the controller will give: the pilot's own flight's
-                # kept choice when it is landing here, and the field's weather,
-                # so the broadcast says "ILS Zulu" when approach will.
                 generator.approach_for = (
                     lambda runway, field=airport: self.brain.approach_for(
                         self.session if self.session is not None
                         and getattr(self.session.destination, "ident", "")
                         == field.ident else None,
                         field, runway, self.weather_for(field.ident)))
-                # The runway the controllers are using, flight plan included, so
-                # the broadcast never names another.
                 generator.runway_for = (
                     lambda weather, departing, field=airport: (
                         self.brain.departure_runway(field, weather) if departing
                         else self.brain.arrival_runway(field, weather)))
-                # The set the traffic is actually working, parallels and flow
-                # runways included, so the broadcast names them all.
                 generator.runways_for = (
                     lambda weather, departing, field=airport: (
                         self.traffic.runways_in_use(field.ident, departing)
@@ -326,14 +334,17 @@ class WeatherServiceMixin:
                     lambda runway, field=airport, p=generator.phrase:
                     self.brain.atis_briefing(field, runway, p))
                 self._atis[key] = generator
-                self._ask_for_approaches(airport.ident)
-            # Not under an aeroplane on final: a new letter there is a readback
-            # nobody can give and a runway nobody can change to. It rolls once
-            # the aeroplane is down.
+                need_approaches = True
             if generator.current is not None and self._on_final_at(airport_ident):
                 return generator.current
             before = generator.current
-            report = generator.update(self.weather_for(airport_ident))
+        if need_approaches:
+            self._ask_for_approaches(airport.ident)
+        wx = self.weather_for(airport_ident)
+        with self._atis_lock:
+            if generator.current is not None and self._on_final_at(airport_ident):
+                return generator.current
+            report = generator.update(wx)
             if report is not before:
                 decision("atis", airport=airport_ident, letter=report.letter,
                          language=language, weather=report.weather.source,

@@ -120,6 +120,15 @@
     var lastFeed = '';
     var lastPhase = null;
     var phrasesLoaded = false;
+    var phrasesAt = 0;
+    var vfrPhrases = {};
+    var vfrCircuit = [];
+    var isVeiled = false;
+    var stateInFlight = false;
+    var feedInFlight = false;
+    var stateSeq = 0;
+    var feedSeq = 0;
+    var releaseInputFocus = function () { };
     var stationsFor = '';
     var stationsAt = 0;
     var stations = [];
@@ -139,7 +148,9 @@
                     ? (path.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now()
                     : ''), true);
             xhr.timeout = 3000;
-            xhr.setRequestHeader('Content-Type', 'application/json');
+            if (method === 'POST') {
+                xhr.setRequestHeader('Content-Type', 'application/json');
+            }
             xhr.onreadystatechange = function () {
                 if (xhr.readyState !== 4) return;
                 if (xhr.status >= 200 && xhr.status < 300) {
@@ -317,11 +328,16 @@
     }
 
     function loadPhrases() {
+        var now = Date.now();
+        if (now - phrasesAt < 5000 && !phrasesLoaded) return;
+        phrasesAt = now;
         request('GET', '/api/phrases', null, function (data) {
             if (!data || !data.phrases) return;
             for (var k in data.phrases) {
                 if (data.phrases.hasOwnProperty(k)) PHRASES[k] = data.phrases[k];
             }
+            if (data.vfr_phrases) vfrPhrases = data.vfr_phrases;
+            if (data.vfr_circuit && data.vfr_circuit.length) vfrCircuit = data.vfr_circuit;
             phrasesLoaded = true;
             lastPhase = null;
             paintReplies(((lastState && lastState.flight) || {}).phase || 'preflight');
@@ -353,9 +369,21 @@
     }
 
     function paintReplies(phase) {
-        if (phase === lastPhase) return;
-        lastPhase = phase;
+        var flight = (lastState && lastState.flight) || {};
+        var rules = String(flight.rules || 'IFR').toUpperCase();
+        var pattern = !!flight.pattern_work;
+        var cacheKey = phase + ':' + rules + ':' + (pattern ? '1' : '0');
+        if (cacheKey === lastPhase) return;
+        lastPhase = cacheKey;
         var wanted = PHRASES[phase] || ['say again', 'radio check'];
+        if (rules === 'VFR') {
+            var airborne = { takeoff: 1, departure: 1, enroute: 1, descent: 1, approach: 1, landing: 1 };
+            if (pattern && airborne[phase] && vfrCircuit.length) {
+                wanted = vfrCircuit;
+            } else if (vfrPhrases[phase] && vfrPhrases[phase].length) {
+                wanted = vfrPhrases[phase];
+            }
+        }
         el.replies.innerHTML = '';
         for (var i = 0; i < wanted.length; i++) {
             el.replies.appendChild(reply(wanted[i]));
@@ -407,7 +435,9 @@
 
     function paintFeed(said) {
         var lines = (said || []).slice(-LINES);
-        var key = lines.map(function (line) { return line.at + line.text; }).join('|');
+        var key = lines.map(function (line, idx) {
+            return (line.at || idx) + ':' + (line.text || '');
+        }).join('|');
         if (key === lastFeed) return;
         lastFeed = key;
         el.feed.innerHTML = '';
@@ -579,6 +609,8 @@
         request('POST', '/api/settings', body, function (result) {
             if (result && result.config) settings = result.config;
             paintSettings();
+        }, function () {
+            paintSettings();
         });
     }
 
@@ -706,6 +738,8 @@
     }
 
     function veil(shown, detail) {
+        isVeiled = !!shown;
+        if (isVeiled && focused) releaseInputFocus();
         cls(el.veil, 'wa-veil' + (shown ? ' is-shown' : ''));
         text(el.veilDetail, detail || '');
     }
@@ -740,16 +774,21 @@
         if (airspace.listener || typeof RegisterViewListener !== 'function'
                 || typeof Coherent === 'undefined' || !Coherent.call) return;
         try {
-            airspace.listener = RegisterViewListener('JS_LISTENER_FACILITY');
-            airspace.listener.on('NearestSearchCompleted', airspaceDone);
-            Coherent.call('START_NEAREST_SEARCH_SESSION', AIRSPACE_TYPE)
-                .then(function (sessionId) {
-                    airspace.session = sessionId;
-                    // Every boundary class: the application decides what
-                    // each kind means.
-                    Coherent.call('SET_NEAREST_BOUNDARY_FILTER',
-                                  sessionId, 0xffffffff);
-                });
+            airspace.listener = RegisterViewListener('JS_LISTENER_FACILITY', function () {
+                try {
+                    Coherent.call('START_NEAREST_SEARCH_SESSION', AIRSPACE_TYPE)
+                        .then(function (sessionId) {
+                            airspace.session = sessionId;
+                            var call = Coherent.call('SET_NEAREST_BOUNDARY_FILTER',
+                                                     sessionId, 0xffffffff);
+                            if (call && typeof call.catch === 'function') call.catch(function () { });
+                        })
+                        .catch(function () { airspace.session = -1; });
+                } catch (e) { airspace.session = -1; }
+            });
+            if (airspace.listener && airspace.listener.on) {
+                airspace.listener.on('NearestSearchCompleted', airspaceDone);
+            }
         } catch (e) { airspace.listener = null; }
     }
 
@@ -817,28 +856,38 @@
     }
 
     function tick() {
-        request('GET', '/api/state', null, function (state) {
-            if (!state) return;
-            // The settings carry the language: asked once the link is up,
-            // again after it was lost, and every five seconds until answered.
-            if (fails >= FAILS_BEFORE_VEIL || !phrasesLoaded) loadPhrases();
-            if (fails >= FAILS_BEFORE_VEIL
-                    || (!settings && Date.now() - settingsAsked > 5000)) loadSettings();
-            fails = 0;
-            veil(false);
-            paintState(state);
-            paintLanding(state.landing);
-            airspaceTick(state);
-        }, function (status) {
-            fails += 1;
-            if (fails >= FAILS_BEFORE_VEIL) {
-                veil(true, status ? t('tb.answered', 'The application answered {status}', { status: status })
-                    : t('tb.no_port', 'Nothing is listening on port {port}', { port: PORT }));
-            }
-        });
-        if (tab === 'comms') {
+        if (!stateInFlight) {
+            stateInFlight = true;
+            var myStateSeq = ++stateSeq;
+            request('GET', '/api/state', null, function (state) {
+                stateInFlight = false;
+                if (myStateSeq !== stateSeq || !state) return;
+                if (fails >= FAILS_BEFORE_VEIL || !phrasesLoaded) loadPhrases();
+                if (fails >= FAILS_BEFORE_VEIL
+                        || (!settings && Date.now() - settingsAsked > 5000)) loadSettings();
+                fails = 0;
+                veil(false);
+                paintState(state);
+                paintLanding(state.landing);
+                airspaceTick(state);
+            }, function (status) {
+                stateInFlight = false;
+                if (myStateSeq !== stateSeq) return;
+                fails += 1;
+                if (fails >= FAILS_BEFORE_VEIL) {
+                    veil(true, status ? t('tb.answered', 'The application answered {status}', { status: status })
+                        : t('tb.no_port', 'Nothing is listening on port {port}', { port: PORT }));
+                }
+            });
+        }
+        if (!isVeiled && tab === 'comms' && !feedInFlight) {
+            feedInFlight = true;
+            var myFeedSeq = ++feedSeq;
             request('GET', '/api/transcript?limit=' + LINES, null, function (data) {
-                if (data) paintFeed(data.transmissions);
+                feedInFlight = false;
+                if (myFeedSeq === feedSeq && data) paintFeed(data.transmissions);
+            }, function () {
+                feedInFlight = false;
             });
         }
     }
@@ -891,7 +940,7 @@
             for (var c = 0; c < cpdBtns.length; c++) {
                 (function (btn) {
                     btn.addEventListener('click', function () {
-                        request('POST', '/api/cpdlc', { response: btn.getAttribute('data-cpdlc') }, tick);
+                        request('POST', '/api/cpdlc', { answer: btn.getAttribute('data-cpdlc') }, tick);
                     });
                 })(cpdBtns[c]);
             }
@@ -924,14 +973,9 @@
         el.mic.addEventListener('mousedown', down);
         el.mic.addEventListener('mouseup', up);
         el.mic.addEventListener('mouseleave', up);
+        window.addEventListener('mouseup', up);
+        window.addEventListener('blur', up);
 
-        // Typing. Keys pressed in a panel also reach the simulator's own
-        // bindings unless the simulator is told an input field has them --
-        // without this, typing "cleared to land" set the parking brake and
-        // cycled the views. The same two calls every panel with a text box
-        // makes (FlyByWire's EFB, among them): claim the keyboard on focus,
-        // give it back on blur. Guarded, because outside the simulator there
-        // is no Coherent to tell.
         var guid = 'meridianatc-say-' + Date.now();
         function coherent(name) {
             try {
@@ -943,15 +987,27 @@
                 }
             } catch (e) { }
         }
+        releaseInputFocus = function () {
+            if (!focused) return;
+            focused = false;
+            coherent('UNFOCUS_INPUT_FIELD');
+            paintPtt(lastState);
+        };
         el.input.addEventListener('focus', function () {
             focused = true;
             coherent('FOCUS_INPUT_FIELD');
             paintPtt(lastState);
         });
         el.input.addEventListener('blur', function () {
-            focused = false;
-            coherent('UNFOCUS_INPUT_FIELD');
-            paintPtt(lastState);
+            releaseInputFocus();
+        });
+        window.addEventListener('pagehide', releaseInputFocus);
+        window.addEventListener('beforeunload', releaseInputFocus);
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) {
+                up();
+                releaseInputFocus();
+            }
         });
         el.input.addEventListener('input', function () { paintPtt(lastState); });
         el.input.addEventListener('keydown', function (event) {

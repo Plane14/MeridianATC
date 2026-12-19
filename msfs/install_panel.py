@@ -34,6 +34,8 @@ __all__ = ["NAME", "PACKAGE", "community_folders", "files_in", "install", "layou
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--to", help="a Community folder to install into")
+    parser.add_argument("--port", type=int, default=None,
+                        help="override toolbar.port baked into panel/EFB JS")
     parser.add_argument("--check", action="store_true",
                         help="say what would happen and change nothing")
     args = parser.parse_args()
@@ -52,7 +54,7 @@ def main() -> int:
         if not community.is_dir():
             print(f"{community} is not a folder")
             return 1
-        print(f"installed into {install(PACKAGE, community)}")
+        print(f"installed into {install(PACKAGE, community, port=args.port)}")
     if not args.check:
         print("Restart the simulator. The button is in the toolbar.")
     return 0

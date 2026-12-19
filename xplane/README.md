@@ -36,7 +36,7 @@ Clone with `git clone --recurse-submodules`, or run `git submodule update --init
 --recursive` in an existing checkout. XPMP2 is pinned to release **v3.7.0**
 (`fb543f9d063e7fc61e08f9d21c6e68136606fc23`). SDK **4.3.0** headers and libraries
 are vendored in `plugin/lib/SDK`. nlohmann/json **3.12.0** and its MIT licence
-are in `plugin/lib`. XPMP2 sound/FMOD is disabled (no proprietary SDK required).
+are in `plugin/lib`. XPMP2 sound/FMOD is enabled (`INCLUDE_FMOD_SOUND=1`), linking against XPMP2's `fmod_vc.lib` and resolving `fmod.dll` from X-Plane 12's `Resources/dlls/64/` at runtime (FMOD Core API by Firelight Technologies Pty Ltd; FMOD Studio attribution applies).
 XPLM feature macros are enabled through XPLM430 for both library and plugin.
 
 Requires CMake 3.20+, C++17, and a 64-bit compiler. On Windows use an **x64 Native

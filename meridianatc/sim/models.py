@@ -28,6 +28,8 @@ guessed.
 
 from __future__ import annotations
 
+import re
+
 # Fragments of the sim's own aircraft identity that name the add-on,
 # not just the type: the title's "FlyByWire A380X" and the acf path's
 # "Devinci_B2707_300/b2707_300.acf". Longest-phrase first where one
@@ -39,14 +41,13 @@ MSFS_MODELS: tuple[tuple[str, str], ...] = (
     ("fenix a321", "fenix"), ("fenix", "fenix"),
     ("pmdg 737", "pmdg_737"), ("pmdg 747", "pmdg_747"),
     ("pmdg 777", "pmdg_777"),
-    ("ifly", "ifly_737"),
+    ("ifly 737", "ifly_737"), ("ifly_737", "ifly_737"),
     ("inibuilds a310", "ini_a310"), ("inibuilds a350", "ini_a350"),
     ("inibuilds a380", "ini_a380"), ("inibuilds", "inibuilds"),
-    ("aerosoft crj", "aerosoft_crj"), ("crj 5", "aerosoft_crj"),
-    ("crj 7", "aerosoft_crj"), ("crj 9", "aerosoft_crj"),
+    ("aerosoft crj", "aerosoft_crj"),
     ("maddog", "leonardo_md82"),
-    ("a2a", "a2a"), ("blacksquare", "blacksquare"),
-    ("devinci", "devinci_b2707"), ("2707", "devinci_b2707"),
+    ("a2a simulations", "a2a"), ("a2a_", "a2a"), ("blacksquare", "blacksquare"),
+    ("devinci", "devinci_b2707"), ("b2707", "devinci_b2707"),
     # DC Designs' titles are "DCDesigns_Concorde" and
     # "DCDesigns Concorde <livery>".
     ("dcdesigns concorde", "dcd_concorde"),
@@ -58,23 +59,32 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     # Colimata's package and acf are both named CONCORDE_FXP.
     ("concorde_fxp", "colimata_concorde"), ("colimata", "colimata_concorde"),
     ("devinci_b2707", "devinci_b2707"), ("b2707", "devinci_b2707"),
-    ("2707", "devinci_b2707"),
     ("mad_a320", "mad_a320"),
     ("737-800x", "zibo_738"), ("zibo", "zibo_738"),
     ("toliss", "toliss"), ("airbusfbw", "toliss"),
-    ("flightfactor", "flightfactor"), ("1-sim", "flightfactor"),
+    ("flightfactor", "flightfactor"), ("1-sim_", "flightfactor"),
     ("ixeg", "ixeg_733"),
-    ("rotate", "rotate_md80"), ("md-80", "rotate_md80"),
+    ("rotate_md80", "rotate_md80"), ("rotate md-80", "rotate_md80"),
+    ("rotate-md-80", "rotate_md80"), ("rotate md80", "rotate_md80"),
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
 )
+
+
+def _fragment_matches(fragment: str, text: str) -> bool:
+    """Match an add-on fragment on token boundaries so bare words/numbers
+    (like ``rotate`` or ``2707``) cannot misclassify unrelated aircraft."""
+    if "_" in fragment or "-" in fragment:
+        return fragment in text
+    pattern = r"(?<![a-z0-9])" + re.escape(fragment) + r"(?![a-z0-9])"
+    return re.search(pattern, text) is not None
 
 
 def msfs_model_key(title: str, model: str = "") -> str:
     """The add-on the title names, or "" for a stock-aircraft model."""
     text = f"{title} {model}".lower()
     for fragment, key in MSFS_MODELS:
-        if fragment in text:
+        if _fragment_matches(fragment, text):
             return key
     return ""
 
@@ -88,7 +98,7 @@ def xp_model_key(acf_path: str, title: str = "") -> str:
     """
     text = f"{acf_path} {title}".lower()
     for fragment, key in XP_MODELS:
-        if fragment in text:
+        if _fragment_matches(fragment, text):
             return key
     return ""
 

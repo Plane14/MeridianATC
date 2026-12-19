@@ -50,7 +50,7 @@ void TelemetryBridge::Tick(double now, bool connected, Udp& udp, const sockaddr_
         int got = XPLMGetDatab(ref, buf.data(), 0, maxLen);
         if (got <= 0) return {};
         buf[static_cast<size_t>(std::min(got, maxLen))] = '\0';
-        return std::string(buf.data());
+        return SanitizeUtf8(buf.data());
     };
 
     const double altFt = eleRef ? XPLMGetDatad(eleRef) / 0.3048 : 0.0;
@@ -123,6 +123,10 @@ bool TelemetryBridge::SetDataRef(const DrefWrite& write) {
         XPLMSetDatad(ref, write.value);
         return true;
     }
+    if (write.kind == "float" && (types & xplmType_Float)) {
+        XPLMSetDataf(ref, static_cast<float>(write.value));
+        return true;
+    }
     if (types & xplmType_Double) { XPLMSetDatad(ref, write.value); return true; }
     if (types & xplmType_Float) { XPLMSetDataf(ref, static_cast<float>(write.value)); return true; }
     if (types & xplmType_Int) { XPLMSetDatai(ref, static_cast<int>(std::llround(write.value))); return true; }
@@ -150,7 +154,14 @@ bool TelemetryBridge::ExecuteCommand(const CommandOp& op) {
 
 void TelemetryBridge::Reset() {
     resolved = false;
+    enabled = true;
+    intervalS = 0.1;
     lastSentAt = -1e9;
+    latRef = lonRef = eleRef = aglRef = hdgRef = magHdgRef = nullptr;
+    pitchRef = rollRef = iasRef = gsRef = vsRef = gndRef = nullptr;
+    com1ActRef = com1StbyRef = com2ActRef = com2StbyRef = nullptr;
+    xpdrRef = xpdrModeRef = baroSetRef = baroCurRef = nullptr;
+    acfIcaoRef = acfTailRef = nullptr;
 }
 
 } // namespace Meridian

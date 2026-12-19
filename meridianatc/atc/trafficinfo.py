@@ -141,12 +141,13 @@ def from_flight(flight) -> Contact:
 
 
 def from_seen(one) -> Contact:
-    # Simulator-reported headings are magnetic; the controller's geometry
-    # is true, so observed contacts are converted at the door.
-    from ..navdata.magvar import to_true, variation
+    # MSFS PLANE HEADING DEGREES TRUE, live ADS-B track, and X-Plane TCAS psi
+    # are already true headings. Only convert explicitly magnetic inputs.
     try:
-        heading = to_true(float(one.heading or 0.0),
-                          variation(one.latitude, one.longitude))
+        heading = float(one.heading or 0.0)
+        if getattr(one, "heading_is_true", True) is False:
+            from ..navdata.magvar import to_true, variation
+            heading = to_true(heading, variation(one.latitude, one.longitude))
     except (TypeError, ValueError):
         heading = float(one.heading or 0.0)
     return Contact(

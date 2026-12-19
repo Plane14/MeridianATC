@@ -256,10 +256,24 @@ class RadarDepartureMixin:
                                         parsed)
 
         if parsed.intent is Intent.REPORT_FIELD_IN_SIGHT:
+            if not session.ifr:
+                # Visual approach clearances are IFR-only; hand VFR arrivals
+                # directly to Tower (or approve frequency change).
+                session.field_in_sight = True
+                session.establish(station)
+                tower = self._destination_tower(session, station)
+                if tower and tower.mhz:
+                    text = p.handoff(aircraft,
+                                     self._station_name(tower, p, short=True),
+                                     tower.mhz)
+                    instruction = session.remember(
+                        Instruction("handoff", station_key(station), text,
+                                    {"frequency": tower.mhz,
+                                     "station": self._station_name(tower, p, short=True)}))
+                    return Reply(text, station, instruction=instruction, handoff_to=tower)
+                return Reply(f"{p.roger(aircraft)} {p.frequency_change_approved(aircraft)}",
+                             station)
             if session.vector_leg and session.ifr and self.realism.vectors:
-                # Being vectored: noted, and the visual comes with the last
-                # vector onto the final (arrival.py _intercept), not here
-                # in the middle of a downwind.
                 session.field_in_sight = True
                 session.establish(station)
                 decision("vectors", event="field in sight", leg=session.vector_leg)
@@ -716,9 +730,12 @@ class RadarDepartureMixin:
                           self._station_name(tower, p, short=True),
                           tower.mhz, when=clearance)
                 if tower and tower.mhz else clearance)
+        values = {"runway": runway}
+        if tower and tower.mhz:
+            values["frequency"] = tower.mhz
+            values["station"] = self._station_name(tower, p, short=True)
         instruction = session.remember(
-            Instruction("visual_approach", station_key(station), text,
-                        {"runway": runway})
+            Instruction("visual_approach", station_key(station), text, values)
         )
         return Reply(text, station, instruction=instruction, handoff_to=tower)
 

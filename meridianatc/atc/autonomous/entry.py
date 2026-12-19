@@ -42,34 +42,21 @@ class EntryMixin:
     def enabled(self) -> bool:
         return self._enabled
 
-    def enable(self) -> None:
-        self._enabled = True
-        self._disabled_reason = ""
-        self.config.immersion.autonomous_flight = True
-        # A re-engage must not resume a dead phase: finished, failed or
-        # never started is joined where the aeroplane actually is, the
-        # same way ``engage`` enters mid-flight.
-        if self.session is not None and self.state.phase in (
-                AutonomousPhase.INIT, AutonomousPhase.COMPLETE,
-                AutonomousPhase.ERROR, AutonomousPhase.SHUTDOWN):
-            # PARKED and CHAIN_NEXT are live phases, not dead ones:
-            # PARKED is mid-turnaround and CHAIN_NEXT holds the legs
-            # still to fly -- re-beginning either replaces the state
-            # wholesale and the chain's bookkeeping goes with it.
-            self.begin_flight(self.session)
+    def enable(self, *, _begin: bool = True) -> None:
+        with self._control_lock:
+            self._enabled = True
+            self._disabled_reason = ""
+            self.config.immersion.autonomous_flight = True
+            if _begin and self.session is not None and self.state.phase in (
+                    AutonomousPhase.INIT, AutonomousPhase.COMPLETE,
+                    AutonomousPhase.ERROR, AutonomousPhase.SHUTDOWN):
+                self.begin_flight(self.session)
 
     def disable(self) -> None:
-        """Stop the FO's hands, then hand the aeroplane back.
-
-        The flag goes first so no tick runs after the handoff has centred
-        the controls; a FO that lets go leaving the elevator deflected is
-        how a disengage becomes an upset.
-        """
-        self._enabled = False
-        self.config.immersion.autonomous_flight = False
-        # A tick already in flight finishes before the handoff; after the
-        # handoff no control write from the old owner can land.
+        """Stop the FO's hands, then hand the aeroplane back."""
         with self._control_lock:
+            self._enabled = False
+            self.config.immersion.autonomous_flight = False
             self._handoff()
 
     def _waiting_for_simulator(self, aircraft) -> bool:
@@ -89,11 +76,11 @@ class EntryMixin:
         """The panel's engage, live: start the machine fresh wherever the
         aeroplane already is. False when there is no flight to fly yet --
         the next ``begin_flight`` picks the flag up instead."""
-        self.enable()
-        session = session or self.session
-        if session is None:
-            return False
         with self._control_lock:
+            self.enable(_begin=False)
+            session = session or self.session
+            if session is None:
+                return False
             self.begin_flight(session)
         return True
 

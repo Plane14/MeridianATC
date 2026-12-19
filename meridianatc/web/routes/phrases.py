@@ -16,7 +16,7 @@ CANONICAL_PHRASES: dict[str, list[str]] = {
     "enroute": ["request climb", "request descent", "request direct"],
     "descent": ["request descent", "request approach", "field in sight"],
     "approach": ["request approach", "field in sight", "going around"],
-    "landing": ["going around", "request taxi to parking"],
+    "landing": ["going around"],
     "landed": ["request taxi to parking"],
     "taxi_in": ["request taxi to parking"],
 }
@@ -31,7 +31,7 @@ VFR_CIRCUIT_PHRASES: list[str] = [
 ]
 
 VFR_PHRASES: dict[str, list[str]] = {
-    "preflight": ["request taxi", "radio check"],
+    "preflight": ["request vfr departure", "request taxi", "radio check"],
     "cleared": ["request taxi"],
     "taxi_out": ["ready for departure", "say again"],
     "holding_short": ["ready for departure"],
@@ -55,9 +55,9 @@ def phrases_for(flight_rules: str = "IFR", phase: str = "preflight",
                 pattern_work: bool = False) -> list[str]:
     """Return canonical phrases for the current rules, phase, and pattern mode."""
     phase_key = str(phase or "preflight")
+    if pattern_work and phase_key in _AIRBORNE_PHASES:
+        return list(VFR_CIRCUIT_PHRASES)
     if str(flight_rules or "IFR").upper() == "VFR":
-        if pattern_work and phase_key in _AIRBORNE_PHASES:
-            return list(VFR_CIRCUIT_PHRASES)
         return list(VFR_PHRASES.get(phase_key, ["say again", "radio check"]))
     return list(CANONICAL_PHRASES.get(phase_key, ["say again", "radio check"]))
 
@@ -69,7 +69,10 @@ def register(app: FastAPI, engine=None) -> None:
     async def phrases() -> dict:
         session = getattr(engine, "session", None) if engine is not None else None
         phase = getattr(getattr(session, "phase", None), "value", None) or "preflight"
-        rules = str(getattr(session, "flight_rules", "IFR") or "IFR")
+        if session is not None and hasattr(session, "ifr"):
+            rules = "IFR" if session.ifr else "VFR"
+        else:
+            rules = str(getattr(session, "flight_rules", "IFR") or "IFR")
         pattern = bool(getattr(session, "pattern_work", False))
         return {
             "phrases": CANONICAL_PHRASES,

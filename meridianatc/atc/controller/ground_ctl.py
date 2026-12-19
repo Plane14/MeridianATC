@@ -528,9 +528,10 @@ class GroundControlMixin:
 
         traffic = self.traffic
         if traffic is None:
-            # The runway's use is unknown, which is not a clearance to cross
-            # it: a controller who cannot see the strip does not clear
-            # anybody across it.
+            if getattr(self, "traffic_disabled", False):
+                # When AI traffic is disabled there is no traffic tracker to block
+                # the strip; refusing forever deadlocks taxi-out and taxi-in.
+                return ""
             return "runway traffic unknown"
         # Every runway is somebody's runway: the strip is asked directly,
         # whichever runway this session itself is using. The booking

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -128,17 +129,16 @@ def layout_for(root: Path) -> dict:
 
 
 def _patch_panel_port(package: Path, port: int) -> None:
-    """Rewrite ``var PORT = 8787;`` in copied panel/EFB JS before layout.json."""
+    """Rewrite ``var PORT = <n>;`` in copied panel/EFB JS before layout.json."""
     for rel in (
         Path("html_ui/InGamePanels/WilcoATC/WilcoATC.js"),
-        Path("html_ui/InGamePanels/MeridianATC/MeridianATC.js"),
-        Path("html_ui/EFB/MeridianATC/MeridianEfb.js"),
+        Path("html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.js"),
     ):
         target = package / rel
         if not target.is_file():
             continue
         text = target.read_text(encoding="utf-8")
-        patched = text.replace("var PORT = 8787;", f"var PORT = {int(port)};")
+        patched = re.sub(r"\bvar\s+PORT\s*=\s*\d+\s*;", f"var PORT = {int(port)};", text)
         if patched != text:
             target.write_text(patched, encoding="utf-8")
 
@@ -157,7 +157,10 @@ def install(source: Path, into: Path, port: int | None = None) -> Path:
     into.mkdir(parents=True, exist_ok=True)
     backup = into / (NAME + ".previous")
     if backup.exists():
-        raise FileExistsError(f"An earlier panel backup needs recovery or removal: {backup}")
+        if not target.exists():
+            backup.rename(target)
+        else:
+            shutil.rmtree(backup)
     with tempfile.TemporaryDirectory(prefix=".meridianatc-panel-", dir=into) as staging:
         package = Path(staging) / NAME
         shutil.copytree(source, package)

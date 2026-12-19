@@ -24,11 +24,8 @@ PARALLEL_INDEPENDENT_FT = 4300.0
 
 
 def _reciprocal(runway: str) -> str:
-    digits = "".join(ch for ch in (runway or "") if ch.isdigit())
-    suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
-    if not digits:
-        return ""
-    return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+    from ._shared import _reciprocal_of
+    return _reciprocal_of(runway)
 
 
 class ArrivalsMixin:

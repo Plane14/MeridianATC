@@ -8,6 +8,8 @@ airport's apt.dat. The rows needed here are the documented XP-NAV format:
 from __future__ import annotations
 
 import logging
+import math
+import threading
 from pathlib import Path
 
 from ..xplane_plugin import install_roots
@@ -29,10 +31,13 @@ def _rows(path: Path, priority: int = 0):
             freq_units = float(fields[4])
             # NDB (row 2) stores kHz directly; VOR/ILS/LOC/DME store MHz * 100.
             freq_khz = freq_units if row_id == 2 else freq_units * 10.0
-            airport = fields[8].upper() if row_id in (4, 5) else ""
+            airport = fields[8].upper() if row_id in (4, 5, 12, 13) else ""
             region = fields[9].upper() if len(fields) > 9 else ""
             runway = fields[10].upper() if (row_id in (4, 5) and len(fields) > 10) else ""
-            name = " ".join(fields[10:]) if (row_id in (2, 3, 12, 13) and len(fields) > 10) else ""
+            if row_id in (4, 5):
+                name = " ".join(fields[11:]) if len(fields) > 11 else ""
+            else:
+                name = " ".join(fields[10:]) if len(fields) > 10 else ""
             yield {
                 "row": row_id,
                 "priority": priority,
@@ -53,49 +58,66 @@ class XPlaneNavaids:
     """An ident/airport/runway lookup over every earth_nav.dat."""
 
     def __init__(self, root=None):
-        self._roots = install_roots(root) if root is not None else install_roots()
+        raw = install_roots(root) if root is not None else install_roots()
+        seen: set[str] = set()
+        self._roots = []
+        for entry in raw:
+            key = str(entry).casefold()
+            if key not in seen:
+                seen.add(key)
+                self._roots.append(entry)
+        self._lock = threading.RLock()
         self._records: list[dict] | None = None
 
     def _load(self) -> list[dict]:
-        if self._records is not None:
-            return self._records
-        records = []
-        # Custom Data (priority 0) always takes precedence over Resources/default data (priority 1).
-        for root in self._roots:
-            # Custom Data (e.g. Navigraph AIRAC) takes precedence over
-            # Resources/default data per X-Plane's navdata hierarchy.
-            for priority, path in (
-                    (0, root / "Custom Data" / "earth_nav.dat"),
-                    (1, root / "Resources" / "default data" / "earth_nav.dat")):
-                records.extend(_rows(path, priority=priority) or ())
-        self._records = records
-        return records
+        with self._lock:
+            if self._records is not None:
+                return self._records
+            records = []
+            # Custom Data (priority 0) always takes precedence over Resources/default data (priority 1).
+            for root in self._roots:
+                for priority, path in (
+                        (0, root / "Custom Data" / "earth_nav.dat"),
+                        (1, root / "Resources" / "default data" / "earth_nav.dat")):
+                    records.extend(_rows(path, priority=priority) or ())
+            self._records = records
+            return records
 
     def navaid(self, ident: str, airport: str = "", runway: str = "",
-               near: tuple[float, float] | None = None) -> dict | None:
+               region: str = "", near: tuple[float, float] | None = None) -> dict | None:
         ident = (ident or "").strip().upper()
         airport = (airport or "").strip().upper()
         runway = (runway or "").strip().upper()
+        region = (region or "").strip().upper()
         if not ident:
             return None
         candidates = [row for row in self._load() if row["ident"] == ident]
         if airport:
             exact = [row for row in candidates if row["airport"] == airport]
-            if exact:
+            if not exact:
+                # Never substitute an unrelated airport's localizer/DME.
+                if any(row["row"] in (4, 5, 12, 13) and row["airport"] for row in candidates):
+                    return None
+            else:
                 candidates = exact
         if runway:
             exact = [row for row in candidates if row["runway"] == runway]
+            if not exact:
+                return None
+            candidates = exact
+        if region:
+            exact = [row for row in candidates if row["region"] == region]
             if exact:
                 candidates = exact
         if not candidates:
             return None
         if near is not None:
-            import math
             nlat, nlon = near
             cos_lat = math.cos(math.radians(nlat))
             candidates.sort(key=lambda r: (
                 r["priority"],
-                (r["lat"] - nlat) ** 2 + ((r["lon"] - nlon) * cos_lat) ** 2,
+                (r["lat"] - nlat) ** 2
+                + ((((r["lon"] - nlon + 180.0) % 360.0) - 180.0) * cos_lat) ** 2,
             ))
         else:
             candidates.sort(key=lambda r: r["priority"])

@@ -93,6 +93,8 @@ class ReadbackMixin:
             # until ordinary intersecting-runway separation exists.
             session.cleared_landing = False
             session.landing_withheld = True
+            if hasattr(session, "clear_lahso"):
+                session.clear_lahso()
             session.clear_pending()
             decision("lahso_refused", station=station.callsign,
                      runway=pending.values.get("runway"),
@@ -234,7 +236,13 @@ class ReadbackMixin:
                     return Reply(p.readback_correct(session.aircraft), station)
                 session.phase = Phase.CLEARED
                 ground = self.controller_at(station.ident, "GND")
-                if ground and station.position != "GND":
+                same_pos = (
+                    ground is not None
+                    and (station_key(ground) == station_key(station)
+                         or (ground.mhz and station.mhz
+                             and abs(ground.mhz - station.mhz) < 0.004))
+                )
+                if ground and station.position != "GND" and not same_pos:
                     return Reply(
                         p.readback_correct(
                             session.aircraft,

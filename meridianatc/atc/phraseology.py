@@ -1031,7 +1031,7 @@ class Phraseology:
         ("November, one thousand five hundred feet")."""
         said = sp.letters(name) if _is_letters(name) else name
         if altitude_ft:
-            said = f"{said}, {self.vfr_alt(altitude_ft)} feet"
+            said = f"{said}, {self.vfr_alt(altitude_ft)}"
         return said
 
     # --- Special VFR ------------------------------------------------------
@@ -1648,7 +1648,8 @@ class Phraseology:
         if abs(relative_ft) < 100:
             parts.append("same altitude" if self.region == "faa" else "similar level")
         else:
-            height = (f"{self.alt(abs(relative_ft))} feet "
+            delta_ft = int(round(abs(relative_ft) / 100.0) * 100)
+            height = (f"{sp.altitude(delta_ft, self.digit_dialect, transition=100000)} feet "
                       f"{'above' if relative_ft > 0 else 'below'}")
             parts.append(f"indicating {height}" if self.region == "uk" else height)
         return _join(*parts) + "."
@@ -2753,7 +2754,7 @@ class Phraseology:
             elif key == "runway":
                 parts.append(f"runway {self.rwy(value)}")
             elif key == "squawk":
-                parts.append(f"squawk {self.d(value)}")
+                parts.append(f"squawk {sp.squawk(str(value), self.digit_dialect)}")
             elif key == "frequency":
                 # Name the station, not just the frequency: "contact on
                 # one-one-eight decimal three" is a number, not a handoff.
@@ -2778,7 +2779,10 @@ class Phraseology:
                 # nothing to read.
                 parts.append(f"via the {self.procedure(value)} departure")
             elif key == "star":
-                parts.append(f"descend via the {self.procedure(value)} arrival")
+                if self.dialect == "faa":
+                    parts.append(f"descend via the {self.procedure(value)} arrival")
+                else:
+                    parts.append(f"follow the {self.procedure(value)} arrival")
             elif key == "hold_short":
                 # Name the runway. "Hold short, read back" told a pilot who had
                 # just read back the wrong runway nothing about which one.

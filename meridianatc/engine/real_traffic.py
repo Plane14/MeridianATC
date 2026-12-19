@@ -33,11 +33,14 @@ class RealTrafficMixin:
             self._stop_live_feed("traffic.live.enabled off")
             self._live_asked = frozenset()
             return
-        if self.live_feed is not None:
-            return
         from ..integrations.fsltl import traffic_source
         sim = getattr(getattr(self, "state", None), "source", "") or self.config.sim.simulator
         source = traffic_source(self.config.traffic, simulator=sim)
+        if self.live_feed is not None:
+            if source != "meridianatc":
+                self._stop_live_feed(f"traffic source switched to {source}")
+                self._live_asked = frozenset({source})
+            return
         if source in self._live_asked:
             return
         failed_at = self._live_failed.get(source)
@@ -255,7 +258,9 @@ class RealTrafficMixin:
         pool = getattr(self, "_io_pool", None)
         if pool is not None:
             try:
-                pool.shutdown(wait=False, cancel_futures=True)
+                pool.shutdown(wait=True, cancel_futures=True)
+            except TypeError:
+                pool.shutdown(wait=True)
             except Exception:
                 log.debug("could not shut down IO pool", exc_info=True)
         with self._sim_lock:
@@ -280,6 +285,11 @@ class RealTrafficMixin:
             close(name, getattr(self, name), "detach")
         close("facilities", self.facilities, "close")
         close("GSX bridge", self.gsx.bridge, "close")
+        for opt_name in ("xpground", "xpnavaids", "_cifp", "simrunways",
+                         "simapproaches", "simprocedures", "simnavaids"):
+            obj = getattr(self, opt_name, None)
+            if obj is not None and hasattr(obj, "close"):
+                close(opt_name, obj, "close")
         io_lock = getattr(self, "_source_io_lock", None)
         if io_lock is not None:
             with io_lock:

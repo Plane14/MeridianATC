@@ -196,6 +196,16 @@ class DebugToolsMixin:
         is reported and nothing else: the aeroplane is where it was, and the
         pilot can still push it themselves.
         """
+        state = getattr(self, "state", None)
+        if state is not None and (
+                getattr(state, "pushback_attached", False)
+                or int(getattr(state, "pushback_state", 3) or 3) not in (3, -1)):
+            log.info("pushback: tug already active; skipping duplicate call")
+            return
+        now = time.monotonic()
+        if now - getattr(self, "_pushback_dispatched_at", -1e9) < 150.0:
+            log.info("pushback: tug already requested recently; skipping duplicate call")
+            return
         said = ""
         session = getattr(self, "session", None)
         direction = getattr(session, "pushback_direction", "straight") \
@@ -222,6 +232,7 @@ class DebugToolsMixin:
                                            heading=heading):
             said = "Pushback tug called"
         if said:
+            self._pushback_dispatched_at = now
             log.info("pushback: %s", said)
             self.emit("info", said, key="log.ground_handling", detail=said)
         else:

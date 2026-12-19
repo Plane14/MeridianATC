@@ -146,9 +146,17 @@ class TakeoffLandingMixin:
         session.landing_anticipated = ""
         session.clear_lahso()
         then = self.go_around(session, station, weather, p, airport, told=True)
-        order = p.go_around(session.aircraft,
-                            reason=runway_traffic(language_of(p)))
-        then.text = f"{order} {then.text}"
+        reason = runway_traffic(language_of(p))
+        if reason and reason.lower() not in (then.text or "").lower():
+            # Insert reason without repeating callsign and "go around".
+            if ", go around" in (then.text or "").lower():
+                idx = then.text.lower().index(", go around") + len(", go around")
+                then.text = f"{then.text[:idx]}, {reason}{then.text[idx:]}"
+            else:
+                order = p.go_around(session.aircraft, reason=reason)
+                then.text = f"{order} {then.text}"
+            if then.instruction is not None:
+                then.instruction.text = then.text
         return then
 
     def _issue_takeoff(self, session, station, weather, p, parsed,

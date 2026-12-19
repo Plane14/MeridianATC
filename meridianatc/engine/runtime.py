@@ -55,6 +55,8 @@ class RuntimeMixin:
                 with timed("telemetry.read", warn_over_ms=500):
                     if io_lock is not None:
                         with io_lock:
+                            if self.source is not src:
+                                continue
                             state = src.read()
                     else:
                         state = src.read()

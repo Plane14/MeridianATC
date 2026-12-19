@@ -40,14 +40,16 @@ void TcasObserver::Tick(double now, bool connected, bool xpmpOwned,
     const int n = std::min(MaxSlots, XPLMGetDatavi(modeSRef, modeS.data(), 0, MaxSlots));
     if (n <= 1) return; // slot 0 is always ownship
 
-    std::vector<float> lats(n, 0), lons(n, 0), eles(n, 0), hdgs(n, 0), gss(n, 0), vss(n, 0), wow(n, 0);
+    std::vector<float> lats(n, 0), lons(n, 0), eles(n, 0), hdgs(n, 0), gss(n, 0), vss(n, 0);
+    // Verified int[64] in X-Plane 12 DataRefs.txt: sim/cockpit2/tcas/targets/position/weight_on_wheels
+    std::vector<int> wow(n, 0);
     XPLMGetDatavf(latRef, lats.data(), 0, n);
     XPLMGetDatavf(lonRef, lons.data(), 0, n);
     XPLMGetDatavf(eleRef, eles.data(), 0, n);
     if (hdgRef) XPLMGetDatavf(hdgRef, hdgs.data(), 0, n);
     if (gsRef) XPLMGetDatavf(gsRef, gss.data(), 0, n);
     if (vsRef) XPLMGetDatavf(vsRef, vss.data(), 0, n);
-    if (onGroundRef) XPLMGetDatavf(onGroundRef, wow.data(), 0, n);
+    if (onGroundRef) XPLMGetDatavi(onGroundRef, wow.data(), 0, n);
 
     std::vector<char> flightIds(static_cast<size_t>(n) * 8, '\0');
     std::vector<char> icaoTypes(static_cast<size_t>(n) * 8, '\0');
@@ -57,12 +59,11 @@ void TcasObserver::Tick(double now, bool connected, bool xpmpOwned,
     auto readSlotStr = [](const std::vector<char>& buf, int slot) -> std::string {
         const size_t offset = static_cast<size_t>(slot) * 8;
         if (offset + 8 > buf.size()) return {};
-        std::string out;
+        std::string raw;
         for (size_t i = 0; i < 8 && buf[offset + i] != '\0'; ++i) {
-            unsigned char ch = static_cast<unsigned char>(buf[offset + i]);
-            if (ch >= 32 && ch != 127) out.push_back(static_cast<char>(ch));
+            raw.push_back(buf[offset + i]);
         }
-        return Trim(out);
+        return Trim(SanitizeUtf8(raw));
     };
 
     Json list = Json::array();
@@ -89,10 +90,12 @@ void TcasObserver::Tick(double now, bool connected, bool xpmpOwned,
             {"hdg", Wrap(hdgs[i])},
             {"gs_kt", std::max(0.0f, gss[i]) * 1.943844},
             {"vs_fpm", vss[i]},
-            {"gnd", wow[i] > 0.5f}
+            {"gnd", wow[i] != 0}
         });
     }
-    if (!list.empty()) {
+    static bool lastHadTargets = false;
+    if (!list.empty() || lastHadTargets) {
+        lastHadTargets = !list.empty();
         Json msg = {{"v", 2}, {"t", "tcas"}, {"ac", list}};
         udp.SendChunked(msg.dump(), peer);
     }

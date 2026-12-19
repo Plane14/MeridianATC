@@ -216,8 +216,18 @@ struct Packet {
     ChunkPiece chunk;
 };
 
-inline Packet Parse(const std::string& wire) {
-    if (wire.empty() || wire.size() > 65507) throw std::invalid_argument("datagram size");
+inline std::string StripControlChars(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size());
+    for (unsigned char c : raw) {
+        if (c >= 0x20 && c != 0x7F) out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+inline Packet Parse(const std::string& wire, bool reassembled = false) {
+    const size_t limit = reassembled ? (512 * 1024) : 65507;
+    if (wire.empty() || wire.size() > limit) throw std::invalid_argument("datagram size");
     // Reject deeply nested JSON before parsing to keep flight-loop work bounded.
     int depth = 0;
     auto j = Json::parse(wire, [&depth](int, Json::parse_event_t event, Json&) {
@@ -281,7 +291,7 @@ inline Packet Parse(const std::string& wire) {
     if (p.kind == "native") {
         p.exclusive = j.contains("exclusive") && Light(j, "exclusive");
         const auto& ac = j.at("ac");
-        if (!ac.is_array() || ac.size() > 63)
+        if (!ac.is_array() || ac.size() > 19)
             throw std::invalid_argument("native roster");
         std::set<int> slots;
         for (const auto& a : ac) {
@@ -391,7 +401,7 @@ inline Packet Parse(const std::string& wire) {
             const auto& arr = j.at("lines");
             if (!arr.is_array() || arr.size() > 16) throw std::invalid_argument("overlay lines");
             for (const auto& item : arr) {
-                auto line = item.get<std::string>();
+                auto line = StripControlChars(item.get<std::string>());
                 if (line.size() > 160) line.resize(160);
                 p.overlay.lines.push_back(line);
             }
@@ -400,7 +410,7 @@ inline Packet Parse(const std::string& wire) {
             const auto& arr = j.at("actions");
             if (!arr.is_array() || arr.size() > 6) throw std::invalid_argument("overlay actions");
             for (const auto& item : arr) {
-                auto act = item.get<std::string>();
+                auto act = StripControlChars(item.get<std::string>());
                 if (!act.empty() && act.size() <= 48) p.overlay.actions.push_back(act);
             }
         }
@@ -483,7 +493,7 @@ public:
         Expire(now);
         if (piece.total == 0 || piece.total > 64 || piece.index >= piece.total) return false;
         const auto key = std::make_pair(sender, piece.id);
-        if (pending.size() > 32 && !pending.count(key)) return false;
+        if (pending.size() >= 32 && !pending.count(key)) return false;
         auto& bucket = pending[key];
         if (bucket.total == 0) {
             bucket.sender = sender;
@@ -589,6 +599,7 @@ class Session {
     bool hasSequence = false;
     uint64_t sequence = 0;
     double trafficAt = -1e9;
+    double nativeAt = -1e9;
     double followmeAt = -1e9;
     double routeAt = -1e9;
     bool ownerKnown = false;
@@ -599,16 +610,27 @@ public:
     FollowMe followme;
     std::vector<std::pair<double, double>> route;
     bool Connected(double now) const { return ownerKnown && now - ownerAt < 10; }
-    void Claim(uint64_t sender, double now) {
+    bool IsOwnerOrUnclaimed(uint64_t sender, double now) const {
+        return !Connected(now) || sender == owner;
+    }
+    void TouchNative(uint64_t sender, double now) {
+        if (!Connected(now)) {
+            owner = sender;
+            ownerKnown = true;
+        }
+        ownerAt = now;
+        nativeAt = now;
+    }
+    bool Claim(uint64_t sender, double now) {
         // A re-claim from the owner IS the keepalive: the hello stream is
         // the only message guaranteed to arrive while the backend lives,
-        // and ownerAt is the clock the session expiry reads. Early-returning
-        // without touching it expired the session ten seconds after the
-        // first hello no matter how many followed.
-        if (sender == owner && ownerKnown) { ownerAt = now; return; }
-        if (Connected(now) && now - ownerAt < .5) return;
+        // and ownerAt is the clock the session expiry reads.
+        if (sender == owner && ownerKnown) { ownerAt = now; return true; }
+        // Keep ownership protected above Python's 2.0 s HELLO_EVERY_S cadence.
+        if (Connected(now) && now - ownerAt < 3.0) return false;
         Clear();
         owner = sender; ownerKnown = true; ownerAt = now;
+        return true;
     }
     bool FollowmeActive(double now) const { return followme.on && now - followmeAt < 15; }
     bool RouteActive(double now) const { return !route.empty() && now - routeAt < 20; }
@@ -631,15 +653,26 @@ public:
         owner = sender; ownerKnown = true; ownerAt = now;
         return true;
     }
-    bool Expire(double now) {
+    bool ExpireTraffic(double now) {
         if (now - trafficAt < 10 || !hasSequence) return false;
         ClearTraffic(); return true;
+    }
+    bool ExpireNative(double now) {
+        if (nativeAt < -1e8 || now - nativeAt < 10) return false;
+        nativeAt = -1e9;
+        return true;
+    }
+    bool Expire(double now) {
+        const bool trafficExpired = ExpireTraffic(now);
+        const bool nativeExpired = ExpireNative(now);
+        return trafficExpired || nativeExpired;
     }
     void ClearTraffic() {
         snapshot.clear(); hasSequence = false; trafficAt = -1e9;
     }
     void Clear() {
         ClearTraffic();
+        nativeAt = -1e9;
         followme.on = false; followmeAt = -1e9;
         route.clear(); routeAt = -1e9;
     }

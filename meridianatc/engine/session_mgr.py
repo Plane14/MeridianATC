@@ -198,6 +198,8 @@ class SessionMixin:
         text_owned = bool(getattr(self._text_lock, "_is_owned", lambda: False)())
         with self._text_lock:
             session = self._begin_session()
+            gen = getattr(self, "_session_gen", 0) + 1
+            self._session_gen = gen
         if self.autonomous_flight:
             if text_owned:
                 lock = getattr(self, "_deferred_begin_lock", None)
@@ -206,7 +208,8 @@ class SessionMixin:
                 with lock:
                     self._deferred_begin_flight = session
             else:
-                self.autonomous_flight.begin_flight(session)
+                if gen == getattr(self, "_session_gen", gen):
+                    self.autonomous_flight.begin_flight(session)
         return session
 
     def _start_deferred_autonomous(self) -> None:
@@ -232,14 +235,15 @@ class SessionMixin:
         # says nothing (``questioned`` returns "" for a guess).
         from ..atc import aircraft_class
 
+        state_snap = self.state
         reported = aircraft_class.classify(
-            self.state.type_code or flight.aircraft_type or "",
-            engine_type=(self.state.engine_type
-                         if getattr(self.state, "engine_type", -1) >= 0
+            state_snap.type_code or flight.aircraft_type or "",
+            engine_type=(state_snap.engine_type
+                         if getattr(state_snap, "engine_type", -1) >= 0
                          else None),
-            engines=getattr(self.state, "engine_count", 0) or 0,
-            category=getattr(self.state, "category", ""),
-            title=getattr(self.state, "title", ""),
+            engines=getattr(state_snap, "engine_count", 0) or 0,
+            category=getattr(state_snap, "category", ""),
+            title=getattr(state_snap, "title", ""),
             airline=profile.airliner)
         question = profile.questioned(reported)
         if question:
@@ -253,8 +257,14 @@ class SessionMixin:
             self.config.flight.profile = question
             flight = self.config.flight
             profile = FlightProfile.of(flight)
+            try:
+                self.config.save()
+            except Exception as exc:
+                log.warning("could not write config.yaml: %s", exc)
         self.brain.profile = profile
         self.traffic.profile = profile
+        if getattr(self, "centre_traffic", None) is not None:
+            self.centre_traffic.profile = profile
         # Whether this is an airline flight is the pilot's to say. In general
         # aviation the simulator's airline-and-flight-number callsign is the
         # livery's, not the flight's, so it is the tail -- unless the pilot
@@ -276,16 +286,16 @@ class SessionMixin:
         # A321. A typed type is the fallback for when the simulator is not
         # there, and it is corrected -- and written back, so the settings
         # screen stops disagreeing with the aeroplane -- when it is.
-        type_code = self.state.type_code or flight.aircraft_type or ""
-        if (self.state.type_code
-                and flight.aircraft_type != self.state.type_code):
+        reported_type = (state_snap.type_code or "").upper()
+        type_code = reported_type or (flight.aircraft_type or "").upper()
+        if reported_type and (flight.aircraft_type or "").upper() != reported_type:
             if flight.aircraft_type:
                 self.emit("info",
-                          f"The simulator has a {self.state.type_code}, not a "
+                          f"The simulator has a {reported_type}, not a "
                           f"{flight.aircraft_type}.",
-                          key="log.type_moved", type=self.state.type_code,
+                          key="log.type_moved", type=reported_type,
                           was=flight.aircraft_type)
-            self.config.flight.aircraft_type = self.state.type_code
+            self.config.flight.aircraft_type = reported_type
             flight = self.config.flight
             try:
                 # The file is corrected too: an in-memory write-back left
@@ -490,10 +500,14 @@ class SessionMixin:
 
     def autonomous_status(self) -> dict:
         """What the panel shows in the FO button."""
-        reason = autofly_limit(self.state)
+        from ..sim.capabilities import automation_envelope
+
+        state_snap = self.state
+        reason = autofly_limit(state_snap)
         if reason:
             return {"available": False, "enabled": False, "phase": "", "sub": "",
-                    "helicopter": self.state.category == "Helicopter", "error": reason}
+                    "helicopter": automation_envelope(state_snap).rotorcraft,
+                    "error": reason}
         fo = self.autonomous_flight
         if fo is None:
             return {"available": False, "enabled": False, "phase": "",
@@ -559,24 +573,34 @@ class SessionMixin:
 
     def _use_loaded_route(self, route) -> str:
         """A parsed route as the flight's, with the session rebuilt."""
-        flight = self.config.flight
-        if route.origin:
-            flight.departure = route.origin
-        if route.destination:
-            flight.destination = route.destination
-        if route.cruise_ft and route.cruise_ft > 0:
-            flight.cruise_altitude_ft = route.cruise_ft
-        self.brain.plan_runways = {}
-        if route.origin:
-            self.brain.plan_runways[route.origin] = {
-                "departing": route.sid_runway, "sid": route.sid}
-        if route.destination:
-            self.brain.plan_runways.setdefault(route.destination, {})
-            self.brain.plan_runways[route.destination]["landing"] = \
-                route.star_runway
-        self.use_route(route)
-        if self.session is not None:
-            self.begin_session()
+        text_lock = getattr(self, "_text_lock", None)
+        def _apply() -> None:
+            flight = self.config.flight
+            if route.origin:
+                flight.departure = route.origin
+            if route.destination:
+                flight.destination = route.destination
+            if route.cruise_ft and route.cruise_ft > 0 \
+                    and (getattr(route, "cruise_exact", True)
+                         or getattr(route, "source", "") != "sim"
+                         or not flight.cruise_altitude_ft):
+                flight.cruise_altitude_ft = route.cruise_ft
+            self.brain.plan_runways = {}
+            if route.origin:
+                self.brain.plan_runways[route.origin] = {
+                    "departing": route.sid_runway, "sid": route.sid}
+            if route.destination:
+                self.brain.plan_runways.setdefault(route.destination, {})
+                self.brain.plan_runways[route.destination]["landing"] = \
+                    route.star_runway
+            self.use_route(route)
+            if self.session is not None:
+                self.begin_session()
+        if text_lock is not None:
+            with text_lock:
+                _apply()
+        else:
+            _apply()
         return route.described()
 
     def load_route_text(self, text: str) -> str:

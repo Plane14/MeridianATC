@@ -184,7 +184,8 @@ class SetupMixin:
             except Exception as exc:
                 log.warning("SimBrief at startup failed: %s", exc)
                 return
-            self.begin_session()
+            if self.session is None:
+                self.begin_session()
 
         if hasattr(self, "_submit_io"):
             self._submit_io(fetch, name="MeridianATC-simbrief")
@@ -225,7 +226,8 @@ class SetupMixin:
 
             if self.session is not None:
                 self.begin_session()
-        if hasattr(self, "_start_deferred_autonomous"):
+        if hasattr(self, "_start_deferred_autonomous") and not bool(
+                getattr(self._text_lock, "_is_owned", lambda: False)()):
             self._start_deferred_autonomous()
 
     def attach_simulator_traffic(self) -> bool:
@@ -234,7 +236,10 @@ class SetupMixin:
         Attach the renderer for the connected source. A simulator that will
         not have them leaves the radio alone.
         """
-        xplane = capabilities(self.state.source).xplane_traffic
+        state_source = self.state.source
+        if state_source == "none" and isinstance(self.simtraffic, XPlaneTraffic):
+            return False
+        xplane = capabilities(state_source).xplane_traffic
         # The renderer the traffic is drawn by: XPMP2's instanced CSL
         # models, or the simulator's own .acf fleet flown by its flight
         # model (traffic.xplane_renderer). A renderer switch rebuilds the
@@ -242,10 +247,15 @@ class SetupMixin:
         renderer = self.config.traffic.xplane_renderer
         native = xplane and (renderer in ("native", "hybrid")
                              or getattr(self, "_xplane_csl_fallback", False))
+        source_mismatch = (
+            xplane and native
+            and getattr(self.simtraffic, "source", self.source) is not self.source
+        )
         if (xplane != isinstance(self.simtraffic, XPlaneTraffic)
                 or (xplane and native != getattr(self.simtraffic, "native", False))
                 or (xplane and (renderer == "hybrid")
-                    != isinstance(self.simtraffic, XPHybridTraffic))):
+                    != isinstance(self.simtraffic, XPHybridTraffic))
+                or source_mismatch):
             self.simtraffic.detach()
             plugin_port = self.config.traffic.xplane_plugin_port
             if xplane:
@@ -272,7 +282,7 @@ class SetupMixin:
                 settle_s=self.config.traffic.lod.settle_s,
                 smooth=self.config.traffic.smooth_motion,
             )
-            if renderer == "hybrid":
+            if xplane and renderer == "hybrid":
                 self.simtraffic = XPHybridTraffic(
                     **options, host=self.config.traffic.xplane_plugin_host,
                     port=plugin_port,
@@ -348,7 +358,8 @@ class SetupMixin:
         drawing = self.simtraffic.attach(simconnect)
         if drawing:
             self._read_ai_liveries()
-            # Nothing to handle unless the aeroplanes are drawn.
+        if drawing or (watching and self.config.traffic.handling_observed):
+            # Attach handling even when only observed traffic (FSLTL/AIG) is running.
             self.simvehicles.attach(simconnect)
             self.simdoors.attach(simconnect)
             self.simsystems.attach(simconnect)
@@ -405,6 +416,9 @@ class SetupMixin:
         from ..integrations.aimodels import Catalogue
         from ..integrations.groundvehicles import enumerate_simobjects
 
+        target = self.simtraffic
+        gen = getattr(self, "_source_gen", 0)
+
         def read() -> None:
             try:
                 pairs = enumerate_simobjects(
@@ -419,15 +433,18 @@ class SetupMixin:
                 log.info("the simulator did not list its aircraft; the "
                          "detailed models keep their default livery")
                 return
+            if gen != getattr(self, "_source_gen", 0) or self.simtraffic is not target:
+                log.debug("discarding stale AI livery listing after source change")
+                return
             # The same listing answers two questions: which airlines the
             # simulator's own AI models are painted for, and every model
             # any pack installed -- the catalogue the traffic picks drawn
             # models from, FSLTL's, AIG's and rotorcraft's included.
-            self.simtraffic.models = Catalogue.from_pairs(pairs)
+            target.models = Catalogue.from_pairs(pairs)
             log.info("AI models: %d installed titles catalogued, of %d "
-                     "listed", len(self.simtraffic.models), len(pairs))
+                     "listed", len(target.models), len(pairs))
             found = AiLiveries.from_pairs(pairs)
-            self.simtraffic.ai_liveries = found
+            target.ai_liveries = found
             log.info("AI liveries: %d models painted for airlines, out of "
                      "%d aircraft listed", len(found), len(pairs))
 
@@ -491,6 +508,9 @@ class SetupMixin:
         if capabilities(state.source).facilities:
             reader = self.facilities if self.facilities.available else None
         elif state.source == "xplane" and self.xpground is not None:
+            sysroot = getattr(self.simtraffic, "sysroot", "") or ""
+            if sysroot and hasattr(self.xpground, "set_root"):
+                self.xpground.set_root(sysroot)
             reader = self.xpground if self.xpground.available else None
         else:
             reader = None
@@ -503,39 +523,50 @@ class SetupMixin:
         if airport is None or airport.ident in self._facilities_done:
             return
         self._facilities_done.add(airport.ident)
+        gen = getattr(self, "_source_gen", 0)
         if hasattr(self, "_submit_io"):
-            self._submit_io(self._read_facilities, airport.ident, reader,
+            self._submit_io(self._read_facilities, airport.ident, reader, gen,
                             name=f"MeridianATC-freq-{airport.ident}")
         else:
             threading.Thread(
-                target=self._read_facilities, args=(airport.ident, reader),
+                target=self._read_facilities, args=(airport.ident, reader, gen),
                 name=f"MeridianATC-freq-{airport.ident}", daemon=True).start()
 
-    def _read_facilities(self, ident: str, reader=None) -> None:
+    def _read_facilities(self, ident: str, reader=None, gen: int | None = None) -> None:
         """Replace one airport's published frequencies with the simulator's."""
         from ..navdata.localdata import replace_airport
 
         try:
             found = (reader or self.facilities).frequencies(ident)
+            if gen is not None and gen != getattr(self, "_source_gen", 0):
+                return
             if not found:
                 return
             added, gone = replace_airport(ident, found)
-            if not added:
+            if not added and not gone:
                 return
         except Exception:
             log.debug("could not read %s from the simulator", ident,
                       exc_info=True)
             return
 
-        self.emit("info",
-                  f"{ident}: {added} frequencies from the simulator.",
-                  key="log.frequencies_from_sim", airport=ident,
-                  count=added)
+        if added:
+            self.emit("info",
+                      f"{ident}: {added} frequencies from the simulator.",
+                      key="log.frequencies_from_sim", airport=ident,
+                      count=added)
         # Whatever is tuned was resolved against the old list, so it is
         # resolved again -- this is how 123.605 at de Gaulle starts answering.
-        if self.state.com1_active:
+        com1 = self.state.com1_active
+        if com1 and hasattr(self, "_text_lock"):
             try:
-                self.tune(self.state.com1_active)
+                with self._text_lock:
+                    self.tune(com1)
+            except Exception:
+                log.debug("re-tuning after the import raised", exc_info=True)
+        elif com1:
+            try:
+                self.tune(com1)
             except Exception:
                 log.debug("re-tuning after the import raised", exc_info=True)
 

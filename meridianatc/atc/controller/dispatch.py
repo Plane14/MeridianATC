@@ -63,7 +63,8 @@ class DispatchMixin:
         # listening approves it itself, the way a tower without a ground
         # position does. Silence read as "not heard", and the first
         # officer's own ask waited on an approval that was never coming.
-        if parsed.intent is Intent.REQUEST_PUSHBACK:
+        if parsed.intent is Intent.REQUEST_PUSHBACK \
+                and (state is None or getattr(state, "on_ground", True)):
             surface = (self.controller_at(station.ident, "GND")
                        or self.controller_at(station.ident, "RMP"))
             tower_works_surface = station.position == "TWR" and surface is None

@@ -532,11 +532,8 @@ class LiveSafetyMixin:
 
     @staticmethod
     def _reciprocal_runway(runway: str) -> str:
-        digits = "".join(ch for ch in (runway or "") if ch.isdigit())
-        suffix = "".join(ch for ch in (runway or "") if ch.isalpha())
-        if not digits:
-            return ""
-        return f"{(int(digits) + 18) % 36 or 36:02d}{suffix}"
+        from ._shared import _reciprocal_of
+        return _reciprocal_of(runway)
 
     def _user_final_distance(self, runway: str) -> float | None:
         """How far the user has to run on ``runway``'s final, if they are
