@@ -324,3 +324,7 @@ Traceback (most recent call last):
     ^^^^^^^^^^^^^^^^
   File "<string>", line 22, in __setattr__
 dataclasses.FrozenInstanceError: cannot assign to field 'destination'
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDFH (prop)

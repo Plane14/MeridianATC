@@ -142,7 +142,14 @@
   "schema": 3,
   "trims": {},
   "scales": {},
-  "signs": {},
-  "values": {}
+  "signs": {
+   "steer": 2
+  },
+  "values": {
+   "taxi.breakaway": 0.5,
+   "steer.authority.1": 38.02334241452277,
+   "steer.authority": 23.687455580899204,
+   "steer.authority.2": 23.57245182423186
+  }
  }
 }

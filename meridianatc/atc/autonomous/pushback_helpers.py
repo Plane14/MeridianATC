@@ -304,9 +304,14 @@ class PushbackHelpersMixin:
         # does not fire on a fully closed throttle, and every pass
         # that holds the aircraft stationary otherwise stomps the
         # lever to zero. Written here too, because caller ordering
-        # decides which write the frame keeps.
-        d.throttle(0.25)
-        self._crank_throttle_cracked = True
+        # decides which write the frame keeps. A turbine takes no crack:
+        # its fuel arrives on the condition lever and the lever write
+        # only fights the simulator's own start sequence.
+        turbine = cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN,
+                          ac.BUSINESS_JET, ac.AIRLINER)
+        if not turbine:
+            d.throttle(0.25)
+            self._crank_throttle_cracked = True
         if out >= seen:
             # The autostart event is a sequence, not a state: fired
             # once at the top of the window it runs the crank the
@@ -314,7 +319,14 @@ class PushbackHelpersMixin:
             # restart the sequence against itself. The starter writes
             # below it are the renewal the simulators that expire them
             # actually hold the crank with.
-            autostart = count == 1 or cls not in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)
+            # The battery-splitting lesson is a piston twin's. A turbine
+            # twin cranks through the autostart sequence like everything
+            # else turbine -- the live X-Plane C90B evidence: the
+            # individual engage-starter commands this exclusion routed
+            # it to never motor the gas generator at all in the 12.4
+            # beta, while the autostart sequence spools both engines to
+            # idle in twenty seconds.
+            autostart = count == 1 or cls != ac.PISTON_TWIN
             if autostart and not getattr(self, "_crank_event_sent", False):
                 self._send_event(b"ENGINE_AUTO_START", 1)
                 self._crank_event_sent = True
@@ -328,7 +340,7 @@ class PushbackHelpersMixin:
             # combustion speed, until the duty cycle gave up. The
             # individual branch below cranks the first unlit engine
             # only, so falling through to it is the whole fix.
-        if out < seen or (count > 1 and cls in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)):
+        if out < seen or (count > 1 and cls == ac.PISTON_TWIN):
             # Start the first unlit engine individually via write + starters
             # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
             for idx in range(1, count + 1):

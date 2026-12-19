@@ -13866,3 +13866,67 @@
 2026-12-19 01:08:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 69 ias 77 alt 2987 tgt 2190 dist 1.2
 2026-12-19 01:08:16 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.6 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
 2026-12-19 01:08:17 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 144 parameter changes
+2026-12-19 01:08:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97195 lon 6.63737 hdg 69 trk 60 gs 98.4 ias 76 vs -479 alt 2965 agl 2060 pitch -5.4 bank -0.1 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:08:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 70 ias 77 alt 2951 tgt 2227 dist 1.1
+2026-12-19 01:08:21 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.5 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:22 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 144 parameter changes
+2026-12-19 01:08:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97303 lon 6.64026 hdg 69 trk 60 gs 98.3 ias 76 vs -441 alt 2930 agl 2051 pitch -5.2 bank -0.5 thr 59% v 27.5 gnd 0 ap 1 wind 206@24
+2026-12-19 01:08:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 69 ias 76 alt 2915 tgt 2227 dist 0.9
+2026-12-19 01:08:26 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.0 lever 0.58 cmd 0.58 pid 0.58 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:27 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 138 parameter changes
+2026-12-19 01:08:29 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97404 lon 6.64297 hdg 70 trk 60 gs 98.5 ias 76 vs -324 alt 2902 agl 1965 pitch -5.0 bank -0.6 thr 59% v 27.5 gnd 0 ap 1 wind 205@24
+2026-12-19 01:08:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 70 ias 76 alt 2889 tgt 2227 dist 0.8
+2026-12-19 01:08:31 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.4 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:32 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 142 parameter changes
+2026-12-19 01:08:32 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 5 aircraft, 5 slotted, capable=1
+2026-12-19 01:08:34 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97506 lon 6.64570 hdg 70 trk 60 gs 98.4 ias 76 vs -440 alt 2873 agl 1912 pitch -5.2 bank -0.9 thr 59% v 27.5 gnd 0 ap 1 wind 205@24
+2026-12-19 01:08:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 70 ias 77 alt 2859 tgt 2227 dist 0.7
+2026-12-19 01:08:37 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 77.1 lever 0.58 cmd 0.58 pid 0.58 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:37 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 141 parameter changes
+2026-12-19 01:08:39 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97604 lon 6.64833 hdg 69 trk 60 gs 98.1 ias 77 vs -331 alt 2847 agl 1856 pitch -5.2 bank -0.4 thr 58% v 27.5 gnd 0 ap 1 wind 205@24
+2026-12-19 01:08:41 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:08:42 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 139 parameter changes
+2026-12-19 01:08:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 69 ias 76 alt 2830 tgt 2227 dist 0.6
+2026-12-19 01:08:42 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 75.8 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:44 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97725 lon 6.65157 hdg 69 trk 60 gs 98.1 ias 76 vs -422 alt 2814 agl 1792 pitch -5.3 bank +0.3 thr 58% v 27.5 gnd 0 ap 1 wind 207@23
+2026-12-19 01:08:47 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 142 parameter changes
+2026-12-19 01:08:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 2 bearing 60 hdg 69 ias 76 alt 2793 tgt 2227 dist 0.4
+2026-12-19 01:08:47 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.2 lever 0.58 cmd 0.58 pid 0.58 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:49 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97847 lon 6.65494 hdg 70 trk 61 gs 98.1 ias 77 vs -353 alt 2778 agl 1787 pitch -5.2 bank -0.7 thr 58% v 27.5 gnd 0 ap 1 wind 207@23
+2026-12-19 01:08:52 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 141 parameter changes
+2026-12-19 01:08:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: circuit point reached, 1 to go
+2026-12-19 01:08:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 1 bearing 241 hdg 69 ias 76 alt 2765 tgt 2227 dist 3.5
+2026-12-19 01:08:52 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.3 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:53 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: last circuit point behind the nose; repositioning
+2026-12-19 01:08:54 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97953 lon 6.65784 hdg 70 trk 61 gs 97.8 ias 76 vs -354 alt 2752 agl 1717 pitch -5.2 bank +3.6 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:08:57 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 141 parameter changes
+2026-12-19 01:08:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 131 hdg 76 ias 77 alt 2731 tgt 2227 dist 0.6
+2026-12-19 01:08:57 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.6 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:08:59 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.98045 lon 6.66093 hdg 82 trk 71 gs 94.6 ias 77 vs -394 alt 2718 agl 1702 pitch -5.0 bank +12.5 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:09:00 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:09:01 WARNING [426282104d5c] meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept gs=93.0kt lat=49.98064 lon=6.66190 parkbrake=False trap=False thr=0.58
+2026-12-19 01:09:02 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 145 parameter changes
+2026-12-19 01:09:02 INFO    [426282104d5c] meridianatc.integrations.xpnative: native roster: 5 aircraft, 5 slotted, capable=1
+2026-12-19 01:09:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 142 hdg 91 ias 77 alt 2700 tgt 2227 dist 0.6
+2026-12-19 01:09:02 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.7 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:04 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.98090 lon 6.66401 hdg 95 trk 83 gs 90.2 ias 76 vs -351 alt 2689 agl 1651 pitch -4.9 bank +11.6 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:09:07 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 142 parameter changes
+2026-12-19 01:09:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 154 hdg 105 ias 77 alt 2672 tgt 2227 dist 0.5
+2026-12-19 01:09:07 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.9 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:09 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.98093 lon 6.66708 hdg 110 trk 95 gs 85.2 ias 76 vs -455 alt 2658 agl 1604 pitch -5.0 bank +12.0 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:09:11 ERROR   [426282104d5c] meridianatc.audio.io: playback failed: Error querying device -1
+2026-12-19 01:09:11 INFO    [426282104d5c] meridianatc.integrations.xpnative: native sync offered: 4 positions
+2026-12-19 01:09:12 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 144 parameter changes
+2026-12-19 01:09:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 166 hdg 120 ias 76 alt 2636 tgt 2227 dist 0.5
+2026-12-19 01:09:13 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.1 lever 0.59 cmd 0.59 pid 0.59 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:14 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.98054 lon 6.66989 hdg 124 trk 109 gs 80.4 ias 75 vs -428 alt 2623 agl 1571 pitch -4.6 bank +11.6 thr 59% v 27.5 gnd 0 ap 1 wind 206@23
+2026-12-19 01:09:17 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 143 parameter changes
+2026-12-19 01:09:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 178 hdg 133 ias 78 alt 2598 tgt 2227 dist 0.4
+2026-12-19 01:09:18 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 77.7 lever 0.58 cmd 0.58 pid 0.58 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:19 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97981 lon 6.67228 hdg 138 trk 122 gs 74.6 ias 78 vs -309 alt 2590 agl 1576 pitch -4.5 bank +12.0 thr 59% v 27.5 gnd 0 ap 1 wind 207@23
+2026-12-19 01:09:22 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 140 parameter changes
+2026-12-19 01:09:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: rejoin trace: pts 3 bearing 191 hdg 147 ias 77 alt 2569 tgt 2227 dist 0.4
+2026-12-19 01:09:23 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/intercept tgt 75.0 ias 76.8 lever 0.58 cmd 0.58 pid 0.58 appcap 0.00 dcaps 0.00 flaps 0.75/1
+2026-12-19 01:09:24 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: telem: lat 49.97879 lon 6.67419 hdg 153 trk 138 gs 69.1 ias 77 vs -484 alt 2557 agl 1553 pitch -4.8 bank +12.6 thr 40% v 27.5 gnd 0 ap 1 wind 207@23
+2026-12-19 01:09:27 INFO    [426282104d5c] meridianatc.engine._shared: state trace: 150 parameter changes
+2026-12-19 01:09:28 INFO    [426282104d5c] meridianatc.atc.autonomous._shared: throttle trace: phase APPROACH/final tgt 65.0 ias 75.1 lever 0.34 cmd 0.34 pid 0.38 appcap 0.34 dcaps 0.00 flaps 0.75/1

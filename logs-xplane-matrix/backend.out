@@ -1285,3 +1285,6 @@ WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=go_around 
 WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=go_around gs=82.6kt lat=49.94964 lon=6.63938 parkbrake=False trap=False thr=0.96
 WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept gs=81.2kt lat=49.94650 lon=6.60907 parkbrake=False trap=False thr=0.53
 WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept gs=99.6kt lat=49.96775 lon=6.62641 parkbrake=False trap=False thr=0.61
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
+WARNING meridianatc.atc.autonomous._shared: chain: phase=approach sub=intercept gs=93.0kt lat=49.98064 lon=6.66190 parkbrake=False trap=False thr=0.58
+ERROR meridianatc.audio.io: playback failed: Error querying device -1
