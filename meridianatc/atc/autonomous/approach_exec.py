@@ -994,12 +994,36 @@ class ApproachExecMixin:
                 assigned = None
             else:
                 # Being vectored: the controller owns the heading and the
-                # altitude until the final is there to be joined.
-                target = max(self.session.assigned_altitude_ft or 0.0,
-                             pattern_ft)
-                self._rejoin_path = None
-                self._hold_level(state, target, assigned, speed)
-                return True
+                # altitude until the final is there to be joined -- but
+                # only while the vector can still get there. Once the
+                # approach clearance is issued the vectoring is over by
+                # definition: the radar position hands the flight off and
+                # nobody is left to turn a downwind leg in. A heading that
+                # then never crosses the final course -- sixty degrees or
+                # more off it -- is not an intercept, it is a straight
+                # line away from the field, and holding it is the live
+                # EDFH deadlock: cleared the ILS on a downwind vector,
+                # the King Air flew forty minutes southeast at five
+                # thousand feet waiting for a turn nobody would ever
+                # issue. An angle inside sixty still crosses the course,
+                # and a pilot cleared on it intercepts exactly as
+                # vectored; the wider one is spent the moment the
+                # clearance exists.
+                cut = abs((assigned - course + 540.0) % 360.0 - 180.0)
+                cleared = "arrival:cleared_approach" in getattr(
+                    self.session, "advisories", set())
+                if cleared and cut > 60.0:
+                    self.session.assigned_heading = None
+                    self.session.vector_leg = ""
+                    self.session.vector_side = None
+                    log.info("approach clearance spent the dead vector")
+                    assigned = None
+                else:
+                    target = max(self.session.assigned_altitude_ft or 0.0,
+                                 pattern_ft)
+                    self._rejoin_path = None
+                    self._hold_level(state, target, assigned, speed)
+                    return True
 
         if not getattr(self, "_rejoin_path", None):
             width = 1.0 if light else 2.0 if not fast else 2.5
