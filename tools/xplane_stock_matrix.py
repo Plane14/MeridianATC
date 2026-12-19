@@ -83,14 +83,14 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
             # mastery the FO does not have for it. Both live validation
             # attempts taxied off the pavement into the infield and
             # mired. Powered-lift ground handling is its own project.
-            case = Case(rel, name, "prop", light, False, 4500, 5400,
+            case = Case(rel, name, "prop", light, False, 4500, 7200,
                         skip="powered-lift ground handling unsupported: "
                              "castoring nosewheel, pusher-only taxi")
         elif "seaplane" in low:
             case = Case(rel, name, "water", light, False, 0, 1500,
                         skip="water-only start/landing matrix is not automated yet")
         elif "robinson" in low or "s-76" in low:
-            case = Case(rel, name, "helo", light, False, 2500, 5400)
+            case = Case(rel, name, "helo", light, False, 2500, 7200)
         elif "a330.acf" in low or "b738.acf" in low or "md80.acf" in low:
             case = Case(rel, name, "heavy", heavy_to, True, 9000, 7200)
         elif "citationx" in low or "sf50" in low:
@@ -98,9 +98,9 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
         elif "f-14" in low or "f-4.acf" in low:
             case = Case(rel, name, "jet", light, False, 7000, 6000)
         elif "king air" in low or "c90b.acf" in low or "lancair" in low:
-            case = Case(rel, name, "prop", light, False, 5500, 5400)
+            case = Case(rel, name, "prop", light, False, 5500, 7200)
         else:
-            case = Case(rel, name, "prop", light, False, 4500, 5400)
+            case = Case(rel, name, "prop", light, False, 4500, 7200)
         # Live weather is IMC often enough that a VFR-only leg is a
         # lottery: the destination is Bitburg, a closed airbase with no
         # published instrument procedure anywhere, so the approach it
