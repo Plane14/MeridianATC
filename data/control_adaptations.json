@@ -95,7 +95,7 @@
  "C172": {
   "schema": 3,
   "trims": {
-   "taxi": 0.29741538874713713
+   "taxi": 0.11819076141034351
   },
   "scales": {
    "taxi": 0.6084
@@ -104,13 +104,13 @@
    "steer": 5
   },
   "values": {
-   "brake.authority.0": 58.0616240719302,
-   "steer.authority.0": 11.329394558720328,
-   "steer.authority": 11.3975442053128,
-   "taxi.breakaway": 0.4289420367425132,
-   "steer.authority.1": 18.605770777109353,
+   "brake.authority.0": 58.694600320432826,
+   "steer.authority.0": 15.686144945443232,
+   "steer.authority": 17.928255441758886,
+   "taxi.breakaway": 0.36090379918563564,
+   "steer.authority.1": 23.986255778322025,
    "flare.bias": -50.0,
-   "brake.authority.1": 122.49218566682815,
+   "brake.authority.1": 109.05221015931937,
    "steer.authority.4": 18.93292512019734,
    "steer.authority.3": 20.167753989766517
   }

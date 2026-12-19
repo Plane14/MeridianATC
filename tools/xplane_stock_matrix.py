@@ -100,6 +100,20 @@ def aircraft_cases(xp_root: Path, destination: str = "") -> list[Case]:
             case = Case(rel, name, "prop", light, False, 5500, 5400)
         else:
             case = Case(rel, name, "prop", light, False, 4500, 5400)
+        # Live weather is IMC often enough that a VFR-only leg is a
+        # lottery: the destination is Bitburg, a closed airbase with no
+        # published instrument procedure anywhere, so the approach it
+        # offers is a visual pattern -- and the live G1000 orbited it in
+        # solid cloud for half an hour doing exactly what a good VFR
+        # pilot must, going around and around. Anything with the panel
+        # for instrument flight instead files IFR into Frankfurt-Hahn,
+        # where real approaches exist; only the honest day-VFR airframes
+        # keep the visual leg and its weather lottery.
+        vfr_only = any(s in low for s in (
+            "pa-18", "l5", "n844x", "aerolite", "rv-10", "r22"))
+        if case.group in ("prop", "helo", "jet") and not vfr_only:
+            case.destination = "EDFH"
+            case.ifr = True
         cases.append(case)
     # Light-first order: the validation VM power-cycles roughly hourly
     # (2026-12-17), so a case only passes when its whole flight fits

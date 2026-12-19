@@ -299,3 +299,17 @@ SKIP range-incapable Aerolite_103
 FLY ALIA-250 -> EDRB (prop)
 SKIP range-incapable Aerolite_103
 FLY ALIA-250 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+STALLED C90B: no autonomous/position progress for 900s in pushback/ (1017.1s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
+SKIP range-incapable Aerolite_103
+SKIP ALIA-250: powered-lift ground handling unsupported: castoring nosewheel, pusher-only taxi
+SKIP passed Baron_58
+FLY C90B -> EDRB (prop)
+STALLED C90B: no autonomous/position progress for 900s in pushback/ (1033.1s)
+SKIP passed Cessna_172SP
+FLY Cessna_172SP_G1000 -> EDRB (prop)
