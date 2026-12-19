@@ -304,6 +304,17 @@ class SurfaceWatch:
         if cleared:
             return (self.navdb.runway_strip(ident, cleared)
                     == self.navdb.runway_strip(ident, runway))
+        # A crew still flying the taxi clearance the tower itself issued is
+        # where the tower's own routing put it: at a backtrack field the
+        # only way to the holding point runs along the strip, and accusing
+        # the aeroplane of an incursion for following its own clearance is
+        # the tower contradicting itself. The exemption ends where the taxi
+        # does -- holding short, the incursion watch reads the pavement the
+        # same as ever.
+        if (session.phase == "taxi_out" and session.departure_runway
+                and self.navdb.runway_strip(ident, session.departure_runway)
+                    == self.navdb.runway_strip(ident, runway)):
+            return True
         if getattr(session, "conditional_lineup_behind", "") and session.departure_runway:
             airport = self.navdb.airport(ident)
             same_strip = (
