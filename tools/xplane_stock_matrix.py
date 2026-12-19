@@ -625,8 +625,6 @@ def movement_key(state: dict) -> tuple:
     flight = state.get("flight") or {}
     return (
         auto.get("phase"), auto.get("sub"),
-        round(float(pos.get("latitude") or 0.0), 4),
-        round(float(pos.get("longitude") or 0.0), 4),
         round(float(pos.get("altitude_ft") or 0.0), -2),
         round(float(pos.get("ground_speed_kt") or 0.0), -1),
         flight.get("phase"),
@@ -921,6 +919,7 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
 
     deadline = time.monotonic() + case.timeout_s
     last_key = None
+    anchor: tuple[float, float] | None = None
     last_movement = time.monotonic()
     last_phase = ""
     snapshots = []
@@ -945,7 +944,26 @@ def fly_case(case: Case, pose: tuple[float, float, float, str],
             })
             last_phase = phase
         key = movement_key(state)
-        if key != last_key:
+        # The position rounding inside the movement key is a noise floor,
+        # not a progress test: a crawler that covers ten metres a minute
+        # trips it forever and the watchdog never fires. Progress is a
+        # phase or sub change, a flight-phase change, real speed or
+        # altitude movement -- or covering 150 metres on the ground since
+        # the last progress mark.
+        lat_now = float(pos.get("latitude") or 0.0)
+        lon_now = float(pos.get("longitude") or 0.0)
+        displaced = False
+        if lat_now or lon_now:
+            if anchor is None:
+                anchor = (lat_now, lon_now)
+                displaced = True
+            else:
+                dlat = (lat_now - anchor[0]) * 111320.0
+                dlon = (lon_now - anchor[1]) * 111320.0                     * max(0.2, abs(math.cos(math.radians(lat_now))))
+                if (dlat * dlat + dlon * dlon) ** 0.5 > 150.0:
+                    anchor = (lat_now, lon_now)
+                    displaced = True
+        if key != last_key or displaced:
             last_key = key
             last_movement = time.monotonic()
         crashed = xp_dataref_value(
