@@ -533,7 +533,7 @@ class SharedHelpersMixin:
         """
         estimated = float(getattr(state, "estimated_cruise_kt", 0.0)
                           or 0.0)
-        if 50.0 < estimated < 600.0:
+        if 50.0 < estimated < 2200.0:
             return estimated
         own = 0.75 * float(getattr(state, "design_vc_kt", 0.0) or 0.0)
         return max(own, self.performance.cruise_kt) \

@@ -202,13 +202,22 @@ class PushbackHelpersMixin:
         if adapter is not None and adapter.start_engines(state):
             return
         from .. import aircraft_class as ac
+        from ..aircraft_catalog import profile_for
+
+        if profile_for(
+            icao=str(getattr(state, "type_code", "") or ""),
+            title=str(getattr(state, "title", "") or ""),
+            state=state,
+        ).propulsion == "glider":
+            return
 
         cls = getattr(self, "_aircraft_class", "")
-        count = max(1, int(getattr(state, "engine_count", 0) or 1))
+        count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
+        source = str(getattr(state, "source", "") or "").lower()
         d = self.director
         # Ensure fuel pumps and magnetos/ignition are energized directly rather than
         # relying exclusively on async checklists when immersion is disabled.
-        for idx in range(1, min(count, 4) + 1):
+        for idx in range(1, count + 1):
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
             # The selector is crew plumbing the checklists are too
             # fragile to trust with the start: left closed there is no
@@ -220,15 +229,16 @@ class PushbackHelpersMixin:
             d.write(f"FUEL TANK SELECTOR:{idx}", 1.0)
         if cls in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
             self._prop_levers()
-            for idx in range(1, min(count, 4) + 1):
-                d.write(f"IGNITION_KEY:{idx}", 3.0)
+            for idx in range(1, count + 1):
+                if source != "simconnect":
+                    d.write(f"IGNITION_KEY:{idx}", 3.0)
                 d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 1.0)
                 d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 1.0)
         elif cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
-            # Keep condition at low idle/cutoff while cranking rather than slamming HIGH IDLE pre-light.
+            # Low idle (detent 1.0; 2.0 is high idle) while cranking.
             d.prop(1.0)
             d.condition(1.0)
-            for idx in range(1, min(count, 4) + 1):
+            for idx in range(1, count + 1):
                 d.write(f"TURB ENG IGNITION SWITCH:{idx}", 1.0)
         else:
             self._prop_levers()
@@ -716,14 +726,16 @@ class PushbackHelpersMixin:
                     return
             except Exception:
                 pass
-        count = max(1, int(getattr(state, "engine_count", 0) or 1)) if state is not None else 2
+        count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1))) if state is not None else 2
+        source = str(getattr(state, "source", "") or "").lower() if state is not None else ""
         d.throttle_cut()
         d.throttle_idle()
         d.mixture(0.0)
         d.condition(0.0)
-        for idx in range(1, min(count, 4) + 1):
+        for idx in range(1, count + 1):
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 0.0)
-            d.write(f"IGNITION_KEY:{idx}", 0.0)
+            if source != "simconnect":
+                d.write(f"IGNITION_KEY:{idx}", 0.0)
             d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 0.0)
             d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 0.0)
             d.write(f"TURB ENG IGNITION SWITCH:{idx}", 0.0)

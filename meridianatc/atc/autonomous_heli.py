@@ -1372,7 +1372,6 @@ class RotorcraftFlight:
                 and time.monotonic() - getattr(
                     self.state, "start_asked_at", 0.0) > 30.0:
             self.state.start_asked_at = time.monotonic()
-            self._send(ROTOR_CLUTCH_SET, 1)
             self._send(ENGINE_START, 1)
         if getattr(state, "rotor_clutch_active", None) is False and _engines_turning(state):
             # The running engine earns the clutch: engaged only from

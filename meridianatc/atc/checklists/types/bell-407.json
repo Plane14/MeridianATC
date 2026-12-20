@@ -1,5 +1,5 @@
 {
   "_comment": "Rotorcraft type match only. Hand-written Bell 407 POH flows live in bell-407-poh.json.",
   "source": "StormATC Bell 407 checklist set",
-  "match": ["407", "bell", "bell-407"]
+  "match": ["407", "bell-407", "bell 407"]
 }

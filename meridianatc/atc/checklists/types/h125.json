@@ -1,5 +1,5 @@
 {
   "_comment": "Rotorcraft type match only. Hand-written H125 POH flows live in h125-poh.json.",
   "source": "StormATC Airbus H125 checklist set",
-  "match": ["airbus", "h125"]
+  "match": ["h125", "as350", "as50"]
 }

@@ -53,10 +53,14 @@ def _aircraft_cfgs(package_root: Path) -> list[Path]:
                     # the SimObject container, with engines.cfg beside it.
                     "SimObjects/Airplanes/*/aircraft.cfg",
                     "SimObjects/aircraft/*/aircraft.cfg",
+                    "SimObjects/Rotorcraft/*/aircraft.cfg",
+                    "SimObjects/rotorcraft/*/aircraft.cfg",
                     # MSFS 2024 modular aircraft: each preset has its own
                     # config folder, merged over the aircraft's Common one.
                     "SimObjects/Airplanes/*/Presets/*/config/aircraft.cfg",
-                    "SimObjects/Airplanes/*/presets/*/config/aircraft.cfg"):
+                    "SimObjects/Airplanes/*/presets/*/config/aircraft.cfg",
+                    "SimObjects/Rotorcraft/*/Presets/*/config/aircraft.cfg",
+                    "SimObjects/Rotorcraft/*/presets/*/config/aircraft.cfg"):
                 try:
                     found.extend(package.glob(pattern))
                 except OSError:

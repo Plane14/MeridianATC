@@ -94,6 +94,75 @@ class RadioWriter(Protocol):
     def set_nav(self, mhz: float, radio: int = 1) -> bool: ...
     def set_adf(self, khz: float, radio: int = 1) -> bool: ...
     def pushback(self) -> bool: ...
+    def _set_via_key_event(self, target: str, value: float) -> bool | None:
+        """Route read-only MSFS switches through documented Key Events.
+
+        MSFS 2024 rejects direct SetDataOnSimObject writes on these switches
+        with SIMCONNECT_EXCEPTION_DATA_ERROR asynchronously, masking caller
+        fallbacks and breaking checklist verification. Returns None when the
+        variable should use normal SetDataOnSimObject.
+        """
+        want = bool(value)
+        state = self._state
+        if target == "EXTERNAL POWER ON:1":
+            return self.gpu(want)
+        if target == "CABIN SEATBELTS ALERT SWITCH":
+            current = getattr(state, "seatbelt_sign", None)
+            if current is not None and bool(current) == want:
+                return True
+            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
+        if target.startswith("FUEL TANK SELECTOR:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    ev = (b"FUEL_SELECTOR_SET" if idx == 1
+                          else f"FUEL_SELECTOR_{idx}_SET".encode("ascii"))
+                    return self._send(ev, int(round(value)))
+            return None
+        if target.startswith("GENERAL ENG FUEL PUMP SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("TURB ENG IGNITION SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    if idx == 1:
+                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
+                    return False
+            return None
+        return None
+
     def set_squawk(self, code: str) -> bool: ...
 
 
@@ -675,8 +744,6 @@ class SimConnectSource:
         ("ENGINE_TYPE", "engine_type", "int", "slow"),
         ("NUMBER_OF_ENGINES", "engine_count", "int", "slow"),
         ("CATEGORY", "category", "text", "slow"),
-        ("IS_VTOL", "is_vtol", "bool", "slow"),
-        ("THRUST_VECTOR_RATIO", "thrust_vector_ratio", "raw", "slow"),
         # What the first officer checks a checklist answer against. Slow:
         # with these the rotation is about three seconds round, which is
         # why a value is read again on its own (read_now) before the first
@@ -1079,6 +1146,8 @@ class SimConnectSource:
         # so an UNRECOGNIZED exception can be tied to the variable that
         # raised it (they arrive on the pump, not as the call's result).
         self._batch_send_names: dict[int, str] = {}
+        self._early_batch_refused: set[int] = set()
+        self._text_refreshed_at: dict[str, float] = {}
 
     @property
     def connected(self) -> bool:
@@ -1214,10 +1283,17 @@ class SimConnectSource:
             log.debug("no free ids for the batched read", exc_info=True)
             return
         names: list[str] = []
-        send_names: dict[int, str] = {}
         float64 = _datatype_id("FLOAT64", 4)
+        lock = getattr(self, "_batch_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
+            self._batch_names = ()
+            self._batch_set = frozenset()
+            self._batch_send_names = {}
+            self._early_batch_refused = set()
         # The hook goes on before the asks: a refused variable is refused on
         # the pump, possibly while the loop is still adding the rest.
+        # Publish each send_id and name immediately under _batch_lock so an
+        # async exception arriving on the pump thread never misses the lookup.
         self._batch_hook = install_dispatch(sim, self._batch_heard)
         for name, _attribute, kind, _tier in self.REQUESTS:
             if kind == "text":
@@ -1233,29 +1309,41 @@ class SimConnectSource:
             except Exception:
                 err = 1
             if sim.IsHR(err, 0):
-                names.append(name)
+                sid = 0
                 try:
                     send_id = ctypes.c_uint32(0)
                     sim.dll.GetLastSentPacketID(
                         sim.hSimConnect, ctypes.byref(send_id))
-                    if send_id.value:
-                        send_names[int(send_id.value)] = name
+                    sid = int(send_id.value)
                 except Exception:
                     # No send id, no refused-name bookkeeping: the batch
                     # still answers, the old strict count decides.
                     pass
+                with lock if lock is not None else contextlib.nullcontext():
+                    if sid and sid in self._early_batch_refused:
+                        self._early_batch_refused.discard(sid)
+                        self._missing.add(name)
+                        log.info("simvar %s refused in the batched "
+                                 "definition; reading without it", name)
+                    else:
+                        if sid:
+                            self._batch_send_names[sid] = name
+                        names.append(name)
+                        self._batch_names = tuple(names)
+                        self._batch_set = frozenset(names)
             else:
                 # The simulator refused the name outright: it is missing
                 # for this session, which is exactly what _missing means.
                 self._missing.add(name)
                 log.debug("simvar %s refused at definition", name)
-        if not names:
-            return
-        self._batch_names = tuple(names)
-        self._batch_set = frozenset(names)
-        self._batch_send_names = send_names
-        self._batch_def_id = def_id
-        self._batch_req_id = req_id
+        with lock if lock is not None else contextlib.nullcontext():
+            missing = getattr(self, "_missing", ())
+            self._batch_names = tuple(n for n in self._batch_names if n not in missing)
+            self._batch_set = frozenset(self._batch_names)
+            if not self._batch_names:
+                return
+            self._batch_def_id = def_id
+            self._batch_req_id = req_id
 
     def _batch_heard(self, data) -> bool:
         """Take the batch's reply off the pump and file every value.
@@ -1277,36 +1365,45 @@ class SimConnectSource:
                     data, ctypes.POINTER(_ExcHeader)).contents
                 # UNKNOWN_SENDID is the send id of the call that failed;
                 # dwSendID is the simulator's own and the same for all.
-                refused = self._batch_send_names.pop(
-                    int(exc.UNKNOWN_SENDID), None)
-                if refused is not None:
-                    self._missing.add(refused)
-                    lock = getattr(self, "_batch_lock", None)
-                    with lock if lock is not None else contextlib.nullcontext():
+                sid = int(exc.UNKNOWN_SENDID)
+                lock = getattr(self, "_batch_lock", None)
+                with lock if lock is not None else contextlib.nullcontext():
+                    refused = self._batch_send_names.pop(sid, None)
+                    if refused is not None:
+                        self._missing.add(refused)
                         self._batch_names = tuple(
                             n for n in self._batch_names if n != refused)
                         self._batch_set = frozenset(self._batch_names)
+                if refused is not None:
                     log.info("simvar %s refused in the batched "
                              "definition; reading without it", refused)
                     return False
-                refused = self._write_send_names.pop(
-                    int(exc.UNKNOWN_SENDID), None)
+                refused = self._write_send_names.pop(sid, None)
                 if refused is not None:
                     self._unwritable.add(refused)
                     self._writers.pop(refused, None)
                     log.info("simvar %s refused on write; "
                              "marked unwritable", refused)
                     return False
-                refused = self._event_send_names.pop(
-                    int(exc.UNKNOWN_SENDID), None)
+                refused = self._event_send_names.pop(sid, None)
                 if refused is not None:
                     self._dead_events.add(refused)
                     self._events.pop(refused, None)
+                    if refused in (b"KEY_TUG_HEADING", b"KEY_TUG_SPEED",
+                                   b"TUG_HEADING", b"TUG_SPEED",
+                                   b"TOGGLE_PUSHBACK"):
+                        self._push_sent_at = float("-inf")
+                        self._push_mode = ""
                     log.info("sim event %s refused; "
                              "marked uncallable", refused)
                 elif int(exc.dwException) == 3:
-                    log.debug("SimConnect NAME_UNRECOGNIZED (send_id=%s)",
-                              int(exc.UNKNOWN_SENDID))
+                    # Buffer early NAME_UNRECOGNIZED arriving before
+                    # _make_batch records GetLastSentPacketID.
+                    early = getattr(self, "_early_batch_refused", None)
+                    if early is not None and sid:
+                        with lock if lock is not None else contextlib.nullcontext():
+                            early.add(sid)
+                    log.debug("SimConnect NAME_UNRECOGNIZED (send_id=%s)", sid)
                 return False
             if data.contents.dwID not in _objectdata_ids():
                 return False
@@ -1396,18 +1493,15 @@ class SimConnectSource:
             serialize(self._sim.dll)
             self._quick_replies()
             self._requests = AircraftRequests(self._sim, _time=self.request_timeout_ms)
-            self.define_our_variables(self._requests)
-            self._make_batch()
-            self._capture_system_state(self._sim)
-            self._connected = True
-            # A reconnection is to a different simulator session: the event
-            # handles from the last one are stale, and a variable that was
-            # missing from the last aircraft may be present in this one.
+            # Clear stale session caches BEFORE _make_batch() so synchronous
+            # refusals recorded during batch definition are preserved.
             self._batch_raw = {}
             self._batch_at = 0.0
             self._batch_fails = 0
             self._batch_asked_at = 0.0
             self._batch_consumed_at = 0.0
+            self._batch_retry_at = 0.0
+            self._batch_backoff_s = 2.0
             self._events.clear()
             self._dead_events.clear()
             self._event_send_names.clear()
@@ -1418,6 +1512,11 @@ class SimConnectSource:
             self._missing.clear()
             self._silent.clear()
             self._values.clear()
+            self._text_refreshed_at.clear()
+            self.define_our_variables(self._requests)
+            self._make_batch()
+            self._capture_system_state(self._sim)
+            self._connected = True
             self._empty_reads = 0
             self._next_slow = 0
             self._engines_polled = -1
@@ -1503,12 +1602,6 @@ class SimConnectSource:
         "ROTOR_GOV_ACTIVE:index": [
             "Whether the rotor governor is active",
             b"ROTOR GOV ACTIVE:index", b"Bool", "N"],
-        "IS_VTOL": [
-            "Whether the aircraft is VTOL / powered-lift",
-            b"IS VTOL", b"Bool", "N"],
-        "THRUST_VECTOR_RATIO": [
-            "Thrust vector or nacelle tilt ratio (0 forward .. 1 vertical)",
-            b"NOZZLE RATIO:1", b"Percent over 100", "Y"],
         # Fuel beyond the legacy [FUEL]-section names: what of the
         # capacity can never be burned, whether the model is a 2024
         # [FUEL_SYSTEM] one, and the fuel-system tank variables the
@@ -1627,9 +1720,9 @@ class SimConnectSource:
     def _get(self, name: str):
         if self._requests is None or name in self._missing:
             return None
-        if name in self._batch_set:
-            # The batched read's last answer; a name it has never carried
-            # reads as silence, which is what missing means there too.
+        if name in self._batch_set and time.monotonic() >= getattr(self, "_batch_retry_at", 0.0):
+            # The batched read's last answer; bypassed during backoff so
+            # stalled batches fall back cleanly to individual requests.
             return self._batch_raw.get(name)
         try:
             return self._requests.get(name)
@@ -1710,9 +1803,17 @@ class SimConnectSource:
                     self._fetch(name, attribute, kind)
                 self._full_sweep = False
             elif self._slow:
+                now_slow = time.monotonic()
                 for _ in range(min(self.SLOW_PER_READ, len(self._slow))):
                     name, attribute, kind = self._slow[self._next_slow]
                     self._next_slow = (self._next_slow + 1) % len(self._slow)
+                    if kind == "text" and attribute in self._values:
+                        last = self._text_refreshed_at.get(name, 0.0)
+                        if now_slow - last < 10.0:
+                            continue
+                        self._text_refreshed_at[name] = now_slow
+                    elif kind == "text":
+                        self._text_refreshed_at[name] = now_slow
                     self._fetch(name, attribute, kind)
 
         if not fresh and not self._values:
@@ -1875,8 +1976,11 @@ class SimConnectSource:
         if raw is None:
             # Only a variable that has never answered, and only while the
             # simulator is answering others: one in its menus answers
-            # nothing, and that is not everything being missing.
-            if attribute not in self._values and self._values:
+            # nothing, and that is not everything being missing. Never
+            # retire core fast or batched variables on transient stalls.
+            if (attribute not in self._values and self._values
+                    and name not in self._batch_set
+                    and not any(fn == name for fn, _fa, _fk in self._fast)):
                 silent = self._silent.get(name, 0) + 1
                 self._silent[name] = silent
                 if silent >= self.SILENT_BEFORE_MISSING:
@@ -2258,19 +2362,13 @@ class SimConnectSource:
     PUSH_ASK_S = 150.0
 
     def gpu(self, on: bool) -> bool:
-        """External power for the cold aeroplane: the documented
-        ``EXTERNAL POWER ON`` write first -- MSFS marks the variable
-        settable -- with the ``SET_EXTERNAL_POWER`` event as the fallback.
-        Chocks and covers have no stock SimVar in either MSFS: the
-        walkaround items are each model's own local variables, and the
-        type adapters own those, the way they own the start sequence."""
-        try:
-            if self.set_variable("EXTERNAL POWER ON:1",
-                                 1.0 if on else 0.0, "Bool"):
-                return True
-        except Exception:
-            pass
-        return self._send(b"SET_EXTERNAL_POWER", 1 if on else 0)
+        """External power for the cold aeroplane via documented Key Events."""
+        if self._send(b"SET_EXTERNAL_POWER", 1 if on else 0):
+            return True
+        current = self._values.get("external_power_on")
+        if current is not None and bool(current) == bool(on):
+            return True
+        return self._send(b"TOGGLE_EXTERNAL_POWER", 0)
 
     def pushback(self, direction="straight", heading=None) -> bool:
         """Start the simulator's own pushback in the briefed direction.
@@ -2306,10 +2404,10 @@ class SimConnectSource:
                 encoded = int(round(fraction * 0xFFFFFFFF)) & 0xFFFFFFFF
             except (TypeError, ValueError, OverflowError):
                 encoded = -1
-            if encoded >= 0 and self._send(b"TUG_HEADING", encoded):
+            if encoded >= 0 and self._send(b"KEY_TUG_HEADING", encoded):
                 # A half-sent directional push is retried as directional,
                 # never mixed with the independent straight-push toggle.
-                if not self._send(b"TUG_SPEED", -4):
+                if not self._send(b"KEY_TUG_SPEED", -4):
                     return False
                 self._push_sent_at = now
                 self._push_mode = "tug"
@@ -2452,6 +2550,75 @@ class SimConnectSource:
         return self._send(b"ADF_COMPLETE_SET",
                           encode_bcd32(value * 1000.0))
 
+    def _set_via_key_event(self, target: str, value: float) -> bool | None:
+        """Route read-only MSFS switches through documented Key Events.
+
+        MSFS 2024 rejects direct SetDataOnSimObject writes on these switches
+        with SIMCONNECT_EXCEPTION_DATA_ERROR asynchronously, masking caller
+        fallbacks and breaking checklist verification. Returns None when the
+        variable should use normal SetDataOnSimObject.
+        """
+        want = bool(value)
+        state = self._state
+        if target == "EXTERNAL POWER ON:1":
+            return self.gpu(want)
+        if target == "CABIN SEATBELTS ALERT SWITCH":
+            current = getattr(state, "seatbelt_sign", None)
+            if current is not None and bool(current) == want:
+                return True
+            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
+        if target.startswith("FUEL TANK SELECTOR:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    ev = (b"FUEL_SELECTOR_SET" if idx == 1
+                          else f"FUEL_SELECTOR_{idx}_SET".encode("ascii"))
+                    return self._send(ev, int(round(value)))
+            return None
+        if target.startswith("GENERAL ENG FUEL PUMP SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("TURB ENG IGNITION SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    if idx == 1:
+                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
+                    return False
+            return None
+        return None
+
     def set_squawk(self, code: str) -> bool:
         """Set the transponder, so an assigned code is dialled in for you."""
         if not self._connected:
@@ -2493,6 +2660,11 @@ class SimConnectSource:
                         return bool(wasm.execute_rpn(f"(>{target})"))
                     return bool(wasm.write(target[2:], float(value)))
             return False
+        if self._sim is not None and not target.startswith(
+                ("L:", "l:", "B:", "b:", "H:", "h:", "RPN:", "rpn:")):
+            handled = self._set_via_key_event(target, float(value))
+            if handled is not None:
+                return handled
         try:
             from SimConnect import Request
         except ImportError:
@@ -2952,6 +3124,75 @@ class ManualSource:
             return False
         self._state.adf1_freq_khz = value
         return True
+
+    def _set_via_key_event(self, target: str, value: float) -> bool | None:
+        """Route read-only MSFS switches through documented Key Events.
+
+        MSFS 2024 rejects direct SetDataOnSimObject writes on these switches
+        with SIMCONNECT_EXCEPTION_DATA_ERROR asynchronously, masking caller
+        fallbacks and breaking checklist verification. Returns None when the
+        variable should use normal SetDataOnSimObject.
+        """
+        want = bool(value)
+        state = self._state
+        if target == "EXTERNAL POWER ON:1":
+            return self.gpu(want)
+        if target == "CABIN SEATBELTS ALERT SWITCH":
+            current = getattr(state, "seatbelt_sign", None)
+            if current is not None and bool(current) == want:
+                return True
+            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
+        if target.startswith("FUEL TANK SELECTOR:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    ev = (b"FUEL_SELECTOR_SET" if idx == 1
+                          else f"FUEL_SELECTOR_{idx}_SET".encode("ascii"))
+                    return self._send(ev, int(round(value)))
+            return None
+        if target.startswith("GENERAL ENG FUEL PUMP SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
+            return None
+        if target.startswith("TURB ENG IGNITION SWITCH:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
+                    current = getattr(state, attr, None)
+                    if current is not None and bool(current) == want:
+                        return True
+                    if current is None:
+                        return False
+                    if idx == 1:
+                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
+                    return False
+            return None
+        return None
 
     def set_squawk(self, code: str) -> bool:
         text = "".join(c for c in str(code) if c.isdigit())[:4]

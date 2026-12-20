@@ -367,13 +367,15 @@ class WeatherOpsMixin:
                     for index in engines:
                         d.write(f"GENERAL ENG ANTI ICE POSITION:{index}", 1.0)
             if kit.prop_deice:
-                d.write("PROP DEICE SWITCH:1", 1.0)
+                for index in engines:
+                    d.write(f"PROP DEICE SWITCH:{index}", 1.0)
             if kit.airframe_deice:
                 d.write("STRUCTURAL DEICE SWITCH", 1.0)
             if kit.windshield:
                 model_specific = getattr(d, "window_heat", None)
-                if not (model_specific and model_specific(True) is True):
-                    d.write("WINDSHIELD DEICE SWITCH:1", 1.0)
+                if not (model_specific and model_specific(True) is True) \
+                        and not d.write("WINDSHIELD DEICE SWITCH:1", 1.0):
+                    d.write("WINDSHIELD DEICE SWITCH", 1.0)
             if (now - last_ice_at) >= 60.0:
                 self.state.icing_said_at = now
                 self._emit("info", "Icing conditions: anti-ice and pitot "

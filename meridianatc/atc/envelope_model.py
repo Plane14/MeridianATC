@@ -8,8 +8,8 @@ from . import aircraft_class as ac
 from .atmosphere import scale_speed_for_weight
 
 _UNPRESSURIZED_TURBOPROPS = frozenset({
-    "C208", "KODI", "PC6", "PC6T", "DHC6", "BE99", "D228", "SH33", "SH36",
-    "AT8T", "V22", "AW69",
+    "C208", "C408", "KODI", "PC6", "PC6T", "P750", "DHC6", "BE99", "D228",
+    "SH33", "SH36", "AT8T", "G73T", "BT67", "DRCO", "V22", "AW69",
 })
 _PRESSURIZED_PISTONS = frozenset({
     "PA46", "P46T", "P210", "C340", "C414", "C421", "AEST",

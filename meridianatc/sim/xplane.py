@@ -1068,6 +1068,10 @@ class XPlaneSource:
             "oxygen_capacity_liters", 0.0)
         state.pressurization_capable = bool(self._acf_design.get(
             "pressurization_capable", False))
+        if self._acf_design.get("retractable_gear") is not None:
+            state.retractable_gear = bool(self._acf_design["retractable_gear"])
+        if self._acf_design.get("has_apu") is not None:
+            state.has_apu = bool(self._acf_design["has_apu"])
         if self._acf_design.get("castoring_wheel") is not None:
             # ``acf_nw_steerdeg1`` is not evidence on its own: the
             # corrected stock SF50 carries nonzero steering angles in

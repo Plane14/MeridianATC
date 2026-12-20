@@ -357,6 +357,13 @@ class EnginesMixin:
         if getattr(self, "_aircraft_class", "") not in (
                 ac.PISTON_SINGLE, ac.PISTON_TWIN):
             return
+        # Diesel / FADEC pistons manage mixture automatically with a single lever.
+        tcode = str(getattr(state, "type_code", "") or "").upper()
+        title = str(getattr(state, "title", "") or "").lower()
+        if tcode in ("DA40", "DA42", "DA62") or (
+            tcode == "DR40" and "cdi" in title
+        ) or any(k in title for k in ("tdi", "austro", "diesel", "fadec")):
+            return
         if self.state.phase not in (AutonomousPhase.CLIMB,
                                     AutonomousPhase.CRUISE):
             if getattr(self, "_mixture_leaned", False) \
@@ -688,28 +695,42 @@ class EnginesMixin:
     _FUEL_TRANSFER_S = 20.0
 
     def _manage_fuel_transfer(self, state) -> None:
-        """Keep feed-tank transfer pumps in auto while fuel is aboard."""
+        """Keep feed-tank transfer pumps in auto while fuel is aboard (X-Plane)."""
+        source = str(getattr(state, "source", "") or "").lower()
+        if source and source != "xplane":
+            return
         if getattr(state, "engine_count", 0) <= 0:
             return
         if float(getattr(state, "fuel_total_gal", 0.0) or 0.0) <= 0.0:
             return
+        now = time.monotonic()
         if not getattr(self, "_fuel_transfer_probed", False):
             # First pass, once a flight: which way the write goes, so a
             # feed pump that never comes on says why in the log rather
             # than starving the engines silently -- the live C90B flamed
             # out on the ramp with full mains and the pumps never written.
             self._fuel_transfer_probed = True
+            self._fuel_transfer_at = now
+            wrote = False
             try:
                 probe = bool(self.director.write(
                     "FUEL TRANSFER PUMP LEFT", 1.0))
+                wrote = probe
             except Exception as exc:
                 probe = f"raised {exc!r}"
+            with contextlib.suppress(Exception):
+                wrote = bool(self.director.write(
+                    "FUEL TRANSFER PUMP RIGHT", 1.0)) or wrote
             import logging
             logging.getLogger(__name__).info(
                 "fuel transfer write probe: %s (engines %s fuel %.0f gal)",
                 probe, getattr(state, "engine_count", "?"),
                 float(getattr(state, "fuel_total_gal", 0.0) or 0.0))
-        now = time.monotonic()
+            if wrote and not getattr(self, "_fuel_transfer_said", False):
+                self._fuel_transfer_said = True
+                self._emit("info", "Fuel transfer pumps auto",
+                           "autonomous.fuel.transfer")
+            return
         if now - getattr(self, "_fuel_transfer_at", 0.0)                 < self._FUEL_TRANSFER_S:
             return
         self._fuel_transfer_at = now

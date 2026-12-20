@@ -17,10 +17,16 @@ _IFR_HELI_TYPES = frozenset({
     "S76", "EC35", "EC45", "H145", "H160", "A109", "A139", "B412", "EC25", "AS32",
 })
 _AFCS_HELI_TYPES = _IFR_HELI_TYPES | frozenset({"B407", "H125"})
-_WHEELED_HELI_TYPES = frozenset({"S76", "A109", "A139", "EC25", "AS32", "H47", "H160"})
-_RETRACT_HELI_TYPES = frozenset({"S76", "A109", "A139", "H160"})
-_VFR_ONLY_FIXED = frozenset({"A103", "L5", "PA18", "J3", "CUB", "ASK21", "ASK1"})
-_GLIDER_TYPES = frozenset({"GLID", "ASK21", "DG80", "LS8", "ASW2"})
+_WHEELED_HELI_TYPES = frozenset({
+    "S76", "A109", "A139", "EC25", "AS32", "H47", "H160",
+    "CH53", "H53", "H53S", "EH10", "AW10", "S61", "H225",
+})
+_RETRACT_HELI_TYPES = frozenset({"S76", "A109", "A139", "H160", "CH53", "H53", "H53S", "EH10", "AW10", "S61"})
+_VFR_ONLY_FIXED = frozenset({
+    "A103", "L5", "PA18", "J3", "CUB", "ASK21", "ASK1",
+    "DG1T", "DG10", "LS8", "S12G", "TAUR",
+})
+_GLIDER_TYPES = frozenset({"GLID", "ASK21", "ASK1", "DG80", "DG1T", "DG10", "LS8", "ASW2", "S12G", "TAUR"})
 
 
 @dataclass(frozen=True)
@@ -59,10 +65,12 @@ def _propulsion(code: str, ac_class: str, state=None) -> str:
     if state is not None and bool(getattr(state, "is_electric", False)):
         return "electric"
     title = (getattr(state, "title", "") or "").lower() if state is not None else ""
-    if code in _GLIDER_TYPES or "ask 21" in title or "ask21" in title or "sailplane" in title:
+    if code in _GLIDER_TYPES or any(
+        k in title for k in ("ask 21", "ask21", "sailplane", "dg-1001", "dg1001", "ls8", "stemme", "s12g", "taurus")
+    ):
         return "glider"
-    if code in ("ALIA", "A250", "JAS4", "MDNT") or any(
-        k in title for k in ("alia", "joby", "midnight", "volocity", "volocopter", "jetson")
+    if code in ("ALIA", "A250", "JAS4", "MDNT", "JBY4", "AMID", "ES30") or any(
+        k in title for k in ("alia", "joby", "midnight", "volocity", "volocopter", "jetson", "es-30", "es30")
     ):
         return "electric"
     raw_en = getattr(state, "engine_type", -1) if state is not None else -1
@@ -92,32 +100,54 @@ def _propulsion(code: str, ac_class: str, state=None) -> str:
     return "jet"
 
 
+_FIXED_TURBOPROP_TWINS = frozenset({"DHC6", "C408", "D228", "SC7"})
+_RETRACT_TYPES = frozenset({
+    "BE58", "BE36", "BE35", "BE60", "BE95", "BE18", "BE9L", "BE20", "B350",
+    "PC12", "PC21", "TBM9", "TBM8", "TBM7", "M20P", "M20T", "M600", "EVOT",
+    "P28R", "PA24", "PA31", "PA34", "PA44", "PA46", "P31T", "PA38",
+    "C210", "C310", "C337", "C340", "C404", "C414", "C421", "C441",
+    "DA42", "DA62", "DC3", "BT67", "SF50", "C750", "MD82", "B738", "B744",
+    "A320", "A333", "CONC", "B2707", "V22", "A609", "HAR", "AV8B", "F35",
+    "L188", "D328", "F27", "F50", "C130", "C17", "A400", "A10", "F18S",
+    "L39", "F104", "F106", "F14", "F15", "F16", "F22", "F4", "F117",
+    "B1", "B1B", "B2", "B29", "B47", "B52", "SR71", "SR72", "SPIT", "P38",
+    "P51", "ALIA", "JAS4", "MDNT", "JBY4", "AMID", "CL41", "CL2T", "U16",
+    "PBY", "PBYA", "G21", "G73", "G73T", "LAKE", "A5", "FN33", "SSEA",
+})
+
+
 def _gear_kind(code: str, title: str, ac_class: str, state=None) -> tuple[str, bool]:
+    explicit = getattr(state, "retractable_gear", None) if state is not None else None
     on_floats = bool(getattr(state, "on_floats", False)) if state is not None else False
     if ac.amphibious(code, on_floats):
         desc = ac.DOC_8643.get(code, "L")
         if desc.startswith("S"):
             return "float", False
-        return "amphib", code not in ("A5", "LAKE")
+        retract_amphib = bool(explicit) if explicit is not None else (
+            code in ("A5", "LAKE", "CL41", "CL2T", "U16", "PBY", "PBYA", "G21", "G73", "G73T", "FN33", "SSEA", "RC3")
+            or code not in ("DHC2",)
+        )
+        return "amphib", retract_amphib
     if ac_class == ac.HELICOPTER:
-        if code in _RETRACT_HELI_TYPES:
+        if explicit is True or code in _RETRACT_HELI_TYPES:
             return "wheeled_retract", True
         if code in _WHEELED_HELI_TYPES or any(
-            w in title.lower() for w in ("chinook", "puma", "super puma", "skycrane")
+            w in title.lower() for w in ("chinook", "puma", "super puma", "skycrane", "merlin", "aw101", "s-61", "ch-53")
         ):
             return "wheeled_fixed", False
         return "skid", False
     probe_state = state if state is not None else SimpleNamespace(type_code=code, title=title)
     if is_tailwheel(probe_state):
-        return "tailwheel", False
+        return "tailwheel", (bool(explicit) if explicit is not None else code in _RETRACT_TYPES)
     if is_castoring(probe_state):
-        return "castoring", False
-    retract = code in (
-        "BE58", "BE36", "BE35", "BE9L", "B350", "PC12", "TBM9", "TBM8", "M20P", "M20T",
-        "P28R", "PA24", "PA34", "PA44", "PA46", "C210", "C310", "C340", "C414", "C421",
-        "DA42", "DA62", "SF50", "F14", "F4", "C750", "MD82", "B738", "B744", "A320",
-        "A333", "CONC", "B2707", "V22", "A609", "HAR", "AV8B", "F35",
-    ) or ac_class in (ac.BUSINESS_JET, ac.AIRLINER, ac.TURBOPROP_TWIN)
+        return "castoring", (bool(explicit) if explicit is not None else code in _RETRACT_TYPES)
+    if explicit is not None:
+        return "tricycle", bool(explicit)
+    retract = (
+        code in _RETRACT_TYPES
+        or (ac_class in (ac.BUSINESS_JET, ac.AIRLINER))
+        or (ac_class == ac.TURBOPROP_TWIN and code not in _FIXED_TURBOPROP_TWINS)
+    )
     return "tricycle", retract
 
 

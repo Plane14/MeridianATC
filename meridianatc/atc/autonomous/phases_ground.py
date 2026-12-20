@@ -421,10 +421,10 @@ class PhasesGroundMixin:
                         self._ground_confirm_push()
                 elif coming and not stale:
                     # Dispatched but not on the nosewheel yet: the brake
-                    # stays on. The request event is a toggle, so asking
-                    # again while a tug is coming would cancel it -- the
-                    # wait is simply kept, brakes held.
-                    self._ground_brake(state, True)
+                    # stays on. Avoid resending PARKING_BRAKE_SET every tick
+                    # when already set, reducing SimConnect lock contention.
+                    if not getattr(state, "parking_brake", False):
+                        self._ground_brake(state, True)
                 elif stale:
                     # A dispatch flag can be left behind by a spawn that
                     # failed. The crew does not abandon the flight on that

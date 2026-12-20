@@ -419,6 +419,8 @@ class AircraftState(_ExtraEngines):
     is_vtol: bool = False
     thrust_vector_ratio: float = 0.0
     is_electric: bool = False
+    retractable_gear: bool | None = None
+    has_apu: bool | None = None
     # The governor switch itself, distinct from the RPM target: the R22
     # shutdown turns it off while the target percentage remains whatever
     # the governor was last demanding. None means the sim never said.

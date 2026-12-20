@@ -219,7 +219,10 @@ class ChecklistsMixin(GroundControlMixin):
             "ignition_on": lambda: d.write("TURB ENG IGNITION SWITCH:1",
                                            1.0 if want_on else 0.0),
             "starter_active": lambda: self._starter(d, state, want_on),
-            "magneto_pos": lambda: (want_on or parked) and self._magneto(d, 1, expected),
+            "magneto_pos": lambda: (want_on or parked) and self._magneto(d, 1, expected, state),
+            "thrust_vector_ratio": lambda: d.write(
+                "THRUST_VECTOR_RATIO",
+                max(0.0, min(1.0, float(expected[0] if isinstance(expected, (list, tuple)) else expected)))),
             "carb_heat_pct": lambda: d.write("GENERAL ENG ANTI ICE POSITION:1",
                                              float(expected) / 100.0),
             "exits_open_pct": lambda: self._write_indexed(d, "EXIT OPEN", float(expected), 4),
@@ -235,8 +238,9 @@ class ChecklistsMixin(GroundControlMixin):
             "apu_on": lambda: d.write("APU SWITCH", 1.0 if want_on else 0.0),
             "apu_gen_on": lambda: d.write("APU GENERATOR SWITCH", 1.0 if want_on else 0.0),
             "apu_bleed_on": lambda: d.write("BLEED AIR APU", 1.0 if want_on else 0.0),
-            "pack_left_on": lambda: d.write("APU PACKS", 1.0 if want_on else 0.0),
-            "pack_right_on": lambda: d.write("PACK_RIGHT_SET", 1.0 if want_on else 0.0),
+            "pack_left_on": lambda: (d.send(b"PACK_LEFT_SET", 1 if want_on else 0)
+                                     or d.write("APU PACKS", 1.0 if want_on else 0.0)),
+            "pack_right_on": lambda: d.send(b"PACK_RIGHT_SET", 1 if want_on else 0),
             "bleed_air_on": lambda: d.write("BLEED AIR ENGINE:1", 1.0 if want_on else 0.0),
             "engine_anti_ice_on": lambda: d.write("ENG ANTI ICE:1", 1.0 if want_on else 0.0),
             "wing_deice_on": lambda: d.write("STRUCTURAL DEICE SWITCH", 1.0 if want_on else 0.0),
@@ -244,7 +248,8 @@ class ChecklistsMixin(GroundControlMixin):
             "prop_deice_on": lambda: d.write("PROP DEICE SWITCH:1", 1.0 if want_on else 0.0),
             "aoa_heat_on": lambda: d.write("PANEL ANTI ICE SWITCH", 1.0 if want_on else 0.0),
             "hydraulic_pump_on": lambda: self._write_indexed(
-                d, "HYDRAULIC SWITCH", 1.0 if want_on else 0.0, 4),
+                d, "HYDRAULIC SWITCH", 1.0 if want_on else 0.0,
+                max(1, min(16, int(getattr(state, "engine_count", 0) or 4)))),
             "cabin_altitude_goal_ft": lambda: d.write(
                 "PRESSURIZATION CABIN ALTITUDE GOAL", float(expected)),
             "minimums_ft": lambda: d.write("DECISION HEIGHT", float(expected)),
@@ -371,11 +376,12 @@ class ChecklistsMixin(GroundControlMixin):
         return d.write(base, value) or ok
 
     @staticmethod
-    def _magneto(d, engine: int, expected) -> bool:
+    def _magneto(d, engine: int, expected, state=None) -> bool:
         """The magneto key's five stops on either sim."""
         pos = expected[0] if isinstance(expected, (list, tuple)) else expected
         pos = int(pos)
-        if d.write(f"IGNITION_KEY:{engine}", float(pos)):
+        source = str(getattr(state, "source", "") or "").lower() if state is not None else ""
+        if source != "simconnect" and d.write(f"IGNITION_KEY:{engine}", float(pos)):
             return True
         left, right = pos in (1, 3, 4), pos in (2, 3, 4)
         wrote = False

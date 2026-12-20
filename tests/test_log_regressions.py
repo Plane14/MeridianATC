@@ -7981,7 +7981,7 @@ def test_pushback_direction_is_nose_referenced_in_both_simulators():
     msfs._send = lambda event, data=0: sent.append((event, data)) or True
     assert msfs.pushback(direction="nose_right", heading=123.0)
     encoded = int(round((123.0 / 360.0) * 0xFFFFFFFF)) & 0xFFFFFFFF
-    assert sent == [(b"TUG_HEADING", encoded), (b"TUG_SPEED", -4)]
+    assert sent == [(b"KEY_TUG_HEADING", encoded), (b"KEY_TUG_SPEED", -4)]
     msfs._state.pushback_attached = True
     assert msfs.pushback_stop()
     assert sent[-1] == (b"TUG_DISABLE", 0)

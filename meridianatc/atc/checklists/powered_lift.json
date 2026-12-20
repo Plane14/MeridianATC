@@ -178,7 +178,7 @@
      "challenge": "Conversion sequence",
      "response": "complete",
      "accept": ["complete", "check"],
-     "check": { "var": "thrust_vector_ratio", "op": "min", "value": 0.9 }
+     "check": { "var": "thrust_vector_ratio", "op": "max", "value": 0.1 }
     },
     {
      "challenge": "Climb power",

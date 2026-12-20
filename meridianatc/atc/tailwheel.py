@@ -32,13 +32,13 @@ import math
 TAILWHEEL_TYPES = frozenset({
     "J3", "PA11", "PA12", "PA14", "PA15", "PA16", "PA18", "PA20",
     "PA25",
-    "C120", "C140", "C170", "C180", "C185", "C195",
+    "C120", "C140", "C170", "C180", "C185", "C188", "C195",
     # The DC-4 onward is nosewheel; only the DC-3 sits on its tail.
-    "DC3",
-    "AN2", "DHC2", "DHC3",
+    "DC3", "BT67", "C46", "BE17", "BE18",
+    "AN2", "DHC2", "DHC3", "F5AT", "TRI", "FVII", "JU52", "JN4", "NYP", "FI15", "DRCO",
     # P-38 and B-24 are tricycle; the rest of the fighters and both
     # other bombers are conventional.
-    "T6", "P40", "P47", "P51", "B17", "B25",
+    "T6", "P40", "P47", "P51", "SPIT", "B17", "B25", "WACO", "YMF5",
     "BL8", "CH7A", "CH7B", "PTS1", "PTS2", "EXTR", "EDGE", "MX2",
     "SU26", "SU29", "SU31", "YAK52", "YAK55",
     "ST75", "DH82", "STIL", "L5", "L6", "L8", "L13", "L19",
@@ -57,7 +57,8 @@ TAILWHEEL_TITLE_FRAGMENTS = (
     "spitfire", "hurricane", "mustang", "p-51", "warhawk", "p-40",
     "stearman", "kaydet", "citabria", "decathlon", "scout",
     "pitts", "chipmunk", "texan", "t-6", "harvard",
-    "dc-3", "c-47", "dakota", "beech 18", "staggerwing",
+    "dc-3", "awxdc3", "c-47", "dakota", "beech 18", "staggerwing",
+    "ford trimotor", "fokker vii", "spirit of st", "jenny", "storch", "draco",
     "husky", "christen eagle", "extra 300", "extra 330", "edge 540",
     "sukhoi", "yak-52", "yak 52", "yak-55",
     "stinson", "luscombe", "aeronca", "champ", "taylorcraft",

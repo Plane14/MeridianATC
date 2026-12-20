@@ -311,8 +311,9 @@ class PoweredLiftFlight:
             d.nav_lights(True)
             d.beacon(True)
             if not self.state.is_electric:
-                d.write("GENERAL ENG FUEL PUMP SWITCH:1", 1.0)
-                d.write("GENERAL ENG FUEL PUMP SWITCH:2", 1.0)
+                eng_count = max(2, min(16, int(getattr(state, "engine_count", 0) or 2)))
+                for idx in range(1, eng_count + 1):
+                    d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
         if not self.state.start_sent:
             self.state.start_sent = True
             if self.state.is_electric:

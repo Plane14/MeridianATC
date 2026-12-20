@@ -40,6 +40,7 @@ _STANDING = (b"PLANE ALT ABOVE GROUND", b"feet")
 STANDING_M = (0.3, 15.0)
 _DEF_POINTS = 4748
 _REQ_BASE = 610000
+_RECV_EXCEPTION = 1
 _RECV_SIMOBJECT_DATA = 8
 _PERIOD_ONCE = 1
 #: How long a reading is waited for before the object is asked again, and
@@ -59,6 +60,8 @@ class SimServicePoints:
         self._by_title: dict[str, list[Point]] = {}
         self._standing: dict[str, float] = {}
         self._asked: dict[int, tuple[str, float]] = {}     # request -> title, when
+        self._send_objects: dict[int, tuple[int, str]] = {}  # send_id -> (object_id, title)
+        self._bad_objects: set[int] = set()
         self._tries: dict[str, int] = {}
         self._next_request = _REQ_BASE
         self._lock = threading.RLock()
@@ -104,8 +107,30 @@ class SimServicePoints:
                 ("values", ctypes.c_double * (POINTS * len(_FIELDS) + 1)),
             ]
 
+        class _ExcReply(_Received):
+            _pack_ = 1
+            _fields_ = [
+                ("dwException", ctypes.c_uint32),
+                ("dwSendID", ctypes.c_uint32),
+                ("dwIndex", ctypes.c_uint32),
+            ]
+
         def heard(data):
-            if data.contents.dwID != _RECV_SIMOBJECT_DATA:
+            dw_id = data.contents.dwID
+            if dw_id == _RECV_EXCEPTION:
+                exc = ctypes.cast(data, ctypes.POINTER(_ExcReply)).contents
+                with self._lock:
+                    bad = self._send_objects.pop(int(exc.dwSendID), None)
+                    if bad is not None:
+                        bad_oid, bad_title = bad
+                        self._bad_objects.add(bad_oid)
+                        stale_reqs = [r for r, (t, _at) in self._asked.items() if t == bad_title]
+                        for r in stale_reqs:
+                            self._asked.pop(r, None)
+                        log.debug("doors: simulator rejected object %d (%r) with exc %d; skipping it",
+                                  bad_oid, bad_title, int(exc.dwException))
+                return False
+            if dw_id != _RECV_SIMOBJECT_DATA:
                 return False
             reply = ctypes.cast(data, ctypes.POINTER(_Reply)).contents
             with self._lock:
@@ -126,6 +151,8 @@ class SimServicePoints:
         self._hook = None
         with self._lock:
             self._asked.clear()
+            self._send_objects.clear()
+            self._bad_objects.clear()
         self._ready = False
         self._sim = self._dll = self._handle = None
 
@@ -147,6 +174,8 @@ class SimServicePoints:
             return
         now = time.monotonic() if now is None else now
         with self._lock:
+            if int(object_id) in self._bad_objects:
+                return
             if title in self._by_title:
                 return
             if any(t == title and now - at < ANSWER_WITHIN_S
@@ -170,8 +199,19 @@ class SimServicePoints:
             log.debug("could not ask for a model's doors", exc_info=True)
             return
         if result == 0:
+            sid = 0
+            get_sid = getattr(dll, "GetLastSentPacketID", None)
+            if get_sid is not None:
+                try:
+                    packet = ctypes.c_uint32(0)
+                    get_sid(handle, ctypes.byref(packet))
+                    sid = int(packet.value)
+                except Exception:
+                    sid = 0
             with self._lock:
                 self._asked[request] = (title, now)
+                if sid:
+                    self._send_objects[sid] = (int(object_id), title)
 
     def on_reading(self, request_id: int, values: list[float]) -> None:
         with self._lock:

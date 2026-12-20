@@ -1509,9 +1509,26 @@ class PhasesAirMixin:
                         d.steering(rudder * _nws_fade(gs))
                 caps = capabilities(getattr(state, "source", ""))
                 eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
-                can_reverse = (eng_type in (1, 5)
-                               or (eng_type not in (0, 2, 3, 4)
-                                   and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                tcode = str(getattr(state, "type_code", "") or "").upper()
+                no_reverser_types = frozenset({
+                    "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
+                    "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
+                    "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
+                    "F117", "B2", "X15", "X59", "AV8B", "HAR",
+                })
+                env = None
+                if hasattr(self, "_envelope"):
+                    with contextlib.suppress(Exception):
+                        env = self._envelope(state).get("envelope")
+                env_rev = getattr(env, "has_reversers", None) if env is not None else None
+                can_reverse = (
+                    tcode not in no_reverser_types
+                    and env_rev is not False
+                    and (env_rev is True
+                         or eng_type in (1, 5)
+                         or (eng_type not in (0, 2, 3, 4)
+                             and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                )
                 if can_reverse and caps.flight_axes:
                     # The event is a toggle: the flag only moves when the
                     # send is accepted, or a refused one leaves the flag
@@ -1699,11 +1716,13 @@ class PhasesAirMixin:
                 pull = max(-0.08, min(0.20, attitude + damping))
                 if vs_now < 200.0 and pitch < target:
                     pull = max(pull, 0.10)
-            # A zoom is energy being spent, not a climb being won. Above
-            # a fifteen-degree nose or a rate far beyond the type's
-            # sustained climb, the yoke comes forward even if the slow
-            # rate damping has not yet unwound the rotation it just made.
-            if pitch > 15.0 or (vs_now > 1400.0 and ias < self._flap_up_kt() + 20.0):
+            # A zoom is energy being spent, not a climb being won. High-thrust
+            # jets and fighters sustain much steeper initial climb rates than
+            # light GA singles.
+            eng_t = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
+            max_init_vs = 3500.0 if eng_t == 1 else 1400.0
+            max_init_pitch = 20.0 if eng_t == 1 else 15.0
+            if pitch > max_init_pitch or (vs_now > max_init_vs and ias < self._flap_up_kt() + 20.0):
                 pull = min(pull, -0.08)
             d.elevator(self._g_pull_cap(state, pull))
             # Flaps up once safely airborne and fast -- except through a
@@ -1717,10 +1736,22 @@ class PhasesAirMixin:
             if state.flaps_index and ias > self._flap_up_kt() \
                     and not shear and agl > 400.0:
                 self._set_flaps(state, 0.0)
-            # Gear up after a positive rate, where the model has one.
+            # Gear up after a positive rate, where the model has retractable gear.
             # AGL alone is not the rate: an aeroplane settling back is
             # kept on its wheels until the VSI agrees it is climbing.
-            if state.gear_down and agl > 200.0 and not shear \
+            explicit_retract = getattr(state, "retractable_gear", None)
+            if explicit_retract is False:
+                has_retract = False
+            elif explicit_retract is True:
+                has_retract = True
+            else:
+                from ..aircraft_catalog import profile_for
+                type_code = str(getattr(state, "type_code", "") or "")
+                has_retract = (
+                    profile_for(icao=type_code, title=str(getattr(state, "title", "") or ""), state=state).retractable_gear
+                    if type_code else True
+                )
+            if has_retract and state.gear_down and agl > 200.0 and not shear \
                     and vs_now > 0.0:
                 d.gear(False)
             # Checklist and AP engagement once stable. The yoke goes
@@ -1731,7 +1762,8 @@ class PhasesAirMixin:
             # a slow or broken climb handed off low merely lets the mode
             # capture the upset, as the live C172 did when the clock fired
             # at 340 ft still forty degrees off runway heading.
-            stable_handover = agl > 400.0 and 100.0 <= vs_now <= 1400.0                 and abs(pitch) <= 16.0
+            max_handover_pitch = 22.0 if eng_t == 1 else 16.0
+            stable_handover = agl > 400.0 and 100.0 <= vs_now <= max_init_vs                 and abs(pitch) <= max_handover_pitch
             if stable_handover:
                 # The whole stick is handed over, not only its pitch
                 # channel: otherwise a wing-level aileron input remains
@@ -2591,13 +2623,15 @@ class PhasesAirMixin:
                     else:
                         pull = 0.05 + max(0.0, min((sink - 150.0) / 1800.0, 0.45))
                 # Over-pitched is over-flared whatever the sink says:
-                # the touchdown this guards arrived at fourteen degrees
-                # nose-up off a balloon at twelve feet. A turboprop's
-                # flare is five or six; past eight the nose comes down
-                # before any sink-rate demand is allowed to add to it.
+                # delta-wing supersonics require ~11-14 deg flare; other
+                # types cap at 8 deg so the nose comes down before ballooning.
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-                if pitch_now > 8.0:
-                    pull = min(pull, -0.05 - (pitch_now - 8.0) * 0.02)
+                tcode = str(getattr(state, "type_code", "") or "").upper()
+                max_flare_deg = 12.0 if tcode in (
+                    "CONC", "B2707", "MIRA", "MRF1", "VULC", "JS35", "JS37", "XB1", "OVRT", "DKST",
+                ) else 8.0
+                if pitch_now > max_flare_deg:
+                    pull = min(pull, -0.05 - (pitch_now - max_flare_deg) * 0.02)
                 d.elevator(self._g_pull_cap(state, pull))
                 # Still aligned with the runway: the de-crab kick of
                 # rudder, and the wing held a touch into the wind so the
@@ -2753,9 +2787,26 @@ class PhasesAirMixin:
                 d.parking_brake(False)
                 caps = capabilities(state.source)
                 eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
-                can_reverse = (eng_type in (1, 5)
-                               or (eng_type not in (0, 2, 3, 4)
-                                   and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                tcode = str(getattr(state, "type_code", "") or "").upper()
+                no_reverser_types = frozenset({
+                    "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
+                    "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
+                    "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
+                    "F117", "B2", "X15", "X59", "AV8B", "HAR",
+                })
+                env = None
+                if hasattr(self, "_envelope"):
+                    with contextlib.suppress(Exception):
+                        env = self._envelope(state).get("envelope")
+                env_rev = getattr(env, "has_reversers", None) if env is not None else None
+                can_reverse = (
+                    tcode not in no_reverser_types
+                    and env_rev is not False
+                    and (env_rev is True
+                         or eng_type in (1, 5)
+                         or (eng_type not in (0, 2, 3, 4)
+                             and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
+                )
                 if can_reverse and caps.flight_axes:
                     adapter = real_adapter(d)
                     adapter_handled = False

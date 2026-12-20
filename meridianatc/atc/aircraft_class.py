@@ -79,7 +79,16 @@ DOC_8643: dict[str, str] = {
     # X-Plane 12's light natives the type table otherwise guesses at.
     "A103": "L1P", "L5": "L1P", "CC19": "L1P", "C400": "L1P",
     "PTS1": "L1P", "DHC2": "L1P", "P51": "L1P", "T6": "L1P",
-    "ASK21": "L0-", "GLID": "L0-",
+    "ASK21": "L0-", "GLID": "L0-", "LS8": "L0-", "DG1T": "L0-", "DG10": "L0-",
+    "S12G": "L1P", "TAUR": "L0-", "ES30": "L4E",
+    # additional GA / vintage / twin pistons
+    "C185": "L1P", "C188": "L1P", "C337": "L2P", "C404": "L2P", "BE60": "L2P",
+    "BE95": "L2P", "BE17": "L1P", "BE18": "L2P", "OPCA": "L1P", "P28T": "L1P",
+    "PA38": "L1P", "M893": "L1P", "AC50": "L2P", "AC5S": "L2P", "YK18": "L1P",
+    "P38": "L2P", "B29": "L4P", "L14": "L2P", "L749": "L4P", "L104": "L4P",
+    "B307": "L4P", "AN2": "L1P", "C46": "L2P", "JU52": "L3P", "F5AT": "L3P",
+    "TRI": "L3P", "FVII": "L3P", "JN4": "L1P", "NYP": "L1P", "FI15": "L1P",
+    "WACO": "L1P", "YMF5": "L1P", "DH82": "L1P", "SPIT": "L1P", "XC99": "L6P",
     # piston twins
     "DA42": "L2P", "DA62": "L2P", "PA34": "L2P", "PA44": "L2P",
     "BE58": "L2P", "BE55": "L2P", "C310": "L2P", "C340": "L2P",
@@ -88,32 +97,45 @@ DOC_8643: dict[str, str] = {
     "TBM9": "L1T", "TBM8": "L1T", "TBM7": "L1T", "PC12": "L1T",
     "PC6T": "L1T", "C208": "L1T", "KODI": "L1T", "AT8T": "L1T",
     "PC21": "L1T", "PC9": "L1T", "M600": "L1T", "EVOT": "L1T",
-    # turboprop twins
-    "B350": "L2T", "BE20": "L2T", "BE9L": "L2T", "C441": "L2T",
-    "DHC6": "L2T", "AT43": "L2T", "AT45": "L2T", "AT72": "L2T",
-    "AT76": "L2T", "DH8A": "L2T", "DH8B": "L2T", "DH8C": "L2T",
-    "DH8D": "L2T", "SF34": "L2T", "JS41": "L2T", "C130": "L4T", "A400": "L4T",
-    "P180": "L2T",
+    "P750": "L1T", "DRCO": "L1T", "DHC2T": "L1T",
+    # turboprop twins / quads
+    "B350": "L2T", "BE20": "L2T", "BE9L": "L2T", "BE99": "L2T", "B190": "L2T",
+    "C441": "L2T", "C408": "L2T", "DHC6": "L2T", "DHC7": "L4T", "D228": "L2T",
+    "D328": "L2T", "AT42": "L2T", "AT43": "L2T", "AT45": "L2T", "AT72": "L2T",
+    "AT76": "L2T", "DH8A": "L2T", "DH8B": "L2T", "DH8C": "L2T", "DH8D": "L2T",
+    "SF34": "L2T", "JS31": "L2T", "JS32": "L2T", "JS41": "L2T", "P31T": "L2T",
+    "F27": "L2T", "F50": "L2T", "SH36": "L2T", "SC7": "L2T", "TRIS": "L3P",
+    "C130": "L4T", "A400": "L4T", "L188": "L4T", "AN12": "L4T", "AN8": "L2T",
+    "C27J": "L2T", "BT67": "L2T", "P180": "L2T",
+    # airliners / cargo / business jets
+    "A310": "L2J", "A313": "L2J", "A320": "L2J", "A20N": "L2J", "A21N": "L2J",
+    "A332": "L2J", "A333": "L2J", "A337": "L2J", "A339": "L2J", "A342": "L4J",
+    "A343": "L4J", "A388": "L4J", "B38M": "L2J", "B720": "L4J", "B722": "L3J",
+    "B741": "L4J", "B748": "L4J", "BLCF": "L4J", "B772": "L2J", "B78X": "L2J",
+    "CV99": "L4J", "KC10": "L3J", "C17": "L4J", "A225": "L6J",
+    "GLF4": "L2J", "F2TH": "L2J", "LJ23": "L2J", "PC24": "L2J",
     # jets the business list below does not have
     "SF50": "L1J",
-    # the unusual types pilots actually fly: a jet sailplane, a Cold-War
-    # Canberra, and the two supersonic transports -- one that flew, and
-    # Devinci's Boeing 2707-300 add-on for X-Plane 12 (b2707_300.acf).
-    "U2": "L1J",
-    "B57": "L2J",
-    "CONC": "L4J",
-    "B2707": "L4J",
+    # supersonic / experimental / military jets
+    "U2": "L1J", "B57": "L2J", "CONC": "L4J", "B2707": "L4J",
+    "XB1": "L3J", "OVRT": "L4J", "DKST": "L4J", "SR71": "L2J", "SR72": "L2J",
+    "B1": "L4J", "B1B": "L4J", "B2": "L4J", "B47": "L6J", "B52": "L8J",
+    "TU60": "L4J", "VULC": "L4J", "F117": "L2J", "F104": "L1J", "F106": "L1J",
+    "F15": "L2J", "F16": "L1J", "F22": "L2J", "MG23": "L1J", "MG29": "L2J",
+    "SU30": "L2J", "SU37": "L2J", "MIRA": "L1J", "MRF1": "L1J", "LTNG": "L2J",
+    "EUFI": "L2J", "JS35": "L1J", "JS37": "L1J", "C101": "L1J", "CM17": "L2J",
+    "M311": "L1J",
     # Amphibians and seaplanes -- the 'A' and 'S' kinds -- are the only
     # aeroplanes a water runway serves. The Shin Meiwa pair are
     # four-turboprop flying boats; the Albatross, Catalina, Mallard and
     # Lake are piston amphibians (the Mallard has a turboprop refit).
-    "US1": "A4T", "US2": "A4T",
+    "US1": "A4T", "US2": "A4T", "CL41": "A2T", "CL2T": "A2T",
     "U16": "A2P",            # Grumman HU-16/SA-16 Albatross
     "PBY": "A2P", "PBYA": "A2P",  # Consolidated PBY Catalina, both spellings
     "G73": "A2P", "G73T": "A2T",  # Grumman G-73 Mallard, piston and turbo
     "LAKE": "A1P",           # Lake LA-4 family; the Icon A5 is above
-    "G21": "A2P",            # Grumman G-21A Goose
-    "SEAB": "S1P",           # Republic RC-3 Seabee -- a seaplane, no wheels
+    "G21": "A2P", "G21T": "A2T", "SSEA": "A2T", "H4": "S8P",
+    "FN33": "A1P", "RC3": "A1P", "SEAB": "A1P",
     # the F-14 is a fighter, which the class table has no word for; a
     # twin-jet with no airline lands as a business jet, the closest fit
     "F14": "L2J", "F4": "L2J", "F18S": "L2J", "A10": "L2J",
@@ -133,7 +155,10 @@ DOC_8643: dict[str, str] = {
     "EC35": "H2T", "EC45": "H2T", "H145": "H2T", "H160": "H2T",
     "S76": "H2T", "S64": "H2T", "EC25": "H2T", "H47": "H2T", "AS32": "H2T",
     "A109": "H2T", "A139": "H2T", "B412": "H2T",
-    "H125": "H1T",
+    "H125": "H1T", "H225": "H2T", "B47G": "H1P",
+    "CH53": "H3T", "H53": "H3T", "H53S": "H3T",
+    "EH10": "H3T", "AW10": "H3T", "S61": "H2T",
+    "ROTO": "H2T", "S97": "H1T",
 }
 
 # The airliners' designators begin like this; all of them are jets.
@@ -205,18 +230,15 @@ def powered_lift_type(type_code: str = "", title: str = "") -> bool:
     the A, B and C, so only the B in the model title is evidence.
     """
     code = (type_code or "").strip().upper()
-    if DOC_8643.get(code, "")[:1] == "T" or code in ("HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4"):
+    if DOC_8643.get(code, "")[:1] == "T" or code in ("HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID"):
         return True
-    said = (title or "").lower().replace("-", "").replace("_", " ")
-    if "beta alia" in said or "alia 250" in said:
+    said = (title or "").lower().replace("-", " ").replace("_", " ")
+    if any(fragment in said for fragment in (
+        "beta alia", "alia 250", "archer midnight", "joby s4", "joby", "archer",
+        "volocity", "volocopter", "jetson one", "osprey", "harrier", "sea harrier",
+    )):
         return True
-    # MSFS 2024's eVTOLs do not all have a Doc 8643 designator yet;
-    # the title is still hard evidence that this is not a fixed-wing.
-    if any(fragment in said for fragment in
-           ("archer midnight", "joby s4", "volocity", "volocopter",
-            "jetson one")):
-        return True
-    return code == "F35" and ("f35b" in said or "stovl" in said)
+    return code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)
 
 
 def classify(type_code: str = "", *, engine_type: int | None = None,
@@ -354,9 +376,11 @@ def min_runway_ft(type_code: str) -> int:
                 "F2TH", "H25B", "LJ45", "LJ60", "C680", "C750", "G280"):
         return 5500
     # Widebodies MUST precede the generic A3*/B7* narrowbody prefix check.
-    if code in ("A332", "A333", "A339", "A343", "A346", "A359", "A35K",
-                "A388", "B763", "B764", "B772", "B77W", "B77L", "B77X",
-                "B788", "B789", "B78X", "B744", "B748", "MD11", "DC10"):
+    if code in ("A310", "A313", "A332", "A333", "A337", "A339", "A342", "A343",
+                "A346", "A359", "A35K", "A388", "A3ST", "A225", "B741", "B742",
+                "B743", "B744", "B748", "BLCF", "B763", "B764", "B772", "B77W",
+                "B77L", "B77X", "B788", "B789", "B78X", "C17", "C5", "B52",
+                "MD11", "DC10"):
         return 9000
     if code.startswith(("A3", "B73", "B38", "B39", "B75", "MD8")):
         return 7000

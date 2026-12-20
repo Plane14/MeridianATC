@@ -1,7 +1,6 @@
 {
   "_comment": "MSFS 2024 eVTOL (Joby S4, Archer Midnight, VoloCity, Jetson One) checklists.",
   "source": "eVTOL electric vertical flight operating flows",
-  "simulator": "msfs",
   "match": ["jas4", "mdnt", "joby", "archer midnight", "volocity", "jetson one"],
   "checklists": {
     "before_start": {
