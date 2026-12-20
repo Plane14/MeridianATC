@@ -141,6 +141,7 @@ class AircraftState(_ExtraEngines):
     # SimConnect's SURFACE TYPE under the aircraft (0 concrete, 1 grass,
     # 2 water, ...); -1 when unpublished (X-Plane does not fill it).
     surface_type: int = -1
+    water_rudder_down: bool | None = None
     flaps_index: int = 0
     flaps_detents: int = 0
     # The two switches the crew talk about. Nothing on the radio needs them --
@@ -174,6 +175,9 @@ class AircraftState(_ExtraEngines):
     # FUEL TANK SELECTOR:1, the simulator's tank enumeration (0 off, 1 all,
     # 2 left, 3 right, ... 16 both).
     fuel_selector: int = -1
+    eng2_fuel_selector: int | None = None
+    eng3_fuel_selector: int | None = None
+    eng4_fuel_selector: int | None = None
     mixture_pct: float = 0.0
     # The turboprop's third lever, 0 cut-off .. ~50 low idle .. 100 high
     # idle: TURB ENG CONDITION LEVER POSITION where the sim publishes one

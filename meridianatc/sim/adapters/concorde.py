@@ -45,7 +45,8 @@ class DcdConcordeAdapter(ConcordeAdapter):
         self._mode("AP_VERT_MODE", 1, on)
 
     def vertical_speed(self, fpm: float) -> None:
-        self._lvar("AP_PIT_HOLD_FPM", fpm)
+        # Verified in installed DC Designs Concorde XML (AP_PIT_HOLD_FPM does not exist).
+        self._lvar("AP_VS_SEL_VALUE", fpm)
 
     def vs_hold(self, on: bool) -> None:
         self._mode("AP_VERT_MODE", 7, on)

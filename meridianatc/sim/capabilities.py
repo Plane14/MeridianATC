@@ -170,6 +170,18 @@ def automation_envelope(state: AircraftState) -> AutomationEnvelope:
 
 
 def autofly_limit(state: AircraftState) -> str:
+    code = str(getattr(state, "type_code", "") or "").strip().upper()
+    title = str(getattr(state, "title", "") or "").lower()
+    if code == "BALL" or "hot air balloon" in title or "hotairballoon" in title:
+        return ("Autonomous flight control is not available for hot air balloons "
+                "(no burner/vent sim controls); radios and checklists stay active.")
+    if code == "ORNI" or "ornithopter" in title:
+        return ("Autonomous flight control is not available for ornithopters "
+                "(non-aerodynamic flapping kinematics); radios and checklists stay active.")
+    if int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1) == 4 \
+            and getattr(state, "on_ground", True):
+        return ("Rocket-powered launch/orbit remains manual on this airframe; "
+                "unpowered glide recovery is supported once airborne.")
     env = automation_envelope(state)
     if not env.simulator.autofly:
         return "Autonomous aircraft control is not available for this source."

@@ -160,6 +160,22 @@ TABLE: dict[str, Speeds] = {
     "ASK21": Speeds(vr=38, vapp=50,
                     source="Schleicher ASK 21 Flight Manual: aerotow/winch "
                            "unstick ~38 KIAS, approach 49-54 KIAS"),
+    "AS21": Speeds(vr=38, vapp=50,
+                   source="Schleicher ASK 21 (XP12 ICAO AS21)"),
+    "DA62": _u(75, "Diamond DA62 twin", vapp=82),
+    "C208": _u(70, "Cessna 208B Grand Caravan", vapp=78),
+    "DHC2": _u(55, "de Havilland DHC-2 Beaver", vapp=62),
+    "DHC6": _u(65, "de Havilland DHC-6 Twin Otter", vapp=74),
+    "DC3": _u(75, "Douglas DC-3", vapp=84),
+    "B350": _u(104, "Beechcraft King Air 350", vapp=106),
+    "C25C": _u(110, "Cessna Citation CJ4", vapp=112),
+    "C700": _u(122, "Cessna Citation Longitude", vapp=120),
+    "X15": _u(180, "North American X-15 unpowered landing", vapp=195),
+    "X30": _u(190, "X-30 NASP concept", vapp=180),
+    "STS": _u(195, "Space Shuttle orbiter unpowered landing", vapp=200),
+    "SHU": _u(195, "Space Shuttle orbiter unpowered landing", vapp=200),
+    "X59": _u(170, "X-59 experimental jet", vapp=165),
+    "DKST": _u(175, "Darkstar hypersonic concept", vapp=180),
     "MD82": Speeds(
         v1=125, vr=130, v2=139, vapp=137,
         source="UNVERIFIED: X-Plane 12 MD-82 manual's example speeds at a "
@@ -204,6 +220,7 @@ TABLE: dict[str, Speeds] = {
     "B2707": _u(190, "Boeing 2707-300 (Devinci for X-Plane 12): no handbook "
                      "figures published; as the era's other SST",
                 v2=210, vapp=165),
+    "B273": _u(190, "Boeing 2707-300 (XP12 ICAO B273)", v2=210, vapp=165),
     "US1": _u(95, "Shin Meiwa US-1: a STOL flying boat's water run",
               vapp=90),
     "US2": _u(95, "Shin Meiwa US-2: a STOL flying boat's water run",
@@ -225,7 +242,9 @@ for _code, _vapp in {
         "EC30": 60, "B06": 55, "B407": 70, "EC35": 65, "EC45": 75,
         "H125": 65, "H145": 75, "H160": 80, "S76": 80, "A109": 70,
         "A139": 75, "B412": 75, "UH1": 65, "S64": 70, "H47": 80,
-        "EC25": 75, "AS32": 75, "B47J": 55, "SCOU": 55, "WASP": 60}.items():
+        "EC25": 75, "H225": 80, "AS32": 75, "B47J": 55, "B47G": 55,
+        "CH53": 85, "H53": 85, "H53S": 85, "EH10": 80, "AW10": 80,
+        "S61": 75, "S97": 80, "ROTO": 75, "SCOU": 55, "WASP": 60}.items():
     TABLE[_code] = _u(0, f"a helicopter's approach speed (~{_vapp} kt)",
                       vapp=float(_vapp))
 del _code, _vapp

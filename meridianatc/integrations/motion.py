@@ -100,23 +100,25 @@ _PRIORITY_HIGHEST = 1
 
 #: How often an actor is written, by how far it is from the pilot: within
 #: (metres) -> Hz. Beyond the last, once a second.
-RATES: tuple[tuple[float, float], ...] = ((60.0, 35.0), (180.0, 15.0),
-                                          (450.0, 5.0))
+RATES: tuple[tuple[float, float], ...] = ((60.0, 20.0), (180.0, 10.0),
+                                          (450.0, 4.0))
 FAR_HZ = 1.0
-#: The same for a person: the near rate out to the far side of a stand.
-PERSON_RATES: tuple[tuple[float, float], ...] = ((180.0, 35.0), (450.0, 15.0))
+#: The same for a person: smooth near the stand without saturating serial.LOCK.
+PERSON_RATES: tuple[tuple[float, float], ...] = ((180.0, 20.0), (450.0, 10.0))
+#: Moderate fallback rate when viewer camera position is unknown (drone/menu).
+UNKNOWN_VIEWER_HZ = 15.0
 #: CAMERA STATE values with the camera on the pilot's own aeroplane:
 #: cockpit, external/chase, fixed on the plane. Any other (drone, showcase,
 #: on foot, replay...) and where the viewer is is not known.
 CAMERA_AT_AIRCRAFT = frozenset({2, 3, 5})
-#: The most writes made in one frame, across every actor. A write is one
-#: small SetDataOnSimObject; a dozen walking passengers are three each.
-WRITES_PER_FRAME = 80
-#: Rounding before comparing: a tenth of a centimetre, a hundredth of a
-#: degree, and the animation to a hundredth of a keyframe.
-POSITION_DIGITS = 8
-HEADING_DIGITS = 2
-CHANNEL_DIGITS = 2
+#: Per-frame and rolling per-second write budgets across all actors so
+#: CallDispatch callbacks do not starve telemetry/control threads on serial.LOCK.
+WRITES_PER_FRAME = 12
+MAX_WRITES_PER_S = 70
+#: Rounding before comparing: ~1.1 cm, 0.1 deg, 0.1 animation/ft step.
+POSITION_DIGITS = 7
+HEADING_DIGITS = 1
+CHANNEL_DIGITS = 1
 #: A simulator leg ends, and our docking starts, this close to its last
 #: waypoint -- or after this long, whatever the simulator has made of it.
 DOCK_WITHIN_M = 12.0
@@ -175,7 +177,7 @@ def rate_for(distance_m: float | None, person: bool = False) -> float:
     viewer nobody can place, and gets the near rate."""
     rates = PERSON_RATES if person else RATES
     if distance_m is None:
-        return rates[0][1]
+        return UNKNOWN_VIEWER_HZ
     for within, hz in rates:
         if distance_m <= within:
             return hz
@@ -350,23 +352,34 @@ class MotionEngine:
         began = time.perf_counter()
         now = self.clock() if now is None else now
         viewer = self.viewer()
+        budget_s = MAX_WRITES_PER_S
+        hist = getattr(self, "_write_times", None)
+        if hist is None:
+            hist = self._write_times = []
+        cutoff = now - 1.0
+        while hist and hist[0] < cutoff:
+            hist.pop(0)
         due = []
         for actor in list(self._actors.values()):
             if actor.state == "done" or now < actor.next_at:
                 continue
-            where = self._where(actor, now)
+            found = self._eval(actor, now)
+            where = found[:2] if found is not None else None
             distance = None
             if where is not None and viewer is not None:
                 distance = math.hypot(where[0] - viewer[0], where[1] - viewer[1])
-            due.append((distance, actor, where))
+            due.append((distance, actor, found))
         due.sort(key=lambda item: item[0] if item[0] is not None else 0.0)
         made = deferred = 0
-        for distance, actor, where in due:
-            if made >= WRITES_PER_FRAME:
+        for distance, actor, found in due:
+            if made >= WRITES_PER_FRAME or len(hist) >= budget_s:
                 deferred += 1
                 continue
             sent = actor.sent_position
-            made += self._step(actor, where, now)
+            step_made = self._step(actor, found, now)
+            made += step_made
+            for _ in range(step_made):
+                hist.append(now)
             hz = rate_for(distance, actor.person)
             period = 1.0 / hz
             # Due one period after it was last due, so a period is not
@@ -390,18 +403,20 @@ class MotionEngine:
         window, self._window = self._window, _Window()
         return window.describe(now, self.camera_state, self.viewer() is not None)
 
-    def _where(self, actor: Actor, now: float):
+    def _eval(self, actor: Actor, now: float):
         if actor.state == "sim":
             return actor.seen[:2] if actor.seen else (
                 actor.sim_leg[0] if actor.sim_leg else None)
-        found = paths.evaluate(actor.path, now)
+        return paths.evaluate(actor.path, now)
+
+    def _where(self, actor: Actor, now: float):
+        found = self._eval(actor, now)
         return found[:2] if found else None
 
-    def _step(self, actor: Actor, where, now: float) -> int:
+    def _step(self, actor: Actor, found, now: float) -> int:
         if actor.state == "sim":
             self._check_sim_leg(actor, now)
             return 0
-        found = paths.evaluate(actor.path, now)
         if found is None:
             return 0
         x, z, heading, moving = found
@@ -415,7 +430,17 @@ class MotionEngine:
             made += 1
         channels = list(actor.channels)
         if actor.lift and actor.base_ft is not None:
-            rise = keyframed(actor.lift)
+            cache = getattr(self, "_lift_cache", None)
+            if cache is None:
+                cache = self._lift_cache = {}
+            lift_key = id(actor.lift)
+            cached = cache.get(lift_key)
+            if cached is None or cached[0] is not actor.lift:
+                cached = (actor.lift, keyframed(actor.lift))
+                if len(cache) > 128:
+                    cache.clear()
+                cache[lift_key] = cached
+            rise = cached[1]
             base = actor.base_ft
             channels.append(Channel(b"PLANE ALTITUDE", b"feet",
                                     lambda t: base + rise(t) * FEET_PER_M))

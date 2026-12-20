@@ -94,75 +94,6 @@ class RadioWriter(Protocol):
     def set_nav(self, mhz: float, radio: int = 1) -> bool: ...
     def set_adf(self, khz: float, radio: int = 1) -> bool: ...
     def pushback(self) -> bool: ...
-    def _set_via_key_event(self, target: str, value: float) -> bool | None:
-        """Route read-only MSFS switches through documented Key Events.
-
-        MSFS 2024 rejects direct SetDataOnSimObject writes on these switches
-        with SIMCONNECT_EXCEPTION_DATA_ERROR asynchronously, masking caller
-        fallbacks and breaking checklist verification. Returns None when the
-        variable should use normal SetDataOnSimObject.
-        """
-        want = bool(value)
-        state = self._state
-        if target == "EXTERNAL POWER ON:1":
-            return self.gpu(want)
-        if target == "CABIN SEATBELTS ALERT SWITCH":
-            current = getattr(state, "seatbelt_sign", None)
-            if current is not None and bool(current) == want:
-                return True
-            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
-        if target.startswith("FUEL TANK SELECTOR:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    ev = (b"FUEL_SELECTOR_SET" if idx == 1
-                          else f"FUEL_SELECTOR_{idx}_SET".encode("ascii"))
-                    return self._send(ev, int(round(value)))
-            return None
-        if target.startswith("GENERAL ENG FUEL PUMP SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
-            return None
-        if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
-            return None
-        if target.startswith("TURB ENG IGNITION SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    if idx == 1:
-                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
-                    return False
-            return None
-        return None
-
     def set_squawk(self, code: str) -> bool: ...
 
 
@@ -537,7 +468,20 @@ TITLE_TO_TYPE: tuple[tuple[str, str], ...] = (
     ("crj 700", "CRJ7"), ("crj 900", "CRJ9"), ("crj 550", "CRJ5"), ("crj", "CRJ7"),
     ("e170", "E170"), ("e175", "E75L"), ("e190", "E190"), ("e195", "E195"),
     ("embraer 175", "E75L"), ("embraer 190", "E190"),
-    ("atr 42", "AT43"), ("atr 72", "AT76"), ("atr", "AT76"),
+    ("ornithopter", "ORNI"), ("pelican", "PELI"),
+    ("hot air balloon", "BALL"), ("hotairballoon", "BALL"),
+    ("skyship 600", "SHIP"), ("skyship600", "SHIP"), ("blimp", "SHIP"),
+    ("magni m24", "M24"), ("magni", "M24"), ("gyrocopter", "M24"),
+    ("rotodyne", "ROTO"), ("darkstar", "DKST"),
+    ("x-15", "X15"), ("space shuttle", "STS"), ("orbiter", "STS"),
+    ("x-30", "X30"), ("b2707", "B2707"), ("2707", "B2707"),
+    ("ask 21", "ASK21"), ("ask21", "ASK21"), ("as21", "AS21"),
+    ("dg-1001", "DG1T"), ("dg1001", "DG1T"), ("ls8", "LS8"),
+    ("s12g", "S12G"), ("stemme", "S12G"), ("taurus", "TAUR"),
+    ("merlin", "AW10"), ("aw101", "AW10"), ("s-61", "S61"),
+    ("ch-53", "CH53"), ("s-97", "S97"),
+    ("atr 42", "AT43"), ("atr42", "AT43"), ("atr 72", "AT76"),
+    ("atr72", "AT76"), ("atr-", "AT76"), ("atr ", "AT76"),
     ("dash 8", "DH8D"), ("q400", "DH8D"),
     ("cessna 152", "C152"), ("cessna 172", "C172"), ("152", "C152"),
     ("172", "C172"), ("182", "C182"), ("208", "C208"), ("caravan", "C208"),
@@ -603,6 +547,7 @@ _PER_ENGINE_VARS: tuple[tuple[str, str, str], ...] = (
     ("TURB_ENG_IGNITION_SWITCH:{i}", "eng{i}_ignition_on", "bool"),
     ("GENERAL_ENG_OIL_PRESSURE:{i}", "eng{i}_oil_pressure_psi", "raw"),
     ("BLEED_AIR_ENGINE:{i}", "eng{i}_bleed_air_on", "bool"),
+    ("FUEL_TANK_SELECTOR:{i}", "eng{i}_fuel_selector", "int"),
     # The magneto switches: the key position is derived from the
     # pair, the way magneto_pos is for engines one and two.
     ("RECIP_ENG_LEFT_MAGNETO:{i}", "magneto{i}_left", "bool"),
@@ -631,7 +576,7 @@ _ENGINE_ATTR = re.compile(
 
 
 @serialized_methods(
-    "connect", "read_now", "value", "read",
+    "connect", "read_now", "read",
     "set_com", "pushback", "pushback_stop", "swap_com", "set_nav",
     "set_adf", "set_squawk", "set_variable", "_send", "loaded_flight_plan",
     "request_flight_plan", "flight_plan_reply", "load_fms_plan",
@@ -731,6 +676,7 @@ class SimConnectSource:
         # 2 water, ...); on the ground over water the airframe has to
         # be built for water -- a float or a hull.
         ("SURFACE_TYPE", "surface_type", "int", "slow"),
+        ("WATER_RUDDER_HANDLE_POSITION", "water_rudder_down", "bool", "slow"),
         ("FLAPS_HANDLE_INDEX", "flaps_index", "int", "slow"),
         ("FLAPS_NUM_HANDLE_POSITIONS", "flaps_detents", "int", "slow"),
         # For the crew rather than for the controller. Both are standard
@@ -1203,10 +1149,11 @@ class SimConnectSource:
 
         def get_data(request) -> bool:
             request_data(request)
-            deadline = (time.monotonic()
-                        + getattr(request, "attemps", 10) * 0.01)
+            began = time.monotonic()
+            deadline = began + getattr(request, "attemps", 10) * 0.01
             while request.outData is None and time.monotonic() < deadline:
-                time.sleep(0.001)
+                # Poll fast for immediate replies, back off slightly on slow/missing ones.
+                time.sleep(0.001 if (time.monotonic() - began) < 0.010 else 0.005)
             return request.outData is not None
 
         sim.get_data = get_data

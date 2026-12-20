@@ -1,7 +1,7 @@
 {
   "name": "Schleicher ASK 21",
-  "titleMatches": [ "ask21", "ask 21", "ask-21", "schleicher ask" ],
-  "icao": [ "ASK21" ],
+  "titleMatches": [ "ask21", "ask 21", "ask-21", "as21", "schleicher ask" ],
+  "icao": [ "ASK21", "AS21" ],
   "flightTested": false,
   "borrowedProfile": false,
   "canAutofly": true,

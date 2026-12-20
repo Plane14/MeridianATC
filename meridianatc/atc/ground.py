@@ -323,15 +323,21 @@ class GroundLayout:
             return []
         avoid = avoid or set()
         closed = closed or set()
-        best = {start: 0.0}
-        came: dict[object, object] = {}
-        queue = [(0.0, 0, start)]
+        start_state: tuple[object | None, object] = (None, start)
+        best: dict[tuple[object | None, object], float] = {start_state: 0.0}
+        came: dict[tuple[object | None, object], tuple[object | None, object]] = {}
+        queue: list[tuple[float, int, tuple[object | None, object]]] = [
+            (0.0, 0, start_state)
+        ]
         count = 0
+        goal_state: tuple[object | None, object] | None = None
         while queue:
-            cost, _, node = heapq.heappop(queue)
+            cost, _, state = heapq.heappop(queue)
+            prev, node = state
             if node == goal:
+                goal_state = state
                 break
-            if cost > best.get(node, math.inf):
+            if cost > best.get(state, math.inf):
                 continue
             for other, length, runway, _ in self.edges.get(node, ()):
                 if other in avoid and other != goal:
@@ -341,16 +347,30 @@ class GroundLayout:
                 if (node, other) in closed or (other, node) in closed:
                     continue
                 step = length * (RUNWAY_COST if runway else 1.0)
-                if cost + step < best.get(other, math.inf):
-                    best[other] = cost + step
-                    came[other] = node
+                if (prev is not None and prev in self.xy
+                        and node in self.xy and other in self.xy):
+                    px, pz = self.xy[prev]
+                    nx, nz = self.xy[node]
+                    ox, oz = self.xy[other]
+                    turn = _turn(_heading(nx - px, nz - pz),
+                                 _heading(ox - nx, oz - nz))
+                    if turn > SHARP_DEG:
+                        step += 25.0
+                    elif turn > TURN_DEG:
+                        step += 8.0
+                nxt = (node, other)
+                if cost + step < best.get(nxt, math.inf):
+                    best[nxt] = cost + step
+                    came[nxt] = state
                     count += 1
-                    heapq.heappush(queue, (cost + step, count, other))
-        if goal not in best:
+                    heapq.heappush(queue, (cost + step, count, nxt))
+        if goal_state is None:
             return []
-        path = [goal]
-        while path[-1] != start:
-            path.append(came[path[-1]])
+        path = [goal_state[1]]
+        cur = goal_state
+        while cur != start_state:
+            cur = came[cur]
+            path.append(cur[1])
         return path[::-1]
 
     def road_route(self, start: tuple[float, float],

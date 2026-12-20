@@ -221,7 +221,7 @@ class ChecklistsMixin(GroundControlMixin):
             "starter_active": lambda: self._starter(d, state, want_on),
             "magneto_pos": lambda: (want_on or parked) and self._magneto(d, 1, expected, state),
             "thrust_vector_ratio": lambda: d.write(
-                "THRUST_VECTOR_RATIO",
+                "THRUST VECTOR RATIO",
                 max(0.0, min(1.0, float(expected[0] if isinstance(expected, (list, tuple)) else expected)))),
             "carb_heat_pct": lambda: d.write("GENERAL ENG ANTI ICE POSITION:1",
                                              float(expected) / 100.0),

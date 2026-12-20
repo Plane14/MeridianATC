@@ -300,6 +300,12 @@ class PushbackHelpersMixin:
         # decides which write the frame keeps.
         d.throttle(0.25)
         self._crank_throttle_cracked = True
+        # Twins and 3+ engine non-jet aircraft start one engine at a time
+        # so starters do not split battery current across multiple engines.
+        sequential = count > 1 and (
+            cls in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)
+            or (count >= 3 and cls not in (ac.AIRLINER, ac.BUSINESS_JET))
+        )
         if out >= seen:
             # The autostart event is a sequence, not a state: fired
             # once at the top of the window it runs the crank the
@@ -307,7 +313,7 @@ class PushbackHelpersMixin:
             # restart the sequence against itself. The starter writes
             # below it are the renewal the simulators that expire them
             # actually hold the crank with.
-            autostart = count == 1 or cls not in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)
+            autostart = not sequential
             if autostart and not getattr(self, "_crank_event_sent", False):
                 self._send_event(b"ENGINE_AUTO_START", 1)
                 self._crank_event_sent = True
@@ -321,7 +327,7 @@ class PushbackHelpersMixin:
             # combustion speed, until the duty cycle gave up. The
             # individual branch below cranks the first unlit engine
             # only, so falling through to it is the whole fix.
-        if out < seen or (count > 1 and cls in (ac.PISTON_TWIN, ac.TURBOPROP_TWIN)):
+        if out < seen or sequential:
             # Start the first unlit engine individually via write + starters
             # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
             for idx in range(1, count + 1):

@@ -55,6 +55,8 @@ class StallMixin:
         """
         if getattr(self, "_heli", None) is not None:
             return
+        if getattr(self, "_flight_mode", "") in ("airship", "gyroplane", "glider", "lighter_than_air", "manual_only"):
+            return
         pl = getattr(self, "_powered_lift", None)
         if pl is not None and float(getattr(state, "thrust_vector_ratio", pl.state.vector_ratio) or 0.0) > 0.2:
             self.state.stall_since = 0.0

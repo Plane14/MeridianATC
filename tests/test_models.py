@@ -69,7 +69,7 @@ def test_the_xplane_alias_subscribes_the_addon_datarefs():
     subscribed = dict(link._subscriptions)
     assert subscribed["alias:apu_on"] == "laminar/B738/switches/apu_start"
     assert (subscribed["alias:parking_brake"]
-            == "laminar/B738/annunciator/parking_brake")
+            == "laminar/B738/parking_brake_pos")
 
 
 def test_the_xplane_read_prefers_the_alias_answer():
@@ -150,7 +150,8 @@ def test_colimata_boolean_writes_use_physical_detents():
 
 
 def test_concorde_model_aliases_use_installed_names():
-    assert models.MSFS_ALIASES["dcd_concorde"]["BLEED AIR ENGINE:4"] == "L:AIR_BLEED_ENG4"
+    assert models.MSFS_ALIASES["dcd_concorde"]["CABIN SEATBELTS ALERT SWITCH"] == "L:XMLVAR_SeatBelts"
+    assert "BLEED AIR ENGINE:4" not in models.MSFS_ALIASES["dcd_concorde"]
     assert models.XP_READ_ALIASES["colimata_concorde"]["autopilot"] == (
         "Colimata/CON_AP_sw_AP1_i", 1)
     assert models.XP_WRITE_ALIASES["colimata_concorde"]["BRAKE PARKING POSITION"] == (

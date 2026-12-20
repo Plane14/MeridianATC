@@ -118,7 +118,15 @@ def trim_for_phase(director, phase: str) -> bool:
     mode = _TRIM_BY_PHASE.get(phase, "").strip()
     if not mode:
         return False
+    sent = getattr(director, "_colimata_sent", None)
+    trimming = getattr(director, "_xp_alias", lambda attr: None)("con_trim_active")
+    if isinstance(sent, dict) and sent.get("trim_mode") == mode:
+        return True
+    if trimming:
+        return True
     if _send(director, f"{_PREFIX}/VFE/Trim_to_{mode}"):
+        if isinstance(sent, dict):
+            sent["trim_mode"] = mode
         log.info("colimata: trim mode %s for phase %s", mode, phase)
         return True
     return False
@@ -251,7 +259,9 @@ def reheat(director, on: bool) -> bool:
     """
     wanted = bool(on)
     sent = getattr(director, "_colimata_sent", {})
-    current = getattr(director, "_xp_alias", lambda attr: None)("con_reheat1")
+    alias = getattr(director, "_xp_alias", lambda attr: None)
+    lamps = [v for i in range(1, 5) if (v := alias(f"con_reheat{i}")) is not None]
+    current = any(bool(v) for v in lamps) if lamps else None
     if current is not None and bool(current) == wanted:
         sent["reheat"] = wanted
         sent["reheat_confirmed"] = wanted
@@ -586,7 +596,7 @@ def signs(director, on: bool) -> bool:
     position = 1.0 if on else 0.0
     return _write_many(director, (
         ("seatbelt_sign", "Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i", position),
-        ("con_no_smoking", "Colimata/CON_RP_LIGHT_sw_no_smoking_i", position),
+        ("no_smoking_sign", "Colimata/CON_RP_LIGHT_sw_no_smoking_i", position),
     ))
 
 

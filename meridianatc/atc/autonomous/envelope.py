@@ -247,8 +247,86 @@ class EnvelopeMixin:
             return False
         return True
 
+    def _spoilers_allowed(self, state) -> bool:
+        """Whether this airframe carries speedbrakes/spoilers."""
+        if not hasattr(self, "_airframe_envelope"):
+            return True
+        tcode = str(getattr(state, "type_code", "") or "").strip()
+        raw_en = getattr(state, "engine_type", -1)
+        eng_t = -1 if raw_en is None else int(raw_en)
+        if not tcode and eng_t < 0:
+            return True
+        try:
+            return bool(self._airframe_envelope(state).has_spoilers)
+        except Exception:
+            return True
+
+    def _on_water(self, state) -> bool:
+        """Whether the aircraft is on a water surface (with XP12 navdata fallback).
+
+        Does not mutate ``state.surface_type`` so unpublished XP12 telemetry
+        stays ``-1`` while gear/brake/water-rudder logic still recognizes
+        water runways and seaplane bases.
+        """
+        raw = getattr(state, "surface_type", -1)
+        if raw is not None and int(raw) >= 0:
+            return int(raw) == 2
+        navdb = getattr(self, "navdb", None)
+        if navdb is None:
+            return False
+        try:
+            session = getattr(self, "session", None)
+            phase = getattr(getattr(self, "state", None), "phase", None)
+            pname = str(getattr(phase, "value", phase) or "").lower()
+            arriving = pname in ("approach", "landing", "taxi_in", "parked", "shutdown")
+            airport = (
+                getattr(session, "destination", None) if arriving
+                else getattr(session, "departure", None)
+            )
+            if airport is None and hasattr(self, "_get_current_airport"):
+                airport = self._get_current_airport()
+            if airport is None:
+                return False
+            ident = getattr(airport, "ident", "") or ""
+            rws = list(navdb.runways(ident) or ()) if ident else []
+            rw_id = ""
+            if (getattr(state, "has_position", False)
+                    and getattr(state, "on_ground", False)
+                    and hasattr(navdb, "runway_at")):
+                rw_id = navdb.runway_at(
+                    ident, state.latitude, state.longitude,
+                    heading=getattr(state, "heading_true", 0.0) or 0.0,
+                ) or ""
+            if not rw_id:
+                rw_id = (
+                    getattr(session, "arrival_runway", "") if arriving
+                    else getattr(session, "departure_runway", "")
+                ) or ""
+            if rw_id and rws:
+                rw_up = rw_id.upper()
+                for rw in rws:
+                    ends = {
+                        str(getattr(rw, "le_ident", "") or "").upper(),
+                        str(getattr(rw, "he_ident", "") or "").upper(),
+                    }
+                    if rw_up in ends:
+                        return "WAT" in str(getattr(rw, "surface", "") or "").upper()
+            if rws and all("WAT" in str(getattr(rw, "surface", "") or "").upper() for rw in rws):
+                return True
+            if str(getattr(airport, "type", "") or "").lower() == "seaplane_base":
+                from .. import aircraft_class as ac
+                return bool(ac.amphibious(
+                    getattr(state, "type_code", "") or "",
+                    bool(getattr(state, "on_floats", False)),
+                ))
+        except Exception:
+            return False
+        return False
+
     def _gear_allowed(self, state) -> bool:
-        """Whether the gear may come out now: never past the gear speed."""
+        """Whether the gear may come out now: never past the gear speed or on water."""
+        if self._on_water(state):
+            return False
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         lim = self._limits(state)
         if ias > lim["gear_max_kt"]:

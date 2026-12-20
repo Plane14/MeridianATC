@@ -108,7 +108,12 @@ class PhasesAirMixin:
             # ever.
             pre_err, _pre_off = self._lineup_alignment(
                 state, self.state.runway_heading, 30.0)
-            on_the_pavement = abs(pre_err["offset_m"])                 <= self._runway_half_m() + 2.0 and pre_err["along_m"] > -60.0
+            runway_m = float(self.state.runway_length_ft or 0.0) * 0.3048
+            on_the_pavement = (
+                abs(pre_err["offset_m"]) <= self._runway_half_m() + 2.0
+                and pre_err["along_m"] > -60.0
+                and (runway_m <= 0.0 or pre_err["along_m"] < runway_m + 60.0)
+            )
             # Somebody on the strip the aeroplane is cleared onto: wait
             # where the hold is rather than drive on behind them. A
             # departure rolling frees the strip in seconds; an arrival
@@ -653,7 +658,7 @@ class PhasesAirMixin:
                         "lineup gate unmet: off %.1f need<%.1f along %.1f "
                         "need>-40 hdg_err %.1f need<4 swing %.1f need<2 gs %.1f",
                         abs(err["offset_m"]),
-                        min(8.0, self._runway_half_m() * 0.5),
+                        min(4.0, self._runway_half_m() * 0.25),
                         err["along_m"], hdg_err, swing,
                         float(state.ground_speed_kt or 0.0))
 
@@ -1106,23 +1111,39 @@ class PhasesAirMixin:
             # was the brake and the rudder agreeing too hard. Its window
             # is the slow third of the roll where the aerodynamics have
             # nothing: deadband wide, cap low, and done by thirty knots.
+            roll_water = (self._on_water(state) if hasattr(self, "_on_water")
+                          else int(getattr(state, "surface_type", -1) or -1) == 2)
+            if roll_water and hasattr(d, "water_rudder"):
+                d.water_rudder(False, current_down=getattr(state, "water_rudder_down", None))
             brake = 0.0
             brake_err = getattr(self, "_roll_err", 0.0) or 0.0
-            if 0.0 < gs < 30.0:
+            if not roll_water and 0.0 < gs < 30.0:
                 beyond = max(0.0, abs(brake_err) - 5.0) * 0.025
                 brake = min(0.20, beyond)
                 brake *= max(0.0, 1.0 - gs / 30.0)
-            if brake > 0.01:
+            if not roll_water and brake > 0.01:
                 if brake_err > 0.0:
                     d.brakes_split(0.0, brake)
                 else:
                     d.brakes_split(brake, 0.0)
-            elif getattr(self, "_roll_brake_live", False):
+            elif not roll_water and getattr(self, "_roll_brake_live", False):
                 d.brakes_split(0.0, 0.0)
-            self._roll_brake_live = brake > 0.01
-            # Wind correction + tailwheel stick-back below tail-liftoff speed.
+            self._roll_brake_live = (not roll_water) and brake > 0.01
+            # Wind correction + tailwheel stick-back / seaplane step-takeoff pitch.
             ail = self._roll_aileron(state, gs, takeoff=True)
-            if tailwheel.is_tailwheel(state) and gs < rotate_at * 0.6:
+            if roll_water:
+                d.aileron(ail)
+                pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+                if rotate_at > 0.0 and ias < 0.4 * rotate_at:
+                    d.elevator(0.65)
+                else:
+                    step_elev = 0.0
+                    if pitch_now < 4.0:
+                        step_elev = min(0.25, 0.05 * (4.0 - pitch_now))
+                    elif pitch_now > 7.0:
+                        step_elev = max(-0.15, -0.04 * (pitch_now - 7.0))
+                    d.elevator(step_elev)
+            elif tailwheel.is_tailwheel(state) and gs < rotate_at * 0.6:
                 tw_elev, tw_ail = tailwheel.taxi_controls(
                     getattr(state, "ambient_wind_direction", 0.0) or 0.0,
                     getattr(state, "ambient_wind_velocity", 0.0) or 0.0,
@@ -1493,8 +1514,12 @@ class PhasesAirMixin:
                 # under control, not when the paperwork is done.
                 if not self.state.stopping_call:
                     self.state.stopping_call = self._fo_say("stopping")
-                d.parking_brake(False)
-                d.spoilers(1.0)
+                rto_water = (self._on_water(state) if hasattr(self, "_on_water")
+                             else int(getattr(state, "surface_type", -1) or -1) == 2)
+                if not rto_water:
+                    d.parking_brake(False)
+                if not rto_water and (not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state)):
+                    d.spoilers(1.0)
                 from .. import tailwheel
                 tail = tailwheel.is_tailwheel(state)
                 castor = tailwheel.is_castoring(state)
@@ -1514,13 +1539,16 @@ class PhasesAirMixin:
                     "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
                     "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
                     "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
-                    "F117", "B2", "X15", "X59", "AV8B", "HAR",
+                    "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
                 })
                 env = None
-                if hasattr(self, "_envelope"):
+                if hasattr(self, "_airframe_envelope"):
                     with contextlib.suppress(Exception):
-                        env = self._envelope(state).get("envelope")
-                env_rev = getattr(env, "has_reversers", None) if env is not None else None
+                        env = self._airframe_envelope(state)
+                env_rev = (
+                    getattr(env, "has_reversers", None)
+                    if (env is not None and (tcode or eng_type >= 0)) else None
+                )
                 can_reverse = (
                     tcode not in no_reverser_types
                     and env_rev is not False
@@ -1560,19 +1588,22 @@ class PhasesAirMixin:
                 # release, and the full bite only arrives as the
                 # aeroplane slows into the part of the stop where the
                 # brakes are most of what is left.
-                yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
-                brake = 0.7 if gs > 60.0 else 1.0
-                if yaw_rate > 1.0:
-                    brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
-                if not tail and not castor:
-                    d.brakes(brake)
-                else:
-                    # The ground loop's invitation is a stomp on a
-                    # taildragger: capped the way the rollout caps it.
-                    brake = min(brake, 0.45) if tail else brake
-                    add_left, add_right = tailwheel.brake_assist(rudder_pre, gs)
-                    d.brakes_split(min(1.0, brake + add_left),
-                                   min(1.0, brake + add_right))
+                if not rto_water:
+                    yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
+                    brake = 0.7 if gs > 60.0 else 1.0
+                    if yaw_rate > 1.0:
+                        brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
+                    if not tail and not castor:
+                        d.brakes(brake)
+                    else:
+                        # The ground loop's invitation is a stomp on a
+                        # taildragger: capped the way the rollout caps it.
+                        brake = min(brake, 0.45) if tail else brake
+                        add_left, add_right = tailwheel.brake_assist(rudder_pre, gs)
+                        d.brakes_split(max(brake, add_left),
+                                       max(brake, add_right))
+                elif hasattr(d, "water_rudder"):
+                    d.water_rudder(True, current_down=getattr(state, "water_rudder_down", None))
                 return
             # Stopped: the boards and the reverse go away before the
             # hold -- a crew does not sit on the strip with the
@@ -2096,7 +2127,8 @@ class PhasesAirMixin:
             self.state.configured = "flaps_approach"
             if self._gear_allowed(state):
                 self.director.gear(True)
-            self.director.spoilers_arm(True)
+            if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                self.director.spoilers_arm(True)
         if (agl < 1500 or on_final) \
                 and self.state.configured != "flaps_final" \
                 and ias <= vfe_late:
@@ -2104,7 +2136,8 @@ class PhasesAirMixin:
             self.state.configured = "flaps_final"
             if state.gear_down is not True and self._gear_allowed(state):
                 self.director.gear(True)
-            self.director.spoilers_arm(True)
+            if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                self.director.spoilers_arm(True)
 
         # Speed: assigned, else a sensible step-down -- the type's
         # descent figure above three thousand (the approach speed held
@@ -2133,12 +2166,14 @@ class PhasesAirMixin:
             descent_fpm = self.performance.descend_fpm
         if self.state.emergency_descent:
             descent_fpm = min(descent_fpm * 2.0, 5000.0)
-            self.director.spoilers(0.5)
+            if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                self.director.spoilers(0.5)
             if agl < 2500.0:
                 # Low enough to land: the boards are stowed and the
                 # approach machinery takes the rest of the way down.
                 self.state.emergency_descent = False
-                self.director.spoilers(0.0)
+                if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                    self.director.spoilers(0.0)
         # A filed/cleared STAR owns the lateral path until its last leg;
         # an assigned heading still wins where ATC gave one.
         star = self._star_nav(state)
@@ -2729,8 +2764,12 @@ class PhasesAirMixin:
                 self.state.ap_alt_mode = False
                 self.state.ap_hdg_mode = False
                 self.state.ap_nav_mode = False
-            d.spoilers_arm(True)
-            d.spoilers(1.0)
+            on_water = (self._on_water(state) if hasattr(self, "_on_water")
+                        else int(getattr(state, "surface_type", -1) or -1) == 2)
+            if not on_water and (not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state)):
+                d.spoilers(1.0)
+            if on_water and getattr(state, "on_ground", False):
+                d.water_rudder(True, current_down=getattr(state, "water_rudder_down", None))
             # The flaps stay where the landing put them until the
             # taxi-in: a retraction during the rollout is an after-
             # landing item, not something done at a hundred knots.
@@ -2759,12 +2798,10 @@ class PhasesAirMixin:
             # the rudder's authority fades with it -- and gusts move it
             # for real, not on a schedule.
             d.aileron(self._roll_aileron(state, gs, takeoff=False))
-            if tail and gs < 40.0:
-                # The tail comes up with the aeroplane's speed: the
-                # stick stays back as the rollout slows, pinning the
-                # wheel that still steers when the rudder has stopped
-                # answering.
-                d.elevator(0.6)
+            if (tail or on_water) and gs < 40.0:
+                # Taildraggers pin the tailwheel; seaplanes keep the bow up
+                # once decelerating off the step.
+                d.elevator(0.6 if tail else 0.5)
             lahso_m = self._lahso_stop_distance_m(state)
             lahso_stop = lahso_m is not None
             speed_ms = gs * 0.514444
@@ -2792,13 +2829,16 @@ class PhasesAirMixin:
                     "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
                     "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
                     "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
-                    "F117", "B2", "X15", "X59", "AV8B", "HAR",
+                    "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
                 })
                 env = None
-                if hasattr(self, "_envelope"):
+                if hasattr(self, "_airframe_envelope"):
                     with contextlib.suppress(Exception):
-                        env = self._envelope(state).get("envelope")
-                env_rev = getattr(env, "has_reversers", None) if env is not None else None
+                        env = self._airframe_envelope(state)
+                env_rev = (
+                    getattr(env, "has_reversers", None)
+                    if (env is not None and (tcode or eng_type >= 0)) else None
+                )
                 can_reverse = (
                     tcode not in no_reverser_types
                     and env_rev is not False
@@ -2852,31 +2892,34 @@ class PhasesAirMixin:
                         brake = max(brake, 0.7)
                 if end_stop:
                     brake = 1.0
-                if not tail and not castor:
-                    d.brakes(brake)
-                else:
-                    # Full pedal on a taildragger at thirty knots is
-                    # the ground loop's invitation: the cap keeps the
-                    # tail down. On either castoring gear the inside
-                    # wheel takes the steering the fading rudder --
-                    # and a wheel that never steered -- cannot.
-                    brake = min(brake, 0.45) if tail else brake
-                    add_left, add_right = tailwheel.brake_assist(
-                        rudder_pre, gs)
-                    d.brakes_split(min(1.0, brake + add_left),
-                                   min(1.0, brake + add_right))
+                if not on_water:
+                    if not tail and not castor:
+                        d.brakes(brake)
+                    else:
+                        # Full pedal on a taildragger at thirty knots is
+                        # the ground loop's invitation: the cap keeps the
+                        # tail down. On either castoring gear the inside
+                        # wheel takes the steering the fading rudder --
+                        # and a wheel that never steered -- cannot.
+                        brake = min(brake, 0.45) if tail else brake
+                        add_left, add_right = tailwheel.brake_assist(
+                            rudder_pre, gs)
+                        d.brakes_split(max(brake, add_left),
+                                       max(brake, add_right))
             else:
                 # Slow enough: brakes off, the boards stowed and
                 # disarmed -- a crew does not taxi to the stand with
                 # the spoilers out -- taxi in.
-                d.brakes(0.0)
+                if not on_water:
+                    d.brakes(0.0)
                 if self.state.reversers_out:
                     d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0)
                     self.state.reversers_out = False
                 d.spoilers(0.0)
                 d.spoilers_arm(False)
                 off = self._centreline_offset_m(state)
-                if not self.state.vacated and (off is None or abs(off) > 30.0):
+                clear_m = self._clear_of_runway_m() if hasattr(self, "_clear_of_runway_m") else 45.0
+                if not self.state.vacated and (off is None or abs(off) > clear_m):
                     self.state.vacated = True
                     # Clear of the runway: strobes and the landing light
                     # come off -- the after-landing flow a crew runs on

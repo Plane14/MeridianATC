@@ -79,8 +79,9 @@ DOC_8643: dict[str, str] = {
     # X-Plane 12's light natives the type table otherwise guesses at.
     "A103": "L1P", "L5": "L1P", "CC19": "L1P", "C400": "L1P",
     "PTS1": "L1P", "DHC2": "L1P", "P51": "L1P", "T6": "L1P",
-    "ASK21": "L0-", "GLID": "L0-", "LS8": "L0-", "DG1T": "L0-", "DG10": "L0-",
+    "ASK21": "L0-", "AS21": "L0-", "GLID": "L0-", "LS8": "L0-", "DG1T": "L0-", "DG10": "L0-",
     "S12G": "L1P", "TAUR": "L0-", "ES30": "L4E",
+    "BALL": "B0-", "SHIP": "A0P", "M24": "G1P", "ORNI": "L0-",
     # additional GA / vintage / twin pistons
     "C185": "L1P", "C188": "L1P", "C337": "L2P", "C404": "L2P", "BE60": "L2P",
     "BE95": "L2P", "BE17": "L1P", "BE18": "L2P", "OPCA": "L1P", "P28T": "L1P",
@@ -117,8 +118,9 @@ DOC_8643: dict[str, str] = {
     # jets the business list below does not have
     "SF50": "L1J",
     # supersonic / experimental / military jets
-    "U2": "L1J", "B57": "L2J", "CONC": "L4J", "B2707": "L4J",
+    "U2": "L1J", "B57": "L2J", "CONC": "L4J", "B2707": "L4J", "B273": "L4J",
     "XB1": "L3J", "OVRT": "L4J", "DKST": "L4J", "SR71": "L2J", "SR72": "L2J",
+    "X15": "L1R", "X30": "L4J", "X59": "L1J", "STS": "L0-", "SHU": "L0-",
     "B1": "L4J", "B1B": "L4J", "B2": "L4J", "B47": "L6J", "B52": "L8J",
     "TU60": "L4J", "VULC": "L4J", "F117": "L2J", "F104": "L1J", "F106": "L1J",
     "F15": "L2J", "F16": "L1J", "F22": "L2J", "MG23": "L1J", "MG29": "L2J",
@@ -147,7 +149,7 @@ DOC_8643: dict[str, str] = {
     "V22": "T2T", "A609": "T2T", "AW69": "T2T",
     "HAR": "L1J", "AV8B": "L1J",
     "ALIA": "T5E", "A250": "T5E", "JBY4": "T6E", "AMID": "T6E",
-    "JAS4": "T6E", "MDNT": "T6E",
+    "JAS4": "T6E", "MDNT": "T6E", "PELI": "T4J",
     # helicopters
     "R22": "H1P", "R44": "H1P", "R66": "H1T", "CBRI": "H1P",
     "B47J": "H1P", "SCOU": "H1T", "WASP": "H1T", "UH1": "H1T",
@@ -230,12 +232,15 @@ def powered_lift_type(type_code: str = "", title: str = "") -> bool:
     the A, B and C, so only the B in the model title is evidence.
     """
     code = (type_code or "").strip().upper()
-    if DOC_8643.get(code, "")[:1] == "T" or code in ("HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID"):
+    if DOC_8643.get(code, "")[:1] == "T" or code in (
+        "HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID", "ROTO", "PELI",
+    ):
         return True
     said = (title or "").lower().replace("-", " ").replace("_", " ")
     if any(fragment in said for fragment in (
         "beta alia", "alia 250", "archer midnight", "joby s4", "joby", "archer",
         "volocity", "volocopter", "jetson one", "osprey", "harrier", "sea harrier",
+        "rotodyne", "pelican",
     )):
         return True
     return code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)

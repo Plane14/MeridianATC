@@ -23,10 +23,17 @@ _WHEELED_HELI_TYPES = frozenset({
 })
 _RETRACT_HELI_TYPES = frozenset({"S76", "A109", "A139", "H160", "CH53", "H53", "H53S", "EH10", "AW10", "S61"})
 _VFR_ONLY_FIXED = frozenset({
-    "A103", "L5", "PA18", "J3", "CUB", "ASK21", "ASK1",
-    "DG1T", "DG10", "LS8", "S12G", "TAUR",
+    "A103", "L5", "PA18", "J3", "CUB", "ASK21", "AS21", "ASK1",
+    "DG1T", "DG10", "LS8", "S12G", "TAUR", "M24", "BALL", "SHIP",
 })
-_GLIDER_TYPES = frozenset({"GLID", "ASK21", "ASK1", "DG80", "DG1T", "DG10", "LS8", "ASW2", "S12G", "TAUR"})
+_GLIDER_TYPES = frozenset({
+    "GLID", "ASK21", "AS21", "ASK1", "DG80", "DG1T", "DG10", "LS8", "ASW2", "S12G", "TAUR",
+})
+_LIFTING_BODY_TYPES = frozenset({"X15", "STS", "SHU"})
+_AIRSHIP_TYPES = frozenset({"SHIP"})
+_BALLOON_TYPES = frozenset({"BALL"})
+_GYROPLANE_TYPES = frozenset({"M24"})
+_MANUAL_SPECIALTY_TYPES = frozenset({"ORNI"})
 
 
 @dataclass(frozen=True)
@@ -54,9 +61,11 @@ def _vtol_kind(code: str, title: str, ac_class: str, state=None) -> str:
     is_vtol_flag = bool(getattr(state, "is_vtol", False)) if state is not None else False
     if ac_class != ac.POWERED_LIFT and not is_vtol_flag:
         return "none"
+    if code == "ROTO" or "rotodyne" in said:
+        return "gyrodyne"
     if code in ("V22", "A609") or "osprey" in said or "tiltrotor" in said or "aw609" in said:
         return "tiltrotor"
-    if code in ("HAR", "AV8B") or (code == "F35" and ("f35b" in said or "stovl" in said)) or "harrier" in said:
+    if code in ("HAR", "AV8B") or (code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)) or "harrier" in said:
         return "stovl"
     return "lift_cruise"
 
@@ -173,10 +182,23 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
 
     ac_class = classified.name
     vtol_kind = _vtol_kind(code, name, ac_class, state)
-    if ac_class == ac.HELICOPTER:
+    name_low = (name or "").lower()
+    if code in _BALLOON_TYPES or "hot air balloon" in name_low or "hotairballoon" in name_low:
+        flight_mode = "lighter_than_air"
+    elif code in _MANUAL_SPECIALTY_TYPES or "ornithopter" in name_low:
+        flight_mode = "manual_only"
+    elif code in _AIRSHIP_TYPES or any(k in name_low for k in ("skyship", "blimp", "airship")):
+        flight_mode = "airship"
+    elif code in _GYROPLANE_TYPES or any(k in name_low for k in ("magni", "gyrocopter")):
+        flight_mode = "gyroplane"
+    elif ac_class == ac.HELICOPTER:
         flight_mode = "rotorcraft"
     elif vtol_kind != "none" or ac_class == ac.POWERED_LIFT:
         flight_mode = "powered_lift"
+    elif (code in _GLIDER_TYPES and code not in ("S12G", "TAUR")) or (
+        code in _LIFTING_BODY_TYPES and state is not None and not getattr(state, "on_ground", True)
+    ):
+        flight_mode = "glider"
     else:
         flight_mode = "fixed_wing"
 

@@ -74,6 +74,10 @@ class LoopMixin:
                 self._heli._pedal_at = 0.0
                 self._heli._cyc_at = 0.0
                 self._heli._att_at = 0.0
+            if getattr(self, "_powered_lift", None) is not None:
+                self._powered_lift._vector_at = 0.0
+                self._powered_lift._hover_hdg = None
+                self._powered_lift._land_hdg = None
             return
         reason = autofly_limit(state)
         if reason:
@@ -201,6 +205,9 @@ class LoopMixin:
         if getattr(self, "_powered_lift", None) is not None:
             self._powered_lift.tick(state)
             return
+        if getattr(self, "_specialty", None) is not None:
+            self._specialty.tick(state)
+            return
 
         # The phases that are flown by hand -- rotation, the flare, the
         # go-around's pitch, the taxi -- want a faster hand than the 1 Hz
@@ -287,12 +294,16 @@ class LoopMixin:
         worst on a castoring nosewheel whose only steering is the inside
         brake answered two seconds of swing late.
         """
-        fast = self.state.phase in (AutonomousPhase.TAKEOFF,
-                                    AutonomousPhase.LANDING,
-                                    AutonomousPhase.LINE_UP) \
+        fast = (
+            self.state.phase in (AutonomousPhase.TAKEOFF,
+                                 AutonomousPhase.LANDING,
+                                 AutonomousPhase.LINE_UP)
             and self.state.sub in ("rotate", "flare", "taxi",
-                                   "align", "roll", "rollout",
-                                   "initial_climb")
+                                   "align", "backtrack", "turn_out",
+                                   "roll", "rollout", "initial_climb")
+        ) or (
+            self.state.phase == AutonomousPhase.LINE_UP and not self.state.sub
+        )
         if self.state.phase in (AutonomousPhase.TAXI_OUT,
                                 AutonomousPhase.TAXI_IN):
             fast = True

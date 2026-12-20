@@ -122,10 +122,9 @@ def xp_model_key(acf_path: str, title: str = "") -> str:
 # would still leave the FO's writes wrong.
 _FBW: dict[str, str] = {
     "ELECTRICAL MASTER BATTERY": "L:A32NX_OVHD_ELEC_BAT_1_PB_IS_AUTO",
-    "CABIN SEATBELTS ALERT SWITCH":
-        "L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position",
-    "CABIN NO SMOKING ALERT SWITCH":
-        "L:XMLVAR_SWITCH_OVHD_INTLT_NOSMOKING_POSITION",
+    # Note: XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position / NOSMOKING_POSITION
+    # use an inverted 3-pos enum (0=ON, 1=AUTO, 2=OFF); AirbusAdapter handles
+    # writes while stock A:CABIN SEATBELTS ALERT SWITCH stays synced for reads.
     "BLEED AIR APU": "L:A32NX_OVHD_PNEU_APU_BLEED_PB_IS_ON",
     "BLEED AIR ENGINE:1": "L:A32NX_OVHD_PNEU_ENG_1_BLEED_PB_IS_AUTO",
     "BLEED AIR ENGINE:2": "L:A32NX_OVHD_PNEU_ENG_2_BLEED_PB_IS_AUTO",
@@ -135,21 +134,19 @@ _FBW: dict[str, str] = {
 
 _FBW_A380X: dict[str, str] = {
     **_FBW,
-    # Four engines on the 380.
+    # Four engines + verified A380X systems from aircraft_preset_procedures.xml / A380_COCKPIT.xml.
     "BLEED AIR ENGINE:3": "L:A32NX_OVHD_PNEU_ENG_3_BLEED_PB_IS_AUTO",
     "BLEED AIR ENGINE:4": "L:A32NX_OVHD_PNEU_ENG_4_BLEED_PB_IS_AUTO",
+    "SPOILERS ARMED": "L:A32NX_SPOILERS_ARMED",
+    "FLAPS HANDLE INDEX": "L:A32NX_FLAPS_HANDLE_INDEX",
 }
 
 # DC Designs Concorde -- names confirmed in the installed package's
-# model XML. Most of the aircraft deliberately uses stock MSFS systems;
-# these are the cabin signs and engine bleeds it keeps in L: variables.
+# model XML. BLEED AIR ENGINE:1..4 use stock MSFS SimVars (L:AIR_BLEED_ENGn
+# are derived gauge outputs, not switches).
 _DCD_CONCORDE: dict[str, str] = {
     "CABIN SEATBELTS ALERT SWITCH": "L:XMLVAR_SeatBelts",
     "CABIN NO SMOKING ALERT SWITCH": "L:XMLVAR_NoSmoking",
-    "BLEED AIR ENGINE:1": "L:AIR_BLEED_ENG1",
-    "BLEED AIR ENGINE:2": "L:AIR_BLEED_ENG2",
-    "BLEED AIR ENGINE:3": "L:AIR_BLEED_ENG3",
-    "BLEED AIR ENGINE:4": "L:AIR_BLEED_ENG4",
 }
 
 MSFS_ALIASES: dict[str, dict[str, str]] = {
@@ -232,22 +229,25 @@ _ZIBO_READ: dict[str, tuple[str, float]] = {
         ("laminar/B738/toggle_switch/hydro_pumps2_pos", 1),
     "engine_anti_ice_on": ("laminar/B738/ice/eng1_heat_pos", 1),
     "eng2_engine_anti_ice_on": ("laminar/B738/ice/eng2_heat_pos", 1),
+    "wing_deice_on": ("laminar/B738/ice/wing_heat_pos", 1),
     "window_heat_on": ("laminar/B738/ice/window_heat_l_fwd_pos", 1),
     "pitot_heat": ("laminar/B738/toggle_switch/capt_probes_pos", 1),
+    "battery_master": ("laminar/B738/electric/battery_pos", 1),
     "spoilers_armed": ("laminar/B738/annunciator/speedbrake_armed", 1),
-    "parking_brake": ("laminar/B738/annunciator/parking_brake", 1),
+    "parking_brake": ("laminar/B738/parking_brake_pos", 1),
     "autopilot": ("laminar/B738/autopilot/cmd_a_status", 1),
     # A flight with only CMD B engaged answers autopilot off through
     # the first channel alone; the second is a separate slot the
     # reader ORs in.
     "autopilot2": ("laminar/B738/autopilot/cmd_b_status", 1),
+    "flight_director": ("laminar/B738/autopilot/flight_director_pos", 1),
     "autothrottle": ("laminar/B738/autopilot/autothrottle_status", 1),
+    "ap_heading_deg": ("laminar/B738/autopilot/mcp_hdg_dial", 1),
+    "ap_altitude_ft": ("laminar/B738/autopilot/mcp_alt_dial", 1),
     "kohlsman_hpa": ("laminar/B738/EFIS/baro_sel_in_hg_pilot", 33.8639),
-    "minimums_ft": ("laminar/B738/fmod/dh_minimum_pilot", 1),
-    # Deliberately not aliased: the starter-detent and crossfeed enums
-    # do not line up with the SimConnect positions a check compares
-    # against, and wing_heat is only an extra write target, not a
-    # state attribute the readers fill.
+    "minimums_ft": ("laminar/B738/pfd/dh_pilot", 1),
+    # Deliberately not aliased: the starter-detent, generator, sign and
+    # crossfeed enums do not line up with raw boolean SimConnect checks.
 }
 
 _ZIBO_WRITE: dict[str, str] = {
@@ -326,6 +326,7 @@ _TOLISS_WRITE: dict[str, str] = {
 # model-aware FlightDirector uses, in the same alias cache.
 _COLIMATA_READ: dict[str, tuple[str, float]] = {
     "battery_master": ("Colimata/CON_EG_ELEC2_sw_BATTERY_1_i", 1),
+    "con_battery2": ("Colimata/CON_EG_ELEC2_sw_BATTERY_2_i", 1),
     "seatbelt_sign": ("Colimata/CON_RP_LIGHT_sw_fasten_seatblts_i", 1),
     "no_smoking_sign": ("Colimata/CON_RP_LIGHT_sw_no_smoking_i", 1),
     "beacon_light": ("Colimata/CON_RP_LIGHT_sw_acf_anti_collis_i", 1),

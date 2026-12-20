@@ -785,6 +785,20 @@ class FlightDirector:
     def spoilers_arm(self, on: bool = True) -> bool:
         return self.send(b"SPOILERS_ARM_ON" if on else b"SPOILERS_ARM_OFF", 0)
 
+    def water_rudder(self, down: bool = True, current_down: bool | None = None) -> bool:
+        """Lower or raise amphibian/seaplane water rudders on both sims."""
+        if current_down is not None and bool(current_down) == bool(down):
+            return True
+        if self.write("WATER RUDDER HANDLE POSITION", 1.0 if down else 0.0):
+            return True
+        if str(getattr(self.sim, "source", "") or "").lower() == "xplane":
+            return self.send(
+                b"sim/flight_controls/water_rudder_down" if down
+                else b"sim/flight_controls/water_rudder_up",
+                0,
+            )
+        return self.send(b"TOGGLE_WATER_RUDDER", 0)
+
     def colimata_control(self, selector: str, position: float) -> bool:
         """Operate a catalogued Colimata panel control by key or full path."""
         adapter = self._adapter

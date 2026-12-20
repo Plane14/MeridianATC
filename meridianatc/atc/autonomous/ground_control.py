@@ -158,7 +158,22 @@ class GroundControlMixin:
         # backwards, and waiting for a large rate leaves the aeroplane driving
         # itself onto the grass before the flip is even considered.
         if not vote or abs(prev) < 0.1 or abs(rate) < 1.0 \
-                or gs < 0.5 or streak < 3:
+                or gs < 0.5 or streak < 4:
+            self._pedal_last_rate = rate
+            self._pedal_check_at = time.monotonic()
+            return
+        now_pc = time.monotonic()
+        last_at = float(getattr(self, "_pedal_check_at", 0.0) or 0.0)
+        dt_pc = now_pc - last_at if last_at > 0.0 else 0.0
+        last_rate = getattr(self, "_pedal_last_rate", None)
+        self._pedal_last_rate = rate
+        self._pedal_check_at = now_pc
+        # Skip stale/slow frames (>0.5 s) and skip when yaw acceleration is
+        # actively arresting the current turn rate (correct counter-steering),
+        # while still detecting persistent constant wrong-way creep.
+        if last_rate is not None and dt_pc >= 0.5:
+            return
+        if last_rate is not None and (rate - float(last_rate)) * rate < -0.15:
             return
         adapt = getattr(self, "_adapt", None)
         votes = getattr(self, "_pedal_votes", 0)
@@ -171,14 +186,7 @@ class GroundControlMixin:
         # can never be evidence of a backwards axis there, only of the
         # lag in what it reads. The flip is the MSFS transport's
         # accommodation and it stays the MSFS transport's -- positively,
-        # not by elimination. Anything else answering the writes -- a
-        # replay, a mock, the deterministic no-sim harness -- honours
-        # positive-means-right by construction, and braking a capture's
-        # rate with the pedal held against it scores exactly like a
-        # backwards axis while being correct control: the chain run's
-        # ten flip-flops inside one flight, each takeoff's polarity the
-        # toss of a coin, were the votes that proved it. Where inversion
-        # cannot exist the voter must not be allowed to invent it.
+        # not by elimination.
         _key = str(
             getattr(getattr(self, "sim", None), "kind",
                     type(getattr(self, "sim", None)))).lower()
@@ -187,10 +195,6 @@ class GroundControlMixin:
             self._pedal_flip = not getattr(self, "_pedal_flip", False)
             votes = 3
             log.warning("steering axis answers backwards on this model; pedal sign flipped")
-            if adapt is not None:
-                adapt.set("steer.flip", 1.0 if self._pedal_flip else 0.0)
-                from .. import adaptation
-                adaptation.save(force=True)
         self._pedal_votes = votes
         if adapt is not None:
             adapt.learn_votes("steer", votes)
@@ -742,12 +746,25 @@ class GroundControlMixin:
         # steered out of a six-degree-per-second swing, and adding power
         # back toward the cruise target only gives the next reversal
         # more energy.
-        if state.on_ground and gs > 6.0 \
-                and abs(rate) > 6.0 and abs(err) > 8.0:
+        weaving = bool(state.on_ground and gs > 6.0
+                       and abs(rate) > 6.0 and abs(err) > 8.0)
+        if weaving:
             target_kt = min(target_kt, 4.0)
-        if state.on_ground and (probe or time.monotonic() < getattr(
-                self, "_soft_rollout_until", 0.0)):
+        if (state.on_ground and not weaving and target_kt > 4.0
+                and (probe or time.monotonic() < getattr(
+                    self, "_soft_rollout_until", 0.0))):
             target_kt = max(target_kt, 6.0)
+        on_water = (self._on_water(state) if hasattr(self, "_on_water")
+                    else int(getattr(state, "surface_type", -1) or -1) == 2)
+        if on_water and state.on_ground and gs < 20.0 and hasattr(d, "water_rudder"):
+            d.water_rudder(True, current_down=getattr(state, "water_rudder_down", None))
+        override_live = castor and gs < 25.0 and self._steer_override_live(state)
+        msfs_castor_brake = (
+            castor and gs < 25.0
+            and str(getattr(state, "source", "") or "").lower() == "simconnect"
+            and not override_live
+        )
+        direct_castor_steer = castor and gs < 25.0 and not msfs_castor_brake
         # The ask also comes down with speed: fifteen degrees a second
         # is a brisk ramp turn, and the same rate at twenty-five knots
         # is the swerve a fast taxi is lost to.
@@ -795,12 +812,12 @@ class GroundControlMixin:
         # the sim, whose reads arrive a beat late: half that kick still
         # kills the droop and keeps the extra gain under what the lag
         # can ring.
-        if castor and gs < 25.0:
+        if msfs_castor_brake:
             # Differential braking is an acceleration input, not a steering
             # angle to hold: once the measured swing is the asked rate the
             # inside pedal must come off, or the pivot keeps winding past
             # the heading. Steerable gears need feed-forward to hold the
-            # wheel; a castered gear needs damping.
+            # wheel; a castered gear without override needs damping.
             rate_need = want_rate - rate
         else:
             rate_need = 1.5 * want_rate - 0.5 * rate
@@ -861,7 +878,7 @@ class GroundControlMixin:
         prev_pedal = getattr(self, "_pedal_out", 0.0)
         step = rudder - prev_pedal
         slew = self._PEDAL_SLEW
-        if rudder * prev_pedal < 0.0 or (rudder and abs(rudder) < abs(prev_pedal)):
+        if rudder * prev_pedal < 0.0 or abs(rudder) < abs(prev_pedal):
             # Backing off and reversing are the swing's arrest, not a
             # kick fed further in: a hand arresting a swerve does not
             # take a second and a half crossing the detent -- at the
@@ -878,41 +895,25 @@ class GroundControlMixin:
             getattr(state, "latitude", 0.0) or 0.0,
             getattr(state, "longitude", 0.0) or 0.0,
             getattr(state, "throttle_pct", 0.0) or 0.0)
-        override_live = castor and gs < 25.0             and self._steer_override_live(state)
         pedal_rate = 0.0 if (castor and gs < 25.0
                              and not override_live) else rate
         self._pedal_check(rudder, pedal_rate, gs,
                           vote=not (castor and gs < 25.0)
                           or override_live)
         d.rudder(sent)
-        # The nosewheel follows the same demand where the model steers it
-        # separately -- faded out with speed the way a real gear's tiller
-        # is, so a full ask at forty knots reaches the tiller as a
-        # fraction of itself while the rudder keeps the whole demand. A
-        # taildragger on rudder alone and a tricycle gear on STEERING_SET
-        # both get their turn. The free-castering nosewheel gets it most
-        # of all: with the simulator's steering override latched the
-        # command *is* the nosewheel angle, the castering physics and
-        # its deadband lag out of the loop -- the braking pivot it
-        # replaces dragged the live SR22 off the taxiway twice. The
-        # pedals in the real airframe never steered it either; what
-        # changes is only which wire the FO's hand arrives on.
-        if castor and state.on_ground and gs < 25.0:
-            # The override's polarity is pinned at the wire, so the
-            # pedal-direction verdict is noise on this channel -- its
-            # oscillating flips were the line-up's random reversals.
-            # Whatever a brake-steering past learned does not apply to
-            # a wire that is correct by construction.
-            d.steering(rudder)
+        if direct_castor_steer and state.on_ground:
+            d.steering(rudder * _nws_fade(gs))
         elif not castor:
             d.steering(sent * _nws_fade(gs))
-        # Stick position for the wind, the way the AFH has it held on
-        # the ground: aileron up on the windward wing in a quartering
-        # headwind, everything diving away from a quartering tailwind,
-        # and on a taildragger the elevator back so the tail stays down.
-        # Taxi-speed only: above it the elevator and aileron belong to
-        # the roll, not the wind.
-        if state.on_ground and gs < 25.0:
+        from .. import aircraft_class as _ac
+        if on_water and state.on_ground:
+            # Displacement taxi keeps the bow clear with aft elevator; ease
+            # toward neutral once transitioning onto the step.
+            d.elevator(0.45 if gs < 10.0 else (0.15 if gs < 25.0 else 0.0))
+        elif state.on_ground and gs < 25.0 and (
+            tail or getattr(self, "_aircraft_class", "") in (
+                _ac.PISTON_SINGLE, _ac.PISTON_TWIN, _ac.TURBOPROP_SINGLE)
+        ):
             elevator, aileron = tailwheel.taxi_controls(
                 getattr(state, "ambient_wind_direction", 0.0) or 0.0,
                 getattr(state, "ambient_wind_velocity", 0.0) or 0.0,
@@ -982,8 +983,8 @@ class GroundControlMixin:
         # is already double the corner's speed, and power held there is
         # exactly what pushes the SR22 wide through the join. Cut the
         # lever and discharge the loop on a much narrower margin.
-        overspeed_margin = (2.0 if castering_taxi and tight_turn
-                            else 4.0)
+        overspeed_margin = (1.5 if castering_taxi and tight_turn
+                            else 1.8)
         if self._use_pids:
             want = self._pid("taxi").update(target_kt - gs,
                                             measurement=gs)
@@ -1117,12 +1118,13 @@ class GroundControlMixin:
                 adapt.learn("taxi.breakaway",
                             max(0.15, min(0.50, took)), blend=0.5)
         d.throttle(lever)
-        if state.on_ground:
+        if state.on_ground and not on_water:
             # Fast is brought down on the brakes, not coasted out on the
             # idle: a squeeze that grows with how far over the speed is,
             # released again once it is not.
-            brake = (min(0.5, 0.08 + (gs - target_kt) * 0.03)
-                     if gs > target_kt + brake_margin_kt else 0.0)
+            eff_margin = min(brake_margin_kt, 2.0)
+            brake = (min(0.65, 0.12 + (gs - target_kt) * 0.035)
+                     if gs > target_kt + eff_margin else 0.0)
             # The inside wheel joins the steering where it can help: a
             # taildragger at taxi speed, whose free-castering tail and
             # unblown rudder have nothing to give; a castoring-nosewheel
@@ -1141,14 +1143,14 @@ class GroundControlMixin:
                 # it is a chock -- the aeroplane sat on the runway's
                 # edge for over a minute holding exactly the brake that
                 # kept the nosewheel's turn from being made.
-                if castor and gs < 25.0:
+                if direct_castor_steer:
                     # The steering override flies the nosewheel directly
                     # now; the inside brake that used to pivot the turn
                     # is retired -- dragging it was the weave, the stalls
                     # and the grass. Speed braking alone remains.
                     add_left, add_right = 0.0, 0.0
                     signed_brake = 0.0
-                elif castor:
+                elif castor and gs < tailwheel.DIFF_BRAKE_MAX_KT:
                     brake_rate = max(-rate_cap, min(rate_cap, rate_need))
                     brake_amount = (0.0 if abs(brake_rate) < 0.75 else
                                     min(0.25, abs(brake_rate)
@@ -1179,6 +1181,9 @@ class GroundControlMixin:
                                            (brake_amount, 0.0))
                     signed_brake = (brake_amount if brake_rate > 0.0
                                     else -brake_amount)
+                elif castor:
+                    add_left, add_right = 0.0, 0.0
+                    signed_brake = 0.0
                 else:
                     add_left, add_right = tailwheel.brake_assist(rudder, gs)
                     signed_brake = (add_right if add_right > 0.0
@@ -1209,14 +1214,6 @@ class GroundControlMixin:
         """
         d = self.director
         d.parking_brake(False)
-        # Brake writes are latched state in the simulator, not impulses:
-        # a split the pursuit or the pivot breaker pressed earlier is
-        # still pressed now, and a controller that never touches the
-        # pedals holds the aeroplane against its own throttle forever --
-        # the live Baron at India, throttle at a third on both engines,
-        # left brake still thirteen per cent from the turn in. This
-        # capture never wants the brakes; say so every tick.
-        d.brakes(0.0)
         self._prop_levers()
         hdg = state.heading_true or 0.0
         rwy = float(self.state.runway_heading or 0.0)
@@ -1322,6 +1319,13 @@ class GroundControlMixin:
         lever = self._slew_lever(min(want, 1.0), up_per_s=0.20,
                                  down_per_s=0.40)
         d.throttle(lever)
+        from .. import tailwheel as _tw_lu
+        if gs <= target_kt + 1.5:
+            d.brakes(0.0)
+        elif not (self._on_water(state) if hasattr(self, "_on_water")
+                  else int(getattr(state, "surface_type", -1) or -1) == 2):
+            cap_b = 0.45 if _tw_lu.is_tailwheel(state) else 0.60
+            d.brakes(min(cap_b, 0.15 + (gs - target_kt) * 0.04))
         log.info(
             "lineup steer: hdg %.0f want %.0f err %+.0f rate %+.1f "
             "pedal %+.2f gs %.1f corr %+.0f",
@@ -1342,53 +1346,38 @@ class GroundControlMixin:
             d.throttle_idle()
         self._last_lever = 0.0
         self._turn_commit = 0
+        self._ground_still_since = 0.0
+        self._stuck_probe_level = 0
+        self._unstick_roll_since = 0.0
         gs = state.ground_speed_kt or 0.0
+        on_water = (self._on_water(state) if hasattr(self, "_on_water")
+                    else int(getattr(state, "surface_type", -1) or -1) == 2)
         if state.on_ground:
             d.autopilot(False)
         if gs <= 1.0:
-            d.brakes(0.0)
-            # The parking brake is a latch two writers then fight over:
-            # a transient stop -- traffic crossing ahead, a hesitant
-            # hold -- alternates with the drive ticks that release it,
-            # and the aeroplane ends up pushing against its own brake
-            # at ever-higher power until the cylinders cook -- the live
-            # Baron's 352 C against a 238 red line, both engines dead
-            # three minutes into the climb. A pilot holds a short stop
-            # on the toe brakes and only reaches for the parking brake
-            # when the wait is plainly a long one; the latch engages
-            # after fifteen continuous seconds stopped, and the toe
-            # brakes hold the wait until then.
             now = time.monotonic()
             since = getattr(self, "_stop_since", None)
             if since is None or gs > 1.0:
                 since = now
             self._stop_since = since
-            # A trapped-pressure hydraulic parking brake is a ratchet
-            # with no release the outside world can reach: once the
-            # valve parks with the accumulator pressurised, XP12 holds
-            # the wheels at full braking no matter what is written --
-            # valve, ratio, commands all dead, probed live on the 12.4.4
-            # Baron. The latch that set it for a long hold was the whole
-            # cause of the campaign's fighting-its-own-brakes failures.
-            # On those aeroplanes the toe brakes hold every wait with
-            # the engines running; the handle is for when they are off.
-            # Probed live on the 12.4.4 Baron: the parking ratio is the
-            # real control and a parked ratio written even before the
-            # engines start traps the pressure the moment the hydraulics
-            # come alive -- the engines-off carve-out was the same
-            # ratchet one step removed. On a trapped-pressure aeroplane
-            # the handle is never written at all; the toe brakes hold
-            # every wait, engines on or off.
-            if now - since >= 15.0:
-                self._ground_brake(state, True)
-            else:
-                d.brakes(0.4)
+            if not on_water:
+                if now - since >= 15.0:
+                    self._ground_brake(state, True)
+                else:
+                    d.brakes(0.4)
             d.rudder(0.0)
             d.steering(0.0)
             d.center_controls()
         elif state.on_ground:
+            now = time.monotonic()
+            roll_since = getattr(self, "_rolling_stop_since", None)
+            if roll_since is None:
+                roll_since = now
+            self._rolling_stop_since = roll_since
             self._stop_since = None
-            d.brakes(min(0.5, 0.10 + gs * 0.02))
+            if not on_water:
+                press = 1.0 if (now - roll_since >= 3.0) else min(1.0, 0.35 + gs * 0.04)
+                d.brakes(press)
             d.rudder(0.0)
             d.steering(0.0)
             d.elevator(0.0)

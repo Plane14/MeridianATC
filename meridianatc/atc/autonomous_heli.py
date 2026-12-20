@@ -257,8 +257,25 @@ _HELI_PROFILES: dict[str, HeliProfile] = {
     "EC30": _heli_profile(135, 90, 1500, 20000, vne_kt=145.0),
     "EC35": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
     "EC45": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
-    # Airbus AS365 Dauphin via the medium-twin row.
-    "AS50": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0, vne_kt=145.0),
+    # Airbus AS350 / H125 light single (same airframe as H125).
+    "AS50": _heli_profile(130, 65, 1400, 14600, auto_kt=65.0, vne_kt=155.0),
+    "AS55": _heli_profile(120, 65, 1300, 13500, auto_kt=65.0, vne_kt=150.0),
+    "CBRI": _heli_profile(90, 60, 1000, 13000, low_g=0.4, auto_kt=60.0, vne_kt=130.0),
+    "B47J": _heli_profile(80, 55, 860, 11000, low_g=0.4, auto_kt=60.0, vne_kt=105.0),
+    "B47G": _heli_profile(75, 55, 860, 10500, low_g=0.4, auto_kt=60.0, vne_kt=105.0),
+    "EC25": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0),
+    "H225": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0),
+    "H47": _heli_profile(140, 80, 1400, 20000, auto_flare_ft=75.0, vne_kt=170.0),
+    "S64": _heli_profile(105, 70, 1300, 9000, auto_flare_ft=75.0, vne_kt=130.0),
+    "S61": _heli_profile(120, 75, 1300, 12500, auto_flare_ft=75.0, vne_kt=145.0),
+    "CH53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
+    "H53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
+    "H53S": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
+    "EH10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0),
+    "AW10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0),
+    "S97": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=220.0),
+    "SCOU": _heli_profile(105, 55, 1400, 13000, auto_kt=60.0, vne_kt=120.0),
+    "WASP": _heli_profile(105, 60, 1400, 13000, auto_kt=60.0, vne_kt=120.0),
     # Bell 206 light single. Teetering rotor; the auto speed is inside
     # the 52-75 KIAS window the RFM draws.
     "B06": _heli_profile(120, 80, 1350, 13500, low_g=0.4, auto_kt=60.0, vne_kt=130.0),

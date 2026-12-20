@@ -61,7 +61,8 @@ class PhasesGroundMixin:
             # where it is already on would switch it off.
             if not getattr(state, "seatbelt_sign", False):
                 d.seatbelts(True)
-            self._ground_brake(state, True)
+            if not (hasattr(self, "_on_water") and self._on_water(state)):
+                self._ground_brake(state, True)
             self._goto_sub("checklist")
 
         elif sub == "checklist":
@@ -182,7 +183,8 @@ class PhasesGroundMixin:
         if sub == "engines":
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
-            self._ground_brake(state, True)
+            if not (hasattr(self, "_on_water") and self._on_water(state)):
+                self._ground_brake(state, True)
             out, seen = self._engines_out(state)
             if out or not seen:
                 adapter = real_adapter(d)
@@ -232,7 +234,8 @@ class PhasesGroundMixin:
 
         elif sub == "after_start":
             self._run_checklist_for_phase("after_start")
-            self._ground_brake(state, True)  # set for the push
+            if not (hasattr(self, "_on_water") and self._on_water(state)):
+                self._ground_brake(state, True)  # set for the push
             self._goto_sub("request")
 
         elif sub == "request":
@@ -250,7 +253,8 @@ class PhasesGroundMixin:
                 # exactly as if the brake were still on, and the crew
                 # waiting on momentum that never comes is the validation
                 # reading "nothing" at the stand.
-                self.director.remove_chocks()
+                if not (hasattr(self, "_on_water") and self._on_water(state)):
+                    self.director.remove_chocks()
                 self.state.chocks_removed = True
             if getattr(self.state, "gpu_connected", False):
                 self.director.gpu(False)
@@ -347,6 +351,7 @@ class PhasesGroundMixin:
                             or travelled > max(80.0, planned * 2.0))
                 if failsafe:
                     self.state.push_stop_sent = True
+                    self.state.push_failed = True
                     self.director.pushback_stop()
                     self._ground_brake(state, True)
                     self._emit("warning",
@@ -356,6 +361,7 @@ class PhasesGroundMixin:
                         "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
                         gs, travelled, planned, self._sub_age(),
                         self.state.moved_since_push)
+                    return
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
                     and now - self.state.still_since < 2.0 \
@@ -372,6 +378,15 @@ class PhasesGroundMixin:
             # "ready?" is a push that has not finished.
             if self.state.moved_since_push and self.state.still_since \
                     and now - self.state.still_since > 5.0:
+                if getattr(self.state, "push_failed", False):
+                    on_gnd = bool(getattr(state, "on_ground", True))
+                    upright = (
+                        abs(float(getattr(state, "bank_deg", 0.0) or 0.0)) < 15.0
+                        and abs(float(getattr(state, "pitch_deg", 0.0) or 0.0)) < 15.0
+                    )
+                    if not (on_gnd and upright):
+                        self._ground_brake(state, True)
+                        return
                 clear, _why = self._stand_clear()
                 if clear:
                     self._ground_brake(state, True)
@@ -508,6 +523,15 @@ class PhasesGroundMixin:
     def _phase_taxi_out(self, state, now: float) -> None:
         """Taxi to the departure runway along the planned route."""
         out, seen = self._engines_out(state)
+        if seen and out >= seen and getattr(self, "_flight_mode", "") != "glider":
+            from .. import aircraft_catalog
+            _prof = aircraft_catalog.profile_for(
+                getattr(state, "type_code", "") or "",
+                getattr(state, "title", "") or "",
+                state=state,
+            )
+            if _prof.propulsion == "glider":
+                seen = 0
         if seen and out >= seen:
             # A turbine lit at spawn or in the start can still die on the
             # ramp -- fuel, a condition lever knocked to cut-off, a flameout
@@ -669,6 +693,8 @@ class PhasesGroundMixin:
                 and now - self.state.phase_entered_at > 20.0:
             if not self._departure_possible(state):
                 return
+            if self._runway_blocked() or self._runway_inbound():
+                return
             self.session.cleared_takeoff = True
             self.session.cleared_takeoff_at = now
             self._emit("info",
@@ -789,6 +815,15 @@ class PhasesGroundMixin:
         """Taxi to the stand after landing."""
         self._run_checklist_for_phase("after_landing")
         out, seen = self._engines_out(state)
+        if seen and out >= seen and getattr(self, "_flight_mode", "") != "glider":
+            from .. import aircraft_catalog
+            _prof = aircraft_catalog.profile_for(
+                getattr(state, "type_code", "") or "",
+                getattr(state, "title", "") or "",
+                state=state,
+            )
+            if _prof.propulsion == "glider":
+                seen = 0
         if seen and out >= seen:
             # A taxi-in is not over because the engine quit at the end of
             # the rollout. A crew whose aeroplane is still on the movement
@@ -821,6 +856,10 @@ class PhasesGroundMixin:
                 self.session.hold_short_of = ""
                 self.session.crossing_index = 0
                 self.session.crossing_granted = ""
+                if hasattr(self.session, "hold_position"):
+                    self.session.hold_position = False
+                if hasattr(self.session, "expedite_until"):
+                    self.session.expedite_until = 0.0
         # Off the runway: the tower, and after it whoever the frequency
         # belongs to, hears the vacated call it expects. It is retried
         # until it has actually gone out -- a call marked made on a
@@ -829,7 +868,8 @@ class PhasesGroundMixin:
         if not self.state.vacated_call and self._manage_radio \
                 and self._radio_quiet():
             off = self._centreline_offset_m(state)
-            if off is None or abs(off) > 30.0:
+            clear_m = self._clear_of_runway_m() if hasattr(self, "_clear_of_runway_m") else 45.0
+            if off is None or abs(off) > clear_m:
                 if not self.state.vacated:
                     # The turn-off after a backtrack lands here: the
                     # rollout's branch only marks the runway left when
@@ -849,15 +889,28 @@ class PhasesGroundMixin:
                 self._set_flaps(state, 0.0)
             self._taxi_along_path(state, outbound=False)
         elif sub == "park":
-            self._stop(state)
-            if (state.ground_speed_kt or 0.0) <= 1.0:
-                # Reaching the stand is a stand parking again. The off-stand
-                # chain flag belongs only to the fallback where the route
-                # never finished; it must not skip every later pushback.
-                self.state.parked_off_stand = False
-                self._ground_brake(state, True)
-                self._transition(AutonomousPhase.PARKED)
+            on_water = hasattr(self, "_on_water") and self._on_water(state)
+            if on_water:
+                self.director.throttle(0.0)
+                self.director.throttle_idle()
+                if (state.ground_speed_kt or 0.0) > 1.0 and hasattr(self.director, "water_rudder"):
+                    self.director.water_rudder(
+                        True, current_down=getattr(state, "water_rudder_down", None))
+                if (state.ground_speed_kt or 0.0) <= 1.5:
+                    self.state.parked_off_stand = False
+                    self._transition(AutonomousPhase.PARKED)
+            else:
+                self._stop(state)
+                if (state.ground_speed_kt or 0.0) <= 1.0:
+                    # Reaching the stand is a stand parking again. The off-stand
+                    # chain flag belongs only to the fallback where the route
+                    # never finished; it must not skip every later pushback.
+                    self.state.parked_off_stand = False
+                    self._ground_brake(state, True)
+                    self._transition(AutonomousPhase.PARKED)
 
+        if (state.ground_speed_kt or 0.0) > 1.0:
+            self._taxi_in_still_since = 0.0
         if self.session.phase == Phase.PARKED:
             self._transition(AutonomousPhase.PARKED)
         elif sub == "taxi" \
@@ -868,12 +921,15 @@ class PhasesGroundMixin:
             # never finishes -- a blocked last fifty feet, a stand the
             # path never quite reaches -- gets a longer say before the
             # same answer.
-            still = now - getattr(self, "_ground_still_since", 0.0) \
-                if getattr(self, "_ground_still_since", 0.0) else 0.0
+            still_since = float(getattr(self, "_taxi_in_still_since", 0.0) or 0.0)
+            if not still_since:
+                still_since = self._taxi_in_still_since = now
+            still = now - still_since
             has_path = bool(getattr(self.session, "taxi_path", None))
             if self._sub_age() > 90.0 and (not has_path or still > 240.0):
                 off = self._centreline_offset_m(state)
-                if off is not None and abs(off) <= 30.0:
+                clear_m = self._clear_of_runway_m() if hasattr(self, "_clear_of_runway_m") else 45.0
+                if off is not None and abs(off) <= clear_m:
                     # A runway is never a parking stand. Where the issued
                     # route could not be followed, the charted layout is
                     # used to vacate; without one the aeroplane remains a
@@ -883,7 +939,8 @@ class PhasesGroundMixin:
                         return
                     self._stop(state)
                     return
-                self._ground_brake(state, True)
+                if not (hasattr(self, "_on_water") and self._on_water(state)):
+                    self._ground_brake(state, True)
                 self.state.parked_off_stand = True
                 self._emit("info", "Parked where it stands: the stand "
                            "route never finished" if has_path else
@@ -893,10 +950,12 @@ class PhasesGroundMixin:
 
     def _phase_parked(self, state, now: float) -> None:
         """At parking position: the shutdown checklist, then the sequence."""
-        self._ground_brake(state, True)
-        if not getattr(self.state, "chocks_installed", False):
-            self.director.install_chocks()
-            self.state.chocks_installed = True
+        on_water = hasattr(self, "_on_water") and self._on_water(state)
+        if not on_water:
+            self._ground_brake(state, True)
+            if not getattr(self.state, "chocks_installed", False):
+                self.director.install_chocks()
+                self.state.chocks_installed = True
         self._run_checklist_for_phase("shutdown")
 
         if self._chained:

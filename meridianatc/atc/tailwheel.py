@@ -4,7 +4,7 @@ What the sim calls a taildragger and what the Airplane Flying Handbook
 (AFH, chapter 14) says to do with one:
 
 - the tailwheel steers through springs to about 30 degrees and then
-  casters; below that it is free, and the aeroplane is held straight on
+  casters; past that angle it breaks free and the aeroplane is held straight on
   rudder and differential brake alone;
 - the centre of gravity sits behind the mains, so the aeroplane
   weathervanes harder and every skid is a ground loop beginning --
@@ -83,7 +83,7 @@ CASTORING_TYPES = frozenset({
 # Title words the type table misses: the Cirrus family's renames and the
 # Grumman line's model names (Yankee, Traveler, Cheetah, Tiger).
 CASTORING_TITLE_FRAGMENTS = (
-    "cirrus", "yankee", "traveler", "cheetah", "tiger", "ag-5",
+    "cirrus", "yankee", "traveler", "cheetah", "grumman tiger", "aa-5", "ag-5",
     "skycatcher", "katana", "ercoupe", "columbia",
     "castering", "castoring", "free castering",
 )
@@ -105,6 +105,9 @@ def is_castoring(state) -> bool:
     code = (getattr(state, "type_code", "") or "").strip().upper()
     if code in CASTORING_TYPES:
         return True
+    eng = getattr(state, "engine_type", -1)
+    if eng == 1 and code != "SF50":
+        return False
     title = (getattr(state, "title", "") or "").lower()
     return any(fragment in title
                for fragment in CASTORING_TITLE_FRAGMENTS)

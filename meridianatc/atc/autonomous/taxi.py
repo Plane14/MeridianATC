@@ -369,8 +369,9 @@ class TaxiMixin:
             # route refresh never arrives. Creep back to the taxiway at a
             # walking pace; remaining stopped was the LOWS failure mode.
             self._stranded_rejoin = True
-        self._off_path_since = 0.0
-        self._taxi_rejoin_override = False
+        else:
+            self._off_path_since = 0.0
+            self._taxi_rejoin_override = False
         rejoining = off > self.REJOIN_M
         if not rejoining:
             self._stranded_rejoin = False
@@ -463,7 +464,7 @@ class TaxiMixin:
             # job for the slowest speed the aeroplane will hold.
             target_kt = min(target_kt, 5.0)
         if remaining < 60.0 or turn > 60.0:
-            target_kt = max(4.0, target_kt * 0.5)
+            target_kt = min(target_kt, max(2.5, target_kt * 0.5))
         if turn > 90.0:
             # Nearly reversed: the turn itself is the job, at walking
             # pace. Driven faster the rotation outruns the stale ticks
@@ -490,9 +491,12 @@ class TaxiMixin:
         # enough that the ask falls under the aeroplane early enough for
         # the brakes to make it, not just to wish it.
         corner_cap = None
+        nearest_corner_m = None
         for at_m, deg in corners:
             for need_deg, corner_kt in self.CORNER_SLOW:
                 if abs(deg) >= need_deg:
+                    nearest_corner_m = at_m if nearest_corner_m is None \
+                        else min(nearest_corner_m, at_m)
                     cap = corner_kt + max(0.0, at_m - self.CORNER_FULL_M) \
                         * self.CORNER_BRAKE_KT_M
                     corner_cap = cap if corner_cap is None \
@@ -500,15 +504,22 @@ class TaxiMixin:
                     break
         if corner_cap is not None:
             target_kt = min(target_kt, corner_cap)
+        crossing = None
+        crossing_hold_m = 0.0
+        stand_reached_m = self._stand_reached_m()
+        stand_overshoot_m = self._stand_overshoot_m(stand_reached_m)
         if outbound:
             crossing_ahead = self._runway_crossing_ahead()
             crossing = self._pending_crossing_distance(state)
             if crossing is not None:
                 crossing_m, half_width_m = crossing
-                crossing_hold_m = half_width_m + 22.3
+                crossing_hold_m = max(
+                    half_width_m + 22.3,
+                    half_width_m + self._bars_stop_m() + 10.0,
+                )
                 speed_ms = (state.ground_speed_kt or 0.0) * 0.514444
-                stop_m = (speed_ms * speed_ms * 0.5
-                          + (2.0 if speed_ms < 0.6 else 8.0))
+                stop_m = (speed_ms * speed_ms * 1.0
+                          + (2.0 if speed_ms < 0.6 else 10.0))
                 if crossing_m <= crossing_hold_m + stop_m:
                     target_kt = 0.0
                 elif crossing_m < crossing_hold_m + 120.0:
@@ -524,20 +535,23 @@ class TaxiMixin:
                 target_kt = 0.0
             elif end_m < 60.0:
                 target_kt = min(target_kt, 4.0)
-        elif end_m <= self.STAND_REACHED_M:
+        elif end_m <= stand_reached_m:
             target_kt = 0.0
         elif end_m < 100.0:
             # Parking speed is owed before the lead-in corner, not only
             # after the turn: a stand reached still fast is a stand
             # already behind by the time the brakes have done their work.
             target_kt = min(target_kt, max(2.5, end_m * 0.05))
-        elif remaining < 25.0:
-            # Not the neighbourhood of the stand -- on it. The old
-            # full stop here parked the aeroplane a whole path-pursuit
-            # tolerance short of the parking position.
+        if not outbound and target_kt > 0.0 and remaining < 25.0:
+            # Not the neighbourhood of the stand -- on it. Keeping this
+            # standalone ensures the final 25 m along the path always caps
+            # speed to 2.5 kt even when slightly off-path.
+            target_kt = min(target_kt, 2.5)
+        if (not outbound and end_m < 60.0 and hasattr(self, "_on_water")
+                and self._on_water(state)):
             target_kt = min(target_kt, 2.5)
         past_stand = bool(getattr(self, "_stand_overshot", False))
-        if (not outbound and end_m <= self.STAND_OVERSHOOT_M
+        if (not outbound and end_m <= stand_overshoot_m
                 and remaining <= 1.0):
             past_stand = self._stand_overshot = True
         if past_stand:
@@ -560,7 +574,20 @@ class TaxiMixin:
                     self._brake_check_until = 0.0
                     until = 0.0
             desired = steer["heading"]
-            if not rejoining and turn < 20.0 and gs > 4.0:
+            near_corner = nearest_corner_m is not None and nearest_corner_m < 40.0
+            split_at = getattr(self.session, "taxi_split_at", None)
+            near_split = (
+                outbound and split_at is not None
+                and haversine_nm(state.latitude, state.longitude,
+                                 split_at[0], split_at[1]) * 1852.0 < 90.0
+            )
+            near_hold = (
+                end_m < 60.0 or remaining < 60.0 or near_split
+                or (crossing is not None
+                    and crossing[0] < crossing_hold_m + 60.0)
+            )
+            if (not rejoining and not near_corner and not near_hold
+                    and not until and turn < 20.0 and gs > 4.0):
                 from .. import tailwheel as _tw
                 if _tw.is_tailwheel(state):
                     # The nose hides the taxiway ahead: a taildragger
@@ -582,13 +609,17 @@ class TaxiMixin:
             # the corner's own slowing. And a slowdown that is owed is
             # braked for, not coasted toward: the ordinary deadband
             # would arrive still fast.
-            slowing = corner_cap is not None and corner_cap < \
-                self._expedite_kt(state, self.performance.taxi_kt)
+            cruise_taxi = self._expedite_kt(state, self.performance.taxi_kt)
+            slowing = (
+                (corner_cap is not None and corner_cap < cruise_taxi)
+                or target_kt < cruise_taxi - 1.0
+                or rejoining
+            )
             cornering = rejoining or turn > 45.0 or (
                 corner_at is not None and corner_at < 25.0)
             self._steer(state, desired, target_kt, demand=demand,
                         brake_turn=cornering,
-                        brake_margin_kt=1.5 if slowing else 4.0)
+                        brake_margin_kt=1.5 if slowing else 2.0)
             if until:
                 self.director.throttle(0.0)
                 self.director.brakes_split(self.BRAKE_CHECK_PRESS,
@@ -624,10 +655,12 @@ class TaxiMixin:
                 self._transition(AutonomousPhase.HOLDING_SHORT)
                 return
         else:
-            # Inbound: the stand is the end of the path -- the point
-            # itself, not the pursuit's fifty-metre route-leg tolerance.
-            if (end_m <= self.STAND_REACHED_M or past_stand) \
-                    and (state.ground_speed_kt or 0.0) <= 1.0:
+            # Inbound: the stand is the end of the path -- scaled to
+            # stand/aircraft class rather than fixed at 6.0 m. Water ops
+            # allow gentle drift (<= 1.5 kt) since there are no wheel brakes.
+            dock_kt = 1.5 if (hasattr(self, "_on_water") and self._on_water(state)) else 1.0
+            if (end_m <= stand_reached_m or past_stand) \
+                    and (state.ground_speed_kt or 0.0) <= dock_kt:
                 self._goto_sub("park")
                 return
 
@@ -846,10 +879,13 @@ class TaxiMixin:
                 crossing = self._pending_crossing_distance(state)
                 if crossing is not None:
                     crossing_m, half_width_m = crossing
-                    hold_m = half_width_m + 22.3
+                    hold_m = max(
+                        half_width_m + 22.3,
+                        half_width_m + self._bars_stop_m() + 10.0,
+                    )
                     speed_ms = (state.ground_speed_kt or 0.0) * 0.514444
-                    stop_m = (speed_ms * speed_ms * 0.5
-                              + (2.0 if speed_ms < 0.6 else 8.0))
+                    stop_m = (speed_ms * speed_ms * 1.0
+                              + (2.0 if speed_ms < 0.6 else 10.0))
                     if crossing_m <= hold_m + stop_m:
                         self._stop(state)
                         return
@@ -871,14 +907,17 @@ class TaxiMixin:
                     state, self.performance.taxi_kt):
                 self.director.throttle(0.0)
                 self.director.throttle_idle()
-                self.director.spoilers(1.0)
+                if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                    self.director.spoilers(1.0)
             else:
                 # Slow with nowhere to go: the strip is still vacated.
                 # A missing or unusable stand route is sorted out once the
                 # runway is behind, never by parking the aeroplane on it.
                 off = self._centreline_offset_m(state)
-                if off is not None and abs(off) <= 30.0 \
-                        and self._self_plan_arrival(state):
+                if (self._taxi_issuing_position() is None
+                        and off is not None
+                        and abs(off) <= self._clear_of_runway_m()
+                        and self._self_plan_arrival(state)):
                     return
                 # With no layout honest enough to plan on, an uncontrolled
                 # aeroplane still may not park on the runway. A grass field
@@ -947,9 +986,11 @@ class TaxiMixin:
             from .. import aircraft_class
             need_m = aircraft_class.min_runway_ft(
                 getattr(state, "type_code", "") or "") * 0.3048
+            occupied, _taken = self._self_ground_occupancy(layout)
+            avoid = taxiplan.avoid_near(layout, occupied) if occupied else set()
             plan, _why = taxiplan.plan_departure(
                 layout, state.latitude, state.longitude, runway, lines,
-                busy=busy, need_m=need_m)
+                avoid=avoid, busy=busy, need_m=need_m)
         except Exception:
             log.debug("self-planned taxi at %s raised", airport.ident,
                       exc_info=True)
@@ -1002,12 +1043,20 @@ class TaxiMixin:
                 if getattr(state, "type_code", "") else 0.0
             aircraft = getattr(self.session, "aircraft", None)
             key = getattr(getattr(aircraft, "callsign", None), "written", "")
+            occupied, taken = self._self_ground_occupancy(layout)
+            weather = self._field_weather(airport) \
+                if hasattr(self, "_field_weather") else None
+            busy = taxiplan.busy_runways(
+                layout, self.navdb, airport.ident,
+                (getattr(self.session, "departure_runway", ""),
+                 getattr(self.session, "arrival_runway", ""), runway),
+                weather=weather)
             plan, _why = taxiplan.plan_arrival(
                 layout, state.latitude, state.longitude, lines,
                 airliner=bool(getattr(getattr(self.session, "profile", None),
                                       "airliner", False)),
-                key=key or "MERIDIAN", runway=runway,
-                min_radius_m=min_radius)
+                key=key or "MERIDIAN", occupied=occupied, taken=taken,
+                runway=runway, busy=busy, min_radius_m=min_radius)
         except Exception:
             log.debug("self-planned taxi-in at %s raised", airport.ident,
                       exc_info=True)
@@ -1024,6 +1073,70 @@ class TaxiMixin:
         log.info("%s: vacating on the airport's own taxiways "
                  "(no usable route issued)", airport.ident)
         return True
+
+    def _stand_reached_m(self) -> float:
+        """Stopping radius for the assigned stand, scaled to aircraft/stand size."""
+        base = float(self.STAND_REACHED_M)
+        try:
+            cls = getattr(self, "_aircraft_class", "") or ""
+            if cls:
+                from .. import aircraft_class as ac
+                base = max(base, min(15.0, ac.stand_radius_m(cls) * 0.5))
+            stand_no = getattr(getattr(self, "session", None), "taxi_stand", None)
+            ask = getattr(getattr(self, "brain", None), "ground_layout", None)
+            airport = getattr(getattr(self, "session", None), "destination", None)
+            if stand_no is not None and callable(ask) and airport is not None:
+                layout = ask(airport.ident)
+                for stand in getattr(layout, "stands", ()) or ():
+                    if getattr(stand, "number", None) == stand_no:
+                        rad = float(getattr(stand, "radius", 0.0) or 0.0)
+                        if rad > 0.0:
+                            base = max(base, min(15.0, rad * 0.5))
+                        break
+        except Exception:
+            pass
+        return base
+
+    def _stand_overshoot_m(self, reached_m: float | None = None) -> float:
+        """Overshoot latch radius consistent with :meth:`_stand_reached_m`."""
+        rad = self._stand_reached_m() if reached_m is None else reached_m
+        return max(float(self.STAND_OVERSHOOT_M), rad + 6.0)
+
+    def _self_ground_occupancy(self, layout) -> tuple[list, set]:
+        """Collect occupied circles and taken stand numbers for self-planned taxi."""
+        brain = getattr(self, "brain", None)
+        if brain is not None:
+            fn = getattr(brain, "_ground_traffic", None)
+            if callable(fn):
+                try:
+                    occ, taken = fn(layout)
+                    return list(occ or ()), set(taken or ())
+                except Exception:
+                    pass
+            traffic = getattr(brain, "traffic", None)
+            occ_fn = getattr(traffic, "ground_occupancy", None)
+            if callable(occ_fn):
+                try:
+                    occ, taken = occ_fn(layout)
+                    return list(occ or ()), set(taken or ())
+                except Exception:
+                    pass
+        if hasattr(self, "_surface_contacts"):
+            try:
+                occupied = []
+                for contact in self._surface_contacts() or ():
+                    if getattr(contact, "on_ground", False):
+                        x, z = layout.to_xy(contact.latitude, contact.longitude)
+                        occupied.append((x, z, 20.0))
+                return occupied, set()
+            except Exception:
+                pass
+        return [], set()
+
+    def _clear_of_runway_m(self) -> float:
+        """Lateral offset from centreline guaranteeing tail/wings are clear of the runway."""
+        half_width_m = (float(getattr(self.state, "runway_width_ft", 0.0) or 100.0) * 0.3048) * 0.5
+        return max(45.0, half_width_m + self._bars_stop_m())
 
     def _layout_still_coming(self) -> bool:
         """Whether this field's taxiways are still being read -- an

@@ -249,10 +249,14 @@ def crossings(points: list[tuple[float, float]], lines: list[RunwayLine],
     for line in lines:
         if excluded & set(line.ends):
             continue
+        on = False
         for index, (p, q) in enumerate(zip(points, points[1:], strict=False)):
-            if _segment_gap(p, q, line.a, line.b) <= line.half_width_m:
+            gap = _segment_gap(p, q, line.a, line.b)
+            if not on and gap <= line.half_width_m:
                 found.append((index, line.name))
-                break
+                on = True
+            elif on and gap > line.half_width_m + 15.0:
+                on = False
     found.sort()
     return [name for _, name in found]
 
@@ -379,7 +383,7 @@ def spoken_route(layout: GroundLayout, nodes: list[object], *,
     route out, the runway exit at the start of a route in (the pilot's rule,
     30 Oct 2026). Unnamed connectors are not said, the few metres of a
     crossing taxiway passed over at a junction are not said at all, and a
-    taxiway rejoined later is said once, where it first appears.
+    taxiway rejoined later is said again so the route stays clear.
     """
     legs: list[list] = []          # [family, metres, first name, last name, start]
     for index, (a, b) in enumerate(zip(nodes, nodes[1:], strict=False)):
@@ -408,16 +412,11 @@ def spoken_route(layout: GroundLayout, nodes: list[object], *,
             else:
                 joined.append(leg)
         legs = joined
-    merged: list[list] = []
-    for leg in legs:
-        if any(seen[0] == leg[0] for seen in merged):
-            continue
-        merged.append(leg)
     out = []
-    for i, (kind, _metres, first, last, start) in enumerate(merged):
+    for i, (kind, _metres, first, last, start) in enumerate(legs):
         if inbound and i == 0:
             said = first                    # the runway exit
-        elif not inbound and i == len(merged) - 1:
+        elif not inbound and i == len(legs) - 1:
             said = last                     # the holding point
         else:
             said = kind
@@ -868,22 +867,17 @@ def _in_runway_environment(line: RunwayLine, point,
     return -end_pad_m <= along <= span + end_pad_m         and across <= line.half_width_m + edge_pad_m
 
 
-def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
-                  at) -> object | None:
-    """The taxi node a landing rollout can actually leave ``runway`` by.
+def _arrival_exits(layout: GroundLayout, lines: list[RunwayLine], runway: str,
+                   at) -> list[object]:
+    """Ranked taxi nodes a landing rollout can actually leave ``runway`` by.
 
-    A runway connector is any edge from a runway-surface node to a node
-    outside the strip: some scenery marks that link as runway zone, some
-    (including EDRB) as an ordinary taxi segment. The nearest taxi node to
-    the stopped aeroplane can instead be a parallel taxiway with no
-    connector at all; planning from it was the LOWS beeline across the
-    grass. Prefer the first connector still ahead in the landing direction,
-    then the nearest one behind.
+    Prefers connectors still ahead in the landing direction (nearest first),
+    then connectors behind (nearest first), deduplicated by neighbour node.
     """
     line = next((one for one in lines
                  if normalize_runway(runway) in one.ends), None)
     if line is None:
-        return None
+        return []
     own = _along_runway(line, runway, at)
     candidates = []
     for node in layout.runway_nodes:
@@ -896,12 +890,52 @@ def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
             along = _along_runway(line, runway, layout.xy[node])
             candidates.append((along - own, neighbour))
     if not candidates:
+        return []
+    ahead = sorted(
+        [(delta, node) for delta, node in candidates if delta >= -20.0],
+        key=lambda item: (item[0], str(item[1])),
+    )
+    behind = sorted(
+        [(delta, node) for delta, node in candidates if delta < -20.0],
+        key=lambda item: (abs(item[0]), str(item[1])),
+    )
+    ranked: list[object] = []
+    seen: set[object] = set()
+    for _, node in ahead + behind:
+        if node not in seen:
+            seen.add(node)
+            ranked.append(node)
+    return ranked
+
+
+def _arrival_exit(layout: GroundLayout, lines: list[RunwayLine], runway: str,
+                  at) -> object | None:
+    """The first ranked taxi node a landing rollout can leave ``runway`` by."""
+    exits = _arrival_exits(layout, lines, runway, at)
+    return exits[0] if exits else None
+
+
+def _exit_runway_xy(layout: GroundLayout, lines: list[RunwayLine], runway: str,
+                    exit_node: object | None, at) -> tuple[float, float] | None:
+    """The runway-side node attached to ``exit_node`` for accurate vacate projection."""
+    if exit_node is None or exit_node not in layout.xy:
         return None
-    candidates.sort(key=lambda item: (abs(item[0]), str(item[1])))
-    ahead = [(delta, node) for delta, node in candidates if delta >= -20.0]
-    if ahead:
-        return min(ahead, key=lambda item: (item[0], str(item[1])))[1]
-    return candidates[0][1]
+    line = next((one for one in lines
+                 if normalize_runway(runway) in one.ends), None)
+    if line is None:
+        return None
+    own = _along_runway(line, runway, at)
+    attached: list[tuple[float, tuple[float, float]]] = []
+    for neighbour, _length, _is_runway, _name in layout.edges.get(exit_node, ()):
+        if neighbour in layout.runway_nodes and neighbour in layout.xy:
+            xy = layout.xy[neighbour]
+            if _in_runway_environment(line, xy):
+                delta = abs(_along_runway(line, runway, xy) - own)
+                attached.append((delta, xy))
+    if not attached:
+        return None
+    attached.sort(key=lambda item: item[0])
+    return attached[0][1]
 
 def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
                  lines: list[RunwayLine], *, airliner: bool, key: str,
@@ -954,20 +988,32 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
         if closed else set()
     foreign_along = closed_runway_edges(layout, lines, along=foreign) \
         if closed else set()
-    exit_node = _arrival_exit(layout, lines, runway, (x, z)) if runway else None
+    exits = _arrival_exits(layout, lines, runway, (x, z)) if runway else []
+    exit_choices = exits or [None]
+    tiers = [closed]
+    if closed_along != closed:
+        tiers.append(closed_along)
+    if foreign_along != closed_along:
+        tiers.append(foreign_along)
     for stand in candidates[first:] + candidates[:first]:
-        taxi = layout.to_stand(x, z, stand, closed=closed,
-                               start_node=exit_node)
-        if taxi is None and closed_along != closed:
-            taxi = layout.to_stand(x, z, stand, closed=closed_along,
-                                   start_node=exit_node)
-        if taxi is None and foreign_along != closed_along:
-            taxi = layout.to_stand(x, z, stand, closed=foreign_along,
-                                   start_node=exit_node)
+        taxi = None
+        chosen_exit = None
+        for tier in tiers:
+            for exit_node in exit_choices:
+                taxi = layout.to_stand(x, z, stand, closed=tier,
+                                       start_node=exit_node)
+                if taxi is not None:
+                    chosen_exit = exit_node
+                    break
+            if taxi is not None:
+                break
         if taxi is None:
             continue
         nodes = [node for node in taxi.nodes if node is not None]
-        vacate = _vacate_leg(lines, runway, (x, z), list(taxi.points))
+        exit_xy = (_exit_runway_xy(layout, lines, runway, chosen_exit, (x, z))
+                   if runway else None)
+        vacate = _vacate_leg(lines, runway, (x, z), list(taxi.points),
+                             exit_xy=exit_xy)
         if vacate:
             # ``taxi.points`` already begins where the aeroplane is. The
             # centreline projection belongs after that start, not before
@@ -983,17 +1029,15 @@ def plan_arrival(layout: GroundLayout, latitude: float, longitude: float,
 
 
 def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
+                *, exit_xy: tuple[float, float] | None = None,
                 ) -> list[tuple[float, float]]:
     """The leg an arrival route owes an aeroplane still on the runway pavement.
 
-    The graph's path starts at the nearest node -- off the runway, the
-    way a taxiway has to be -- and an aeroplane handed the route on the
-    centreline steers the first vertex straight, which is the beeline
-    across the grass a controller never clears anybody for. Given an
-    on-runway start this answers the junction the route leaves by --
-    the first off-runway vertex projected onto the centreline -- so the
-    rolled leg is along the strip and the turn-off is at the exit, the
-    way a real vacate is driven.
+    When ``exit_xy`` (the runway-side node attached to the chosen connector)
+    is given, projecting that junction avoids placing rapid-exit turn-offs
+    far past the intersection. Otherwise falls back to projecting the first
+    off-runway vertex in ``points[:8]`` onto the centreline, clamped to the
+    strip ends.
     """
     line = next((l for l in lines
                  if normalize_runway(runway) in l.ends), None)
@@ -1005,6 +1049,10 @@ def _vacate_leg(lines: list[RunwayLine], runway: str, at, points,
     span = dx * dx + dz * dz
     if not span:
         return []
+    if exit_xy is not None:
+        t = max(0.0, min(1.0, ((exit_xy[0] - line.a[0]) * dx
+                               + (exit_xy[1] - line.a[1]) * dz) / span))
+        return [(line.a[0] + t * dx, line.a[1] + t * dz)]
     # A touchdown beside the centreline is still on the pavement, but it is
     # not the exit the route leaves by. Whether or not the caller included
     # the present position in ``points``, do not project that start point:

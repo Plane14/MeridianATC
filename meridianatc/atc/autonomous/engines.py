@@ -624,27 +624,39 @@ class EnginesMixin:
         missing = set(getattr(state, "unavailable", ()) or ())
         if "fuel_selector" in missing:
             return
-        selector = int(getattr(state, "fuel_selector", -1) or -1)
-        if selector in self._FEED_ALL or selector < 0:
-            return
-        if selector not in self._TANK_MIRROR \
-                and selector not in self._LIST_POSITIONS:
-            return
-        if time.monotonic() - getattr(self, "_fuel_switch_at", 0.0) \
-                < self._FUEL_SWITCH_S:
-            return
-        want, why = self._fuel_retarget(state, selector, missing)
-        if want is None:
-            return
-        # The clock is latched on the attempt, not the answer: a model
-        # that refuses the write is asked again on the same cadence the
-        # gauge answers on, not every tick.
-        self._fuel_switch_at = time.monotonic()
-        if self.director.write("FUEL TANK SELECTOR:1", float(want)):
-            self._emit("info",
-                       f"Fuel: {why} -- selector to "
-                       f"{self._TANK_NAMES.get(want, str(want))}",
-                       "autonomous.fuel.tank_switch")
+        count = max(1, min(4, int(getattr(state, "engine_count", 1) or 1)))
+        source = str(getattr(state, "source", "") or "").lower()
+        switch_at = getattr(self, "_fuel_switch_at", None)
+        if not isinstance(switch_at, dict):
+            switch_at = {1: float(switch_at)} if isinstance(switch_at, (int, float)) else {}
+            self._fuel_switch_at = switch_at
+        now = time.monotonic()
+        for idx in range(1, count + 1):
+            if source == "xplane" and idx > 2:
+                continue
+            raw_sel = (
+                getattr(state, "fuel_selector", None)
+                if idx == 1 else getattr(state, f"eng{idx}_fuel_selector", None)
+            )
+            if raw_sel is None:
+                continue
+            selector = int(raw_sel)
+            if selector in self._FEED_ALL or selector < 0:
+                continue
+            if selector not in self._TANK_MIRROR \
+                    and selector not in self._LIST_POSITIONS:
+                continue
+            if now - switch_at.get(idx, 0.0) < self._FUEL_SWITCH_S:
+                continue
+            want, why = self._fuel_retarget(state, selector, missing)
+            if want is None:
+                continue
+            switch_at[idx] = now
+            if self.director.write(f"FUEL TANK SELECTOR:{idx}", float(want)):
+                self._emit("info",
+                           f"Fuel: {why} -- selector {idx} to "
+                           f"{self._TANK_NAMES.get(want, str(want))}",
+                           "autonomous.fuel.tank_switch")
 
     def _fuel_retarget(self, state, selector: int,
                        missing: set) -> tuple[int | None, str]:

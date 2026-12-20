@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .airbus import AirbusAdapter
+from .b2707 import B2707Adapter
 from .base import AircraftAdapter
 from .boeing import BoeingAdapter
 from .concorde import ColimataConcordeAdapter, ConcordeAdapter, DcdConcordeAdapter
@@ -24,6 +25,8 @@ def adapter_for(model: str, director) -> AircraftAdapter | None:
         return ColimataConcordeAdapter(director)
     if model == "dcd_concorde":
         return DcdConcordeAdapter(director)
+    if model == "devinci_b2707":
+        return B2707Adapter(director)
     if model in _AIRBUS_MODELS:
         return AirbusAdapter(director, model=model)
     if model in _BOEING_MODELS:
@@ -36,6 +39,7 @@ def adapter_for(model: str, director) -> AircraftAdapter | None:
 __all__ = [
     "AircraftAdapter",
     "AirbusAdapter",
+    "B2707Adapter",
     "BoeingAdapter",
     "ColimataConcordeAdapter",
     "ConcordeAdapter",

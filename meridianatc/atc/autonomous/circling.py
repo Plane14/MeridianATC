@@ -500,7 +500,8 @@ class CirclingMixin:
         if distance is not None and distance < 3.0 and final_committed:
             self._set_flaps(state, self.performance.landing_flaps or 1.0)
             self.state.configured = "flaps_full"
-        d.spoilers_arm(True)
+        if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+            d.spoilers_arm(True)
         # Approach speed: Vapp where known, the type's figure otherwise.
         vapp = self._vapp(state)
         self.director.speed(vapp)

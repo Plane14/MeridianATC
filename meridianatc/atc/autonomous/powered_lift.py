@@ -8,14 +8,17 @@ from dataclasses import dataclass
 
 from ...sim.state import AircraftState
 from ..adaptive_axis import heading_error_deg, slew_toward
+from ..session import Phase
 from ._shared import AutonomousPhase
 
 log = logging.getLogger(__name__)
 
 STAGES = (
     "preflight",
+    "clearance",
     "start",
     "hover",
+    "rolling_takeoff",
     "transition_outbound",
     "climb",
     "cruise",
@@ -28,8 +31,10 @@ STAGES = (
 
 _STAGE_PHASE = {
     "preflight": AutonomousPhase.PREFLIGHT,
+    "clearance": AutonomousPhase.REQUEST_CLEARANCE,
     "start": AutonomousPhase.PREFLIGHT,
-    "hover": AutonomousPhase.TAXI_OUT,
+    "hover": AutonomousPhase.HOLDING_SHORT,
+    "rolling_takeoff": AutonomousPhase.TAKEOFF,
     "transition_outbound": AutonomousPhase.TAKEOFF,
     "climb": AutonomousPhase.CLIMB,
     "cruise": AutonomousPhase.CRUISE,
@@ -62,7 +67,7 @@ class PoweredLiftState:
 
 
 class PoweredLiftFlight:
-    """Autonomous lifecycle controller for lift+cruise eVTOL, tiltrotor, and STOVL types."""
+    """Autonomous lifecycle controller for lift+cruise eVTOL, tiltrotor, gyrodyne, and STOVL types."""
 
     TICK_S = 0.25
 
@@ -80,6 +85,11 @@ class PoweredLiftFlight:
         self._hover_hdg: float | None = None
         self._land_hdg: float | None = None
         self._profile = None
+        self._envelope = None
+        self._departure_release = False
+        self._final_announced = False
+        self._corridor_warned = False
+        self._gov_throttle_set = False
 
     @property
     def _director(self):
@@ -92,7 +102,8 @@ class PoweredLiftFlight:
         self.state.stage = stage
         self.state.stage_entered_at = time.monotonic()
         self._land_hdg = None
-        if stage != "hover":
+        self._corridor_warned = False
+        if stage not in ("hover", "rolling_takeoff"):
             self._hover_hdg = None
         shown = _STAGE_PHASE.get(stage)
         if shown is not None and shown != self.owner.state.phase:
@@ -121,13 +132,174 @@ class PoweredLiftFlight:
             self.owner._checklist_seen_running = False
         done.add(name)
 
-    def _set_vector(self, target_ratio: float, rate_per_s: float = 0.20) -> float:
+    def _checklist_ready(self, name: str) -> bool:
+        ready = getattr(self.owner, "_checklist_ready", None)
+        return bool(ready(name)) if callable(ready) else True
+
+    def _checklists_settled(self) -> bool:
+        settled = getattr(self.owner, "_checklists_settled", None)
+        return bool(settled()) if callable(settled) else True
+
+    def _readback_pending(self) -> bool:
+        pending = getattr(self.session, "pending", None)
+        return bool(pending is not None
+                    and getattr(pending, "readback_required", False)
+                    and not getattr(pending, "read_back", False))
+
+    def _broadcast_release(self, what: str) -> bool:
+        station = getattr(self.session, "current_station", None)
+        if station is None:
+            return False
+        try:
+            if self.owner.brain.issues_clearances(station):
+                return False
+        except Exception:
+            pass
+        if getattr(station, "position", "") not in (
+                "CTAF", "UNICOM", "INFO", "AFIS", "RDO"):
+            return False
+        if what == "landing" and not self._final_announced:
+            say = getattr(self.owner, "_fo_say", None)
+            if callable(say) and say("final"):
+                self._final_announced = True
+        if what == "landing" and self._final_announced:
+            self.session.cleared_landing = True
+            self._emit("info", "No landing clearance on this frequency; "
+                       "landing after the final call",
+                       "autonomous.powered_lift.land.broadcast")
+            return True
+        owner_state = getattr(self.owner, "state", None)
+        if owner_state is None:
+            return False
+        entered = float(getattr(owner_state, "phase_entered_at", 0.0) or 0.0)
+        last_radio = float(getattr(owner_state, "last_radio_at",
+                                   float("-inf")) or float("-inf"))
+        elapsed = time.monotonic() - entered if entered > 0.0 else self._elapsed()
+        radio_ready = last_radio >= entered if entered > 0.0 else self._elapsed() >= 20.0
+        if not radio_ready or elapsed < 20.0:
+            return False
+        if what == "departure":
+            self.session.cleared_takeoff = True
+            self.session.cleared_takeoff_at = time.monotonic()
+            self._emit("info", "No tower on this frequency; departing after "
+                       "self-announcement",
+                       "autonomous.powered_lift.depart.broadcast")
+        else:
+            self.session.cleared_landing = True
+            self._emit("info", "No landing clearance on this frequency; "
+                       "landing after the final call",
+                       "autonomous.powered_lift.land.broadcast")
+        return True
+
+    def _departure_authorized(self) -> bool:
+        if self._departure_release:
+            return True
+        released = (getattr(self.session, "cleared_takeoff", False)
+                    or getattr(self.session, "phase", None) is Phase.TAKEOFF)
+        if released:
+            if not self._readback_pending():
+                self._departure_release = True
+                return True
+            return False
+        if self._broadcast_release("departure"):
+            self._departure_release = True
+            return True
+        return False
+
+    def _landing_authorized(self) -> bool:
+        if getattr(self.session, "cleared_landing", False):
+            return not self._readback_pending()
+        return self._broadcast_release("landing")
+
+    def _corridor_points(self) -> list[tuple[float, float, float]]:
+        corr = getattr(self._envelope, "conversion_corridor", ()) or ()
+        if corr:
+            return sorted(
+                [(float(r), float(mn), float(mx)) for r, mn, mx in corr],
+                key=lambda item: -item[0],
+            )
+        tr = max(60.0, float(self.state.transition_kt or 95.0))
+        cr_max = max(float(self.state.cruise_kt or 135.0) * 1.3, tr + 50.0)
+        return [(1.0, 0.0, tr), (0.0, tr * 0.85, cr_max)]
+
+    def _corridor_entry_kt(self) -> float:
+        pts = self._corridor_points()
+        # Speed where full hover (ratio 1.0) is permitted.
+        return pts[0][2]
+
+    def _corridor_clamp(self, target_ratio: float, ias_kt: float | None,
+                        agl_ft: float | None = None) -> float:
+        if ias_kt is None:
+            return max(0.0, min(1.0, target_ratio))
+        pts = self._corridor_points()
+        cur = self.state.vector_ratio
+        # Enforce vertical clearance before full forward conversion on VTOL lift-off.
+        if (target_ratio < 0.5 and self.state.vtol_kind != "stovl"
+                and agl_ft is not None and agl_ft < 30.0):
+            target_ratio = max(target_ratio, 0.5)
+        if target_ratio < cur:
+            # Outbound: never drop below a vector ratio whose min_ias exceeds current IAS.
+            allowed = cur
+            for r, mn, _mx in pts:
+                if ias_kt >= mn:
+                    allowed = min(allowed, r)
+            return max(target_ratio, min(cur, allowed))
+        if target_ratio > cur:
+            # Inbound: never tilt above a vector ratio whose max_ias is below current IAS.
+            allowed = cur
+            for r, _mn, mx in pts:
+                if ias_kt <= mx:
+                    allowed = max(allowed, r)
+            return min(target_ratio, max(cur, allowed))
+        return max(0.0, min(1.0, target_ratio))
+
+    def _vector_available(self, state=None) -> bool:
+        if self.state.vtol_kind == "gyrodyne":
+            return False
+        if state is None:
+            return True
+        unavail = set(getattr(state, "unavailable", ()) or ())
+        if "thrust_vector_ratio" in unavail:
+            return False
+        return bool(getattr(state, "is_vtol", True))
+
+    def _uses_collective(self, state) -> bool:
+        if self.state.vtol_kind in ("tiltrotor", "gyrodyne"):
+            unavail = set(getattr(state, "unavailable", ()) or ())
+            return "collective_position" not in unavail
+        return int(getattr(state, "num_main_rotors", 0) or 0) > 0 \
+            and "collective_position" not in set(getattr(state, "unavailable", ()) or ())
+
+    def _vertical_thrust(self, state, demand: float) -> None:
+        d = self._director
+        val = max(0.0, min(1.0, demand))
+        if self._uses_collective(state):
+            if val <= 0.0 and getattr(state, "on_ground", False):
+                d.collective(0.0)
+                self._gov_throttle_set = False
+            else:
+                if not self._gov_throttle_set:
+                    d.throttle(1.0)
+                    self._gov_throttle_set = True
+                d.collective(val * 100.0)
+        else:
+            d.throttle(val)
+
+    def _set_vector(self, target_ratio: float, rate_per_s: float = 0.20,
+                    *, state=None, enforce_corridor: bool = False) -> float:
         now = time.monotonic()
         dt = 0.25 if not self._vector_at else max(0.0, min(1.0, now - self._vector_at))
         self._vector_at = now
+        clamped = target_ratio
+        if enforce_corridor and state is not None:
+            clamped = self._corridor_clamp(
+                target_ratio,
+                float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0),
+                float(getattr(state, "altitude_agl_ft", 0.0) or 0.0),
+            )
         ratio = slew_toward(
             self.state.vector_ratio,
-            target_ratio,
+            clamped,
             dt,
             rate_per_s,
             rate_per_s,
@@ -135,12 +307,14 @@ class PoweredLiftFlight:
             1.0,
         )
         self.state.vector_ratio = ratio
-        self._director.thrust_vector(ratio)
+        if self._vector_available(state):
+            self._director.thrust_vector(ratio)
         return ratio
 
     def begin(self, session) -> None:
         """Plan the powered-lift leg and detect mid-air engagement if already airborne."""
         from .. import aircraft_catalog, vspeeds
+        from ..envelope_model import resolve_envelope
 
         self.session = session
         try:
@@ -152,12 +326,20 @@ class PoweredLiftFlight:
         profile = aircraft_catalog.profile_for(icao, title, state=state_now)
         self._profile = profile
         speeds = vspeeds.speeds_for(icao, profile.aircraft_class)
+        try:
+            self._envelope = resolve_envelope(
+                icao=icao, state=state_now, profile=profile, speeds=speeds,
+            )
+        except Exception:
+            self._envelope = None
 
         vtol = profile.vtol_kind if profile.vtol_kind != "none" else "lift_cruise"
         if vtol == "tiltrotor":
             trans_kt, def_cruise = 115.0, 230.0
         elif vtol == "stovl":
             trans_kt, def_cruise = 125.0, 320.0
+        elif vtol == "gyrodyne":
+            trans_kt, def_cruise = 85.0, 145.0
         else:
             trans_kt, def_cruise = 95.0, 145.0
 
@@ -167,7 +349,7 @@ class PoweredLiftFlight:
             vtol_kind=vtol,
             is_electric=(profile.propulsion == "electric"),
             transition_kt=float(getattr(speeds, "v2", 0.0) or trans_kt),
-            cruise_kt=float(getattr(speeds, "cruise", 0.0) or def_cruise),
+            cruise_kt=float(getattr(state_now, "estimated_cruise_kt", 0.0) or def_cruise),
             cruise_alt_ft=cruise_alt,
             dest_lat=float(getattr(dest, "lat", 0.0) or 0.0),
             dest_lon=float(getattr(dest, "lon", 0.0) or 0.0),
@@ -175,15 +357,22 @@ class PoweredLiftFlight:
             dest_ident=getattr(dest, "ident", "") or "",
         )
         self._vector_at = time.monotonic()
+        self._departure_release = False
+        self._final_announced = False
+        self._gov_throttle_set = False
 
         if state_now is not None and getattr(state_now, "connected", False) \
                 and getattr(state_now, "on_ground", True) is False:
             ias = float(getattr(state_now, "indicated_airspeed_kt", 0.0) or 0.0)
             alt = float(getattr(state_now, "altitude_ft", 0.0) or 0.0)
             s_phase = str(getattr(getattr(session, "phase", None), "value", "") or "").lower()
-            # 0.0 = forward wingborne cruise, 1.0 = vertical hover lift
+            # 0.0 = forward wingborne cruise, 1.0 = vertical hover lift.
+            # When thrust_vector_ratio is unpublished it defaults to 0.0, so
+            # only trust vec <= 0.3 when actually published.
+            unavail = set(getattr(state_now, "unavailable", ()) or ())
             vec = float(getattr(state_now, "thrust_vector_ratio", 0.0) or 0.0)
-            if ias >= self.state.transition_kt * 0.85 or vec <= 0.3:
+            vec_known = "thrust_vector_ratio" not in unavail
+            if ias >= self.state.transition_kt * 0.85 or (vec_known and vec <= 0.3):
                 self.state.vector_ratio = 0.0
                 if s_phase in ("approach", "landing"):
                     self._goto("transition_inbound")
@@ -216,6 +405,8 @@ class PoweredLiftFlight:
                 d.vs_hold(False)
                 d.airspeed_hold(False)
                 self.state.ap_engaged = False
+            if self.state.start_sent and not self.state.is_electric:
+                d.all_starters(False)
             if self.sim is not None and hasattr(self.sim, "release_overrides"):
                 self.sim.release_overrides()
             else:
@@ -255,8 +446,10 @@ class PoweredLiftFlight:
 
         handlers = {
             "preflight": self._preflight,
+            "clearance": self._clearance,
             "start": self._start,
             "hover": self._hover,
+            "rolling_takeoff": self._rolling_takeoff,
             "transition_outbound": self._transition_outbound,
             "climb": self._climb,
             "cruise": self._cruise,
@@ -295,13 +488,58 @@ class PoweredLiftFlight:
         self._director.rudder(rudder)
 
     def _preflight(self, state) -> None:
-        self._checklist("preflight")
-        self._checklist("before_start")
         # Vertical hover configuration: 1.0 = vertical lift, 0.0 = forward wingborne.
-        self._set_vector(1.0, rate_per_s=1.0)
-        self._goto("start")
+        self._set_vector(1.0, rate_per_s=1.0, state=state)
+        self._checklist("preflight")
+        if not self._checklist_ready("preflight"):
+            return
+        self._checklist("before_start")
+        if self._checklist_ready("before_start"):
+            self._goto("clearance")
+
+    def _clearance(self, state) -> None:
+        owner = self.owner
+        if not (hasattr(owner, "_clearance_position") and hasattr(owner, "_clearance_done")):
+            self._goto("start")
+            return
+        if getattr(self.session, "destination", None) is None:
+            self._goto("start")
+            return
+        now = time.monotonic()
+        self.session.ifr = owner._ifr_required(state)
+        flight_cfg = getattr(getattr(owner, "config", None), "flight", None)
+        if flight_cfg is not None:
+            flight_cfg.ifr = self.session.ifr
+        needs = self.session.ifr or owner._clearance_position() is not None
+        if not needs or owner._clearance_done():
+            self._goto("start")
+            return
+        if hasattr(owner, "_ensure_systems_on"):
+            owner._ensure_systems_on(state)
+        if (owner._radio_quiet()
+                and (not owner.state.has_ifr_clearance
+                     or now - owner.state.last_radio_at >= 15.0)
+                and owner._request_clearance_via_fo()):
+            owner.state.has_ifr_clearance = True
+            if not owner.state.clearance_asked_at:
+                owner.state.clearance_asked_at = now
+        if owner._clearance_position() is None:
+            if (owner.state.last_radio_at > 0.0
+                    and now - owner.state.last_radio_at >= 12.0) \
+                    or now - owner.state.phase_entered_at > getattr(owner, "CLEARANCE_TIMEOUT", 120.0):
+                self._goto("start")
+            return
+        timeout = getattr(owner, "CLEARANCE_TIMEOUT", 120.0)
+        if owner.state.clearance_asked_at \
+                and now - owner.state.clearance_asked_at > timeout:
+            owner._phase_overdue(
+                "clearance", now - owner.state.clearance_asked_at, 0.0,
+                "Still waiting for the powered-lift clearance; asking again")
 
     def _start(self, state) -> None:
+        if not (self._checklist_ready("preflight")
+                and self._checklist_ready("before_start")):
+            return
         d = self._director
         d.parking_brake(True)
         if not self.state.systems_sent:
@@ -311,7 +549,7 @@ class PoweredLiftFlight:
             d.nav_lights(True)
             d.beacon(True)
             if not self.state.is_electric:
-                eng_count = max(2, min(16, int(getattr(state, "engine_count", 0) or 2)))
+                eng_count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
                 for idx in range(1, eng_count + 1):
                     d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 1.0)
         if not self.state.start_sent:
@@ -321,31 +559,88 @@ class PoweredLiftFlight:
             else:
                 self.owner._send_event(b"ENGINE_AUTO_START", 1)
                 d.all_starters(True)
-        running = bool(getattr(state, "engines_running", False))
-        # Electric eVTOLs may report propulsion active at idle without combustion flag.
-        if running or self.state.is_electric and self._elapsed() >= 3.0:
+        if self.state.is_electric:
+            unavail = set(getattr(state, "unavailable", ()) or ())
+            bat_ok = ("battery_master" in unavail
+                      or bool(getattr(state, "battery_master", False)))
+            bus_v = float(getattr(state, "main_bus_volts", 0.0) or 0.0)
+            bus_ok = ("main_bus_volts" in unavail
+                      or bus_v > 1.0
+                      or (bus_v == 0.0 and self._elapsed() >= 3.0))
+            ready = (bool(getattr(state, "engines_running", False))
+                     or self._elapsed() >= 3.0) and bat_ok and bus_ok
+        else:
+            ready = bool(getattr(state, "engines_running", False))
+        if ready:
+            if not self.state.is_electric:
+                d.all_starters(False)
             self._checklist("after_start")
-            d.parking_brake(False)
+            if not self._checklist_ready("after_start"):
+                return
             d.strobes(True)
             d.landing_light(True)
-            self._goto("hover")
+            if self.state.vtol_kind == "stovl":
+                self._goto("rolling_takeoff")
+            else:
+                self._goto("hover")
+
+    def _rolling_takeoff(self, state) -> None:
+        """STOVL short/rolling takeoff using intermediate nozzle vector and runway steering."""
+        d = self._director
+        self._checklist("before_takeoff")
+        if not self._checklist_ready("before_takeoff") or not self._departure_authorized():
+            d.parking_brake(True)
+            d.throttle(0.0)
+            return
+        d.parking_brake(False)
+        d.brakes(0.0)
+        self._set_vector(0.5, rate_per_s=0.4, state=state, enforce_corridor=True)
+        d.throttle(0.95)
+        if self._hover_hdg is None:
+            rw_hdg = float(getattr(self.owner.state, "runway_heading", 0.0) or 0.0)
+            self._hover_hdg = rw_hdg if rw_hdg > 0.0 else float(
+                getattr(state, "heading_true", 0.0) or 0.0)
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        err = heading_error_deg(self._hover_hdg, hdg)
+        rud = max(-0.5, min(0.5, err / 30.0))
+        d.rudder(rud)
+        d.steering(rud * max(0.0, 1.0 - float(getattr(state, "ground_speed_kt", 0.0) or 0.0) / 50.0))
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        want_pitch = 6.0 if ias >= 0.6 * self.state.transition_kt else 0.0
+        d.elevator(max(-0.25, min(0.35, (want_pitch - pitch) * 0.05)))
+        d.aileron(max(-0.25, min(0.25, -bank * 0.03)))
+        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        if (not getattr(state, "on_ground", True) or agl >= 30.0) \
+                and (ias >= 0.65 * self.state.transition_kt or self._elapsed() > 45.0):
+            self._goto("transition_outbound")
 
     def _hover(self, state) -> None:
         d = self._director
+        self._checklist("before_takeoff")
+        if not self._checklist_ready("before_takeoff") or not self._departure_authorized():
+            if getattr(state, "on_ground", True):
+                d.parking_brake(True)
+                self._vertical_thrust(state, 0.0)
+            return
+        if self.owner.state.phase != AutonomousPhase.TAKEOFF:
+            self.owner._transition(AutonomousPhase.TAKEOFF)
+        d.parking_brake(False)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        self._set_vector(1.0, rate_per_s=0.4)
+        self._set_vector(1.0, rate_per_s=0.4, state=state)
         want_vs = max(-200.0, min(500.0, (45.0 - agl) * 15.0))
         coll = max(0.25, min(0.95, 0.55 + (want_vs - vs) * 0.0005))
-        d.throttle(coll)
-        d.collective(coll * 100.0)
-        d.elevator(0.0)
-        d.aileron(0.0)
+        self._vertical_thrust(state, coll)
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        d.elevator(max(-0.2, min(0.2, (ias - 5.0) * 0.005)) if ias > 10.0 else 0.0)
+        d.aileron(max(-0.2, min(0.2, -bank * 0.03)))
         if self._hover_hdg is None:
             self._hover_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         self._steer_heading_hover(state, self._hover_hdg)
         if agl >= 30.0 or (self._elapsed() > 15.0 and not getattr(state, "on_ground", True)):
-            self._checklist("before_takeoff")
             self._goto("transition_outbound")
 
     def _transition_outbound(self, state) -> None:
@@ -353,7 +648,7 @@ class PoweredLiftFlight:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        ratio = self._set_vector(0.0, rate_per_s=0.15)
+        ratio = self._set_vector(0.0, rate_per_s=0.15, state=state, enforce_corridor=True)
         d.throttle(0.90)
         if getattr(self._profile, "retractable_gear", False) and agl > 150.0 and vs > 0.0:
             d.gear(False)
@@ -362,9 +657,14 @@ class PoweredLiftFlight:
         pitch_want = 4.0 * (1.0 - ratio)
         d.elevator(max(-0.3, min(0.3, (pitch_want - pitch) * 0.04)))
         d.aileron(max(-0.3, min(0.3, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
-        if (ias >= self.state.transition_kt and ratio <= 0.05) or self._elapsed() > 90.0:
+        if ias >= self.state.transition_kt and ratio <= 0.05:
             self._checklist("after_takeoff")
             self._goto("climb")
+        elif self._elapsed() > 90.0 and not self._corridor_warned:
+            self._corridor_warned = True
+            self._emit("warning",
+                       f"Outbound conversion still holding at vector {ratio:.2f} ({ias:.0f} kt)",
+                       "autonomous.powered_lift.corridor")
 
     def _engage_wingborne_ap(self, state, alt_ft: float, speed_kt: float, vs_fpm: float) -> None:
         d = self._director
@@ -372,13 +672,20 @@ class PoweredLiftFlight:
             d.center_controls()
             d.autopilot(True)
             self.state.ap_engaged = True
-        d.altitude(alt_ft)
-        d.heading(self._desired_hdg_mag(state))
-        d.vertical_speed(vs_fpm)
-        d.vs_hold(True)
-        d.speed(speed_kt)
-        d.airspeed_hold(True)
-        self._set_vector(0.0, rate_per_s=0.25)
+            self._last_ap_cmd = None
+        hdg_mag = self._desired_hdg_mag(state)
+        now = time.monotonic()
+        cmd = (round(alt_ft, -1), round(hdg_mag, 0), round(speed_kt, 0), round(vs_fpm, -1))
+        if getattr(self, "_last_ap_cmd", None) != cmd or now - getattr(self, "_last_ap_at", 0.0) >= 2.0:
+            self._last_ap_cmd = cmd
+            self._last_ap_at = now
+            d.altitude(alt_ft)
+            d.heading(hdg_mag)
+            d.vertical_speed(vs_fpm)
+            d.vs_hold(True)
+            d.speed(speed_kt)
+            d.airspeed_hold(True)
+        self._set_vector(0.0, rate_per_s=0.25, state=state)
 
     def _climb(self, state) -> None:
         target = float(getattr(self.session, "assigned_altitude_ft", 0.0) or self.state.cruise_alt_ft)
@@ -393,7 +700,9 @@ class PoweredLiftFlight:
         speed = float(getattr(self.session, "assigned_speed_kt", 0.0) or self.state.cruise_kt)
         self._engage_wingborne_ap(state, target, speed, 0.0)
         dist = self._dist_nm(state)
-        if dist is not None and dist < 6.0:
+        alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        tod_nm = max(6.0, max(0.0, (alt - (self.state.dest_elev_ft + 500.0)) / 1000.0) * 3.0)
+        if dist is not None and dist < tod_nm:
             self._checklist("descent")
             self._goto("descent")
 
@@ -401,7 +710,8 @@ class PoweredLiftFlight:
         target = self.state.dest_elev_ft + 500.0
         alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-        self._engage_wingborne_ap(state, target, max(self.state.transition_kt + 10.0, 100.0), -600.0)
+        entry_kt = min(max(self.state.transition_kt + 10.0, 100.0), self._corridor_entry_kt())
+        self._engage_wingborne_ap(state, target, entry_kt, -600.0)
         dist = self._dist_nm(state)
         if (agl <= 700.0 or alt <= target + 150.0) and (dist is None or dist < 2.5):
             self._checklist("approach")
@@ -419,34 +729,46 @@ class PoweredLiftFlight:
             self.state.ap_engaged = False
         if getattr(self._profile, "retractable_gear", False) and not getattr(state, "gear_down", True):
             d.gear(True)
-        ratio = self._set_vector(1.0, rate_per_s=0.15)
+        ratio = self._set_vector(1.0, rate_per_s=0.15, state=state, enforce_corridor=True)
         d.throttle(0.45 if ias > 40.0 else 0.52)
         d.elevator(max(-0.25, min(0.25, (ias - 45.0) * 0.005)))
         d.aileron(max(-0.25, min(0.25, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
-        if (ias <= 45.0 and ratio >= 0.90) or agl <= 80.0 or self._elapsed() > 75.0:
+        ready_to_land = (
+            (ias <= 45.0 and ratio >= 0.90)
+            or (agl <= 80.0 and ratio >= 0.70)
+            or self._elapsed() > 75.0
+        )
+        if ready_to_land:
             self._checklist("before_landing")
+            if not self._checklist_ready("before_landing"):
+                return
+            if not self._landing_authorized():
+                # Hold safe hover/slow approach until landing clearance arrives.
+                if agl < 150.0:
+                    self._vertical_thrust(state, 0.56)
+                return
             self._goto("landing")
 
     def _landing(self, state) -> None:
         d = self._director
         if getattr(state, "on_ground", False):
-            d.throttle(0.0)
-            d.collective(0.0)
+            self._vertical_thrust(state, 0.0)
             d.brakes(1.0)
             d.parking_brake(True)
             d.center_controls()
             self._checklist("after_landing")
             self._goto("shutdown")
             return
-        self._set_vector(1.0, rate_per_s=0.4)
+        self._set_vector(1.0, rate_per_s=0.4, state=state)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         want_vs = -300.0 if agl > 25.0 else -100.0
         coll = max(0.15, min(0.85, 0.52 + (want_vs - vs) * 0.0006))
-        d.throttle(coll)
-        d.collective(coll * 100.0)
-        d.elevator(0.0)
-        d.aileron(0.0)
+        self._vertical_thrust(state, coll)
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+        d.elevator(max(-0.2, min(0.2, (ias - 5.0) * 0.005)) if ias > 10.0 else 0.0)
+        d.aileron(max(-0.2, min(0.2, -bank * 0.03)))
         if self._land_hdg is None:
             self._land_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
         self._steer_heading_hover(state, self._land_hdg)
@@ -463,10 +785,17 @@ class PoweredLiftFlight:
             d.strobes(False)
             d.landing_light(False)
             if not self.state.is_electric:
+                d.all_starters(False)
                 self.owner._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
+        all_out = (
+            self.owner._all_engines_out(state)
+            if hasattr(self.owner, "_all_engines_out")
+            else not getattr(state, "engines_running", False)
+        )
+        if (all_out or time.monotonic() - self.state.shutdown_at > 5.0) \
+                and self._checklists_settled():
             d.avionics(False)
             d.battery(False)
-        if not getattr(state, "engines_running", False) or time.monotonic() - self.state.shutdown_at > 5.0:
             self._goto("done")
 
 

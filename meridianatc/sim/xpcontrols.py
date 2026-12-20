@@ -586,40 +586,35 @@ class XPlaneControls:
             # fall through unhandled. The panel commands do move the
             # lever: the live probe opened both sides with them and the
             # engines fired within one crank window.
-            side = ("sim/cockpit2/fuel/fuel_tank_selector_left",
-                    "sim/cockpit2/fuel/fuel_tank_selector_right")[index % 2] \
+            side = ("control:fuel_selector_left",
+                    "control:fuel_selector_right")[index % 2] \
                 if getattr(self.source, "_values", None) is not None else None
             current = 0
-            if side:
+            eng_count = 1
+            if getattr(self.source, "_values", None) is not None:
                 with self.source._lock:
-                    current = int(self.source._values.get(side, 0) or 0)
+                    if side:
+                        current = int(self.source._values.get(side, 0) or 0)
+                    eng_count = max(1, int(self.source._values.get("engine_count", 1) or 1))
+            prefix = (
+                ("sim/fuel/left_fuel_selector_", "sim/fuel/right_fuel_selector_")[index]
+                if eng_count >= 2 and index in (0, 1)
+                else "sim/fuel/fuel_selector_"
+            )
             if value:
-                # Fire the asked side's command unconditionally: a
-                # click at the detent already selected is absorbed
-                # (verified live: repeated firing held the position),
-                # so the re-asks a tank switch depends on are safe,
-                # while a closed selector opens and a wrong-side
-                # selection corrects. SimConnect's positions are
-                # 1 all, 2 left, 3 right.
-                if int(value) == 3:
-                    return self.source._command("sim/fuel/fuel_selector_rgt")
-                if int(value) == 1:
-                    # The UDP command write cannot know whether the
-                    # airframe carries ALL/BOTH, so both go out in
-                    # order: the left detent opens every feeding
-                    # selector, and where ALL exists it answers last
-                    # and wins -- exactly what a both-tanks checklist
-                    # means, harmless where it does not exist. The
-                    # verdict is the feeding click's, not the optional
-                    # one's: an airframe without ALL has not failed
-                    # the write.
-                    ok = self.source._command("sim/fuel/fuel_selector_lft")
-                    self.source._command("sim/fuel/fuel_selector_all")
+                pos = int(value)
+                if pos in (3, 5, 11, 20):
+                    return self.source._command(prefix + "rgt")
+                if pos in (1, 16):
+                    ok = self.source._command(prefix + "lft")
+                    self.source._command(prefix + "all")
                     return ok
-                return self.source._command("sim/fuel/fuel_selector_lft")
+                if pos == 6:
+                    return self.source._command(prefix + "ctr")
+                return self.source._command(prefix + "lft")
             if not current:
                 return True
-            return self.source._command("sim/fuel/fuel_selector_off")
+            return self.source._command(prefix + "none" if prefix != "sim/fuel/fuel_selector_" else "sim/fuel/fuel_selector_off")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1
@@ -742,6 +737,11 @@ class XPlaneControls:
             ok = self.source._dref(f"{ICE}ice_window_heat_on_window[{index}]", on)
             return self.source._dref(ICE + "ice_window_heat_on", on) and ok \
                 if index == 0 else ok
+        if name == "WATER RUDDER HANDLE POSITION":
+            return self.source._dref(
+                "sim/cockpit2/controls/water_rudder_handle_ratio",
+                max(0.0, min(1.0, float(value))),
+            )
         if name == "TRANSPONDER STATE:1":
             # The SimConnect enum (0 off, 1 standby, 2 test, 3 on, 4 alt,
             # 5 ground) onto X-Plane's transponder_mode knob, whose order

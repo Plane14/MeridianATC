@@ -25,6 +25,10 @@ def _make_owner(state: AircraftState, icao: str = "ALIA", title: str = "BETA ALI
         assigned_speed_kt=None,
         phase=SimpleNamespace(value="preflight"),
         ifr=False,
+        cleared_takeoff=False,
+        cleared_landing=False,
+        current_station=None,
+        pending=None,
     )
     owner = SimpleNamespace(
         config=SimpleNamespace(immersion=SimpleNamespace(autonomous_flight=True)),
@@ -55,6 +59,8 @@ def test_powered_lift_electric_lifecycle_and_handoff():
         title="BETA ALIA-250",
         is_electric=True,
         is_vtol=True,
+        battery_master=True,
+        main_bus_volts=400.0,
         on_ground=True,
         altitude_ft=330.0,
         altitude_agl_ft=0.0,
@@ -69,27 +75,76 @@ def test_powered_lift_electric_lifecycle_and_handoff():
     assert pl.state.is_electric is True
     assert pl.state.vtol_kind == "lift_cruise"
 
+    # Preflight -> clearance -> start -> hover (holding for takeoff release).
+    pl._last_tick = 0.0
+    pl.tick(state)
+    assert pl.state.stage == "clearance"
+
     pl._last_tick = 0.0
     pl.tick(state)
     assert pl.state.stage == "start"
 
-    # Advance past start -> hover -> transition_outbound
     pl._last_tick = 0.0
     pl.tick(state)
     assert pl.state.stage == "hover"
     owner.director.thrust_vector.assert_called()
 
-    # Climb above 35 ft AGL -> transition_outbound
+    # Without clearance, stays on ground at zero thrust.
+    owner.director.throttle.reset_mock()
+    owner.director.collective.reset_mock()
+    pl._last_tick = 0.0
+    pl.tick(state)
+    assert pl.state.stage == "hover"
+    owner.director.throttle.assert_called_with(0.0)
+    owner.director.collective.assert_not_called()
+
+    # Grant takeoff clearance, lift above 35 ft AGL -> transition_outbound.
+    owner.session.cleared_takeoff = True
     state.on_ground = False
     state.altitude_agl_ft = 40.0
     pl._last_tick = 0.0
     pl.tick(state)
     assert pl.state.stage == "transition_outbound"
+    # Lift+cruise eVTOL modulates throttle only (no dual collective write).
+    owner.director.collective.assert_not_called()
 
-    # Handoff centers controls and releases simulator overrides cleanly
+    # Handoff centers controls and releases simulator overrides cleanly.
     pl.handoff()
     owner.director.center_controls.assert_called()
     owner.sim.release_overrides.assert_called_once()
+
+
+def test_powered_lift_stovl_rolling_takeoff_and_corridor():
+    state = AircraftState(
+        connected=True,
+        type_code="F35",
+        title="F-35B Lightning II",
+        is_vtol=True,
+        thrust_vector_ratio=1.0,
+        on_ground=True,
+        altitude_ft=100.0,
+        altitude_agl_ft=0.0,
+        indicated_airspeed_kt=0.0,
+        engines_running=True,
+    )
+    owner = _make_owner(state, "F35", "F-35B Lightning II")
+    owner.session.cleared_takeoff = True
+    pl = PoweredLiftFlight(owner)
+    pl.begin(owner.session)
+    assert pl.state.vtol_kind == "stovl"
+    pl._goto("start")
+    pl._last_tick = 0.0
+    pl.tick(state)
+    assert pl.state.stage == "rolling_takeoff"
+    pl._last_tick = 0.0
+    pl.tick(state)
+    # STOVL uses throttle only, never collective.
+    owner.director.collective.assert_not_called()
+    # Outbound conversion corridor keeps vector above wingborne while slow.
+    assert pl._corridor_clamp(0.0, ias_kt=30.0, agl_ft=50.0) > 0.0
+    # Inbound conversion corridor refuses full hover tilt while fast in wingborne flight.
+    pl.state.vector_ratio = 0.0
+    assert pl._corridor_clamp(1.0, ias_kt=200.0, agl_ft=500.0) < 1.0
 
 
 def test_powered_lift_midair_engage_tiltrotor():

@@ -85,6 +85,7 @@ class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin,
         self._heli = None
         self._is_helicopter = False
         self._powered_lift = None
+        self._specialty = None
         self._flight_mode = "fixed_wing"
         self._chained = config.immersion.autonomous_chained_flights
         self._ap_mode = config.immersion.autonomous_ap_mode

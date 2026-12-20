@@ -182,3 +182,90 @@ def test_fleet_catalog_classifications_gear_and_pressurization():
     assert tailwheel.is_tailwheel(SimpleNamespace(type_code="", title="awxdc3")) is True
     assert ac.min_runway_ft("A310") == 9000
     assert ac.min_runway_ft("A225") == 9000
+
+
+def test_custom_addon_adapters_and_models_verified_fixes():
+    from meridianatc.atc import colimata
+    from meridianatc.sim import models
+    from meridianatc.sim.adapters import adapter_for
+
+    # FBW A380X inverted seatbelt 3-pos enum (0=ON, 2=OFF) and power-up L-vars.
+    assert "CABIN SEATBELTS ALERT SWITCH" not in models.MSFS_ALIASES["fbw_a380x"]
+    d_fbw = Mock()
+    d_fbw.write.return_value = True
+    fbw = adapter_for("fbw_a380x", d_fbw)
+    assert fbw.seatbelts(True) is True
+    d_fbw.write.assert_called_with("L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position", 0.0)
+    assert fbw.seatbelts(False) is True
+    d_fbw.write.assert_called_with("L:XMLVAR_SWITCH_OVHD_INTLT_SEATBELT_Position", 2.0)
+
+    # DC Designs Concorde: derived bleed gauges removed, real VS L-var used.
+    assert "BLEED AIR ENGINE:1" not in models.MSFS_ALIASES["dcd_concorde"]
+    d_dcd = Mock()
+    dcd = adapter_for("dcd_concorde", d_dcd)
+    dcd.vertical_speed(-1200.0)
+    d_dcd.write.assert_called_with("L:AP_VS_SEL_VALUE", -1200.0)
+
+    # Zibo 737-800X: real DH dataref, not FMOD sound trigger.
+    assert models._ZIBO_READ["minimums_ft"][0] == "laminar/B738/pfd/dh_pilot"
+
+    # Colimata Concorde: con_battery2 subscribed, reheat reads all 4 lamps, trim cached.
+    assert "con_battery2" in models._COLIMATA_READ
+    d_con = Mock()
+    d_con.sim = SimpleNamespace(_command=Mock(return_value=True))
+    d_con._colimata_sent = {}
+    d_con._xp_alias = lambda a: 1.0 if a == "con_reheat3" else (0.0 if a.startswith("con_reheat") else None)
+    assert colimata.reheat(d_con, True) is True
+    d_con.sim._command.assert_not_called()
+    assert colimata.trim_for_phase(d_con, "cruise") is True
+    assert colimata.trim_for_phase(d_con, "cruise") is True
+    assert d_con.sim._command.call_count == 1
+
+    # Devinci B2707 adapter registered using verified non-toggle commands.
+    d_b27 = Mock()
+    d_b27.sim = SimpleNamespace(_command=Mock(return_value=True))
+    b27 = adapter_for("devinci_b2707", d_b27)
+    assert b27 is not None
+    assert b27.gear(False) is True
+    d_b27.sim._command.assert_called_with("b2707/commands/gear/up")
+    assert b27.autopilot(True) is True
+    d_b27.sim._command.assert_called_with("b2707/commands/avionics/ap/2/on")
+
+
+def test_water_gear_refusal_spoilers_gate_and_motion_budget():
+    from meridianatc.atc.autonomous.envelope import EnvelopeMixin
+    from meridianatc.integrations import motion
+    from meridianatc.sim.xpcontrols import XPlaneControls
+
+    class DummyEnv(EnvelopeMixin):
+        pass
+
+    env = DummyEnv()
+    env.state = SimpleNamespace(gear_gate_warned=False)
+    env._limits = lambda _s: {"gear_max_kt": 200.0}
+    env._emit = Mock()
+    assert env._gear_allowed(AircraftState(surface_type=2, indicated_airspeed_kt=80.0)) is False
+    assert env._gear_allowed(AircraftState(surface_type=0, indicated_airspeed_kt=80.0)) is True
+
+    # Motion throttling keeps unknown-viewer fallback moderate and caps per-frame writes.
+    assert motion.rate_for(None) == motion.UNKNOWN_VIEWER_HZ
+    assert motion.WRITES_PER_FRAME <= 20
+    assert motion.MAX_WRITES_PER_S <= 100
+
+    # XP12 fuel selector: 16 (BOTH) maps to all, twin uses per-side commands, OFF reads control: key.
+    cmds: list[str] = []
+    xp_src = SimpleNamespace(
+        _lock=threading.Lock(),
+        _values={"control:fuel_selector_left": 0, "control:fuel_selector_right": 1, "engine_count": 2},
+        _command=lambda c: cmds.append(c) or True,
+        _dref=lambda p, v: True,
+    )
+    ctl = XPlaneControls(xp_src)
+    assert ctl.set_variable("FUEL TANK SELECTOR:1", 16.0) is True
+    assert ctl.set_variable("FUEL TANK SELECTOR:2", 0.0) is True
+    assert cmds == [
+        "sim/fuel/left_fuel_selector_lft",
+        "sim/fuel/left_fuel_selector_all",
+        "sim/fuel/right_fuel_selector_none",
+    ]
+

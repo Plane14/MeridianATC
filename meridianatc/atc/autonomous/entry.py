@@ -111,6 +111,12 @@ class EntryMixin:
                 pl.handoff()
             except Exception:
                 log.debug("powered-lift handoff raised", exc_info=True)
+        spec = getattr(self, "_specialty", None)
+        if spec is not None and hasattr(spec, "handoff"):
+            try:
+                spec.handoff()
+            except Exception:
+                log.debug("specialty handoff raised", exc_info=True)
         # A leg the sim's own pilot was flying comes back with the rest:
         # handing off with the AI still engaged leaves an aeroplane
         # nobody is managing.
@@ -734,6 +740,12 @@ class EntryMixin:
 
             self._powered_lift = PoweredLiftFlight(self)
             self._powered_lift.begin(session)
+        elif flight_mode in ("glider", "airship", "gyroplane"):
+            from .specialty import make_specialty_flight
+
+            self._specialty = make_specialty_flight(flight_mode, self)
+            if self._specialty is not None:
+                self._specialty.begin(session)
         # A leg handed to the sim's own pilot on the last flight is taken
         # back before this one starts: the delegation flag belongs to a
         # leg, never to the aeroplane.
