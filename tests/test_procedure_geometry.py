@@ -211,6 +211,60 @@ def test_fly_over_vertices_are_not_turn_anticipated():
     assert plain["heading"] < steer["heading"] - 10.0
 
 
+def _out_and_back_path():
+    """A procedure turn's shape: an outbound leg, a turnaround, and an
+    inbound leg that runs back over nearly the same ground, then on to
+    the next fix. The inbound leg is offset a little so it is not an
+    exact reverse -- close enough that the nearest-segment pick is
+    decided by which side of the middle the aeroplane happens to be."""
+    from meridianatc.atc import auto_nav
+    return auto_nav.SteeringPath([
+        (50.00, 0.00),    # departure end
+        (50.00, 0.20),    # outbound turnaround
+        (50.02, 0.00),    # inbound end, a little north of the start
+        (50.02, 0.30),    # the next leg, on past the fix
+    ])
+
+
+def test_a_doubling_back_leg_never_steers_onto_an_earlier_one():
+    """A hold or procedure turn lays an outbound and an inbound leg on
+    the same ground. There the nearest pick is float noise and flaps
+    between reciprocal headings -- the weave a live LELN departure
+    circled in for thirteen minutes. Progress along the path is
+    monotonic: once the aeroplane commits to a leg it is not steered
+    back onto the one it just flew."""
+    from meridianatc.atc import auto_nav
+    path = _out_and_back_path()
+    # Outbound, the turn, and back in -- the aeroplane weaves a little
+    # across the corridor exactly as it did live.
+    sequence = [(50.001, 0.05), (50.004, 0.08), (50.006, 0.11),
+                (50.003, 0.14), (50.001, 0.17), (50.004, 0.195),
+                (50.006, 0.16), (50.003, 0.12), (50.001, 0.08),
+                (50.004, 0.04)]
+    legs = [auto_nav.path_steering(lat, lon, path,
+                                   lookahead_m=9000.0)["nearest"]
+            for lat, lon in sequence]
+    # The committed leg index must never move backwards.
+    assert legs == sorted(legs)
+
+
+def test_a_later_leg_is_not_taken_before_its_vertex_is_reached():
+    """Even when a following leg is geometrically the closer one, the
+    aeroplane does not fly it until it has actually reached the vertex
+    that starts it -- the outbound leg of a procedure turn is flown to
+    its end, not abandoned mid-corridor for the reciprocal heading."""
+    from meridianatc.atc import auto_nav
+    path = _out_and_back_path()
+    # Arm progress on the outbound leg first.
+    auto_nav.path_steering(50.001, 0.05, path, lookahead_m=9000.0)
+    # Here the inbound leg (segment 1) is geometrically closer, but the
+    # turnaround vertex is still ~6 nm ahead -- well outside the
+    # capture radius -- so the committed outbound leg must be kept.
+    steer = auto_nav.path_steering(50.006, 0.11, path,
+                                   lookahead_m=9000.0)
+    assert steer["nearest"] == 0
+
+
 def test_course_to_dme_distance_ends_on_the_dme_circle():
     """CD/VD terminate where the coded course meets the navaid's DME
     distance, not after a guessed fixed-length course leg."""

@@ -36,6 +36,12 @@ PATH_REACHED_M = 25.0
 # Below this groundspeed the aeroplane is stopped, and a path that will
 # not advance is a problem to report rather than to steer around.
 STOPPED_KT = 1.0
+# How close to a path vertex the aeroplane must be before the committed
+# leg may advance onto the next one. Generous enough to catch the fix
+# while turning onto it, tight enough that a procedure turn's outbound
+# and inbound legs -- tens of miles apart at the ends -- are never
+# confused for one another.
+PROGRESS_VERTEX_M = 3000.0
 
 
 class SteeringPath(list):
@@ -45,11 +51,20 @@ class SteeringPath(list):
     the lookahead may continue onto the next segment -- ARINC fly-over
     fixes. Ordinary fly-by vertices are absent, so the lookahead keeps its
     normal anticipation there.
+
+    ``progress`` is the segment the aeroplane is committed to. It starts
+    unset and latches to the first nearest pick, then only ever moves
+    forward: a path that doubles back on itself (a hold, a procedure
+    turn) lays an outbound and an inbound leg on the same ground, where
+    the nearest pick is decided by float noise and flaps between
+    reciprocal headings. Without the latch the aeroplane weaves between
+    them and orbits the fix.
     """
 
     def __init__(self, iterable=(), barriers=()):
         super().__init__(iterable)
         self.barriers = set(barriers)
+        self.progress = None
 
 
 def _point_segment_distance(lat: float, lon: float,
@@ -136,6 +151,43 @@ def path_steering(lat: float, lon: float, path: list[tuple[float, float]],
                 "nearest": 0, "done": True}
     index, along_m, side_m, seg_len_m = found
     barriers = set(getattr(path, "barriers", ()) or ())
+
+    # A path that doubles back on itself -- a hold, a procedure turn --
+    # lays an outbound and an inbound leg on the same ground, where the
+    # nearest pick is decided by sub-millimetre float noise and flaps
+    # between reciprocal headings. That is the weave an aeroplane falls
+    # into and orbits the fix in. Progress is monotonic instead: the
+    # committed leg is kept until the aeroplane reaches the vertex that
+    # ends it, a later leg is only taken once its own start vertex is
+    # reached, and an earlier one is never revisited. Plain lists (the
+    # taxi's sliced route) carry no latch and steer as they always have.
+    if isinstance(path, SteeringPath):
+        prog = path.progress
+        if prog is None:
+            prog = index
+        else:
+            while (prog + 1 <= len(path) - 2
+                   and haversine_nm(lat, lon, path[prog + 1][0],
+                                    path[prog + 1][1]) * 1852.0
+                   <= PROGRESS_VERTEX_M):
+                prog += 1
+            if index > prog and haversine_nm(
+                    lat, lon, path[index][0], path[index][1]) * 1852.0 \
+                    <= PROGRESS_VERTEX_M:
+                prog = index
+            if prog < len(path) - 2 and haversine_nm(
+                    lat, lon, path[-1][0], path[-1][1]) * 1852.0 \
+                    <= PROGRESS_VERTEX_M:
+                prog = len(path) - 2
+            prog = min(prog, len(path) - 2)
+        path.progress = prog
+        if index != prog:
+            index = prog
+            along_m, side_m = _point_segment_distance(
+                lat, lon, path[index], path[index + 1])
+            seg_len_m = haversine_nm(
+                path[index][0], path[index][1],
+                path[index + 1][0], path[index + 1][1]) * 1852.0
 
     # If the nearest pick has already jumped onto the segment after a
     # fly-over vertex while the aeroplane is still geometrically short of
