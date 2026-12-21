@@ -699,7 +699,8 @@ def _turn_points(leg: ProcedureLeg, from_lat: float, from_lon: float
 
 def build_path(transition: ProcedureTransition,
                start: tuple[float, float] | None = None,
-               kind: str = ""
+               kind: str = "",
+               start_altitude_ft: float = 0.0
                ) -> tuple[list[tuple[float, float, float, float]], list[str]]:
     """The procedure as a path the autopilot can steer, with each point's
     level and speed limit.
@@ -709,6 +710,12 @@ def build_path(transition: ProcedureTransition,
     are noted and flown as a direct leg to the fix the record names where
     that fix really is the terminator; track-from-fix legs are skipped
     rather than reversed back onto their own origin.
+
+    ``start_altitude_ft`` is the level the first leg is climbed or descended
+    from -- the departure field's elevation for a SID. Without it the climb
+    is measured from the sea, so a high-elevation field's course-to-altitude
+    leg is drawn miles too long and the path reverses back over ground the
+    aeroplane has already covered.
     """
     points = auto_nav.SteeringPath()
     notes: list[str] = []
@@ -718,7 +725,7 @@ def build_path(transition: ProcedureTransition,
     for leg_index, leg in enumerate(transition.legs):
         next_leg = (transition.legs[leg_index + 1]
                     if leg_index + 1 < len(transition.legs) else None)
-        prev_alt = points[-1][2] if points else 0.0
+        prev_alt = points[-1][2] if points else start_altitude_ft
         # The constraint only: a fix's own elevation is not a level to
         # fly, and on MSFS that is what FIX_ALTITUDE carries.
         alt = leg.altitude_constraint
@@ -807,11 +814,13 @@ class ProcedureNavigator:
                  transition: ProcedureTransition,
                  start: tuple[float, float] | None = None,
                  fallback_altitude_ft: float = 0.0,
-                 fallback_speed_kt: float = 0.0):
+                 fallback_speed_kt: float = 0.0,
+                 start_altitude_ft: float = 0.0):
         self.procedure = procedure
         self.transition = transition
-        leg_points, self.notes = build_path(transition, start,
-                                            kind=procedure.kind)
+        leg_points, self.notes = build_path(
+            transition, start, kind=procedure.kind,
+            start_altitude_ft=start_altitude_ft)
         # The path the aeroplane steers starts where the procedure does:
         # the runway end for a SID, the position it was picked up on for a
         # STAR. Without that first point the steering can aim past the

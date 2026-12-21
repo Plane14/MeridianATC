@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from meridianatc.atc.procedure_legs import (
+    ALT_AT_OR_ABOVE,
     ALT_AT_OR_BELOW,
     ALT_IN_BETWEEN,
     M_PER_NM,
@@ -253,6 +254,24 @@ def test_course_to_fix_never_backtracks_when_already_past():
     for _lat, lon, _alt, _speed in points[:-1]:
         assert lon > 0.1 - 0.05
     assert points[-1][:2] == pytest.approx((50.0, 0.1))
+
+
+def test_a_course_to_altitude_measures_the_climb_from_the_field():
+    """A high field's climb to a nearby level is short, not the miles that
+    measuring it from the sea implies. LELN sits at three thousand feet, so
+    reaching 3410 is a few hundred feet of climb -- drawn eleven miles long,
+    the leg ran far past the turn and the path reversed back over ground the
+    aeroplane had already covered."""
+    ca = _leg("CA", course=90.0, alt1_ft=3410.0, true_degree=True,
+              alt_desc=ALT_AT_OR_ABOVE)
+    transition = ProcedureTransition(name="T", legs=(ca,))
+    high, _n = build_path(transition, start=(42.6, -5.65), kind="sid",
+                          start_altitude_ft=3006.0)
+    sea, _n2 = build_path(transition, start=(42.6, -5.65), kind="sid",
+                          start_altitude_ft=0.0)
+    # From the field the few-hundred-foot climb ends well short of where the
+    # sea-level measure puts it.
+    assert high[-1][1] < sea[-1][1] - 0.05
 
 
 def test_fly_over_vertices_are_not_turn_anticipated():

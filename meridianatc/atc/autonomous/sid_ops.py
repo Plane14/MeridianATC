@@ -86,10 +86,14 @@ class SidOpsMixin:
             return None
         if self.state.sid_key != key or self.state.sid_nav is None:
             start = self._runway_start(ident, runway or trans.runway, procs)
+            departure = self.navdb.airport(ident)
+            start_altitude = (getattr(departure, "elev_ft", 0.0) or 0.0
+                              if departure is not None else 0.0)
             self.state.sid_nav = procedure_legs.ProcedureNavigator(
                 proc, trans, start,
                 fallback_altitude_ft=self._altitude_target(state),
-                fallback_speed_kt=self._speed_target(state))
+                fallback_speed_kt=self._speed_target(state),
+                start_altitude_ft=start_altitude)
             self.state.sid_key = key
             self._emit("info", f"Flying SID {proc.name} "
                        f"{trans.name or trans.runway}".strip(),
