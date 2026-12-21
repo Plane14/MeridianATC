@@ -491,10 +491,14 @@ def _course_to_fix_points(leg: ProcedureLeg, from_lat: float, from_lon: float
     """A CF's specified course into its fix, rather than a direct shortcut.
 
     The path terminator requires rolling out on the published course at the
-    fix. When the present position is off that final course line, the path
-    first joins the line at the position's own projection (or five miles
-    behind the fix when the geometry is already abeam/past it), then tracks
-    the course to the fix.
+    fix. When the present position is off that final course line with room
+    ahead of the fix to work, the path first joins the line abreast the
+    position's own projection, then tracks the course to the fix. Abeam or
+    past the fix there is no intercept left to make -- least of all by
+    turning back miles behind it across ground already covered, which is
+    the orbit a climber rolled onto the line almost exactly is then seen to
+    fly. The imperfect rollout is the cheap part of a position already
+    occupied, so the fix is the target direct.
     """
     if not leg.has_fix:
         return []
@@ -507,17 +511,17 @@ def _course_to_fix_points(leg: ProcedureLeg, from_lat: float, from_lon: float
     cross = -rx * uy + ry * ux
     if abs(cross) < 0.25 and along < 0.0:
         return [(leg.lat, leg.lon)]
+    points = []
     if along < -0.2:
+        # Room ahead of the fix: join the line abreast the present position.
+        # The intercept corrects the cross-track only -- it never reverses
+        # the aeroplane along the line.
         join_x, join_y = ux * along, uy * along
         join_lat = leg.lat + join_y / 60.0
         mean_lat = math.radians(leg.lat)
         join_lon = leg.lon + join_x / (60.0 * max(0.2, math.cos(mean_lat)))
-    else:
-        join_lat, join_lon = _offset(leg.lat, leg.lon,
-                                     (course + 180.0) % 360.0, 5.0)
-    points = []
-    if haversine_nm(from_lat, from_lon, join_lat, join_lon) > 0.15:
-        points.append((join_lat, join_lon))
+        if haversine_nm(from_lat, from_lon, join_lat, join_lon) > 0.15:
+            points.append((join_lat, join_lon))
     points.append((leg.lat, leg.lon))
     return points
 

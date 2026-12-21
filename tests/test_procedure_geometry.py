@@ -235,6 +235,26 @@ def test_course_to_fix_joins_the_coded_course_line_before_the_fix():
     assert points[-1][:2] == pytest.approx((50.0, 0.1))
 
 
+def test_course_to_fix_never_backtracks_when_already_past():
+    """Abeam or past the fix there is no room to intercept the final course
+    line -- least of all by turning back five miles behind it. A live ROVA1G
+    departure rolled out of the climb essentially on top of D039D and the CF
+    still drew a join point back over the airport: the aeroplane turned back
+    across ground it had already covered, which is the orbit it then flew.
+    The imperfect rollout is the cheap part of a position already occupied."""
+    # Aircraft just past the fix, as a climber is once the coded course and
+    # the runway heading differ by only a few degrees -- ROVA1G into D039D.
+    cf = _leg("CF", fix_ident="D039D", lat=50.0, lon=0.1, course=90.0,
+              true_degree=True)
+    points, notes = _path([cf], start=(50.0, 0.12), kind="sid")
+    # No path point may lie far behind the aircraft: the leg must not turn
+    # the aeroplane back across ground it has already covered. A small
+    # correction back onto the line is fine; miles of reversal is the orbit.
+    for lat, lon, _alt, _speed in points[:-1]:
+        assert lon > 0.1 - 0.05
+    assert points[-1][:2] == pytest.approx((50.0, 0.1))
+
+
 def test_fly_over_vertices_are_not_turn_anticipated():
     """Fly-by fixes may be anticipated; a fly-over fix is a hard gate that
     the lookahead may not round before the aircraft passes overhead."""
