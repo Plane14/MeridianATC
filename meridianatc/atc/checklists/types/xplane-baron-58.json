@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Beechcraft Baron 58 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Beechcraft Baron 58 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "beechcraft baron",
     "baron 58",

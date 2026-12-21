@@ -322,7 +322,8 @@ class FuelMixin:
         card = {"engine": "emergency_engine",
                 "engine-out": "emergency_engine_out",
                 "electrical": "emergency_electrical",
-                "fuel": "emergency_fuel"}.get(kind)
+                "fuel": "emergency_fuel",
+                "fire": "emergency_fire"}.get(kind)
         if card:
             runner = getattr(getattr(self, "crew", None), "checklists", None)
             book = getattr(runner, "titles", None) if runner is not None else None
@@ -331,7 +332,9 @@ class FuelMixin:
             except Exception:
                 known = False
             if known:
-                if runner.waiting or getattr(self, "_checklist_active", ""):
+                hw = getattr(runner, "has_work", None)
+                busy = hw if isinstance(hw, bool) else bool(getattr(runner, "waiting", False))
+                if busy or getattr(self, "_checklist_active", ""):
                     deferred = list(getattr(self.state, "checklist_deferred",
                                             []))
                     if card not in deferred:
@@ -340,6 +343,7 @@ class FuelMixin:
                 else:
                     try:
                         runner.start(card)
+                        self.state.checklists_completed.add(card)
                         self._checklist_active = card
                         self._checklist_active_since = time.monotonic()
                         self._checklist_seen_running = False

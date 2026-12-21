@@ -1016,6 +1016,16 @@ class FlightDirector:
                 return res
         return self._light("LIGHT LANDING", b"LANDING_LIGHTS", on)
 
+    def com1_standby(self, mhz: float) -> bool:
+        """Tune COM1 standby frequency (MHz)."""
+        freq = float(mhz)
+        if hasattr(self.sim, "set_com"):
+            try:
+                return bool(self.sim.set_com(freq, standby=True))
+            except TypeError:
+                pass
+        return bool(self.send(b"COM_STBY_RADIO_SET_HZ", int(round(freq * 1_000_000))))
+
     def transponder(self, code: str) -> bool:
         """Squawk through the source's own BCD packing."""
         adapter = self._adapter

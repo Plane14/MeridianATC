@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Airbus A330-300 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names. The manual's cold-and-dark is a subset of the real procedure for the X-Plane model.",
   "source": "X-Plane 12 Airbus A330-300 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "a330-300",
     "airbus a330",

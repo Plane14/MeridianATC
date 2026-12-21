@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Boeing 747-400 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names. The manual notes the checklist applies to the X-Plane model and may not be accurate for the real aircraft.",
   "source": "X-Plane 12 Boeing 747-400 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "boeing 747-400",
     "747-400"

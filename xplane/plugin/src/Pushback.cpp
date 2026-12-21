@@ -13,7 +13,7 @@
 namespace Meridian {
 namespace {
 
-constexpr double NativeGraceS = 8.0;
+constexpr double NativeGraceS = 20.0;
 constexpr double PushMps = 1.5;
 constexpr double StraightBeforeTurnM = 6.0;
 constexpr double YawRateDegS = 5.0;
@@ -42,7 +42,11 @@ XPLMDataRef bpStateRef = nullptr;
 XPLMDataRef latRef = nullptr, lonRef = nullptr, elevRef = nullptr;
 XPLMDataRef lxRef = nullptr, lyRef = nullptr, lzRef = nullptr;
 XPLMDataRef psiRef = nullptr, overrideRef = nullptr;
+XPLMDataRef pausedRef = nullptr;
+XPLMDataRef vxRef = nullptr, vyRef = nullptr, vzRef = nullptr;
 XPLMProbeRef pushProbe = nullptr;
+bool pushPaused = false;
+double pushPausedAt = 0.0;
 
 void ResolveRefs() {
     if (!towRef) towRef = XPLMFindDataRef("sim/flightmodel2/misc/tow_in_progress");
@@ -55,6 +59,10 @@ void ResolveRefs() {
     if (!lzRef) lzRef = XPLMFindDataRef("sim/flightmodel/position/local_z");
     if (!psiRef) psiRef = XPLMFindDataRef("sim/flightmodel/position/psi");
     if (!overrideRef) overrideRef = XPLMFindDataRef("sim/operation/override/override_planepath");
+    if (!pausedRef) pausedRef = XPLMFindDataRef("sim/time/paused");
+    if (!vxRef) vxRef = XPLMFindDataRef("sim/flightmodel/position/local_vx");
+    if (!vyRef) vyRef = XPLMFindDataRef("sim/flightmodel/position/local_vy");
+    if (!vzRef) vzRef = XPLMFindDataRef("sim/flightmodel/position/local_vz");
     if (!pushProbe) pushProbe = XPLMCreateProbe(xplm_ProbeY);
 }
 
@@ -74,6 +82,9 @@ void EngageOverride() {
 
 void ReleaseOverride() {
     if (!overrideRef || !push.overrideEngaged) return;
+    if (vxRef) XPLMSetDataf(vxRef, 0.0f);
+    if (vyRef) XPLMSetDataf(vyRef, 0.0f);
+    if (vzRef) XPLMSetDataf(vzRef, 0.0f);
     int zero = 0;
     XPLMSetDatavi(overrideRef, &zero, 0, 1);
     push.overrideEngaged = false;
@@ -115,6 +126,17 @@ void PushbackTick(double now, double dt) {
     if (push.mode == Mode::Idle) return;
     ResolveRefs();
     if (!latRef || !lonRef || !elevRef || !lxRef || !lyRef || !lzRef || !psiRef) return;
+    if (pausedRef && XPLMGetDatai(pausedRef) != 0) {
+        if (!pushPaused) {
+            pushPaused = true;
+            pushPausedAt = now;
+        }
+        return;
+    }
+    if (pushPaused) {
+        if (push.since != 0.0) push.since += now - pushPausedAt;
+        pushPaused = false;
+    }
     if (push.since == 0.0) push.since = now;
     const double age = now - push.since;
 
@@ -183,7 +205,10 @@ void PushbackTick(double now, double dt) {
         if (XPLMProbeTerrainXYZ(pushProbe, static_cast<float>(lx),
                                 static_cast<float>(ly + 50.0),
                                 static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
-            ly = static_cast<double>(info.locationY) + push.gearHeight;
+            const double candY = static_cast<double>(info.locationY) + push.gearHeight;
+            if (std::fabs(candY - ly) <= 5.0) {
+                ly = candY;
+            }
         }
     }
     XPLMSetDatad(lxRef, lx);

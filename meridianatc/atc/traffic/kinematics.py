@@ -904,6 +904,7 @@ class KinematicsMixin:
             "t": self._flown_at or 0.0,
             "lat": flight.latitude, "lon": flight.longitude,
             "alt": flight.altitude_ft, "heading": flight.heading,
+            "track": getattr(flight, "track", flight.heading),
             "gs": flight.ground_speed_kt, "vs": flight.vertical_rate_fpm,
             "on_ground": bool(flight.on_ground),
             "arriving": bool(flight.arriving),

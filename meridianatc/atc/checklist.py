@@ -144,7 +144,7 @@ def _same(var: str, actual, expected, tolerance: float) -> bool:
     if var.startswith("com"):
         return abs(float(actual) - float(expected)) <= max(tolerance, 0.003)
     try:
-        return abs(float(actual) - float(expected)) <= max(tolerance, 1e-6)
+        return abs(float(actual) - float(expected)) <= max(tolerance, 0.01)
     except (TypeError, ValueError):
         return str(actual).strip().lower() == str(expected).strip().lower()
 
@@ -238,7 +238,6 @@ class ChecklistRunner:
         self.clock = clock
         self._lock = threading.Lock()
         self._inbox: list[tuple[str, object]] = []
-        self._manual_run = False
         self.begin(None)
 
     # ------------------------------------------------------------------
@@ -254,6 +253,7 @@ class ChecklistRunner:
         self.advisor = advisor
         self.done: set[str] = set()
         self._run: _Run | None = None
+        self._manual_run = False
         self._state = None
         self._offered: set[str] = set()
         self._offer: tuple[str, float] | None = None
@@ -271,11 +271,34 @@ class ChecklistRunner:
             language: str | None = None) -> None:
         """The same flight with the files read again, a rules change (a VFR
         flight picking up an IFR clearance), or the crew's language."""
+        new_rules = rules or self.rules
+        if book is not self.book or new_rules != self.rules:
+            old = self.book.for_rules(self.rules) if self.book else {}
+            new = book.for_rules(new_rules) if book else {}
+            invalid = {name for name in old if name not in new or old[name] != new[name]
+                       or old[name].for_rules(self.rules) != new[name].for_rules(new_rules)}
+            self.invalidate(invalid)
         self.book = book
-        if rules:
-            self.rules = rules
+        self.rules = new_rules
         if language in CHECKLIST_WORDS:
             self.language = language
+
+    def invalidate(self, names: set[str]) -> None:
+        """Retire obsolete cards and their queued work, keeping all other history."""
+        if not names:
+            return
+        self.done.difference_update(names)
+        self._offered.difference_update(names)
+        if self._offer and self._offer[0] in names:
+            self._offer = None
+        obsolete = self.running in names
+        if obsolete:
+            self._run = None
+            self._manual_run = False
+        with self._lock:
+            self._inbox = [(kind, value) for kind, value in self._inbox
+                           if not (kind in ('start', 'manual_start') and value in names)
+                           and not (obsolete and kind == 'fo_answer')]
 
     def configure(self, settings) -> None:
         """Take the timing from ``immersion.first_officer``."""
@@ -325,8 +348,10 @@ class ChecklistRunner:
         run = self._run
         if run is None or run.index >= len(run.items):
             return False
-        self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
-                          answers=tuple(run.item.accept), value=value))
+        said = ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
+                       answers=tuple(run.item.accept), value=value)
+        with self._lock:
+            self._inbox.append(('fo_answer', (run, run.index, said)))
         return True
 
     def drop(self) -> None:
@@ -381,11 +406,14 @@ class ChecklistRunner:
         """The pilot spoke to the first officer about something else."""
         self._talked_at = self.clock()
 
-    def start(self, name: str, *, manual: bool = False) -> None:
-        if manual:
-            self._manual_run = True
+    @property
+    def manual_run(self) -> bool:
         with self._lock:
-            self._inbox.append(("start", name))
+            return self._manual_run or any(kind == 'manual_start' for kind, _ in self._inbox)
+
+    def start(self, name: str, *, manual: bool = False) -> None:
+        with self._lock:
+            self._inbox.append(('manual_start' if manual else 'start', name))
 
     def confirm(self, value: float | None = None) -> bool:
         """Advance or confirm the current checklist item from UI/API."""
@@ -395,7 +423,8 @@ class ChecklistRunner:
         if run.state == HELD:
             self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.CONTINUE))
             return True
-        return self.fo_answer(value=value)
+        return self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
+                                 answers=tuple(run.item.accept), value=value))
 
     def skip(self) -> bool:
         """Skip the current checklist item from UI/API."""
@@ -548,8 +577,12 @@ class ChecklistRunner:
             inbox, self._inbox = self._inbox, []
         for kind, what in inbox:
             self._talked_at = now
-            if kind == "start":
-                self._start(str(what or ""), now)
+            if kind in ('start', 'manual_start'):
+                self._start(str(what or ''), now, manual=kind == 'manual_start')
+            elif kind == 'fo_answer':
+                target, index, said = what
+                if target is self._run and target.index == index and not self._manual_run:
+                    self._heard(said, now)
             else:
                 self._heard(what, now)
 
@@ -645,7 +678,7 @@ class ChecklistRunner:
 
     # -- starting, reading, moving on ------------------------------------
 
-    def _start(self, name: str, now: float) -> None:
+    def _start(self, name: str, now: float, *, manual: bool = False) -> None:
         book = self.book.for_rules(self.rules) if self.book else {}
         if not name:
             self._say("which")
@@ -661,6 +694,8 @@ class ChecklistRunner:
             return
         if self._run is not None and self._run.checklist.name != name:
             self._note("abandoned", self._run, why=f"{name} was asked for")
+        self._manual_run = manual
+        self.done.discard(name)
         self._offered.add(name)
         self._offer = None
         title, Title = self._title(checklist)
@@ -730,7 +765,7 @@ class ChecklistRunner:
                    text=getattr(said, "text", ""))
         if what == ip.ACCEPT:
             if self.offering:
-                self._start(self.offering, now)
+                self._start(self.offering, now, manual=True)
             return
         if what == ip.DECLINE:
             if self._offer is not None:
@@ -738,7 +773,7 @@ class ChecklistRunner:
             self._offer = None
             return
         if what == ip.CHECKLIST:
-            self._start(getattr(said, "checklist", ""), now)
+            self._start(getattr(said, "checklist", ""), now, manual=True)
             return
         run = self._run
         if run is None:
@@ -879,16 +914,20 @@ class ChecklistRunner:
         return (True if verified else None), None, None, False, None
 
     def _agrees_now(self, item: Item) -> bool:
+        verified = False
         for check in item.checks:
             if check.var in getattr(self._state, "unavailable", ()):
-                return False
+                continue
             expected = self._expected(check)
             if expected is None:
-                return False
+                continue
             ok, actual = _engine_check(self._state, check, expected)
-            if not ok or actual is None:
+            if actual is None:
+                continue
+            if not ok:
                 return False
-        return bool(item.checks)
+            verified = True
+        return verified
 
     def _digits(self, value) -> str:
         table = CHECKLIST_DIGITS.get(self.language, CHECKLIST_DIGITS["en"])

@@ -2134,6 +2134,8 @@ class PhasesAirMixin:
                 and ias <= vfe_late:
             self._set_flaps(state, self.performance.landing_flaps or 1.0)
             self.state.configured = "flaps_final"
+            self._run_checklist_for_phase("approach")
+            self._run_checklist_for_phase("before_landing")
             if state.gear_down is not True and self._gear_allowed(state):
                 self.director.gear(True)
             if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
@@ -2321,18 +2323,15 @@ class PhasesAirMixin:
 
     def _phase_approach(self, state, now: float) -> None:
         """The approach: intercept, stabilize, land or go around."""
-        self._run_checklist_for_phase("approach")
         if not self.state.sub:
-            # Entering the approach names the sub-step: "intercept" is
-            # where the windshear and weather gates look for the
-            # aeroplane. A local copy of the name used to leave the
-            # state's own empty, and those gates never saw the approach.
             self._goto_sub("intercept")
         sub = self.state.sub
 
         if sub == "go_around":
             self._fly_go_around(state, now)
             return
+
+        self._run_checklist_for_phase("approach")
 
         if self._fly_orbit(state):
             # Round the orbit the tower gave: nothing of the final is
@@ -2386,6 +2385,8 @@ class PhasesAirMixin:
         # display string.
         if self.state.sub == "intercept":
             self._goto_sub("final")
+        if self.state.sub == "final":
+            self._run_checklist_for_phase("before_landing")
 
         flown = False
         if recipe is not None and recipe.family != "visual":

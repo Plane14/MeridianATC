@@ -401,18 +401,27 @@ def wind_triangle(heading: float, airspeed_kt: float, wind_deg: float,
             math.hypot(east, north))
 
 
-def airspeed_from_ground(groundspeed_kt: float, track: float,
-                         wind_deg: float, wind_kt: float) -> float:
-    """The airspeed implied by an observed ground track in this wind."""
+def heading_and_airspeed_from_ground(
+        groundspeed_kt: float, track: float, wind_deg: float,
+        wind_kt: float) -> tuple[float, float]:
+    """The nose direction and airspeed implied by an observed track."""
     if wind_kt <= 0.1 or groundspeed_kt <= 0.0:
-        return max(0.0, groundspeed_kt)
+        return track % 360.0, max(0.0, groundspeed_kt)
     trk = math.radians(track)
     wdir = math.radians(wind_deg + 180.0)
     east = (groundspeed_kt * math.sin(trk)
             - wind_kt * math.sin(wdir))
     north = (groundspeed_kt * math.cos(trk)
              - wind_kt * math.cos(wdir))
-    return math.hypot(east, north)
+    return (math.degrees(math.atan2(east, north)) % 360.0,
+            math.hypot(east, north))
+
+
+def airspeed_from_ground(groundspeed_kt: float, track: float,
+                         wind_deg: float, wind_kt: float) -> float:
+    """The airspeed implied by an observed ground track in this wind."""
+    return heading_and_airspeed_from_ground(
+        groundspeed_kt, track, wind_deg, wind_kt)[1]
 
 
 def heading_on_course(course: float, airspeed_kt: float, wind_deg: float,

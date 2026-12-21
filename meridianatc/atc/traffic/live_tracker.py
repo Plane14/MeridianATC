@@ -73,6 +73,8 @@ class LiveTrackerMixin:
             if rolled is not None:
                 return rolled
         lat, lon, heading = one.latitude, one.longitude, one.heading
+        track = getattr(one, "track", heading)
+        speed = one.ground_speed_kt
         snapped = ""
         runway = self._on_a_centreline(lat, lon, heading)
         if runway is None and self.navdb is not None:
@@ -90,6 +92,7 @@ class LiveTrackerMixin:
             _, lat, lon, course = runway
             if one.on_ground:
                 heading = course
+            track = course
             snapped = "runway"
         elif one.on_ground and self.ground is not None and (
                 haversine_nm(self.field.latitude, self.field.longitude,
@@ -112,12 +115,17 @@ class LiveTrackerMixin:
                     step = min(abs(swing), STAND_TURN_DEG_S * span)
                     heading = (turned + math.copysign(step, swing)) % 360.0
                     self._stand_turning[key] = (heading, now)
+                    speed = 0.0
                     snapped = "stand"
             else:
+                nose = self._pushback_nose_reference(one)
+                if nose is not None:
+                    heading = nose
+                    snapped = "pushback"
                 taxiway = self._on_a_taxiway(lat, lon)
                 if taxiway is not None:
                     lat, lon = taxiway
-                    snapped = "taxiway"
+                    snapped = snapped or "taxiway"
         elevation = self.field.elevation_ft
         if one.on_ground:
             altitude = elevation
@@ -127,7 +135,36 @@ class LiveTrackerMixin:
             self._live_flew.add(one.hex)
         self.live_snapped[(one.callsign or "").upper()] = snapped
         return replace(one, latitude=lat, longitude=lon, heading=heading,
+                       track=track, ground_speed_kt=speed,
                        altitude_ft=altitude)
+
+    def _pushback_nose_reference(self, one) -> float | None:
+        """The stand heading for a slow reverse out of it, else None.
+
+        Surface ADS-B carries a course, not a nose. Directly backwards out
+        of a stand at walking speed is a pushback, and the parked line is
+        the nose reference the feed does not have.
+        """
+        ground = getattr(self, "ground", None)
+        if ground is None or not getattr(one, "on_ground", False):
+            return None
+        speed = getattr(one, "ground_speed_kt", 0.0)
+        if not TAXIING_KT <= speed < PUSHBACK_KT:
+            return None
+        if haversine_nm(self.field.latitude, self.field.longitude,
+                        one.latitude, one.longitude) > SNAP_GROUND_NM:
+            return None
+        track = getattr(one, "track", None)
+        if track is None:
+            return None
+        x, z = ground.to_xy(one.latitude, one.longitude)
+        stand = ground.stand_at(x, z)
+        if stand is None:
+            return None
+        reverse = (stand.heading + 180.0) % 360.0
+        if abs(livemod._wrap(track - reverse)) >= 180.0 - PUSHBACK_DEG:
+            return None
+        return stand.heading
 
     def _qnh_altitude(self, pressure_ft: float) -> float:
         """A pressure altitude (1013.25) as the altitude above the sea the
@@ -271,14 +308,15 @@ class LiveTrackerMixin:
         if left <= step or left < 0.5:
             held["at"] = target
             return replace(one, latitude=target[0], longitude=target[1],
-                           heading=stand.heading, ground_speed_kt=0.0,
+                           heading=stand.heading, track=stand.heading,
+                           ground_speed_kt=0.0,
                            altitude_ft=self.field.elevation_ft)
         x += (tx - x) / left * step
         z += (tz - z) / left * step
         held["at"] = layout.to_latlon(x, z)
         heading = math.degrees(math.atan2(tx - x, tz - z)) % 360.0
         return replace(one, latitude=held["at"][0], longitude=held["at"][1],
-                       heading=heading,
+                       heading=heading, track=heading,
                        ground_speed_kt=LIVE_ROLL_MS / 0.514444,
                        altitude_ft=self.field.elevation_ft)
 
@@ -590,9 +628,13 @@ class LiveTrackerMixin:
                     "taxi", "holding", "lineup", "pushback"):
                 return "lineup"
             track = getattr(one, "track", None)
-            if (track is not None and flight.phase in ("holding", "pushback")
+            nose = self._pushback_nose_reference(one)
+            if nose is None:
+                nose = one.heading
+            if (track is not None
+                    and flight.phase in ("holding", "pushback", "taxi")
                     and TAXIING_KT <= one.ground_speed_kt < PUSHBACK_KT
-                    and abs((track - one.heading + 540.0) % 360.0 - 180.0)
+                    and abs((track - nose + 540.0) % 360.0 - 180.0)
                     > PUSHBACK_DEG):
                 # Moving tail first off a stand: being pushed back.
                 return "pushback"
@@ -927,6 +969,10 @@ class LiveTrackerMixin:
         flight.latitude = one.latitude
         flight.longitude = one.longitude
         flight.heading = one.heading
+        observed_track = getattr(one, "track", None)
+        if observed_track is None:
+            observed_track = one.heading
+        flight.track = observed_track
         flight.altitude_ft = one.altitude_ft
         flight.ground_speed_kt = one.ground_speed_kt
         weather = getattr(self.field, "weather", None)
@@ -935,11 +981,11 @@ class LiveTrackerMixin:
         flight.wind_deg = wind_deg
         flight.wind_kt = wind_kt
         if not one.on_ground:
-            from ..flying import airspeed_from_ground
-            flight.air_speed_kt = airspeed_from_ground(
-                one.ground_speed_kt,
-                float(getattr(one, "track", 0.0) or one.heading or 0.0),
-                wind_deg, wind_kt)
+            from ..flying import heading_and_airspeed_from_ground
+            flight.heading, flight.air_speed_kt = \
+                heading_and_airspeed_from_ground(
+                    one.ground_speed_kt, float(observed_track or 0.0),
+                    wind_deg, wind_kt)
         else:
             flight.air_speed_kt = one.ground_speed_kt
         flight.vertical_rate_fpm = one.vertical_speed_fpm

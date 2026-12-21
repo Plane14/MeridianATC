@@ -136,6 +136,12 @@ class NativePilot:
             self._est_gs_kt += (gs - self._est_gs_kt) * 0.5
             self._est_vs_fpm += \
                 (_clamp(vs, -6000.0, 6000.0) - self._est_vs_fpm) * 0.5
+            if m.get("lat") is not None and m.get("lon") is not None \
+                    and m.get("ele") is not None:
+                # Keep the geometric baseline warm even while velocities
+                # are available, so a dropped velocity channel falls back
+                # without one dead sample.
+                self._prev_geo = (m["lat"], m["lon"], m["ele"], now)
             return self._est_gs_kt, self._est_vs_fpm
         lat, lon, ele = m.get("lat"), m.get("lon"), m.get("ele")
         if lat is None or lon is None or ele is None:
@@ -147,9 +153,19 @@ class NativePilot:
         dt = now - prev[3]
         # Local flat-earth metres around the sample.
         north = (lat - prev[0]) * 111320.0
-        east = (lon - prev[1]) * 111320.0 * math.cos(math.radians(lat))
-        gs = math.hypot(north, east) / dt * _MPS_TO_KT
+        east = ((lon - prev[1] + 180.0) % 360.0 - 180.0) \
+            * 111320.0 * math.cos(math.radians(lat))
+        horizontal = math.hypot(north, east)
+        gs = horizontal / dt * _MPS_TO_KT
         vs = (ele - prev[2]) * _M_TO_FT / dt * 60.0
+        if horizontal >= 2.0:
+            measured_track = math.degrees(math.atan2(east, north)) % 360.0
+            if self._est_track is None:
+                self._est_track = measured_track
+            else:
+                change = (measured_track - self._est_track
+                          + 180.0) % 360.0 - 180.0
+                self._est_track = (self._est_track + change * 0.5) % 360.0
         self._est_gs_kt += (gs - self._est_gs_kt) * 0.5
         self._est_vs_fpm += (_clamp(vs, -6000.0, 6000.0) - self._est_vs_fpm) * 0.5
         return self._est_gs_kt, self._est_vs_fpm
@@ -170,6 +186,8 @@ class NativePilot:
                         -2000, 100000)
         t_hdg = _number(motion.get("heading", target.get("heading", 0)),
                         -1e9, 1e9) % 360
+        t_track = _number(motion.get("track", target.get("track", t_hdg)),
+                          -1e9, 1e9) % 360
         t_gs = _number(motion.get("gs", target.get("ground_speed_kt", 0)),
                        0, 2000)
         t_vs = _number(motion.get("vs", target.get("vertical_rate_fpm", 0)),
@@ -223,6 +241,8 @@ class NativePilot:
                 mix = _clamp(dnm / 1.5, 0.0, 0.8)
                 t_hdg = (t_hdg + ((bearing - t_hdg + 180.0) % 360 - 180.0)
                          * mix) % 360
+                t_track = (t_track + ((bearing - t_track + 180.0) % 360 - 180.0)
+                           * mix) % 360
 
         gs, vs = self._estimate(m, now)
         psi = m.get("psi")
@@ -266,7 +286,7 @@ class NativePilot:
         steer_ref = psi
         if self._est_track is not None and gs > 20.0:
             steer_ref = self._est_track
-        trk_err = ((t_hdg - steer_ref) + 180.0) % 360 - 180.0 \
+        trk_err = ((t_track - steer_ref) + 180.0) % 360 - 180.0 \
             if steer_ref is not None else hdg_err
         bank = _clamp(trk_err * 1.5, -25.0, 25.0)
         out[yoke_roll] = self._roll.update(bank - phi) \
@@ -464,32 +484,24 @@ class XPNativeTraffic(XPlaneTraffic):
                     ident = _text(position["callsign"], 64, True)
                     tcode = _text(position.get("type") or "C172", 4, True)
                     op = _text(position.get("operator") or "", 3)
+                    heading = _number(position.get("heading", 0.0),
+                                      -1000, 1000) % 360
+                    track = position.get("track")
+                    if track is None:
+                        # Older position dictionaries carry no ground track.
+                        # A pushback is the one ground case where it is not
+                        # the nose; the motion model now measures it exactly.
+                        backwards = (position.get("on_ground", True)
+                                     and position.get("intent") == "pushing back")
+                        track = (heading + 180.0) if backwards else heading
                     pos = (_number(position["lat"], -90, 90),
                            _number(position["lon"], -180, 180),
                            _number(position["altitude_ft"], -2000, 100000),
-                           _number(position.get("heading", 0.0), -1000, 1000) % 360,
+                           heading,
                            _number(position.get("ground_speed_kt", 0.0), 0, 1200),
                            _number(position.get("vertical_rate_fpm", 0.0), -30000, 30000),
                            bool(position.get("on_ground", True)),
-                           # The reckoning moves the aeroplane along its
-                           # track over the ground, not its nose: in the
-                           # air the wind triangle makes the two differ.
-                           # On the ground there is no wind triangle, but
-                           # the taxi bookkeeping does not keep a track,
-                           # so the heading stands in -- save two cases:
-                           # a pushback moves backwards, and a live
-                           # aeroplane's track is the feed's own, kept
-                           # for tarmac as much as for the sky.
-                           _number((position.get("heading", 0.0) + 180.0)
-                                   if position.get("on_ground", True)
-                                   and position.get("source") != "live"
-                                   and position.get("intent") == "pushing back"
-                                   else position.get("heading", 0.0)
-                                   if position.get("on_ground", True)
-                                   and position.get("source") != "live"
-                                   else position.get("track",
-                                                     position.get("heading", 0.0)),
-                                   -1000, 1000) % 360)
+                           _number(track, -1000, 1000) % 360)
                 except (ValueError, TypeError, KeyError):
                     continue
                 if ident in wanted:

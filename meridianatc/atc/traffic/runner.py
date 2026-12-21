@@ -60,8 +60,11 @@ class RunnerMixin:
                 # ahead (TAXI_LOOK_M, CLAIM_M), further than an airliner
                 # takes to stop from taxi speed, and stopping in an instant
                 # was a jolt in the simulator.
+                x0, z0 = x, z
                 x, z, heading, speed = groundwork.advance(
                     taxi, x, z, flight.heading, elapsed, stop=True)
+                if math.hypot(x - x0, z - z0) > 1e-6:
+                    flight.track = groundwork._heading(x - x0, z - z0)
                 flight.latitude, flight.longitude = layout.to_latlon(x, z)
                 flight.heading = heading
             flight.ground_speed_kt = taxi.speed * 1.943844
@@ -80,8 +83,11 @@ class RunnerMixin:
                 return
             taxi.cleared = True
         taxi.blocked_since = None
+        x0, z0 = x, z
         x, z, heading, speed = groundwork.advance(taxi, x, z, flight.heading,
                                                   elapsed)
+        if math.hypot(x - x0, z - z0) > 1e-6:
+            flight.track = groundwork._heading(x - x0, z - z0)
         flight.latitude, flight.longitude = layout.to_latlon(x, z)
         flight.heading = heading
         flight.ground_speed_kt = speed * 1.943844

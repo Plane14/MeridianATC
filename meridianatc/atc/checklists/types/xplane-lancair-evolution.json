@@ -1,13 +1,14 @@
 {
   "_comment": "X-Plane 12 Lancair Evolution manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Lancair Evolution manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "lancair evolution",
     "evot"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before engine start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -113,15 +114,12 @@
             "op": "eq",
             "value": true
           }
-        },
-        {
-          "challenge": "Engine start",
-          "response": "press and hold",
-          "accept": [
-            "set",
-            "on"
-          ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after engine start",
+      "items": [
         {
           "challenge": "Oil pressure",
           "response": "check moves off zero",
@@ -136,7 +134,7 @@
           }
         },
         {
-          "challenge": "At NG of thirteen percent or greater, condition lever",
+          "challenge": "Condition lever",
           "response": "low idle",
           "accept": [
             "set",
@@ -148,14 +146,6 @@
             "value": 50,
             "tolerance": 15
           }
-        },
-        {
-          "challenge": "Engine start",
-          "response": "release when engine is running",
-          "accept": [
-            "check",
-            "set"
-          ]
         },
         {
           "challenge": "Ignition",

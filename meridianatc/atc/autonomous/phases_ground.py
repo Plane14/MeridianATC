@@ -36,13 +36,18 @@ class PhasesGroundMixin:
         sub = self.state.sub or "systems"
 
         if sub == "systems":
-            if not getattr(self.state, "gpu_connected", False):
-                # External power before the battery does the work: the
-                # stand's cart is what a crew powers the cold aeroplane
-                # from. A sim without one answers False and nothing is
-                # lost -- the battery alone was the whole story before.
-                self.director.gpu(True)
-                self.state.gpu_connected = True
+            on_water = hasattr(self, "_on_water") and self._on_water(state)
+            from .. import aircraft_class as _ac
+            cls = getattr(self, "_aircraft_class", "")
+            wants_gpu = (not on_water and cls not in (
+                _ac.PISTON_SINGLE, _ac.POWERED_LIFT,
+            ) and getattr(self, "_flight_mode", "") not in (
+                "glider", "lighter_than_air", "airship", "gyroplane", "manual_only",
+            ))
+            if wants_gpu and not getattr(self.state, "gpu_connected", False):
+                # External power before the battery does the work: only mark
+                # connected when the simulator accepted the GPU request.
+                self.state.gpu_connected = bool(self.director.gpu(True))
             self._ensure_systems_on(state)
             # The outside checks a FO runs before the before-start list:
             # transponder on with the assigned squawk, the altimeter set,
@@ -181,6 +186,24 @@ class PhasesGroundMixin:
         sub = self.state.sub or "engines"
 
         if sub == "engines":
+            # Keep engines off against an attached fuel hose / active service.
+            clear_stand, why_stand = self._stand_clear() if hasattr(self, "_stand_clear") else (True, "")
+            gstate_chk = getattr(getattr(self.brain, "ground", None), "state", None)
+            if not clear_stand and (
+                getattr(gstate_chk, "fuel_hose", False)
+                or getattr(gstate_chk, "service_active", False)
+                or getattr(gstate_chk, "being_serviced", False)
+            ):
+                if hasattr(self, "_free_the_stand"):
+                    self._free_the_stand(why_stand)
+                return
+            # Wait briefly for preflight/before_start checklists before cranking.
+            if (hasattr(self, "_checklist_ready")
+                    and not self._checklist_ready("before_start")
+                    and self._sub_age() < 45.0):
+                if not (hasattr(self, "_on_water") and self._on_water(state)):
+                    self._ground_brake(state, True)
+                return
             # The start happens on the brake: an idling twin creeps on
             # its own thrust, and it stays on until the tug is attached.
             if not (hasattr(self, "_on_water") and self._on_water(state)):
@@ -239,6 +262,11 @@ class PhasesGroundMixin:
             self._goto_sub("request")
 
         elif sub == "request":
+            # Wait briefly for after_start checklist before disconnecting stand / pushing.
+            if (hasattr(self, "_checklist_ready")
+                    and not self._checklist_ready("after_start")
+                    and self._sub_age() < 30.0):
+                return
             # The stand is let go before the aeroplane asks to be: a
             # jetway, stairs, a hose or the cable is physically incompatible
             # with pushback. No clock ever overrides that; the equipment is
@@ -321,7 +349,10 @@ class PhasesGroundMixin:
             travelled = 0.0
             lat = getattr(state, "latitude", None)
             lon = getattr(state, "longitude", None)
-            if lat is not None and lon is not None                     and getattr(self.state, "push_start_lat", None):
+            p_lat0 = getattr(self.state, "push_start_lat", None)
+            p_lon0 = getattr(self.state, "push_start_lon", None)
+            if (lat is not None and lon is not None and p_lat0 is not None
+                    and p_lon0 is not None and (p_lat0 != 0.0 or p_lon0 != 0.0)):
                 try:
                     from ...navdata.build import haversine_nm
                     travelled = haversine_nm(
@@ -335,25 +366,43 @@ class PhasesGroundMixin:
             # or a hundred metres travelled is still a runaway push. Likewise
             # use the wait's own age rather than a first-movement timestamp
             # that depends on the same latch.
-            moving_evidence = (self.state.moved_since_push or gs > 2.0
+            # Require on_ground + sustained speed exceedance (or extreme jump /
+            # excessive displacement / timeout) so single-tick hitches don't
+            # falsely trip failsafe, while real catapults and forward runaways
+            # still trip cleanly.
+            on_gnd = bool(getattr(state, "on_ground", True))
+            spike_since = float(getattr(self.state, "_push_spike_since", 0.0) or 0.0)
+            if on_gnd and gs > 8.0:
+                if not spike_since:
+                    spike_since = self.state._push_spike_since = now
+            else:
+                spike_since = self.state._push_spike_since = 0.0
+            moving_evidence = (self.state.moved_since_push
+                               or (on_gnd and gs > 2.0)
                                or travelled > 20.0)
             if moving_evidence and not self.state.push_stop_sent:
                 moved_at = float(getattr(self.state, "push_moved_at", 0.0) or 0.0)
                 planned = max(12.0, float(
                     getattr(self.state, "push_distance_m", 0.0) or 0.0))
-                # The elapsed cap is a broken-tug backstop, not a pace
-                # requirement: a native tug walking a push-and-start with
-                # the flight deck's pauses can genuinely take minutes, so
-                # it waits the pushback window like everything else.
-                failsafe = (gs > 8.0
+                speed_runaway = (gs > 15.0) or (spike_since > 0.0 and now - spike_since >= 2.0)
+                failsafe = (speed_runaway
+                            or (not on_gnd and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) > 10.0)
                             or (moved_at and now - moved_at > 240.0)
                             or self._sub_age() > 300.0
                             or travelled > max(80.0, planned * 2.0))
                 if failsafe:
                     self.state.push_stop_sent = True
                     self.state.push_failed = True
+                    ground = getattr(getattr(self, "brain", None), "ground", None)
+                    gstate_fs = getattr(ground, "state", None) if ground is not None else None
+                    if ground is not None and getattr(gstate_fs, "being_pushed", False):
+                        try:
+                            ground.request("stop_pushback")
+                        except Exception:
+                            log.debug("GSX stop_pushback failed", exc_info=True)
                     self.director.pushback_stop()
-                    self._ground_brake(state, True)
+                    if not (hasattr(self, "_on_water") and self._on_water(state)):
+                        self._ground_brake(state, True)
                     self._emit("warning",
                                "Pushback rejected: excessive speed or travel",
                                "autonomous.pushback.failsafe")
@@ -361,14 +410,26 @@ class PhasesGroundMixin:
                         "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
                         gs, travelled, planned, self._sub_age(),
                         self.state.moved_since_push)
+                    message = "Pushback aborted after failsafe; manual recovery required"
+                    if hasattr(self, "_set_error")                             and getattr(self.state, "_push_error_latched", "") != message:
+                        self.state._push_error_latched = message
+                        self._set_error(message)
                     return
+            # Once failsafe latched, NEVER fall through to brake release,
+            # retry, powerout, or TAXI_OUT.
+            if getattr(self.state, "push_failed", False):
+                if not (hasattr(self, "_on_water") and self._on_water(state)):
+                    self._ground_brake(state, True)
+                message = "Pushback aborted after failsafe; manual recovery required"
+                if hasattr(self, "_set_error")                         and getattr(self.state, "_push_error_latched", "") != message:
+                    self.state._push_error_latched = message
+                    self._set_error(message)
+                return
             if self.state.moved_since_push and not self.state.push_stop_sent \
                     and capabilities(state.source).pushback_open_ended \
-                    and now - self.state.still_since < 2.0 \
                     and self._pushback_complete(state):
                 # The release is a toggle or tug-disable on both sims:
-                # sent only while the aeroplane still moves, so a tug
-                # already let go is not toggled back on.
+                # sent once when complete, never gated out by a >2 s pause.
                 self.state.push_stop_sent = True
                 self.director.pushback_stop()
             # The aeroplane moved under the tug, then stopped: the push is
@@ -378,18 +439,13 @@ class PhasesGroundMixin:
             # "ready?" is a push that has not finished.
             if self.state.moved_since_push and self.state.still_since \
                     and now - self.state.still_since > 5.0:
-                if getattr(self.state, "push_failed", False):
-                    on_gnd = bool(getattr(state, "on_ground", True))
-                    upright = (
-                        abs(float(getattr(state, "bank_deg", 0.0) or 0.0)) < 15.0
-                        and abs(float(getattr(state, "pitch_deg", 0.0) or 0.0)) < 15.0
-                    )
-                    if not (on_gnd and upright):
-                        self._ground_brake(state, True)
-                        return
                 clear, _why = self._stand_clear()
-                if clear:
-                    self._ground_brake(state, True)
+                tug_attached = bool(
+                    getattr(state, "pushback_attached", False)
+                    or getattr(state, "better_pushback_active", False))
+                if not tug_attached and clear:
+                    if not (hasattr(self, "_on_water") and self._on_water(state)):
+                        self._ground_brake(state, True)
                     self._goto_sub("taxi")
                     self._transition(AutonomousPhase.TAXI_OUT)
                     return
@@ -405,8 +461,10 @@ class PhasesGroundMixin:
                 coming = attached or getattr(state, "pushback_wait", False)
                 gstate = getattr(getattr(self.brain, "ground", None),
                                  "state", None)
-                if getattr(gstate, "being_pushed", False):
+                if getattr(gstate, "tug_attached", False):
                     attached = coming = True
+                elif getattr(gstate, "being_pushed", False):
+                    coming = True
                 # A dispatch that never becomes an attachment -- the
                 # tug's WAIT flag stuck on a spawn that failed -- is the
                 # tug that never came; ``being_pushed`` and ``attached``
@@ -419,37 +477,28 @@ class PhasesGroundMixin:
                 # the stand's own power is even considered. X-Plane
                 # 12.4's dead service is taken over by the plugin
                 # inside that window.
-                if not attached and not coming                         and self._sub_age() > 30.0                         and self._powerout_possible(state):
+                if not attached and not coming \
+                        and self._sub_age() > 30.0 \
+                        and self._powerout_possible(state):
                     self._emit("info", "Powering out of the stand",
                                "autonomous.pushback.powerout")
                     self._goto_sub("taxi")
                     self._transition(AutonomousPhase.TAXI_OUT)
                     return
                 if attached:
-                    # The tug is on the nosewheel -- including the one a
-                    # controller's approval sent: the brake that held the
-                    # start has to be off for it to push. And where GSX
-                    # asks the flight deck whether it is ready, the FO's
-                    # answer is yes: the brake is off for it.
-                    d.parking_brake(False)
+                    # Release using _ground_brake so parking_brake_trap toe
+                    # brakes are cleared too, not left locked at 0.6.
+                    self._ground_brake(state, False)
                     if self._sub_age() > 15.0:
                         self._ground_confirm_push()
                 elif coming and not stale:
-                    # Dispatched but not on the nosewheel yet: the brake
-                    # stays on. Avoid resending PARKING_BRAKE_SET every tick
-                    # when already set, reducing SimConnect lock contention.
-                    if not getattr(state, "parking_brake", False):
+                    # Dispatched but not on the nosewheel yet: hold brake,
+                    # avoiding spam on already-set or trap-brake aircraft.
+                    if (not (hasattr(self, "_on_water") and self._on_water(state))
+                            and not getattr(state, "parking_brake", False)
+                            and not getattr(state, "parking_brake_trap", False)):
                         self._ground_brake(state, True)
                 elif stale:
-                    # A dispatch flag can be left behind by a spawn that
-                    # failed. The crew does not abandon the flight on that
-                    # evidence: the dead dispatch is cancelled and the next
-                    # pass is free to call the tug again. After the second
-                    # dead dispatch in a row the evidence has changed: the
-                    # tug service itself is not coming (X-Plane 12.4's
-                    # native service never attaches at all), and a crew
-                    # whose stand allows it takes the powerout rather than
-                    # sit on the numbers of a tug that does not exist.
                     self.director.pushback_stop()
                     self.state.sub_entered_at = now
                     self.state.push_retries = 0
@@ -461,43 +510,42 @@ class PhasesGroundMixin:
                         self._goto_sub("taxi")
                         self._transition(AutonomousPhase.TAXI_OUT)
                         return
+                    if stale_count >= 3:
+                        self._emit("warning",
+                                   "Pushback tug repeatedly failed to attach",
+                                   "autonomous.pushback.stale")
+                        message = "Pushback tug failed to attach after 3 tries"
+                        if hasattr(self, "_set_error")                                 and getattr(self.state, "_push_error_latched", "") != message:
+                            self.state._push_error_latched = message
+                            self._set_error(message)
+                        return
                 else:
-                    # A call on the frequency is repeated with patience,
-                    # not streamed. An answered call is finished being a
-                    # radio call: the session's move past "cleared" is the
-                    # approval, and a tug that never shows is pressed for
-                    # through the ground crew rather than asked for on the
-                    # radio a second time. Nothing here ever gives the push
-                    # up as a timed-out failure.
                     if self.state.push_radio and getattr(
                             getattr(self, "session", None), "phase", None) \
                             not in (None, Phase.PREFLIGHT, Phase.CLEARED):
                         self.state.push_radio = False
                         self.state.push_retries = 0
-                    # A direct tug ask is left longer than SimConnect's own
-                    # duplicate-suppression window; otherwise every retry
-                    # could be swallowed as "already asked" and no second
-                    # dispatch would ever reach the simulator.
                     retry_after = 40.0 if self.state.push_radio else 170.0
-                    # The request event is a toggle: a slow push under
-                    # ``moved_since_push``'s threshold that its model
-                    # never flags as attached would be toggled OFF by a
-                    # retry -- only ask again while genuinely standing.
                     if self._sub_age() > retry_after \
                             and abs(float(getattr(
                                 state, "ground_speed_kt", 0.0) or 0.0)) \
                             < 0.3:
-                        if self.state.push_radio \
-                                and self.state.push_retries < 3:
-                            self._fo_say("pushback")
-                            self.state.push_retries += 1
+                        if self.state.push_radio:
+                            # Never bypass ATC pushback approval silently on a
+                            # controlled frequency: keep asking / warn instead.
+                            if self.state.push_retries < 3:
+                                # A call the frequency never let out is not
+                                # one of the three unanswered asks.
+                                if self._fo_say("pushback"):
+                                    self.state.push_retries += 1
+                            elif not getattr(self.state, "push_timeout_said", False):
+                                self.state.push_timeout_said = True
+                                self._emit(
+                                    "warning",
+                                    "Still waiting for ATC pushback approval",
+                                    "autonomous.pushback.waiting",
+                                )
                         else:
-                            if self.state.push_radio:
-                                # The calls went unanswered: press for the
-                                # tug through the ground crew itself. That
-                                # channel is then re-tried up to 3 times.
-                                self.state.push_radio = False
-                                self.state.push_retries = 0
                             if self.state.push_retries >= 3:
                                 if self._pushback_skippable():
                                     self._emit(
@@ -511,7 +559,7 @@ class PhasesGroundMixin:
                                 if not getattr(self.state, "push_timeout_said", False):
                                     self.state.push_timeout_said = True
                                     self._emit(
-                                        "warn",
+                                        "warning",
                                         "Waiting on pushback tug after 3 requests",
                                         "autonomous.pushback.waiting",
                                     )
@@ -675,6 +723,10 @@ class PhasesGroundMixin:
                 # readback is still owed to the tower.
                 return
             if not self._departure_possible(state):
+                return
+            if (hasattr(self, "_checklist_ready")
+                    and not self._checklist_ready("before_takeoff")
+                    and now - getattr(self.state, "phase_entered_at", now) < 60.0):
                 return
             self._backtrack_turned = False
             self._transition(AutonomousPhase.LINE_UP)
@@ -954,8 +1006,7 @@ class PhasesGroundMixin:
         if not on_water:
             self._ground_brake(state, True)
             if not getattr(self.state, "chocks_installed", False):
-                self.director.install_chocks()
-                self.state.chocks_installed = True
+                self.state.chocks_installed = bool(self.director.install_chocks())
         self._run_checklist_for_phase("shutdown")
 
         if self._chained:
@@ -969,6 +1020,10 @@ class PhasesGroundMixin:
         sub = self.state.sub or "secure"
 
         if sub == "secure":
+            if (hasattr(self, "_checklists_settled")
+                    and not self._checklists_settled()
+                    and self._sub_age() < 30.0):
+                return
             adapter = real_adapter(d)
             if adapter is not None:
                 with contextlib.suppress(Exception):

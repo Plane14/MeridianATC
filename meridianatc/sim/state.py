@@ -557,6 +557,9 @@ class AircraftState(_ExtraEngines):
     pushback_available: bool | None = None
     pushback_wait: bool = False
     pushback_attached: bool = False
+    # MSFS's stock pushback enum: 0 straight, 1 left, 2 right, 3 off.
+    # X-Plane does not publish the distinction and leaves it None.
+    pushback_state: int | None = None
 
     # --- ambient conditions the sim is actually rendering ---
     ambient_wind_direction: float = 0.0
@@ -675,8 +678,11 @@ def engine_vars(var: str):
     """
     yield var
     for n in range(2, 17):
-        stem = var[4:] if var.startswith("eng_") else var
-        yield f"eng{n}_{stem}"
+        if var == "engines_running":
+            yield f"eng{n}_combustion"
+        else:
+            stem = var[4:] if var.startswith("eng_") else var
+            yield f"eng{n}_{stem}"
 
 
 def combustion(state) -> tuple:

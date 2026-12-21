@@ -122,6 +122,20 @@ def test_snapshot_and_confirmation(plugin, link):
     assert not link.has("DLH4AB") and not link.failed("DLH4AB") and link.count == 0
 
 
+def test_snapshot_carries_track_when_it_differs_from_the_nose():
+    """A pushback moves tail-first and an aeroplane in a crosswind moves
+    off its nose. The renderer needs the ground track beside the heading,
+    or its extrapolation drives along the nose."""
+    pushing = position()
+    pushing.update(ground_speed_kt=5, on_ground=True, heading=90, track=270)
+    packet = aircraft_packet(pushing)
+    assert packet["trk"] == 270
+    forward = position()
+    forward.update(ground_speed_kt=5, on_ground=True, heading=90, track=90)
+    nose = aircraft_packet(forward)
+    assert "trk" not in nose
+
+
 def test_limit_and_datagram_bound(plugin, link):
     link.limit = 2
     link.sync([position("ONE"), position("TWO"), position("THREE")])

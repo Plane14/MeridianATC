@@ -116,6 +116,7 @@ class Flight:
     vs_fpm: float
     squawk: str
     t: float                    # when it was there, time.time()
+    heading: float | None = None  # the nose, when the message carries it
 
     @property
     def airline(self) -> str:
@@ -185,6 +186,11 @@ def parse(data, now: float | None = None) -> list[Flight]:
         alt = a.get("alt_baro") or a.get("alt_geom")
         ground = alt == "ground"
         gs_kt = _number(a.get("gs"), 0.0)
+        heading = _number(a.get("true_heading"))
+        if heading is None and _number(a.get("mag_heading")) is not None:
+            from ..navdata.magvar import to_true, variation
+            heading = to_true(_number(a.get("mag_heading")),
+                              variation(lat, lon))
         if ground and not type_code and gs_kt < 1.0:
             continue
         out.append(Flight(
@@ -197,10 +203,12 @@ def parse(data, now: float | None = None) -> list[Flight]:
             alt_ft=None if ground else _number(alt),
             on_ground=ground,
             gs_kt=gs_kt,
-            track=_number(a.get("track"), _number(a.get("true_heading"), 0.0)),
+            track=_number(a.get("track"), _number(
+                a.get("calc_track"), _number(a.get("true_heading"), 0.0))),
             vs_fpm=_number(a.get("baro_rate"), _number(a.get("geom_rate"), 0.0)),
             squawk=squawk,
-            t=clock - seen))
+            t=clock - seen,
+            heading=heading))
     return out
 
 

@@ -199,7 +199,7 @@ class DebugToolsMixin:
         state = getattr(self, "state", None)
         if state is not None and (
                 getattr(state, "pushback_attached", False)
-                or int(getattr(state, "pushback_state", 3) or 3) not in (3, -1)):
+                or getattr(state, "pushback_wait", False)):
             log.info("pushback: tug already active; skipping duplicate call")
             return
         now = time.monotonic()

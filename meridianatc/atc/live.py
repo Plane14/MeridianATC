@@ -121,8 +121,9 @@ class Sample:
 
     @classmethod
     def of(cls, f, before: Sample | None) -> Sample:
-        heading = f.track
-        if f.on_ground and before is not None:
+        reported = getattr(f, "heading", None)
+        heading = f.track if reported is None else reported
+        if reported is None and f.on_ground and before is not None:
             if f.gs_kt < MOVING_KT:
                 heading = before.heading        # standing: where it pointed
             elif (f.gs_kt < PUSHBACK_KT
@@ -140,7 +141,7 @@ def _between(a: Sample, b: Sample, t: float, elevation: float) -> tuple:
     u = min(1.0, max(0.0, (t - a.t) / span))
     m_per_deg = 111_320.0
     cos = math.cos(math.radians(a.lat))
-    bx = (b.lon - a.lon) * m_per_deg * cos
+    bx = _wrap(b.lon - a.lon) * m_per_deg * cos
     by = (b.lat - a.lat) * m_per_deg
 
     def velocity(s: Sample) -> tuple[float, float]:
@@ -160,7 +161,7 @@ def _between(a: Sample, b: Sample, t: float, elevation: float) -> tuple:
         x = h10 * vax + h01 * bx + h11 * vbx
         y = h10 * vay + h01 * by + h11 * vby
     lat = a.lat + y / m_per_deg
-    lon = a.lon + x / (m_per_deg * cos)
+    lon = _wrap(a.lon + x / (m_per_deg * cos))
     on_ground = a.on_ground if u < 0.5 else b.on_ground
     # The height glides to the ground rather than snapping to it: touchdown
     # is the ground end of the interval, and a report there is at the
@@ -378,7 +379,8 @@ class LiveRoster:
         """The feed's last answer, and when it came. An answer already
         taken is ignored; a newer one adds each aeroplane's position to its
         history."""
-        if answered_at is None or answered_at == self.answered_at:
+        if answered_at is None or (self.answered_at is not None
+                                   and answered_at <= self.answered_at):
             return
         if not flights and self.flights:
             # Nobody at all, a moment after a sky full: a source's bad
@@ -422,11 +424,9 @@ class LiveRoster:
                 samples.pop(0)
         self.flights.update(heard)
         self.routes.update(routes or {})
-        # Heard again: it is theirs to fly once more.
-        for hex_ in list(self.carried):
-            if hex_ in heard:
-                del self.carried[hex_]
-                self._landed_at.pop(hex_, None)
+        # Heard again, but not yet drawable again: the delayed history must
+        # first reach its first new report, which ``seen`` hands control
+        # back at. Until then the fallback copy is the only continuous one.
 
     def quiet_for(self, now: float) -> float:
         return math.inf if self.answered_at is None else now - self.answered_at
@@ -444,6 +444,11 @@ class LiveRoster:
         """
         shown_at = now - self.delay_s
         if not self.falling_back(now):
+            rejoined = set()
+            for hex_ in list(self.carried):
+                at = self._shown_at(hex_, now)
+                if isinstance(self._at(hex_, at, field), LiveSeen):
+                    rejoined.add(hex_)
             out = []
             for hex_ in list(self.history):
                 at = self._shown_at(hex_, now)
@@ -463,7 +468,7 @@ class LiveRoster:
                 lead = self._at(hex_, at + self.delay_s, field)
                 one.lead = lead if isinstance(lead, LiveSeen) else None
                 out.append(one)
-            return out
+            return out + self._carried_poses(now, field, rejoined)
         if field is not None and self.history:
             # The moment the fallback starts: who is on final, from where
             # they are drawn.
@@ -472,11 +477,26 @@ class LiveRoster:
                 if isinstance(one, LiveSeen) and hex_ not in self.carried \
                         and self._on_final(_as_flight(one), field):
                     one.landed_by_us = True
+                    one.at = now
                     self.carried[hex_] = one
             for hex_ in list(self.history):
                 self._forget(hex_)
-        return [self._land(one, now, field) for one in list(self.carried.values())
-                if not self._gone(one, now)]
+        return self._carried_poses(now, field)
+
+    def _carried_poses(self, now: float, field, rejoined=()) -> list[LiveSeen]:
+        """The fallback aircraft still being flown, minus any the delayed
+        feed can draw again. A finished rollout is removed rather than kept
+        as an invisible dictionary entry."""
+        out = []
+        for hex_, one in list(self.carried.items()):
+            if hex_ in rejoined or getattr(one, "object_id", None) is None:
+                self.carried.pop(hex_, None)
+                self._landed_at.pop(hex_, None)
+                continue
+            if self._gone(one, now):
+                continue
+            out.append(self._land(one, now, field))
+        return out
 
     def _forget(self, hex_: str) -> None:
         self.history.pop(hex_, None)
@@ -565,6 +585,7 @@ class LiveRoster:
             # passes it by the few degrees it was pointed off.
             one.heading = bearing_deg(one.latitude, one.longitude,
                                       field.latitude, field.longitude)
+            one.track = one.heading
             if step >= to_go:
                 one.latitude, one.longitude = field.latitude, field.longitude
                 one.altitude_ft = field.elevation_ft

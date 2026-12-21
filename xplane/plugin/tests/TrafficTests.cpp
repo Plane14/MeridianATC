@@ -26,6 +26,14 @@ void Protocol() {
     auto packet = Parse(j.dump());
     Check(packet.aircraft.at("DLH4AB").beacon, "lights");
     Check(packet.aircraft.at("DLH4AB").alt == 12000, "altitude");
+    Check(!packet.aircraft.at("DLH4AB").hasTrack, "track is optional");
+    auto tracked = a; tracked["trk"] = 275.0;
+    j["ac"] = Json::array({tracked});
+    packet = Parse(j.dump());
+    Check(packet.aircraft.at("DLH4AB").hasTrack
+          && std::abs(packet.aircraft.at("DLH4AB").track - 275.0) < .001,
+          "ground track parses");
+    j["ac"] = Json::array({a});
     Check(Parse(R"({"v":1,"t":"hello"})").kind == "hello", "hello");
     Check(Parse(R"({"v":1,"t":"hello","probe":true})").probe, "probe hello parses");
     Check(Parse(R"({"v":1,"t":"clear"})").kind == "clear", "clear");
@@ -213,6 +221,26 @@ void Movement() {
           "turn continues, damped");
     Check(std::abs(Delta(90, Project(taxi, 1, 0, -20).hdg) + 12.642) < .5,
           "turn rate decays exponentially");
+    // Pushback is the extreme case of heading and ground track parting:
+    // the nose still points at the stand while the aircraft moves backwards.
+    AircraftState pushing{}; pushing.lat = 48; pushing.lon = 11;
+    pushing.hdg = 90; pushing.track = 270; pushing.hasTrack = true;
+    pushing.gs = 6; pushing.ground = true;
+    auto backwards = Project(pushing, 1.0);
+    Check(backwards.lon < pushing.lon, "pushback extrapolates along track");
+    Check(std::abs(Delta(90, backwards.hdg)) < .001,
+          "pushback keeps the nose heading");
+    // A nose correction is not a course correction: crosswind heading
+    // changes must not slew an explicitly reported ground track.
+    AircraftState crab{}; crab.lat = 48; crab.lon = 11;
+    crab.hdg = 0; crab.track = 270; crab.hasTrack = true;
+    crab.gs = 100; crab.ground = false;
+    Motion crabbing(crab, 0);
+    auto nose = crab; nose.hdg = 10;
+    crabbing.Update(nose, 1);
+    auto ahead = crabbing.Sample(2.0);
+    Check(std::abs(Delta(270, ahead.track)) < .1,
+          "heading trend does not rotate explicit track");
 }
 void Rotation() {
     AircraftState s{};

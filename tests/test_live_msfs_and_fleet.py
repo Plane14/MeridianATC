@@ -76,7 +76,7 @@ def test_simconnect_key_event_routing_for_readonly_switches():
     ]
 
 
-def test_simconnect_async_tug_refusal_clears_push_cooldown():
+def test_simconnect_async_heading_refusal_keeps_the_owned_push_alive():
     src = SimConnectSource.__new__(SimConnectSource)
     src._batch_lock = threading.Lock()
     src._batch_send_names = {}
@@ -87,7 +87,7 @@ def test_simconnect_async_tug_refusal_clears_push_cooldown():
     src._dead_events = set()
     src._events = {b"KEY_TUG_HEADING": object()}
     src._push_sent_at = time.monotonic()
-    src._push_mode = "tug"
+    src._push_mode = "guided"
     src._early_batch_refused = set()
 
     import ctypes
@@ -101,8 +101,11 @@ def test_simconnect_async_tug_refusal_clears_push_cooldown():
     ptr = ctypes.pointer(hdr)
     assert src._batch_heard(ptr) is False
     assert b"KEY_TUG_HEADING" in src._dead_events
-    assert src._push_sent_at == float("-inf")
-    assert src._push_mode == ""
+    # The stock toggle, not the heading event, owns the motion now. Losing
+    # one steering spelling must neither cool the ownership down nor invite
+    # a second toggle that would cancel the push.
+    assert src._push_sent_at != float("-inf")
+    assert src._push_mode == "guided"
 
 
 def test_servicepoints_ignores_blacklisted_object_id():

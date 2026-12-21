@@ -1280,30 +1280,31 @@ class SharedHelpersMixin:
             return True, ""
 
     def _free_the_stand(self, why: str) -> None:
-        """Ask the ramp to take its equipment off the aeroplane, once.
-
-        The jetway and the stairs are toggles on the same GSX menu, so
-        asking for what is connected is asking for it to come off. A
-        fuel hose or a running service is the truck's own business and
-        is only waited on, not walked.
-        """
-        if self.state.stand_hold_said:
-            return
-        self.state.stand_hold_said = True
+        """Ask the ramp to remove connected equipment, retrying on a 30 s cooldown."""
+        now = time.monotonic()
+        asked_at = getattr(self, "_stand_ask_at", None)
+        if asked_at is None:
+            asked_at = self._stand_ask_at = {}
         ground = getattr(self.brain, "ground", None)
         gstate = getattr(ground, "state", None) if ground is not None else None
-        asked = ""
+        asked_parts: list[str] = []
         if ground is not None and getattr(ground, "can_ask", False):
-            try:
-                if getattr(gstate, "jetway_connected", False):
-                    asked = ground.request("jetway") or ""
-                elif getattr(gstate, "stairs_connected", False):
-                    asked = ground.request("stairs") or ""
-            except Exception:
-                asked = ""
-        self._emit("info", f"Holding the stand: {why}"
-                   + (f" -- {asked}" if asked else ""),
-                   "autonomous.stand.hold")
+            for attr, service in (("jetway_connected", "jetway"),
+                                  ("stairs_connected", "stairs")):
+                if getattr(gstate, attr, False) and now - asked_at.get(service, 0.0) >= 30.0:
+                    asked_at[service] = now
+                    try:
+                        res = ground.request(service) or ""
+                        if res:
+                            asked_parts.append(res)
+                    except Exception:
+                        pass
+        if not self.state.stand_hold_said or asked_parts:
+            self.state.stand_hold_said = True
+            asked = "; ".join(asked_parts)
+            self._emit("info", f"Holding the stand: {why}"
+                       + (f" -- {asked}" if asked else ""),
+                       "autonomous.stand.hold")
 
     def _ground_confirm_push(self) -> bool:
         """Answer the tug's "is the flight deck ready?" once.

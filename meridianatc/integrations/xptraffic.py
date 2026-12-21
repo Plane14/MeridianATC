@@ -71,13 +71,15 @@ def aircraft_packet(position):
     squawk = str(p.get("squawk") or "2000").zfill(4)
     if len(squawk) != 4 or any(c not in "01234567" for c in squawk):
         raise ValueError("invalid squawk")
-    return {
+    heading = _number(motion.get("heading", p["heading"]), -1e9, 1e9) % 360
+    track = _number(motion.get("track", p.get("track", heading)), -1e9, 1e9) % 360
+    packet = {
         "id": _text(p["callsign"], 64, True), "type": _text(p.get("type") or "C172", 4, True),
         "op": _text(p.get("operator"), 3), "livery": _text(p.get("livery"), 128),
         "reg": _text(p.get("registration", p.get("tail_number")), 32),
         "lat": _number(motion.get("lat", p["lat"]), -90, 90),
         "lon": _number(motion.get("lon", p["lon"]), -180, 180), "alt_ft": altitude,
-        "hdg": _number(motion.get("heading", p["heading"]), -1e9, 1e9) % 360,
+        "hdg": heading,
         "pitch": _number(p.get("pitch", motion.get("pitch", 0)), -90, 90),
         "roll": _number(p.get("roll", motion.get("roll", 0)), -180, 180),
         "gs_kt": speed,
@@ -85,6 +87,9 @@ def aircraft_packet(position):
         "gnd": ground, "gear": _number(p.get("gear", float(gear)), 0, 1),
         "flaps": _number(p.get("flaps", flaps), 0, 1), "lights": lights, "squawk": squawk,
     }
+    if abs((track - heading + 180.0) % 360.0 - 180.0) > 0.5:
+        packet["trk"] = track
+    return packet
 
 
 def _cdu_altitude_token(token):

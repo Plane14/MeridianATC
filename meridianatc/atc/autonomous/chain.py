@@ -341,6 +341,19 @@ class ChainMixin:
                 self._concorde_systems.reset()
         self._speeds = None
         self._perf = None
+        # Reset simulator pushback dispatch cooldowns across legs.
+        sim = getattr(self, "sim", None)
+        if sim is not None and hasattr(sim, "_pushback_asked_at"):
+            sim._pushback_asked_at = -1e9
+        if sim is not None and hasattr(sim, "_push_sent_at"):
+            sim._push_sent_at = float("-inf")
+        if sim is not None and hasattr(sim, "_push_mode"):
+            sim._push_mode = ""
+        # Re-begin active non-fixed-wing controllers so leg 2 does not stall in "done".
+        for attr in ("_heli", "_powered_lift", "_specialty"):
+            ctrl = getattr(self, attr, None)
+            if ctrl is not None and hasattr(ctrl, "begin"):
+                ctrl.begin(self.session)
 
         # The crew is re-begun for the leg the way a new session would
         # begin it: its once-per-flight bookkeeping -- the said-set, the

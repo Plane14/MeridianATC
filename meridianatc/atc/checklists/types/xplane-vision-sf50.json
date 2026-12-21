@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Cirrus Vision SF50 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Cirrus Vision SF50 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "sf50",
     "sf-50",

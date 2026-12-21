@@ -156,3 +156,104 @@ def test_an_assigned_speed_is_indicated_not_true_at_altitude():
 
     assert flight.target.speed_kt == pytest.approx(
         ias_to_tas(250.0, 20000.0), rel=1e-4)
+
+
+def test_motion_carries_the_ground_track():
+    """The follower's extrapolation needs the course over the ground, not
+    only the nose's heading: a live pushback moves tail-first, and a
+    crosswind moves every airborne aeroplane off its nose."""
+    from unittest.mock import Mock
+
+    from meridianatc.atc.traffic import TrafficInjector
+    from meridianatc.atc.traffic._shared import Flight
+
+    navdb = Mock()
+    navdb.airport.return_value = None
+    navdb.runways.return_value = []
+    injector = TrafficInjector(navdb, seed=1)
+    injector.field.weather = None
+    injector.field.elevation_ft = 100.0
+    injector.field.surfaces = {}
+    injector.field.thresholds = {}
+    flight = Flight(written="TST2", type_code="A320", aircraft=Mock(),
+                    language="en", operator=None, arriving=False)
+    flight.latitude = 40.0
+    flight.longitude = -74.0
+    flight.altitude_ft = 100.0
+    flight.heading = 90.0
+    flight.track = 270.0
+    flight.ground_speed_kt = 5.0
+    flight.on_ground = True
+
+    assert injector.motion_of(flight)["track"] == pytest.approx(270.0)
+
+
+def test_follower_dead_reckons_along_track_not_the_nose():
+    """A pushback's nose keeps its stand heading while the aircraft moves
+    backwards. Extrapolating along the nose drove the drawn copy forwards
+    between ticks."""
+    from meridianatc.atc.follow import Follower
+
+    motion = {
+        "t": 0.0, "lat": 40.0, "lon": -74.0, "alt": 100.0,
+        "heading": 90.0, "track": 270.0, "gs": 5.0, "vs": 0.0,
+        "on_ground": True, "arriving": False, "surface_ft": 100.0,
+    }
+    follower = Follower(motion, 0.0)
+    pose = follower.pose(2.0)
+    assert pose.lon < -74.0
+    assert pose.heading == pytest.approx(90.0, abs=0.01)
+
+
+def test_follower_dead_reckoning_uses_crosswind_track():
+    """The same distinction in the air: heading is where the nose points,
+    track is where the airframe is going."""
+    from meridianatc.atc.follow import Follower
+
+    motion = {
+        "t": 0.0, "lat": 40.0, "lon": -74.0, "alt": 3000.0,
+        "heading": 0.0, "track": 30.0, "gs": 120.0, "vs": 0.0,
+        "on_ground": False, "arriving": False, "surface_ft": 100.0,
+    }
+    follower = Follower(motion, 0.0)
+    pose = follower.pose(1.0)
+    assert pose.lon > -74.0
+    assert pose.heading == pytest.approx(0.0, abs=0.01)
+
+
+def test_ground_route_movement_updates_the_ground_track():
+    """The taxi integration knows which way the route is moving even when
+    the nose does not: without writing it back, every renderer falls back
+    to the nose and a pushback is extrapolated forwards."""
+    from unittest.mock import Mock
+
+    from meridianatc.atc.ground import Taxiing
+    from meridianatc.atc.traffic import TrafficInjector
+    from meridianatc.atc.traffic._shared import Flight
+
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(elevation_ft=100.0)
+    injector.ground = SimpleNamespace(
+        to_xy=lambda lat, lon: (0.0, 0.0),
+        to_latlon=lambda x, z: (40.0 + z / 111320.0, -74.0),
+    )
+    injector.user = SimpleNamespace(has_position=False)
+    injector.flights = []
+    injector._taxi_blocked = lambda *args, **kwargs: None
+    injector._release_behind = lambda flight: None
+    injector._arrived = lambda flight, now: None
+
+    flight = Flight(written="TST3", type_code="A320", aircraft=Mock(),
+                    language="en", operator=None, arriving=False)
+    flight.latitude = 40.0
+    flight.longitude = -74.0
+    flight.heading = 90.0
+    flight.track = 90.0
+    flight.taxi = Taxiing(points=[(0.0, 0.0), (0.0, -30.0)],
+                          nodes=[None, None], push=2, speed=2.0)
+
+    injector._taxi(flight, 1.0, 10.0)
+
+    assert flight.ground_speed_kt > 0.0
+    assert flight.track == pytest.approx(180.0, abs=0.5)
+    assert flight.heading == pytest.approx(0.0, abs=0.5)

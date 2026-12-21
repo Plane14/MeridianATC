@@ -407,7 +407,10 @@ class LiveSafetyMixin:
                                   user.latitude, user.longitude) * 1852.0
         bearing = bearing_deg(flight.latitude, flight.longitude,
                               user.latitude, user.longitude)
-        ahead = abs((bearing - flight.heading + 540.0) % 360.0
+        moving = getattr(flight, "track", None)
+        if moving is None:
+            moving = flight.heading
+        ahead = abs((bearing - moving + 540.0) % 360.0
                     - 180.0) <= GIVE_WAY_DEG
         # Nose-to-nose on the same lane is a conflict long before the
         # noses are there: a head-on pilot is yielded to from well ahead

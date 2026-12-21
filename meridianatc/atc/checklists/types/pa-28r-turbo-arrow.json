@@ -2,13 +2,9 @@
   "_comment": "Converted from StormATC data/flightchecklists/pa-28r-turbo-arrow.json (Piper PA-28R Turbo Arrow III/IV (Just Flight)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC Piper PA-28R Turbo Arrow III/IV (Just Flight) checklist set",
   "match": [
-    "28r",
-    "arrow",
-    "flight",
-    "iii",
-    "just",
     "pa-28r-turbo-arrow",
-    "piper",
+    "turbo arrow",
+    "pa-28r turbo arrow",
     "turbo"
   ],
   "checklists": {

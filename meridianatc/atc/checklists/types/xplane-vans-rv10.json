@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Van's RV-10 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Van's RV-10 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "rv-10",
     "rv10",

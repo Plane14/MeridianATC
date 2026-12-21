@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Boeing 737-800 manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Boeing 737-800 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "boeing 737-800",
     "737-800"

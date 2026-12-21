@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Piper PA-18 Super Cub manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Piper PA-18 Super Cub manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "pa-18",
     "pa18",

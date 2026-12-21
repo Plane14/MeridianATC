@@ -499,6 +499,7 @@ class FieldStateMixin:
                 flight.latitude, flight.longitude,
                 (heading + 90.0) % 360.0, across)
             flight.heading = heading
+            flight.track = heading
             return
 
         # Everything else is on the apron. Spread them around the field rather
@@ -509,4 +510,5 @@ class FieldStateMixin:
         flight.latitude, flight.longitude = project(
             field_lat, field_lon, bearing, 0.35)
         flight.heading = (bearing + 90.0) % 360.0
+        flight.track = flight.heading
 

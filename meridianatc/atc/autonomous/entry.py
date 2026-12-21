@@ -301,21 +301,21 @@ class EntryMixin:
                  if session is not None else None)
         if spawn is None:
             if getattr(self.state, "parked_off_stand", False):
-                # No pushback phase means no chock removal either -- and
-                # the chocks the arrival put on are the one thing a
-                # taxiing aeroplane cannot pull against.
-                if not getattr(self.state, "chocks_removed", False):
-                    # The chained state object is rebuilt for the leg, so
-                    # it no longer remembers the chocks the physical
-                    # aeroplane is still sitting on. Removal is idempotent;
-                    # skipping it because the fresh bookkeeping says nothing
-                    # leaves the taxi pulling against the chocks.
+                on_water = hasattr(self, "_on_water") and self._on_water(state)
+                if not on_water and not getattr(self.state, "chocks_removed", False):
                     self.director.remove_chocks()
                     self.state.chocks_removed = True
-                self._transition(AutonomousPhase.TAXI_OUT)
-                self._emit("info", "No stand pushback needed; taxiing from "
-                           "where the last leg parked",
-                           "autonomous.chain.off_stand")
+                if getattr(self.state, "gpu_connected", False):
+                    self.director.gpu(False)
+                    self.state.gpu_connected = False
+                out, seen = self._engines_out(state)
+                if seen and out:
+                    self._transition(AutonomousPhase.PUSHBACK)
+                else:
+                    self._transition(AutonomousPhase.TAXI_OUT)
+                    self._emit("info", "No stand pushback needed; taxiing from "
+                               "where the last leg parked",
+                               "autonomous.chain.off_stand")
             else:
                 self._transition(AutonomousPhase.PUSHBACK)
             return
@@ -513,8 +513,7 @@ class EntryMixin:
         self._checklist_perform_since = 0.0
         self._checklist_sent = set()
         self._checklist_active = ""
-        self._checklist_active_since = 0.0
-        self._checklist_seen_running = False
+        self._checklist_last_now = 0.0
         self._dialled_at = float("-inf")
         self._comms_settled = True
         self._call_tried_at = float("-inf")
@@ -709,6 +708,7 @@ class EntryMixin:
         self._speeds = None
         self._heli = None
         self._powered_lift = None
+        self._specialty = None
         self._reset_scratch()
         # A new ownership boundary starts from a clean control ownership
         # boundary too. X-Plane's joystick override flags are simulator

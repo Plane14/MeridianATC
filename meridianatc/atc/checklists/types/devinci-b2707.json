@@ -1,6 +1,7 @@
 {
   "_comment": "Devinci Boeing 2707-300 SST for X-Plane 12 (Devinci_B2707_300/b2707_300.acf). Checklists distilled from the B2707-300 Complete Handbook v0.16.0 Edition 4, 'Normal checklists' section. The addon drives its own switches, so only the gear and flap handles keep a sim check; everything else is answered on trust, like the other study-level types.",
   "source": "Devinci B2707-300 Complete Handbook v0.16.0 Edition 4",
+  "simulator": "xplane",
   "match": [
     "2707",
     "b2707",

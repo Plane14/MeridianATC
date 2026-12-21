@@ -6415,10 +6415,43 @@ def test_an_open_ended_push_is_let_go_at_the_planned_point():
     flight.state.moved_since_push = True
     flight.state.push_moved_at = now - 35.0
     flight.state.still_since = now - 10.0
+    flight.state.push_stop_sent = True
     flight._stand_clear = lambda: (True, "")
-    flight._phase_pushback(state, now)
+    stopped = SimpleNamespace(
+        source="simconnect", pushback_wait=False, pushback_attached=False,
+        ground_speed_kt=0.0, on_ground=True,
+        latitude=40.00030, longitude=-8.0)
+    flight._phase_pushback(stopped, now)
     flight.director.pushback_stop.assert_not_called()
     flight._transition.assert_called_once()
+
+
+def test_pushback_does_not_transition_while_the_tug_is_still_attached():
+    """A stopped aeroplane is not necessarily a released one: X-Plane's
+    tow-in-progress flag (and MSFS's attachment variable) means the tug is
+    still on the nosewheel, so taxi must wait even though the ramp itself
+    has no GSX objection."""
+    import time as _time
+
+    from meridianatc.atc.autonomous import AutonomousPhase
+    flight = _taxi_flight(stations=[_gnd()])
+    flight.state.phase = AutonomousPhase.PUSHBACK
+    flight.state.sub = "wait"
+    now = _time.monotonic()
+    flight.state.sub_entered_at = now - 40.0
+    flight.state.moved_since_push = True
+    flight.state.push_moved_at = now - 35.0
+    flight.state.push_stop_sent = True
+    flight.state.still_since = now - 10.0
+    flight._stand_clear = lambda: (True, "")
+    state = SimpleNamespace(
+        source="xplane", pushback_wait=False, pushback_attached=True,
+        better_pushback_active=False, ground_speed_kt=0.0, on_ground=True,
+        altitude_agl_ft=0.0, latitude=40.0003, longitude=-8.0)
+    flight._phase_pushback(state, now)
+    flight._transition.assert_not_called()
+    assert not any(call.args and call.args[0] == "taxi"
+                   for call in flight._goto_sub.call_args_list)
 
 
 # ---------------------------------------------------------------------
@@ -7976,15 +8009,18 @@ def test_pushback_direction_is_nose_referenced_in_both_simulators():
     msfs._connected = True
     msfs._push_sent_at = float("-inf")
     msfs._push_mode = ""
-    msfs._state = SimpleNamespace(pushback_wait=False, pushback_attached=False)
+    msfs._state = SimpleNamespace(
+        pushback_wait=False, pushback_attached=False, pushback_state=None,
+        heading_true=90.0, track_true=90.0, ground_speed_kt=0.0,
+        on_ground=True)
     sent = []
     msfs._send = lambda event, data=0: sent.append((event, data)) or True
     assert msfs.pushback(direction="nose_right", heading=123.0)
-    encoded = int(round((123.0 / 360.0) * 0xFFFFFFFF)) & 0xFFFFFFFF
-    assert sent == [(b"KEY_TUG_HEADING", encoded), (b"KEY_TUG_SPEED", -4)]
+    encoded = int(round((57.0 / 360.0) * 0xFFFFFFFF)) & 0xFFFFFFFF
+    assert sent == [(b"TOGGLE_PUSHBACK", 0), (b"KEY_TUG_HEADING", encoded)]
     msfs._state.pushback_attached = True
     assert msfs.pushback_stop()
-    assert sent[-1] == (b"TUG_DISABLE", 0)
+    assert sent[-1] == (b"TOGGLE_PUSHBACK", 0)
 
 
 def test_gsx_pushback_direction_choice_reads_tail_and_nose_labels():

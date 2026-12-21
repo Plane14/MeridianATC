@@ -6,18 +6,23 @@ import math
 from dataclasses import dataclass
 from types import SimpleNamespace
 
+import pytest
+
 
 @dataclass
 class Pose:
     latitude: float = 0.0
     longitude: float = 0.0
     heading: float = 0.0
+    track: float = 0.0
     on_ground: bool = False
     ground_speed_kt: float = 0.0
     altitude_ft: float = 0.0
     hex: str = ""
     callsign: str = ""
     source: str = "live"
+    object_id: int = 0
+    type_code: str = ""
 
 from meridianatc.atc.live import (
     CARRY_AIR_S,
@@ -71,6 +76,48 @@ def test_plausible_motion_kept():
     assert len(roster.history["abc123"]) == 2
 
 
+def test_a_reported_nose_heading_is_not_replaced_by_the_ground_track():
+    f = _flight(track=90.0)
+    f.heading = 82.0
+    assert Sample.of(f, None).heading == 82.0
+    assert Sample.of(f, None).track == 90.0
+
+
+def test_an_older_answer_does_not_rewind_the_feed_clock():
+    """Out-of-order source batches must not make an outage look young again."""
+    roster = LiveRoster(delay_s=30.0)
+    _feed(roster, [_flight(t=1000.0)], 200.0)
+    _feed(roster, [_flight(t=1010.0)], 199.0)
+    assert roster.answered_at == 200.0
+
+
+# -- the map joins across the antimeridian -----------------------------------
+
+def test_live_interpolation_crosses_the_antimeridian_the_short_way():
+    """179.9 to -179.9 is 0.2 degrees east, not 359.8 degrees west."""
+    a = Sample(t=100.0, lat=0.0, lon=179.8, alt=10000.0, track=90.0,
+               gs=120.0, vs=0.0, on_ground=False, heading=90.0)
+    b = Sample(t=110.0, lat=0.0, lon=-179.8, alt=10000.0, track=90.0,
+               gs=120.0, vs=0.0, on_ground=False, heading=90.0)
+
+    _, lon, *_ = _between(a, b, 105.0, 0.0)
+
+    assert abs(abs(lon) - 180.0) < 0.01
+
+
+def test_follower_local_plane_crosses_the_antimeridian_the_short_way():
+    from meridianatc.atc.follow import Follower
+    follower = Follower({"lat": 0.0, "lon": 179.9, "alt": 0.0}, 100.0)
+
+    x, z = follower._xy(0.0, -179.9)
+    assert x > 0.0
+    assert abs(x) < 25000.0
+
+    lat, lon = follower._latlon(x, z)
+    assert lat == pytest.approx(0.0, abs=1e-6)
+    assert lon == pytest.approx(-179.9, abs=1e-6)
+
+
 # -- a pinned carry reports no speed ----------------------------------------
 
 def test_pinned_carry_reports_zero_speed():
@@ -122,6 +169,65 @@ def test_airborne_interval_unchanged():
                gs=210.0, vs=1000.0, on_ground=False, heading=90.0)
     _, _, alt, *_ = _between(a, b, 10.0, 13.0)
     assert 5400.0 < alt < 5600.0
+
+
+def test_fallback_landing_carries_on_without_the_delay_jump():
+    """The drawn aeroplane is already live-delay seconds down its path when
+    the feed outage begins. Taking the pose's historical timestamp as the
+    integration clock moved it the whole delay again in one tick -- a mile
+    forward at approach speed."""
+    from meridianatc.navdata.build import haversine_nm
+
+    roster = LiveRoster(fallback_after_s=60.0, delay_s=30.0)
+    field = SimpleNamespace(latitude=40.0, longitude=-74.0,
+                            elevation_ft=100.0)
+    west_10nm = -74.0 - 10.0 / (60.0 * math.cos(math.radians(40.0)))
+    _feed(roster, [_flight(lat=40.0, lon=west_10nm, alt=3000.0,
+                           gs=120.0, track=90.0, t=1000.0)], 1001.0)
+    before = roster.seen(1060.9, field)[0]
+    after = roster.seen(1061.1, field)[0]
+    jumped_nm = haversine_nm(before.latitude, before.longitude,
+                             after.latitude, after.longitude)
+    # Two tenths of a second at 120 kt is seven thousandths of a mile,
+    # not the whole thirty-second display delay again.
+    assert jumped_nm < 0.05
+
+
+def test_fallback_landing_turns_its_track_with_the_heading():
+    """Once the fallback steers the arrival at the field, heading and track
+    are the same again: leaving the feed's original track on the pose makes
+    every renderer extrapolate along the old line."""
+    roster = LiveRoster(fallback_after_s=60.0, delay_s=30.0)
+    field = SimpleNamespace(latitude=40.0, longitude=-74.0,
+                            elevation_ft=100.0)
+    west_10nm = -74.0 - 10.0 / (60.0 * math.cos(math.radians(40.0)))
+    _feed(roster, [_flight(lat=39.95, lon=west_10nm, alt=3000.0,
+                           gs=120.0, track=90.0, t=1000.0)], 1001.0)
+    roster.seen(1061.1, field)
+    one = roster.seen(1062.1, field)[0]
+    assert one.heading != pytest.approx(90.0, abs=1.0)
+    assert one.track == pytest.approx(one.heading, abs=0.2)
+
+
+def test_fallback_landing_survives_until_the_returning_feed_is_visible():
+    """A feed that returns has no thirty seconds of history yet. Dropping
+    the fallback copy at the first new report makes the arrival vanish for
+    the whole display delay even though nothing drawable has replaced it."""
+    roster = LiveRoster(fallback_after_s=60.0, delay_s=30.0)
+    field = SimpleNamespace(latitude=40.0, longitude=-74.0,
+                            elevation_ft=100.0)
+    west_10nm = -74.0 - 10.0 / (60.0 * math.cos(math.radians(40.0)))
+    _feed(roster, [_flight(lat=40.0, lon=west_10nm, alt=3000.0,
+                           gs=120.0, track=90.0, t=1000.0)], 1001.0)
+    assert roster.seen(1061.1, field)
+    _feed(roster, [_flight(lat=40.0, lon=-74.05, alt=500.0,
+                           gs=120.0, track=90.0, t=1100.0)], 1100.0)
+    assert roster.seen(1101.0, field), \
+        "the fallback was dropped before the delayed feed could be drawn"
+    visible = roster.seen(1130.1, field)
+    assert len(visible) == 1
+    assert not visible[0].landed_by_us
+    assert "abc123" not in roster.carried
 
 
 # -- adoption stays on this field -------------------------------------------
@@ -187,6 +293,49 @@ def test_mass_unadoption_is_not_staggered():
         "staggering the handbacks leaves adopted traffic on stale positions"
 
 
+def test_two_live_airframes_cannot_work_one_callsign():
+    """Duplicate transponders happen in real feeds. Two hexes with one
+    callsign are not two aircraft ATC can work: the nearer report is the
+    strip, and the other is not admitted."""
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.0, longitude=-74.0, elevation_ft=13.0,
+        stations={}, thresholds={}, surfaces={}, weather=None)
+    injector.live_managed = False
+    injector.user = SimpleNamespace(has_position=True)
+    injector.flights = []
+    injector.statics = []
+    injector._materialising = []
+    injector._asked_for = []
+    injector._parked_observed = {}
+    injector._rejoin_the_feed = lambda seen, now: list(seen)
+    injector._live_pose = lambda one, now: one
+    injector._is_user = lambda one: False
+    injector._note_parked = lambda *a, **k: None
+    injector._works_here = lambda *a, **k: True
+
+    def strip(one):
+        return SimpleNamespace(
+            observed=True, source="live", done=False,
+            observed_id=one.object_id, written=one.callsign,
+            type_code="", category="", origin="", destination="")
+
+    injector._observed_flight = strip
+    injector._read_observed = lambda *a, **k: None
+    farther = Pose(latitude=40.01, longitude=-74.0, on_ground=False,
+                   altitude_ft=5000.0, callsign="DUP1", object_id=101,
+                   hex="aaa001")
+    nearer = Pose(latitude=40.001, longitude=-74.0, on_ground=False,
+                  altitude_ft=5000.0, callsign="DUP1", object_id=102,
+                  hex="bbb002")
+
+    injector.set_observed([farther, nearer], 1000.0)
+
+    strips = [f.observed_id for f in injector.flights if f.written == "DUP1"]
+    assert strips == [102]
+
+
 # -- the nose swings round onto the stand at a walking pace ------------------
 
 def test_stand_heading_is_rate_limited():
@@ -218,6 +367,107 @@ def test_stand_heading_is_rate_limited():
         last = injector._live_pose(one, 1000.0 + i * 0.5)
     assert abs((last.heading - 200.0 + 180.0) % 360.0 - 180.0) < 2.0
 
+    creeping = Pose(latitude=40.6413, longitude=-73.7781, heading=110.0,
+                    track=110.0, on_ground=True, ground_speed_kt=2.0,
+                    altitude_ft=13.0, callsign="N1")
+    pinned = injector._live_pose(creeping, 1021.0)
+    assert pinned.ground_speed_kt == 0.0, \
+        "a pose pinned to the stand still carried speed for extrapolation"
+
+
+def test_a_slow_move_out_of_a_stand_borrows_the_stands_nose_reference():
+    """The feed's first surface report carries a ground track, not a nose.
+    A few knots directly backwards out of a stand is a pushback, so the
+    stand's parked heading is the only truthful nose reference available."""
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.6413, longitude=-73.7781,
+        elevation_ft=13.0, thresholds={}, surfaces={}, weather=None)
+    injector.ground = SimpleNamespace(
+        to_xy=lambda lat, lon: (0.0, 0.0),
+        to_latlon=lambda x, z: (40.6413, -73.7781),
+        stand_at=lambda x, z: SimpleNamespace(x=0.0, z=0.0, heading=20.0),
+        edges={})
+    injector.navdb = None
+    injector._roll_in = lambda one, now: None
+    injector._live_flew = set()
+    injector.live_snapped = {}
+    injector._stand_turning = {}
+    one = Pose(latitude=40.6413, longitude=-73.7781, heading=200.0,
+               track=200.0, on_ground=True, ground_speed_kt=5.0,
+               altitude_ft=13.0, callsign="N1")
+
+    posed = injector._live_pose(one, 1000.0)
+
+    assert posed.heading == pytest.approx(20.0)
+    assert posed.ground_speed_kt == pytest.approx(5.0)
+
+
+def test_first_contact_reverse_movement_is_a_pushback():
+    """A session can start after the tug is already moving. Even when the
+    first surface report seeds the nose with its ground track, the stand it
+    is reversing out of still identifies the pushback."""
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        latitude=40.6413, longitude=-73.7781, thresholds={})
+    injector.ground = SimpleNamespace(
+        to_xy=lambda lat, lon: (0.0, 0.0),
+        stand_at=lambda x, z: SimpleNamespace(x=0.0, z=0.0, heading=20.0))
+    flight = SimpleNamespace(phase="taxi")
+    one = Pose(latitude=40.6413, longitude=-73.7781,
+               heading=200.0, track=200.0, on_ground=True,
+               ground_speed_kt=5.0)
+    assert injector._observed_phase(flight, one, None) == "pushback"
+
+
+def test_a_pushback_yields_to_the_pilot_in_its_direction_of_travel():
+    """The give-way cone is about the path, not the nose. A live aircraft
+    pushing tail-first otherwise ignores the pilot it is reversing towards
+    and freezes for somebody ahead of its nose instead."""
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.user = SimpleNamespace(
+        has_position=True, on_ground=True, latitude=40.0,
+        longitude=-74.0012, heading=90.0, ground_speed_kt=0.0)
+    flight = SimpleNamespace(
+        on_ground=True, ground_speed_kt=6.0, latitude=40.0,
+        longitude=-74.0, heading=90.0, track=270.0, live_held="",
+        _nose_to_nose_at=0.0)
+
+    assert injector._pilot_ahead(flight, 100.0)
+
+
+def test_roll_in_carries_the_track_toward_the_stand():
+    """The stand roll-in is a movement the pose fixer itself creates. If it
+    changes only the heading, dead-reckoning still follows the feed's old
+    track rather than the path being drawn."""
+    from meridianatc.atc.traffic.core import TrafficInjector
+    injector = TrafficInjector.__new__(TrafficInjector)
+    injector.field = SimpleNamespace(
+        ident="KJFK", latitude=40.0, longitude=-74.0, elevation_ft=13.0)
+    injector.ground = SimpleNamespace(
+        to_xy=lambda lat, lon: ((lon + 74.0) * 111320.0,
+                                (lat - 40.0) * 111320.0),
+        to_latlon=lambda x, z: (40.0 + z / 111320.0,
+                                -74.0 + x / 111320.0))
+    stand = SimpleNamespace(index=1, x=0.0, z=50.0, heading=0.0, radius=20.0)
+    injector._stand_ahead = lambda one: stand
+    injector._live_stands = {}
+    injector._live_moving = set()
+    injector._live_flew = {"abc123"}
+    injector.live_snapped = {}
+    one = Pose(latitude=40.0, longitude=-74.0, heading=210.0, track=220.0,
+               on_ground=True, ground_speed_kt=8.0, altitude_ft=13.0,
+               hex="abc123", callsign="N1", object_id=42)
+
+    posed = injector._roll_in(one, 1000.0)
+
+    assert posed is not None
+    assert posed.heading == pytest.approx(0.0, abs=0.5)
+    assert posed.track == pytest.approx(posed.heading, abs=0.5)
+
 
 # -- runways at the next airport over snap the same --------------------------
 
@@ -244,12 +494,13 @@ def test_neighbour_runway_snapping():
     injector._neighbour_cache = {}
     # Rolling out on 09, a touch left of the line, at the neighbour's.
     one = Pose(latitude=rw_lat - 0.0001, longitude=rw_lon - 0.01,
-               heading=88.0, on_ground=True, ground_speed_kt=80.0,
-               altitude_ft=20.0, callsign="N2")
+               heading=88.0, track=120.0, on_ground=True,
+               ground_speed_kt=80.0, altitude_ft=20.0, callsign="N2")
     posed = injector._live_pose(one, 1000.0)
     assert abs(posed.latitude - rw_lat) < 1e-6, \
         "not pulled onto the neighbour's centreline"
     assert posed.heading == 90.0
+    assert posed.track == pytest.approx(90.0)
     # And nowhere near a runway: the pose is the feed's own.
     far = Pose(latitude=40.0, longitude=-73.0, heading=88.0,
                on_ground=False, ground_speed_kt=200.0, altitude_ft=5000.0,

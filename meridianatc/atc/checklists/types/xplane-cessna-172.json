@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Cessna 172 Skyhawk SP manual checklists (x-plane.com/support/manuals/), mapped onto the standard names. The manual's own words, adapted to the model; checks only where the state publishes the variable.",
   "source": "X-Plane 12 Cessna 172 Skyhawk SP manual, Checklists section",
+  "simulator": "xplane",
   "match": [
     "cessna 172",
     "172s",

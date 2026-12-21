@@ -500,9 +500,9 @@ def _add_ons(title: str, type_code: str = "",
     """The add-on files whose specific fragments name this aircraft, sorted generic -> most specific."""
     title_key = _compact_key(title)
     code_key = _compact_key(type_code)
-    sim = (simulator or "").strip().lower()
-    xplane = sim in ("xplane", "xp", "xp12")
-    msfs = sim in ("msfs", "simconnect", "msfs2024", "msfs2020")
+    sim_key = _compact_key(simulator)
+    xplane = sim_key.startswith(("xplane", "xp"))
+    msfs = sim_key.startswith(("msfs", "simconnect"))
     bad_files: list[Path] = []
     ranked: list[tuple[tuple[int, int, int, int, str], Path]] = []
     for path, bad, matches, vendors, stem, strict_variants, declared_sim in _addon_catalog():
@@ -520,12 +520,13 @@ def _add_ons(title: str, type_code: str = "",
         ]
         if matched_lens:
             stem_key = _compact_key(stem)
+            decl_key = _compact_key(declared_sim)
             sim_match = 1 if (
-                (xplane and (declared_sim in ("xplane", "xp", "xp12") or stem_key.startswith("xplane")))
-                or (msfs and (declared_sim in ("msfs", "simconnect", "msfs2024", "msfs2020") or stem_key.startswith("asobo")))
+                (xplane and (decl_key.startswith(("xplane", "xp")) or stem_key.startswith("xplane")))
+                or (msfs and (decl_key.startswith(("msfs", "simconnect")) or stem_key.startswith("asobo")))
             ) else 0
             vendor_hit = 1 if (vendors and any(vendor in title_key for vendor in vendors)) else 0
-            score = (sim_match, vendor_hit, max(matched_lens), len(matched_lens), path.name)
+            score = (sim_match, max(matched_lens), vendor_hit, len(matched_lens), path.name)
             ranked.append((score, path))
     ranked.sort(key=lambda pair: pair[0])
     return bad_files + [path for _score, path in ranked]

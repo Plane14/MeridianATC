@@ -250,7 +250,7 @@ DATAREFS = {
     # when it has let go -- what an open-ended pushback command knows it
     # is finished by. XP's ground services publish nothing for "a tug is
     # on its way", so pushback_wait is never set here.
-    "pushback_attached": ("sim/aircraft/overflow/pushback_attached", 1),
+    "pushback_attached": ("sim/flightmodel2/misc/tow_in_progress", 1),
     "collective_position": ("sim/cockpit2/engine/actuators/prop_ratio[0]", 100),
     "fuel_selector": ("sim/cockpit2/fuel/fuel_tank_selector", 1),
     # The engine watch's instruments (atc.powerplant): gas-producer/fan
@@ -1880,6 +1880,7 @@ class XPlaneSource:
 
     def pushback_stop(self):
         """Release the X-Plane pushback tug via plugin bridge or command."""
+        self._pushback_asked_at = -1e9
         bridge = getattr(self, "_plugin_bridge", None)
         if (bridge is not None and getattr(bridge, "supports_v2", False)
                 and bridge.send_ground_op("pushback_stop")):

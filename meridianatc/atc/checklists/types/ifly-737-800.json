@@ -1,6 +1,7 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/ifly-737-800.json (Boeing 737-800 (iFly)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC Boeing 737-800 (iFly) checklist set",
+  "simulator": "msfs",
   "match": [
     "737",
     "800",

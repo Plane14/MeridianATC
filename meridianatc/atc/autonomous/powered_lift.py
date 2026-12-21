@@ -114,12 +114,18 @@ class PoweredLiftFlight:
         return time.monotonic() - self.state.stage_entered_at
 
     def _checklist(self, name: str) -> None:
+        request = getattr(self.owner, '_run_checklist_for_phase', None)
+        if request is not None:
+            request(name)
+            return
         done = self.owner.state.checklists_completed
         if name in done:
             return
         runner = getattr(self.crew, "checklists", None)
         active = bool(getattr(self.owner, "_checklist_active", ""))
-        if runner is not None and (runner.waiting or active):
+        hw = getattr(runner, "has_work", None) if runner is not None else None
+        busy = hw if isinstance(hw, bool) else bool(getattr(runner, "waiting", False))
+        if runner is not None and (busy or active):
             deferred = list(getattr(self.owner.state, "checklist_deferred", []))
             if name not in deferred:
                 deferred.append(name)
@@ -128,8 +134,6 @@ class PoweredLiftFlight:
         if runner is not None:
             runner.start(name)
             self.owner._checklist_active = name
-            self.owner._checklist_active_since = time.monotonic()
-            self.owner._checklist_seen_running = False
         done.add(name)
 
     def _checklist_ready(self, name: str) -> bool:

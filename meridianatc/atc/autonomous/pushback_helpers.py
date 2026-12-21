@@ -298,8 +298,9 @@ class PushbackHelpersMixin:
         # that holds the aircraft stationary otherwise stomps the
         # lever to zero. Written here too, because caller ordering
         # decides which write the frame keeps.
-        d.throttle(0.25)
-        self._crank_throttle_cracked = True
+        if not (hasattr(self, "_on_water") and self._on_water(state)):
+            d.throttle(0.25)
+            self._crank_throttle_cracked = True
         # Twins and 3+ engine non-jet aircraft start one engine at a time
         # so starters do not split battery current across multiple engines.
         sequential = count > 1 and (
@@ -354,12 +355,12 @@ class PushbackHelpersMixin:
 
     def _pushback_skippable(self) -> bool:
         """Whether this aeroplane can leave the stand under its own power
-        when no tug ever answers: a light single or twin on a ramp taxis
-        straight out, where an airliner nose-in at a gate cannot. The
-        class comes from the aircraft table; anything heavier stays an
-        error so a real failure is never silently taxied through a
-        building."""
+        when no tug ever answers: a light single or twin (or SF50 VLJ) on a
+        ramp taxis straight out, where an airliner nose-in at a gate cannot."""
         from .. import aircraft_class as ac
+        tcode = str(getattr(getattr(self, "state", None), "aircraft_type", "") or "").upper()
+        if tcode == "SF50":
+            return True
         return getattr(self, "_aircraft_class", "airliner") in (
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
             ac.HELICOPTER)
@@ -378,6 +379,8 @@ class PushbackHelpersMixin:
         nose-in mark, a gate, or a missing layout still uses the tug
         path.
         """
+        if hasattr(self, "_on_water") and self._on_water(state):
+            return True
         if not self._pushback_skippable():
             return False
         lat = getattr(state, "latitude", None)
@@ -440,7 +443,8 @@ class PushbackHelpersMixin:
             # rule: without the castering pivot a turn that large is as
             # likely to be a nose-in mark as a way out.
             from .. import tailwheel
-            limit = 150.0 if tailwheel.is_castoring(state) else 75.0
+            limit = (150.0 if (tailwheel.is_castoring(state)
+                               or tailwheel.is_tailwheel(state)) else 75.0)
             return turn <= limit
         except Exception:
             log.debug("could not decide a power-out departure", exc_info=True)
@@ -508,8 +512,21 @@ class PushbackHelpersMixin:
                 layout, float(lat), float(lon), runway, lines)
             points = list(getattr(plan, "points", ()) or ())
             if plan is None or len(points) < 2:
+                self.session.pushback_direction = "straight"
+                self.session.pushback_target_heading = -1.0
                 return
             end_lat, end_lon = points[1]
+            # When not parked on a marked stand, points[1] ahead of the nose
+            # indicates a pull-through/ramp rather than a nose-in gate.
+            if (getattr(plan, "stand", None) is None and heading is not None):
+                brg = bearing_deg(float(lat), float(lon), end_lat, end_lon)
+                diff = abs(((brg - float(heading) + 540.0) % 360.0) - 180.0)
+                if diff <= 75.0:
+                    s.push_direction = "straight"
+                    s.push_target_heading = float(heading) % 360.0
+                    self.session.pushback_direction = "straight"
+                    self.session.pushback_target_heading = s.push_target_heading
+                    return
             s.push_end_lat = float(end_lat)
             s.push_end_lon = float(end_lon)
             s.push_distance_m = max(
@@ -553,7 +570,8 @@ class PushbackHelpersMixin:
         s = self.state
         lat = getattr(state, "latitude", None)
         lon = getattr(state, "longitude", None)
-        if lat is None or lon is None or not s.push_start_lat:
+        if (lat is None or lon is None or s.push_start_lat is None
+                or (s.push_start_lat == 0.0 and s.push_start_lon == 0.0)):
             return False
         try:
             from ...navdata.build import haversine_nm
@@ -577,7 +595,7 @@ class PushbackHelpersMixin:
                     and s.push_target_heading >= 0.0 and heading is not None:
                 error = abs(((s.push_target_heading - float(heading) + 540.0)
                             % 360.0) - 180.0)
-                return error <= 25.0 or travelled >= planned * 1.15
+                return error <= 35.0 or (error <= 60.0 and travelled >= planned * 1.35)
             return True
         except Exception:
             log.debug("could not measure pushback completion", exc_info=True)
@@ -620,7 +638,7 @@ class PushbackHelpersMixin:
                 if started:
                     log.info("autonomous pushback: simulator tug %s",
                              direction)
-                    return
+                return
             except Exception as e:
                 log.debug("simulator pushback failed: %s", e)
         if self.director.pushback(direction=direction, heading=heading):

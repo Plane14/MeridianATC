@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 from meridianatc.atc.autonomous import AutonomousFlight, AutonomousPhase
+from meridianatc.atc.session import Phase
 
 
 def _fo(**session_values):
@@ -57,3 +59,21 @@ def test_the_shortcut_remainder_still_cannot_be_delegated():
     fo = _fo()
     fo.state.direct_fix = "NEXUS"
     assert not fo._sim_ai_wanted(SimpleNamespace())
+
+
+def test_delegated_cruise_and_descent_still_request_their_checklists():
+    fo = _fo(phase=Phase.ENROUTE)
+    fo._run_checklist_for_phase = Mock()
+    fo._distance_to_destination_nm = lambda _state: 100.0
+    fo._plan_tod = Mock()
+    fo._emit = Mock()
+    fo.state.tod_nm = 20.0
+    state = SimpleNamespace(
+        altitude_ft=10000.0, altitude_agl_ft=4000.0)
+
+    fo._delegate_mission(state, 10.0)
+    fo.state.phase = AutonomousPhase.DESCENT
+    fo._delegate_mission(state, 11.0)
+
+    assert fo._run_checklist_for_phase.call_args_list == [
+        call("cruise"), call("descent")]

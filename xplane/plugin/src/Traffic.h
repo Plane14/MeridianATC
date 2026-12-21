@@ -10,6 +10,7 @@
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace Meridian {
@@ -22,6 +23,8 @@ inline double Delta(double from, double to) { return Wrap(to - from + 180.0) - 1
 struct AircraftState {
     std::string id, type, op, livery, reg, squawk;
     double lat = 0, lon = 0, alt = 0, hdg = 0, pitch = 0, roll = 0, gs = 0, vs = 0;
+    double track = 0;
+    bool hasTrack = false;
     double gear = 1, flaps = 0, spoilers = -1;
     bool ground = false, taxi = false, land = false, beacon = true, strobe = false, nav = true;
 };
@@ -452,6 +455,10 @@ inline Packet Parse(const std::string& wire, bool reassembled = false) {
         s.lat = Number(a, "lat", -90, 90); s.lon = Number(a, "lon", -180, 180);
         s.alt = Number(a, "alt_ft", -2000, 100000);
         s.hdg = Wrap(Number(a, "hdg", -360, 360));
+        if (a.contains("trk")) {
+            s.track = Wrap(Number(a, "trk", -360, 360));
+            s.hasTrack = true;
+        }
         s.pitch = Number(a, "pitch", -90, 90); s.roll = Number(a, "roll", -180, 180);
         s.gs = Number(a, "gs_kt", 0, 2000); s.vs = Number(a, "vs_fpm", -30000, 30000);
         s.ground = a.at("gnd").get<bool>();
@@ -530,23 +537,29 @@ public:
 };
 
 inline AircraftState Project(AircraftState s, double seconds,
-                             double gsRate = 0, double hdgRate = 0) {
+                             double gsRate = 0, double hdgRate = 0,
+                             double trackRate = 0) {
     double travel = s.gs * seconds, heading = s.hdg;
+    double course = s.hasTrack ? s.track : s.hdg;
     if (gsRate < 0 && s.gs + gsRate * seconds < 0) {
         double stop = -s.gs / gsRate;
         travel = s.gs * stop + 0.5 * gsRate * stop * stop;
     } else {
         travel += 0.5 * gsRate * seconds * seconds;
     }
-    if (hdgRate != 0) heading += hdgRate * (1.0 - std::exp(-seconds));
+    const double turnBlend = 1.0 - std::exp(-seconds);
+    heading += hdgRate * turnBlend;
+    if (s.hasTrack) course += trackRate * turnBlend;
+    else course = heading;
     double angular = travel * 1852.0 / 3600.0 / 6371000.0;
-    double lat = s.lat * Pi / 180, lon = s.lon * Pi / 180, hdg = heading * Pi / 180;
+    double lat = s.lat * Pi / 180, lon = s.lon * Pi / 180, bearing = course * Pi / 180;
     double nextLat = std::asin(std::clamp(std::sin(lat) * std::cos(angular) +
-                          std::cos(lat) * std::sin(angular) * std::cos(hdg), -1.0, 1.0));
-    lon += std::atan2(std::sin(hdg) * std::sin(angular) * std::cos(lat),
+                          std::cos(lat) * std::sin(angular) * std::cos(bearing), -1.0, 1.0));
+    lon += std::atan2(std::sin(bearing) * std::sin(angular) * std::cos(lat),
                      std::cos(angular) - std::sin(lat) * std::sin(nextLat));
     s.lat = nextLat * 180 / Pi; s.lon = Delta(0, lon * 180 / Pi);
     s.hdg = Wrap(heading);
+    if (s.hasTrack) s.track = Wrap(course);
     if (!s.ground) s.alt += s.vs * seconds / 60;
     return s;
 }
@@ -560,23 +573,26 @@ public:
         else samples.emplace_back(now, s);
         while (samples.size() > 64 || (samples.size() > 2 && now - samples[1].first > 4)) samples.pop_front();
     }
-    std::pair<double, double> Trend() const {
-        if (samples.size() < 2) return {0, 0};
+    std::tuple<double, double, double> Trend() const {
+        if (samples.size() < 2) return {0, 0, 0};
         const auto& [t0, a] = *(samples.end() - 2);
         const auto& [t1, b] = samples.back();
         double dt = t1 - t0;
-        if (dt <= 0.05 || dt > 5.0) return {0, 0};
+        if (dt <= 0.05 || dt > 5.0) return {0, 0, 0};
+        const double trackRate = (a.hasTrack && b.hasTrack)
+            ? std::clamp(Delta(a.track, b.track) / dt, -45.0, 45.0) : 0.0;
         return {std::clamp((b.gs - a.gs) / dt, -25.0, 25.0),
-                std::clamp(Delta(a.hdg, b.hdg) / dt, -45.0, 45.0)};
+                std::clamp(Delta(a.hdg, b.hdg) / dt, -45.0, 45.0),
+                trackRate};
     }
     AircraftState Sample(double now) const {
         double renderAt = now - .2;
         const auto& [currentAt, current] = samples.back();
         if (renderAt >= currentAt) {
-            const auto& [gsRate, hdgRate] = Trend();
+            const auto [gsRate, hdgRate, trackRate] = Trend();
             double cap = current.ground ? 1.0 : 2.0;
             return Project(current, std::clamp(renderAt - currentAt, 0.0, cap),
-                           gsRate, hdgRate);
+                           gsRate, hdgRate, trackRate);
         }
         if (renderAt <= samples.front().first) return samples.front().second;
         auto next = std::upper_bound(samples.begin(), samples.end(), renderAt,
@@ -589,6 +605,8 @@ public:
         s.lon = Delta(0, previous.lon + Delta(previous.lon, target.lon) * f);
         s.alt = previous.alt + (target.alt - previous.alt) * f;
         s.hdg = Wrap(previous.hdg + Delta(previous.hdg, target.hdg) * f);
+        if (previous.hasTrack && target.hasTrack)
+            s.track = Wrap(previous.track + Delta(previous.track, target.track) * f);
         s.pitch = previous.pitch + (target.pitch - previous.pitch) * f;
         s.roll = previous.roll + Delta(previous.roll, target.roll) * f;
         return s;

@@ -221,34 +221,28 @@ class LoopMixin:
         # The threshold is under a knot: a tug walks the aeroplane, and two
         # knots is faster than the push ever gets.
         if self.state.phase == AutonomousPhase.PUSHBACK:
-            moving = (state.ground_speed_kt or 0.0) > 0.8
-            if not moving and getattr(self.state, "push_start_lat", None):
-                # The plane-path override a plugin push travels under
-                # does not always read as ground speed -- the position
-                # is written, not integrated. Motion then is the position
-                # changing across ticks, never the displacement from the
-                # stand: a parked aeroplane keeps its displacement
-                # forever, and read that way it never stops moving.
+            on_gnd = bool(getattr(state, "on_ground", True))
+            moving = on_gnd and (state.ground_speed_kt or 0.0) > 0.8
+            lat_raw = getattr(state, "latitude", None)
+            lon_raw = getattr(state, "longitude", None)
+            if on_gnd and lat_raw is not None and lon_raw is not None:
                 try:
                     from ...navdata.build import haversine_nm
-                    lat = float(getattr(state, "latitude", 0.0) or 0.0)
-                    lon = float(getattr(state, "longitude", 0.0) or 0.0)
+                    lat = float(lat_raw)
+                    lon = float(lon_raw)
                     prev_lat = getattr(self.state, "push_prev_lat", None)
                     prev_lon = getattr(self.state, "push_prev_lon", None)
                     prev_at = float(getattr(self.state, "push_prev_at", 0.0) or 0.0)
-                    rate = 0.0
-                    if prev_lat is not None and now > prev_at:
+                    if not moving and prev_lat is not None and now > prev_at:
                         rate = haversine_nm(
                             prev_lat, prev_lon, lat, lon,
                         ) * 1852.0 / (now - prev_at)
+                        moving = rate > 0.4
                     self.state.push_prev_lat = lat
                     self.state.push_prev_lon = lon
                     self.state.push_prev_at = now
-                    # 0.4 m/s is the same 0.8 kt the ground-speed test
-                    # uses; idle creep is a tenth of that.
-                    moving = rate > 0.4
                 except Exception:
-                    moving = False
+                    pass
             if moving:
                 if not self.state.moved_since_push:
                     self.state.push_moved_at = now
@@ -560,12 +554,14 @@ class LoopMixin:
                 and self.state.phase != AutonomousPhase.DESCENT:
             self._transition(AutonomousPhase.DESCENT)
             return
-        if self.session.phase == Phase.APPROACH:
+        if self.session.phase in (Phase.APPROACH, Phase.LANDING):
             self._transition(AutonomousPhase.APPROACH)
             return
         if self.state.emergency_descent:
             self._transition(AutonomousPhase.DESCENT)
             return
+        if self.state.phase in (AutonomousPhase.CRUISE, AutonomousPhase.DESCENT):
+            self._run_checklist_for_phase(self.state.phase.value)
         if self.state.phase == AutonomousPhase.CLIMB:
             target = self._altitude_target(state)
             if target and abs((state.altitude_ft or 0.0) - target) < 200:

@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Beechcraft King Air C90B manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Beechcraft King Air C90B manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "king air c90",
     "c90b"

@@ -50,7 +50,8 @@ class WeatherAvoidMixin:
             return
         from ...weather.enroute import avoidance_plan
 
-        course = float(flight.track or flight.heading or 0.0)
+        track = getattr(flight, "track", None)
+        course = float(flight.heading if track is None else track)
         plan = avoidance_plan(cells, flight.latitude, flight.longitude,
                               course, flight.altitude_ft)
         if not plan.threatening:

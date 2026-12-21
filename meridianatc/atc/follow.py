@@ -250,6 +250,7 @@ class _Sample:
     z: float
     alt: float
     heading: float
+    track: float           # course over the ground; the nose is heading
     gs: float              # knots
     vs: float              # feet a minute
     on_ground: bool
@@ -260,7 +261,8 @@ class _Sample:
     route: _Route | None = None
     face: float | None = None
     start: float = 0.0     # how far along its route the model is
-    omega: float = 0.0     # degrees a second
+    omega: float = 0.0     # heading degrees a second
+    track_omega: float = 0.0
     accel: float = 0.0     # metres a second squared
     extra: dict = field(default_factory=dict)
 
@@ -286,12 +288,14 @@ class Follower:
     # -- the local plane ---------------------------------------------------
 
     def _xy(self, lat: float, lon: float) -> tuple[float, float]:
-        return (math.radians(lon - self.lon0) * EARTH_M * self._cos,
+        east = (lon - self.lon0 + 180.0) % 360.0 - 180.0
+        return (math.radians(east) * EARTH_M * self._cos,
                 math.radians(lat - self.lat0) * EARTH_M)
 
     def _latlon(self, x: float, z: float) -> tuple[float, float]:
+        lon = self.lon0 + math.degrees(x / (EARTH_M * self._cos))
         return (self.lat0 + math.degrees(z / EARTH_M),
-                self.lon0 + math.degrees(x / (EARTH_M * self._cos)))
+                (lon + 540.0) % 360.0 - 180.0)
 
     # -- ticks ---------------------------------------------------------------
 
@@ -302,9 +306,11 @@ class Follower:
         if previous is not None and t <= previous.t:
             return
         x, z = self._xy(float(motion["lat"]), float(motion["lon"]))
+        heading = float(motion.get("heading", 0.0)) % 360.0
         sample = _Sample(
             t=t, x=x, z=z, alt=float(motion.get("alt", 0.0)),
-            heading=float(motion.get("heading", 0.0)) % 360.0,
+            heading=heading,
+            track=float(motion.get("track", heading)) % 360.0,
             gs=max(0.0, float(motion.get("gs", 0.0))),
             vs=float(motion.get("vs", 0.0)),
             on_ground=bool(motion.get("on_ground", True)),
@@ -332,6 +338,8 @@ class Follower:
                      else TURN_MAX_AIR_DEG_S)
             sample.omega = max(-limit, min(limit, _wrap(
                 sample.heading - previous.heading) / gap))
+            sample.track_omega = max(-limit, min(limit, _wrap(
+                sample.track - previous.track) / gap))
             sample.accel = max(-3.0, min(3.0, (sample.gs - previous.gs)
                                          * KT_MS / gap))
         if previous is None or self._last_now is None:
@@ -378,15 +386,16 @@ class Follower:
             return x, z, s.alt, heading, speed / KT_MS, 0.0
         turn = s.omega * dt
         heading = (s.heading + turn) % 360.0
-        mean = math.radians(s.heading + turn / 2.0)
-        half = math.radians(turn) / 2.0
+        course_turn = s.track_omega * dt
+        mean = math.radians(s.track + course_turn / 2.0)
+        half = math.radians(course_turn) / 2.0
         chord = distance * (math.sin(half) / half if abs(half) > 1e-6 else 1.0)
         x = s.x + chord * math.sin(mean)
         z = s.z + chord * math.cos(mean)
         alt = s.alt if s.on_ground else s.alt + s.vs / 60.0 * dt
         if not s.on_ground and s.vs < 0.0:
             alt = max(alt, s.surface)
-        return x, z, alt, heading, speed / KT_MS, s.omega
+        return x, z, alt, heading, speed / KT_MS, s.track_omega
 
     def _raw(self, now: float):
         s = self._sample

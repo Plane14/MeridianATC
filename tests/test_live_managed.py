@@ -136,6 +136,21 @@ def test_a_live_arrival_on_final_is_adopted_into_the_model():
     assert flight.next_at == pytest.approx(101.0)
 
 
+def test_adoption_infers_the_crab_heading_from_track_and_wind():
+    """ADS-B reports ground track, not the nose. Treating that track as the
+    airborne heading makes the model drift downwind immediately after
+    adoption; subtracting the wind vector recovers the heading that was
+    actually making the observed track."""
+    injector = _injector(_final_distance=Mock(return_value=6.0))
+    injector.field.weather = SimpleNamespace(wind_dir=90.0, wind_kt=20.0)
+    flight = _flight()
+    one = _seen(heading=0.0, track=0.0, ground_speed_kt=130.0)
+    assert injector._adopt_live(flight, one, 100.0)
+    assert 5.0 < flight.heading < 15.0
+    assert flight.track == pytest.approx(0.0)
+    assert flight.air_speed_kt == pytest.approx((130.0 ** 2 + 20.0 ** 2) ** 0.5)
+
+
 def test_a_live_arrival_not_yet_lined_up_joins_inbound():
     from meridianatc.navdata.build import haversine_nm
     injector = _injector()
@@ -288,6 +303,23 @@ def test_a_taxiing_departure_is_adopted_for_the_tower_to_plan():
     assert flight.on_layout is True
     # The real route's destination is kept, not made up.
     assert flight.destination == "EGLL"
+
+
+def test_adoption_keeps_the_feeds_ground_track():
+    """A live aircraft adopted mid-pushback is still moving tail-first.
+    Carrying only its nose into the model loses the one fact the renderer
+    needs to extrapolate the first adoption ticks in the right direction."""
+    ground = Mock()
+    ground.to_xy.return_value = (10.0, 20.0)
+    ground.stand_at.return_value = SimpleNamespace(index=11)
+    injector = _injector(ground=ground)
+    flight = _flight(origin="EBBR", destination="EGLL", on_ground=True,
+                     arriving=False)
+    one = _seen(on_ground=True, ground_speed_kt=5.0,
+                vertical_speed_fpm=0.0, heading=90.0, track=270.0,
+                origin="EBBR", destination="EGLL")
+    assert injector._adopt_live(flight, one, 100.0)
+    assert flight.track == pytest.approx(270.0)
 
 
 def test_a_departure_without_a_route_is_given_one():

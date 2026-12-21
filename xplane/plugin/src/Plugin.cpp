@@ -240,8 +240,12 @@ float Poll(float, float, int, void*) {
             if (userAircraftReady) renderer.ClearNative(config);
             else renderer.ReleaseNativeForReload();
         }
+        static double disconnectedSince = 0.0;
         if (!session.Connected(now)) {
-            PushbackStop();
+            if (disconnectedSince == 0.0) disconnectedSince = now;
+            if (now - disconnectedSince >= 3.0) PushbackStop();
+        } else {
+            disconnectedSince = 0.0;
         }
         if (userAircraftReady) renderer.MaintainNative();
 

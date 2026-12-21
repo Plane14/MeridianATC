@@ -59,3 +59,32 @@ def test_lookup_retry_after_extends_the_flightbook_rest():
         clock=lambda: 1000.0)
     assert book._ask_aircraft("abc123") is None
     assert book._busy_until == 1150.0
+
+
+def test_parse_keeps_the_reported_nose_heading_separate_from_track():
+    payload = {
+        "now": 1000.0,
+        "ac": [{"hex": "abc123", "lat": 40.6, "lon": -73.7,
+                "flight": "CPA830", "t": "B77W", "r": "B-KPQ",
+                "alt_baro": 5000, "gs": 180, "track": 90.0,
+                "true_heading": 82.0}],
+    }
+
+    one = adsb.parse(payload)[0]
+
+    assert one.track == 90.0
+    assert one.heading == 82.0
+
+
+def test_parse_uses_the_receivers_calculated_track_when_none_is_sent():
+    payload = {
+        "now": 1000.0,
+        "ac": [{"hex": "abc124", "lat": 40.6, "lon": -73.7,
+                "flight": "CPA831", "t": "B77W", "alt_baro": 5000,
+                "gs": 180, "calc_track": 94.0, "true_heading": 82.0}],
+    }
+
+    one = adsb.parse(payload)[0]
+
+    assert one.track == 94.0
+    assert one.heading == 82.0

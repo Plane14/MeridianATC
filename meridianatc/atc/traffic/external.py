@@ -6,6 +6,7 @@ from ._shared import (
     TAXIING_KT,
     decision,
     haversine_nm,
+    livemod,
 )
 
 
@@ -136,6 +137,19 @@ class ExternalTrafficMixin:
         wanted.sort(key=lambda one: haversine_nm(
             self.field.latitude, self.field.longitude,
             one.latitude, one.longitude))
+        # A callsign is one aeroplane on a frequency. Feeds occasionally
+        # carry the same ident on two addresses; nearest first, keep one.
+        deduped = []
+        live_callsigns = set()
+        for one in wanted:
+            if getattr(one, "source", "") == "live":
+                written = livemod.written_callsign(one).upper()
+                if written:
+                    if written in live_callsigns:
+                        continue
+                    live_callsigns.add(written)
+            deduped.append(one)
+        wanted = deduped
 
         # OBSERVED_LIMIT is the budget for what the simulator reports;
         # the live aeroplanes have a budget of their own

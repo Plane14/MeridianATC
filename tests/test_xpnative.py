@@ -142,6 +142,21 @@ def test_roster_and_control_writes(plugin, link):
     assert not link.has("DLH4AB") and link.count == 0
 
 
+def test_roster_carries_the_actual_pushback_track(plugin, link):
+    """A pushback is rarely exactly reciprocal to the nose once it turns
+    off the stand. The roster must use the motion model's measured track,
+    not a second guess made by adding 180 degrees to the heading."""
+    pushing = npos("PUSH01", type="A320")
+    pushing.update(on_ground=True, heading=90.0, track=210.0,
+                   intent="pushing back", ground_speed_kt=5.0,
+                   vertical_rate_fpm=0.0, altitude_ft=100.0)
+    link.sync([pushing])
+    eventually(lambda: rosters(plugin))
+    entry = next(a for a in rosters(plugin)[-1]["ac"] if a["id"] == "PUSH01")
+    assert entry["hdg"] == 90.0
+    assert entry["trk"] == 210.0
+
+
 def test_slot_cap_and_over_cap_failure(plugin, link):
     many = [npos(f"CALL{i:02d}", type="C172") for i in range(25)]
     link.sync(many)
@@ -256,6 +271,46 @@ def test_pilot_laws_hold_and_steer():
     assert writes["sim/multiplayer/controls/yoke_roll_ratio[1]"] > 0
     # Far below the demand: some pitch-up demand in the lever.
     assert writes["sim/multiplayer/controls/gear_request[1]"] == 0.0
+
+
+def test_pilot_flies_the_target_track_not_the_nose():
+    """In a crosswind the demanded course is the motion's track. Comparing
+    the nose's heading with the measured ground track instead leaves the
+    bank loop blind to the drift it exists to correct."""
+    pilot = NativePilot("A320")
+    target = dict(position(motion={"lat": 48.1, "lon": 11.7,
+                                   "alt": 12000, "heading": 0,
+                                   "track": 30, "gs": 250, "vs": 0,
+                                   "on_ground": False}), _slot=1)
+    measured = {"lat": 48.1, "lon": 11.7, "ele": 3657.6,
+                "psi": 0.0, "phi": 0.0,
+                "v_x": 0.0, "v_y": 0.0, "v_z": -50.0}
+    writes = pilot.update(target, measured, 1.0)
+    assert writes["sim/multiplayer/controls/yoke_roll_ratio[1]"] > 0
+
+
+def test_positions_only_feedback_refreshes_the_estimated_track():
+    """Velocity datarefs can drop out while positions keep arriving. The
+    lateral law must not keep steering with the last cartesian track."""
+    pilot = NativePilot("A320")
+    target = dict(position(motion={"lat": 48.1, "lon": 11.7,
+                                   "alt": 12000, "heading": 0,
+                                   "track": 0, "gs": 100, "vs": 0,
+                                   "on_ground": False}), _slot=1)
+    first = {"lat": 48.1, "lon": 11.7, "ele": 3657.6,
+             "psi": 90.0, "phi": 0.0,
+             "v_x": 50.0, "v_y": 0.0, "v_z": 0.0}
+    pilot.update(target, first, 1.0)
+    assert abs((pilot._est_track - 90.0 + 180.0) % 360.0 - 180.0) < 1.0
+
+    lat = 48.1
+    for index in range(4):
+        lat += 50.0 / 111320.0     # still moving due north
+        measured = {"lat": lat, "lon": 11.7, "ele": 3657.6,
+                    "psi": 90.0, "phi": 0.0}
+        pilot.update(target, measured, 2.0 + index)
+
+    assert abs((pilot._est_track - 0.0 + 180.0) % 360.0 - 180.0) < 10.0
 
 
 def test_pilot_closed_loop_altitude():

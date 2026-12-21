@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Grumman F-14 Tomcat manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Grumman F-14 manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "f-14",
     "tomcat"

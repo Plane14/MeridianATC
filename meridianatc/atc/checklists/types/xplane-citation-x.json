@@ -1,6 +1,7 @@
 {
   "_comment": "X-Plane 12 Cessna Citation X manual checklists (x-plane.com/support/manuals/), mapped onto the standard names.",
   "source": "X-Plane 12 Cessna Citation X manual, checklists section",
+  "simulator": "xplane",
   "match": [
     "cessna citation x"
   ],

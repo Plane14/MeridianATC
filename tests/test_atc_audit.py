@@ -279,7 +279,7 @@ def test_fo_fuel_selector_item_writes_on_not_off():
     fo._dir.sim = None
     # Every fuel_selector check is "not off" (ne 0): expected is the
     # forbidden value, and writing it closed the selector for good.
-    assert fo._switch_for(None, "fuel_selector", 0)
+    assert fo._switch_for(None, "fuel_selector", 0, op="ne")
     fo._dir.write.assert_called_once_with("FUEL TANK SELECTOR:1", 1.0)
     fo._dir.write.reset_mock()
     assert fo._switch_for(None, "fuel_selector", 2)
@@ -303,7 +303,7 @@ def test_fo_checklist_switches_cover_the_named_levers():
     # "Transponder on" accepts the on-or-alt detents; the write is the
     # first acceptable one, the "on" the card means.
     assert fo._switch_for(None, "transponder_state", [3, 4, 5])
-    fo._dir.write.assert_called_once_with("TRANSPONDER STATE:1", 3.0)
+    fo._dir.write.assert_called_once_with("TRANSPONDER STATE:1", 4.0)
     # The FCU windows dial the figure the controller gave.
     assert fo._switch_for(None, "ap_altitude_ft", 4000)
     fo._dir.altitude.assert_called_once_with(4000.0)

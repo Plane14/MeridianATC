@@ -353,8 +353,13 @@ class GsxState:
 
     @property
     def being_pushed(self) -> bool:
-        """On the tug right now, so not able to taxi."""
+        """On the tug (or requested) right now, so not able to taxi."""
         return self.pushback in (REQUESTED, RUNNING)
+
+    @property
+    def tug_attached(self) -> bool:
+        """Physically connected to the tug (RUNNING, not merely REQUESTED)."""
+        return self.pushback == RUNNING
 
     @property
     def pushback_done(self) -> bool:
@@ -369,6 +374,13 @@ class GsxState:
     def being_serviced(self) -> bool:
         """A service is running that would stop the aeroplane moving."""
         return any(value == RUNNING for value in
+                   (self.boarding, self.deboarding, self.refuelling,
+                    self.catering, self.deicing))
+
+    @property
+    def service_active(self) -> bool:
+        """A service is requested or running (truck approaching or docked)."""
+        return any(value in (REQUESTED, RUNNING) for value in
                    (self.boarding, self.deboarding, self.refuelling,
                     self.catering, self.deicing))
 
@@ -460,6 +472,8 @@ def from_aircraft(state) -> GsxState:
     it needs nothing installed and works with any ground handling add-on.
     """
     if state is None or not getattr(state, "on_ground", False):
+        return GsxState()
+    if int(getattr(state, "surface_type", -1) or -1) == 2:
         return GsxState()
 
     speed = abs(float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
@@ -640,6 +654,7 @@ class GsxLink:
             return ""
         service = ("pushback_" + direction
                    if direction in ("nose_left", "nose_right") else "pushback")
+        self._last_push_heading = heading
         if self.request(service, now):
             return "calling the tug through GSX"
         return self._sim_pushback(direction=direction, heading=heading)
@@ -717,7 +732,8 @@ class GsxLink:
         if service == "pushback" or service.startswith("pushback_"):
             direction = (service.removeprefix("pushback_")
                          if service.startswith("pushback_") else "straight")
-            self._notice = self._sim_pushback(direction=direction) or (
+            heading = getattr(self, "_last_push_heading", None)
+            self._notice = self._sim_pushback(direction=direction, heading=heading) or (
                 "GSX has no pushback at this stand")
             return
         self._notice = (f"GSX has no {service.replace('_', ' ')} "

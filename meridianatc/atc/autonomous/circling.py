@@ -831,7 +831,7 @@ class CirclingMixin:
         # flight path itself is inside every number. Missing cards are not
         # debts; genuinely unfinished ones are.
         if 0.0 < agl < 1000.0 \
-                and self.state.configured == "flaps_final" \
+                and self.state.configured in ("flaps_final", "flaps_landing", "flaps_full") \
                 and not self._checklist_ready("before_landing"):
             return self._mark_go_around(
                 "before-landing checklist incomplete below a thousand")
@@ -1074,6 +1074,8 @@ class CirclingMixin:
         if self.state.phase == AutonomousPhase.LANDING:
             self._transition(AutonomousPhase.APPROACH)
         self._goto_sub("go_around")
+        self._reset_approach_checklists()
+        self._flaps_owed = None
         d = self.director
         # A fresh TO/GA press: the same one-shot events the takeoff roll
         # fired have to be allowed to fire again.

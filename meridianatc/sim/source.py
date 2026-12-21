@@ -30,6 +30,7 @@ from typing import Protocol
 
 from .capabilities import capabilities as sim_capabilities
 from .models import MSFS_ALIASES, msfs_model_key
+from .msfs_pushback import MsfsPushback
 from .serial import serialize
 from .state import AircraftState, floats_said, normalize_angle
 
@@ -902,6 +903,12 @@ class SimConnectSource:
         ("PUSHBACK_AVAILABLE", "pushback_available", "bool", "slow"),
         ("PUSHBACK_WAIT", "pushback_wait", "bool", "slow"),
         ("PUSHBACK_ATTACHED", "pushback_attached", "bool", "slow"),
+        # Straight/left/right while the stock pushback is active, 3 when
+        # it is off. This is the positive evidence that lets the guided
+        # tug heading stop before a correction would retrigger a cancelled
+        # push; it is fast because a half-second-old answer is what the
+        # steering loop closes on.
+        ("PUSHBACK_STATE", "pushback_state", "int", "fast"),
         # The rest of the cockpit the checklists name (the same fields
         # the X-Plane source fills from datarefs): keys and switches
         # per engine first, gauges, doors, brakes, de-ice, the APU,
@@ -1010,11 +1017,13 @@ class SimConnectSource:
         # round trip, and tuning a radio should not pay for one.
         self._events: dict[bytes, object] = {}
         # When the pushback toggle was last sent: the event is a toggle,
-        # so a second press while the first tug is still on its way sends
-        # the tug home rather than hurry it up.
+        # so a second press while the first push is still active sends it
+        # home rather than hurry it up.
         self._push_sent_at = float("-inf")
-        # "tug" for the directional KEY_TUG_* push, "toggle" for the stock
-        # straight push; the two are released differently.
+        # "guided" for a stock push steered through KEY_TUG_HEADING,
+        # "toggle" for the unguided stock push. The mode is ownership
+        # bookkeeping, not a claim that GSX or another integration uses the
+        # same mechanism.
         self._push_mode = ""
         # The two tiers, split once rather than on every read. _slow_all
         # is the slow tier whole; _slow is it trimmed to the engines the
@@ -1336,11 +1345,9 @@ class SimConnectSource:
                 if refused is not None:
                     self._dead_events.add(refused)
                     self._events.pop(refused, None)
-                    if refused in (b"KEY_TUG_HEADING", b"KEY_TUG_SPEED",
-                                   b"TUG_HEADING", b"TUG_SPEED",
-                                   b"TOGGLE_PUSHBACK"):
-                        self._push_sent_at = float("-inf")
-                        self._push_mode = ""
+                    pushback = self._pushback_controller()
+                    pushback.note_refused(refused)
+                    self._sync_pushback_controller(pushback)
                     log.info("sim event %s refused; "
                              "marked uncallable", refused)
                 elif int(exc.dwException) == 3:
@@ -1470,6 +1477,8 @@ class SimConnectSource:
             self._full_sweep = True
             self._seen_running = False
             self._push_sent_at = float("-inf")
+            self._push_mode = ""
+            self.__dict__.pop("_pushback_ctl", None)
             log.info("connected to the simulator")
             return True
         except Exception as exc:
@@ -1869,6 +1878,19 @@ class SimConnectSource:
                 if f"eng{i}_condition_pct" not in self._values:
                     setattr(state, f"eng{i}_condition_pct",
                             getattr(state, f"eng{i}_mixture_pct"))
+        # The tug steering loop belongs to the source rather than to the
+        # autonomous phase: a push the user asked for over the radio needs
+        # the same correction as one the FO started, and the telemetry lane
+        # is the only place with a fresh heading often enough. The state
+        # machine itself rate-limits the SimConnect events and requires
+        # positive activity so a correction cannot resurrect a cancelled
+        # push. Paused telemetry is frozen; steering at it only queues
+        # events for unpause.
+        pushback = self.__dict__.get("_pushback_ctl")
+        if pushback is not None and state.connected and not state.paused:
+            pushback.guide(state.heading_true,
+                           active=self._pushback_activity(state))
+            self._sync_pushback_controller(pushback)
         with self._lock:
             self._state = state
         return state
@@ -2306,7 +2328,68 @@ class SimConnectSource:
     # A tug's longest reasonable trip to the aeroplane. Asked again inside
     # this window the toggle undoes whatever it started; outside it a tug
     # that never showed is plainly not coming and the ask is made again.
-    PUSH_ASK_S = 150.0
+    PUSH_ASK_S = MsfsPushback.PUSH_ASK_S
+
+    def _pushback_controller(self) -> MsfsPushback:
+        """The pushback state machine, with this source's compatibility attrs.
+
+        Tests and a few embeddings construct the source with ``__new__`` and
+        then write the historical ``_push_sent_at``/``_push_mode`` fields
+        directly. The controller is therefore reseated from those fields at
+        each public boundary rather than hidden behind them; a mode field that
+        does not exist still means the older, evidence-based stop semantics.
+        """
+        ctl = self.__dict__.get("_pushback_ctl")
+        if ctl is None:
+            ctl = MsfsPushback(
+                lambda event, value=0: self._send(event, value))
+            self.__dict__["_pushback_ctl"] = ctl
+        ctl.sent_at = self.__dict__.get("_push_sent_at", float("-inf"))
+        ctl.mode = self.__dict__.get("_push_mode", "")
+        ctl.mode_tracked = "_push_mode" in self.__dict__
+        return ctl
+
+    def _sync_pushback_controller(self, ctl: MsfsPushback) -> None:
+        self._push_sent_at = ctl.sent_at
+        if ctl.mode_tracked or "_push_mode" in self.__dict__:
+            self._push_mode = ctl.mode
+
+    @staticmethod
+    def _pushback_activity(state) -> bool:
+        """Positive evidence that MSFS's stock pushback is still active.
+
+        The state enum is the direct answer where it exists. WAIT and
+        ATTACHED cover the physical airport-service tug, and backwards
+        motion is the fallback for a simulator/build whose service enum
+        never answers. Forward creep at the stand is deliberately not
+        evidence: treating it as the push would keep steering corrections
+        -- themselves tug triggers -- firing forever.
+        """
+        if state is None:
+            return False
+        if bool(getattr(state, "pushback_wait", False)
+                or getattr(state, "pushback_attached", False)):
+            return True
+        try:
+            if getattr(state, "pushback_state", None) in (0, 1, 2):
+                return True
+        except Exception:
+            pass
+        if not bool(getattr(state, "on_ground", True)):
+            return False
+        try:
+            gs = abs(float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
+            if gs < 0.25:
+                return False
+            heading = getattr(state, "heading_true", None)
+            track = getattr(state, "track_true", None)
+            if heading is None or track is None:
+                return False
+            backwards = (float(heading) + 180.0) % 360.0
+            error = abs(((float(track) - backwards + 540.0) % 360.0) - 180.0)
+            return error <= 75.0
+        except (TypeError, ValueError, OverflowError):
+            return False
 
     def gpu(self, on: bool) -> bool:
         """External power for the cold aeroplane via documented Key Events."""
@@ -2320,78 +2403,40 @@ class SimConnectSource:
     def pushback(self, direction="straight", heading=None) -> bool:
         """Start the simulator's own pushback in the briefed direction.
 
-        The stock straight push is ``TOGGLE_PUSHBACK``. A directional push
-        uses the documented tug controls instead: ``TUG_HEADING`` takes a
-        32-bit fraction of a circle and ``TUG_SPEED`` feet per second,
-        negative backwards. They are what the simulator exposes for a
-        precise release heading; the old ``SELECT_1``/``SELECT_2`` keyboard
-        shim is a tail-direction turn and MSFS 2024 does not honour it
-        externally for the EFB tug. ``direction`` remains nose-referenced
-        here because that is what a crew briefs; when no exact heading is
-        known the side is converted to the classic tail-left/tail-right
-        events as a compatibility fallback.
-
-        A repeat ask while a tug is coming or attached still sends nothing:
-        ``TOGGLE_PUSHBACK`` is a toggle, and re-keying the directional tug
-        is no way to hurry one either.
+        The mechanics live in :class:`MsfsPushback`: one owned stock-push
+        toggle for motion, closed-loop ``KEY_TUG_HEADING`` steering where a
+        release heading is known, and no duplicate ask while a push is owed.
         """
         if not self._connected:
             return False
         state = self._state
-        if getattr(state, "pushback_wait", False) \
-                or getattr(state, "pushback_attached", False):
-            return True
-        now = time.monotonic()
-        if now - self._push_sent_at < self.PUSH_ASK_S:
-            return True
-        directional = direction in ("nose_left", "nose_right")
-        if directional and heading is not None:
-            try:
-                fraction = (float(heading) % 360.0) / 360.0
-                encoded = int(round(fraction * 0xFFFFFFFF)) & 0xFFFFFFFF
-            except (TypeError, ValueError, OverflowError):
-                encoded = -1
-            if encoded >= 0 and self._send(b"KEY_TUG_HEADING", encoded):
-                # A half-sent directional push is retried as directional,
-                # never mixed with the independent straight-push toggle.
-                if not self._send(b"KEY_TUG_SPEED", -4):
-                    return False
-                self._push_sent_at = now
-                self._push_mode = "tug"
-                return True
-        if self._send(b"TOGGLE_PUSHBACK", 0):
-            if directional and heading is None:
-                # MSFS/FSX's classic 1/2 selection is tail-first: nose right
-                # is tail left (1), nose left is tail right (2). It is only
-                # the fallback -- the exact tug heading above is preferred.
-                self._send(b"SELECT_1" if direction == "nose_right"
-                           else b"SELECT_2", 0)
-            self._push_sent_at = now
-            self._push_mode = "toggle"
-            return True
-        return False
+        ctl = self._pushback_controller()
+        started = ctl.start(
+            direction=direction,
+            heading=heading,
+            current_heading=getattr(state, "heading_true", None),
+            wait=bool(getattr(state, "pushback_wait", False)),
+            attached=bool(getattr(state, "pushback_attached", False)),
+            active=self._pushback_activity(state))
+        self._sync_pushback_controller(ctl)
+        return bool(started)
 
     def pushback_stop(self) -> bool:
         """Let the tug go, by the mechanism that started it.
 
-        ``TUG_DISABLE`` ends the directional KEY_TUG push. ``TOGGLE_PUSHBACK``
-        remains the release for the stock toggle push; sent when no push is
-        on it would start one, so the same in-progress guard applies.
+        ``TOGGLE_PUSHBACK`` is sent only for a legacy toggle this source
+        started (or the explicit no-mode compatibility case), never on top
+        of GSX or another pushback implementation.
         """
         if not self._connected:
             return False
-        state = self._state
-        if not (getattr(state, "pushback_attached", False)
-                or getattr(state, "pushback_wait", False)
-                or time.monotonic() - self._push_sent_at < self.PUSH_ASK_S):
-            return False
-        event = (b"TUG_DISABLE" if getattr(self, "_push_mode", "") == "tug"
-                 else b"TOGGLE_PUSHBACK")
-        if self._send(event, 0):
-            self._push_sent_at = float("-inf")
-            self._push_mode = ""
-            return True
-        return False
+        state = getattr(self, "_state", None)
+        ctl = self._pushback_controller()
+        stopped = ctl.stop(
+            wait=bool(getattr(state, "pushback_wait", False)),
+            attached=bool(getattr(state, "pushback_attached", False)))
+        self._sync_pushback_controller(ctl)
+        return bool(stopped)
 
     def swap_com(self, radio: int = 1) -> bool:
         """Swap active and standby, the way the button on the radio does."""

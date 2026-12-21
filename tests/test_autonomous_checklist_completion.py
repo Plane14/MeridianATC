@@ -1,14 +1,37 @@
 """Completion means the checklist runner finished, not that a phase asked."""
 
 
+import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
+from meridianatc.atc import aircraft_class, checklist_files
+from meridianatc.atc import interphone as ip
+from meridianatc.atc import profile as flight_profile
 from meridianatc.atc.autonomous import AutonomousState
 from meridianatc.atc.autonomous.checklists import ChecklistsMixin
+from meridianatc.atc.checklist import ChecklistRunner
+from meridianatc.atc.checklist_files import Book, Check, Checklist, Item
+from meridianatc.atc.crew import CrewDirector
+from meridianatc.config import Config
 
 
 class _Harness(ChecklistsMixin):
     pass
+
+
+def _live_fo(*names):
+    fo = _Harness()
+    fo.state = AutonomousState()
+    runner = ChecklistRunner(Mock())
+    item = Item({'en': 'Lights'}, {'en': 'on'})
+    runner.begin(Book('piston_single', 'C172', {
+        name: Checklist(name, {'en': name}, (item,)) for name in names
+    }))
+    fo.crew = SimpleNamespace(checklists=runner)
+    fo._checklist_item_id = 0
+    fo._checklist_sent = set()
+    return fo, runner
 
 
 def _fo(book_cards, done=()):
@@ -44,3 +67,215 @@ def test_checklist_readiness_requires_every_named_card():
     assert not fo._checklists_ready("before_start", "after_start")
     fo.crew.checklists.done.add("after_start")
     assert fo._checklists_ready("before_start", "after_start")
+
+
+def test_missing_cards_do_not_block_ordered_phase_starts_and_reset_allows_reuse():
+    fo, runner = _live_fo("before_start", "taxi")
+    state = SimpleNamespace()
+
+    fo._run_checklist_for_phase("preflight")
+    fo._run_checklist_for_phase("before_start")
+    fo._run_checklist_for_phase("taxi")
+
+    assert runner.running == ""
+    assert fo._checklist_active == "before_start"
+    assert fo.state.checklist_deferred == ["taxi"]
+
+    runner.tick(state)
+    assert runner.running == "before_start"
+    assert runner.confirm()
+    runner.tick(state)
+    assert "before_start" in runner.done
+
+    fo._drive_checklist(state, 10.0)
+    runner.tick(state)
+    assert runner.running == "taxi"
+    assert fo._checklist_ready("before_start")
+
+    fo2, runner2 = _live_fo("before_start")
+    runner2.done.add("before_start")
+    assert fo2._checklist_ready("before_start")
+    runner2.reset()
+    assert not fo2._checklist_ready("before_start")
+    fo2._run_checklist_for_phase("before_start")
+    assert fo2._checklist_active == "before_start"
+    assert "before_start" in fo2.state.checklists_completed
+
+
+def _pilot_crew(runner, autonomous=True):
+    crew = CrewDirector.__new__(CrewDirector)
+    crew.config = SimpleNamespace(immersion=SimpleNamespace(
+        enabled=False, copilot=False, checklists=False,
+        autonomous_flight=autonomous))
+    crew._class = None
+    crew.checklists = runner
+    return crew
+
+
+def test_manual_ownership_blocks_the_fo_and_survives_only_valid_pilot_starts():
+    fo, runner = _live_fo("before_start", "taxi")
+    state = SimpleNamespace()
+    runner.start("before_start")
+    runner.tick(state)
+    assert not runner.manual_run
+
+    runner.start("taxi", manual=True)
+    assert runner.manual_run
+    fo._drive_checklist(state, 20.0)
+    assert runner.running == "before_start"
+    assert runner.pending()[1] == "waiting"
+    runner.tick(state)
+    assert runner.running == "taxi"
+    assert runner.manual_run
+
+    runner.begin(runner.book)
+    assert not runner.manual_run
+
+    runner.start("before_start")
+    runner.tick(state)
+    runner.start("missing", manual=True)
+    assert runner.manual_run
+    runner.tick(state)
+    assert runner.running == "before_start"
+    assert not runner.manual_run
+    assert runner.fo_answer()
+    runner.tick(state)
+    assert "before_start" in runner.done
+
+
+def test_a_queued_fo_answer_is_stale_after_a_card_switch():
+    _fo, runner = _live_fo("before_start", "taxi")
+    state = SimpleNamespace()
+    runner.start("before_start")
+    runner.tick(state)
+    runner.start("taxi")
+    assert runner.fo_answer()
+    runner.tick(state)
+
+    assert runner.running == "taxi"
+    assert "before_start" not in runner.done
+    assert "taxi" not in runner.done
+    assert runner.pending()[0] is not None
+
+
+def test_waiting_for_the_pilot_is_true_only_for_the_pilots_run():
+    _fo, runner = _live_fo("before_start")
+    crew = _pilot_crew(runner, autonomous=True)
+    state = SimpleNamespace()
+
+    runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.CHECKLIST,
+                        checklist="before_start"))
+    runner.tick(state)
+    assert runner.manual_run
+    assert crew.waiting_for_the_pilot()
+
+    runner.begin(runner.book)
+    runner.start("before_start")
+    runner.tick(state)
+    assert not runner.manual_run
+    assert not crew.waiting_for_the_pilot()
+
+
+def test_reset_approach_checklists_rearms_only_the_next_approach():
+    fo, runner = _live_fo("approach", "before_landing", "cruise", "emergency")
+    state = SimpleNamespace()
+    runner.start("approach")
+    runner.tick(state)
+    runner.done.update({"approach", "before_landing", "cruise", "emergency"})
+    for cards in (fo.state.checklists_completed, fo.state.checklists_finished,
+                  fo.state.checklists_missing):
+        cards.update({"approach", "before_landing", "cruise", "emergency"})
+    fo.state.checklist_deferred[:] = ["approach", "before_landing"]
+    fo._checklist_active = "approach"
+
+    fo._reset_approach_checklists()
+
+    assert runner.running == ""
+    assert "approach" not in runner.done
+    assert "before_landing" not in runner.done
+    assert {"cruise", "emergency"} <= runner.done
+    assert {"cruise", "emergency"} <= fo.state.checklists_completed
+    assert fo.state.checklist_deferred == []
+    assert fo._checklist_active == ""
+
+    fo._run_checklist_for_phase("approach")
+    runner.tick(state)
+    assert runner.running == "approach"
+
+
+def test_a_rules_change_retires_credit_for_an_ifr_only_item():
+    fo = _Harness()
+    fo.state = AutonomousState()
+    runner = ChecklistRunner(Mock())
+    vfr_item = Item({'en': 'Lights'}, {'en': 'on'})
+    ifr_item = Item({'en': 'Clearance'}, {'en': 'check'}, rules='ifr')
+    card = Checklist('before_takeoff', {'en': 'before takeoff'},
+                     (vfr_item, ifr_item))
+    book = Book('piston_single', 'C172', {'before_takeoff': card})
+    runner.begin(book, rules='ifr')
+    fo.crew = SimpleNamespace(checklists=runner)
+
+    runner.done.add('before_takeoff')
+    assert fo._checklist_ready('before_takeoff')
+
+    crew = _pilot_crew(runner)
+    crew.config = Config()
+    crew._class = aircraft_class.classify("C172")
+    crew._title = ""
+    crew._simulator = "simconnect"
+    crew._type_code = "C172"
+    crew._book_read_at = time.monotonic()
+    crew._know_the_aeroplane(
+        SimpleNamespace(type_code="C172", source="simconnect"),
+        SimpleNamespace(
+            ifr=False,
+            profile=flight_profile.FlightProfile(
+                flight_profile.GENERAL_AVIATION)))
+    assert runner.book is book and runner.rules == "vfr"
+
+    assert 'before_takeoff' not in runner.done
+    assert not fo._checklist_ready('before_takeoff')
+
+
+def test_airborne_ground_card_and_cutoff_guards_and_multiengine_writes():
+    fo, runner = _live_fo("before_takeoff")
+    fo.director = Mock()
+    state = SimpleNamespace(
+        unavailable=(), on_ground=False, ground_speed_kt=110.0,
+        engine_count=2, source="xplane", engines_running=True,
+        throttle_pct=50.0, fuel_selector=1, mixture_pct=20.0,
+        magneto_pos=0)
+    runner.start("before_takeoff")
+    runner.tick(state)
+
+    check = Check(var="throttle_pct", op="max", value=5)
+    assert not fo._move_for_check(state, check)
+    fo.director.throttle.assert_not_called()
+
+    assert not fo._switch_for(state, "fuel_selector", 0, op="eq")
+    assert not any(call.args[0].startswith("FUEL TANK SELECTOR")
+                   for call in fo.director.write.call_args_list)
+
+    assert fo._switch_for(state, "mixture_pct", 95, op="max")
+    fo.director.mixture.assert_called_with(0.95)
+
+    assert fo._switch_for(state, "magneto_pos", 3, op="eq")
+    fo.director.write.assert_any_call("IGNITION KEY:1", 3.0)
+    fo.director.write.assert_any_call("IGNITION KEY:2", 3.0)
+
+
+def test_lancair_cannot_command_cutoff_after_start(tmp_path):
+    book = checklist_files.load("turboprop_single", "EVOT", own=tmp_path,
+                                title="Lancair Evolution", simulator="xplane")
+    assert not book.problems
+
+    def condition_settings(name, rules):
+        return [(check.op, check.value)
+                for item in book.for_rules(rules)[name].for_rules(rules)
+                for check in item.checks if check.var == "condition_pct"]
+
+    for rules in ("vfr", "ifr"):
+        assert ("max", 10) in condition_settings("before_start", rules)
+        after_start = condition_settings("after_start", rules)
+        assert ("near", 50) in after_start
+        assert ("max", 10) not in after_start

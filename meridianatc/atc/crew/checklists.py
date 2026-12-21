@@ -42,8 +42,8 @@ class ChecklistsMixin:
 
     def _checklists_refused(self, manual: bool = False) -> str:
         """What stops the first officer running checklists, or ""."""
-        if (not self._fo_flies() and not manual
-                and not getattr(self.checklists, "_manual_run", False)):
+        manual_run = getattr(self.checklists, "manual_run", False) is True
+        if not self._fo_flies() and not manual and not manual_run:
             settings = self.config.immersion
             for name in ("enabled", "copilot", "checklists"):
                 if not getattr(settings, name):
@@ -85,10 +85,20 @@ class ChecklistsMixin:
                        suggested=question, type=type_code,
                        aircraft_class=reported.name, why=reported.why)
         now = time.monotonic()
+        simulator = getattr(state, "source", "")
+        if simulator in ("", "none", "manual", "replay"):
+            simulator = getattr(getattr(self.config, "sim", None), "simulator", "")
         changed = (self._class is None or found.name != self._class.name
-                   or title != self._title)
+                   or title != self._title
+                   or type_code != getattr(self, "_type_code", "")
+                   or simulator != getattr(self, "_simulator", ""))
         self._title = title
+        self._type_code = type_code
+        self._simulator = simulator
+        rules = "ifr" if getattr(session, "ifr", False) else "vfr"
         if not changed and now - self._book_read_at < self.BOOK_EVERY_S:
+            if self.checklists.rules != rules:
+                self.checklists.use(self.checklists.book, rules=rules)
             return
         if changed:
             CREW.write("aircraft_class", type=type_code,
@@ -98,20 +108,12 @@ class ChecklistsMixin:
         book = None
         if found.checklists:
             try:
-                simulator = getattr(state, "source", "")
-                if simulator in ("", "none", "manual", "replay"):
-                    # No-sim/replay aircraft still belong to the simulator
-                    # the pilot configured: their title is an MSFS or X-Plane
-                    # model even though the state source is manual.
-                    simulator = getattr(getattr(self.config, "sim", None),
-                                        "simulator", "")
                 book = checklist_files.load(
                     found.name, type_code, title=title,
                     simulator=simulator)
             except Exception as exc:
                 CREW.write("checklist_file", problem=str(exc),
                            aircraft_class=found.name, type=type_code)
-        rules = "ifr" if getattr(session, "ifr", False) else "vfr"
         self.checklists.use(book, rules=rules, language=self._language)
 
     def _run_checklists(self, state, session) -> None:
@@ -125,7 +127,6 @@ class ChecklistsMixin:
                 self.checklists.drop()
                 self._note("checklist", refused)
             return
-        self.checklists.rules = "ifr" if session.ifr else "vfr"
         self.checklists.configure(self.config.immersion.first_officer)
         # Asked-for checklists run in either mode; offers only when the
         # pilot has not asked for a quieter cockpit and is the one flying
@@ -235,7 +236,10 @@ class ChecklistsMixin:
     def waiting_for_the_pilot(self) -> bool:
         """Whether the first officer is waiting on the pilot: a bare answer
         may be theirs (the engine adds the readback and who spoke last)."""
-        return not self._checklists_refused() and self.checklists.waiting
+        manual_run = getattr(self.checklists, "manual_run", False) is True
+        return (not self._checklists_refused()
+                and (manual_run or not self._fo_flies())
+                and self.checklists.waiting)
 
     def offering(self) -> str:
         return "" if self._checklists_refused() else self.checklists.offering

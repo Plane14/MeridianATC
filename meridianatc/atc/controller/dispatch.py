@@ -58,21 +58,6 @@ class DispatchMixin:
                 session.apply(pending.values, pending.kind)
             session.clear_pending()
 
-        # With Ground switched off there is no separate pushback
-        # approval to hold out for -- the staffed position that is
-        # listening approves it itself, the way a tower without a ground
-        # position does. Silence read as "not heard", and the first
-        # officer's own ask waited on an approval that was never coming.
-        if parsed.intent is Intent.REQUEST_PUSHBACK \
-                and (state is None or getattr(state, "on_ground", True)):
-            surface = (self.controller_at(station.ident, "GND")
-                       or self.controller_at(station.ident, "RMP"))
-            tower_works_surface = station.position == "TWR" and surface is None
-            if not self.ground_control or tower_works_surface:
-                session.establish(station)
-                return Reply(p.pushback_approved(session.aircraft), station,
-                             ground="pushback")
-
         # A distress call is answered by whoever hears it, before anything
         # else is considered -- including an outstanding readback, and
         # including whether the request makes sense for the position. It used
@@ -107,10 +92,10 @@ class DispatchMixin:
 
         # The reporting point an arrival was asked to report, named on its own
         # ("Whiskey"), is that report; no rule table knows a field's points.
-        if (not parsed.understood and session.expected_vrp
+        if (not getattr(parsed, "understood", True) and session.expected_vrp
                 and self._mentions(parsed, session.expected_vrp, p)):
             parsed.intent = Intent.POSITION_REPORT
-        if (not parsed.understood and session.expected_exit
+        if (not getattr(parsed, "understood", True) and session.expected_exit
                 and self._mentions(parsed, session.expected_exit, p)):
             parsed.intent = Intent.POSITION_REPORT
 
@@ -131,7 +116,7 @@ class DispatchMixin:
 
         # A transmission we could not understand gets a "say again", exactly as
         # it would on a real frequency. Guessing would be worse.
-        if not parsed.understood and parsed.intent is not Intent.READBACK:
+        if not getattr(parsed, "understood", True) and parsed.intent is not Intent.READBACK:
             if not parsed.normalized.strip():
                 return Reply("", station, silent=True)
             # A readback owed here, garbled: ask for it again by name. The
@@ -205,6 +190,24 @@ class DispatchMixin:
         if insisted is not None:
             session.establish(station)
             return insisted
+
+        if parsed.intent is Intent.REQUEST_PUSHBACK \
+                and (state is None or getattr(state, "on_ground", True)) \
+                and station.position in ("DEL", "GND", "RMP", "TWR"):
+            surface = (self.controller_at(station.ident, "GND")
+                       or self.controller_at(station.ident, "RMP"))
+            tower_works_surface = station.position == "TWR" and surface is None
+            if not self.ground_control or tower_works_surface:
+                reason = (self._stuck_on_the_stand()
+                          if hasattr(self, "_stuck_on_the_stand") else "")
+                if reason:
+                    session.tell_to_wait(hold=True)
+                    return Reply(
+                        p.hold_position(session.aircraft)
+                        + f" You are {reason}.", station)
+                session.establish(station)
+                return Reply(p.pushback_approved(session.aircraft), station,
+                             ground="pushback")
 
         # "Say again" from the pilot asks this controller to repeat itself,
         # which it can do exactly, because it wrote down what it said. What it
@@ -290,6 +293,7 @@ class DispatchMixin:
         handler = {
             "DEL": self._delivery,
             "GND": self._ground,
+            "RMP": self._ground,
             "TWR": self._tower,
             "DEP": self._radar,
             "APP": self._radar,

@@ -437,10 +437,10 @@ class ClearanceMixin:
         US a VFR departure from inside a Class B or C collects its squawk
         from Delivery, whoever the pilot happened to name.
         """
-        if station is None or not parsed.understood \
+        if station is None or not getattr(parsed, "understood", True) \
                 or parsed.intent in self._NOT_A_REQUEST:
             return None
-        head = re.split(r"[,.;]", parsed.text or "", maxsplit=1)[0].lower()
+        head = re.split(r"[,.;]", getattr(parsed, "text", "") or "", maxsplit=1)[0].lower()
         words = re.findall(r"[a-z]+", head)[:self._CALLUP_WORDS]
         called = next((self._CALLED[w] for w in words if w in self._CALLED), "")
         if not called or called == station.position                 or station.position not in ("DEL", "GND", "TWR"):
@@ -487,9 +487,10 @@ class ClearanceMixin:
         if (parsed.intent in cls._NOT_A_REQUEST
                 or parsed.intent is Intent.CANCEL_IFR):
             return
-        if parsed.rules == "ifr":
+        rules = getattr(parsed, "rules", "")
+        if rules == "ifr":
             session.ifr = True
-        elif parsed.rules == "vfr":
+        elif rules == "vfr":
             session.ifr = False
 
     def _issue_vfr_release(self, session, station, p, parsed=None,

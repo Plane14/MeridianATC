@@ -594,7 +594,8 @@ void TrafficRenderer::SeedPosition(int slot, const NativeAssign& assign) {
         if (XPLMDataRef ref = XPLMFindDataRef(path)) XPLMSetDatad(ref, axes[i]);
     }
     const double gs = assign.ground ? 0.0 : assign.gs * 0.514444;
-    const double rad = assign.hdg * Pi / 180.0;
+    const double course = assign.hasTrack ? assign.track : assign.hdg;
+    const double rad = course * Pi / 180.0;
     const float velocities[] = {
         static_cast<float>(std::sin(rad) * gs),
         static_cast<float>(assign.ground ? 0.0 : assign.vs / 60.0 * 0.3048),

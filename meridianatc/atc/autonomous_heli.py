@@ -959,7 +959,9 @@ class RotorcraftFlight:
             return
         runner = self.crew.checklists
         active = bool(getattr(self.owner, "_checklist_active", ""))
-        if runner is not None and (runner.waiting or active):
+        hw = getattr(runner, "has_work", None) if runner is not None else None
+        busy = hw if isinstance(hw, bool) else bool(getattr(runner, "waiting", False))
+        if runner is not None and (busy or active):
             deferred = list(getattr(self.owner.state, "checklist_deferred", []))
             if name not in deferred:
                 deferred.append(name)
@@ -2387,6 +2389,9 @@ class RotorcraftFlight:
         cooled = (elapsed >= SHUTDOWN_COOLDOWN_S or (rpm and rpm < 30.0)
                   or (idle_itt and 0.0 < itt <= idle_itt))
         if running and cooled and not self.state.shutdown_sent:
+            settled = getattr(self.owner, "_checklists_settled", None)
+            if callable(settled) and not settled() and elapsed < 30.0:
+                return
             self.state.shutdown_sent = True
             self._send(ENGINE_STOP, 1)
             self._send(b"AVIONICS_MASTER_SET", 0)

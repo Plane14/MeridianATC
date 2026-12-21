@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ._shared import AutonomousPhase, time
+from ._shared import AutonomousPhase
 
 
 class EnvelopeMixin:
@@ -385,27 +385,3 @@ class EnvelopeMixin:
         if pct > 0.0:
             return max(0.0, min(1.0, pct / 100.0))
         return getattr(self, "_last_lever", 0.0)
-
-    def _run_checklist_for_phase(self, checklist_name: str) -> None:
-        """Trigger a checklist for the current phase."""
-        if checklist_name in self.state.checklists_completed:
-            return
-        runner = self.crew.checklists
-        active = bool(getattr(self, "_checklist_active", ""))
-        if runner is not None and (runner.waiting or active):
-            # The checklist before this one is still being worked: let it
-            # finish rather than abandon it mid-item. The callers move on
-            # and never ask again, so the debt is queued and the checklist
-            # driver picks it up once the runner is free.
-            deferred = list(getattr(self.state, "checklist_deferred", []))
-            if checklist_name not in deferred:
-                deferred.append(checklist_name)
-            self.state.checklist_deferred = deferred
-            return
-        if runner is not None:
-            runner.start(checklist_name)
-            self._checklist_active = checklist_name
-            self._checklist_active_since = time.monotonic()
-            self._checklist_seen_running = False
-        self.state.checklists_completed.add(checklist_name)
-

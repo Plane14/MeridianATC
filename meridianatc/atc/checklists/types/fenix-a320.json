@@ -1,6 +1,7 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/fenix-a320.json (Fenix A320 (CEO)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC Fenix A320 (CEO) checklist set",
+  "simulator": "msfs",
   "match": [
     "a320",
     "ceo",

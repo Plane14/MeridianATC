@@ -1479,6 +1479,7 @@ class SimTraffic:
             "t": now, "lat": position["lat"], "lon": position["lon"],
             "alt": position.get("altitude_ft", 0.0),
             "heading": position.get("heading", 0.0),
+            "track": position.get("track", position.get("heading", 0.0)),
             "gs": position.get("ground_speed_kt") or 0.0,
             "vs": position.get("vertical_rate_fpm") or 0.0,
             "on_ground": bool(position.get("on_ground")),

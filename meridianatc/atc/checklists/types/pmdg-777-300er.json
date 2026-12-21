@@ -1,6 +1,7 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/pmdg-777-300er.json (PMDG 777-300ER). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
   "source": "StormATC PMDG 777-300ER checklist set",
+  "simulator": "msfs",
   "match": [
     "300er",
     "777",
