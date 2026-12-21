@@ -36,6 +36,23 @@ class SettingsRefused(Exception):
         self.errors = errors
 
 
+def _sync_plugin_ini(config) -> None:
+    """Write a changed plugin port into the installed plugins' INIs.
+
+    The INI is what the plugin actually binds; a port that only exists in
+    config.yaml is a number the plugin never hears. The write is best
+    effort: no plugin installed yet simply means the first install's own
+    INI starts unwritten, which the resolution probing covers.
+    """
+    try:
+        from ...xplane_plugin import sync_ini_port
+        written = sync_ini_port(int(config.traffic.xplane_plugin_port))
+        if written:
+            log.info("plugin INI port written to %d install(s)", written)
+    except Exception as exc:
+        log.warning("could not write the plugin INI port: %s", exc)
+
+
 def _gsx_installed() -> bool:
     try:
         from ...integrations.groundvehicles import gsx_installed
@@ -680,6 +697,8 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
                 log.warning("could not write config.yaml: %s", exc)
                 return {"ok": False, "error": f"could not save: {exc}",
                         "config": _settings_view(engine)}
+        if "traffic.xplane_plugin_port" in changed:
+            _sync_plugin_ini(engine.config)
         return {
             "ok": True,
             "changed": sorted(changed),
@@ -896,6 +915,8 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
                 log.warning("could not write config.yaml: %s", exc)
                 return {"ok": False, "error": f"could not save: {exc}",
                         "config": _settings_view(_ConfigOnly(config))}
+        if "traffic.xplane_plugin_port" in changed:
+            _sync_plugin_ini(config)
         # Nothing is running yet, so nothing has to be restarted for it.
         return {"ok": True, "changed": sorted(changed),
                 "restart_required": [],

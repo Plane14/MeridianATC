@@ -155,6 +155,32 @@ def test_resolve_port_probes_disagreeing_inis(monkeypatch):
     assert xp.resolve_port(configured=49020) == 49020
 
 
+def test_resolve_port_finds_the_ini_less_plugin_on_its_compiled_default(monkeypatch):
+    """The live X-Plane 12 defect: the install carried no INI at all, so
+    the plugin bound its compiled default while the config pointed at a
+    custom port an older flow once wrote. Resolution answered the config
+    unprobed, the link talked into the void, and no traffic was ever
+    drawn. The compiled default is a probe candidate like any other."""
+    monkeypatch.setattr(xp, "plugin_ports", lambda: [])
+    answers = {49020: {"v": 1, "t": "status", "plugin": "MeridianATC-XP",
+                       "version": "x", "csl_models": 1}}
+    monkeypatch.setattr(xp, "probe", lambda host, port, timeout=.4: answers.get(port))
+    assert xp.resolve_port(configured=52510) == 49020
+
+
+def test_resolve_port_predicts_the_compiled_default_when_nothing_answers(monkeypatch):
+    """No INI and nothing live yet: the plugin cannot bind a number only
+    the config knows -- when it appears it will be on the compiled
+    default, so that is the port to be ready on."""
+    monkeypatch.setattr(xp, "plugin_ports", lambda: [])
+    monkeypatch.setattr(xp, "probe", lambda *a, **kw: None)
+    assert xp.resolve_port(configured=52510) == 49020
+    # A single silent INI still governs its install: the plugin will
+    # bind what it says when it starts.
+    monkeypatch.setattr(xp, "plugin_ports", lambda: [52510])
+    assert xp.resolve_port(configured=53000) == 52510
+
+
 def test_clean_uninstall_and_older_metadata(root, source):
     target = xp.install(root, source)
     (target / "version.json").unlink()
@@ -271,7 +297,11 @@ def test_read_only_plugin_probe_and_health(monkeypatch):
         assert row.status == "ok" and "0.1.0" in row.detail and "100 CSL models" in row.detail
         peer.models = 0
         assert health._xplane_plugin(config).status == "warn"
-        assert peer.messages == [{"v": 1, "t": "hello", "probe": True}] * 2
+        # Two hellos per row now: resolution probes the candidate ports to
+        # find the live one, then the row probes it again for the status
+        # itself. Both are the same read-only hello; nothing else may ever
+        # reach the plugin from a health check.
+        assert peer.messages == [{"v": 1, "t": "hello", "probe": True}] * 4
         config.sim.simulator = "msfs"
         assert health._xplane_plugin(config).status == "off"
     finally:

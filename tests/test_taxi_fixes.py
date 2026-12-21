@@ -110,3 +110,37 @@ def test_tigerair_a320_not_misclassified_as_castoring_nosewheel():
     assert tailwheel.is_castoring(SimpleNamespace(
         type_code="AA5", title="Grumman Tiger", engine_type=0,
     )) is True
+
+
+def test_a_fast_aircraft_crossing_the_bars_radius_is_not_at_the_hold():
+    """The KMVY premature promotion: the session became HOLDING_SHORT
+    while the aeroplane was still taxiing at 11 kt over a hundred metres
+    from the connector, the autonomous layer transitioned on the spot,
+    and the aeroplane stopped far short of the bars -- the paved entry
+    the line-up was then owed never existed."""
+    from meridianatc.engine.ground_service import GroundServiceMixin
+
+    class Bare(GroundServiceMixin):
+        pass
+
+    svc = Bare()
+    # KMVY runway 6 geometry, reproduced: the connector starts at the
+    # taxiway end; the aeroplane is inside the 0.06 nm radius both times.
+    lineup = [(41.38627, -70.61860), (41.38672, -70.61929),
+              (41.38699, -70.61898)]
+    session = SimpleNamespace(
+        lineup_path=list(lineup), departure_runway="6",
+        departure=None, runway_crossing_ahead=None,
+    )
+    svc._runway_crossing_ahead = lambda _s: False
+    near = dict(latitude=41.38650, longitude=-70.61800, on_ground=True)
+    fast = AircraftState(ground_speed_kt=11.0, **near)
+    slow = AircraftState(ground_speed_kt=2.5, **near)
+    parked = AircraftState(ground_speed_kt=0.0, **near)
+    far = AircraftState(latitude=41.38750, longitude=-70.61650,
+                        on_ground=True, ground_speed_kt=0.0)
+
+    assert svc._reached_the_holding_point(fast, session) is False
+    assert svc._reached_the_holding_point(slow, session) is True
+    assert svc._reached_the_holding_point(parked, session) is True
+    assert svc._reached_the_holding_point(far, session) is False

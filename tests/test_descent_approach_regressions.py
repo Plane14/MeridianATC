@@ -432,14 +432,18 @@ def test_verify_altitude_level_reports_the_level():
     assert "two thousand nine hundred" in text.replace("niner", "nine")
 
 
-def test_verify_heading_and_speed_report_the_assigned_values():
+def test_verify_heading_and_speed_report_the_values_flown():
+    """"Verify speed" is asked because the radar shows something off:
+    answering with the assignment instead of the aeroplane's own numbers
+    confirms a figure nobody is flying and the deviation is never
+    caught. The report is what the needle shows."""
     eng = _engine_for_reports()
     eng.state = SimpleNamespace(heading_magnetic=40.0,
                                 indicated_airspeed_kt=110.0)
     text, _ = eng.first_officer_call("verify_heading")
-    assert "zero zero two" in text or "heading" in text.lower()
+    assert "zero four zero" in text
     text, _ = eng.first_officer_call("verify_speed")
-    assert "niner zero" in text or "90" in text
+    assert "one one zero" in text
 
 
 def test_intentions_on_a_cleared_landing_names_the_runway():

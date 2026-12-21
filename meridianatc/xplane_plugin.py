@@ -139,28 +139,43 @@ def plugin_ports(path=None, *, home=None, localappdata=None) -> list[int]:
     return ports
 
 
-def resolve_port(host="127.0.0.1", configured=49020, timeout=.4) -> int:
+#: The port the plugin binds when no INI governs it: the compiled default
+#: in TrafficRenderer.h. It is a candidate like any other, because an
+#: install that never had its port customised -- or whose INI was lost --
+#: is always here, whatever the config claims.
+DEFAULT_PORT = 49020
+
+
+def resolve_port(host="127.0.0.1", configured=DEFAULT_PORT, timeout=.4) -> int:
     """The port the plugin link should use.
 
-    When installed INIs list other ports, probe ``configured`` first so an
-    explicitly configured live plugin wins immediately, then probe installed
-    INI ports; if none answer and a single install INI exists, prefer it.
+    Probe every port the plugin can actually be on -- the configured one,
+    each installed INI's, and the compiled default an INI-less install
+    always binds -- and use the one that answers. The config alone is not
+    evidence: it only knows a number the plugin may never have heard, and
+    answering it unprobed was the silent dead link. When nothing answers,
+    predict the bind instead: a single preserved INI governs its install,
+    and no INI anywhere is the compiled default.
     """
     try:
         ini = [port for port in plugin_ports() if port != configured]
     except Exception:
         ini = []
+    candidates = []
+    for port in (configured, *ini, DEFAULT_PORT):
+        if port not in candidates:
+            candidates.append(port)
+    for candidate in candidates:
+        try:
+            if probe(host, candidate, timeout=timeout):
+                return candidate
+        except Exception:
+            pass
+    if len(ini) == 1:
+        return ini[0]
     if not ini:
-        return configured
-    try:
-        if probe(host, configured, timeout=timeout):
-            return configured
-    except Exception:
-        pass
-    for candidate in ini:
-        if probe(host, candidate, timeout=timeout):
-            return candidate
-    return ini[0] if len(ini) == 1 else configured
+        return DEFAULT_PORT
+    return configured
 
 
 def sync_ini_port(port: int, path=None) -> int:

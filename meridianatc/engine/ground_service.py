@@ -443,6 +443,12 @@ class GroundServiceMixin:
     #: the tower's handoff does not turn on the last few metres either way.
     AT_THE_BARS_NM = 0.06
 
+    #: Faster than this inside the bars' neighbourhood the aeroplane is
+    #: taxiing past, not arriving: the final creep to the paint is made
+    #: at two and a half to four knots, so five still admits every
+    #: genuine arrival and none of the taxi-speed pass-bys.
+    AT_THE_BARS_KT = 5.0
+
     @staticmethod
     def _runway_crossing_ahead(session: FlightSession) -> bool:
         """Whether a runway crossed on the taxi route is still ahead or
@@ -489,6 +495,19 @@ class GroundServiceMixin:
         lineup = getattr(session, "lineup_path", None) or ()
         if lineup:
             lat, lon = lineup[0]
+            if float(getattr(state, "ground_speed_kt", 0.0) or 0.0) \
+                    > self.AT_THE_BARS_KT:
+                # Taxi speed past the bars' neighbourhood is a taxiway
+                # being flown, not a hold being reached: the radius is
+                # generous on purpose, and an aeroplane still doing it
+                # at eleven knots has simply not arrived. The promotion
+                # is one-way -- nothing demotes a HOLDING_SHORT back to
+                # taxiing -- so the session that latched there at speed
+                # stopped the aeroplane a hundred metres short of the
+                # connector it was then owed, which is how the live
+                # Baron at KMVY entered the runway without ever having
+                # been at the bars.
+                return False
             return haversine_nm(state.latitude, state.longitude,
                                 lat, lon) <= self.AT_THE_BARS_NM
         runway = normalize_runway(session.departure_runway or "")

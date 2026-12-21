@@ -214,6 +214,11 @@ class AutonomousState:
     terrain_last_lon: float = 0.0
     minima_ft: float = 200.0
     go_arounds: int = 0
+    # The figure the approach's planned deceleration was built on. The
+    # restriction it came from is retired when the slowdown begins --
+    # the deviation watch flags a speed below the assigned figure -- so
+    # the plan's own anchor carries the glide to the gate.
+    speed_plan_anchor_kt: float = 0.0
     go_around_reason: str = ""
     divert_after_missed: bool = False
     missed_nav: object = None

@@ -1235,6 +1235,10 @@ class CirclingMixin:
         # keeping it would send the next pass around the moment it sank
         # below sixty feet.
         self.state.flare_at = 0.0
+        # So does the speed plan's anchor: the restriction it was built
+        # on is gone around with the aeroplane, and the next pass starts
+        # its own schedule from whatever is assigned then.
+        self.state.speed_plan_anchor_kt = 0.0
         # Missed approach altitude: what was assigned, else the
         # procedure's own where the recipe knows it, else a safe pattern
         # height -- but never below the aeroplane. A stale low

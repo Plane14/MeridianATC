@@ -1218,12 +1218,21 @@ class ArrivalWatch:
             return None
         if cleared and to_run > FINAL_SPEED_UNTIL_NM + 2 \
                 and session.speed_given != "final":
-            session.speed_given, session.speed_lifted = "final", False
             knots = min(FINAL_SPEED_KT, int(cap) // 5 * 5) \
                 if cap else FINAL_SPEED_KT
             hold = _final_hold_kt(session.aircraft)
             if hold:
                 knots = min(knots, int(hold) // 5 * 5)
+            flying = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                           or getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            if flying and flying < knots - 5.0:
+                # Already under the figure: the hold asks the aeroplane
+                # to keep a speed it is not flying -- the same refusal
+                # the pattern branch makes, or the only way to comply is
+                # accelerating on the glide.
+                session.speed_given = ""
+                return None
+            session.speed_given, session.speed_lifted = "final", False
             decision("speed", airport=destination.ident, event="final",
                      knots=knots, until_nm=FINAL_SPEED_UNTIL_NM,
                      behind=ahead.written)

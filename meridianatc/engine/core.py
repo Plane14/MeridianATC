@@ -1025,15 +1025,16 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                 return "", "no altitude"
             return speech.report(aircraft, body), ""
         if kind == "verify_heading":
-            hdg = session.assigned_heading \
-                or getattr(self.state, "heading_magnetic", 0.0) \
+            # The question is what the aeroplane is doing, not what it
+            # was told: answering with the assignment confirms a figure
+            # nobody may be flying and the deviation is never caught.
+            hdg = getattr(self.state, "heading_magnetic", 0.0) \
                 or getattr(self.state, "heading_true", 0.0) or 0.0
             if not hdg:
                 return "", "no heading"
             return speech.heading(aircraft, hdg), ""
         if kind == "verify_speed":
-            kt = session.assigned_speed_kt \
-                or getattr(self.state, "indicated_airspeed_kt", 0.0) \
+            kt = getattr(self.state, "indicated_airspeed_kt", 0.0) \
                 or getattr(self.state, "true_airspeed_kt", 0.0) or 0.0
             if not kt:
                 return "", "no speed"

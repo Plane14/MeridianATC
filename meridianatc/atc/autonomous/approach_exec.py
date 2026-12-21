@@ -228,36 +228,88 @@ class ApproachExecMixin:
             return True
         return False
 
+    # The deceleration the planned final slowdown is budgeted at, knots
+    # per nautical mile: a configured light aeroplane on the glide sheds
+    # far more at idle, but the schedule plans for the gentle end so the
+    # slowdown begins while there is still room to be stable at the gate.
+    APPROACH_DECEL_KT_NM = 6.0
+    # The stabilization gate stands at a thousand feet over the field;
+    # on the three-degree path that is a little over three miles. The
+    # checklist's own figure is flown from a touch before it, with the
+    # three-second stable window inside the margin.
+    APPROACH_GATE_NM = 3.3
+    # How far under the assigned figure the aeroplane may be before the
+    # restriction is un-flyable: enough for servo lag and a gust, never
+    # enough to turn "maintain" into "accelerate to".
+    APPROACH_SPEED_LAG_KT = 12.0
+
     def _approach_speed(self, state) -> float:
         """The speed the approach is flown at: the controller's where
-        one was given and the runway is not yet close, else Vapp.
+        one was given, eased down to Vapp over the miles the
+        deceleration needs, and the checklist's own figure from there.
 
-        "Maintain one-seventy to the marker" is read as keeping it to
-        the final segment: inside four miles, or below fifteen hundred
-        feet, the checklist's own speed is what the flare is built on
-        and an assignment made before the final was joined is not the
-        number it is flown at.
+        "Maintain one-four-zero to four DME" is a reduction, never an
+        increase: an aeroplane already under the figure is not
+        accelerated to it -- on final that is the firewall-and-dive the
+        stabilization gate then calls. The figure is held only while
+        the aeroplane is at or above it; once the planned slowdown
+        begins the assignment is retired (the deviation watch flags a
+        speed below it) and the plan's anchor carries the glide to the
+        gate without a step.
         """
         vapp = self._vapp(state) or self.performance.approach_kt
         assigned = float(self.session.assigned_speed_kt or 0.0)
-        if assigned <= 0.0:
+        anchor = float(getattr(self.state, "speed_plan_anchor_kt", 0.0)
+                       or 0.0)
+        hold = assigned if assigned > 0.0 else anchor
+        if hold <= 0.0:
             return vapp
-        # The restriction says where it ends -- "until four DME" is
-        # spent inside the distance, and under fifteen hundred feet the
-        # checklist's figure governs either way. The session keeps what
-        # was assigned, so the spent figure is retired with it: left
-        # owed, the deviation watch keeps flagging the Vapp it was told
-        # to fly, and a "verify speed" is answered with a number the
-        # aeroplane has not flown in miles.
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                    or getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        if assigned > 0.0 and ias > 20.0 \
+                and ias < hold - self.APPROACH_SPEED_LAG_KT \
+                and getattr(self.state, "sub", "") == "final":
+            # Already well under the figure on the final: the restriction
+            # was issued to a faster aeroplane and is spent the way a
+            # crew spends it -- unable, not accelerated to. On the
+            # intercept the same gap is ordinary and the figure is flown.
+            self.session.assigned_speed_kt = None
+            self.state.speed_plan_anchor_kt = 0.0
+            return vapp
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if 0.0 < agl < 1500.0:
+            # Inside the stabilization window the checklist's figure
+            # governs wherever the distance measure disagrees -- the
+            # call is made on height, so the speed has to be there first.
             self.session.assigned_speed_kt = None
+            self.state.speed_plan_anchor_kt = 0.0
             return vapp
-        distance = self._distance_to_destination_nm(state)
-        if distance is not None and distance < 4.0:
+        distance = self._distance_to_landing_threshold_nm(state)
+        delta = max(0.0, hold - vapp)
+        span = delta / self.APPROACH_DECEL_KT_NM + 0.4
+        start = self.APPROACH_GATE_NM + span
+        if distance is not None and distance >= start \
+                and assigned <= 0.0:
+            # No live assignment and the aeroplane is back outside the
+            # plan's window: the anchor belongs to a restriction that
+            # was lifted or a pass that was gone around -- it does not
+            # follow the aeroplane to the next one.
+            self.state.speed_plan_anchor_kt = 0.0
+            return vapp
+        if distance is None or distance >= start:
+            return hold
+        if distance <= self.APPROACH_GATE_NM:
             self.session.assigned_speed_kt = None
+            self.state.speed_plan_anchor_kt = 0.0
             return vapp
-        return assigned
+        target = vapp + delta * (distance - self.APPROACH_GATE_NM) / span
+        if assigned > 0.0:
+            # The slowdown is underway: the figure is spent, the plan's
+            # anchor carries it from here so the watch does not flag a
+            # deceleration the schedule itself ordered.
+            self.session.assigned_speed_kt = None
+            self.state.speed_plan_anchor_kt = hold
+        return target
 
     def _path_vertical(self, state, recipe) -> float:
         """The vertical speed the three-degree path asks for here."""

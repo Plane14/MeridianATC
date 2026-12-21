@@ -271,9 +271,9 @@ class SetupMixin:
                 except Exception:
                     resolved = plugin_port
                 if resolved != plugin_port:
-                    log.warning("MeridianATC-XP listens on port %s from its "
-                                "INI, not the configured %s -- the plugin's "
-                                "is used", resolved, plugin_port)
+                    log.warning("MeridianATC-XP answers on port %s, not the "
+                                "configured %s -- the plugin's is used",
+                                resolved, plugin_port)
                     plugin_port = resolved
             options = dict(
                 enabled=self.config.traffic.enabled and self.config.traffic.in_simulator,

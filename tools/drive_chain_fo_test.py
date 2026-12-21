@@ -268,6 +268,9 @@ def arguments():
                         help="place the no-sim stand this far northeast of the airport reference")
     parser.add_argument("--live-traffic", action="store_true",
                         help="keep online/simulator-observed traffic enabled")
+    parser.add_argument("--speed-restriction", type=float, default=0.0,
+                        help="assign this speed (kt) when each approach phase "
+                             "begins, reproducing an ATC speed restriction")
     return parser.parse_args()
 
 
@@ -411,6 +414,16 @@ def main():
         while time.monotonic() - t0 < timeout:
             phase = fo.state.phase
             leg = fo.state.chain_flight_index
+            if args.speed_restriction > 0.0 \
+                    and phase == AutonomousPhase.APPROACH \
+                    and getattr(fo.session, "_nosim_speed_leg", None) != leg:
+                # The restriction arrives with the approach clearance the
+                # way the live controller's does: latched on the session,
+                # flown by the same schedule the real one uses.
+                fo.session.assigned_speed_kt = args.speed_restriction
+                fo.session._nosim_speed_leg = leg
+                note(f"=== speed restriction {args.speed_restriction:.0f} kt "
+                     f"assigned on leg {leg}")
             if leg != last_leg:
                 note(f"=== CHAIN leg index {leg} "
                      f"t={time.monotonic()-t0:.0f}s")

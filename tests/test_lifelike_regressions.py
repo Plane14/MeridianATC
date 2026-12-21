@@ -1282,14 +1282,20 @@ def test_the_assigned_speed_is_flown_to_the_final_segment():
             latitude=40.9, longitude=-8.0,
             distance_to=lambda lat, lon: nm)
 
-    # Eight miles out: the assignment is the speed.
-    assert fo._approach_speed(far_state(3000.0, 8.0)) == 170.0
-    # Inside four miles the flare's speed takes over.
+    # Well out the assignment is the speed; the planned slowdown has
+    # not begun.
+    assert fo._approach_speed(far_state(3000.0, 14.0)) == 170.0
+    # Inside the deceleration window the figure eases toward the
+    # checklist's own, never stepping.
+    mid = fo._approach_speed(far_state(3000.0, 8.0))
+    assert 120.0 < mid < 170.0
+    # At the gate the flare's speed is the one flown.
     assert fo._approach_speed(far_state(3000.0, 3.0)) == 120.0
     # Low is close, wherever the map puts it.
     assert fo._approach_speed(far_state(1200.0, 8.0)) == 120.0
-    # Nothing assigned: the checklist's figure.
+    # Nothing assigned and no plan in progress: the checklist's figure.
     fo.session.assigned_speed_kt = None
+    fo.state.speed_plan_anchor_kt = 0.0
     assert fo._approach_speed(far_state(3000.0, 8.0)) == 120.0
 
 
@@ -1420,9 +1426,113 @@ def test_the_spent_speed_restriction_is_retired_with_the_final_segment():
             latitude=40.9, longitude=-8.0,
             distance_to=lambda lat, lon: nm)
 
-    assert fo._approach_speed(far_state(3000.0, 8.0)) == 110.0
+    assert fo._approach_speed(far_state(3000.0, 14.0)) == 110.0
+    mid = fo._approach_speed(far_state(3000.0, 8.0))
+    assert 65.0 < mid < 110.0
     assert fo._approach_speed(far_state(3000.0, 3.0)) == 65.0
     assert fo.session.assigned_speed_kt is None
+
+
+def _final_speed_fo(assigned_kt, vapp_kt):
+    """The approach speed owner with a figure on the books and a final
+    that measures distance to the threshold like the real one does."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = "final"
+    fo.get_state = lambda: None
+    fo._weather_reactions = False
+    fo.session = SimpleNamespace(
+        assigned_speed_kt=assigned_kt,
+        destination=SimpleNamespace(lat=41.0, lon=-8.0, elev_ft=0.0))
+    fo.state.vapp_kt = vapp_kt
+    fo._find_runway = lambda state: None
+    fo.state.runway_lat = 41.0
+    fo.state.runway_lon = -8.0
+    return fo
+
+
+def test_an_assigned_speed_never_accelerates_the_final():
+    """KBOS live: the aeroplane was configured on final at a hundred and
+    five knots when the one-four-zero restriction arrived, and the
+    throttle firewalled it back up to a hundred and thirty-five on the
+    glide -- the destabilizing dive the gate then called. A speed
+    restriction is a reduction: an aeroplane already under the figure
+    is not accelerated to it, the way a crew answers unable rather
+    than firewall on final."""
+    fo = _final_speed_fo(140.0, 106.0)
+
+    def on_final(nm, ias):
+        return SimpleNamespace(
+            indicated_airspeed_kt=ias, ground_speed_kt=ias,
+            altitude_agl_ft=1800.0, has_position=True,
+            latitude=40.9, longitude=-8.0,
+            distance_to=lambda lat, lon: nm)
+
+    target = fo._approach_speed(on_final(7.0, 105.0))
+    assert target <= 110.0
+    assert fo.session.assigned_speed_kt is None
+
+
+def test_the_final_deceleration_is_planned_back_from_the_gate():
+    """The restriction's end and the stabilization gate leave no room
+    for the step: holding one-four-zero to four miles and then asking
+    for a hundred and six is a forty-knot dive the gate always calls.
+    The schedule eases down over the miles the deceleration actually
+    needs, so the figure at the gate is the checklist's own."""
+    fo = _final_speed_fo(140.0, 106.0)
+
+    def on_final(nm):
+        return SimpleNamespace(
+            indicated_airspeed_kt=140.0, ground_speed_kt=140.0,
+            altitude_agl_ft=4000.0, has_position=True,
+            latitude=40.9, longitude=-8.0,
+            distance_to=lambda lat, lon: nm)
+
+    far = fo._approach_speed(on_final(14.0))
+    assert far == 140.0
+    mid = fo._approach_speed(on_final(8.0))
+    near = fo._approach_speed(on_final(5.0))
+    assert 106.0 <= near < mid < far
+    assert fo._approach_speed(on_final(3.0)) == 106.0
+
+
+def test_the_deceleration_plan_survives_the_restriction_retirement():
+    """The deviation watch flags a speed below the assigned figure, so
+    the restriction is retired as the planned slowdown begins -- but
+    the schedule cannot step to Vapp the next tick. The plan's own
+    figure carries the glide to the gate."""
+    fo = _final_speed_fo(140.0, 106.0)
+
+    def on_final(nm):
+        return SimpleNamespace(
+            indicated_airspeed_kt=140.0, ground_speed_kt=140.0,
+            altitude_agl_ft=4000.0, has_position=True,
+            latitude=40.9, longitude=-8.0,
+            distance_to=lambda lat, lon: nm)
+
+    mid_a = fo._approach_speed(on_final(8.0))
+    assert fo.session.assigned_speed_kt is None
+    mid_b = fo._approach_speed(on_final(7.5))
+    assert mid_a > mid_b > 106.0
+    assert fo._approach_speed(on_final(3.0)) == 106.0
+
+
+def test_a_final_speed_is_not_asked_of_an_aeroplane_already_slower():
+    """The pattern branch already refuses "reduce speed" to an
+    aeroplane doing the figure or less; the final branch asked it
+    anyway. A Baron configured on final at a hundred and five was told
+    to maintain one-four-zero to four DME -- an instruction it could
+    only answer by accelerating on the glide."""
+    import meridianatc.atc.arrival as arrival
+    watch, session, station, state, destination, p = _speed_watch(
+        "BE58", ias_kt=105.0)
+    from meridianatc.atc.arrival import CLEARED_APPROACH_KEY
+    session.advisories.add(CLEARED_APPROACH_KEY)
+    session.speed_given = ""
+    reply = watch._speed_control(session, station, state, destination,
+                                 8.0, p)
+    assert reply is None
 
 
 def test_a_speed_report_is_heard_as_a_readback():
