@@ -250,7 +250,7 @@ def test_course_to_fix_never_backtracks_when_already_past():
     # No path point may lie far behind the aircraft: the leg must not turn
     # the aeroplane back across ground it has already covered. A small
     # correction back onto the line is fine; miles of reversal is the orbit.
-    for lat, lon, _alt, _speed in points[:-1]:
+    for _lat, lon, _alt, _speed in points[:-1]:
         assert lon > 0.1 - 0.05
     assert points[-1][:2] == pytest.approx((50.0, 0.1))
 
@@ -321,6 +321,40 @@ def test_a_later_leg_is_not_taken_before_its_vertex_is_reached():
     steer = auto_nav.path_steering(50.006, 0.11, path,
                                    lookahead_m=9000.0)
     assert steer["nearest"] == 0
+
+
+def test_the_lookahead_never_aims_back_past_a_reversal_vertex():
+    """The orbit the latch alone could not stop. The committed leg is kept,
+    but the lookahead still ran on past the turnaround onto the leg that
+    doubles back -- aiming the aeroplane across ground it had just covered,
+    so it turned back before ever reaching the vertex and circled. At a
+    reversal the anticipation stops exactly at the vertex, the way it does
+    at a fly-over fix."""
+    from meridianatc.atc import auto_nav
+    path = _out_and_back_path()
+    # Established on the outbound leg, the turnaround ~3 nm ahead and the
+    # nine-thousand-metre lookahead reaching well past it onto the inbound
+    # leg that doubles back.
+    steer = auto_nav.path_steering(50.0, 0.15, path, lookahead_m=9000.0)
+    # The aim must still run at the turnaround -- east, the way the leg is
+    # flown -- never back west onto the inbound leg.
+    assert steer["heading"] == pytest.approx(90.0, abs=30.0)
+
+
+def test_an_ordinary_course_change_is_still_turn_anticipated():
+    """The reversal gate is not a licence to stop cutting corners: a gentle
+    course change is still rounded so the aeroplane holds the line through
+    it instead of overshooting every fix."""
+    from meridianatc.atc import auto_nav
+    # East, then a forty-degree turn onto north-east -- well under the
+    # reversal angle, so the lookahead still rounds the corner.
+    path = auto_nav.SteeringPath(
+        [(50.0, 0.0), (50.0, 0.2), (50.1, 0.35)], barriers=set())
+    steer = auto_nav.path_steering(50.0, 0.15, path, lookahead_m=9000.0)
+    # Cutting the corner pulls the aim off the straight eastbound line
+    # toward the north-eastward leg -- capped at the vertex it would sit
+    # on ninety.
+    assert steer["heading"] < 90.0 - 3.0
 
 
 def test_course_to_dme_distance_ends_on_the_dme_circle():

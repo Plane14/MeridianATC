@@ -42,6 +42,32 @@ STOPPED_KT = 1.0
 # and inbound legs -- tens of miles apart at the ends -- are never
 # confused for one another.
 PROGRESS_VERTEX_M = 3000.0
+# A turn through at least this angle at a path vertex is a reversal -- the
+# path doubling back on itself, the way a procedure turn or a hold does.
+# There the lookahead may not run on: anticipating past the vertex aims
+# the aeroplane back across ground it has just covered, which is the weave
+# it then orbits the fix in. Ordinary course changes are well under it.
+PATH_REVERSAL_DEG = 120.0
+
+
+def _path_reverses_at(path, vertex: int) -> bool:
+    """Whether the path doubles back on itself at ``path[vertex]``.
+
+    The angle turned through there -- inbound leg against outbound -- near
+    a straight about-face marks a reversal. A degenerate leg either side,
+    where the bearing is meaningless, is not one: there is no course to
+    reverse away from.
+    """
+    if not (1 <= vertex <= len(path) - 2):
+        return False
+    a, b, c = path[vertex - 1], path[vertex], path[vertex + 1]
+    if haversine_nm(a[0], a[1], b[0], b[1]) < 0.05 \
+            or haversine_nm(b[0], b[1], c[0], c[1]) < 0.05:
+        return False
+    inbound = bearing_deg(a[0], a[1], b[0], b[1])
+    outbound = bearing_deg(b[0], b[1], c[0], c[1])
+    turn = abs((outbound - inbound + 180.0) % 360.0 - 180.0)
+    return turn >= PATH_REVERSAL_DEG
 
 
 class SteeringPath(list):
@@ -225,10 +251,11 @@ def path_steering(lat: float, lon: float, path: list[tuple[float, float]],
             target = (a[0] + (b[0] - a[0]) * t,
                       (a[1] + delta_lon * t + 180.0) % 360.0 - 180.0)
             break
-        if i + 1 in barriers:
-            # A fly-over fix is a hard gate: anticipation stops exactly
-            # at it instead of rounding the corner before the aircraft
-            # has passed overhead.
+        if i + 1 in barriers or _path_reverses_at(path, i + 1):
+            # A fly-over fix -- or a vertex the path doubles back at --
+            # is a hard gate: anticipation stops exactly at it instead of
+            # rounding the corner before the aircraft has passed overhead,
+            # or aiming back across ground already covered.
             target = b
             break
         walked -= available
