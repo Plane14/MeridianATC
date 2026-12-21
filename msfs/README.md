@@ -9,6 +9,10 @@ The `msfs/package` Community package ships:
    - Shares `/api/state`, `/api/transcript`, `/api/frequencies`, `/api/phrases`, `/api/cpdlc`, and `/api/say`.
 3. **Standalone WASM Bridge** (`modules/MeridianATC.wasm`, built from `msfs/wasm/MeridianATC.cpp`).
    - Exposes `MeridianATC.Command` / `MeridianATC.Response` SimConnect ClientData areas for RPN execution (`execute_calculator_code`), `L:`/`H:`/`B:` interaction, and 8.33 kHz standby COM tuning (`COM1_STBY_HZ:` / `COM2_STBY_HZ:`).
+   - Stays MSFS 2020-compatible by never importing the 2024-only Planned Route API.
+4. **MSFS 2024 Planned Route Module** (`modules/MeridianATCRoute.wasm`, built from `msfs/wasm/MeridianATCRoute.cpp`).
+   - Reads the live world-map/EFB route through `fsPlannedRouteGetEfbRoute()` rather than requiring a saved `.pln`.
+   - Answers `ROUTE` commands on `MeridianATC.RouteCommand` with an 8 KiB snapshot on `MeridianATC.Route`; MSFS 2020 installations simply continue through the legacy `.pln` readback.
 
 ## Installing
 

@@ -113,3 +113,39 @@ def test_engine_attach_msfs_bridges_wires_wasm_and_input_events(monkeypatch):
     eng.attach_msfs_bridges()
     assert eng.source._wasm_bridge is wasm
     assert eng.source._input_event_bridge is iev
+
+
+def test_route_command_send_does_not_deadlock_on_the_shared_condition_lock():
+    import threading
+
+    class FakeDll:
+        def SimConnect_SetClientData(self, *args):
+            return 0
+
+    bridge = MeridianWasmBridge(dll=FakeDll(), handle=object())
+    bridge._ready = True
+    bridge._route_ready = True
+    got = []
+    worker = threading.Thread(
+        target=lambda: got.append(bridge._send_route_packet(b"ROUTE")),
+        daemon=True)
+    worker.start()
+    worker.join(timeout=1.0)
+    assert not worker.is_alive()
+    assert got and got[0][0] is True
+
+
+def test_planned_route_reply_is_matched_to_the_request_and_consumed_once():
+    bridge = MeridianWasmBridge()
+    packet = b"packet"
+
+    def fake_send(payload: bytes):
+        bridge._seq += 1
+        return True, bridge._seq
+
+    bridge._send_route_packet = fake_send
+    assert bridge.request_planned_route() is True
+    assert bridge.planned_route_reply() is None
+    bridge._route_packets[1] = packet
+    assert bridge.planned_route_reply() == packet
+    assert bridge.planned_route_reply() is None

@@ -348,10 +348,33 @@ class EnvelopeMixin:
         while past the flap speed must not be held as an extension.
         """
         retracting = fraction <= getattr(self, "_flaps_asked", 0.0)
+        commanded = getattr(self, "_flaps_commanded", None)
+        if fraction > 0.0 and commanded is not None                 and abs(fraction - commanded) < 0.001:
+            detents = int(getattr(state, "flaps_detents", 0) or 0)
+            if detents <= 1:
+                self._flaps_asked = fraction
+                self._flaps_owed = None
+                return
+            top = detents - 1
+            expected = max(0, min(top, int(fraction * top + 0.5)))
+            if int(getattr(state, "flaps_index", 0) or 0) == expected:
+                self._flaps_asked = fraction
+                self._flaps_owed = None
+                return
+            # The handle telemetry contradicts the remembered command --
+            # a hardware control, a checklist's direct index write, or a
+            # model-specific detent moved it afterwards. The absolute
+            # position is therefore due again; trusting the bookkeeping
+            # alone would leave the aeroplane in somebody else's flap.
         if retracting or self._flaps_allowed(state):
             self._flaps_asked = fraction
             self._flaps_owed = None
             self.director.flaps(fraction)
+            # FLAPS_SET is an absolute lever position, not a momentary
+            # nudge. Repeating it every control tick cannot move the
+            # surface faster; it only floods the simulator and masks the
+            # writes that are actually changing something.
+            self._flaps_commanded = fraction
         else:
             # Refused for speed: the stage is owed, not done. It is
             # selected the moment the aeroplane is slow enough for it
@@ -378,6 +401,7 @@ class EnvelopeMixin:
             if owed > getattr(self, "_flaps_asked", 0.0):
                 self._flaps_asked = owed
                 self.director.flaps(owed)
+                self._flaps_commanded = owed
 
     def _lever_position(self, state) -> float:
         """Where the levers are, 0..1, as the sim last reported them."""

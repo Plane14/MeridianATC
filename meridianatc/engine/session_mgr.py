@@ -585,6 +585,8 @@ class SessionMixin:
                          or getattr(route, "source", "") != "sim"
                          or not flight.cruise_altitude_ft):
                 flight.cruise_altitude_ft = route.cruise_ft
+            if getattr(route, "ifr", None) is not None:
+                flight.ifr = route.ifr
             self.brain.plan_runways = {}
             if route.origin:
                 self.brain.plan_runways[route.origin] = {

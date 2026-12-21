@@ -468,3 +468,28 @@ def test_a_steep_rnav_final_lands_without_a_level_three_degree_segment(
     # It must actually have descended steeply: a generic three-degree
     # fallback would never command a thousand-foot-per-minute segment.
     assert min(row[4] for row in trace if row[1] < 0) < -800.0
+
+
+def test_an_unchanged_flap_position_is_not_rewritten_every_tick():
+    """FLAPS_SET is absolute. On final the configuration gate used to
+    reissue the same lever position on every control tick, flooding the
+    simulator with hundreds of writes that could not move the surface."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+    flight = SimpleNamespace(
+        director=Mock(), _flaps_asked=0.0, _flaps_owed=None,
+        _flaps_allowed=lambda state: True)
+    state = SimpleNamespace(flaps_index=0, flaps_detents=4,
+                            indicated_airspeed_kt=90.0)
+
+    AutonomousFlight._set_flaps(flight, state, 0.75)
+    state.flaps_index = 2      # the handle answer the command produces
+    AutonomousFlight._set_flaps(flight, state, 0.75)
+    assert flight.director.flaps.call_count == 1
+
+    state.flaps_index = 1      # a hardware/control input moved it afterwards
+    AutonomousFlight._set_flaps(flight, state, 0.75)
+    assert flight.director.flaps.call_count == 2
+
+    state.flaps_index = 2
+    AutonomousFlight._set_flaps(flight, state, 0.5)
+    assert flight.director.flaps.call_count == 3

@@ -176,11 +176,12 @@ def test_the_watch_judges_what_the_scope_shows():
     assert "altitude" in watch._off_now(session, state)
 
 
-def _fo_for_join(assigned, out_nm, course, track, side_nm=0.1):
+def _fo_for_join(assigned, out_nm, course, track, side_nm=0.1,
+                 threshold=None):
     """An approach's flight, parked out_nm up the final's course."""
     from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
     from meridianatc.navdata.build import project
-    t_lat, t_lon = 43.295, -8.377          # LECO 03
+    t_lat, t_lon = threshold or (43.295, -8.377)          # LECO 03
     lat, lon = project(t_lat, t_lon, course + 180.0, out_nm)
     fo = AutonomousFlight.__new__(AutonomousFlight)
     fo.state = AutonomousState()
@@ -231,12 +232,42 @@ def test_the_vector_is_spent_once_the_final_is_joined():
 
 
 def test_a_vector_that_cannot_intercept_is_released():
-    """An assigned heading past sixty off the final's course never
-    joins -- the final is flown instead of a vector flown forever."""
+    """An assigned heading pointed away from the centreline never joins --
+    the final is flown instead of a vector flown forever."""
     fo, state = _fo_for_join(assigned=150.0, out_nm=8.0, course=29.0,
                              track=90.0, side_nm=1.5)
     assert fo._join_final(state, None) is False
     assert fo.session.assigned_heading is None
+
+
+def test_a_steep_vector_that_is_closing_the_line_is_still_flown():
+    """The KBOS no-sim failure released a 76-degree intercept merely for
+    being over sixty degrees. It was converging on the localizer exactly as
+    instructed; abandoning it early put the aeroplane on 'final' miles off
+    the centreline and kept the maintain-until-established floor locked."""
+    fo, state = _fo_for_join(assigned=124.0, out_nm=8.0, course=200.0,
+                             track=124.0, side_nm=4.0)
+    assert fo._join_final(state, None) is True
+    fo._hold_level.assert_called_once()
+    assert fo._hold_level.call_args.args[2] == 124.0
+    assert fo.session.assigned_heading == 124.0
+
+
+def test_the_intercept_cut_is_judged_in_one_compass_frame():
+    """The KBOS no-sim overshoot: ``assigned_heading`` is magnetic (the
+    heading bug's frame) while the recipe's final course is true. Boston's
+    fourteen degrees of westerly variation pushed a lawful steep vector's
+    cut over the ninety-degree closing gate, the vector was retired as
+    'diverging' in the middle of the turn onto it, and the aeroplane
+    stopped where the turn froze -- forty degrees off the assigned
+    heading, earning the verify-heading calls that followed."""
+    kbos = (42.3629, -71.0064)     # BOS 04R's end, variation 14W
+    fo, state = _fo_for_join(assigned=124.0, out_nm=8.0, course=21.0,
+                             track=110.0, side_nm=-4.0, threshold=kbos)
+    assert fo._join_final(state, None) is True
+    fo._hold_level.assert_called_once()
+    assert fo._hold_level.call_args.args[2] == 124.0
+    assert fo.session.assigned_heading == 124.0
 
 
 def test_a_broadcast_arrival_retires_the_last_radar_vector():
@@ -456,6 +487,48 @@ def test_the_deviation_watch_stamps_the_query_for_the_crew():
     assert reply is not None and "verify" in reply.text.lower()
     assert session.deviation_query == "altitude"
     assert session.deviation_query_at > 0.0
+
+
+def test_a_fresh_vector_restarts_the_deviation_settle_clock():
+    """The KBOS no-sim verify-heading calls: the first deviation episode
+    matured under one vector, the controller re-vectored, and the next
+    "verify heading" fired seconds behind the new instruction -- a pilot
+    cannot be deviation-stale on a vector he has only just been given.
+    A changed assignment is a new episode with a new settle window."""
+    from meridianatc.atc.controller import ControllerBrain
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import DeviationAssistWatch
+    from meridianatc.navdata.db import Station
+    from meridianatc.sim.state import AircraftState
+
+    brain = ControllerBrain(Mock(), Phraseology())
+    brain.staffed = lambda station: True
+    watch = DeviationAssistWatch(Mock(), brain)
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.assigned_heading = 90.0
+    station = Station("TEST", "APP", 124.5, "Approach")
+    session.establish(station)
+    # Forty degrees off the vector, wings level: a genuine deviation
+    # episode, matured past the settle window.
+    state = AircraftState(heading_magnetic=50.0, heading_true=50.0,
+                          altitude_ft=4000.0, on_ground=False,
+                          latitude=40.0, longitude=-75.0)
+    watch.look(session, station, state)
+    watch._seen["heading"][0] -= watch.SETTLE_S + 1.0
+    assert watch.look(session, station, state) is not None
+    # Age the reminder too, so a surviving episode would call again at
+    # once: the only thing that protects the new vector is the episode
+    # itself being spent with the old one.
+    watch._seen["heading"][1] -= watch.REMIND_S + 1.0
+    # The controller re-vectors: the episode the old vector earned is
+    # spent, and the new one is inside its own settle window even while
+    # the aeroplane is still well off the new heading.
+    session.assigned_heading = 200.0
+    state.heading_magnetic = state.heading_true = 50.0
+    for _ in range(3):
+        assert watch.look(session, station, state) is None
 
 
 def _fo_for_answers():
@@ -678,6 +751,34 @@ def test_the_tower_does_not_call_the_cleared_final_wrong():
     brain.go_around.assert_not_called()
 
 
+def test_a_close_parallel_is_not_wrong_when_the_correct_final_is_ambiguous():
+    """The KBOS no-sim case: close parallels share a course, and a few
+    hundred feet of threshold displacement can put the wrong centreline
+    inside the five-mile scan while the correct one is still just outside
+    it. Lateral ambiguity -- not that boundary -- decides whether the tower
+    may accuse the arrival."""
+    from meridianatc.atc.watch import SurfaceWatch
+    from meridianatc.navdata.build import project
+    from meridianatc.sim.state import AircraftState
+
+    threshold = (40.0, -75.0)
+    shifted = project(*threshold, 30.0, 0.2)      # towards the arrival
+    parallel = project(*shifted, 120.0, 0.2)      # and one side
+    end_correct = project(*threshold, 30.0, 1.5)
+    end_parallel = project(*parallel, 30.0, 1.5)
+    runways = (
+        _RunwayEnds((("21L", 210.0, *threshold), ("03R", 30.0, *end_correct))),
+        _RunwayEnds((("21R", 210.0, *parallel), ("03L", 30.0, *end_parallel))),
+    )
+    navdb = SimpleNamespace(runways=lambda ident: runways)
+    watch = SurfaceWatch(navdb, SimpleNamespace())
+    lat, lon = project(*threshold, 30.0, 5.1)  # correct centreline, just outside
+    state = AircraftState(latitude=lat, longitude=lon, on_ground=False,
+                          ground_speed_kt=140.0, track_true=210.0,
+                          heading_true=210.0)
+    assert watch._wrong_surface_runway("TEST", "21L", state) == ""
+
+
 def test_a_lined_up_departure_keeps_the_runway_it_was_given():
     watch, session, station = _runway_watch_fixture()
     session.departure_runway = "03"
@@ -687,6 +788,101 @@ def test_a_lined_up_departure_keeps_the_runway_it_was_given():
     assert reply is not None
     assert "go around" not in reply.text.lower()
     assert session.departure_runway == "03"
+
+
+def _close_parallel_fixture():
+    """The KBOS 04L/04R geometry: close parallels 457 m apart on the same
+    course, the arrival cleared for the right-hand one."""
+    from meridianatc.atc.controller import Reply
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.atc.watch import SurfaceWatch
+    from meridianatc.navdata.build import project
+    from meridianatc.navdata.db import Station
+
+    thr_r = (40.0, -75.0)
+    end_r = project(*thr_r, 30.0, 1.5)
+    thr_l = project(*thr_r, 300.0, 457.0 / 1852.0)
+    end_l = project(*thr_l, 30.0, 1.5)
+    runways = (
+        _RunwayEnds((("04R", 30.0, *thr_r), ("22L", 210.0, *end_r))),
+        _RunwayEnds((("04L", 30.0, *thr_l), ("22R", 210.0, *end_l))),
+    )
+    airport = SimpleNamespace(ident="TEST", lat=thr_r[0], lon=thr_r[1])
+    navdb = SimpleNamespace(
+        airport=lambda ident: airport,
+        runways=lambda ident: runways,
+        runway_at=lambda *a, **k: "",
+        runway_strip=lambda _ident, runway: runway,
+        station_for=lambda *a, **k: None)
+    station = Station("TEST", "TWR", 118.1, "Tower")
+    reply = Reply("go around", station)
+    brain = SimpleNamespace(
+        issues_clearances=lambda station: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda station, language: Phraseology(),
+        go_around=Mock(return_value=reply))
+    session = FlightSession(Aircraft(parse_callsign("N123")))
+    session.cleared_landing = True
+    session.arrival_runway = "04R"
+    return SurfaceWatch(navdb, brain), session, station, brain, thr_r
+
+
+def _capture_positions(threshold, offset_now_m, offset_was_m):
+    """A capture mid-intercept three and a half miles out: offset toward
+    the parallel's side of the cleared final, a little less so now than
+    one poll ago."""
+    from meridianatc.navdata.build import project
+    on_final = project(*threshold, 210.0, 3.5)
+    now = project(*on_final, 300.0, offset_now_m / 1852.0)
+    before = project(*on_final, 300.0, offset_was_m / 1852.0)
+    return now, before
+
+
+def test_a_capture_converging_on_its_own_final_is_not_a_wrong_surface():
+    """The KBOS no-sim false go-around: vectored onto the 04R localizer
+    from the 04L side, the capture crosses the strip of sky closer to the
+    wrong parallel's centreline than to its own. Instant geometry alone
+    accuses it -- but an arrival converging on its cleared final is
+    capturing it, not lining up on the wrong one."""
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, thr_r = _close_parallel_fixture()
+    now_xy, was_xy = _capture_positions(thr_r, 300.0, 301.25)
+    state = AircraftState(latitude=now_xy[0], longitude=now_xy[1],
+                          on_ground=False, ground_speed_kt=110.0,
+                          track_true=30.0, heading_true=30.0,
+                          timestamp=1000.25)
+    previous = AircraftState(latitude=was_xy[0], longitude=was_xy[1],
+                             on_ground=False, ground_speed_kt=110.0,
+                             track_true=30.0, heading_true=30.0,
+                             timestamp=1000.0)
+    # A quarter-second poll, as configured: the metre-and-a-bit closer to
+    # the cleared centreline since the last sweep is a capture in progress.
+    assert watch.look(session, station, state, previous) is None
+    brain.go_around.assert_not_called()
+
+
+def test_the_same_strip_of_sky_is_a_wrong_surface_without_the_capture():
+    """The control for the same geometry: flown parallel down that line --
+    no closer to the cleared final this sweep than the last -- it is the
+    wrong-runway lineup the tower is bound to call."""
+    from meridianatc.sim.state import AircraftState
+
+    watch, session, station, brain, thr_r = _close_parallel_fixture()
+    now_xy, _was = _capture_positions(thr_r, 300.0, 300.0)
+    state = AircraftState(latitude=now_xy[0], longitude=now_xy[1],
+                          on_ground=False, ground_speed_kt=110.0,
+                          track_true=30.0, heading_true=30.0,
+                          timestamp=1000.25)
+    previous = AircraftState(latitude=now_xy[0], longitude=now_xy[1],
+                             on_ground=False, ground_speed_kt=110.0,
+                             track_true=30.0, heading_true=30.0,
+                             timestamp=1000.0)
+    reply = watch.look(session, station, state, previous)
+    assert reply is not None
+    brain.go_around.assert_called_once()
 
 
 def _legpath_recipe(offset_course=114.0, runway_course=34.0):
@@ -1145,6 +1341,44 @@ def test_the_until_established_level_is_spent_once_established():
     assert fo.session.assigned_altitude_ft is None
 
 
+def test_the_until_established_level_is_reached_when_the_path_waits():
+    """KBOS live: far outside the glideslope intercept the computed final
+    correctly asked for level flight below the three-degree path, but that
+    answer overrode the unfinished descent to "maintain one thousand seven
+    hundred until established". The aeroplane parked at 2,100 and earned
+    repeated verify-altitude calls. A waiting path is not permission to
+    stop above the assigned platform."""
+    fo, state, recipe = _fo_for_computed_floor(side_nm=1.0, altitude=3150.0)
+    fo._recipe_vertical = Mock(return_value=0.0)
+    fo._fly_computed(state, recipe)
+    kwargs = fo._apply_flight_director.call_args.kwargs
+    assert kwargs["altitude"] == 3000.0
+    assert kwargs["vs_fpm"] == pytest.approx(-300.0)
+    assert fo.session.assigned_altitude_ft == 3000.0
+
+
+def test_the_recipe_cache_follows_the_controller_selected_procedure():
+    """The KBOS approach was first resolved as VISUAL in visual weather;
+    the later clearance was for the ILS on the same runway. A cache key
+    without the controller's choice kept flying the visual recipe, so the
+    ILS was never tuned or followed."""
+    from meridianatc.atc.autonomous import AutonomousFlight
+
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    visual = SimpleNamespace(
+        approach=SimpleNamespace(name="VISUAL", kind="VISUAL", runway="04R"),
+        circle_to="", line="")
+    ils = SimpleNamespace(
+        approach=SimpleNamespace(name="ILS", kind="ILS", runway="04R"),
+        circle_to="", line="ILS")
+    fo.session = SimpleNamespace(
+        destination=SimpleNamespace(ident="KBOS"), arrival_runway="04R",
+        requested_approach="", approach_choice=visual)
+    first = fo._recipe_key(SimpleNamespace())
+    fo.session.approach_choice = ils
+    assert fo._recipe_key(SimpleNamespace()) != first
+
+
 def test_procedure_path_progress_never_jumps_back_to_a_parallel_feeder():
     """LEST live: established on the ILS final, nearest-segment steering
     jumped back beside a parallel/feeder leg five miles out and swung the
@@ -1504,6 +1738,120 @@ def test_re_established_high_or_far_stays_blocked(_no_final_data):
                                     _ReState(vs=vs, agl=agl, dist=dist)) is False
 
 
+def test_missed_revectoring_waits_for_the_climb_and_safe_level():
+    """FAA JO 7110.65 4-8-9 permits vectors after the missed is commenced at
+    or above the safe altitude. The first seconds low beside the runway are
+    still the missed approach, not a new final to re-clear."""
+    radar = _ReRadar()
+    session = _ReSession()
+    session.going_around_revision = 1
+    session.assigned_altitude_ft = 3000.0
+
+    low = _ReState(vs=-800, agl=900, dist=4.0, altitude_ft=900.0)
+    assert radar.missed_approach_unresolved(session, _ReAirport(), low)
+    climbing = _ReState(vs=700, agl=1200, dist=4.2, altitude_ft=1200.0)
+    assert radar.missed_approach_unresolved(session, _ReAirport(), climbing)
+    near_level = _ReState(vs=500, agl=2800, dist=5.0, altitude_ft=2800.0)
+    assert not radar.missed_approach_unresolved(
+        session, _ReAirport(), near_level)
+    assert session.going_around_missed_reached is True
+    # Once the safe level has been reached, the later descent onto the next
+    # intercept must not make the unfinished-missed gate true again.
+    descending = _ReState(vs=-500, agl=1800, dist=6.0, altitude_ft=1800.0)
+    assert not radar.missed_approach_unresolved(
+        session, _ReAirport(), descending)
+
+
+def test_a_second_pilot_report_does_not_restart_the_same_missed_episode():
+    """The same missed approach may be reported on the old and new frequency.
+    Only a fresh controller order renumbers/resets it; the second pilot report
+    is coordination of the episode already underway."""
+    from meridianatc.atc.controller.radar_arrival import RadarArrivalMixin
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    brain = RadarArrivalMixin()
+    brain.realism = SimpleNamespace(go_around_vectors=True)
+    brain.go_around_altitude = lambda airport, runway="": 3000.0
+    brain.altitude_source = lambda *a, **k: "test"
+    brain._transition_altitude = lambda airport: 5000
+    brain.approach_data = {}
+    session = FlightSession(Aircraft(parse_callsign("N1MG")))
+    session.ifr = True
+    session.arrival_runway = "04R"
+    airport = SimpleNamespace(ident="KBOS")
+    p = Phraseology()
+    app = Station("KBOS", "APP", 118.25, "Boston")
+    twr = Station("KBOS", "TWR", 128.8, "Boston")
+
+    first = brain.go_around(session, app, None, p, airport)
+    assert first is not None
+    assert session.going_around_revision == 1
+    assert session.going_around_ordered_revision == 0
+    session.going_around_climbed = True
+
+    second = brain.go_around(session, twr, None, p, airport)
+    assert second is not None
+    assert session.going_around_revision == 1
+    assert session.going_around_ordered_revision == 0
+    assert session.going_around_climbed is True
+
+    brain.go_around(session, twr, None, p, airport, ordered=True)
+    assert session.going_around_revision == 2
+    assert session.going_around_ordered_revision == 2
+    assert session.going_around_climbed is False
+
+
+def test_radar_does_not_visual_reclear_a_missed_still_low():
+    """KBOS live: six seconds after the first go-around, still descending
+    through 900 ft beside the runway, the 'visual re-clearance' shortcut
+    re-issued the ILS and handed the flight to the tower. That geometry is
+    the departure end of the missed approach, not a new final."""
+    import meridianatc.atc.arrival as arrival
+    from meridianatc.atc.final import Final
+    from meridianatc.atc.phraseology import Aircraft, Phraseology
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.speech import parse_callsign
+    from meridianatc.navdata.db import Station
+
+    brain = _ReRadar()
+    brain.realism = SimpleNamespace(vectors=True, go_around_vectors=True)
+    choice = SimpleNamespace(
+        kind="ILS", runway="04R",
+        approach=SimpleNamespace(runway="04R", name="ILS 04R"))
+    brain.approach_choice = lambda *a: choice
+    watch = arrival.ArrivalWatch.__new__(arrival.ArrivalWatch)
+    watch.brain = brain
+    watch._runway = lambda *a: "04R"
+    watch._weather = lambda *a: None
+    watch._vector_final = lambda *a: Final("04R", 42.0, -71.0, 34.0)
+    watch._on_a_star_to_the_final = lambda *a: None
+    watch._still_on_star = lambda *a: False
+    watch._intercept = Mock(return_value="RE-CLEARED")
+
+    session = FlightSession(Aircraft(parse_callsign("N1MG")))
+    session.ifr = True
+    session.going_around = True
+    session.going_around_revision = 1
+    session.assigned_altitude_ft = 3000.0
+    session.arrival_runway = "04R"
+    state = _ReState(vs=-800, agl=900, dist=4.0, altitude_ft=900.0)
+    state.latitude = 42.1
+    state.longitude = -71.1
+    state.heading_true = 34.0
+    state.ground_speed_kt = 130.0
+
+    reply = watch._radar_vectors(
+        session, Station("KBOS", "APP", 118.25, "Boston"), state,
+        SimpleNamespace(ident="KBOS", elev_ft=20.0), 4.0, None,
+        Phraseology())
+
+    assert reply is None
+    watch._intercept.assert_not_called()
+
+
 def test_a_too_high_arrival_is_descended_before_the_next_vector(monkeypatch):
     """The Salzburg TBM failure was circular: too high triggered a recovery
     vector, the recovery changed the leg before the same-leg step-down gate
@@ -1719,3 +2067,53 @@ def test_a_vector_step_down_marks_the_flight_in_descent():
 
     assert reply is not None
     assert session.phase is Phase.DESCENT
+
+
+def test_committed_final_selects_landing_flap_instead_of_both_stages():
+    """Inside three miles the independent six-mile and three-mile gates
+    both fired: every tick wrote 0.75 and then full flap, oscillating the
+    handle through the flare. The final stage is a replacement, not an
+    additional command."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = "final"
+    fo._dir = SimpleNamespace(gear=Mock(), spoilers_arm=Mock(), speed=Mock(), sim=None)
+    fo._perf = SimpleNamespace(landing_flaps=1.0)
+    fo._find_runway = Mock()
+    fo._field_elevation = Mock(return_value=300.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._set_flaps = Mock()
+    fo._vapp = Mock(return_value=100.0)
+    fo._distance_to_landing_threshold_nm = Mock(return_value=2.0)
+    state = SimpleNamespace(altitude_ft=1000.0, altitude_agl_ft=700.0,
+                            gear_down=True, flaps_index=2,
+                            distance_to=lambda a, b: 2.0)
+
+    fo._configure_final(state)
+
+    assert [call.args[1] for call in fo._set_flaps.call_args_list] == [1.0]
+
+
+def test_intermediate_final_flap_never_exceeds_the_landing_stage():
+    """A type whose landing configuration is partial flap must not be put
+    beyond it by the generic three-quarter intermediate gate."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fo.state.sub = "final"
+    fo._dir = SimpleNamespace(gear=Mock(), spoilers_arm=Mock(), speed=Mock(), sim=None)
+    fo._perf = SimpleNamespace(landing_flaps=0.5)
+    fo._find_runway = Mock()
+    fo._field_elevation = Mock(return_value=300.0)
+    fo._gear_allowed = Mock(return_value=False)
+    fo._set_flaps = Mock()
+    fo._vapp = Mock(return_value=100.0)
+    fo._distance_to_landing_threshold_nm = Mock(return_value=4.0)
+    state = SimpleNamespace(altitude_ft=1000.0, altitude_agl_ft=700.0,
+                            gear_down=True, flaps_index=1,
+                            distance_to=lambda a, b: 4.0)
+
+    fo._configure_final(state)
+
+    assert [call.args[1] for call in fo._set_flaps.call_args_list] == [0.5]

@@ -638,6 +638,364 @@ def test_each_fresh_controller_go_around_order_is_a_new_edge():
     assert flight._controller_go_around()
 
 
+def test_a_pilot_initiated_go_around_report_is_not_an_atc_order_echo():
+    """KBOS live: the FO initiated the missed approach, Approach acknowledged
+    the report by latching the episode, and that acknowledgement later came
+    back as a phantom second order once the first missed was complete."""
+    flight = _flier()
+    flight.session.going_around = True
+    flight.session.going_around_revision = 1
+    flight.session.going_around_ordered_revision = 0
+    assert not flight._controller_go_around()
+    # An explicit order in the same episode is still honored exactly once.
+    flight.session.going_around_ordered_revision = 1
+    assert flight._controller_go_around()
+    assert not flight._controller_go_around()
+
+
+def test_a_go_around_order_received_during_the_missed_is_not_replayed():
+    """A redundant order while the aeroplane is already power-up and climbing
+    is satisfied by that missed approach; it is not queued to fire again on
+    the next intercept."""
+    flight = _flier()
+    flight.session.going_around = True
+    flight.session.going_around_revision = 2
+    flight.session.going_around_ordered_revision = 2
+    flight._consume_controller_go_around()
+    assert not flight._controller_go_around()
+
+
+def test_an_early_missed_continues_to_the_map_before_turning():
+    """AIM 5-4-21: before the MAP the lateral instrument final is continued
+    to the MAP while climbing; the coded missed-approach turn begins there,
+    not at the point where minimums or a controller call happened early."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    from meridianatc.atc.procedure_legs import ProcedureLeg
+    from meridianatc.navdata.build import project
+
+    flight = _flier()
+    flight.state.arrival_runway = "17"
+    flight.state.missed_alt_ft = 2000.0
+    map_lat, map_lon = 41.30, -8.70
+    map_course = 170.0
+    flight.state.approach_recipe = SimpleNamespace(
+        map_lat=map_lat, map_lon=map_lon, map_course=map_course,
+        final_course=map_course)
+    known = FieldApproaches("LPPR")
+    known.add_procedure(Approach(
+        "ILS", "17", missed_ft=2000.0,
+        missed_legs=(ProcedureLeg(
+            0, "TF", fix_ident="PR002", lat=41.45, lon=-8.60),)))
+    flight.brain = SimpleNamespace(approach_data={"LPPR": known})
+    flight.session.destination = SimpleNamespace(ident="LPPR")
+    flight.session.approach_choice = None
+    lat, lon = project(map_lat, map_lon, (map_course + 180.0) % 360.0, 1.0)
+    state = SimpleNamespace(has_position=True, latitude=lat, longitude=lon)
+
+    nav = flight._published_missed_nav(state)
+
+    assert nav is not None
+    assert nav.points[0][:2] == (lat, lon)
+    assert nav.points[1][0] == pytest.approx(map_lat)
+    assert nav.points[1][1] == pytest.approx(map_lon)
+    assert nav.points[2][0] == pytest.approx(41.45)
+    assert nav.points[2][1] == pytest.approx(-8.60)
+
+
+def test_a_post_missed_heading_supersedes_the_published_missed_track():
+    """Once the missed has commenced ATC may vector in lieu of it. The crew
+    cannot read back the vector while the navigator still turns for the
+    published hold."""
+    flight = _flier()
+    nav = object()
+    flight.state.missed_nav = nav
+    flight.session.assigned_heading = None
+    assert not flight._missed_vector_supersedes()
+    assert flight.state.missed_nav is nav
+    flight.session.assigned_heading = 80.0
+    assert flight._missed_vector_supersedes()
+    assert flight.state.missed_nav is None
+
+
+def test_the_published_missed_is_not_abandoned_only_because_it_is_level():
+    """Absent vectors, the coded missed continues laterally to its end/hold:
+    levelling at the missed altitude is not clearance to abandon the track
+    and self-position for another approach."""
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.session.assigned_heading = None
+    flight.session.assigned_altitude_ft = None
+    flight.state.missed_nav = SimpleNamespace(guidance=Mock(
+        return_value=SimpleNamespace(
+            done=False, altitude_ft=2000.0, vs_fpm=0.0, heading=220.0,
+            speed_kt=150.0)))
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=0.0,
+        pitch_deg=7.0, indicated_airspeed_kt=150.0, altitude_ft=2000.0,
+        has_position=True, latitude=41.3, longitude=-8.7)
+
+    flight._fly_go_around(state, now)
+
+    flight._goto_sub.assert_not_called()
+    flight.state.missed_nav.guidance.assert_called()
+
+
+def test_an_overshot_missed_altitude_is_flown_back_down_not_abandoned():
+    """Full power off the flare can carry the aeroplane through the assigned
+    missed level. That is an altitude capture to correct, not completion of
+    the missed approach a thousand feet high."""
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 3000.0
+    flight.state.missed_nav = None
+    flight.session.assigned_heading = None
+    flight.session.assigned_altitude_ft = 3000.0
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=500.0,
+        pitch_deg=7.0, indicated_airspeed_kt=150.0, altitude_ft=3900.0,
+        has_position=True, latitude=41.3, longitude=-8.7)
+
+    flight._fly_go_around(state, now)
+
+    vs = flight._apply_flight_director.call_args.kwargs["vs_fpm"]
+    assert vs < 0.0
+    flight._goto_sub.assert_not_called()
+
+
+def test_the_missed_may_close_once_its_coded_track_is_done():
+    """The same level-off is the re-sequencing point only after the coded
+    lateral missed itself has finished or been superseded by ATC vectors."""
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.session.assigned_heading = None
+    flight.session.assigned_altitude_ft = None
+    flight.state.missed_nav = SimpleNamespace(guidance=Mock(
+        return_value=SimpleNamespace(
+            done=True, altitude_ft=2000.0, vs_fpm=0.0, heading=220.0,
+            speed_kt=150.0)))
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=0.0,
+        pitch_deg=7.0, indicated_airspeed_kt=150.0, altitude_ft=2000.0,
+        has_position=True, latitude=41.3, longitude=-8.7)
+
+    flight._fly_go_around(state, now)
+
+    assert flight.state.missed_nav is None
+    flight._goto_sub.assert_called_once_with("intercept")
+
+
+def _circle_missed_flight():
+    """A flight going around out of a circle: instrument approach to 17,
+    circling to land 35, with a published missed coded for the 17."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    from meridianatc.atc.procedure_legs import ProcedureLeg
+    from meridianatc.navdata.db import Runway
+
+    flight = _flier()
+    flight.state.arrival_runway = "35"
+    flight.state.missed_alt_ft = 2000.0
+    flight.state.approach_recipe = SimpleNamespace(
+        ident="LPPR", approach_runway="17", landing_runway="35",
+        map_lat=0.0, map_lon=0.0, map_course=0.0, final_course=170.0,
+        missed_alt_ft=0.0)
+    known = FieldApproaches("LPPR")
+    known.add_procedure(Approach(
+        "VOR", "17", missed_ft=2000.0,
+        missed_legs=(ProcedureLeg(
+            0, "TF", fix_ident="PR002", lat=41.45, lon=-8.60),)))
+    flight.brain = SimpleNamespace(approach_data={"LPPR": known})
+    flight.session.destination = SimpleNamespace(ident="LPPR")
+    flight.session.approach_choice = None
+    rw = Runway(
+        ident="17/35", le_ident="17", he_ident="35",
+        length_ft=6000.0, width_ft=150.0, surface="ASP",
+        lighted=True, closed=False,
+        le_lat=41.2700, le_lon=-8.6800, le_heading=170.0,
+        he_lat=41.2540, he_lon=-8.6770, he_heading=350.0)
+    flight.navdb = SimpleNamespace(runways=lambda ident: [rw])
+    # The fixture mocks the method under test for the watch tests; the
+    # go-around itself is what these exercise.
+    del flight._start_go_around
+    return flight
+
+
+def _go_around_state(**overrides):
+    base = dict(
+        on_ground=False, altitude_agl_ft=500.0, altitude_ft=700.0,
+        heading_true=170.0, indicated_airspeed_kt=110.0,
+        ground_speed_kt=110.0, vertical_speed_fpm=-500.0,
+        pitch_deg=1.0, gear_down=True, flaps_index=2,
+        autopilot=False, source="xplane", has_position=True,
+        latitude=41.2620, longitude=-8.7000)
+    base.update(overrides)
+    return SimpleNamespace(**base)
+
+
+def test_a_circling_missed_turns_toward_the_landing_runway_first():
+    """AIM 5-4-21: visual reference lost inside the circle is not the
+    straight-ahead missed -- the initial climbing turn is toward the
+    landing runway, because that is where the circling missed-approach
+    obstacle protection is. A direct join of the coded missed can turn
+    the aeroplane away from the field, outside the protected area."""
+    flight = _circle_missed_flight()
+    flight.state.circling = True
+    flight.session.assigned_altitude_ft = None
+    flight.session.assigned_heading = None
+    flight._field_elevation = Mock(return_value=200.0)
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(side_effect=lambda state, want: want)
+    flight._manage_radio = False
+    flight.on_event = Mock()
+
+    flight._start_go_around(_go_around_state())
+
+    target = getattr(flight.state, "missed_circle_target", None)
+    assert target is not None
+    # The turn points at the landing runway itself: midfield 17/35.
+    assert target[0] == pytest.approx(41.2620, abs=1e-3)
+    assert target[1] == pytest.approx(-8.6785, abs=1e-3)
+    # The published missed is still built -- the turn joins it once the
+    # aeroplane is back over the runway environment.
+    assert flight.state.missed_nav is not None
+
+
+def test_a_non_circling_missed_has_no_runway_turn():
+    """A missed from the straight-in final keeps the published track from
+    the outset; the runway turn belongs to the circle only."""
+    flight = _circle_missed_flight()
+    flight.state.circling = False
+    flight.session.assigned_altitude_ft = None
+    flight.session.assigned_heading = None
+    flight._field_elevation = Mock(return_value=200.0)
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(side_effect=lambda state, want: want)
+    flight._manage_radio = False
+    flight.on_event = Mock()
+
+    flight._start_go_around(_go_around_state())
+
+    assert not getattr(flight.state, "missed_circle_target", None)
+
+
+def test_the_circling_missed_steers_at_the_runway_until_overhead():
+    """While the turn toward the runway is in progress the coded missed's
+    own track is not what the aeroplane follows -- the runway is."""
+    from meridianatc.navdata.build import bearing_deg
+
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.session.assigned_heading = None
+    flight.session.assigned_altitude_ft = None
+    flight.state.missed_circle_target = (41.2620, -8.6785)
+    flight.state.missed_nav = SimpleNamespace(guidance=Mock(
+        return_value=SimpleNamespace(
+            done=False, altitude_ft=2000.0, vs_fpm=0.0, heading=220.0,
+            speed_kt=150.0)))
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=800.0,
+        pitch_deg=7.0, indicated_airspeed_kt=120.0, altitude_ft=900.0,
+        has_position=True, latitude=41.2620, longitude=-8.7000,
+        heading_true=350.0)
+
+    flight._fly_go_around(state, now)
+
+    want = bearing_deg(41.2620, -8.7000, 41.2620, -8.6785)
+    flown = flight._apply_flight_director.call_args.kwargs["heading"]
+    assert flown == pytest.approx(want, abs=1.0)
+    # Not the published missed's own track -- that is joined later.
+    assert abs((flown - 220.0 + 540.0) % 360.0 - 180.0) > 20.0
+    assert flight.state.missed_circle_target is not None
+
+
+def test_the_circling_missed_joins_the_published_track_overhead():
+    """Back over the runway the turn is done: the published missed approach
+    course owns the aeroplane from there, as the AIM's 'continue the turn
+    until established on the missed approach course' ends."""
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.session.assigned_heading = None
+    flight.session.assigned_altitude_ft = None
+    flight.state.missed_circle_target = (41.2620, -8.6785)
+    flight.state.missed_nav = SimpleNamespace(guidance=Mock(
+        return_value=SimpleNamespace(
+            done=False, altitude_ft=2000.0, vs_fpm=0.0, heading=220.0,
+            speed_kt=150.0)))
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=800.0,
+        pitch_deg=7.0, indicated_airspeed_kt=120.0, altitude_ft=900.0,
+        has_position=True, latitude=41.2621, longitude=-8.6783,
+        heading_true=90.0)
+
+    flight._fly_go_around(state, now)
+
+    assert flight.state.missed_circle_target is None
+    flown = flight._apply_flight_director.call_args.kwargs["heading"]
+    assert flown == pytest.approx(220.0, abs=1.0)
+
+
+def test_a_post_missed_vector_cancels_the_circling_turn_too():
+    """The vector in lieu of the published missed supersedes the whole
+    published missed -- the initial runway turn included. Reading back a
+    heading while steering at the runway is the same inconsistency the
+    coded-track guard already removes."""
+    flight = _flier()
+    now = 100.0
+    flight.state.go_around_at = now - 30.0
+    flight.state.runway_heading = 170.0
+    flight.state.missed_alt_ft = 2000.0
+    flight.session.assigned_heading = 80.0
+    flight.session.assigned_altitude_ft = None
+    flight.state.missed_circle_target = (41.2620, -8.6785)
+    flight.state.missed_nav = None
+    flight._apply_flight_director = Mock()
+    flight._goto_sub = Mock()
+    flight._magnetic = lambda heading, state: heading
+    state = SimpleNamespace(
+        on_ground=False, gear_down=False, vertical_speed_fpm=800.0,
+        pitch_deg=7.0, indicated_airspeed_kt=120.0, altitude_ft=900.0,
+        has_position=True, latitude=41.2620, longitude=-8.7000,
+        heading_true=350.0)
+
+    flight._fly_go_around(state, now)
+
+    assert flight.state.missed_circle_target is None
+    flown = flight._apply_flight_director.call_args.kwargs["heading"]
+    assert flown == pytest.approx(80.0, abs=1.0)
+
+
 def test_a_tower_go_around_in_the_flare_flies_the_missed_approach():
     """The order is not only noticed: power, pitch and the phase machine all
     leave the landing even feet above the runway."""
@@ -6581,6 +6939,51 @@ def test_an_approach_does_not_carry_level_or_cruise_power_down_final():
     state.indicated_airspeed_kt = 90.0
     flight._manage_throttle(state, 100.0)
     assert flight._dir.throttle.call_args.args[0] >= 0.60
+
+
+def test_a_fast_final_restriction_opens_the_power_cap_continuously():
+    """KBOS live: the Baron was given 140 kt to four-mile final in a type
+    whose own Vapp is nearer ninety. Only the cap's base was scaled for
+    the fast restriction; its ceiling was not, and crossing the five-knot
+    slow gate removed the cap altogether. The lever swung 65/97 per cent
+    and the final porpoised ±100 fpm while ATC repeated verify altitude."""
+    from meridianatc.atc import aircraft_class as ac
+    from meridianatc.atc.autonomous import AutonomousPhase
+
+    class FullPowerPid:
+        output = 0.97
+
+        def reset(self, output=None):
+            pass
+
+        def update(self, *_args, **_kwargs):
+            return self.output
+
+    flight = _taxi_flight()
+    flight.config = SimpleNamespace(
+        immersion=SimpleNamespace(autonomous_pid=True))
+    flight._aircraft_class = ac.PISTON_TWIN
+    flight._perf = SimpleNamespace(approach_kt=90.0)
+    flight.state.phase = AutonomousPhase.APPROACH
+    flight.state.sub = "final"
+    flight._pid = lambda _channel: FullPowerPid()
+    flight._lever_position = Mock(return_value=0.97)
+    flight._engine_limit_cap = lambda _state: 1.0
+    flight._slew_lever = lambda lever, **_kwargs: lever
+    state = _engine_state(
+        engines_running=True, eng2_combustion=True, on_ground=False,
+        indicated_airspeed_kt=136.0, altitude_ft=2100.0,
+        vertical_speed_fpm=0.0, autothrottle=False,
+        barber_pole_kt=0.0, mach_max_operate=0.0,
+        barber_pole_mach=0.0, airspeed_mach=0.0)
+    caps = []
+    for ias in (136.0, 135.0, 134.0):
+        state.indicated_airspeed_kt = ias
+        flight._dir.throttle.reset_mock()
+        flight._manage_throttle(state, 140.0)
+        caps.append(flight._dir.throttle.call_args.args[0])
+    assert caps == pytest.approx([0.835, 0.875, 0.915], abs=0.002)
+    assert caps[2] - caps[0] < 0.10
 
 
 def test_an_autothrottle_mode_that_never_works_is_not_retrusted():

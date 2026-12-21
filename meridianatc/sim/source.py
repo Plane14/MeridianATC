@@ -1084,6 +1084,9 @@ class SimConnectSource:
         # little lock.
         self._system_state: dict[int, str] = {}
         self._system_state_lock = threading.Lock()
+        self._flight_plan_modern = False
+        self._flight_plan_modern_at = 0.0
+        self._flight_plan_legacy_sent = False
         # The one-definition read: every numeric variable in one request's
         # answer rather than a send-and-wait each. See _make_batch.
         self._batch_names: tuple[str, ...] = ()
@@ -2750,6 +2753,10 @@ class SimConnectSource:
     # a moment; two seconds is long enough to have an answer without making
     # the situation loop noticeably late.
     _SYSTEM_STATE_WAIT_S = 2.0
+    # A route-module answer is same-process client data and normally arrives
+    # on the next dispatch. One second distinguishes an absent module from a
+    # slow one without making the legacy .pln fallback noticeably late.
+    _PLANNED_ROUTE_PROBE_S = 1.0
 
     def loaded_flight_plan(self) -> str | None:
         """The path of the flight plan the simulator has loaded, or "".
@@ -2788,33 +2795,92 @@ class SimConnectSource:
             time.sleep(0.05)
         return None
 
-    def request_flight_plan(self) -> bool:
-        """Ask for the active plan's path without waiting for the answer.
-
-        The non-blocking half of :meth:`loaded_flight_plan`, for callers on
-        a loop that cannot hold for the reply: this issues the request and
-        :meth:`flight_plan_reply` picks the answer up when the wrapper's
-        dispatch thread has brought it in.
-        """
+    def _request_legacy_flight_plan(self) -> bool:
+        """Ask the documented system-state path for the active ``.pln``."""
         sim = self._sim
         if not self._connected or sim is None:
             return False
+        request_id = self._FLIGHT_PLAN_REQUEST_ID
+        with self._system_state_lock:
+            # A late answer to the previous request is not this request's.
+            self._system_state.pop(request_id, None)
         try:
             hr = sim.dll.RequestSystemState(
-                sim.hSimConnect, self._FLIGHT_PLAN_REQUEST_ID, b"FlightPlan")
+                sim.hSimConnect, request_id, b"FlightPlan")
         except Exception:
             log.debug("RequestSystemState failed", exc_info=True)
             return False
         return bool(sim.IsHR(hr, 0))
 
-    def flight_plan_reply(self) -> str | None:
-        """The newest captured ``FlightPlan`` reply, once.
+    def request_flight_plan(self) -> bool:
+        """Ask for the active plan without waiting for the answer.
 
-        "" is a real answer -- the simulator has no active plan; None is
-        no answer yet (or one already taken). The reply stays available
-        until asked for, so a caller polling at its own rate cannot miss
-        one that arrived between its ticks.
+        MSFS 2024's live EFB route is the better answer where the optional
+        WASM route module is present: it sees a world-map/EFB plan whether or
+        not it was ever saved as a ``.pln``. Client-data areas can be opened
+        even when that module is absent, though, so a request that receives
+        no packet is not evidence by itself. ``flight_plan_reply`` gives the
+        modern answer a short grace period and then falls back to the
+        documented ``RequestSystemState`` path for MSFS 2020 or an older
+        package.
         """
+        self._flight_plan_modern = False
+        self._flight_plan_modern_at = 0.0
+        self._flight_plan_legacy_sent = False
+        wasm = getattr(self, "_wasm_bridge", None)
+        if self._connected and wasm is not None \
+                and getattr(wasm, "available", False):
+            try:
+                if wasm.request_planned_route():
+                    self._flight_plan_modern = True
+                    self._flight_plan_modern_at = time.monotonic()
+                    return True
+            except Exception:
+                log.debug("the planned-route request raised", exc_info=True)
+        return self._request_legacy_flight_plan()
+
+    def flight_plan_reply(self):
+        """The newest captured flight-plan reply, once.
+
+        The legacy answer is the active ``.pln`` path as a string; the MSFS
+        2024 answer is a :class:`MsfsPlannedRoute`. "" is a real legacy answer
+        -- no active plan; None is no answer yet (or one already taken).
+        """
+        if self._flight_plan_modern:
+            wasm = getattr(self, "_wasm_bridge", None)
+            packet = None
+            if wasm is not None:
+                try:
+                    packet = wasm.planned_route_reply()
+                except Exception:
+                    log.debug("the planned-route reply raised", exc_info=True)
+            fallback = False
+            if packet is not None:
+                from .msfs_planned_route import parse_packet
+
+                parsed = parse_packet(packet)
+                if parsed is not None:
+                    self._flight_plan_modern = False
+                    self._flight_plan_legacy_sent = False
+                    return parsed
+                # A malformed packet is no reason to lose the plan entirely.
+                fallback = True
+            elif time.monotonic() - self._flight_plan_modern_at \
+                    >= self._PLANNED_ROUTE_PROBE_S:
+                fallback = True
+            if not fallback:
+                return None
+            if not self._flight_plan_legacy_sent:
+                self._flight_plan_legacy_sent = \
+                    self._request_legacy_flight_plan()
+            with self._system_state_lock:
+                answer = self._system_state.pop(
+                    self._FLIGHT_PLAN_REQUEST_ID, None)
+            if answer is not None:
+                self._flight_plan_modern = False
+                self._flight_plan_legacy_sent = False
+                return answer
+            return None
         with self._system_state_lock:
             return self._system_state.pop(self._FLIGHT_PLAN_REQUEST_ID, None)
 

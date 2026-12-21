@@ -263,7 +263,8 @@ class RadarArrivalMixin:
         return max(intercept, self.minimum_for(airport, state))
 
     def go_around(self, session, station, weather, p, airport,
-                  told: bool = False, reason: str = "") -> Reply:
+                  told: bool = False, reason: str = "",
+                  ordered: bool = False) -> Reply:
         """An arrival that has gone round, announced or seen.
 
         The landing clearance is spent and is not given back until the
@@ -280,21 +281,30 @@ class RadarArrivalMixin:
             return self._back_into_the_circuit(session, station, weather, p,
                                                airport, told, reason)
         session.cleared_landing = False
-        mark_going_around(session)
+        # A pilot's second report of the same missed approach -- typically
+        # once to the controller they were with and again after a frequency
+        # change -- is not a new episode. Resetting the climb witnesses and
+        # renumbering it made the episode look unflown again and, worse,
+        # could echo back to the autonomous crew as another order.
+        fresh_order = bool(ordered or told)
+        fresh_episode = not session.going_around or fresh_order
+        if fresh_episode:
+            mark_going_around(session, ordered=fresh_order)
         session.final_low_ft = 0.0
         session.climb_since = 0.0
         session.phase = Phase.APPROACH
-        session.advisories.difference_update({
-            "arrival:cleared_approach", "handoff:tower", "handoff:missed"})
-        if self.realism.go_around_vectors:
-            # Re-vectored into the pattern from where it is (the IFR plan,
-            # Phase 5 (d)): the pattern it flew is over, and its speed with
-            # it. Left as it was, the next vector was the old intercept.
-            session.vector_leg, session.vector_side = "", 0.0
-            session.vector_at = 0.0
-            session.speed_given, session.speed_lifted = "", False
-            session.assigned_speed_kt = None
-            session.joined_final = False
+        if fresh_episode:
+            session.advisories.difference_update({
+                "arrival:cleared_approach", "handoff:tower", "handoff:missed"})
+            if self.realism.go_around_vectors:
+                # Re-vectored into the pattern from where it is (the IFR plan,
+                # Phase 5 (d)): the pattern it flew is over, and its speed with
+                # it. Left as it was, the next vector was the old intercept.
+                session.vector_leg, session.vector_side = "", 0.0
+                session.vector_at = 0.0
+                session.speed_given, session.speed_lifted = "", False
+                session.assigned_speed_kt = None
+                session.joined_final = False
         session.arrival_runway = (
             session.arrival_runway or self._arrival_runway(airport, weather))
         altitude = self.go_around_altitude(airport, session.arrival_runway)
@@ -302,6 +312,7 @@ class RadarArrivalMixin:
         decision("go_around", airport=getattr(airport, "ident", ""),
                  runway=session.arrival_runway, seen=told,
                  announced_on=station.position, altitude_ft=altitude,
+                 fresh=fresh_episode,
                  source=self.altitude_source(airport, session.arrival_runway,
                                              which=1))
         transition = self._transition_altitude(airport)
@@ -367,6 +378,62 @@ class RadarArrivalMixin:
                         readback_required=False))
         return Reply(text, station, instruction=instruction)
 
+    def go_around_climbed(self, session, state) -> bool:
+        """Whether this missed approach has demonstrably become a climb.
+
+        The first seconds after the order still look exactly like the final
+        it was given on: in the cone, descending, close and low. A tracked
+        episode is therefore not eligible for re-sequencing until either a
+        positive climb rate or a hundred feet gained has been seen. Legacy
+        session doubles without a revision keep the old unguarded answer.
+        """
+        tracked = int(getattr(session, "going_around_revision", 0) or 0) > 0
+        if not tracked:
+            return True
+        if getattr(session, "going_around_climbed", False):
+            return True
+        altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        reference = float(getattr(
+            session, "going_around_reference_altitude_ft", 0.0) or 0.0)
+        if altitude > 0.0 and reference <= 0.0:
+            reference = altitude
+            session.going_around_reference_altitude_ft = reference
+        vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        if vs >= 300.0 or (
+                altitude > 0.0 and reference > 0.0
+                and altitude >= reference + 100.0):
+            session.going_around_climbed = True
+            return True
+        return False
+
+    def missed_approach_unresolved(self, session, airport, state) -> bool:
+        """Whether radar vectoring/re-clearance must still stand down.
+
+        FAA JO 7110.65 4-8-9 allows vectors after the aircraft commences the
+        missed approach at or above the MVA/MIA. Meridian does not have a
+        sector-wide MVA map in the terminal path, so the conservative gate is
+        the published missed-approach/fallback altitude the controller just
+        assigned. Below it, close-in geometry beside the runway is still the
+        departure end of a missed approach -- never evidence of a new final.
+        """
+        if not getattr(session, "going_around", False):
+            return False
+        if getattr(session, "going_around_missed_reached", False):
+            return False
+        if state is None or not getattr(state, "has_position", True):
+            return True
+        if not self.go_around_climbed(session, state):
+            return True
+        target = float(getattr(session, "assigned_altitude_ft", 0.0) or 0.0)
+        if not target:
+            target = self.go_around_altitude(
+                airport, getattr(session, "arrival_runway", "") or "")
+        altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        if target and altitude >= target - 300.0:
+            session.going_around_missed_reached = True
+            return False
+        return True
+
     def re_established(self, session, airport, state) -> bool:
         """Back on the final after a go-around: in the cone and descending.
 
@@ -384,24 +451,7 @@ class RadarArrivalMixin:
         in_cone = (final.in_cone(state, self.LANDING_CLEARANCE_NM)
                    if final is not None else False)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        tracked_order = int(getattr(session, "going_around_revision", 0) or 0) > 0
-        if tracked_order and not getattr(session, "going_around_climbed", False):
-            # The first seconds after the order still look exactly like the
-            # final it was given on: in the cone, descending, close and low.
-            # Calling that "re-established" erases the latch before the crew
-            # has had one tick to power up and pitch away. A tracked order is
-            # only eligible for re-establishment after the aeroplane has first
-            # demonstrated the missed-approach climb.
-            altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
-            reference = float(getattr(
-                session, "going_around_reference_altitude_ft", 0.0) or 0.0)
-            if altitude > 0.0 and reference <= 0.0:
-                reference = altitude
-                session.going_around_reference_altitude_ft = reference
-            if vs >= 300.0 or (
-                    altitude > 0.0 and reference > 0.0
-                    and altitude >= reference + 100.0):
-                session.going_around_climbed = True
+        if not self.go_around_climbed(session, state):
             return False
         if in_cone and vs <= -300.0:
             # The instrument re-approach: descending on the final again.

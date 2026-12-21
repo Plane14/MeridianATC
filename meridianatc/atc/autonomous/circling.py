@@ -493,13 +493,17 @@ class CirclingMixin:
                 and getattr(state, "gear_down", None) is not True \
                 and self._gear_allowed(state):
             d.gear(True)
-        if distance is not None and distance < 6.0 and agl < 2500:
-            self._set_flaps(state, 0.75)
-            self.state.configured = "flaps_landing"
         final_committed = self.state.sub in ("final", "flare")
+        landing_flaps = self.performance.landing_flaps or 1.0
         if distance is not None and distance < 3.0 and final_committed:
-            self._set_flaps(state, self.performance.landing_flaps or 1.0)
+            self._set_flaps(state, landing_flaps)
             self.state.configured = "flaps_full"
+        elif distance is not None and distance < 6.0 and agl < 2500:
+            # The committed-final stage replaces the intermediate one;
+            # running both independent gates ordered the lever backward
+            # and forward again in the same control tick.
+            self._set_flaps(state, min(0.75, landing_flaps))
+            self.state.configured = "flaps_landing"
         if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
             d.spoilers_arm(True)
         # Approach speed: Vapp where known, the type's figure otherwise.
@@ -616,19 +620,27 @@ class CirclingMixin:
         return True
 
     def _controller_go_around(self) -> bool:
-        """The tower's own go-around order, once for each fresh order.
+        """The controller's own go-around order, once for each fresh order.
 
         ``going_around`` is a latch, not an edge: it stays up for the whole
-        missed approach and can therefore still be true when the tower orders
-        the next one. The revision is the order's identity; legacy sessions
-        without one still honor the boolean's own rising edge.
+        missed approach and is also set when the pilot reports a missed
+        approach they initiated themselves. That acknowledgement is not an
+        ATC command. Newer sessions therefore carry a separate ordered
+        revision; legacy session-shaped test doubles without one still use
+        the episode revision and the boolean's rising edge as before.
         """
         flag = bool(getattr(self.session, "going_around", False))
         revision = int(getattr(self.session, "going_around_revision", 0) or 0)
+        ordered_value = getattr(self.session, "going_around_ordered_revision", None)
+        ordered = None if ordered_value is None else int(ordered_value or 0)
         if flag:
             seen_revision = int(getattr(self, "_ga_revision_seen", 0) or 0)
-            fresh = revision != seen_revision if revision else \
-                not self._ga_flag_seen
+            if ordered is not None:
+                fresh = bool(ordered) and ordered != seen_revision
+                revision = ordered
+            else:
+                fresh = revision != seen_revision if revision else \
+                    not self._ga_flag_seen
             if fresh:
                 self._ga_revision_seen = revision
                 self._ga_flag_seen = True
@@ -637,6 +649,54 @@ class CirclingMixin:
             self._ga_flag_seen = False
             self._ga_revision_seen = 0
         return False
+
+    def _consume_controller_go_around(self) -> None:
+        """Any order received while the missed is already being flown is
+        satisfied by that same missed approach, not queued as a second one."""
+        session = getattr(self, "session", None)
+        if session is None:
+            return
+        revision = int(getattr(session, "going_around_revision", 0) or 0)
+        ordered_value = getattr(session, "going_around_ordered_revision", None)
+        if ordered_value is not None:
+            revision = int(ordered_value or 0)
+        if revision:
+            self._ga_revision_seen = revision
+        self._ga_flag_seen = True
+
+    def _missed_vector_supersedes(self) -> bool:
+        """Drop the published missed once ATC gives a post-missed heading.
+
+        ``_start_go_around`` clears the pre-missed intercept heading, so an
+        assigned heading seen while the missed is underway is necessarily a
+        controller instruction. AIM 5-4-21 allows vectors in lieu of the
+        published missed approach once it has commenced; following both --
+        reading back the vector while steering the coded hold -- is the
+        inconsistent state this guard removes.
+        """
+        if self.state.missed_nav is not None \
+                and self.session.assigned_heading is not None:
+            self.state.missed_nav = None
+            return True
+        return False
+
+    def _missed_capture_vs(self, remaining_ft: float, climb_fpm: float) -> float:
+        """The vertical rate that returns the missed approach to its level.
+
+        A go-around begins as a climb, but full power and the pitch-up can
+        carry the aeroplane through the assigned/published level. Zero is
+        not the answer there: the altitude hold is for the capture, not a
+        clearance to cruise a thousand feet high while ATC asks what the
+        altitude is. Outside the capture gate the error is flown back in
+        its own direction.
+        """
+        if remaining_ft > 150.0:
+            return climb_fpm
+        if remaining_ft < -150.0:
+            descend = float(getattr(self.performance, "descend_fpm", 0.0)
+                            or 1000.0)
+            return -min(descend, 1000.0)
+        return 0.0
 
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
@@ -954,21 +1014,58 @@ class CirclingMixin:
             self._set_flaps(state, target)
         else:
             director.flaps(target)
+            self._flaps_commanded = target
 
 
-    def _published_missed_nav(self, state):
+    def _missed_fallback_altitude(self, state) -> float:
+        """The controller/FO common no-procedure missed-approach level.
+
+        Radar uses field elevation plus about 2,500 ft rounded upward. The
+        FO previously used a raw 2,000-ft pad, so before the first radio
+        exchange it could level a thousand feet below the altitude the
+        controller was about to assign. Prefer the controller's own helper
+        where available; otherwise reproduce that conservative default.
+        """
+        airport = getattr(self.session, "destination", None)
+        runway = (getattr(self.state, "arrival_runway", "")
+                  or getattr(self.session, "arrival_runway", ""))
+        helper = getattr(getattr(self, "brain", None), "go_around_altitude", None)
+        if callable(helper):
+            with contextlib.suppress(Exception):
+                value = float(helper(airport, runway) or 0.0)
+                if value > 0.0:
+                    return value
+        elevation = float(self._field_elevation(state) or 0.0)
+        return float(math.ceil((elevation + 2500.0) / 1000.0) * 1000.0)
+
+    def _published_missed_nav(self, state, circling: bool = False):
         """A navigator for the published missed approach, where decoded.
 
         IFR's default is the published missed approach. Only when the
         procedure source carries no missed legs does the fallback remain
         runway heading, because nothing more specific is known.
+
+        ``circling`` is the go-around's own start inside the visual
+        manoeuvre: the continue-to-the-MAP rule belongs to a missed begun
+        on the instrument final before the MAP, while the circling missed
+        is the turn toward the landing runway of AIM 5-4-21 -- which can
+        initially point anywhere relative to the MAP, so no synthetic leg
+        to it is owed.
         """
         if not getattr(self.session, "ifr", True):
             return None
         airport = getattr(self.session, "destination", None)
         known = getattr(getattr(self, "brain", None), "approach_data", {}).get(
             getattr(airport, "ident", ""))
-        runway = self.state.arrival_runway or getattr(self.session, "arrival_runway", "")
+        # The missed approach belongs to the instrument procedure, so the
+        # procedure's own runway keys it. In a circle that is not the
+        # landing runway: keyed on the wheels' runway instead, a circling
+        # missed never found its published procedure and fell back to the
+        # runway-heading circuit while a charted missed existed.
+        recipe = getattr(self.state, "approach_recipe", None)
+        runway = getattr(recipe, "approach_runway", "") \
+            or self.state.arrival_runway \
+            or getattr(self.session, "arrival_runway", "")
         if known is None or not runway:
             return None
         choice = getattr(self.session, "approach_choice", None)
@@ -977,15 +1074,33 @@ class CirclingMixin:
         if approach is None or not getattr(state, "has_position", False):
             return None
         from ..procedure_legs import (
+            ProcedureLeg,
             ProcedureNavigator,
             ProcedureTransition,
             TerminalProcedure,
         )
+        legs = list(approach.missed_legs)
+        map_lat = float(getattr(recipe, "map_lat", 0.0) or 0.0)
+        map_lon = float(getattr(recipe, "map_lon", 0.0) or 0.0)
+        map_course = float(getattr(recipe, "map_course", 0.0)
+                           or getattr(recipe, "final_course", 0.0) or 0.0)
+        if map_lat and map_lon and map_course and not circling:
+            # AIM 5-4-21: a missed started before the MAP continues the
+            # instrument final to the MAP while climbing; the published
+            # missed-approach turn does not begin early. A synthetic CF
+            # keeps that exact course into the point, including the small
+            # rejoin when the aeroplane is a wingspan off the centreline.
+            where = auto_nav.align(state.latitude, state.longitude,
+                                   map_lat, map_lon, map_course)
+            if float(where.get("along_m", 0.0) or 0.0) < -100.0:
+                legs.insert(0, ProcedureLeg(
+                    -1, "CF", fix_ident="MAP", lat=map_lat, lon=map_lon,
+                    fly_over=True, course=map_course, true_degree=True))
         procedure = TerminalProcedure(
             name=f"{approach.name} missed approach", kind="sid")
         transition = ProcedureTransition(
             name="missed", runway=approach.runway,
-            legs=tuple(approach.missed_legs))
+            legs=tuple(legs))
         nav = ProcedureNavigator(
             procedure, transition,
             start=(state.latitude, state.longitude),
@@ -993,6 +1108,88 @@ class CirclingMixin:
             fallback_speed_kt=(self.performance.goaround_kt
                                or self.state.climb_kt or 180.0))
         return nav if nav.active else None
+
+    def _circle_missed_runway_point(self, state) -> tuple | None:
+        """The landing runway's own point for the circling missed's first
+        turn: midfield where both ends are positioned, the landing
+        threshold where they are not.
+
+        AIM 5-4-21's initial climbing turn is toward the landing runway
+        because the circling missed-approach obstacle protection is built
+        around it -- and it is the *landing* runway's, which in a circle
+        is not the instrument procedure's.
+        """
+        recipe = getattr(self.state, "approach_recipe", None)
+        ident = getattr(recipe, "ident", "") \
+            or getattr(getattr(self.session, "destination", None), "ident", "")
+        runway = getattr(recipe, "landing_runway", "") \
+            or getattr(self.state, "arrival_runway", "") \
+            or getattr(self.session, "arrival_runway", "")
+        if not ident or not runway:
+            return None
+        from ...navdata.db import normalize_runway
+        from ..final import final_for
+        wanted = normalize_runway(runway)
+        try:
+            rows = self.navdb.runways(ident)
+        except Exception:
+            rows = []
+        for rw in rows or []:
+            ends = {normalize_runway(end): (lat, lon)
+                    for end, _hdg, lat, lon in rw.ends()
+                    if lat is not None and lon is not None}
+            if wanted not in ends:
+                continue
+            others = [pos for end, pos in ends.items() if end != wanted]
+            if others:
+                lat = (ends[wanted][0] + others[0][0]) / 2.0
+                lon = (ends[wanted][1] + others[0][1]) / 2.0
+                return (lat, lon)
+            break
+        with contextlib.suppress(Exception):
+            final = final_for(self.navdb, ident, runway)
+            if final is not None:
+                return (final.lat, final.lon)
+        return None
+
+    def _circling_missed_heading(self, state) -> float | None:
+        """Degrees true toward the landing runway while the circling
+        missed's first turn is running; None once it is done.
+
+        The turn ends where the AIM ends it -- back over the runway
+        environment, where continuing it joins the missed approach course.
+        A wide base can put the runway abeam or behind at the outset, so a
+        pass behind the wing only counts once the nose has actually been
+        brought onto it; otherwise the turn would end before it began.
+        A post-missed heading from the controller is vectors in lieu of
+        the published missed, runway turn included.
+        """
+        target = getattr(self.state, "missed_circle_target", None)
+        if target is None:
+            return None
+        if getattr(self.session, "assigned_heading", None) is not None:
+            self.state.missed_circle_target = None
+            return None
+        if not getattr(state, "has_position", False):
+            return None
+        from ...navdata.build import haversine_nm
+        dist = haversine_nm(state.latitude, state.longitude,
+                            target[0], target[1])
+        bearing = auto_nav.bearing_deg(state.latitude, state.longitude,
+                                       target[0], target[1])
+        track = getattr(state, "track_true", None) \
+            or getattr(state, "heading_true", 0.0) or 0.0
+        err = abs((bearing - track + 540.0) % 360.0 - 180.0)
+        if dist < 1.5 and err < 60.0:
+            self._circle_missed_close = True
+        overhead = dist < 0.45 \
+            or (bool(getattr(self, "_circle_missed_close", False))
+                and err > 110.0)
+        if overhead:
+            self.state.missed_circle_target = None
+            self._circle_missed_close = False
+            return None
+        return bearing
 
     def _start_go_around(self, state) -> None:
         """The go-around: power, pitch, configuration, climb away."""
@@ -1003,9 +1200,7 @@ class CirclingMixin:
         # call by latching ``session.going_around``; treating that echo as
         # a fresh external go-around sends the aeroplane around again the
         # moment the first missed approach completes.
-        self._ga_flag_seen = True
-        self._ga_revision_seen = int(getattr(
-            self.session, "going_around_revision", 0) or 0)
+        self._consume_controller_go_around()
         marked = getattr(self, "_ga_marked_at", 0.0) or 0.0
         if time.monotonic() - marked > 2.0:
             # Every gate is supposed to name itself through
@@ -1026,6 +1221,11 @@ class CirclingMixin:
         # away at the missed-approach altitude.
         self.state.divert_after_missed = self.state.go_arounds >= 3
         self.state.go_arounds += 1
+        # A missed begun inside the circle is the AIM 5-4-21 circling
+        # missed: an initial climbing turn toward the landing runway, then
+        # the published missed approach course. The latch is needed before
+        # the circle state is dropped below.
+        was_circling = bool(self.state.circling)
         self.state.circling = False
         self.state.circle_done = False
         self.state.circle_path = []
@@ -1041,7 +1241,7 @@ class CirclingMixin:
         # assignment would end the missed approach on its first tick.
         recipe = self.state.approach_recipe
         if getattr(self.session, "ifr", True):
-            floor = max(self._field_elevation(state) + 2000.0,
+            floor = max(self._missed_fallback_altitude(state),
                         (state.altitude_ft or 0.0) + 500.0)
         else:
             # A visual go-around joins the circuit, not the instrument
@@ -1050,10 +1250,12 @@ class CirclingMixin:
             # present altitude sent a visual missed miles out on the
             # upwind at full power instead of back around the circuit.
             floor = self._field_elevation(state) + 1000.0
+        ordered = self.state.go_around_reason == "the controller ordered it"             or int(getattr(self.session, "going_around_ordered_revision", 0)
+                   or 0) > 0
         if getattr(self.session, "ifr", True):
             self.state.missed_alt_ft = max(
                 floor,
-                self.session.assigned_altitude_ft or 0.0,
+                (self.session.assigned_altitude_ft or 0.0) if ordered else 0.0,
                 getattr(recipe, "missed_alt_ft", 0.0) or 0.0)
         else:
             # A VFR release's "not above 4,000" is a ceiling, not an
@@ -1068,7 +1270,16 @@ class CirclingMixin:
         # them when they arrive.
         self.session.assigned_altitude_ft = None
         self.session.assigned_heading = None
-        self.state.missed_nav = self._published_missed_nav(state)
+        self.state.missed_nav = self._published_missed_nav(
+            state, circling=was_circling)
+        self.state.missed_circle_target = None
+        self._circle_missed_close = False
+        if was_circling and self.state.missed_nav is not None:
+            point = self._circle_missed_runway_point(state)
+            if point is not None:
+                self.state.missed_circle_target = point
+                log.info("circling missed: initial turn toward the "
+                         "landing runway at %.4f,%.4f", *point)
         # From the landing flare the go-around is an approach again: the
         # phase owns the sub-step only from APPROACH down.
         if self.state.phase == AutonomousPhase.LANDING:
@@ -1128,11 +1339,12 @@ class CirclingMixin:
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         self.state.stabilized = False
+        self.state.stable_since = 0.0
         self._unstable_since = None
         self.state.configured = ""
         self.state.ap_apr_mode = False
         # The tower hears it: a missed approach is called, not just flown.
-        if self._manage_radio:
+        if self._manage_radio and not ordered:
             self._fo_say("going_around")
         reason = getattr(self.state, "go_around_reason", "") or "safety criteria"
         self._emit("info", f"Going around: {reason}", "autonomous.go_around")
@@ -1169,6 +1381,7 @@ class CirclingMixin:
 
     def _fly_go_around(self, state, now: float) -> None:
         """Climb away on the missed approach, then set up again."""
+        self._consume_controller_go_around()
         d = self.director
         # A go-around that cannot happen is not one: slow or stopped on
         # the ground -- a bounce that never bounced, or a touchdown the
@@ -1300,6 +1513,7 @@ class CirclingMixin:
         # The heading bug is magnetic: the runway's is degrees true off
         # the threshold's coordinates, so it is converted like every
         # other course this hands the autopilot.
+        self._missed_vector_supersedes()
         guidance = None
         if self.state.missed_nav is not None and getattr(state, "has_position", False):
             try:
@@ -1315,6 +1529,10 @@ class CirclingMixin:
         # approach altitude. Only absent such an instruction does the
         # procedure's own altitude own the climb.
         target = assigned or (self.state.missed_alt_ft or 0.0)
+        # The circling missed's opening turn is toward the landing runway,
+        # whatever the coded missed's own first leg asks: only back over
+        # the runway environment does the published course take over.
+        circle_bearing = self._circling_missed_heading(state)
         if guidance is not None and not guidance.done:
             if not assigned:
                 # Procedure constraints own the climb only absent an ATC
@@ -1322,13 +1540,15 @@ class CirclingMixin:
                 # stop below the published climb, never a suggestion.
                 target = max(target, float(guidance.altitude_ft or 0.0))
             remaining = target - (state.altitude_ft or 0.0)
+            climb = (guidance.vs_fpm if guidance.vs_fpm
+                     else self.performance.climb_fpm)
+            true_hdg = circle_bearing if circle_bearing is not None \
+                else guidance.heading
             self._apply_flight_director(
                 state,
                 altitude=target,
-                vs_fpm=((guidance.vs_fpm
-                         if guidance.vs_fpm else self.performance.climb_fpm)
-                        if remaining > 150.0 else 0.0),
-                heading=self._magnetic(guidance.heading, state) if guidance.heading is not None else -1.0,
+                vs_fpm=self._missed_capture_vs(remaining, climb),
+                heading=self._magnetic(true_hdg, state) if true_hdg is not None else -1.0,
                 speed_kt=(guidance.speed_kt or self.performance.goaround_kt
                           or self.state.climb_kt or 180.0))
         else:
@@ -1337,21 +1557,30 @@ class CirclingMixin:
             hdg = self.session.assigned_heading
             if hdg is None and self.state.runway_heading > 0:
                 hdg = self._magnetic(self.state.runway_heading, state)
+            if circle_bearing is not None:
+                hdg = self._magnetic(circle_bearing, state)
             remaining = target - (state.altitude_ft or 0.0)
-            self._apply_flight_director(state, altitude=target,
-                                        vs_fpm=(self.performance.climb_fpm
-                                                if remaining > 150.0 else 0.0),
-                                        heading=hdg if hdg is not None else -1.0,
-                                        speed_kt=(self.performance.goaround_kt
-                                                  or self.state.climb_kt
-                                                  or 180.0))
+            self._apply_flight_director(
+                state, altitude=target,
+                vs_fpm=self._missed_capture_vs(
+                    remaining, self.performance.climb_fpm),
+                heading=hdg if hdg is not None else -1.0,
+                speed_kt=(self.performance.goaround_kt
+                          or self.state.climb_kt or 180.0))
         # Once level-ish at the missed altitude, reset for another pass --
         # unless the weather sent this one and the one before it, in
         # which case the destination is out and the alternate gets it.
         alt = state.altitude_ft or 0.0
-        if alt >= target - 150.0 \
-                and (abs(state.vertical_speed_fpm or 0.0) < 300
-                     or alt >= target + 150.0):
+        # Reaching the missed altitude is only the vertical half of the
+        # published procedure. Without ATC vectors the coded lateral missed
+        # still owns the aeroplane -- typically toward its hold -- so the
+        # next-approach setup must not begin merely because the climb has
+        # levelled. A vector-superseded or completed navigator is ``None``.
+        lateral_done = self.state.missed_nav is None
+        level = abs(alt - target) <= 250.0 \
+            and abs(state.vertical_speed_fpm or 0.0) < 300.0
+        overshot = bool(target) and 150.0 < alt - target <= 300.0
+        if lateral_done and (level or overshot):
             self.state.stabilized = False
             self.state.configured = ""
             # The missed is flown: the next approach's throttle is its

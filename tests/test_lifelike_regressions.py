@@ -3252,6 +3252,38 @@ def test_an_fo_initiated_go_around_cannot_echo_back_as_a_new_one():
     assert flight.state.go_arounds == 1
 
 
+def test_an_ifr_missed_without_a_plate_uses_the_controller_fallback_level():
+    """The controller's no-procedure missed level is field+2500 rounded up;
+    the FO must not preselect a lower raw 2,000-ft pad and then have ATC
+    challenge the premature level-off."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        ifr=True, assigned_altitude_ft=None, assigned_heading=None,
+        destination=SimpleNamespace(ident="KBOS"), arrival_runway="04R")
+    flight._dir = Mock()
+    flight._dir.sim = None
+    flight.sim = None
+    flight._ga_flag_seen = False
+    flight._field_elevation = Mock(return_value=20.0)
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._goto_sub = Mock()
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._manage_radio = False
+    flight._emit = Mock()
+    flight._manual_control_required = Mock()
+    flight.brain = SimpleNamespace()
+    state = SimpleNamespace(
+        source="xplane", altitude_ft=800.0, gear_down=True,
+        vertical_speed_fpm=0.0)
+
+    flight._start_go_around(state)
+
+    assert flight.state.missed_alt_ft == pytest.approx(3000.0)
+
+
 def test_a_visual_go_around_ignores_the_vfr_ceiling_as_a_climb_target():
     """LOWS live/C172: the release's "not above 4,000" was treated as the
     missed-approach level-off, so a visual go-around climbed miles away
@@ -3898,3 +3930,89 @@ def test_a_diverging_visual_offset_is_still_unstable():
 
     flight._check_stabilized(state)
     assert flight.state.stabilized is False
+
+
+def _missed_start_fixture(assigned=None, ordered=False, reason=""):
+    """A FO ready for ``_start_go_around`` with every peripheral effect mocked."""
+    flight = _flight()
+    flight.session = SimpleNamespace(
+        ifr=True, assigned_altitude_ft=assigned, assigned_heading=None,
+        going_around=False, going_around_revision=0,
+        going_around_ordered_revision=1 if ordered else 0,
+        destination=SimpleNamespace(ident="KBOS"), arrival_runway="22L")
+    flight.state.go_around_reason = reason
+    flight._dir = Mock()
+    flight._dir.sim = None
+    flight.sim = None
+    flight._ga_flag_seen = False
+    flight._field_elevation = Mock(return_value=20.0)
+    flight._published_missed_nav = Mock(return_value=None)
+    flight._goto_sub = Mock()
+    flight._reset_approach_checklists = Mock()
+    flight._prop_levers = Mock()
+    flight._flaps_up_one_detent = Mock()
+    flight._go_around_pull = Mock(return_value=0.3)
+    flight._g_pull_cap = Mock(return_value=0.3)
+    flight._manage_radio = True
+    flight._fo_say = Mock()
+    flight._emit = Mock()
+    flight._manual_control_required = Mock()
+    flight.brain = SimpleNamespace()
+    return flight
+
+
+def _missed_start_state():
+    return SimpleNamespace(
+        source="xplane", altitude_ft=800.0, gear_down=True,
+        vertical_speed_fpm=0.0, has_position=False)
+
+
+def test_a_pilot_initiated_missed_does_not_inherit_the_stale_approach_level():
+    """AIM 5-4-21: absent an alternate missed-approach instruction from ATC,
+    the published/fallback missed is flown. The 'maintain until established'
+    level belonging to the approach just abandoned is not that instruction."""
+    flight = _missed_start_fixture(assigned=5000.0, ordered=False,
+                                   reason="traffic on the runway")
+
+    flight._start_go_around(_missed_start_state())
+
+    assert flight.state.missed_alt_ft == pytest.approx(3000.0)
+
+
+def test_an_atc_ordered_missed_keeps_the_assigned_climb_level():
+    """The same altitude is authoritative when it is the controller's
+    missed-approach instruction rather than a stale approach constraint."""
+    flight = _missed_start_fixture(
+        assigned=5000.0, ordered=True, reason="the controller ordered it")
+
+    flight._start_go_around(_missed_start_state())
+
+    assert flight.state.missed_alt_ft == pytest.approx(5000.0)
+
+
+def test_an_atc_initiated_go_around_is_not_reported_as_a_fresh_pilot_one():
+    """AIM 5-5-5's missed-approach report includes a reason unless ATC
+    initiated the missed approach. After the order has been read back,
+    keying a second pilot-initiated report only makes the controller answer
+    the same episode again."""
+    flight = _missed_start_fixture(
+        assigned=3000.0, ordered=True, reason="the controller ordered it")
+
+    flight._start_go_around(_missed_start_state())
+
+    flight._fo_say.assert_not_called()
+
+
+def test_a_go_around_restarts_the_stabilized_approach_clock():
+    """A final stable before a traffic/controller missed is not evidence
+    that the NEXT final is stable. The three-second continuous-in-bounds
+    clock starts again with the manoeuvre."""
+    flight = _missed_start_fixture(assigned=None, ordered=False,
+                                   reason="traffic on the runway")
+    flight.state.stable_since = time.monotonic() - 60.0
+    flight.state.stabilized = True
+
+    flight._start_go_around(_missed_start_state())
+
+    assert flight.state.stabilized is False
+    assert flight.state.stable_since == 0.0

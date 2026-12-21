@@ -1260,11 +1260,19 @@ class InputEventBridge(Bridge):
 
 MERIDIAN_WASM_COMMAND = "MeridianATC.Command"
 MERIDIAN_WASM_RESPONSE = "MeridianATC.Response"
+MERIDIAN_WASM_ROUTE_COMMAND = "MeridianATC.RouteCommand"
+MERIDIAN_WASM_ROUTE = "MeridianATC.Route"
+ROUTE_MESSAGE_SIZE = 8192
 _AREA_WASM_CMD = 2101
 _AREA_WASM_RESP = 2102
+_AREA_WASM_ROUTE_CMD = 2103
+_AREA_WASM_ROUTE = 2104
 _DEF_WASM_CMD = 2101
 _DEF_WASM_RESP = 2102
+_DEF_WASM_ROUTE_CMD = 2103
+_DEF_WASM_ROUTE = 2104
 _REQ_WASM_RESP = 2102
+_REQ_WASM_ROUTE = 2104
 
 
 class MeridianWasmBridge(Bridge):
@@ -1293,10 +1301,20 @@ class MeridianWasmBridge(Bridge):
         self._seq = 0
         self._responses: dict[int, str] = {}
         self._last_response = ""
+        self._route_ready = False
+        self._route_supported = False
+        self._route_packets: dict[int, bytes] = {}
+        self._latest_route_packet: bytes | None = None
+        self._route_request_seq = 0
 
     @property
     def available(self) -> bool:
         return self._ready and not self._failed
+
+    @property
+    def planned_route_supported(self) -> bool:
+        """The MSFS 2024 route module has answered at least once."""
+        return self.available and self._route_supported
 
     @property
     def can_write(self) -> bool:
@@ -1368,6 +1386,32 @@ class MeridianWasmBridge(Bridge):
                     self._handle, _AREA_WASM_RESP, _REQ_WASM_RESP, _DEF_WASM_RESP,
                     SIMCONNECT_CLIENTDATA_PERIOD_ON_SET, 0, 0, 0, 0) != 0:
                 raise OSError("cannot subscribe to MeridianATC.Response")
+            # The planned-route module is deliberately optional: it is a
+            # second WASM payload because the MSFS 2024 Planned Route API
+            # cannot be imported by a module that must still load in MSFS
+            # 2020. Failure to map it therefore never condemns the legacy
+            # RPN/COM bridge; it only leaves the .pln fallback in use.
+            try:
+                for area_name, area_id, def_id in (
+                    (MERIDIAN_WASM_ROUTE_COMMAND.encode("ascii"), _AREA_WASM_ROUTE_CMD, _DEF_WASM_ROUTE_CMD),
+                    (MERIDIAN_WASM_ROUTE.encode("ascii"), _AREA_WASM_ROUTE, _DEF_WASM_ROUTE),
+                ):
+                    if self._dll.SimConnect_MapClientDataNameToID(
+                            self._handle, area_name, area_id) != 0:
+                        raise OSError(f"cannot map {area_name.decode('ascii')}")
+                    size = MESSAGE_SIZE if area_id == _AREA_WASM_ROUTE_CMD else ROUTE_MESSAGE_SIZE
+                    if self._dll.SimConnect_AddToClientDataDefinition(
+                            self._handle, def_id, 0, size, 0.0, 0) != 0:
+                        raise OSError(f"cannot define {area_name.decode('ascii')}")
+                if self._dll.SimConnect_RequestClientData(
+                        self._handle, _AREA_WASM_ROUTE, _REQ_WASM_ROUTE,
+                        _DEF_WASM_ROUTE, SIMCONNECT_CLIENTDATA_PERIOD_ON_SET,
+                        0, 0, 0, 0) == 0:
+                    self._route_ready = True
+            except Exception:
+                log.debug("MSFS planned-route client data is unavailable",
+                          exc_info=True)
+                self._route_ready = False
             self._ready = True
             self._start_pump()
             if not self.ping(timeout=1.5):
@@ -1414,16 +1458,38 @@ class MeridianWasmBridge(Bridge):
             which = data.contents.dwID
             if which == _RECV_CLIENT_DATA:
                 msg = ctypes.cast(data, ctypes.POINTER(_ClientData)).contents
-                carried = max(0, min(MESSAGE_SIZE, int(msg.dwSize) - _PAYLOAD_AT))
-                if int(msg.dwRequestID) == _REQ_WASM_RESP and carried >= 4:
-                    seq, text = self.unpack_response(bytes(msg.data[:carried]))
-                    with self._cv:
-                        self._last_response = text
-                        self._responses[seq] = text
-                        if len(self._responses) > 256:
-                            oldest = next(iter(self._responses))
-                            self._responses.pop(oldest, None)
-                        self._cv.notify_all()
+                request = int(msg.dwRequestID)
+                payload_size = max(0, int(msg.dwSize) - _PAYLOAD_AT)
+                if request == _REQ_WASM_RESP:
+                    carried = min(payload_size, MESSAGE_SIZE)
+                    if carried >= 4:
+                        seq, text = self.unpack_response(bytes(msg.data[:carried]))
+                        with self._cv:
+                            self._last_response = text
+                            self._responses[seq] = text
+                            if len(self._responses) > 256:
+                                oldest = next(iter(self._responses))
+                                self._responses.pop(oldest, None)
+                            self._cv.notify_all()
+                elif request == _REQ_WASM_ROUTE:
+                    carried = min(payload_size, ROUTE_MESSAGE_SIZE)
+                    if carried >= 5:
+                        # ``_ClientData`` declares only the legacy 1 KiB
+                        # response tail; the route packet deliberately uses
+                        # SimConnect's full 8 KiB client-data ceiling. Read
+                        # exactly the bytes this message says it carries out
+                        # of the original dispatch allocation.
+                        raw = ctypes.string_at(
+                            ctypes.addressof(msg) + _PAYLOAD_AT, carried)
+                        seq = struct.unpack_from("<I", raw, 0)[0]
+                        with self._cv:
+                            self._route_supported = True
+                            self._route_packets[seq] = raw
+                            self._latest_route_packet = raw
+                            if len(self._route_packets) > 64:
+                                oldest = next(iter(self._route_packets))
+                                self._route_packets.pop(oldest, None)
+                            self._cv.notify_all()
             elif which == _RECV_QUIT:
                 self._ready = False
             return True
@@ -1451,6 +1517,70 @@ class MeridianWasmBridge(Bridge):
     def _send_raw(self, payload: bytes) -> bool:
         ok, _seq = self._send_packet(payload)
         return ok
+
+    def _send_route_packet(self, payload: bytes) -> tuple[bool, int]:
+        """Send a command to the optional MSFS 2024 planned-route module."""
+        if not self.available or not self._route_ready or not payload:
+            return False, 0
+        with self._lock:
+            self._seq = (self._seq + 1) & 0xFFFFFFFF
+            if self._seq == 0:
+                self._seq = 1
+            seq = self._seq
+            self._route_packets.pop(seq, None)
+        packed = self.pack_command(seq, payload)
+        buf = (ctypes.c_ubyte * MESSAGE_SIZE).from_buffer_copy(packed)
+        try:
+            with self._lock:
+                ok = self._dll.SimConnect_SetClientData(
+                    self._handle, _AREA_WASM_ROUTE_CMD, _DEF_WASM_ROUTE_CMD,
+                    0, 0, MESSAGE_SIZE, ctypes.cast(buf, ctypes.c_void_p)) == 0
+            return ok, seq
+        except Exception:
+            return False, 0
+
+    def request_planned_route(self) -> bool:
+        """Ask the MSFS 2024 route module to publish the current EFB route."""
+        ok, seq = self._send_route_packet(b"ROUTE")
+        if ok:
+            with self._cv:
+                self._route_request_seq = seq
+        return ok
+
+    def planned_route_reply(self) -> bytes | None:
+        """The answer to the last ``request_planned_route``, once."""
+        with self._cv:
+            seq = self._route_request_seq
+            if not seq:
+                return None
+            packet = self._route_packets.pop(seq, None)
+            if packet is not None:
+                self._route_request_seq = 0
+            return packet
+
+    def read_planned_route(self, timeout: float = 1.0) -> bytes | None:
+        """Request the EFB route and wait briefly for that answer's bytes."""
+        ok, seq = self._send_route_packet(b"ROUTE")
+        if not ok:
+            return None
+        deadline = time.monotonic() + timeout
+        with self._cv:
+            while time.monotonic() < deadline:
+                packet = self._route_packets.pop(seq, None)
+                if packet is not None:
+                    return packet
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                self._cv.wait(timeout=remaining)
+        return None
+
+    def latest_planned_route(self) -> bytes | None:
+        """The newest planned-route packet, including broadcast pushes."""
+        with self._cv:
+            if self._latest_route_packet is None:
+                return None
+            return bytes(self._latest_route_packet)
 
     def _await_response(self, seq: int, timeout: float = 1.0) -> str:
         deadline = time.monotonic() + timeout
@@ -1504,6 +1634,8 @@ class MeridianWasmBridge(Bridge):
 
     def close(self) -> None:
         self._ready = False
+        self._route_ready = False
+        self._route_supported = False
         self._stop.set()
         with self._cv:
             self._cv.notify_all()

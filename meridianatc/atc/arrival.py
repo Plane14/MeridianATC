@@ -951,6 +951,15 @@ class ArrivalWatch:
 
         now = time.monotonic()
         if session.going_around:
+            if self.brain.missed_approach_unresolved(session, destination, state):
+                # A missed approach is not a final merely because its first
+                # miles still line up with one. FAA JO 7110.65 4-8-9 permits
+                # radar vectors once the aircraft is at/above the safe missed-
+                # approach level; before that the published/runway-heading
+                # climb owns the aeroplane. The live KBOS failure recleared
+                # the ILS six seconds after the go-around, at 900 ft and still
+                # descending, because that geometry was misread as a rejoin.
+                return None
             # The circling re-approach can never reach the intercept leg
             # this vectoring measures: the visual manoeuvre happens
             # beside the runway, and a circling-only procedure's own
@@ -1642,6 +1651,9 @@ class ArrivalWatch:
             # 7-4-1, ICAO Doc 4444 6.5.3) and a VFR flight is never cleared
             # for one. It has been asked to report the field in sight; the
             # engine passes it to the tower, and the tower gives it a join.
+            return None
+        if session.going_around and self.brain.missed_approach_unresolved(
+                session, destination, state):
             return None
         runway = self._runway(session, destination, weather_for)
         choice = self.brain.approach_choice(

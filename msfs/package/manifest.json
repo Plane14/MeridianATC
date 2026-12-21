@@ -8,7 +8,7 @@
   "minimum_game_version": "1.32.7",
   "release_notes": {
     "neutral": {
-      "LastUpdate": "2.1.0: Dual MSFS 2020/2024 PANEL_WILCOATC, native html_ui/efb_ui/efb_apps/MeridianATC/ EFB app, and MeridianATC.wasm 0.5.0 with readback-verified COM standby tuning.",
+      "LastUpdate": "2.1.0: Dual MSFS 2020/2024 PANEL_WILCOATC, native EFB app, MeridianATC.wasm 0.5.0 COM/RPN bridge, and the MSFS 2024 MeridianATCRoute.wasm live-EFB flight-plan reader.",
       "OlderHistory": "2.0.0: Modernized panel, EFB app, and MeridianATC.wasm bridge."
     }
   }

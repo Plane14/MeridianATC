@@ -78,6 +78,18 @@ def test_to_pln_round_trips_through_its_own_parser():
     assert all(where for _i, _r, _k, where, _a in plan.waypoints)
 
 
+def test_vfr_pln_rules_round_trip_into_the_route_and_upload_text():
+    vfr = _route(ifr=False)
+    text = to_pln(vfr)
+    assert "<FPType>VFR</FPType>" in text
+    plan = parse_pln(text)
+    assert plan.ifr is False
+    route = from_pln(text)
+    assert route.ifr is False
+    # An explicit writer argument still wins over the route's own declaration.
+    assert "<FPType>IFR</FPType>" in to_pln(vfr, ifr=True)
+
+
 def test_empty_routes_write_no_plan():
     assert to_fms(None) == "" and to_fms(Route()) == ""
     assert to_pln(None) == "" and to_pln(Route()) == ""

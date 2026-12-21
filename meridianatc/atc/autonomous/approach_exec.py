@@ -16,12 +16,26 @@ class ApproachExecMixin:
     # -- the cleared approach, as a recipe ---------------------------------
 
     def _recipe_key(self, state) -> tuple:
-        """What the recipe was resolved for: a new field, runway or
-        request is a new recipe."""
+        """What the recipe was resolved for: a new field, runway, request
+        or controller-selected procedure is a new recipe.
+
+        The first resolution often happens before the final clearance --
+        in visual conditions it is then VISUAL -- while the radar controller
+        later clears the ILS for the same runway. Keying only the runway
+        kept that first visual recipe for the whole approach: the FO never
+        tuned the ILS and flew the wrong vertical path instead.
+        """
         dest = getattr(self.session, "destination", None)
+        choice = getattr(self.session, "approach_choice", None)
+        approach = getattr(choice, "approach", None)
         return (getattr(dest, "ident", "") or "",
                 getattr(self.session, "arrival_runway", "") or "",
-                getattr(self.session, "requested_approach", "") or "")
+                getattr(self.session, "requested_approach", "") or "",
+                getattr(approach, "name", "") or "",
+                getattr(approach, "kind", "") or "",
+                getattr(approach, "runway", "") or "",
+                getattr(choice, "circle_to", "") or "",
+                getattr(choice, "line", "") or "")
 
     def _approach_recipe(self, state):
         """The cleared approach resolved for flying, once per leg.
@@ -580,9 +594,22 @@ class ApproachExecMixin:
             altitude = max(altitude, floor)
             # The selector is the hard protection; the rate is also
             # tapered into the floor so VS-only/no-sim autopilots do not
-            # simply sweep through it. No climb is invented below it.
+            # simply sweep through it. The taper is not only a ceiling on
+            # the sink: a computed final far below its own glideslope asks
+            # for level flight while it waits for the path, and taking that
+            # answer literally parked the aeroplane hundreds of feet above
+            # the very "maintain until established" level it had not reached.
+            # Above the floor there is therefore always a downward component
+            # toward it; at or below it the descent stops and no climb is
+            # invented.
             height_above = max(0.0, self._flown_altitude_ft(state) - floor)
-            vs = max(vs, -height_above * 2.0)
+            if height_above <= 0.0:
+                vs = 0.0
+            else:
+                limited = -height_above * 2.0
+                vs = max(vs, limited)
+                if vs >= 0.0:
+                    vs = limited
         self._apply_flight_director(
             state, altitude=altitude,
             vs_fpm=vs,
@@ -960,19 +987,38 @@ class ApproachExecMixin:
                 # A vector survives the cone's edge: "right two nine
                 # zero, cleared the approach" is flown until the final
                 # is actually joined -- on the centreline, roughly on
-                # course -- the way the intercept is flown by hand. An
-                # angle that never gets there, past sixty off the
-                # course, is released instead and the final joined.
+                # course -- the way the intercept is flown by hand. The
+                # angle's size alone is not the test: a seventy-degree
+                # cut toward the line is still an intercept, while a
+                # shallow heading pointed away from it never joins.
                 joined = abs(side) <= 0.5 and off_course <= 45.0
-                cut = abs((assigned - course + 540.0) % 360.0 - 180.0)
-                if not joined and cut <= 60.0:
+                # The assigned heading is the heading bug's -- magnetic --
+                # and the final's course is true. Measured against each
+                # other raw they differ by the variation itself: Boston's
+                # fourteen west pushed a lawful steep vector's cut over
+                # the ninety-degree gate and the vector was retired as
+                # diverging in the middle of the turn onto it.
+                course_mag = self._magnetic(course, state) \
+                    if getattr(state, "has_position", False) else course
+                signed_cut = ((assigned - course_mag
+                               + 540.0) % 360.0) - 180.0
+                # Positive side is right of the final course, so it is
+                # closed by a heading left of that course (negative cut);
+                # the mirror applies from the left. A cut through ninety
+                # degrees no longer has a useful along-final component.
+                closing = (abs(signed_cut) < 90.0 and (
+                    (side > 0.3 and signed_cut < -2.0)
+                    or (side < -0.3 and signed_cut > 2.0)
+                    or abs(side) <= 0.3))
+                if not joined and closing:
                     target = max(self.session.assigned_altitude_ft
                                  or 0.0, pattern_ft)
                     self._rejoin_path = None
                     self._hold_level(state, target, assigned, speed)
                     return True
-                # Joined -- or it never could be: the vector is spent,
-                # and with it the watch's reason to ask for it back.
+                # Joined -- or geometrically diverging for good: the vector
+                # is spent, and with it the watch's reason to ask for it
+                # back.
                 self.session.assigned_heading = None
             self._rejoin_path = None
             return False

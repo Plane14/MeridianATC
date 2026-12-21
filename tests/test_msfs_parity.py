@@ -51,12 +51,87 @@ def test_wasm_module_has_valid_magic_and_package_assets_exist():
     layout = json.loads((PKG / "layout.json").read_text(encoding="utf-8"))
     entries = {e["path"]: e["size"] for e in layout["content"]}
     assert "modules/MeridianATC.wasm" in entries
+    assert "modules/MeridianATCRoute.wasm" in entries
     assert "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.js" in entries
     assert "html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.html" in entries
     for rel, size in entries.items():
         p = PKG / rel
         assert p.is_file(), f"missing in package: {rel}"
         assert p.stat().st_size == size, f"size mismatch for {rel}"
+
+
+def _wasm_names(path):
+    """The imported/exported names of a small WASM module, no toolchain needed."""
+    data = path.read_bytes()
+
+    def uleb(i):
+        value = shift = 0
+        while True:
+            byte = data[i]
+            i += 1
+            value |= (byte & 0x7f) << shift
+            if not byte & 0x80:
+                return value, i
+            shift += 7
+
+    def text(i):
+        count, i = uleb(i)
+        return data[i:i + count].decode("utf-8", "replace"), i + count
+
+    def limits(i):
+        flags = data[i]
+        i += 1
+        _lo, i = uleb(i)
+        if flags & 1:
+            _hi, i = uleb(i)
+        return i
+
+    imports, exports = [], []
+    i = 8
+    while i < len(data):
+        section = data[i]
+        i += 1
+        size, i = uleb(i)
+        end = i + size
+        if section == 2:
+            count, j = uleb(i)
+            for _ in range(count):
+                _module, j = text(j)
+                name, j = text(j)
+                kind = data[j]
+                j += 1
+                if kind == 0:
+                    _type, j = uleb(j)
+                elif kind == 1:
+                    j += 1
+                    j = limits(j)
+                elif kind == 2:
+                    j = limits(j)
+                elif kind == 3:
+                    j += 2
+                imports.append(name)
+        elif section == 7:
+            count, j = uleb(i)
+            for _ in range(count):
+                name, j = text(j)
+                j += 1
+                _index, j = uleb(j)
+                exports.append(name)
+        i = end
+    return imports, exports
+
+
+def test_planned_route_wasm_keeps_its_dispatch_and_2024_import_isolated():
+    base_imports, base_exports = _wasm_names(PKG / "modules" / "MeridianATC.wasm")
+    route_imports, route_exports = _wasm_names(PKG / "modules" / "MeridianATCRoute.wasm")
+    assert "module_init" in route_exports
+    assert "module_deinit" in route_exports
+    assert "SimConnect_CallDispatch" in route_imports
+    assert "fsPlannedRouteGetEfbRoute" in route_imports
+    # The MSFS 2020-compatible payload must never reference the 2024-only
+    # import, which is why the route reader is a second module at all.
+    assert "fsPlannedRouteGetEfbRoute" not in base_imports
+    assert "module_init" in base_exports
 
 
 def test_msfs_panel_install_patches_port_and_writes_exact_layout(tmp_path):

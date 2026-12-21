@@ -1106,10 +1106,9 @@ class SharedHelpersMixin:
         # an aeroplane under its target speed gets the power it needs
         # first and the energy discipline after.
         on_final = self.state.sub in ("final", "flare")
-        slow = ias < target_kt - 5.0
         if self.state.phase in (AutonomousPhase.APPROACH,
                                 AutonomousPhase.LANDING)                 and (self.state.phase == AutonomousPhase.LANDING
-                     or on_final) and not slow:
+                     or on_final):
             from .. import aircraft_class as ac
             cls = getattr(self, "_aircraft_class", "")
             vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
@@ -1141,12 +1140,20 @@ class SharedHelpersMixin:
             speed_factor = max(0.75, min(1.50,
                                          (target_kt / reference_kt) ** 1.5))
             base *= speed_factor
+            # A fast restriction needs a higher ceiling as well as a higher
+            # datum. A slow one does not lower the class's ceiling further:
+            # the base already comes down with the lower power required, and
+            # clamping the ceiling too is what starved a ten-knot-short final
+            # of the power the shortfall allowance was meant to permit.
+            ceiling *= max(1.0, speed_factor)
             shortfall = max(0.0, target_kt - ias)
             # The cap only permits power; the PID still decides how much of
-            # that ceiling it wants. It therefore opens quickly with speed
-            # shortfall rather than forcing a several-knot steady-state
-            # error before the aeroplane is allowed the power it needs.
-            approach_cap = min(ceiling, base + shortfall * 0.04)
+            # that ceiling it wants. It therefore opens continuously with
+            # speed shortfall rather than forcing either a several-knot
+            # steady-state error or a binary capped/uncapped power swing at
+            # the slow gate -- the live KBOS Baron's alternating 65/97 per
+            # cent lever and ±100 fpm final.
+            approach_cap = min(0.97, min(ceiling, base + shortfall * 0.04))
         barber = float(getattr(state, "barber_pole_kt", 0.0) or 0.0)
         max_mach = float(getattr(state, "mach_max_operate", 0.0)
                          or getattr(state, "barber_pole_mach", 0.0) or 0.0)

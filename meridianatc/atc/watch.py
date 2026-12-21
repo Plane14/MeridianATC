@@ -191,7 +191,7 @@ class SurfaceWatch:
         if (not state.on_ground and station.position == "TWR"
                 and session.cleared_landing and session.arrival_runway):
             wrong = self._wrong_surface_runway(
-                airport.ident, session.arrival_runway, state)
+                airport.ident, session.arrival_runway, state, previous)
             if wrong and session.advise_once(f"wrong_surface:{wrong}"):
                 reason = p.aligned_wrong_runway()
                 decision("wrong_surface", airport=airport.ident,
@@ -213,7 +213,8 @@ class SurfaceWatch:
 
     # ------------------------------------------------------------------
 
-    def _wrong_surface_runway(self, ident: str, cleared: str, state) -> str:
+    def _wrong_surface_runway(self, ident: str, cleared: str, state,
+                              previous=None) -> str:
         """The runway this arrival is lined up with, when it is not the cleared one.
 
         Angles alone cannot separate close parallels: five hundred feet of
@@ -228,8 +229,9 @@ class SurfaceWatch:
         if not getattr(state, "has_position", False):
             return ""
 
-        def lateral(final) -> float:
-            return final.distance(state) * math.sin(math.radians(final.offset(state)))
+        def lateral(final, snapshot) -> float:
+            return final.distance(snapshot) * math.sin(
+                math.radians(final.offset(snapshot)))
 
         correct = final_for(self.navdb, ident, cleared)
         if correct is None:
@@ -237,11 +239,17 @@ class SurfaceWatch:
             # against which a wrong one can be proved; incomplete navdata must
             # not accuse a correctly established pilot.
             return ""
-        correct_lateral = lateral(correct)
-        correct_aligned = (
-            correct.distance(state) <= WRONG_SURFACE_NM
-            and correct.offset(state) <= WRONG_SURFACE_CONE_DEG
-            and correct.aligned(state, WRONG_SURFACE_ALIGNED_DEG))
+        correct_lateral = lateral(correct, state)
+        closing = self._capture_closing_mps(correct, state, previous)
+        if closing is not None and closing >= 1.0:
+            # A capture still converging on its cleared final crosses the
+            # strip of sky closer to a close parallel's centreline than to
+            # its own on every intercept from the parallel's side -- the
+            # KBOS 04R no-sim final was sent around out of exactly that
+            # geometry. The trend distinguishes the capture from the
+            # lineup: established on the wrong final, the distance to the
+            # cleared one does not close.
+            return ""
 
         candidates = []
         wanted = normalize_runway(cleared)
@@ -262,13 +270,38 @@ class SurfaceWatch:
                 if (final.distance(state) <= WRONG_SURFACE_NM
                         and final.offset(state) <= WRONG_SURFACE_CONE_DEG
                         and final.aligned(state, WRONG_SURFACE_ALIGNED_DEG)):
-                    candidates.append((lateral(final), final.distance(state), end))
+                    candidates.append((lateral(final, state),
+                                       final.distance(state), end))
         if not candidates:
             return ""
         wrong_lateral, _distance, wrong = min(candidates)
-        if correct_aligned and correct_lateral <= wrong_lateral * 1.2:
+        if correct_lateral <= wrong_lateral * 1.2:
             return ""
         return wrong
+
+    @staticmethod
+    def _capture_closing_mps(correct, state, previous) -> float | None:
+        """Metres per second the arrival is closing on its cleared final's
+        centreline, from the last two sweeps; None where the pair cannot
+        say. Positive is converging."""
+        if previous is None or not getattr(previous, "has_position", False):
+            return None
+        now_t = float(getattr(state, "timestamp", 0.0) or 0.0)
+        was_t = float(getattr(previous, "timestamp", 0.0) or 0.0)
+        dt = now_t - was_t
+        if not (0.05 <= dt <= 5.0):
+            return None
+
+        def lateral(snapshot) -> float:
+            return correct.distance(snapshot) * math.sin(
+                math.radians(correct.offset(snapshot)))
+
+        was = lateral(previous)
+        now = lateral(state)
+        if not (math.isfinite(was) and math.isfinite(now)):
+            return None
+        # distance() answers in nautical miles; the verdict wants metres.
+        return (was - now) * 1852.0 / dt
 
     def _runway_under(self, ident: str, state) -> str:
         # True, because the runway ends it is compared with are true.
@@ -829,6 +862,22 @@ class DeviationAssistWatch:
         else:
             self._vs_avg = vs
         self._vs_at = now
+        # A changed assignment is a new instruction, not the continuation
+        # of the episode the old one earned: the pilot cannot be
+        # deviation-stale on a vector or level only just given. Without
+        # the reset a re-vector inside a running episode inherited the
+        # mature clock, and the next "verify heading" fired seconds
+        # behind the very instruction meant to fix it.
+        assigned_now = {
+            "heading": getattr(session, "assigned_heading", None),
+            "altitude": getattr(session, "assigned_altitude_ft", None),
+            "speed": getattr(session, "assigned_speed_kt", None),
+        }
+        assigned_was = getattr(self, "_assigned_seen", None) or {}
+        for kind, value in assigned_now.items():
+            if assigned_was.get(kind) != value:
+                self._seen.pop(kind, None)
+        self._assigned_seen = dict(assigned_now)
         off = self._off_now(session, state)
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
@@ -1340,7 +1389,7 @@ class RunwayWatch:
                     reason=f"runway change to runway {p.rwy(now)}")
                 text = f"{text} {go}"
                 session.cleared_landing = False
-                mark_going_around(session)
+                mark_going_around(session, ordered=True)
                 session.arrival_runway = now
                 session.allow_runway("")
                 flight = "go_around_runway_change"

@@ -220,6 +220,11 @@ class AutonomousState:
     go_around_at: float = 0.0
     go_around_started_at: float = 0.0
     missed_alt_ft: float = 0.0
+    # A missed begun inside the circle first turns toward the landing
+    # runway (AIM 5-4-21): the (lat, lon) that turn points at, cleared
+    # once the aeroplane is back over the runway environment and the
+    # published missed approach course takes over.
+    missed_circle_target: object = None
     # See-and-avoid: the heading an airborne traffic conflict put the
     # aeroplane on (true, like the track it is worked from), the track
     # it left, how long the deviation stands, and which contact caused

@@ -519,5 +519,8 @@ class ChecklistsMixin(GroundControlMixin):
             return False
         self._flaps_asked = want
         d = self.director
-        return bool(d.write("FLAPS HANDLE INDEX", float(expected))
+        done = bool(d.write("FLAPS HANDLE INDEX", float(expected))
                     or d.flaps(want))
+        if done:
+            self._flaps_commanded = want
+        return done

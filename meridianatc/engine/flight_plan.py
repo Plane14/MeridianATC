@@ -21,9 +21,11 @@ class FlightPlanMixin:
     def _poll_sim_plan(self) -> None:
         """Ask the simulator which flight plan it has loaded, and take it.
 
-        ``RequestSystemState("FlightPlan")`` is answered on the wrapper's
-        dispatch thread, so the ask and the answer are split over two
-        passes of this loop -- the loop never waits on the reply.
+        MSFS 2024 can answer through the live-EFB route module, with the
+        documented ``RequestSystemState("FlightPlan")`` path as fallback;
+        X-Plane answers through its plugin's FMS snapshot. Either way the
+        ask and the answer are split over passes of this loop -- the loop
+        never waits on the reply.
         """
         if not getattr(self.config.immersion, "autonomous_read_sim_plan",
                        True):
@@ -50,27 +52,135 @@ class FlightPlanMixin:
             self._sim_plan_requested = bool(ask())
         # Adopted on the ground only: a plan the sim swapped to
         # mid-flight is picked up after the landing, not flown from under
-        # the leg already being flown.
-        if self._sim_plan_seen and getattr(self.state, "on_ground", True):
+        # the leg already being flown. The echo of an FMS write is the one
+        # exception worth examining airborne: its fingerprint has to be
+        # learned while the short write-protection window is still open,
+        # or the same upload is mistaken for a new pilot plan after landing.
+        write_deadline = float(getattr(source, "_fms_written_until", 0.0)
+                               or 0.0)
+        write_active = bool(getattr(source, "_fms_written", False)) and (
+            not write_deadline or now <= write_deadline)
+        if self._sim_plan_seen and (
+                getattr(self.state, "on_ground", True) or write_active):
             self._use_sim_plan(self._sim_plan_seen)
 
     def _use_sim_plan(self, plan) -> None:
         """What the simulator is flying, as the flight's route.
 
-        MSFS answers with the .pln path on disk; X-Plane's plugin reads
-        the FMS itself and answers with the entry list.
+        MSFS 2024 answers with its live planned-route object where the
+        route module is present, or the .pln path on disk where it is not;
+        X-Plane's plugin reads the FMS itself and answers with the entry
+        list.
         """
         # The route this adopts is the box's own plan coming back: the
         # flag keeps use_route's upload from sending it straight back in,
         # which on MSFS would rewrite the file the read is parked on.
         self._adopting_sim_plan = True
         try:
+            from ..atc.route import MsfsPlannedRoute
+
+            if isinstance(plan, MsfsPlannedRoute):
+                self._use_msfs_planned_route(plan)
+                return
             if isinstance(plan, (list, tuple)):
                 self._use_fms_plan(plan)
                 return
-            self._use_pln_plan(plan)
+            if isinstance(plan, str):
+                self._use_pln_plan(plan)
         finally:
             self._adopting_sim_plan = False
+
+    def _same_route_positions(self, route) -> bool:
+        """Whether this readback is positionally the route already being flown."""
+        current = self.route
+        return current is not None and [
+            (f.ident, round(f.lat, 5), round(f.lon, 5))
+            for f in route.fixes] == [
+            (f.ident, round(f.lat, 5), round(f.lon, 5))
+            for f in current.fixes]
+
+    def _refine_current_cruise(self, route) -> None:
+        """Take a readback's exact cruise field onto the same route."""
+        current = self.route
+        if not route.cruise_ft or not route.cruise_exact:
+            return
+        self.config.flight.cruise_altitude_ft = route.cruise_ft
+        if self.session is not None:
+            self.session.cruise_altitude_ft = route.cruise_ft
+        if current is not None and hasattr(current, "cruise_ft"):
+            self.route = replace(current, cruise_ft=route.cruise_ft,
+                                 cruise_exact=True)
+
+    def _adopt_sim_route(self, route) -> None:
+        """Take a simulator-read route as the flight's, session included."""
+        flight = self.config.flight
+        text_lock = getattr(self, "_text_lock", None)
+        def _apply():
+            if route.origin:
+                flight.departure = route.origin
+            if route.destination:
+                flight.destination = route.destination
+            if route.cruise_ft and route.cruise_ft > 0 \
+                    and (route.cruise_exact
+                         or route.source != "sim"
+                         or not flight.cruise_altitude_ft):
+                flight.cruise_altitude_ft = route.cruise_ft
+            if getattr(route, "ifr", None) is not None:
+                flight.ifr = route.ifr
+            if hasattr(self, "brain") and hasattr(self.brain, "plan_runways"):
+                self.brain.plan_runways = {}
+                if route.origin:
+                    self.brain.plan_runways[route.origin] = {
+                        "departing": route.sid_runway, "sid": route.sid}
+                if route.destination:
+                    self.brain.plan_runways.setdefault(route.destination, {})
+                    self.brain.plan_runways[route.destination]["landing"] = \
+                        route.star_runway
+            self.use_route(route)
+            if self.session is not None:
+                self.begin_session()
+        if text_lock is not None:
+            with text_lock:
+                _apply()
+        else:
+            _apply()
+        self.emit("info", f"Flight plan from the simulator: {route.described()}",
+                  key="log.simplan")
+
+    def _use_msfs_planned_route(self, plan) -> None:
+        """MSFS 2024's live EFB route as the flight's route.
+
+        Unlike the legacy ``FlightPlan`` system state this is not tied to a
+        saved file: a route built in the world map or EFB is seen directly,
+        with its procedures and exact cruise field. The modern API returns
+        airway legs unexpanded by design, so the conversion keeps the same
+        high-level entry/exit shape a typed route or ``.pln`` already uses.
+        """
+        if not getattr(plan, "available", False):
+            return
+        from ..atc.route import from_msfs_planned
+        from ..sim.msfs_planned_route import plan_key
+
+        fingerprint = plan_key(plan)
+        if getattr(self.source, "_fms_written", False):
+            deadline = float(getattr(self.source, "_fms_written_until", 0.0)
+                             or 0.0)
+            if not deadline or time.monotonic() <= deadline:
+                self._sim_plan_fp = fingerprint
+                if not deadline:
+                    self.source._fms_written = False
+                return
+            self.source._fms_written = False
+        if fingerprint == getattr(self, "_sim_plan_fp", None):
+            return
+        route = from_msfs_planned(plan, self._route_resolver())
+        if not route.fixes:
+            return
+        self._sim_plan_fp = fingerprint
+        if self._same_route_positions(route):
+            self._refine_current_cruise(route)
+            return
+        self._adopt_sim_route(route)
 
     # The nav types an FMS entry can be and still be a route point --
     # approach elements (ILS, localizer, glideslope, markers) are skipped.
@@ -123,49 +233,15 @@ class FlightPlanMixin:
         if route is None:
             return
         self._sim_plan_fp = fingerprint
-        current = self.route
-        if current is not None and [
-                (f.ident, round(f.lat, 5), round(f.lon, 5))
-                for f in route.fixes] == [
-                (f.ident, round(f.lat, 5), round(f.lon, 5))
-                for f in current.fixes]:
+        if self._same_route_positions(route):
             # The plan the box shows is already the flight's -- this is
             # an upload of ours landing, or the box re-reading itself.
             # Re-adopting it as a new flight would restart a session in
             # the middle of the taxi it is already on. A late exact CRZ
             # ALT probe can still refine the level of that same route.
-            if route.cruise_ft and route.cruise_exact:
-                self.config.flight.cruise_altitude_ft = route.cruise_ft
-                if self.session is not None:
-                    self.session.cruise_altitude_ft = route.cruise_ft
-                if hasattr(current, "cruise_ft"):
-                    self.route = replace(current, cruise_ft=route.cruise_ft,
-                                         cruise_exact=True)
+            self._refine_current_cruise(route)
             return
-        flight = self.config.flight
-        text_lock = getattr(self, "_text_lock", None)
-        def _apply():
-            if route.origin:
-                flight.departure = route.origin
-            if route.destination:
-                flight.destination = route.destination
-            if route.cruise_ft and route.cruise_ft > 0 \
-                    and (route.cruise_exact
-                         or route.source != "sim"
-                         or not flight.cruise_altitude_ft):
-                flight.cruise_altitude_ft = route.cruise_ft
-            if hasattr(self, "brain") and hasattr(self.brain, "plan_runways"):
-                self.brain.plan_runways = {}
-            self.use_route(route)
-            if self.session is not None:
-                self.begin_session()
-        if text_lock is not None:
-            with text_lock:
-                _apply()
-        else:
-            _apply()
-        self.emit("info", f"Flight plan from the simulator: {route.described()}",
-                  key="log.simplan")
+        self._adopt_sim_route(route)
 
     def _route_from_fms(self, entries):
         """FMS entry dicts (id/t/alt/lat/lon/active) as a Route."""
@@ -202,7 +278,8 @@ class FlightPlanMixin:
         navdb = getattr(self, "navdb", None)
         for index in (0, len(fixes) - 1):
             f = fixes[index]
-            if f.ident not in airports and navdb is not None                     and navdb.airport(f.ident) is not None:
+            if f.ident not in airports and navdb is not None \
+                    and navdb.airport(f.ident) is not None:
                 airports.append(f.ident)
             if f.ident in airports and f.kind != "apt":
                 # The box typed an endpoint as a waypoint; the navdata's

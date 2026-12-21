@@ -74,7 +74,7 @@ class Plant:
             ground_speed_kt=gs, indicated_airspeed_kt=self.ias,
             true_airspeed_kt=self.ias, vertical_speed_fpm=self.vs,
             on_ground=self.on_ground, gear_down=self.gear,
-            flaps_index=self.flaps, autopilot=self.ap,
+            flaps_index=self.flaps, flaps_detents=4, autopilot=self.ap,
             engines_running=True, engine_count=1,
             type_code=getattr(self, "type_code", ""), source="simconnect")
 

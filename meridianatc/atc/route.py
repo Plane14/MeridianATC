@@ -174,6 +174,9 @@ class Route:
     # What the loader could not do, said rather than hidden: a fix nobody
     # could place, an airway flown direct for want of its points.
     notes: tuple[str, ...] = ()
+    # The flight-plan rules where the source says them; None means the
+    # route object simply does not know and must not override the setting.
+    ifr: bool | None = None
 
     def __bool__(self) -> bool:
         return len(self.fixes) >= 2
@@ -432,7 +435,7 @@ def from_ofp(plan) -> Route:
         star_runway=getattr(plan, "arrival_runway", ""),
         approach=getattr(plan, "approach", ""),
         cruise_ft=int(getattr(plan, "cruise_altitude_ft", 0) or 0),
-        source="simbrief")
+        source="simbrief", ifr=getattr(plan, "ifr", None))
 
 
 def _via(name: str) -> str:
@@ -477,6 +480,62 @@ class PlnPlan:
     waypoints: list[tuple[str, str, str,
                           tuple[float, float, float] | None, str]] = \
         field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class MsfsEnrouteLeg:
+    """One high-level leg of the MSFS 2024 planned-route API.
+
+    The simulator deliberately hands airways over unexpanded: a leg whose
+    ``via`` names one is the airway's exit fix, exactly as the route-string
+    loader writes it. ``leg_type`` is the SDK's enum: 0 fixed facility,
+    1 latitude/longitude, 2 point/bearing/distance.
+    """
+
+    leg_type: int = 0
+    fix_type: str = ""
+    region: str = ""
+    airport: str = ""
+    ident: str = ""
+    via: str = ""
+    alt_type: int = 0
+    alt_ft: int = 0
+    lat: float = 0.0
+    lon: float = 0.0
+    ref_type: str = ""
+    ref_region: str = ""
+    ref_airport: str = ""
+    ref_ident: str = ""
+    bearing_deg: float = 0.0
+    distance_nm: float = 0.0
+
+
+@dataclass(frozen=True)
+class MsfsPlannedRoute:
+    """The player route MSFS 2024's planned-route API reports."""
+
+    status: str = "NONE"
+    total_legs: int = 0
+    written_legs: int = 0
+    truncated: bool = False
+    origin: str = ""
+    destination: str = ""
+    departure_runway: str = ""
+    sid: str = ""
+    sid_transition: str = ""
+    arrival_runway: str = ""
+    star: str = ""
+    star_transition: str = ""
+    approach: str = ""
+    approach_transition: str = ""
+    cruise_type: int = 0
+    cruise_ft: int = 0
+    is_vfr: bool = False
+    legs: tuple[MsfsEnrouteLeg, ...] = ()
+
+    @property
+    def available(self) -> bool:
+        return self.status == "OK"
 
 
 def parse_pln(text: str) -> PlnPlan:
@@ -542,6 +601,23 @@ def parse_pln(text: str) -> PlnPlan:
     return plan
 
 
+def _infer_cruise(fixes: list[RouteFix]) -> int:
+    """The highest en-route altitude in a plan that files no level.
+
+    Airport fixes carry the field's elevation, never a level, and that
+    elevation is the bar: a plan whose legs all sit at or under it simply
+    files nothing. This is the same inference an X-Plane FMS readback
+    makes, shared by the two MSFS loaders.
+    """
+    origin_ft = next((f.alt_ft for f in fixes
+                      if f.kind == "apt" and f.alt_ft > 0), 0.0)
+    return max(
+        (f.alt_ft for f in fixes
+         if f.kind != "apt" and not _PLN_RUNWAY_IDENT.match(f.ident)
+         and f.alt_ft > origin_ft),
+        default=0)
+
+
 def from_pln(text: str, resolve: Resolver | None = None) -> Route:
     """The route of a ``.pln``, each fix placed by its own position where the
     file has one and by ``resolve`` where it does not."""
@@ -563,26 +639,15 @@ def from_pln(text: str, resolve: Resolver | None = None) -> Route:
     fixes = _with_ends(fixes, plan.origin, plan.destination, resolve)
     cruise_ft = plan.cruise_ft
     if cruise_ft <= 0:
-        # No filed level -- the waypoints' own altitudes are the best
-        # word for it, the highest enroute one standing for the cruise
-        # (the same inference _route_from_fms makes of an FMS readback).
-        # Airport fixes carry the field's elevation, never a level, and
-        # that elevation is the bar: a plan whose legs all sit at or
-        # under it simply files nothing.
-        origin_ft = next((f.alt_ft for f in fixes
-                          if f.kind == "apt" and f.alt_ft > 0), 0.0)
-        cruise_ft = max(
-            (f.alt_ft for f in fixes
-             if f.kind != "apt" and not _PLN_RUNWAY_IDENT.match(f.ident)
-             and f.alt_ft > origin_ft),
-            default=0)
+        cruise_ft = _infer_cruise(fixes)
     return Route(fixes=tuple(fixes), origin=plan.origin,
                  destination=plan.destination, sid=plan.sid,
                  sid_runway=plan.departure_runway,
                  sid_transition=plan.sid_transition, star=plan.star,
                  star_transition=plan.star_transition,
                  star_runway=plan.arrival_runway, approach=plan.approach,
-                 cruise_ft=cruise_ft, source="pln", notes=tuple(notes))
+                 cruise_ft=cruise_ft, cruise_exact=plan.cruise_ft > 0,
+                 source="pln", notes=tuple(notes), ifr=plan.ifr)
 
 
 def _with_ends(fixes: list[RouteFix], origin: str, destination: str,
@@ -602,6 +667,111 @@ def _with_ends(fixes: list[RouteFix], origin: str, destination: str,
         end = RouteFix(ident=ident, lat=where[0], lon=where[1], kind="apt")
         out = [end] + out if at_start else out + [end]
     return out
+
+
+_MSFS_FIX_KIND = {
+    "A": "apt", "V": "vor", "N": "ndb", "W": "wpt", "R": "wpt", "U": "wpt",
+}
+
+
+def _valid_position(lat: float, lon: float) -> bool:
+    return -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0 \
+        and bool(lat or lon)
+
+
+def _projected(lat: float, lon: float, bearing: float, distance_nm: float
+               ) -> tuple[float, float]:
+    """The point at a true bearing and distance from another, spherical earth."""
+    radius_nm = 3440.065
+    delta = float(distance_nm) / radius_nm
+    theta = math.radians(float(bearing))
+    phi1 = math.radians(float(lat))
+    lam1 = math.radians(float(lon))
+    phi2 = math.asin(math.sin(phi1) * math.cos(delta)
+                     + math.cos(phi1) * math.sin(delta) * math.cos(theta))
+    lam2 = lam1 + math.atan2(
+        math.sin(theta) * math.sin(delta) * math.cos(phi1),
+        math.cos(delta) - math.sin(phi1) * math.sin(phi2))
+    lon2 = math.degrees(lam2)
+    return math.degrees(phi2), ((lon2 + 540.0) % 360.0) - 180.0
+
+
+def _resolve_fix(resolve: Resolver | None, ident: str, region: str,
+                 kind: str) -> tuple[float, float] | None:
+    if not ident or resolve is None:
+        return None
+    try:
+        return resolve(ident, region, kind)
+    except Exception:
+        log.debug("resolving %s failed", ident, exc_info=True)
+        return None
+
+
+def from_msfs_planned(plan: MsfsPlannedRoute, resolve: Resolver | None = None
+                      ) -> Route:
+    """The route reported by MSFS 2024's planned-route API.
+
+    Unlike a ``.pln`` this source is the live EFB/user route rather than a
+    file snapshot, so it also sees plans built in the world map or EFB and
+    never saved. Its en-route legs are deliberately high-level -- airway
+    interiors are not expanded -- so the fixes are placed by the simulator
+    facility resolver whenever the API does not carry coordinates itself.
+    """
+    if not plan.available:
+        return Route(source="sim")
+    fixes: list[RouteFix] = []
+    notes: list[str] = []
+    if plan.truncated:
+        notes.append(
+            f"the simulator route had {plan.total_legs} legs; "
+            f"only the first {plan.written_legs} fit the bridge")
+    for leg in plan.legs[:512]:
+        kind = _MSFS_FIX_KIND.get(leg.fix_type.upper(), "wpt")
+        ident = (leg.ident or "").strip().upper()
+        lat, lon = float(leg.lat or 0.0), float(leg.lon or 0.0)
+        if leg.leg_type == 1:          # latitude/longitude
+            if not _valid_position(lat, lon):
+                notes.append(f"{ident or 'a latitude/longitude fix'} could not be placed")
+                continue
+            ident = ident or latlon_token(lat, lon)
+        elif leg.leg_type == 2:        # point/bearing/distance
+            if not _valid_position(lat, lon):
+                ref_kind = _MSFS_FIX_KIND.get(leg.ref_type.upper(), "wpt")
+                reference = _resolve_fix(
+                    resolve, leg.ref_ident, leg.ref_region, ref_kind)
+                if reference is not None:
+                    lat, lon = _projected(reference[0], reference[1],
+                                          leg.bearing_deg, leg.distance_nm)
+            if not _valid_position(lat, lon):
+                notes.append(f"{ident or leg.ref_ident or 'a relative fix'} could not be placed")
+                continue
+            ident = ident or latlon_token(lat, lon)
+        else:
+            if not ident:
+                continue
+            if not _valid_position(lat, lon):
+                found = _resolve_fix(resolve, ident, leg.region, kind)
+                if found is not None:
+                    lat, lon = found
+            if not _valid_position(lat, lon):
+                notes.append(f"{ident} could not be placed")
+                continue
+        fixes.append(RouteFix(ident=ident, lat=lat, lon=lon,
+                              alt_ft=int(leg.alt_ft or 0), via=_via(leg.via),
+                              kind=kind, region=leg.region))
+    fixes = _with_ends(fixes, plan.origin, plan.destination, resolve)
+    cruise_ft = int(plan.cruise_ft or 0)
+    if cruise_ft <= 0:
+        cruise_ft = _infer_cruise(fixes)
+    return Route(fixes=tuple(fixes), origin=plan.origin,
+                 destination=plan.destination, sid=plan.sid,
+                 sid_runway=plan.departure_runway,
+                 sid_transition=plan.sid_transition, star=plan.star,
+                 star_transition=plan.star_transition,
+                 star_runway=plan.arrival_runway, approach=plan.approach,
+                 cruise_ft=cruise_ft, cruise_exact=cruise_ft > 0
+                 and bool(plan.cruise_ft), source="sim",
+                 notes=tuple(notes), ifr=not plan.is_vfr)
 
 
 def _t(node, path: str) -> str:
@@ -914,7 +1084,7 @@ def _pln_runway(name: str) -> str:
             f"<RunwayDesignatorFP>{designator}</RunwayDesignatorFP>")
 
 
-def to_pln(route: Route, ifr: bool = True) -> str:
+def to_pln(route: Route, ifr: bool | None = None) -> str:
     """The route as an MSFS ``.pln``.
 
     ``SimConnect_FlightPlanLoad`` takes a file path, not a buffer, so
@@ -926,6 +1096,10 @@ def to_pln(route: Route, ifr: bool = True) -> str:
     """
     if route is None or not route.fixes:
         return ""
+    if ifr is None:
+        ifr = route.ifr
+    if ifr is None:
+        ifr = True
     origin = route.origin or route.fixes[0].ident
     destination = route.destination or route.fixes[-1].ident
     first, last = route.fixes[0], route.fixes[-1]

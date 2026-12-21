@@ -627,8 +627,17 @@ class FlightSession:
     # one tick to execute it.
     going_around: bool = False
     going_around_revision: int = 0
+    # Only a controller's explicit order is an order. A pilot's own
+    # "going around" report also latches the episode for the tower's
+    # landing-clearance logic, but must not echo back to the crew that
+    # initiated it as though ATC had commanded a second missed approach.
+    going_around_ordered_revision: int = 0
     going_around_reference_altitude_ft: float = 0.0
     going_around_climbed: bool = False
+    # Reaching the assigned missed-approach level is remembered separately:
+    # after radar vectors begin, the descent back toward the next intercept
+    # must not make the unfinished-missed gate true again.
+    going_around_missed_reached: bool = False
     # Cleared for the option: the touch-and-go, the low approach or the full
     # stop. Not a landing clearance, and not a takeoff clearance either, but
     # it covers both halves of a touch-and-go.
@@ -1002,28 +1011,35 @@ class FlightSession:
         return offered
 
 
-def mark_going_around(session) -> None:
-    """Record a fresh go-around order on any session-shaped object.
+def mark_going_around(session, ordered: bool = False) -> None:
+    """Record a fresh missed-approach episode on any session-shaped object.
 
     The boolean remains the controller-facing state; the revision is the
-    rising edge an autonomous crew can act on even when a second order is
-    issued while the first latch is still up. Each fresh order also resets
-    the climb witnesses: until the aeroplane has demonstrably climbed away,
-    its continued descent on the final is the order not yet executed, never
-    evidence of being re-established.
+    episode's identity. ``ordered`` marks the subset that was an explicit
+    ATC command and is therefore a rising edge an autonomous crew must act
+    on. A pilot-initiated report is the same episode for the controller but
+    is not a new command to the pilot who just announced it. Each fresh
+    episode also resets the climb witnesses: until the aeroplane has
+    demonstrably climbed away, its continued descent on the final is the
+    missed approach not yet executed, never evidence of being re-established.
     """
     session.going_around = True
     session.going_around_revision = int(
         getattr(session, "going_around_revision", 0) or 0) + 1
+    if ordered:
+        session.going_around_ordered_revision = session.going_around_revision
     session.going_around_reference_altitude_ft = 0.0
     session.going_around_climbed = False
+    session.going_around_missed_reached = False
 
 
 def clear_going_around(session) -> None:
     """Clear a completed or abandoned go-around on any session-shaped object."""
     session.going_around = False
+    session.going_around_ordered_revision = 0
     session.going_around_reference_altitude_ft = 0.0
     session.going_around_climbed = False
+    session.going_around_missed_reached = False
 
 
 def station_key(station: Station | None) -> str:

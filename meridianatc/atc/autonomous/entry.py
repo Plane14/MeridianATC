@@ -521,6 +521,7 @@ class EntryMixin:
         self._last_busy_at = float("-inf")
         self._last_lever = 0.0
         self._flaps_asked = 0.0
+        self._flaps_commanded = None
         self._lever_at = 0.0
         self._ground_still_since = 0.0
         self._held_at_split = False

@@ -73,7 +73,12 @@
     {
       "path": "modules/MeridianATC.wasm",
       "size": 27106,
-      "date": 134421945042922134
+      "date": 134423385876336980
+    },
+    {
+      "path": "modules/MeridianATCRoute.wasm",
+      "size": 34320,
+      "date": 134423385880729076
     }
   ]
 }

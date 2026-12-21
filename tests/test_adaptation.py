@@ -306,6 +306,19 @@ def test_effort_firms_or_softens_a_pass():
     assert integ.update(5.0, dt=0.25, effort=2.0) == pytest.approx(0.625)
 
 
+def test_assist_does_not_press_on_its_first_error_sample():
+    """The first error only establishes what the loop is looking at. Treating
+    it as an error that has already refused to close makes every new phase
+    open with a harder hand than the tuned loop asked for."""
+    adapt = Adaptation()
+    terms = PidTerms(kp=0.1, deadband=0.5, low=-2.0, high=2.0)
+    pid = AdaptivePid("throttle", adapt, terms, clock=Clock())
+    plain = Pid(terms, clock=Clock())
+    assert pid.update(8.0, dt=0.25) == pytest.approx(
+        plain.update(8.0, dt=0.25))
+    assert pid._assist == pytest.approx(1.0)
+
+
 def test_assist_presses_while_the_error_is_not_coming_in():
     adapt = Adaptation()
     pid = AdaptivePid("throttle", adapt,

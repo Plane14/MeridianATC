@@ -430,6 +430,7 @@ class AdaptivePid(Pid):
         err = 0.0 if abs(error) < t.deadband else error
         size = abs(err)
         ref = self._err_ref
+        had_reference = ref > 0.0
         self._err_ref = (size if not ref
                          else ref + (size - ref)
                          * min(1.0, dt * ERR_REF_BLEND_S))
@@ -455,8 +456,10 @@ class AdaptivePid(Pid):
             # Collapsed to under half of where it was: arriving -- ease
             # off so it lands rather than drives through.
             self._assist = max(ASSIST_LO, self._assist - ASSIST_DOWN_S * dt)
-        elif size >= ref * 0.92:
-            # Not coming in -- holding or growing: press harder now.
+        elif had_reference and size >= ref * 0.92:
+            # Not coming in -- holding or growing: press harder now. The
+            # first sample is the reference itself, not evidence that the
+            # error is refusing to close.
             self._assist = min(ASSIST_HI, self._assist + ASSIST_UP_S * dt)
         else:
             # Coming in but not yet arrived: back toward a neutral hand.
