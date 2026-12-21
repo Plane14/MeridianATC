@@ -1524,7 +1524,6 @@ def test_a_final_speed_is_not_asked_of_an_aeroplane_already_slower():
     anyway. A Baron configured on final at a hundred and five was told
     to maintain one-four-zero to four DME -- an instruction it could
     only answer by accelerating on the glide."""
-    import meridianatc.atc.arrival as arrival
     watch, session, station, state, destination, p = _speed_watch(
         "BE58", ias_kt=105.0)
     from meridianatc.atc.arrival import CLEARED_APPROACH_KEY
