@@ -696,6 +696,11 @@ class PushbackHelpersMixin:
                 d.vertical_speed(self.performance.climb_fpm)
                 d.vs_hold(True)
                 self.state.ap_vs_mode = True
+                # A vertical-speed climb and a held level are exclusive
+                # modes: a hold latched before the handoff wins the
+                # elevator over the speed bug and the climb never starts.
+                d.alt_hold(False)
+                self.state.ap_alt_mode = False
             else:
                 d.level_change(True)
             self._manage_throttle(state, speed)

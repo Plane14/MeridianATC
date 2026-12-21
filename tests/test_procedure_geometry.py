@@ -117,6 +117,44 @@ def test_sid_at_or_below_is_a_climb_through_not_a_level():
     assert points[-1][2] == 0.0
 
 
+def _sid_navigator(fallback_alt_ft):
+    from meridianatc.atc.procedure_legs import ProcedureNavigator, TerminalProcedure
+    legs = [
+        _leg("IF", fix_ident="AAA", lat=50.0, lon=0.0),
+        _leg("TF", fix_ident="BBB", lat=50.2, lon=0.0, index=1),
+    ]
+    transition = ProcedureTransition(name="SID", legs=tuple(legs))
+    procedure = TerminalProcedure(name="SID", kind="sid",
+                                  transitions={"": transition})
+    return ProcedureNavigator(procedure, transition, start=(50.0, 0.0),
+                              fallback_altitude_ft=fallback_alt_ft,
+                              fallback_speed_kt=150.0)
+
+
+def test_a_sid_climb_does_not_level_short_of_the_clearance():
+    """The deviation watch calls verify-altitude at two hundred feet,
+    but the SID guidance levelled the climb two hundred and fifty short
+    of the target -- inside its own deadband, outside the controller's
+    tolerance, which is the verify loop a live departure sat in. The
+    climb is flown until the level is actually made, not abandoned
+    within a band wider than the controller's."""
+    nav = _sid_navigator(10000.0)
+    # Two hundred feet below the clearance -- the very edge the watch
+    # flags -- the aeroplane is still climbing, not levelled off.
+    state = SimpleNamespace(latitude=50.05, longitude=0.0,
+                            altitude_ft=9800.0)
+    assert nav.guidance(state).vs_fpm > 0.0
+
+
+def test_a_sid_climb_levels_once_the_level_is_made():
+    """At the clearance itself the climb stops and the level is held:
+    the band is a capture tolerance, not a descent back down to it."""
+    nav = _sid_navigator(10000.0)
+    state = SimpleNamespace(latitude=50.05, longitude=0.0,
+                            altitude_ft=10010.0)
+    assert nav.guidance(state).vs_fpm == pytest.approx(0.0)
+
+
 def test_alt_in_between_flies_the_low_edge():
     leg = _leg("IF", fix_ident="A", lat=50.0, lon=0.0,
                alt_desc=ALT_IN_BETWEEN, alt1_ft=8000.0, alt2_ft=5000.0)

@@ -55,6 +55,13 @@ FT_PER_M = 3.28084
 M_PER_NM = 1852.0
 # Enroute path steering looks much further ahead than a taxiway does.
 PROCEDURE_LOOKAHEAD_M = 9000.0
+# Within this of the target level the climb or descent is held made and
+# the vertical demand goes to a hold. The deviation watch calls verify-
+# altitude at two hundred feet, so the capture band is kept well inside
+# it: a wider one levies the aeroplane off short of its own clearance,
+# outside the controller's tolerance, which is the verify loop a live
+# departure sat in.
+LEVEL_CAPTURE_FT = 50.0
 
 
 @dataclass(frozen=True)
@@ -875,15 +882,18 @@ class ProcedureNavigator:
         # own level for the SID and the arrival floor for the STAR.
         if self.procedure.kind == "sid":
             # A SID's levels are floors: never level below the leg's own
-            # altitude, and keep climbing to the clearance's target.
+            # altitude, and keep climbing to the clearance's target. The
+            # climb is held made only once the level itself is nearly in
+            # hand -- a wider band levies the aeroplane off short of its
+            # own clearance, outside the deviation watch's two hundred.
             altitude = max(self.fallback_altitude_ft, alt or 0.0)
-            vs = climb_fpm if altitude and current_alt < altitude - 250 \
-                else 0.0
+            vs = climb_fpm if altitude and current_alt < altitude \
+                - LEVEL_CAPTURE_FT else 0.0
         else:
             altitude = alt or self.fallback_altitude_ft
-            if altitude and current_alt > altitude + 250:
+            if altitude and current_alt > altitude + LEVEL_CAPTURE_FT:
                 vs = -descend_fpm
-            elif altitude and current_alt < altitude - 250:
+            elif altitude and current_alt < altitude - LEVEL_CAPTURE_FT:
                 # Already under the step-down: hold here rather than let
                 # the altitude bug climb back to a constraint passed.
                 altitude = current_alt

@@ -3463,6 +3463,34 @@ def test_xplane_managed_climb_engagement_has_a_vertical_mode_at_once():
     assert flight.state.ap_vs_mode is True
 
 
+def test_resuming_a_vertical_speed_drops_a_latched_altitude_hold():
+    """Altitude-hold and a vertical-speed demand are exclusive modes. A
+    hold latched on the level before the climb wins the elevator over the
+    speed bug if it is left on -- the aeroplane levels off under its own
+    clearance and never makes the level. Asking for a rate takes the hold
+    off the axis."""
+    flight = _flight()
+    flight._ap_mode = "managed"
+    flight._perf = SimpleNamespace(climb_fpm=1000.0)
+    flight.session = SimpleNamespace(
+        assigned_heading=None, assigned_altitude_ft=5000.0)
+    flight.brain = SimpleNamespace(route=None)
+    flight.sim = SimpleNamespace(flc_pitch_only=True)
+    flight._dir = Mock()
+    flight._dir.sim = flight.sim
+    flight._speed_target = Mock(return_value=120.0)
+    flight._route_lateral = Mock(return_value=90.0)
+    flight._manage_throttle = Mock()
+    flight.state.ap_alt_mode = True
+    state = SimpleNamespace(autothrottle=False)
+
+    flight._engage_climb(state)
+
+    flight._dir.alt_hold.assert_called_with(False)
+    assert flight.state.ap_alt_mode is False
+    flight._dir.vs_hold.assert_called_with(True)
+
+
 def test_tower_runway_heading_clearance_is_the_first_ap_heading():
     """A "fly runway heading" clearance is not the FO's cue to invent a
     direct-to turn at the climb handoff; it is the lateral clearance until

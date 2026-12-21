@@ -788,6 +788,16 @@ class SharedHelpersMixin:
             # off before its status answers.
             d.vs_hold(flc is False)
             self.state.ap_vs_mode = flc is False
+            if self.state.ap_alt_mode:
+                # A vertical-speed or level-change demand and a held
+                # level are exclusive vertical modes. Resuming the climb
+                # or descent after a level segment leaves the hold
+                # latched, and a latched altitude-hold wins the elevator
+                # over the speed bug -- the aeroplane levels off under
+                # its own clearance and never makes the level. Take the
+                # hold off the axis the moment a rate is asked for again.
+                d.alt_hold(False)
+                self.state.ap_alt_mode = False
         else:
             self.state.vs_bug_cmd = 0.0
             self.state.vs_bug_at = now

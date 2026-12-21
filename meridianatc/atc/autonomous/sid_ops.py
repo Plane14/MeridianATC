@@ -187,9 +187,10 @@ class SidOpsMixin:
             or self._altitude_target(state)
         if assigned_alt:
             current = self._flown_altitude_ft(state)
-            if current < assigned_alt - 250.0:
+            capture = procedure_legs.LEVEL_CAPTURE_FT
+            if current < assigned_alt - capture:
                 vs = self.performance.climb_fpm
-            elif current > assigned_alt + 250.0:
+            elif current > assigned_alt + capture:
                 vs = -self.performance.descend_fpm
             else:
                 vs = 0.0
