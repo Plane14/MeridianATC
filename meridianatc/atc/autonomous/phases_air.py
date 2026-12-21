@@ -1865,8 +1865,8 @@ class PhasesAirMixin:
                 return read(key) if read is not None else None
             log.info(
                 "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
-                "vs %+.0f pitch %+.1f lever %.2f ap %s athr %s av %s "
-                "hst %s vst %s",
+                "vs %+.0f vsc %+.0f pitch %+.1f lever %.2f ap %s athr %s "
+                "av %s hst %s vst %s ast %s alm %s vsm %s flc %s",
                 self._flown_altitude_ft(state),
                 float(target or 0.0),
                 float(getattr(state, "indicated_airspeed_kt", 0.0)
@@ -1874,13 +1874,18 @@ class PhasesAirMixin:
                 float(self._speed_target(state) or 0.0),
                 float(getattr(state, "vertical_speed_fpm", 0.0)
                       or 0.0),
+                float(getattr(self.state, "vs_bug_cmd", 0.0) or 0.0),
                 float(getattr(state, "pitch_deg", 0.0) or 0.0),
                 self._lever_position(state),
                 bool(getattr(state, "autopilot", False)),
                 bool(getattr(state, "autothrottle", False)),
                 bool(getattr(state, "avionics_master", False)),
                 control("control:heading_status"),
-                control("control:vvi_status"))
+                control("control:vvi_status"),
+                control("control:altitude_hold_status"),
+                bool(getattr(self.state, "ap_alt_mode", False)),
+                bool(getattr(self.state, "ap_vs_mode", False)),
+                control("control:speed_status"))
         if sid is not None:
             # A filed/cleared SID owns the lateral path until its last
             # leg; the assigned heading still wins where ATC gave one.
@@ -1932,6 +1937,20 @@ class PhasesAirMixin:
         if target and abs(alt - target) < 200 \
                 and abs(state.vertical_speed_fpm or 0.0) < 200:
             self.state.top_of_climb = True
+            # The capture moment is where a short level-off is read back:
+            # the level it grabbed against the clearance's own, and the
+            # vertical mode states the grab was made with.
+            sim = getattr(getattr(self, "director", None), "sim", None)
+            read = getattr(sim, "value", None)
+            log.info(
+                "top-of-climb capture: alt %.0f tgt %.0f short %.0f "
+                "vs %+.0f ias %.1f ast %s alm %s vsm %s",
+                float(alt), float(target), float(target - alt),
+                float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0),
+                float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0),
+                read("control:altitude_hold_status") if read else None,
+                bool(getattr(self.state, "ap_alt_mode", False)),
+                bool(getattr(self.state, "ap_vs_mode", False)))
             self.director.alt_hold(True)
             self.director.vs_hold(False)
             self._level_off_at_cruise(state)
