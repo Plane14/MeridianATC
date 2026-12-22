@@ -42,6 +42,7 @@ route's ``notes`` rather than hidden.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import math
 import re
@@ -936,10 +937,20 @@ def resolver(navdb, sim: Resolver | None = None,
     ident is not unique worldwide; the one nearest ``near`` (the departure)
     is taken, and the simulator, given the region, is never ambiguous.
     """
+    takes_near = False
+    if sim is not None:
+        try:
+            takes_near = "near" in inspect.signature(sim).parameters
+        except (TypeError, ValueError):
+            takes_near = False
+
     def resolve(ident: str, region: str, kind: str):
         if sim is not None:
             try:
-                found = sim(ident, region, kind)
+                # A fix ident repeats worldwide and a typed route names no
+                # region: the one nearest the departure is the one meant.
+                found = (sim(ident, region, kind, near=near) if takes_near
+                         else sim(ident, region, kind))
             except Exception:
                 log.debug("the simulator could not place %s", ident,
                           exc_info=True)

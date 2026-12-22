@@ -863,13 +863,15 @@ class XPlaneFixes:
         candidates = self._fixes.get(ident) if self._fixes else None
         if not candidates:
             return None
-        # Prefer highest-priority source (Custom Data); honor region and break ties by proximity.
+        # The region first, across both data trees: a Custom Data fix of
+        # the same ident in another region is not the one named. Then the
+        # highest-priority tree (Custom Data), ties broken by proximity.
+        if region:
+            regional = [c for c in candidates if c[3] == region]
+            if regional:
+                candidates = regional
         top_priority = candidates[0][2]
         top = [c for c in candidates if c[2] == top_priority]
-        if region:
-            regional = [c for c in top if c[3] == region]
-            if regional:
-                top = regional
         if near is not None and len(top) > 1:
             nlat, nlon = near
             cos_lat = math.cos(math.radians(nlat))

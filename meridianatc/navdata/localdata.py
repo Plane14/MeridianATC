@@ -22,8 +22,10 @@ it can simply be asked, and it knows all thirty:
 Rows are tagged with where they came from, so the three sources can live in one
 table without overwriting each other: the published dataset, the simulator, and
 whatever the pilot wrote down. A pilot's own entry always wins, and a simulator
-import replaces the published rows for that airport rather than adding to them
--- a frequency the simulator does not have is one nobody can talk on.
+import stands in for the published rows for that airport rather than adding to
+them -- a frequency the simulator does not have is one nobody can talk on. The
+published rows are set aside in ``frequencies_published``, not deleted: they
+are the backup, and ``restore_published`` puts them back.
 """
 
 from __future__ import annotations
@@ -172,12 +174,21 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
         # handoff named whichever came first (see station_for_runway).
         # By carrier, as the simulator's rows are now stored: a published
         # 120.78 is the 120.775 the simulator's 120.780 becomes.
+        # Read from the published rows only (set aside by an earlier
+        # import, else still live): a previous import's description already
+        # carries the note, and reading it back nested it once per import.
+        _with_archive(conn)
         runway_notes = {
             (row["position"], round(carrier(float(row["mhz"])), 3)):
                 row["description"]
             for row in conn.execute(
+                "SELECT position, mhz, description FROM frequencies_published "
+                "WHERE ident = ? AND description LIKE '%RWY%' "
+                "UNION ALL "
                 "SELECT position, mhz, description FROM frequencies "
-                "WHERE ident = ? AND description LIKE '%RWY%'", (ident,))
+                "WHERE ident = ? AND description LIKE '%RWY%' "
+                "AND COALESCE(source, '') NOT IN (?, ?)",
+                (ident, ident, LOCAL, FROM_SIM))
         }
 
         # The simulator carries what is at the airport, not what a civil radio
@@ -188,9 +199,7 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
         usable = [f for f in frequencies if is_valid_channel(f.mhz)]
         if not usable:
             return 0, 0
-        gone = conn.execute(
-            "DELETE FROM frequencies WHERE ident = ? "
-            "AND COALESCE(source, '') != ?", (ident, LOCAL)).rowcount
+        gone = _set_aside_published(conn, ident)
 
         # Which name the airport itself goes by in the simulator's list. At de
         # Gaulle most frequencies are "DE GAULLE" and a handful are "DE GAULLE
@@ -262,6 +271,77 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
         conn.close()
 
 
+def _with_archive(conn) -> None:
+    """The table the published rows wait in while the simulator's stand in."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS frequencies_published AS "
+        "SELECT * FROM frequencies WHERE 0")
+    columns = {r[1] for r in conn.execute(
+        "PRAGMA table_info(frequencies_published)").fetchall()}
+    if "source" not in columns:
+        conn.execute("ALTER TABLE frequencies_published "
+                     "ADD COLUMN source TEXT DEFAULT ''")
+
+
+def _set_aside_published(conn, ident: str) -> int:
+    """Clear the airport for a simulator import, keeping the published rows.
+
+    The published dataset is the backup for a session without the simulator
+    and for a scenery that lists nothing, so its rows move to
+    ``frequencies_published`` (once: an airport imported again only loses
+    the previous import) rather than being deleted. The pilot's own rows
+    stay where they are. Returns how many rows left the live table.
+    """
+    _with_archive(conn)
+    archived = conn.execute(
+        "SELECT 1 FROM frequencies_published WHERE ident = ? LIMIT 1",
+        (ident,)).fetchone()
+    if archived is None:
+        conn.execute(
+            "INSERT INTO frequencies_published "
+            "(ident, position, mhz, facility, description, priority, source) "
+            "SELECT ident, position, mhz, facility, description, priority, "
+            "COALESCE(source, '') FROM frequencies "
+            "WHERE ident = ? AND COALESCE(source, '') NOT IN (?, ?)",
+            (ident, LOCAL, FROM_SIM))
+    return conn.execute(
+        "DELETE FROM frequencies WHERE ident = ? "
+        "AND COALESCE(source, '') != ?", (ident, LOCAL)).rowcount
+
+
+def restore_published(ident: str, db_path=None) -> int:
+    """Put an airport's published frequencies back in place of an import.
+
+    Returns how many published rows came back; 0 when the airport was never
+    imported from a simulator.
+    """
+    ident = (ident or "").strip().upper()
+    path = Path(db_path) if db_path else Path(DB_PATH)
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    try:
+        _with_source(conn)
+        _with_archive(conn)
+        rows = conn.execute(
+            "SELECT ident, position, mhz, facility, description, priority, "
+            "source FROM frequencies_published WHERE ident = ?",
+            (ident,)).fetchall()
+        if not rows:
+            return 0
+        conn.execute("DELETE FROM frequencies WHERE ident = ? AND "
+                     "COALESCE(source, '') = ?", (ident, FROM_SIM))
+        conn.executemany(
+            "INSERT INTO frequencies "
+            "(ident, position, mhz, facility, description, priority, source) "
+            "VALUES (?,?,?,?,?,?,?)", [tuple(r) for r in rows])
+        conn.execute("DELETE FROM frequencies_published WHERE ident = ?",
+                     (ident,))
+        conn.commit()
+        return len(rows)
+    finally:
+        conn.close()
+
+
 def _append_override(ident: str, position: str, mhz: float,
                      facility: str, description: str) -> None:
     """Keep the entry, so a rebuild does not throw it away."""
@@ -303,5 +383,5 @@ def snap_in_place(db_path: Path | None = None) -> int:
     return moved
 
 
-__all__ = ["add_frequency", "snap_in_place", "Rejected", "OVERRIDES",
-           "POSITIONS"]
+__all__ = ["add_frequency", "replace_airport", "restore_published",
+           "snap_in_place", "Rejected", "OVERRIDES", "POSITIONS"]

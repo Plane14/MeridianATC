@@ -68,6 +68,7 @@ class XPlaneNavaids:
                 self._roots.append(entry)
         self._lock = threading.RLock()
         self._records: list[dict] | None = None
+        self._warming = False
 
     def _load(self) -> list[dict]:
         with self._lock:
@@ -121,22 +122,82 @@ class XPlaneNavaids:
             ))
         else:
             candidates.sort(key=lambda r: r["priority"])
-        row = candidates[0]
-        kind = {
-            2: "NDB",
-            3: "VOR",
-            4: "ILS",
-            5: "LOC",
-            12: "DME",
-            13: "DME",
-        }.get(row["row"], "VOR")
-        return {
-            "ident": row["ident"], "name": row.get("name", ""),
-            "type": kind,
-            "freq_khz": row["freq_khz"], "lat": row["lat"],
-            "lon": row["lon"], "elev_ft": row["elev_ft"],
-            "country": "", "airport": row["airport"],
-        }
+        return _as_row(candidates[0])
+
+    @property
+    def ready(self) -> bool:
+        """Whether the files are read, so a lookup will not block on disk."""
+        return self._records is not None
+
+    def warm(self) -> None:
+        """Read the files on a background thread, once."""
+        with self._lock:
+            if self._records is not None or self._warming:
+                return
+            self._warming = True
+        threading.Thread(target=self._load, name="MeridianATC-xpnav",
+                         daemon=True).start()
+
+    def nearest(self, lat: float, lon: float, limit: int = 5,
+                max_nm: float = 120.0, types=()) -> list[tuple[dict, float]]:
+        """The navaids within ``max_nm``, nearest first, as NavDB rows.
+
+        ``types`` are the database's names (VOR, VORTAC, VOR-DME, TACAN,
+        NDB, ILS, LOC, DME); empty means any. A navaid both data trees
+        carry is listed once, from the subscription data.
+        """
+        from ..navdata.build import haversine_nm
+
+        wanted = {t.upper() for t in types or ()}
+        dlat = max_nm / 60.0
+        cos_lat = max(0.02, math.cos(math.radians(lat)))
+        dlon = min(180.0, max_nm / (60.0 * cos_lat))
+        best: dict[tuple[str, str, int], tuple[dict, float, int]] = {}
+        for rec in self._load():
+            if abs(rec["lat"] - lat) > dlat:
+                continue
+            if abs(((rec["lon"] - lon + 180.0) % 360.0) - 180.0) > dlon:
+                continue
+            row = _as_row(rec)
+            if wanted and row["type"] not in wanted:
+                continue
+            d = haversine_nm(lat, lon, rec["lat"], rec["lon"])
+            if d > max_nm:
+                continue
+            key = (row["ident"], row["type"], round(rec["freq_khz"]))
+            held = best.get(key)
+            if held is None or (rec["priority"], d) < (held[2], held[1]):
+                best[key] = (row, d, rec["priority"])
+        out = sorted(((row, d) for row, d, _ in best.values()),
+                     key=lambda item: item[1])
+        return out[:limit]
+
+
+def _kind(rec: dict) -> str:
+    """The database's navaid type for one earth_nav.dat record."""
+    code = rec["row"]
+    name = (rec.get("name") or "").upper()
+    if code == 2:
+        return "NDB"
+    if code == 3:
+        if "VORTAC" in name:
+            return "VORTAC"
+        if "VOR/DME" in name or "VOR-DME" in name:
+            return "VOR-DME"
+        return "VOR"
+    if code in (12, 13):
+        return "TACAN" if "TACAN" in name and "VORTAC" not in name else "DME"
+    return {4: "ILS", 5: "LOC"}.get(code, "VOR")
+
+
+def _as_row(rec: dict) -> dict:
+    return {
+        "ident": rec["ident"], "name": rec.get("name", ""),
+        "type": _kind(rec),
+        "freq_khz": rec["freq_khz"], "lat": rec["lat"],
+        "lon": rec["lon"], "elev_ft": rec["elev_ft"],
+        "country": "", "airport": rec["airport"],
+    }
 
 
 __all__ = ["XPlaneNavaids"]

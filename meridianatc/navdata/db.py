@@ -10,6 +10,7 @@ happens to share the frequency.
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import sqlite3
@@ -40,6 +41,8 @@ STATION_RANGE_NM: dict[str, float] = {
 }
 
 # The order a flight normally moves through positions, used for handoffs.
+log = logging.getLogger(__name__)
+
 DEPARTURE_SEQUENCE = ["DEL", "GND", "TWR", "DEP", "CTR"]
 ARRIVAL_SEQUENCE = ["CTR", "APP", "TWR", "GND"]
 
@@ -2304,8 +2307,39 @@ class NavDB:
     # navaids and fixes
     # ------------------------------------------------------------------
 
+    def use_sim_navaids(self, provider) -> None:
+        """Ask the simulator's navaids before the database's.
+
+        ``provider`` is a callable returning the active simulator's navaid
+        source (or None while it has none ready); the source answers
+        ``navaid(ident, near=...)`` and, when it can list an area,
+        ``nearest(lat, lon, limit=, max_nm=, types=)``. The database's
+        navaids are the backup: used only when the simulator has no answer.
+        """
+        self._sim_navaids = provider
+
+    def _sim_navaid_source(self):
+        provider = getattr(self, "_sim_navaids", None)
+        if provider is None:
+            return None
+        try:
+            return provider()
+        except Exception:
+            log.debug("the simulator's navaid source failed", exc_info=True)
+            return None
+
     def navaid(self, ident: str, near: tuple[float, float] | None = None):
         ident = (ident or "").strip().upper()
+        sim = self._sim_navaid_source()
+        if sim is not None and ident:
+            try:
+                found = sim.navaid(ident, near=near)
+            except Exception:
+                log.debug("the simulator could not find %s", ident,
+                          exc_info=True)
+                found = None
+            if found:
+                return found
         rows = self._conn.execute(
             "SELECT * FROM navaids WHERE ident = ?", (ident,)
         ).fetchall()
@@ -2325,6 +2359,18 @@ class NavDB:
         coslat = max(0.02, math.cos(math.radians(lat)))
         dlon = min(180.0, max_nm / (60.0 * coslat))
         wanted = {t.upper() for t in types}
+        sim = self._sim_navaid_source()
+        nearest = getattr(sim, "nearest", None) if sim is not None else None
+        if nearest is not None:
+            try:
+                found = nearest(lat, lon, limit=limit, max_nm=max_nm,
+                                types=tuple(wanted))
+            except Exception:
+                log.debug("the simulator could not list navaids",
+                          exc_info=True)
+                found = None
+            if found:
+                return found
         rows = self._conn.execute(
             "SELECT * FROM navaids WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
             (lat - dlat, lat + dlat, lon - dlon, lon + dlon),

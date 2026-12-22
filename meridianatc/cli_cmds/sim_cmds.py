@@ -147,7 +147,17 @@ def cmd_freq(args) -> int:
         return 1
     if getattr(args, "add", None):
         return _add_frequency(args)
-    if getattr(args, "from_sim", False):
+    if getattr(args, "restore", False):
+        from ..navdata.localdata import restore_published
+
+        back = restore_published(args.airport)
+        if not back:
+            console.print(f"[yellow]{args.airport.upper()} was never imported "
+                          f"from a simulator.[/yellow]")
+            return 1
+        console.print(f"[green]{args.airport.upper()}: {back} published "
+                      f"frequencies restored.[/green]")
+    elif getattr(args, "from_sim", False):
         code = _frequencies_from_sim(args.airport, _cli().Config.load(args.config))
         if code:
             return code

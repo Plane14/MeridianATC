@@ -466,6 +466,8 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
         except Exception:
             self.xpnavaids = None
         self.brain.navaid_lookup = self._sim_navaid
+        if hasattr(self.navdb, "use_sim_navaids"):
+            self.navdb.use_sim_navaids(self.sim_navaid_source)
         # Where each field's runways have been said to come from (logs radio).
         self._runways_said: dict[str, str] = {}
         self._approaches_asked: set[str] = set()

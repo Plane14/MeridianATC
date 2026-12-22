@@ -177,6 +177,21 @@ def _as_navaid(row: dict | None) -> Navaid | None:
                   kind=(row.get("type") or "").strip().upper())
 
 
+#: How far from the field the runway's own navaid can be. Idents repeat
+#: worldwide, and an ident lookup that finds only another continent's
+#: station must not tune it.
+END_NAVAID_RANGE_NM = 60.0
+
+
+def _nearby(nav: Navaid | None, near) -> Navaid | None:
+    if nav is None or not near:
+        return nav
+    from ..navdata.build import haversine_nm
+    if haversine_nm(near[0], near[1], nav.lat, nav.lon) > END_NAVAID_RANGE_NM:
+        return None
+    return nav
+
+
 def _navaid(navdb, ident: str, runway: str, family: str,
             near: tuple[float, float], brain=None) -> Navaid | None:
     """The station this approach is tuned to, or None.
@@ -198,18 +213,21 @@ def _navaid(navdb, ident: str, runway: str, family: str,
     # marks as one; an NDB approach looks for an NDB.
     if end_ident and (family in ("ils", "loc")
                       or (family == "vor" and end_kind == "VOR")):
-        found = _as_navaid(navdb.navaid(end_ident, near=near))
+        # The running simulator first: it is the authority for the
+        # frequency its own runway names, and localizers are absent from
+        # the static worldwide table. The database is the backup.
+        found = None
+        lookup = getattr(brain, "navaid_lookup", None)
+        if lookup is not None:
+            try:
+                found = _nearby(_as_navaid(lookup(
+                    end_ident, airport=ident, runway=wanted, near=near)),
+                    near)
+            except Exception:
+                found = None
         if found is None:
-            # Localizers are absent from the static worldwide navaid
-            # table. The running simulator is the authoritative source
-            # for the frequency its own runway just named.
-            lookup = getattr(brain, "navaid_lookup", None)
-            if lookup is not None:
-                try:
-                    found = _as_navaid(lookup(
-                        end_ident, airport=ident, runway=wanted, near=near))
-                except Exception:
-                    found = None
+            found = _nearby(_as_navaid(navdb.navaid(end_ident, near=near)),
+                            near)
         if found:
             return found
     types = {"vor": ("VOR", "VORTAC", "VOR-DME", "TACAN"),
