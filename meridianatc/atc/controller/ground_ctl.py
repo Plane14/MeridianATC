@@ -435,10 +435,11 @@ class GroundControlMixin:
             hold_at = plan.hold_at
             self._keep_the_rest(session, plan, inbound=True)
             hold_short = plan.hold_short
-            if plan.stand.number:
+            if plan.stand is not None and plan.stand.number:
                 destination = p.stand(plan.stand.number, plan.stand.gate)
             decision("taxi_route", airport=station.ident, inbound=True,
-                     source="simulator", route=route, stand=plan.stand.number,
+                     source="simulator", route=route,
+                     stand=plan.stand.number if plan.stand is not None else 0,
                      crossings=plan.crossings)
         else:
             route = taxi_route(station.ident, session.arrival_runway or "01",

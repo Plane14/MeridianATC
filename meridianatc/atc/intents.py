@@ -220,7 +220,7 @@ _CLEANUP = [
     (r"\bpan pan pan\b", "panpan"),
     (r"\bpan-pan\b", "panpan"),
     (r"\bflight level\b", "flightlevel"),
-    (r"\bf\.?l\.?\s*(\d)", r"flightlevel \1"),
+    (r"\b(?:f\.?l\.?\s+(?=\d|[a-z]+)|f\.?\s+l\.?\s+(?=\d|[a-z]+)|f\.?l\.?(?=\d))", "flightlevel "),
     (r"\bthousand feet\b", "thousand"),
     (r"\bhundred feet\b", "hundred"),
 ]
@@ -957,7 +957,7 @@ _RULES: list[tuple[Intent, str]] = [
     # A level asked for by name, the way a step climb usually is. Filed as a
     # climb; the controller makes it a descent when it is below the
     # aeroplane, which the parser cannot see.
-    (Intent.REQUEST_CLIMB, r"\brequest(ing)? (flight ?level|level|f ?l)\b"),
+    (Intent.REQUEST_CLIMB, r"\brequest(ing)? (?:(?:a )?cruise climb(?: to)?|flight ?level|level|f ?l)\b"),
 
     # Checking in on a new frequency. Pilots do this a dozen ways: "with you",
     # "checking in", or simply stating the level they are at or passing. The

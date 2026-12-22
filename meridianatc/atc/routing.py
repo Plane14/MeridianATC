@@ -115,7 +115,10 @@ class RouteWatch:
         if session.deviating == "approved" and off > OFF_ROUTE_NM:
             session.deviating = "away"
         elif session.deviating == "away" and off < BACK_ON_COURSE_NM:
-            session.deviating = ""
+            if hasattr(session, "clear_weather_deviation"):
+                session.clear_weather_deviation()
+            else:
+                session.deviating = ""
             decision("route", event="back on course",
                      leg=progress.leg_name,
                      cross_track_nm=round(progress.cross_track_nm, 1))
@@ -258,6 +261,8 @@ def rejoin_fix(route, progress, state):
     if not route or progress is None:
         return None
     for fix in route.fixes[progress.leg:]:
+        if fix.ident == "TOD":
+            break
         if fix.is_marker or fix.ident == route.destination:
             continue
         if state.distance_to(fix.lat, fix.lon) >= DEVIATION_REJOIN_NM:

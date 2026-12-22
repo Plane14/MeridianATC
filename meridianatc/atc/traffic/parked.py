@@ -90,7 +90,7 @@ class ParkedTrafficMixin:
             return None
         stand = self._free_stand(airliner=flight.operator is not None
                                  or flight.ifr, also=away,
-                                 gate=self._wants_gate(flight))
+                                 gate=self._wants_gate(flight), flight=flight)
         if stand is None:
             self._used_callsigns.discard(flight.written)
             return None

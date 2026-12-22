@@ -144,7 +144,9 @@ class CalloutsMixin:
         digits = CHECKLIST_DIGITS.get(language, CHECKLIST_DIGITS["en"])
 
         def figure(value) -> str:
-            return " ".join(digits[int(c)] for c in str(int(round(value))))
+            rounded = int(round(value))
+            prefix = "minus " if rounded < 0 else ""
+            return prefix + " ".join(digits[int(c)] for c in str(abs(rounded)))
 
         if what in (interphone.QUIET, interphone.CALLOUTS_ONLY,
                     interphone.NORMAL):

@@ -93,10 +93,19 @@ def page(boot: dict) -> str:
     logo = _data_uri(UI / "logo-meridian.svg", "image/svg+xml")
     # Inside a <script>, "</" would end it early whatever JSON says it is.
     boot_json = json.dumps(boot, ensure_ascii=False).replace("</", "<\\/")
-    return (html.replace("/*STYLE*/", css)
-                .replace("/*BOOT*/", f"window.BOOT = {boot_json};")
-                .replace("/*SCRIPT*/", script)
-                .replace("LOGO_URI", logo))
+    import re
+
+    tokens = {
+        "/*STYLE*/": css,
+        "/*BOOT*/": f"window.BOOT = {boot_json};",
+        "/*SCRIPT*/": script,
+        "LOGO_URI": logo,
+    }
+    return re.sub(
+        r"/\*STYLE\*/|/\*BOOT\*/|/\*SCRIPT\*/|LOGO_URI",
+        lambda m: tokens[m.group(0)],
+        html,
+    )
 
 
 class Api:

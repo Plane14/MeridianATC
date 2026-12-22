@@ -113,38 +113,10 @@ class FlightPlanMixin:
 
     def _adopt_sim_route(self, route) -> None:
         """Take a simulator-read route as the flight's, session included."""
-        flight = self.config.flight
-        text_lock = getattr(self, "_text_lock", None)
-        def _apply():
-            if route.origin:
-                flight.departure = route.origin
-            if route.destination:
-                flight.destination = route.destination
-            if route.cruise_ft and route.cruise_ft > 0 \
-                    and (route.cruise_exact
-                         or route.source != "sim"
-                         or not flight.cruise_altitude_ft):
-                flight.cruise_altitude_ft = route.cruise_ft
-            if getattr(route, "ifr", None) is not None:
-                flight.ifr = route.ifr
-            if hasattr(self, "brain") and hasattr(self.brain, "plan_runways"):
-                self.brain.plan_runways = {}
-                if route.origin:
-                    self.brain.plan_runways[route.origin] = {
-                        "departing": route.sid_runway, "sid": route.sid}
-                if route.destination:
-                    self.brain.plan_runways.setdefault(route.destination, {})
-                    self.brain.plan_runways[route.destination]["landing"] = \
-                        route.star_runway
-            self.use_route(route)
-            if self.session is not None:
-                self.begin_session()
-        if text_lock is not None:
-            with text_lock:
-                _apply()
-        else:
-            _apply()
-        self.emit("info", f"Flight plan from the simulator: {route.described()}",
+        from .session_mgr import apply_loaded_route
+
+        described = apply_loaded_route(self, route)
+        self.emit("info", f"Flight plan from the simulator: {described}",
                   key="log.simplan")
 
     def _use_msfs_planned_route(self, plan) -> None:
@@ -197,10 +169,14 @@ class FlightPlanMixin:
         the fingerprint keeps the same plan from being rebuilt every
         pass of the poll.
         """
-        fingerprint = tuple(
-            (str(e.get("id", "")), round(float(e.get("lat", 0) or 0), 5),
-             round(float(e.get("lon", 0) or 0), 5), int(e.get("alt", 0) or 0))
-            for e in entries if isinstance(e, dict))
+        try:
+            fingerprint = tuple(
+                (str(e.get("id", "")), round(float(e.get("lat", 0) or 0), 5),
+                 round(float(e.get("lon", 0) or 0), 5), int(e.get("alt", 0) or 0))
+                for e in entries if isinstance(e, dict))
+        except (TypeError, ValueError, OverflowError):
+            log.debug("ignoring malformed FMS plan entry", exc_info=True)
+            return
         if getattr(self.source, "_fms_written", False):
             deadline = float(getattr(self.source, "_fms_written_until", 0.0)
                              or 0.0)

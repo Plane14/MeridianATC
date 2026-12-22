@@ -427,7 +427,7 @@ class SimToolsMixin:
             # Its stand, held from now: where it will turn round decides
             # which model it is drawn with, so it is drawn right from the
             # first frame and never swapped at the gate.
-            stand = self._free_stand(airliner=True)
+            stand = self._free_stand(airliner=True, flight=flight)
             if stand is not None:
                 flight.planned_stand = stand.index
         if flight.phase in _FLYING_PHASES:
@@ -438,7 +438,8 @@ class SimToolsMixin:
             # aeroplane parked on top of another one.
             stand = self._free_stand(airliner=flight.operator is not None
                                      or flight.ifr,
-                                     gate=self._wants_gate(flight))
+                                     gate=self._wants_gate(flight),
+                                     flight=flight)
             if stand is None:
                 # No departure and no aeroplane: the callsign is given
                 # back too, or a full apron burns one every attempt.

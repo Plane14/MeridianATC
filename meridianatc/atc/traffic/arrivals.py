@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import time
 from types import SimpleNamespace
 
 from .. import holds as hold_rules
+from ..local_time import sim_epoch
 from ._shared import (
     _CIRCUIT_PHASES,
     JOIN_REACHED_NM,
@@ -394,7 +394,7 @@ class ArrivalsMixin:
             side=hold_rules.side_of_fix(inbound), leg_minutes=legs,
             altitude_ft=altitude, reason="sequence",
             efc_hhmm=hold_rules.efc(
-                time.time(), hold_rules.sequence_delay_min(ahead)),
+                sim_epoch(), hold_rules.sequence_delay_min(ahead)),
             number=ahead + 1)
         flight.hold = hold
         flight.hold_leg = "in"
@@ -436,7 +436,7 @@ class ArrivalsMixin:
         threshold, heading = runway
         stand = self._free_stand(airliner=flight.operator is not None
                                  or flight.ifr, prefer=flight.planned_stand,
-                                 gate=self._wants_gate(flight))
+                                 gate=self._wants_gate(flight), flight=flight)
         if stand is None:
             return
         x, z = layout.to_xy(flight.latitude, flight.longitude)

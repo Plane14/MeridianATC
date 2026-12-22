@@ -36,7 +36,8 @@ DATA_DIR = navdata_dir()
 DB_PATH = DATA_DIR / "nav.sqlite"
 
 # Civil VHF air-band. Anything outside it cannot be tuned in a COM radio.
-VHF_MIN, VHF_MAX = 118.0, 136.975
+VHF_MIN = channels.AIRBAND_LOW_KHZ / 1000.0
+VHF_MAX = channels.AIRBAND_HIGH_KHZ / 1000.0
 
 # Source tag -> control position. Positions not listed are dropped: airport
 # operations, military PMSV, weather teletype and the like are never a

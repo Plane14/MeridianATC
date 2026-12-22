@@ -327,6 +327,7 @@ class FlightSession:
 
     # --- clearance ---
     cruise_altitude_ft: float = 0.0
+    max_cruise_altitude_ft: float = 0.0
     initial_altitude_ft: float = 5000.0
     # The SID the clearance named, as the chart prints it ("ROUSY 1L"), or
     # "" for radar vectors; and whether the tower sent the flight off on
@@ -813,11 +814,17 @@ class FlightSession:
         if instruction.readback_required:
             if self.pending is instruction:
                 return instruction
-            if self.pending is not None and self.pending.values:
+            if self.pending is not None:
                 # A second owed readback displaces the first. The displaced
                 # instruction was still given, so what it changed is
                 # applied: the chase for its readback is what is lost.
-                self.apply(self.pending.values, self.pending.kind)
+                link = self.cpdlc
+                if (link is not None and link.pending is not None
+                        and link.pending.instruction is self.pending):
+                    link.pending.closed = "superseded"
+                    link.pending = None
+                if self.pending.values:
+                    self.apply(self.pending.values, self.pending.kind)
             self.pending = instruction
             # A link is up and this is the authority's instruction: it is
             # uplinked rather than voiced, and WILCO is its readback.
@@ -828,6 +835,17 @@ class FlightSession:
 
     def clear_pending(self) -> None:
         self.pending = None
+
+    def clear_weather_deviation(self) -> None:
+        """Reset all weather-deviation steering and approval fields together."""
+        self.deviating = ""
+        self.weather_deviation_side = ""
+        self.weather_deviation_degrees = 0
+        self.weather_deviation_miles_nm = 0
+        self.weather_deviation_rejoin = ""
+        self.weather_deviation_at = 0.0
+        self.weather_deviation_course = -1.0
+        self.weather_deviation_urgent = False
 
     def note(self, who: str, text: str) -> None:
         self.log.append((time.time(), who, text))

@@ -859,7 +859,13 @@ class ApproachExecMixin:
         recipe = self._approach_recipe(state)
         if recipe is not None and recipe.family != "visual"                 and not recipe.circling                 and self._fly_recipe(state, recipe, now):
             return
-        has_ils = getattr(state, "nav1_has_localizer", False) and             getattr(state, "nav1_has_glideslope", False)
+        has_ils = (
+            getattr(state, "nav1_has_localizer", False)
+            and getattr(state, "nav1_has_glideslope", False)
+            and (recipe is None or (
+                recipe.family != "visual" and not recipe.circling
+                and self._nav1_matches(recipe, state)))
+        )
         if has_ils and self.session.ifr:
             d.approach(True)
             self.state.ap_apr_mode = True
@@ -868,11 +874,9 @@ class ApproachExecMixin:
             eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
             has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
                       or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
-            if getattr(self, "_at_distrusted", False) or not has_at:
-                d.airspeed_hold(False)
-            else:
-                d.airspeed_hold(True)
-            self.state.ap_speed_mode = has_at
+            at_on = bool(has_at and not getattr(self, "_at_distrusted", False))
+            d.airspeed_hold(at_on)
+            self.state.ap_speed_mode = at_on
             self._manage_throttle(state, vapp)
             return
         self._fly_visual_final(state)
@@ -930,8 +934,10 @@ class ApproachExecMixin:
         aeroplane goes, smoothed: the track is a slow figure.
         """
         track = getattr(state, "track_true", None)
+        unavailable = getattr(state, "unavailable", ()) or ()
         gs = state.ground_speed_kt or 0.0
-        if not track or state.on_ground is not False or gs < 40.0:
+        if track is None or "track_true" in unavailable \
+                or state.on_ground is not False or gs < 40.0:
             self._crab_deg = 0.0
             return course_true % 360.0
         raw = ((state.heading_true or 0.0) - track + 540.0) % 360.0 - 180.0

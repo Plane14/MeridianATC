@@ -1334,7 +1334,7 @@ class GroundControlMixin:
     def _stop(self, state, target_kt: float = 0.0) -> None:
         """Roll out to a stop: idle, braking, controls centred."""
         d = self.director
-        if getattr(state, "crank_engaged", False):
+        if getattr(self.state, "crank_engaged", False):
             # An engine being cranked needs its throttle cracked open:
             # fuel-injected engines do not fire on a closed throttle,
             # and the idle stomp here is what pinned the Baron at
@@ -1357,9 +1357,10 @@ class GroundControlMixin:
         if gs <= 1.0:
             now = time.monotonic()
             since = getattr(self, "_stop_since", None)
-            if since is None or gs > 1.0:
+            if since is None:
                 since = now
             self._stop_since = since
+            self._rolling_stop_since = None
             if not on_water:
                 if now - since >= 15.0:
                     self._ground_brake(state, True)

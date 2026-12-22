@@ -840,6 +840,13 @@ class TrafficBridgeMixin:
     def _say_held_reply(self, now: float) -> bool:
         """The answer held behind somebody else's exchange, once it is over.
         True when it went out."""
+        text_lock = getattr(self, "_text_lock", None)
+        if text_lock is not None:
+            with text_lock:
+                return self._say_held_reply_locked(now)
+        return self._say_held_reply_locked(now)
+
+    def _say_held_reply_locked(self, now: float) -> bool:
         held = self._held_reply
         if held is None:
             return False

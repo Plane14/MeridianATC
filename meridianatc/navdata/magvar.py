@@ -174,6 +174,8 @@ def _loaded() -> _Model | None:
 
 def _decimal_year(when: datetime | None = None) -> float:
     when = when or datetime.now(UTC)
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=UTC)
     start = datetime(when.year, 1, 1, tzinfo=UTC)
     end = datetime(when.year + 1, 1, 1, tzinfo=UTC)
     return when.year + (when - start).total_seconds() / (end - start).total_seconds()

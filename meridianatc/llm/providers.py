@@ -69,7 +69,14 @@ class OllamaProvider:
         timeout_s: float = 12.0,
     ):
         self.model = model
-        self.host = host.rstrip("/")
+        cleaned = host.rstrip("/")
+        parts = urlsplit(cleaned)
+        if (parts.scheme.lower() not in ("http", "https")
+                or parts.username or parts.password
+                or not _is_local_host(parts.hostname or "")):
+            raise ValueError(
+                f"Ollama host must be a loopback or private address, got {host!r}")
+        self.host = cleaned
         self.timeout_s = _timeout(timeout_s)
         self._checked: bool | None = None
         self._check_after = 0.0
@@ -79,7 +86,8 @@ class OllamaProvider:
         if self._checked is True or (self._checked is False and time.monotonic() < self._check_after):
             return self._checked
         try:
-            response = requests.get(f"{self.host}/api/tags", timeout=2.0)
+            response = requests.get(
+                f"{self.host}/api/tags", timeout=2.0, allow_redirects=False)
             response.raise_for_status()
             names = {m.get("name", "") for m in response.json().get("models", [])}
         except Exception as exc:
@@ -122,6 +130,7 @@ class OllamaProvider:
             json=self._ollama_payload(prompt, system, temperature=0.0,
                                       fmt=RESPONSE_SCHEMA),
             timeout=self.timeout_s,
+            allow_redirects=False,
         )
         response.raise_for_status()
         return response.json().get("message", {}).get("content", "")
@@ -133,6 +142,7 @@ class OllamaProvider:
             f"{self.host}/api/chat",
             json=self._ollama_payload(prompt, system, temperature=0.1),
             timeout=self.timeout_s,
+            allow_redirects=False,
         )
         response.raise_for_status()
         return response.json().get("message", {}).get("content", "")
@@ -422,7 +432,9 @@ def _is_local_host(hostname: str) -> bool:
         address = ipaddress.ip_address(name)
     except ValueError:
         return False
-    return address.is_loopback or address.is_private
+    address = getattr(address, "ipv4_mapped", None) or address
+    return (address.is_loopback or address.is_private) and not (
+        address.is_link_local or address.is_unspecified)
 
 
 class LocalOpenAIProvider:

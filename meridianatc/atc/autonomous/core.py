@@ -107,6 +107,8 @@ class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin,
             config.immersion, "autonomous_service_turnaround", True)
         self._reserve_min = float(getattr(
             config.immersion, "autonomous_divert_reserve_min", 45.0) or 45.0)
+        self._auto_step_climb = bool(getattr(
+            config.immersion, "autonomous_auto_step_climb", True))
         # Whether the weather is reacted to at all. Off, the FO flies the
         # leg it was given whatever falls out of the sky on it.
         self._weather_reactions = getattr(

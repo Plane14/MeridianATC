@@ -155,7 +155,7 @@ def taxi_controls(wind_from: float, wind_kt: float, heading: float,
     if wind_kt < 4.0:
         return (0.4, 0.0) if tailwheel else (0.0, 0.0)
     rel = _relative(wind_from, heading)
-    side = 1.0 if rel > 0.0 else -1.0
+    side = 0.0 if abs(rel) < 5.0 else (1.0 if rel > 0.0 else -1.0)
     if abs(rel) <= 90.0:
         # Quartering headwind: aileron up on the windward wing, which
         # is the yoke turned toward the wind. The tailwheel also wants

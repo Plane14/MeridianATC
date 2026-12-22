@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -307,24 +309,42 @@ class LoopMixin:
             return 0.25
         return self.ACTION_INTERVAL
 
-    # A jet's optimum level rises as fuel weight comes off. The first
-    # officer asks for the next level after roughly this much maximum
-    # weight has burnt off at the present one; ATC still decides whether
-    # traffic permits it.
-    STEP_CLIMB_WEIGHT_DROP = 0.025
-    STEP_CLIMB_MIN_FT = 29000.0
+    # A jet's optimum and maximum levels rise as fuel weight burns off.
+    # The first officer evaluates OPT/MAX altitude from gross-weight ratio
+    # and ISA deviation (falling back to integrated fuel flow when weight
+    # or MTOW is unpublished) and asks CTR for the next valid level once
+    # there is still enough cruise distance past the projected TOD.
+    STEP_CLIMB_WEIGHT_DROP = 0.015
+    STEP_CLIMB_SETTLE_S = 180.0
+    STEP_CLIMB_FALLBACK_HOURS = 0.75
+    STEP_CLIMB_MIN_FT = 25000.0
     STEP_CLIMB_REASK_S = 600.0
     STEP_CLIMB_REMAINING_NM = 100.0
+    STEP_CLIMB_AMORTIZE_MIN = 10.0
 
     def _manage_step_climb(self, state, now: float) -> None:
         """Ask ATC for a cruise step climb when the jet is light enough.
 
         This is deliberately pilot-initiated, as it is in the real system:
-        the crew knows the weight and performance, and the controller only
-        approves or refuses. It never asks above the filed/approved cruise;
-        flight-plan step fixes may raise that cruise first.
+        the crew knows the weight, temperature, and performance, and the
+        controller only approves or refuses. When
+        ``autonomous_auto_step_climb`` is enabled (the default), the FO may
+        step above the initially filed cruise up to the OPT/MAX envelope
+        and certified ceiling (or ``session.max_cruise_altitude_ft`` if set).
         """
+        from .. import aircraft_class as ac
+        from ..step_climb import (
+            compute_envelope,
+            effective_ceiling_ft,
+            is_supersonic_jet,
+            isa_deviation_c,
+            min_remaining_nm_for_step,
+            next_step_target_ft,
+            total_fuel_flow_pph,
+        )
+
         self.state.step_climb_target_ft = 0.0
+        self.state.step_climb_cruise_climb = False
         session = getattr(self, "session", None)
         if not getattr(self, "_manage_radio", False) or session is None \
                 or not session.ifr or session.emergency:
@@ -332,9 +352,8 @@ class LoopMixin:
         if self.state.phase != AutonomousPhase.CRUISE \
                 or session.phase != Phase.ENROUTE:
             return
-        from .. import aircraft_class as ac
-        if getattr(self, "_aircraft_class", "") not in (
-                ac.BUSINESS_JET, ac.AIRLINER):
+        cls = getattr(self, "_aircraft_class", "")
+        if cls not in (ac.BUSINESS_JET, ac.AIRLINER):
             return
         station = getattr(session, "current_station", None)
         if station is None or station.position != "CTR" \
@@ -344,55 +363,145 @@ class LoopMixin:
         cruise = float(session.cruise_altitude_ft or 0.0)
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         vs = abs(float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0))
-        if assigned < self.STEP_CLIMB_MIN_FT or not cruise \
-                or assigned >= cruise - 500.0 \
+        if not (math.isfinite(assigned) and math.isfinite(altitude)
+                and math.isfinite(vs)):
+            return
+        if assigned < self.STEP_CLIMB_MIN_FT \
                 or abs(altitude - assigned) > 500.0 or vs > 300.0:
             return
-        destination = getattr(session, "destination", None)
-        if destination is not None and getattr(state, "has_position", False):
+
+        cfg_imm = getattr(getattr(self, "config", None), "immersion", None)
+        auto_step = bool(getattr(
+            cfg_imm, "autonomous_auto_step_climb",
+            getattr(self, "_auto_step_climb", True)))
+        type_code = (
+            getattr(state, "type_code", "")
+            or getattr(getattr(session, "aircraft", None), "type_code", "")
+            or ""
+        )
+        perf = getattr(self, "performance", None)
+        cruise_kt = float(
+            getattr(state, "estimated_cruise_kt", 0.0)
+            or getattr(perf, "cruise_kt", 0.0)
+            or 0.0
+        )
+        mach = float(getattr(state, "airspeed_mach", 0.0) or 0.0)
+        supersonic = is_supersonic_jet(type_code, cruise_kt=cruise_kt, mach=mach)
+        ceiling = effective_ceiling_ft(
+            getattr(state, "service_ceiling_ft", 0.0),
+            getattr(state, "design_cruise_alt_ft", 0.0),
+            aircraft_class=cls,
+            type_code=type_code,
+            supersonic=supersonic,
+        )
+        max_cruise = float(getattr(session, "max_cruise_altitude_ft", 0.0) or 0.0)
+        if auto_step:
+            cap = min(ceiling, max_cruise) if max_cruise > 0.0 else ceiling
+        else:
+            if not cruise:
+                return
+            cap = min(cruise, ceiling)
+            if max_cruise > 0.0:
+                cap = min(cap, max_cruise)
+        if assigned >= cap - 500.0:
+            return
+
+        airport = None
+        brain = getattr(self, "brain", None)
+        navdb = getattr(brain, "navdb", None)
+        if navdb is not None:
             try:
-                if state.distance_to(destination.lat, destination.lon) \
-                        < self.STEP_CLIMB_REMAINING_NM:
-                    return
+                airport = navdb.airport(getattr(station, "ident", "") or "")
             except Exception:
-                pass
-        ceiling = cruise
-        for published in (getattr(state, "service_ceiling_ft", 0.0),
-                          getattr(state, "design_cruise_alt_ft", 0.0)):
-            if published:
-                ceiling = min(ceiling, float(published))
-        wanted = assigned + (4000.0 if assigned >= 41000.0 else 2000.0)
-        airport = getattr(session, "departure", None)
-        try:
-            target = self.brain._valid_level(wanted, state, airport,
-                                             upward=True)
-        except Exception:
-            target = wanted
-        target = min(float(target), ceiling)
+                airport = None
+        if airport is None:
+            airport = getattr(session, "departure", None)
+
+        target, is_cruise_climb = next_step_target_ft(
+            assigned, cap, brain._valid_level, state, airport,
+            supersonic=supersonic,
+        )
         if target < assigned + 1000.0:
             return
 
+        destination = getattr(session, "destination", None)
+        if destination is not None and getattr(state, "has_position", False):
+            try:
+                remaining_nm = float(state.distance_to(destination.lat, destination.lon))
+                field_elev = float(getattr(destination, "elev_ft", 0.0) or 0.0)
+                approach_kt = float(getattr(perf, "approach_kt", 0.0) or 0.0)
+                gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                min_nm = min_remaining_nm_for_step(
+                    target, field_elev, cruise_kt, approach_kt, gs,
+                    floor_nm=self.STEP_CLIMB_REMAINING_NM,
+                    amortize_min=self.STEP_CLIMB_AMORTIZE_MIN,
+                )
+                if not math.isfinite(remaining_nm) or remaining_nm < min_nm:
+                    return
+            except Exception:
+                pass
+
         weight = float(getattr(state, "total_weight_lb", 0.0) or 0.0)
         mtow = float(getattr(state, "max_gross_weight_lb", 0.0) or 0.0)
-        if weight <= 0.0 or mtow <= 0.0:
-            return
-        if getattr(self, "_step_climb_session", None) is not session \
-                or getattr(self, "_step_climb_level", 0.0) != assigned:
+        new_level = (
+            getattr(self, "_step_climb_session", None) is not session
+            or getattr(self, "_step_climb_level", 0.0) != assigned
+        )
+        if new_level:
             self._step_climb_session = session
             self._step_climb_level = assigned
+            self._step_climb_level_at = now
             self._step_climb_reference_lb = weight
+            self._step_climb_fuel_burned_lb = 0.0
+            self._step_climb_fuel_at = now
             return
-        burnt = float(getattr(self, "_step_climb_reference_lb", weight)) - weight
-        if burnt < mtow * self.STEP_CLIMB_WEIGHT_DROP:
-            return
-        if now - getattr(self, "_step_climb_asked_at", 0.0) \
-                < self.STEP_CLIMB_REASK_S:
+
+        if weight > 0.0 and mtow > 0.0 \
+                and math.isfinite(weight) and math.isfinite(mtow):
+            if float(getattr(self, "_step_climb_reference_lb", 0.0) or 0.0) <= 0.0:
+                self._step_climb_reference_lb = weight
+            isa_dev = isa_deviation_c(state, altitude)
+            env = compute_envelope(
+                weight, mtow, ceiling,
+                aircraft_class=cls,
+                supersonic=supersonic,
+                isa_dev_c=isa_dev,
+            )
+            if target > env.max_alt_ft:
+                return
+            step_span = max(1000.0, target - assigned)
+            if env.opt_alt_ft < target - 0.5 * step_span:
+                return
+            burnt = float(getattr(self, "_step_climb_reference_lb", weight)) - weight
+            settled = (now - float(getattr(self, "_step_climb_level_at", now))
+                       >= self.STEP_CLIMB_SETTLE_S)
+            if burnt < mtow * self.STEP_CLIMB_WEIGHT_DROP \
+                    and not (settled and env.opt_alt_ft >= target):
+                return
+        else:
+            flow = total_fuel_flow_pph(state)
+            if flow <= 0.0:
+                return
+            last_at = float(getattr(self, "_step_climb_fuel_at", now))
+            dt_s = max(0.0, min(60.0, now - last_at))
+            self._step_climb_fuel_at = now
+            burned = float(getattr(self, "_step_climb_fuel_burned_lb", 0.0)) \
+                + flow * (dt_s / 3600.0)
+            self._step_climb_fuel_burned_lb = burned
+            if burned < flow * self.STEP_CLIMB_FALLBACK_HOURS:
+                return
+
+        asked_at = getattr(self, "_step_climb_asked_at", None)
+        if asked_at is not None and float(asked_at) > 0.0 \
+                and now - float(asked_at) < self.STEP_CLIMB_REASK_S:
             return
         self.state.step_climb_target_ft = target
+        self.state.step_climb_cruise_climb = is_cruise_climb
         if self._fo_say("step_climb"):
             self._step_climb_asked_at = now
         else:
             self.state.step_climb_target_ft = 0.0
+            self.state.step_climb_cruise_climb = False
 
     # How often the sim's own numbers are written down: dense enough to
     # rebuild a ground track from, sparse enough to leave the rest of
@@ -413,6 +522,17 @@ class LoopMixin:
 
         def g(name):
             return getattr(state, name, 0.0) or 0.0
+
+        def _r(val, digits=None):
+            num = float(val) if val is not None else 0.0
+            if not math.isfinite(num):
+                return None
+            return round(num) if digits is None else round(num, digits)
+
+        def _i(val):
+            num = float(val) if val is not None else 0.0
+            return int(num) if math.isfinite(num) else 0
+
         log.info(
             "telem: lat %.5f lon %.5f hdg %.0f trk %.0f "
             "gs %.1f ias %.0f vs %+.0f alt %.0f agl %.0f "
@@ -429,28 +549,28 @@ class LoopMixin:
             g("ambient_wind_direction"), g("ambient_wind_velocity"),
             extra={
                 "telem": {
-                    "lat": round(g("latitude"), 6),
-                    "lon": round(g("longitude"), 6),
-                    "hdg": round(g("heading_true"), 1),
-                    "trk": round(g("track_true"), 1),
-                    "gs_kt": round(g("ground_speed_kt"), 2),
-                    "ias_kt": round(g("indicated_airspeed_kt"), 1),
-                    "vs_fpm": round(g("vertical_speed_fpm")),
-                    "alt_ft": round(g("altitude_ft")),
-                    "agl_ft": round(g("altitude_agl_ft")),
-                    "pitch_deg": round(g("pitch_deg"), 1),
-                    "bank_deg": round(g("bank_deg"), 1),
-                    "throttle_pct": round(g("throttle_pct"), 1),
-                    "main_bus_volts": round(g("main_bus_volts"), 1),
+                    "lat": _r(g("latitude"), 6),
+                    "lon": _r(g("longitude"), 6),
+                    "hdg": _r(g("heading_true"), 1),
+                    "trk": _r(g("track_true"), 1),
+                    "gs_kt": _r(g("ground_speed_kt"), 2),
+                    "ias_kt": _r(g("indicated_airspeed_kt"), 1),
+                    "vs_fpm": _r(g("vertical_speed_fpm")),
+                    "alt_ft": _r(g("altitude_ft")),
+                    "agl_ft": _r(g("altitude_agl_ft")),
+                    "pitch_deg": _r(g("pitch_deg"), 1),
+                    "bank_deg": _r(g("bank_deg"), 1),
+                    "throttle_pct": _r(g("throttle_pct"), 1),
+                    "main_bus_volts": _r(g("main_bus_volts"), 1),
                     "on_ground": bool(g("on_ground")),
                     "autopilot": bool(g("autopilot")),
                     "autothrottle": bool(g("autothrottle")),
-                    "flaps_index": int(g("flaps_index")),
+                    "flaps_index": _i(g("flaps_index")),
                     "gear_down": bool(g("gear_down")),
                     "parking_brake": bool(g("parking_brake")),
                     "paused": bool(g("paused")),
-                    "wind_dir": round(g("ambient_wind_direction")),
-                    "wind_kt": round(g("ambient_wind_velocity"), 1),
+                    "wind_dir": _r(g("ambient_wind_direction")),
+                    "wind_kt": _r(g("ambient_wind_velocity"), 1),
                     "source": getattr(state, "source", "") or "",
                 }})
 
@@ -567,7 +687,11 @@ class LoopMixin:
             if target and abs((state.altitude_ft or 0.0) - target) < 200:
                 self._transition(AutonomousPhase.CRUISE)
         elif self.state.phase == AutonomousPhase.CRUISE:
-            if not self.state.tod_nm:
+            alt_now = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+            planned_alt = float(getattr(self, "_tod_planned_alt_ft", 0.0) or 0.0)
+            if not self.state.tod_nm or (
+                    self.state.tod_nm > 0.0 and planned_alt > 0.0
+                    and abs(alt_now - planned_alt) > 500.0):
                 self._plan_tod(state)
             distance = self._distance_to_destination_nm(state)
             if distance is not None and self.state.tod_nm > 0.0 \

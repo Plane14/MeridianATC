@@ -1972,6 +1972,10 @@ class ImmersionConfig:
     # fuel held for the missed approach, the flight to the alternate and
     # the hold there, on top of trip fuel -- as dispatch requires.
     autonomous_divert_reserve_min: float = 45.0
+    # Whether the First Officer proactively requests weight-based cruise
+    # step climbs above the initially filed altitude as fuel burns off,
+    # bounded by estimated OPT/MAX altitude and certified ceiling.
+    autonomous_auto_step_climb: bool = True
     # Whether the First Officer reacts to the weather as a crew would:
     # wind limits at the hold and on final, the gust additive on the
     # approach speed, icing protection in cloud, convective delays, and
@@ -2077,6 +2081,9 @@ describe(
     autonomous_divert_reserve_min=Setting(min=15, max=120, step=5, unit="min",
                                           label="set.autonomous_reserve",
                                           help="set.autonomous_reserve_why", **_AUTONOMOUS),
+    autonomous_auto_step_climb=Setting(
+        label="set.autonomous_auto_step_climb",
+        help="set.autonomous_auto_step_climb_why", **_AUTONOMOUS),
     autonomous_weather=Setting(label="set.autonomous_weather",
                                help="set.autonomous_weather_why", **_AUTONOMOUS),
     autonomous_departure_hold=Setting(
@@ -2233,6 +2240,18 @@ class Config:
     def _save(self, path: Path | str | None = None) -> Path:
         path = Path(path) if path else getattr(self, "_path", CONFIG_PATH)
         data = asdict(self)
+        # Never persist fields declared as secrets to config.yaml.
+        for secret_path, setting in SETTINGS.items():
+            if setting.kind == "secret":
+                parts = secret_path.split(".")
+                where = data
+                for key in parts[:-1]:
+                    if not isinstance(where, dict) or key not in where:
+                        where = None
+                        break
+                    where = where[key]
+                if isinstance(where, dict) and parts[-1] in where:
+                    where[parts[-1]] = ""
         # What config.local.yaml set stays in config.local.yaml, and what the
         # command line set stays on the command line.
         held = [(tuple(key.split(".")), value)
@@ -2484,9 +2503,13 @@ def _coerce(setting: Setting, value: Any, default: Any) -> Any:
         # same as device zero.
         if value in (None, "", "default"):
             return None
+        if isinstance(value, bool):
+            raise SettingRefused("cfg.err.number", "This has to be a number.")
+        if isinstance(value, float) and not value.is_integer():
+            raise SettingRefused("cfg.err.whole", "This has to be a whole number.")
         try:
             return int(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return str(value)
     if kind == "toggle":
         if isinstance(value, str) and value.strip().lower() in (
@@ -2496,9 +2519,11 @@ def _coerce(setting: Setting, value: Any, default: Any) -> Any:
             return bool(value)
         raise SettingRefused("cfg.err.toggle", "This is either on or off.")
     if kind == "number":
+        if isinstance(value, bool):
+            raise SettingRefused("cfg.err.number", "This has to be a number.")
         try:
             number = float(value)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             number = math.nan
         if not math.isfinite(number):
             raise SettingRefused("cfg.err.number", "This has to be a number.")

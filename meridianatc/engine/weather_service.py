@@ -47,10 +47,18 @@ class WeatherServiceMixin:
         situation readers can use the newest whole object without a lock of
         their own. The sequence is diagnostic publication ordering.
         """
+        from ..atc.local_time import publish_sim_time
         with self._publication_lock():
             self.state = state
             self._state_publication = getattr(
                 self, "_state_publication", 0) + 1
+            # The sim's own clock rides every snapshot onto the shared
+            # local-time module, where greetings, the spawn rhythm, flow
+            # windows and noise abatement read it. Keeping this inside
+            # the publication lock prevents an older snapshot from
+            # overwriting a newer clock.
+            publish_sim_time(getattr(state, "zulu_time_sec", None),
+                             getattr(state, "local_time_sec", None))
 
     def _update_published_state(self, **fields) -> AircraftState:
         """Publish an optimistic operator write as a new immutable snapshot.

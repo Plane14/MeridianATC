@@ -90,20 +90,32 @@ def download(name: str, url: str, dest: Path, timeout: int = 120,
     target = dest / name
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".part")
-    with requests.get(url, stream=True, timeout=timeout) as r:
-        r.raise_for_status()
-        total = int(r.headers.get("content-length", 0))
-        written = 0
-        with tmp.open("wb") as fh:
-            for chunk in r.iter_content(chunk_size=1 << 16):
-                fh.write(chunk)
-                written += len(chunk)
-                if on_progress is not None:
-                    on_progress(name, written, total)
-                elif total:
-                    pct = 100 * written / total
-                    print(f"\r  {name:28} {pct:5.1f}%  {written/1e6:6.1f} MB", end="")
-    tmp.replace(target)
+    try:
+        with requests.get(url, stream=True, timeout=timeout) as r:
+            r.raise_for_status()
+            try:
+                total = int(r.headers.get("content-length") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            written = 0
+            with tmp.open("wb") as fh:
+                for chunk in r.iter_content(chunk_size=1 << 16):
+                    if not chunk:
+                        continue
+                    fh.write(chunk)
+                    written += len(chunk)
+                    if on_progress is not None:
+                        on_progress(name, written, total)
+                    elif total:
+                        pct = 100 * written / total
+                        print(f"\r  {name:28} {pct:5.1f}%  {written/1e6:6.1f} MB", end="")
+            if total > 0 and written != total:
+                raise RuntimeError(
+                    f"truncated download for {name}: got {written} of {total} bytes")
+        tmp.replace(target)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     if on_progress is not None:
         on_progress(name, written, written)
     else:

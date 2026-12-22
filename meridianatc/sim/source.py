@@ -225,9 +225,9 @@ def decode_frequency(raw) -> float:
         return 0.0
     try:
         value = float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0.0
-    if value <= 0:
+    if not math.isfinite(value) or value <= 0:
         return 0.0
 
     # Already MHz.
@@ -383,8 +383,11 @@ def decode_squawk(raw) -> str:
     if raw is None:
         return "1200"
     try:
-        value = int(float(raw))
-    except (TypeError, ValueError):
+        fval = float(raw)
+        if not math.isfinite(fval):
+            return "1200"
+        value = int(fval)
+    except (TypeError, ValueError, OverflowError):
         return "1200"
     if 0 <= value <= 0xFFFF:
         digits = []
@@ -909,6 +912,12 @@ class SimConnectSource:
         # push; it is fast because a half-second-old answer is what the
         # steering loop closes on.
         ("PUSHBACK_STATE", "pushback_state", "int", "fast"),
+        # The simulator's own clock: seconds since Zulu and local
+        # midnight. Everything time-of-day -- the greeting's hour, the
+        # spawn rhythm, apt.dat flow windows, noise abatement -- keeps
+        # the field's time rather than the host PC's.
+        ("ZULU TIME", "zulu_time_sec", "raw", "fast"),
+        ("LOCAL TIME", "local_time_sec", "raw", "fast"),
         # The rest of the cockpit the checklists name (the same fields
         # the X-Plane source fills from datarefs): keys and switches
         # per engine first, gauges, doors, brakes, de-ice, the APU,
@@ -1596,6 +1605,15 @@ class SimConnectSource:
         "PUSHBACK_ATTACHED": [
             "Whether the pushback tug is attached to the aircraft",
             b"PUSHBACK ATTACHED", b"Bool", "N"],
+        # The simulator's own clock, seconds since Zulu/local midnight --
+        # environment variables the wrapper's table does not carry, asked
+        # for in their native seconds so no conversion is owed.
+        "ZULU TIME": [
+            "Seconds since midnight Zulu",
+            b"ZULU TIME", b"Seconds", "N"],
+        "LOCAL TIME": [
+            "Seconds since midnight local",
+            b"LOCAL TIME", b"Seconds", "N"],
     }
 
     # Entries in the wrapper's own tables whose unit the simulator has
@@ -1860,7 +1878,8 @@ class SimConnectSource:
                 lat0, lon0, t0 = self._last_geo
                 dt = max(0.05, now - t0)
                 dlat = (state.latitude - lat0) * 60.0
-                dlon = ((state.longitude - lon0)
+                delta_lon = (state.longitude - lon0 + 180.0) % 360.0 - 180.0
+                dlon = (delta_lon
                         * math.cos(math.radians((state.latitude + lat0) / 2))
                         * 60.0)
                 reach_nm = (state.ground_speed_kt or 0.0) / 3600.0 * dt * 2.5 + 0.25
@@ -2081,7 +2100,7 @@ class SimConnectSource:
         state.on_floats = (floats_said(state.title)
                            or (state.surface_type == 2 and state.on_ground))
 
-        if not state.track_true:
+        if state.track_true is None or "track_true" in getattr(state, "unavailable", ()):
             state.track_true = state.heading_true
         if state.altitude_agl_ft <= 0 and state.on_ground:
             state.altitude_agl_ft = 0.0
@@ -3000,6 +3019,12 @@ class SimConnectSource:
         """
         if not self._connected:
             return False
+        try:
+            gallons = float(gallons)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(gallons) or gallons < 0.0:
+            return False
         tanks = self.fuel_tanks()
         if not tanks:
             # A model that publishes no tanks may still take the total.
@@ -3182,75 +3207,6 @@ class ManualSource:
             return False
         self._state.adf1_freq_khz = value
         return True
-
-    def _set_via_key_event(self, target: str, value: float) -> bool | None:
-        """Route read-only MSFS switches through documented Key Events.
-
-        MSFS 2024 rejects direct SetDataOnSimObject writes on these switches
-        with SIMCONNECT_EXCEPTION_DATA_ERROR asynchronously, masking caller
-        fallbacks and breaking checklist verification. Returns None when the
-        variable should use normal SetDataOnSimObject.
-        """
-        want = bool(value)
-        state = self._state
-        if target == "EXTERNAL POWER ON:1":
-            return self.gpu(want)
-        if target == "CABIN SEATBELTS ALERT SWITCH":
-            current = getattr(state, "seatbelt_sign", None)
-            if current is not None and bool(current) == want:
-                return True
-            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
-        if target.startswith("FUEL TANK SELECTOR:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    ev = (b"FUEL_SELECTOR_SET" if idx == 1
-                          else f"FUEL_SELECTOR_{idx}_SET".encode("ascii"))
-                    return self._send(ev, int(round(value)))
-            return None
-        if target.startswith("GENERAL ENG FUEL PUMP SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
-            return None
-        if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
-            return None
-        if target.startswith("TURB ENG IGNITION SWITCH:"):
-            suffix = target.rsplit(":", 1)[1]
-            if suffix.isdigit():
-                idx = int(suffix)
-                if 1 <= idx <= 4:
-                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    if idx == 1:
-                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
-                    return False
-            return None
-        return None
 
     def set_squawk(self, code: str) -> bool:
         text = "".join(c for c in str(code) if c.isdigit())[:4]

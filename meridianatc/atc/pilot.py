@@ -143,7 +143,8 @@ class PilotBook:
     # Convective-weather avoidance: the request, the safety report where no
     # clearance arrived in time, the readback, and the resume report.
     request_deviation: str = "request deviation {degrees} degrees {side} for weather"
-    request_level: str = "request flight level {altitude}"
+    request_level: str = "request {altitude}"
+    request_cruise_climb: str = "request cruise climb to {altitude}"
     deviating_weather: str = "deviating {side} for weather"
     deviation_readback: str = "deviation {degrees} degrees {side}"
     clear_of_weather: str = "clear of weather, resuming course"
@@ -882,6 +883,13 @@ class PilotSpeech:
         because the aeroplane has burnt enough weight to use it, not
         because ATC happens to offer it."""
         body = self.book.request_level.format(
+            altitude=self.p.alt(altitude_ft))
+        return self.call(aircraft, station, body)
+
+    def request_cruise_climb(self, aircraft: Aircraft, station: str,
+                             altitude_ft: float) -> str:
+        """Supersonic/oceanic cruise-climb request (e.g. Concorde)."""
+        body = self.book.request_cruise_climb.format(
             altitude=self.p.alt(altitude_ft))
         return self.call(aircraft, station, body)
 

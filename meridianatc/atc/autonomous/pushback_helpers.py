@@ -231,7 +231,7 @@ class PushbackHelpersMixin:
             self._prop_levers()
             for idx in range(1, count + 1):
                 if source != "simconnect":
-                    d.write(f"IGNITION_KEY:{idx}", 3.0)
+                    d.write(f"IGNITION KEY:{idx}", 3.0)
                 d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 1.0)
                 d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 1.0)
         elif cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN):
@@ -736,13 +736,14 @@ class PushbackHelpersMixin:
         has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
                   or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
         self.director.speed(self._speed_target(state))
-        if has_at and not getattr(self, "_at_distrusted", False):
+        at_on = bool(has_at and not getattr(self, "_at_distrusted", False))
+        if at_on:
             self.director.airspeed_hold(True)
             if not getattr(state, "autothrottle", False):
                 self.director.autothrottle_arm()
         self.director.vs_hold(False)
         self.state.ap_alt_mode = True
-        self.state.ap_speed_mode = True
+        self.state.ap_speed_mode = at_on
 
     def _shutdown_engines(self) -> None:
         """Shutdown engines cleanly across piston, turboprop, jet, and custom models."""
@@ -764,7 +765,7 @@ class PushbackHelpersMixin:
         for idx in range(1, count + 1):
             d.write(f"GENERAL ENG FUEL PUMP SWITCH:{idx}", 0.0)
             if source != "simconnect":
-                d.write(f"IGNITION_KEY:{idx}", 0.0)
+                d.write(f"IGNITION KEY:{idx}", 0.0)
             d.write(f"RECIP ENG LEFT MAGNETO:{idx}", 0.0)
             d.write(f"RECIP ENG RIGHT MAGNETO:{idx}", 0.0)
             d.write(f"TURB ENG IGNITION SWITCH:{idx}", 0.0)

@@ -332,7 +332,8 @@ class PhasesAirMixin:
                     leg_err = abs((path_hdg - float(
                         getattr(state, "heading_true", 0.0) or 0.0)
                         + 540.0) % 360.0 - 180.0)
-                    if abs(paved.get("cross_track_m") or 999.0) <= 15.0 \
+                    xt = paved.get("cross_track_m")
+                    if xt is not None and abs(xt) <= 15.0 \
                             and (gs_now >= 1.0 or leg_err <= 30.0):
                         self._lineup_progress = max(
                             getattr(self, "_lineup_progress", 0),
@@ -878,6 +879,7 @@ class PhasesAirMixin:
                 why = ("brakes still applied"
                        if getattr(state, "parking_brake", False)
                        else "insufficient acceleration")
+                self.state.abort_reason = why
                 self._emit("error", f"Rejected takeoff: {why}",
                            "autonomous.rejected_takeoff")
                 self._goto_sub("abort")
@@ -976,6 +978,9 @@ class PhasesAirMixin:
                                 > self._runway_half_m() + 10.0)
                     if hdg_off > 45.0 or off_side:
                         self.state.rejected = True
+                        self.state.abort_reason = (
+                            "off the side of the runway"
+                            if off_side else "directional loss on runway")
                         self._emit("error",
                                    "Rejected takeoff: "
                                    + ("off the side of the runway"
@@ -1033,6 +1038,7 @@ class PhasesAirMixin:
                             self.state.rotate_at = now
                             return
                         self.state.rejected = True
+                        self.state.abort_reason = "past the end of the runway"
                         self._emit("error",
                                    "Rejected takeoff: past the end of "
                                    "the runway",
@@ -1043,6 +1049,7 @@ class PhasesAirMixin:
                             and self._roll_along > 0.5 * run0 \
                             and ias < v1 and ias < 0.7 * rotate_at:
                         self.state.rejected = True
+                        self.state.abort_reason = "insufficient acceleration at midpoint"
                         self._emit("error",
                                    "Rejected takeoff: under rotation "
                                    "speed at the midpoint of the "
@@ -1073,21 +1080,6 @@ class PhasesAirMixin:
                     keep_hdg, cl_off, keep,
                     getattr(self, "_roll_err", 0.0) or 0.0,
                     getattr(self, "_roll_rate", 0.0) or 0.0)
-                try:
-                    ff = getattr(self, "_last_right_foot", 0.0) or 0.0
-                    thro = [round(float(x), 2) for x in
-                            (getattr(state, "throttle_use", None) or [])[:2]]
-                    with open(r"C:\temp\rolltrace.log", "a") as _rt:
-                        _rt.write(
-                            f"{now:.1f} gs{gs:.1f} hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
-                            f"want{keep_hdg:.1f} off{cl_off:.1f} pedal{keep:.2f} "
-                            f"err{(getattr(self, '_roll_err', 0.0) or 0.0):.1f} "
-                            f"rate{(getattr(self, '_roll_rate', 0.0) or 0.0):.1f} "
-                            f"ff{ff:.3f} thro{thro} "
-                            f"lat{float(getattr(state, 'latitude', 0.0) or 0.0):.6f} "
-                            f"lon{float(getattr(state, 'longitude', 0.0) or 0.0):.6f}\n")
-                except (OSError, TypeError, ValueError):
-                    pass
             # The pedal runs out before the torque does: a piston single
             # at full power on a wet runway wants more yaw than a third
             # of the rudder and three degrees of nosewheel can buy below
@@ -1180,6 +1172,7 @@ class PhasesAirMixin:
                 # Somebody on the strip below V1 is a stop, not a
                 # continued takeoff -- the same rule the engine gets.
                 self.state.rejected = True
+                self.state.abort_reason = "traffic on the runway"
                 self._emit("error",
                            "Rejected takeoff: traffic on the runway",
                            "autonomous.rejected_runway")
@@ -1192,6 +1185,7 @@ class PhasesAirMixin:
                 # still speed to spare. Past V1 the aeroplane flies and
                 # the cancel lands the way a real one does, too late.
                 self.state.rejected = True
+                self.state.abort_reason = "clearance cancelled"
                 self._emit("error",
                            "Rejected takeoff: clearance cancelled",
                            "autonomous.rejected_cancelled")
@@ -1202,6 +1196,7 @@ class PhasesAirMixin:
                 # An engine that quits below V1 is a stop, not a
                 # continued takeoff; past it the aeroplane flies.
                 self.state.rejected = True
+                self.state.abort_reason = "engine failure below V1"
                 self._emit("error",
                            "Rejected takeoff: engine failure below V1",
                            "autonomous.rejected_engine")
@@ -1312,6 +1307,7 @@ class PhasesAirMixin:
                 if end > 0.0 and cl["along_m"] >= end and ias_now < v1_now:
                     d.elevator(0.0)
                     self.state.rejected = True
+                    self.state.abort_reason = "past the end of the runway"
                     self._emit("error",
                                "Rejected takeoff: past the end of the "
                                "runway", "autonomous.rejected_distance")
@@ -1459,21 +1455,6 @@ class PhasesAirMixin:
                 pull = max(pull, min(0.65, 0.35 + 0.03 * (elapsed - 8.0)))
             self._roll_note(state, ias,
                             self.state.rotate_speed_kt or 0.0, "rotate")
-            try:
-                with open("C:\\temp\\rolltrace.log", "a") as _rt:
-                    _rt.write(
-                        f"{now:.1f} ROTATE ias{ias:.1f} "
-                        f"gs{float(state.ground_speed_kt or 0.0):.1f} "
-                        f"pitch{float(getattr(state, 'pitch_deg', 0.0) or 0.0):+.1f} "
-                        f"vs{float(getattr(state, 'vertical_speed_fpm', 0.0) or 0.0):+.0f} "
-                        f"pull{float(pull):+.2f} "
-                        f"elw{float(getattr(d, '_axis_pos', {}).get(b'ELEVATOR', 0.0) or 0.0):+.2f} "
-                        f"trim{float(getattr(state, 'elevator_trim', 0.0) or 0.0):+.2f} "
-                        f"hdg{float(getattr(state, 'heading_true', 0.0) or 0.0):.1f} "
-                        f"agl{float(getattr(state, 'altitude_agl_ft', 0.0) or 0.0):.0f}"
-                        + chr(10))
-            except (OSError, TypeError, ValueError):
-                pass
             # The rotation write arrives unslewed: the graduated live
             # experiment measured the same aeroplane rotating cleanly on
             # a step of merely 0.3 -- the nose moving within half a
@@ -1494,6 +1475,7 @@ class PhasesAirMixin:
                 # continued, which is what V1 means.
                 d.elevator(0.0)
                 self.state.rejected = True
+                self.state.abort_reason = "rotation failure"
                 self._goto_sub("abort")
             return
 
@@ -1658,6 +1640,7 @@ class PhasesAirMixin:
                     and (state.ground_speed_kt or 0.0) <= 1.0
                     and self._sub_age() > 10.0):
                 self.state.rejected = False
+                self.state.abort_reason = ""
                 self.state.abort_announced = False
                 self.state.stopping_call = False
                 self.state.aligned = False
@@ -1917,7 +1900,7 @@ class PhasesAirMixin:
                 # departure clears the flight direct or onto a vector,
                 # turning toward the destination on the FO's own reading
                 # of the route is an uncleared turn.
-                lateral = runway_hdg
+                lateral = self._magnetic(runway_hdg, state)
             self._apply_flight_director(
                 state, altitude=target, vs_fpm=vs,
                 heading=lateral,
@@ -2070,7 +2053,11 @@ class PhasesAirMixin:
             # descent's target is that level, so a controller keeping
             # the flight high only moves where it levels, not whether
             # the phase runs.
-            if not self.state.tod_nm:
+            alt_now = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+            planned_alt = float(getattr(self, "_tod_planned_alt_ft", 0.0) or 0.0)
+            if not self.state.tod_nm or (
+                    self.state.tod_nm > 0.0 and planned_alt > 0.0
+                    and abs(alt_now - planned_alt) > 500.0):
                 self._plan_tod(state)
             distance = self._distance_to_destination_nm(state)
             if distance is not None and self.state.tod_nm > 0.0 \
@@ -2933,8 +2920,17 @@ class PhasesAirMixin:
                 if not on_water:
                     d.brakes(0.0)
                 if self.state.reversers_out:
-                    d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0)
-                    self.state.reversers_out = False
+                    adapter = real_adapter(d)
+                    ok = False
+                    if adapter is not None and hasattr(adapter, "on_rollout"):
+                        try:
+                            ok = bool(adapter.on_rollout(state, reverse_on=False))
+                        except Exception:
+                            ok = False
+                    if not ok:
+                        ok = bool(d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+                    if ok:
+                        self.state.reversers_out = False
                 d.spoilers(0.0)
                 d.spoilers_arm(False)
                 off = self._centreline_offset_m(state)

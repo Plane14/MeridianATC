@@ -86,10 +86,14 @@ class SpeechOutMixin:
                 altitude_ft=altitude, profile=profile,
                 radio=radio_fx)
         _render_count(self, 1)
-        self.synth.render_soon(
-            render,
-            on_done=lambda tr, err: self._spoken(tr, err, station),
-            priority=0)
+        try:
+            self.synth.render_soon(
+                render,
+                on_done=lambda tr, err: self._spoken(tr, err, station),
+                priority=0)
+        except Exception as exc:
+            _render_count(self, -1)
+            log.error("could not queue synthesis: %s", exc, exc_info=True)
 
     def _spoken(self, transmission, error, station: Station) -> None:
         """A rendered transmission handed back on the loop: play it."""
@@ -144,8 +148,12 @@ class SpeechOutMixin:
         crew = self.crew
         session = self.session
         aircraft = getattr(session, "aircraft", None)
-        callsign = getattr(aircraft, "written", "") \
-            or getattr(crew, "_callsign", "") or "first_officer"
+        callsign = (
+            getattr(getattr(aircraft, "callsign", None), "written", "")
+            or getattr(aircraft, "written", "")
+            or getattr(crew, "_callsign", "")
+            or "first_officer"
+        )
         seat = interphone.FIRST_OFFICER
         # In the crew's own language the seat's pin or its cast leads; in a
         # second one the same person where a model has them -- the same
@@ -181,7 +189,11 @@ class SpeechOutMixin:
             self._spoken(transmission, error,
                          SimpleNamespace(callsign=callsign))
         _render_count(self, 1)
-        self.synth.render_soon(render, on_done=done, priority=0)
+        try:
+            self.synth.render_soon(render, on_done=done, priority=0)
+        except Exception as exc:
+            _render_count(self, -1)
+            log.error("could not queue first officer synthesis: %s", exc, exc_info=True)
 
     def play_atis(self, airport_ident: str | None = None,
                   language: str | None = None) -> AtisReport | None:

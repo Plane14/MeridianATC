@@ -227,8 +227,10 @@ class SharedHelpersMixin:
         own = self._own_nav_heading(state)
         if own >= 0.0:
             return own
-        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
-        return self._magnetic(hdg, state) if hdg else -1.0
+        raw_hdg = getattr(state, "heading_true", None)
+        if raw_hdg is None or "heading_true" in (getattr(state, "unavailable", ()) or ()):
+            return -1.0
+        return self._magnetic(float(raw_hdg), state)
 
     def _vector_fms(self, state) -> None:
         """A vectored plan, told to the FMS once per heading.
@@ -1660,9 +1662,14 @@ class SharedHelpersMixin:
                 or state.on_ground:
             self._end_avoidance()
             return
-        track = getattr(state, "track_true", None) \
-            or getattr(state, "heading_true", None) or 0.0
-        if not track:
+        unavailable = getattr(state, "unavailable", ()) or ()
+        raw_track = getattr(state, "track_true", None)
+        if raw_track is not None and "track_true" not in unavailable:
+            track = float(raw_track)
+        elif getattr(state, "heading_true", None) is not None \
+                and "heading_true" not in unavailable:
+            track = float(state.heading_true)
+        else:
             return
         own_speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         if own_speed < 40.0:

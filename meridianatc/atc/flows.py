@@ -168,10 +168,10 @@ class Flow:
                       if str(code).upper() in ("BKN", "OVC", "VV")]
             if layers and min(layers) < self.ceiling_ft:
                 return False
-        if self.visibility_sm is not None and weather is not None \
-                and float(getattr(weather, "visibility_sm", 10.0) or 10.0) \
-                < self.visibility_sm:
-            return False
+        if self.visibility_sm is not None and weather is not None:
+            vis = getattr(weather, "visibility_sm", None)
+            if (10.0 if vis is None else float(vis)) < self.visibility_sm:
+                return False
         return not (
             self.times and minute_utc is not None
             and not any((start <= minute_utc <= end) if start <= end
@@ -215,7 +215,15 @@ def pick_flow(flows, weather, minute_utc: int | None = None):
     scenery defines no passing flow gets None, and X-Plane's own AI then
     invents a flow the same way -- the caller falls back to wind-picked
     runways, which is the same answer for a single-strip field.
+
+    ``minute_utc`` is the Zulu HHMM figure row 1004's windows compare
+    against. Left None it is the sim's own clock where one is published
+    (``atc.local_time``); with no clock at all the time rules pass, the
+    way X-Plane's AI treats a flow it cannot clock-check.
     """
+    if minute_utc is None:
+        from .local_time import sim_hhmm_utc
+        minute_utc = sim_hhmm_utc()
     for flow in flows or ():
         if flow.passes(weather, minute_utc):
             return flow

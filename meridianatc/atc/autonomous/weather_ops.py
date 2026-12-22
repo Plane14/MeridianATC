@@ -522,10 +522,21 @@ class WeatherOpsMixin:
 
     def _weather_route_scan_course(self, state, session) -> tuple[float, float]:
         """The course and distance normal navigation is about to fly."""
-        course = float(getattr(session, "assigned_heading", None)
-                       if getattr(session, "assigned_heading", None) is not None
-                       else (getattr(state, "track_true", 0.0)
-                             or getattr(state, "heading_true", 0.0) or 0.0))
+        assigned = getattr(session, "assigned_heading", None)
+        if assigned is not None:
+            if getattr(state, "has_position", False):
+                from ...navdata.magvar import to_true, variation
+                course = to_true(float(assigned),
+                                 variation(state.latitude, state.longitude))
+            else:
+                course = float(assigned) % 360.0
+        else:
+            raw_trk = getattr(state, "track_true", None)
+            if raw_trk is not None and "track_true" not in (
+                    getattr(state, "unavailable", ()) or ()):
+                course = float(raw_trk)
+            else:
+                course = float(getattr(state, "heading_true", 0.0) or 0.0)
         ahead_nm = 80.0
         route = getattr(getattr(self, "brain", None), "route", None)
         if not getattr(state, "has_position", False):
@@ -682,10 +693,15 @@ class WeatherOpsMixin:
         degrees = int(getattr(session, "weather_deviation_degrees", 0) or 30)
         side = (getattr(session, "weather_deviation_side", "") or "left").lower()
         sign = -1.0 if side.startswith("l") else 1.0
-        course = float(getattr(session, "weather_deviation_course", -1.0) or -1.0)
+        raw_course = getattr(session, "weather_deviation_course", None)
+        course = -1.0 if raw_course is None else float(raw_course)
         if course < 0.0:
-            course = float(getattr(state, "track_true", 0.0)
-                           or getattr(state, "heading_true", 0.0) or 0.0)
+            raw_trk = getattr(state, "track_true", None)
+            if raw_trk is not None and "track_true" not in (
+                    getattr(state, "unavailable", ()) or ()):
+                course = float(raw_trk)
+            else:
+                course = float(getattr(state, "heading_true", 0.0) or 0.0)
         if elapsed >= scan_after and not clear:
             # Do not parallel the weather forever. Probe progressively
             # smaller offsets back toward the rejoin leg and fly the tightest

@@ -38,8 +38,9 @@ class RenderMixin:
         # that narrow gap only the radio call itself may come forward;
         # the ordinary announcements still wait for the frequency.
         calls_only = live and not fo_live
-        checklist_waiting = any(pending.cue == "checklist"
-                                for pending in self.state.queue)
+        with self._lock:
+            checklist_waiting = any(pending.cue == "checklist"
+                                    for pending in self.state.queue)
         if self.player.busy or (live and not calls_only
                                 and not checklist_waiting):
             # Somebody is already talking. Waiting is the whole of the fix for
@@ -136,6 +137,7 @@ class RenderMixin:
             with self._lock:
                 due.at = time.monotonic() + 0.25
                 self.state.queue.append(due)
+                self.state.queue.sort(key=lambda p: p.at)
             self._prepare()
             return
         else:

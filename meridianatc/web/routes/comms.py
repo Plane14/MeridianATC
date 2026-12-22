@@ -57,7 +57,10 @@ def register(app: FastAPI, engine: Engine) -> None:
     @app.post("/api/cpdlc/request")
     async def cpdlc_request(payload: dict) -> dict:
         """Type a downlink request on the data link rather than the radio."""
-        text = (payload.get("text") or "").strip()
+        raw_text = payload.get("text")
+        if not isinstance(raw_text, str):
+            return {"ok": False, "error": "invalid text"}
+        text = raw_text.strip()
         if not text:
             return {"ok": False}
         ok = await asyncio.to_thread(engine.cpdlc_request, text)
@@ -85,7 +88,10 @@ def register(app: FastAPI, engine: Engine) -> None:
     @app.post("/api/say")
     async def say(payload: dict) -> dict:
         """Type a transmission instead of speaking it."""
-        text = (payload.get("text") or "").strip()
+        raw_text = payload.get("text")
+        if not isinstance(raw_text, str):
+            return {"ok": False, "error": "invalid text"}
+        text = raw_text.strip()
         if not text:
             return {"ok": False}
         language = payload.get("language") or None
@@ -110,9 +116,12 @@ def register(app: FastAPI, engine: Engine) -> None:
         except (TypeError, ValueError):
             return {"ok": False, "error": "bad frequency"}
         standby = bool(payload.get("standby"))
+        raw_radio = (payload or {}).get("radio")
         try:
-            radio = int(payload.get("radio") or 1)
+            radio = 1 if raw_radio is None else int(raw_radio)
         except (TypeError, ValueError):
+            return {"ok": False, "error": "radio must be 1 or 2"}
+        if radio not in (1, 2):
             return {"ok": False, "error": "radio must be 1 or 2"}
 
         ok, why = await asyncio.to_thread(
@@ -132,48 +141,50 @@ def register(app: FastAPI, engine: Engine) -> None:
             # The listen-only radio resolves its station the same way, so the
             # panel can show who is on COM2 without asking. Under the text
             # lock: the engine's own COM2 bookkeeping writes the same pair.
-            def _retune_com2() -> None:
+            def _retune_com2() -> str:
                 with engine._text_lock:
                     engine.station2 = engine._resolve_com2(engine.state)
                     engine._last_com2 = engine.state.com2_active or 0.0
+                    return engine.station2.callsign if engine.station2 else ""
 
-            await asyncio.to_thread(_retune_com2)
-            return {"ok": True,
-                    "station": (engine.station2.callsign
-                                if engine.station2 else ""),
-                    "in_simulator": in_sim}
+            station2 = await asyncio.to_thread(_retune_com2)
+            return {"ok": True, "station": station2, "in_simulator": in_sim}
         return {"ok": True, "station": "", "in_simulator": in_sim}
 
     @app.post("/api/swap")
     async def swap(payload: dict) -> dict:
         """Swap active and standby, in the aeroplane as well as here."""
+        raw_radio = (payload or {}).get("radio")
         try:
-            radio = int((payload or {}).get("radio") or 1)
+            radio = 1 if raw_radio is None else int(raw_radio)
         except (TypeError, ValueError):
+            return {"ok": False, "error": "radio must be 1 or 2"}
+        if radio not in (1, 2):
             return {"ok": False, "error": "radio must be 1 or 2"}
         ok, why = await asyncio.to_thread(engine.swap_radio, radio)
         if not ok:
             return {"ok": False, "error": why}
         if radio == 1:
-            station = engine.tune(engine.state.com1_active)
+            station = await asyncio.to_thread(
+                engine.tune, engine.state.com1_active)
             return {"ok": True, "station": station.callsign if station else ""}
         if radio == 2:
-            def _refresh_com2() -> None:
+            def _refresh_com2() -> str:
                 with engine._text_lock:
                     engine.station2 = engine._resolve_com2(engine.state)
                     engine._last_com2 = engine.state.com2_active or 0.0
+                    return engine.station2.callsign if engine.station2 else ""
 
-            await asyncio.to_thread(_refresh_com2)
-            return {"ok": True,
-                    "station": (engine.station2.callsign
-                                if engine.station2 else "")}
+            station2 = await asyncio.to_thread(_refresh_com2)
+            return {"ok": True, "station": station2}
         return {"ok": True, "station": ""}
 
     @app.post("/api/talk_radio")
     async def talk_radio(payload: dict) -> dict:
         """The radio the next transmission goes out on: COM1 or COM2."""
+        raw_radio = (payload or {}).get("radio")
         try:
-            radio = int((payload or {}).get("radio") or 1)
+            radio = 1 if raw_radio is None else int(raw_radio)
         except (TypeError, ValueError):
             return {"ok": False, "error": "radio must be 1 or 2"}
         if radio not in (1, 2):

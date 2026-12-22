@@ -51,7 +51,10 @@ class WeatherAvoidMixin:
         from ...weather.enroute import avoidance_plan
 
         track = getattr(flight, "track", None)
-        course = float(flight.heading if track is None else track)
+        hdg = float(flight.heading or 0.0)
+        hdg_diff = abs(((hdg % 360.0) + 180.0) % 360.0 - 180.0)
+        unavailable_track = track is None or (track == 0.0 and hdg_diff > 15.0)
+        course = float(flight.heading if unavailable_track else track)
         plan = avoidance_plan(cells, flight.latitude, flight.longitude,
                               course, flight.altitude_ft)
         if not plan.threatening:

@@ -3426,10 +3426,15 @@ class RotorcraftFlight:
         degrees = int(getattr(session, "weather_deviation_degrees", 0) or 30)
         side = (getattr(session, "weather_deviation_side", "") or "left").lower()
         sign = -1.0 if side.startswith("l") else 1.0
-        course = float(getattr(session, "weather_deviation_course", -1.0) or -1.0)
+        raw_course = getattr(session, "weather_deviation_course", None)
+        course = -1.0 if raw_course is None else float(raw_course)
         if course < 0.0:
-            course = float(getattr(state, "track_true", 0.0)
-                           or getattr(state, "heading_true", 0.0) or 0.0)
+            raw_trk = getattr(state, "track_true", None)
+            if raw_trk is not None and "track_true" not in (
+                    getattr(state, "unavailable", ()) or ()):
+                course = float(raw_trk)
+            else:
+                course = float(getattr(state, "heading_true", 0.0) or 0.0)
         if elapsed >= scan_after and not clear:
             # Probe progressively smaller offsets back toward the rejoin leg
             # and fly the tightest one still clear, rather than hold a
@@ -3462,7 +3467,8 @@ class RotorcraftFlight:
             return self._land_hdg
         owner_state0 = getattr(self.owner, "state", None)
         if owner_state0 is not None:
-            avoid = float(getattr(owner_state0, "avoid_heading", -1.0) or -1.0)
+            raw_avoid = getattr(owner_state0, "avoid_heading", None)
+            avoid = -1.0 if raw_avoid is None else float(raw_avoid)
             avoid_until = float(getattr(owner_state0, "avoid_until", 0.0) or 0.0)
             if avoid >= 0.0 and time.monotonic() < avoid_until:
                 return avoid
@@ -3476,25 +3482,45 @@ class RotorcraftFlight:
         weather = getattr(self, "_weather_track", None)
         if weather is not None:
             return weather
-        avoid_deg = float(getattr(getattr(self.owner, "state", None), "avoidance_offset_deg", 0.0) or 0.0)
         # Follow active route waypoints en-route before flying direct to destination.
         brain = getattr(self.owner, "brain", None)
         route = getattr(brain, "route", None) if brain is not None else None
         if route is not None and getattr(state, "has_position", False) \
                 and self.state.stage in ("departure", "climb", "cruise", "descent"):
-            waypoints = getattr(route, "fixes", None) or getattr(route, "waypoints", None) or ()
+            waypoints = list(getattr(route, "fixes", None)
+                             or getattr(route, "waypoints", None) or ())
             if waypoints:
-                for wp in waypoints:
-                    wlat = float(getattr(wp, "lat", 0.0) or 0.0)
-                    wlon = float(getattr(wp, "lon", 0.0) or 0.0)
-                    if wlat and state.distance_to(wlat, wlon) > 1.0:
-                        return (state.bearing_to(wlat, wlon) + avoid_deg) % 360.0
+                wp_idx = int(getattr(self, "_heli_wp_index", 0) or 0)
+                if wp_idx < 0:
+                    wp_idx = 0
+                while wp_idx < len(waypoints):
+                    wp = waypoints[wp_idx]
+                    wlat = getattr(wp, "lat", None)
+                    wlon = getattr(wp, "lon", None)
+                    if wlat is None or wlon is None:
+                        wp_idx += 1
+                        continue
+                    wlat_f, wlon_f = float(wlat), float(wlon)
+                    if state.distance_to(wlat_f, wlon_f) <= 1.0:
+                        wp_idx += 1
+                        continue
+                    self._heli_wp_index = wp_idx
+                    return state.bearing_to(wlat_f, wlon_f) % 360.0
+                self._heli_wp_index = wp_idx
         dest = getattr(self.session, "destination", None)
-        lat = float(getattr(dest, "helipad_lat", 0.0) or getattr(dest, "lat", 0.0) or self.state.dest_lat)
-        lon = float(getattr(dest, "helipad_lon", 0.0) or getattr(dest, "lon", 0.0) or self.state.dest_lon)
-        if not getattr(state, "has_position", False) or not lat:
+        lat = getattr(dest, "helipad_lat", None)
+        if lat is None:
+            lat = getattr(dest, "lat", None)
+        if lat is None:
+            lat = self.state.dest_lat
+        lon = getattr(dest, "helipad_lon", None)
+        if lon is None:
+            lon = getattr(dest, "lon", None)
+        if lon is None:
+            lon = self.state.dest_lon
+        if not getattr(state, "has_position", False) or lat is None or lon is None:
             return float(getattr(state, "heading_true", 0.0) or 0.0)
-        return (state.bearing_to(lat, lon) + avoid_deg) % 360.0
+        return state.bearing_to(float(lat), float(lon)) % 360.0
 
     def _engage_xplane_hover_afcs(self) -> bool:
         """Whether to hand the capture to X-Plane's stock hover AFCS.

@@ -200,6 +200,7 @@ class AutonomousState:
     # and the level a weight-based step-climb request is asking for.
     top_of_climb: bool = False
     step_climb_target_ft: float = 0.0
+    step_climb_cruise_climb: bool = False
     # Descent/approach: the planned top of descent, the configuration
     # stage, the stabilized-approach verdict, the minima, and the
     # go-arounds flown.
@@ -412,6 +413,7 @@ class AutonomousState:
     windshear_since: float = 0.0
     weather_gas: int = 0
     weather_ga_active: bool = False
+    abort_reason: str = ""
     # The pop-up IFR pickup: when the sim first reported the aeroplane
     # in cloud on a VFR leg -- a wisp of cloud does not file anything,
     # a stay in it does.

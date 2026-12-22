@@ -336,7 +336,8 @@ def _section(data: dict, name: str) -> dict:
 def _text(section: dict, *names: str) -> str:
     for name in names:
         value = section.get(name)
-        if isinstance(value, (str, int, float)) and str(value).strip():
+        if not isinstance(value, bool) and isinstance(value, (str, int, float)) \
+                and str(value).strip():
             return str(value).strip()
     return ""
 
@@ -345,8 +346,9 @@ def _number(section: dict, *names: str) -> int:
     """A whole number of seconds, or zero for anything that is not one."""
     raw = _text(section, *names)
     try:
-        return max(0, int(float(raw)))
-    except ValueError:
+        parsed = float(raw)
+        return max(0, int(parsed)) if parsed == parsed else 0
+    except (ValueError, OverflowError):
         return 0
 
 
@@ -359,14 +361,31 @@ def _altitude(general: dict) -> int:
     raw = _text(general, "initial_altitude", "cruise_altitude", "altitude")
     if not raw:
         return 0
-    digits = "".join(c for c in raw if c.isdigit())
-    if not digits:
+    text = raw.strip().upper()
+    is_fl = text.startswith("FL")
+    if is_fl:
+        text = text[2:].strip()
+    has_ft = False
+    for suffix in ("FT", "F"):
+        if text.endswith(suffix):
+            text = text[:-len(suffix)].strip()
+            has_ft = True
+            break
+    if "/" in text:
+        text = text.split("/", 1)[0].strip()
+    try:
+        value = int(round(float(text.replace(",", ""))))
+    except (ValueError, OverflowError):
+        digits = "".join(c for c in text if c.isdigit())
+        if not digits:
+            return 0
+        value = int(digits)
+    if value <= 0:
         return 0
-    value = int(digits)
-    # A number under 1,000 is a flight level, not feet -- and no flight
-    # level passes 500, so a larger sub-1000 figure stays what it says.
-    if value >= 1000 or value <= 500:
-        return value * 100 if value < 1000 else value
+    # A flight level prefix or a bare number under 500 (not explicitly FT)
+    # is a flight level, not feet.
+    if is_fl or (not has_ft and value < 500):
+        return value * 100
     return value
 
 

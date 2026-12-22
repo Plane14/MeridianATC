@@ -50,6 +50,7 @@ from ..navdata.db import NavDB, Station
 from ..navdata.magvar import to_magnetic, variation
 from .controller import Reply
 from .intents import Intent
+from .local_time import sim_utc_now
 from .phraseology import language_of
 from .session import Instruction, Phase, station_key
 
@@ -295,7 +296,7 @@ def is_open(navdb: NavDB, station: Station | None,
     """
     if station is None:
         return False
-    when = when or datetime.now(UTC)
+    when = when or sim_utc_now() or datetime.now(UTC)
     if not _within_hours(navdb, station, when):
         return False
     if station.position == "INFO" and kind_of(navdb, station) == AERODROME:
@@ -414,7 +415,7 @@ _DEPARTING = frozenset({Intent.REQUEST_TAXI, Intent.REQUEST_VFR_DEPARTURE,
 def _traffic(brain, session, airport, runway, p) -> tuple[str, bool]:
     """The traffic to pass, and whether something is on the runway or about
     to be. Information, not sequencing: an AFISO says what is there."""
-    occupied = brain._runway_blocked()
+    occupied = brain._runway_blocked(airport, runway)
     circuit = brain._circuit_at(session, airport, runway)
     placed = brain.circuit_traffic(circuit)
     if not placed:
@@ -535,8 +536,8 @@ def _aerodrome(brain, parsed, session, station, weather, p, state, name) -> Repl
             and not first_call(session, station):
         text = (p.afis_runway_occupied(aircraft, traffic) if occupied
                 else p.afis_takeoff(aircraft, weather))
-        session.phase = Phase.LINED_UP
         if not occupied:
+            session.phase = Phase.LINED_UP
             session.cleared_takeoff = True
             session.cleared_takeoff_at = time.monotonic()
         decision("afis", wind_from=weather.wind_from or None,
@@ -577,8 +578,11 @@ def _enroute(brain, parsed, session, station, weather, p, state, name) -> Reply:
     aircraft = session.aircraft
     intent = parsed.intent
     if intent in (Intent.REQUEST_FREQUENCY_CHANGE, Intent.REPORT_LEAVING):
-        session.squawk = p.vfr_squawk
-        text = p.frequency_change_approved(aircraft, squawk=p.vfr_squawk)
+        if not getattr(session, "ifr", False):
+            session.squawk = p.vfr_squawk
+            text = p.frequency_change_approved(aircraft, squawk=p.vfr_squawk)
+        else:
+            text = p.frequency_change_approved(aircraft)
         decision("fis", station=station.callsign, said="frequency_change")
         return _note(session, station, text, "frequency_change")
     if name or intent in (Intent.REQUEST_FLIGHT_FOLLOWING, Intent.CHECK_IN):
@@ -608,6 +612,8 @@ def _flight_service(brain, parsed, session, station, weather, p, state,
                      "flight_plan")
     if intent is Intent.REQUEST_WEATHER:
         field_, report = _weather_for(brain, session, station, state, weather)
+        if field_ is None:
+            return Reply(p.roger(aircraft), station)
         return _note(session, station,
                      p.weather_report(aircraft, field_.spoken, report),
                      "weather")

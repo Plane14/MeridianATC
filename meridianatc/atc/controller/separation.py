@@ -437,10 +437,20 @@ class SeparationMixin:
                 abs(((heading - course + 180.0) + 540.0) % 360.0 - 180.0))
             return aligned > 45.0
 
-        crossing_contacts = {id(contact) for _hit, contact, _m in crossing
+        def _contact_key(contact):
+            written = (getattr(contact, "written", "") or "").strip().upper()
+            if written:
+                return (getattr(contact, "source", ""), written)
+            return (
+                getattr(contact, "source", ""),
+                round(float(getattr(contact, "latitude", 0.0) or 0.0), 5),
+                round(float(getattr(contact, "longitude", 0.0) or 0.0), 5),
+            )
+
+        crossing_contacts = {_contact_key(contact) for _hit, contact, _m in crossing
                              if crossing_not_using(contact)}
         occupants = [one for one in self.runway_occupants(airport, runway)
-                     if id(one.contact) not in crossing_contacts]
+                     if _contact_key(one.contact) not in crossing_contacts]
         if occupants:
             # The landing runway's own occupancy is decided by the ordinary
             # logic below; LAHSO is never a way around an occupied strip.
@@ -463,10 +473,10 @@ class SeparationMixin:
         language = language_of(p)
         region = getattr(p, "region", "icao")
         elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-        agl = (float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-               if state is not None else 9999.0)
-        if state is not None and not agl:
-            agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+        raw_agl = getattr(state, "altitude_agl_ft", None) if state is not None else None
+        agl = (float(raw_agl) if raw_agl is not None
+               else (float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+                     if state is not None else 9999.0))
         from ..lahso import (
             FT_PER_NM,
             acceptable,
@@ -617,10 +627,10 @@ class SeparationMixin:
         if final is None:
             return None
         elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-        agl = (float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-               if state is not None else 9999.0)
-        if state is not None and not agl:
-            agl = float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+        raw_agl = getattr(state, "altitude_agl_ft", None) if state is not None else None
+        agl = (float(raw_agl) if raw_agl is not None
+               else (float(getattr(state, "altitude_ft", 0.0) or 0.0) - elevation
+                     if state is not None else 9999.0))
         carrier = bool(session.profile.airliner)
         visual_ok = visual_reference_acceptable(
             self.navdb, airport, runway, air_carrier=carrier,

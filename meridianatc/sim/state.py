@@ -598,6 +598,16 @@ class AircraftState(_ExtraEngines):
     # with the temperature is the whole of "hot and high".
     pressure_altitude_ft: float = 0.0
 
+    # --- the simulator's own clock ---
+    # Seconds since Zulu and since local midnight as the sim keeps them
+    # (X-Plane's sim/time/*_time_sec datarefs, MSFS's ZULU TIME and LOCAL
+    # TIME). Every greeting, spawn rhythm, apt.dat flow window and
+    # noise-abatement check keeps the field's time through these; None
+    # where the source publishes none, which every reader takes as "no
+    # sim clock" and answers with the host's instead.
+    zulu_time_sec: float | None = None
+    local_time_sec: float | None = None
+
     # --- bookkeeping ---
     timestamp: float = field(default_factory=time.monotonic)
     connected: bool = False

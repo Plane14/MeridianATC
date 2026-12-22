@@ -60,8 +60,12 @@ def _load():
             if raw[:4] != b"WTMX":
                 _missing = True
                 return None
-            _version, rows, cols, cell_mdeg, _ = struct.unpack(">HHHHi", raw[4:16])
-            _grid = (cell_mdeg / 1000.0, rows, cols, zlib.decompress(raw[16:]))
+            try:
+                _version, rows, cols, cell_mdeg, _ = struct.unpack(">HHHHi", raw[4:16])
+                _grid = (cell_mdeg / 1000.0, rows, cols, zlib.decompress(raw[16:]))
+            except (struct.error, zlib.error, ValueError):
+                _missing = True
+                return None
         return _grid
 
 

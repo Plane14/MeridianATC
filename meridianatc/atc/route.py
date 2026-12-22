@@ -634,7 +634,8 @@ def from_pln(text: str, resolve: Resolver | None = None) -> Route:
             notes.append(f"{ident} could not be placed")
             continue
         fixes.append(RouteFix(ident=ident, lat=where[0], lon=where[1],
-                              alt_ft=int(where[2]), via=_via(airway),
+                              alt_ft=int(where[2]) if len(where) > 2 else 0,
+                              via=_via(airway),
                               kind=kind, region=region))
     fixes = _with_ends(fixes, plan.origin, plan.destination, resolve)
     cruise_ft = plan.cruise_ft

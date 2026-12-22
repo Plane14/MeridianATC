@@ -327,12 +327,14 @@ class DepartureWatch:
 
         from .occupancy import on_the_runway
 
+        raw_ht = getattr(state, "heading_true", None)
+        raw_hm = getattr(state, "heading_magnetic", None)
+        hdg = float(raw_ht if raw_ht is not None else (raw_hm if raw_hm is not None else 0.0))
         me = SimpleNamespace(
             latitude=state.latitude, longitude=state.longitude,
             altitude_ft=float(getattr(state, "altitude_ft", 0.0) or 0.0),
             on_ground=True,
-            heading=float(getattr(state, "heading_true", 0.0)
-                          or getattr(state, "heading_magnetic", 0.0) or 0.0),
+            heading=hdg,
             ground_speed_kt=0.0)
         return bool(on_the_runway(self.navdb, field, runway, [me]))
 

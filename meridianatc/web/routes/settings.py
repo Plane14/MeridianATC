@@ -257,6 +257,27 @@ def _apply_settings(engine: Engine, payload: dict) -> set[str]:
             provider = getattr(flight, "enroute_weather", None)
             if provider is not None:
                 provider.enabled = enabled and not engine.config.network.offline
+    flight = getattr(engine, "autonomous_flight", None)
+    if flight is not None:
+        imm = engine.config.immersion
+        if "immersion.autonomous_auto_step_climb" in changed:
+            flight._auto_step_climb = bool(imm.autonomous_auto_step_climb)
+        if "immersion.autonomous_chained_flights" in changed:
+            flight._chained = bool(imm.autonomous_chained_flights)
+        if "immersion.autonomous_ap_mode" in changed:
+            flight._ap_mode = imm.autonomous_ap_mode
+        if "immersion.autonomous_chain_delay_s" in changed:
+            flight._chain_delay = float(imm.autonomous_chain_delay_s)
+        if "immersion.autonomous_request_ifr" in changed:
+            flight._request_ifr = bool(imm.autonomous_request_ifr)
+        if "immersion.autonomous_use_sim_ai" in changed:
+            flight._use_sim_ai = bool(imm.autonomous_use_sim_ai)
+        if "immersion.autonomous_manage_comms" in changed:
+            flight._manage_radio = bool(imm.autonomous_manage_comms)
+        if "immersion.autonomous_service_turnaround" in changed:
+            flight._turnaround_service = bool(imm.autonomous_service_turnaround)
+        if "immersion.autonomous_divert_reserve_min" in changed:
+            flight._reserve_min = float(imm.autonomous_divert_reserve_min or 45.0)
 
     # Asking for the simulator is asking for it now, not on the next launch.
     if "sim.enabled" in changed:
@@ -550,7 +571,15 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
             return {"started": False,
                     "error": "offline mode is on -- turn it off to download",
                     "setup": installer.state()}
-        steps = body.get("steps") or installer.missing() or list(SETUP_STEPS)
+        raw_steps = body.get("steps")
+        if raw_steps is None:
+            steps = installer.missing() or list(SETUP_STEPS)
+        elif isinstance(raw_steps, (list, tuple)):
+            steps = list(raw_steps) or installer.missing() or list(SETUP_STEPS)
+        else:
+            return {"started": False,
+                    "error": "steps must be a list",
+                    "setup": installer.state()}
         started = installer.start(
             [str(key) for key in steps],
             force=bool(body.get("force")),
@@ -596,15 +625,20 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
     @app.get("/api/mic/level")
     async def mic_level(device: str = "") -> dict:
         """How loud the microphone is, for the setup screen's bar."""
-        return await asyncio.to_thread(meter.read, _device_value(device))
+        try:
+            selected = _device_value(device)
+        except cfg.SettingRefused as exc:
+            return {"ok": False, "error": str(exc), "level": 0.0}
+        return await asyncio.to_thread(meter.read, selected)
 
     @app.get("/api/settings")
     async def settings() -> dict:
         """The configuration, and the choices only the machine knows
         (devices, voices)."""
+        devices = await asyncio.to_thread(_devices, engine.config.voice.engine)
         return {"config": _settings_view(engine),
                 "version": __version__,
-                "devices": _devices(engine.config.voice.engine),
+                "devices": devices,
                 "announcements": _announcements(engine)}
 
     # ------------------------------------------------------------------
@@ -725,13 +759,24 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
             return {"ok": False, "error": "no flight yet"}
         # A preview is not a language change: the phraseology wants the
         # voice's language on the aircraft, but the flight keeps its own.
-        had_language = session.aircraft.language
-        session.aircraft.language = \
-            "fr" if getattr(p, "dialect", "") == "fr" else "en"
-        try:
-            text = p.radio_check(session.aircraft)
-        finally:
-            session.aircraft.language = had_language
+        lock = getattr(engine, "_text_lock", None)
+        if lock is not None:
+            with lock:
+                had_language = session.aircraft.language
+                session.aircraft.language = \
+                    "fr" if getattr(p, "dialect", "") == "fr" else "en"
+                try:
+                    text = p.radio_check(session.aircraft)
+                finally:
+                    session.aircraft.language = had_language
+        else:
+            had_language = session.aircraft.language
+            session.aircraft.language = \
+                "fr" if getattr(p, "dialect", "") == "fr" else "en"
+            try:
+                text = p.radio_check(session.aircraft)
+            finally:
+                session.aircraft.language = had_language
         engine.emit("atc", text, station.callsign)
         await asyncio.to_thread(engine.speak, text, station, False, language)
         return {"ok": True, "text": text}
@@ -805,7 +850,15 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
             return {"started": False,
                     "error": "offline mode is on -- turn it off to download",
                     "setup": installer.state()}
-        steps = body.get("steps") or installer.missing() or list(SETUP_STEPS)
+        raw_steps = body.get("steps")
+        if raw_steps is None:
+            steps = installer.missing() or list(SETUP_STEPS)
+        elif isinstance(raw_steps, (list, tuple)):
+            steps = list(raw_steps) or installer.missing() or list(SETUP_STEPS)
+        else:
+            return {"started": False,
+                    "error": "steps must be a list",
+                    "setup": installer.state()}
         started = installer.start([str(key) for key in steps],
                                   force=bool(body.get("force")),
                                   all_voices=bool(body.get("all_voices")),
@@ -826,27 +879,29 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
     # arrive while the setup is open, and a synthesiser made before them
     # would know of none.
     preview: dict[str, Any] = {}
+    preview_lock = threading.Lock()
 
     def _preview(voice: str) -> dict:
         from ...audio.io import RadioPlayer
         from ...cli import _configured_synth
 
-        if "synth" not in preview:
-            preview["synth"] = _configured_synth(config)
-        else:
-            preview["synth"].refresh()
-        device = config.audio.output_device
-        if device == "":
-            device = None
-        if "player" not in preview or preview.get("device") != device:
-            if "player" in preview:
-                preview["player"].stop()
-            preview["player"] = RadioPlayer(device=device)
-            preview["device"] = device
-        transmission, name, text = _first_officer_preview(
-            preview["synth"], config, voice)
-        preview["player"].play(transmission.audio, transmission.sample_rate)
-        return {"ok": True, "name": name, "text": text}
+        with preview_lock:
+            if "synth" not in preview:
+                preview["synth"] = _configured_synth(config)
+            else:
+                preview["synth"].refresh()
+            device = config.audio.output_device
+            if device == "":
+                device = None
+            if "player" not in preview or preview.get("device") != device:
+                if "player" in preview:
+                    preview["player"].stop()
+                preview["player"] = RadioPlayer(device=device)
+                preview["device"] = device
+            transmission, name, text = _first_officer_preview(
+                preview["synth"], config, voice)
+            preview["player"].play(transmission.audio, transmission.sample_rate)
+            return {"ok": True, "name": name, "text": text}
 
     @app.post("/api/voice-preview")
     async def voice_preview(body: dict | None = None) -> dict:
@@ -930,7 +985,11 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
 
     @app.get("/api/mic/level")
     async def mic_level(device: str = "") -> dict:
-        return await asyncio.to_thread(meter.read, _device_value(device))
+        try:
+            selected = _device_value(device)
+        except cfg.SettingRefused as exc:
+            return {"ok": False, "error": str(exc), "level": 0.0}
+        return await asyncio.to_thread(meter.read, selected)
 
     @app.post("/api/ptt/learn")
     async def learn_ptt_button() -> dict:
@@ -975,6 +1034,8 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
         if plan.cruise_altitude_ft:
             changes["flight.cruise_altitude_ft"] = plan.cruise_altitude_ft
         saved = await asyncio.to_thread(write, changes)
+        if not saved.get("ok"):
+            return saved
         return {"ok": True, "plan": plan.described, "flight": _plan_view(plan),
                 "settings": saved["config"]}
 

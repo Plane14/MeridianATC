@@ -116,7 +116,8 @@ class StallMixin:
         figure. Horn and alpha want some height before they mean a
         stall; the speed is the airborne figure itself."""
         unavailable = getattr(state, "unavailable", ())
-        high = getattr(state, "altitude_agl_ft", 9999.0) > _MIN_AGL_FT
+        raw_agl = getattr(state, "altitude_agl_ft", None)
+        high = (9999.0 if raw_agl is None else float(raw_agl)) > _MIN_AGL_FT
         if high and "stall_warning" not in unavailable \
                 and getattr(state, "stall_warning", False):
             return "horn"
@@ -249,7 +250,8 @@ class StallMixin:
             push = 0.18
         elif pitch_now < -5.0 or (wing_flying and pitch_now < 5.0):
             push = 0.0
-        if float(getattr(state, "altitude_agl_ft", 9999.0) or 0.0) < 500.0:
+        raw_agl = getattr(state, "altitude_agl_ft", None)
+        if raw_agl is not None and float(raw_agl) < 500.0:
             push = max(push, -0.25)
         director.elevator(push)
         bank = float(getattr(state, "bank_deg", 0.0) or 0.0)

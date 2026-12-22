@@ -60,11 +60,11 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
     @app.websocket("/ws")
     async def websocket(socket: WebSocket) -> None:
         await socket.accept()
-        broadcaster.clients.add(socket)
         try:
             await socket.send_json({"kind": "snapshot", "state": snapshot(engine)})
             for payload in broadcaster.backlog():
                 await socket.send_json(payload)
+            broadcaster.clients.add(socket)
             while True:
                 await socket.receive_text()   # the page only listens
         except WebSocketDisconnect:

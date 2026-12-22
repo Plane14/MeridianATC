@@ -552,11 +552,12 @@ class XPlaneTraffic:
         payload = self._xp_api_json(f"/{kind}?{query}")
         rows = payload.get("data") if isinstance(payload, dict) else None
         rows = rows if isinstance(rows, list) else []
-        return rows[0]["id"] if rows and isinstance(rows[0], dict) and rows[0].get("id") else None
+        return (rows[0]["id"] if rows and isinstance(rows[0], dict)
+                and rows[0].get("id") is not None else None)
 
     def _xp_float_dataref(self, name):
         ident = self._xp_named_id("datarefs", name)
-        if not ident:
+        if ident is None:
             return 0.0
         try:
             payload = self._xp_api_json(f"/datarefs/{ident}/value")
@@ -569,7 +570,7 @@ class XPlaneTraffic:
         for line in range(16):
             name = f"sim/cockpit2/radios/indicators/fms_cdu{cdu}_text_line{line}"
             ident = self._xp_named_id("datarefs", name)
-            if not ident:
+            if ident is None:
                 return []
             payload = self._xp_api_json(f"/datarefs/{ident}/value")
             value = payload.get("data") if isinstance(payload, dict) else None

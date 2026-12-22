@@ -57,7 +57,11 @@ class PilotsTalkingMixin:
     # Same aeroplane, same jokes: module-level random would draw every
     # flight from one stream, so each keeps a stream of its own, seeded
     # on its callsign like the rest of the session's "random".
-    _humor_rng: dict = {}
+    def _rng_for(self, callsign: str) -> random.Random:
+        cache = getattr(self, "_humor_rng", None)
+        if cache is None:
+            cache = self._humor_rng = {}
+        return cache.setdefault(callsign, random.Random(callsign))
 
     def flight_called(self, text: str):
         """The aeroplane a transmission names, if it names one of ours.
@@ -119,8 +123,7 @@ class PilotsTalkingMixin:
             reply = (f"{user_cs}, {own}: "
                      f"{self._position_words(flight)}")
             if humor:
-                rng = self._humor_rng.setdefault(
-                    flight.written, random.Random(flight.written))
+                rng = self._rng_for(flight.written)
                 if rng.random() < 0.25:
                     reply += f", {rng.choice(_HUMOR)}"
         reply = self._advised(reply, flight, user_cs, own, text,
@@ -164,11 +167,13 @@ class PilotsTalkingMixin:
         """
         if station_position not in ("CTAF", "INFO"):
             return False
+        import weakref
+
         asked = getattr(self, "_asked_flights", None)
         if asked is None:
-            asked = self._asked_flights = set()
+            asked = self._asked_flights = weakref.WeakSet()
         for flight in getattr(self, "flights", []):
-            if id(flight) in asked:
+            if flight in asked:
                 continue
             # A moving aeroplane is the one that wonders who else is on the
             # frequency; somebody parked or shutting down does not care.
@@ -190,7 +195,7 @@ class PilotsTalkingMixin:
             reply = (f"{theirs}, {own}: say your position and intentions")
             self._say(flight, now, station_position, from_pilot=True,
                       make=lambda _b, _a, _n, r=reply: r)
-            asked.add(id(flight))
+            asked.add(flight)
             log.debug("traffic crew %s calling the user", flight.written)
             return True
         return False

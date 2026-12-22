@@ -236,6 +236,45 @@ def _segment_gap(p, q, a, b) -> float:
                _point_to_segment(a, p, q), _point_to_segment(b, p, q))
 
 
+def _crossing_spans(points: list[tuple[float, float]],
+                    lines: list[RunwayLine],
+                    exclude: set[str] = frozenset()
+                    ) -> list[tuple[int, int, str]]:
+    """``(enter_idx, exit_idx, runway)`` spans for every strip entered."""
+    excluded = {normalize_runway(e) for e in exclude if e}
+    spans: list[tuple[int, int, str]] = []
+    for line in lines:
+        ends = {normalize_runway(e) for e in line.ends if e}
+        if excluded & ends:
+            continue
+        enter: int | None = None
+        last_on: int = 0
+        for index, (p, q) in enumerate(zip(points, points[1:], strict=False)):
+            gap = _segment_gap(p, q, line.a, line.b)
+            if enter is None and gap <= line.half_width_m:
+                enter = index
+                last_on = index + 1
+            elif enter is not None:
+                if gap <= line.half_width_m + 15.0:
+                    last_on = index + 1
+                else:
+                    spans.append((enter, last_on, line.name))
+                    enter = None
+        if enter is not None:
+            spans.append((enter, last_on, line.name))
+    spans.sort()
+    return spans
+
+
+def _crossing_hits(points: list[tuple[float, float]],
+                   lines: list[RunwayLine],
+                   exclude: set[str] = frozenset()
+                   ) -> list[tuple[int, str]]:
+    """``(point index, runway)`` for every strip the route enters."""
+    return [(enter, name) for enter, _exit, name
+            in _crossing_spans(points, lines, exclude)]
+
+
 def crossings(points: list[tuple[float, float]], lines: list[RunwayLine],
               exclude: set[str] = frozenset()) -> list[str]:
     """Every runway a route goes onto or across, in the order it gets there.
@@ -244,21 +283,89 @@ def crossings(points: list[tuple[float, float]], lines: list[RunwayLine],
     without a crossing clearance: the departure runway, which it is going to,
     and the arrival runway, which it is coming off.
     """
-    excluded = {normalize_runway(e) for e in exclude if e}
-    found: list[tuple[int, str]] = []
-    for line in lines:
-        if excluded & set(line.ends):
-            continue
-        on = False
-        for index, (p, q) in enumerate(zip(points, points[1:], strict=False)):
-            gap = _segment_gap(p, q, line.a, line.b)
-            if not on and gap <= line.half_width_m:
-                found.append((index, line.name))
-                on = True
-            elif on and gap > line.half_width_m + 15.0:
-                on = False
-    found.sort()
-    return [name for _, name in found]
+    return [name for _, name in _crossing_hits(points, lines, exclude)]
+
+
+def _node_point_indices(layout: GroundLayout, nodes: list[object],
+                        points: list[tuple[float, float]]) -> list[int]:
+    """Map each node monotonically to an index in ``points``."""
+    mapped: list[int] = []
+    cursor = 0
+    last = 0
+    for node in nodes:
+        xy = layout.xy.get(node)
+        if xy is not None:
+            found = None
+            for idx in range(cursor, len(points)):
+                if points[idx] == xy:
+                    found = idx
+                    break
+            if found is not None:
+                cursor = found
+                last = found
+        mapped.append(last)
+    return mapped
+
+
+def _route_crossings(layout: GroundLayout, nodes: list[object],
+                     points: list[tuple[float, float]],
+                     lines: list[RunwayLine],
+                     exclude: set[str]) -> list[str]:
+    """The runways a route crosses, geometry and apt.dat zones together.
+
+    The centreline test sees the pavement; the scenery's own 1204 active
+    zones see the whole runway environment -- the hold-short connectors
+    that stop short of the strip, the ILS critical-area links -- which is
+    where a crossing clearance is really owed. A zone names runway ends;
+    the crossing keeps the strip's low-end ident like the geometric ones,
+    and overlapping/adjacent spans of the same runway are merged once at
+    the earlier point while genuinely separate crossings remain distinct.
+    With no zones published (MSFS, or an apt.dat that marks none) this is
+    the geometry alone.
+    """
+    spans = _crossing_spans(points, lines, exclude)
+    zones = getattr(layout, "active_zones", None) or {}
+    if zones:
+        excluded = {normalize_runway(e) for e in exclude if e}
+        end_to_line: dict[str, RunwayLine] = {}
+        line_ends: dict[str, set[str]] = {}
+        for line in lines:
+            norm_ends = {normalize_runway(end) for end in line.ends if end}
+            line_ends[line.name] = norm_ends
+            for end in norm_ends:
+                end_to_line.setdefault(end, line)
+        pt_indices = _node_point_indices(layout, nodes, points)
+        for index, (a, b) in enumerate(zip(nodes, nodes[1:], strict=False)):
+            zone = zones.get(frozenset((a, b)))
+            if not zone:
+                continue
+            start_idx = pt_indices[index]
+            end_idx = max(start_idx, pt_indices[index + 1])
+            for _kind, runways in zone:
+                for rwy in runways:
+                    line = end_to_line.get(normalize_runway(rwy))
+                    if line is None or (excluded & line_ends[line.name]):
+                        continue
+                    spans.append((start_idx, end_idx, line.name))
+    # Merge overlapping or touching spans for the same runway independently
+    # so adjacent zone+pavement hits collapse once while two distinct
+    # crossings of the same strip remain two crossings.
+    by_runway: dict[str, list[tuple[int, int]]] = {}
+    for start_idx, end_idx, name in spans:
+        by_runway.setdefault(name, []).append((start_idx, end_idx))
+    merged: list[tuple[int, str]] = []
+    for name, intervals in by_runway.items():
+        intervals.sort()
+        cur_start, cur_end = intervals[0]
+        for s_idx, e_idx in intervals[1:]:
+            if s_idx <= cur_end:
+                cur_end = max(cur_end, e_idx)
+            else:
+                merged.append((cur_start, name))
+                cur_start, cur_end = s_idx, e_idx
+        merged.append((cur_start, name))
+    merged.sort(key=lambda hit: (hit[0], hit[1]))
+    return [name for _, name in merged]
 
 
 @dataclass(frozen=True)
@@ -301,7 +408,10 @@ def taxiway_crossings(layout: GroundLayout,
                 gap = _segment_gap(pa, pb, line.a, line.b)
                 if gap > line.half_width_m:
                     continue
-                key = (designator(label), line.ends[0])
+                label_desig = designator(label)
+                if not label_desig:
+                    continue
+                key = (label_desig, line.ends[0])
                 if key in seen:
                     continue
                 seen.add(key)
@@ -311,7 +421,7 @@ def taxiway_crossings(layout: GroundLayout,
                     point = pa if _point_to_segment(pa, line.a, line.b)                         < _point_to_segment(pb, line.a, line.b) else pb
                     fraction = _fraction_along(point, line)
                 found.append(TaxiwayCrossing(
-                    designator(label), line.ends[0], line.ends,
+                    label_desig, line.ends[0], line.ends,
                     point[0], point[1], fraction))
     found.sort(key=lambda hit: (hit.runway, hit.fraction, hit.taxiway))
     return found
@@ -793,10 +903,11 @@ def plan_departure(layout: GroundLayout, latitude: float, longitude: float,
     # or not a name can be given -- the FO lines up where it joined on
     # an unnamed field too; the name is only what the clearance can say.
     along = getattr(legs[1], "entry_along_m", None)
+    raw_along = getattr(legs[1], "entry_raw_along_m", along)
     joined_on = getattr(legs[1], "entry_name", "")
-    if along is not None and along > INTERSECTION_M:
+    if raw_along is not None and raw_along > INTERSECTION_M:
         plan.intersection = joined_on or (plan.names[-1] if plan.names else "")
-        plan.remaining_m = max(0.0, length_m - along)
+        plan.remaining_m = max(0.0, length_m - (along if along is not None else raw_along))
     return plan, ""
 
 
@@ -811,7 +922,7 @@ def _plan(layout: GroundLayout, nodes, points, lines, exclude, *,
         split_at = layout.to_latlon(*layout.xy[node])
     return TaxiPlan(
         names=names, nodes=nodes,
-        crossings=crossings(points, lines, exclude=exclude),
+        crossings=_route_crossings(layout, nodes, points, lines, exclude),
         stand=stand, points=[layout.to_latlon(*p) for p in points],
         starts=starts, split_at=split_at)
 

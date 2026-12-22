@@ -4,6 +4,7 @@ import contextlib
 
 from ..navdata import simspace
 from ._shared import (
+    AircraftState,
     Future,
     ManualSource,
     autofly_limit,
@@ -140,13 +141,14 @@ class SimLinkMixin:
         self._source_gen = getattr(self, "_source_gen", 0) + 1
         self._facilities_done.clear()
         for set_attr in ("_ground_asked", "_ground_dead", "_procedures_asked",
-                         "_approaches_asked", "_runways_said", "_stairs_said"):
+                         "_approaches_asked", "_stairs_said"):
             coll = getattr(self, set_attr, None)
             if isinstance(coll, set):
                 coll.clear()
-        ready = getattr(self, "_ground_ready", None)
-        if isinstance(ready, dict):
-            ready.clear()
+        for dict_attr in ("_ground_ready", "_runways_said"):
+            mapping = getattr(self, dict_attr, None)
+            if isinstance(mapping, dict):
+                mapping.clear()
         if hasattr(self, "_weather_lock"):
             with self._weather_lock:
                 self._weather_cache.clear()
@@ -242,25 +244,48 @@ class SimLinkMixin:
         with self._sim_lock:
             self._want_simulator_locked(wanted)
 
+    def _drop_simulator_to_manual(self, link, held: AircraftState) -> None:
+        """Close ``link``, switch FO and engine back to a manual source."""
+        auto = getattr(self, "autonomous_flight", None)
+        control_lock = getattr(auto, "_control_lock", None) if auto is not None else None
+        manual = ManualSource(held)
+
+        def _swap():
+            io_lock = getattr(self, "_source_io_lock", None)
+            if io_lock is not None:
+                with io_lock:
+                    try:
+                        link.close()
+                    except Exception:
+                        log.debug("could not close the simulator source", exc_info=True)
+                    self.source = manual
+                    self._sim_source = None
+            else:
+                try:
+                    link.close()
+                except Exception:
+                    log.debug("could not close the simulator source", exc_info=True)
+                self.source = manual
+                self._sim_source = None
+            if auto is not None:
+                auto.sim = manual
+
+        if control_lock is not None:
+            with control_lock:
+                _swap()
+        else:
+            _swap()
+        self.refresh_state()
+
     def _want_simulator_locked(self, wanted: bool) -> None:
         self._sim_wanted = bool(wanted)
         if not self._sim_wanted:
             self._discard_simulator_attempt()
             if self._sim_source is not None and self.source is self._sim_source:
                 self._detach_simulator_integrations()
-                io_lock = getattr(self, "_source_io_lock", None)
-                if io_lock is not None:
-                    with io_lock:
-                        self.source.close()
-                        self.source = ManualSource(
-                            replace(self.state, paused=False, stalled=False))
-                        self._sim_source = None
-                else:
-                    self.source.close()
-                    self.source = ManualSource(
-                        replace(self.state, paused=False, stalled=False))
-                    self._sim_source = None
-                self.refresh_state()
+                self._drop_simulator_to_manual(
+                    self.source,
+                    replace(self.state, paused=False, stalled=False))
             self._next_sim_try = 0.0
             return
         self._next_sim_try = 0.0
@@ -319,22 +344,7 @@ class SimLinkMixin:
             held.paused = False
             held.stalled = False
             self._detach_simulator_integrations()
-            io_lock = getattr(self, "_source_io_lock", None)
-            if io_lock is not None:
-                with io_lock:
-                    try:
-                        link.close()
-                    except Exception:
-                        log.debug("could not close the simulator source", exc_info=True)
-                    self.source = ManualSource(held)
-                    self._sim_source = None
-            else:
-                try:
-                    link.close()
-                except Exception:
-                    log.debug("could not close the simulator source", exc_info=True)
-                self.source = ManualSource(held)
-                self._sim_source = None
+            self._drop_simulator_to_manual(link, held)
             self._next_sim_try = now + self._retry_interval()
             return
 

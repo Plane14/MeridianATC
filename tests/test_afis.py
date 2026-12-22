@@ -36,7 +36,7 @@ def _afis_field():
         _departure_runway=lambda airport, weather: "14",
         _arrival_runway=lambda airport, weather: "32",
         _on_final=lambda state, airport, runway: True,
-        _runway_blocked=lambda: False,
+        _runway_blocked=lambda airport=None, runway="": False,
         _circuit_at=lambda session, airport, runway: None,
         circuit_traffic=lambda circuit: [])
     return airport, station, brain

@@ -790,8 +790,15 @@ class HandoffCpdlcMixin:
                  sector=sector.id,
                  source=sector.frequency_source, invented=sector.invented)
         session.left_at[station_key(station)] = time.monotonic()
-        session.oceanic = None
-        session.cpdlc = None      # the oceanic link closes with the ocean
+        if session.oceanic is not None:
+            link = session.cpdlc
+            if link is not None and getattr(link, "pending", None) is not None:
+                instr = getattr(link.pending, "instruction", None)
+                if instr is not None:
+                    instr.delivery = "voice"
+                link.logged = False
+            session.oceanic = None
+            session.cpdlc = None  # the oceanic link closes with the ocean
         self._pass_to_station(session, station, nxt)
 
     def _handing_back(self, station: Station) -> bool:

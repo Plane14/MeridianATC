@@ -187,12 +187,13 @@ class CpdlcLink:
             else:
                 self.refused[instruction.kind] = time.monotonic()
                 instruction.readback_required = False
-            if session is not None:
+            if session is not None and session.pending is instruction:
                 session.clear_pending()
         return self.messages[-1]
 
     def view(self, limit: int = 20) -> dict[str, Any]:
         """What the panel draws: the link, the open uplink, the log."""
+        self._expire_if_due()
         return {
             "logged": self.logged,
             "authority": self.authority,

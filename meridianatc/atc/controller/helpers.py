@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..local_time import sim_epoch
 from ._shared import (
     DEFAULT_TRANSITION_FT,
     DEPARTING_WITHIN_NM,
@@ -381,10 +382,18 @@ class HelpersMixin:
             if track is not None and getattr(state, "has_position", False):
                 track = to_magnetic(track, variation(state.latitude, state.longitude))
             east = track is None or track < 180.0
-            if feet > 41000.0:
-                step, base = 4000.0, (41000.0 if east else 43000.0)
+            if east:
+                if feet > 41000.0:
+                    step, base = 4000.0, 41000.0
+                else:
+                    step, base = 2000.0, 1000.0
             else:
-                step, base = 2000.0, (1000.0 if east else 0.0)
+                if feet >= 43000.0:
+                    step, base = 4000.0, 43000.0
+                elif feet > 40000.0:
+                    return 43000.0 if upward else 40000.0
+                else:
+                    step, base = 2000.0, 0.0
         if upward:
             level = math.ceil((feet - base) / step) * step + base
         else:
@@ -464,26 +473,74 @@ class HelpersMixin:
     # citation: real controllers judge it off the closure, and ten miles is
     # what two airliners closing head-on cover in under a minute.
     STEP_CLIMB_TRAFFIC_NM = 10.0
+    STEP_CLIMB_CLOSING_NM = 15.0
 
-    def _climb_blocked_by(self, state, target_ft: float):
-        """The contact a climb to ``target_ft`` would go through, or None."""
+    def _climb_block_info(self, state, target_ft: float):
+        """Return ``(contact, limit_nm)`` blocking a climb to ``target_ft``."""
         if state is None or not getattr(state, "has_position", False):
-            return None
+            return None, float(self.STEP_CLIMB_TRAFFIC_NM)
         current = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        own_gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        raw_own_trk = getattr(state, "track_true", None)
+        own_trk = None if raw_own_trk is None else float(raw_own_trk)
         nearest = None
-        vertical_buffer = 1000.0 if target_ft <= 41000.0 else 2000.0
+        # RVSM 1,000 ft separation ends at FL410 inclusive; traffic above
+        # FL410 requires 2,000 ft vertical separation even when climbing TO FL410.
+        vertical_buffer = 1000.0 if target_ft < 41000.0 else 2000.0
         for contact in self.contacts():
             if contact.on_ground:
                 continue
-            if not current + 500.0 < contact.altitude_ft \
-                    < target_ft + vertical_buffer:
+            c_alt = float(contact.altitude_ft)
+            c_vs = float(
+                getattr(contact, "vertical_rate_fpm", None)
+                if getattr(contact, "vertical_rate_fpm", None) is not None
+                else (getattr(contact, "vertical_speed_fpm", 0.0) or 0.0)
+            )
+            in_band = current + 500.0 < c_alt < target_ft + vertical_buffer
+            # Also catch traffic vertically converging into the climb layer
+            # within ~1-2 minutes.
+            converging = (
+                (target_ft + vertical_buffer <= c_alt <= target_ft + vertical_buffer + 2000.0
+                 and c_vs < -500.0)
+                or (current - 1500.0 <= c_alt <= current + 500.0
+                    and c_vs > 500.0)
+            )
+            if not (in_band or converging):
                 continue
             miles = state.distance_to(contact.latitude, contact.longitude)
-            if miles > self.STEP_CLIMB_TRAFFIC_NM:
+            limit_nm = float(self.STEP_CLIMB_TRAFFIC_NM)
+            c_gs = float(getattr(contact, "ground_speed_kt", 0.0) or 0.0)
+            raw_c_trk = getattr(contact, "track_true", None)
+            if raw_c_trk is None:
+                raw_c_trk = getattr(contact, "heading", None)
+            if (own_gs > 100.0 and c_gs > 100.0 and own_trk is not None
+                    and raw_c_trk is not None and hasattr(state, "bearing_to")):
+                try:
+                    c_trk = float(raw_c_trk)
+                    los_rad = math.radians(float(state.bearing_to(
+                        contact.latitude, contact.longitude)))
+                    own_proj = own_gs * math.cos(math.radians(own_trk) - los_rad)
+                    c_proj = c_gs * math.cos(math.radians(c_trk) - los_rad)
+                    closing_kt = own_proj - c_proj
+                    if closing_kt > 600.0:
+                        limit_nm = max(
+                            limit_nm,
+                            float(getattr(self, "STEP_CLIMB_CLOSING_NM", 15.0)),
+                        )
+                except Exception:
+                    pass
+            if miles > limit_nm:
                 continue
             if nearest is None or miles < nearest[0]:
-                nearest = (miles, contact)
-        return nearest[1] if nearest else None
+                nearest = (miles, contact, limit_nm)
+        if nearest is None:
+            return None, float(self.STEP_CLIMB_TRAFFIC_NM)
+        return nearest[1], nearest[2]
+
+    def _climb_blocked_by(self, state, target_ft: float):
+        """The contact a climb to ``target_ft`` would go through, or None."""
+        contact, _limit = HelpersMixin._climb_block_info(self, state, target_ft)
+        return contact
 
     # A request for descent this long or more before it is due gets "expect
     # lower"; nearer, the descent itself (after LocalTC: 15 minutes).
@@ -530,7 +587,7 @@ class HelpersMixin:
             reply = self.arrivals._give_hold(
                 session, station, state, destination, "requested",
                 self.arrivals._arrivals_queued(state, destination), p,
-                time.time())
+                sim_epoch())
         if reply is None:
             session.hold_requested = False
             decision("request", asked="hold", answer="unable",

@@ -96,8 +96,11 @@ if (-not (Test-Path $Python)) {
 
 Step "Build dependencies"
 & $Python -m pip install --upgrade --quiet pip
+if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed ($LASTEXITCODE)" }
 & $Python -m pip install --quiet -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw "installing requirements.txt failed ($LASTEXITCODE)" }
 & $Python -m pip install --quiet -r requirements-build.txt
+if ($LASTEXITCODE -ne 0) { throw "installing requirements-build.txt failed ($LASTEXITCODE)" }
 if ($HQ) {
     # Two steps, because chatterbox-tts declares pins the rest of the program
     # contradicts (numpy below 2, where Kokoro needs 2): what it needs at
@@ -189,7 +192,12 @@ if ($missing.Count -gt 0) {
 }
 
 # Only this build's own folder: the other one, if it was built, stays.
-Remove-Item -Recurse -Force "dist\$Name" -ErrorAction SilentlyContinue
+if (Test-Path "dist\$Name") {
+    Remove-Item -Recurse -Force "dist\$Name"
+}
+if (Test-Path "dist\$Name") {
+    throw "could not remove existing dist\$Name -- close any running copy and retry"
+}
 New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 Move-Item $staged "dist\$Name"
 Remove-Item -Recurse -Force $staging -ErrorAction SilentlyContinue
@@ -384,7 +392,8 @@ if ($Zip) {
     Step "Zipping"
     $zipPath = "dist\$Name-win64.zip"
     Remove-Item $zipPath -ErrorAction SilentlyContinue
-    Compress-Archive -Path $out -DestinationPath $zipPath -CompressionLevel Optimal
+    & $Python -m meridianatc.installer.pack $out $zipPath
+    if ($LASTEXITCODE -ne 0) { throw "creating $zipPath failed ($LASTEXITCODE)" }
     Write-Host ("{0} is {1:N0} MB" -f $zipPath, ((Get-Item $zipPath).Length / 1MB)) -ForegroundColor Green
 }
 

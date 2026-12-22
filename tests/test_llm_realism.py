@@ -64,7 +64,7 @@ def test_providers_defaults_and_ollama_think_disabled(monkeypatch):
 
     seen = {}
 
-    def fake_post(url, json, timeout):
+    def fake_post(url, json, timeout, **_kwargs):
         seen["json"] = json
         return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"message": {"content": "ok"}})
 

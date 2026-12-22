@@ -194,11 +194,16 @@ class SituationMixin:
         # the panel's second radio and for ATIS, and it never decides who
         # the pilot is talking to.
         if abs((state.com2_active or 0.0) - self._last_com2) > 0.004:
-            self._last_com2 = state.com2_active or 0.0
-            if self._last_com2:
-                self.station2 = self._resolve_com2(state)
+            text_lock = getattr(self, "_text_lock", None)
+            if text_lock is not None:
+                with text_lock:
+                    self._last_com2 = state.com2_active or 0.0
+                    self.station2 = (self._resolve_com2(state)
+                                     if self._last_com2 else None)
             else:
-                self.station2 = None
+                self._last_com2 = state.com2_active or 0.0
+                self.station2 = (self._resolve_com2(state)
+                                 if self._last_com2 else None)
         self._watch_com2(state, session)
         self._settle_oceanic(session)
         self._explain_empty()

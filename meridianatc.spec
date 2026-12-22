@@ -78,11 +78,8 @@ datas = [
      "meridianatc/integrations"),
 ]
 
-_xp_plugin = ROOT / "xplane" / "plugin" / "build" / "MeridianATC"
-if (_xp_plugin / ("win_x64" if WINDOWS else "mac_x64" if sys.platform == "darwin" else "lin_x64") / "MeridianATC.xpl").is_file():
-    datas.append((str(_xp_plugin), "xplane-plugin/MeridianATC"))
-else:
-    print("WARNING: native X-Plane traffic plugin not built; skipping its payload")
+# The native X-Plane plugin is copied once beside the exe by build.ps1
+# ($out/xplane-plugin/MeridianATC), where xplane_plugin.py looks first.
 
 # The airline telephony names do ship inside, as the fallback: build.ps1 only
 # copies the navigation folder beside the program when there is a database to
@@ -106,6 +103,12 @@ datas += collect_data_files("espeakng_loader")
 # The recogniser's voice-activity model, which faster-whisper loads from its
 # own package directory.
 datas += collect_data_files("faster_whisper")
+
+# Optional Supertonic TTS backend assets/submodules when installed.
+try:
+    datas += collect_data_files("supertonic")
+except Exception:
+    pass
 
 # PortAudio, and libsndfile for reading and writing wav.
 datas += collect_data_files("_sounddevice_data")
@@ -223,8 +226,8 @@ if HQ:
                     "s3tokenizer", "conformer", "einops", "omegaconf"):
         try:
             datas += copy_metadata(package)
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"WARNING: copy_metadata({package}) failed: {exc}")
     # The clips the cloned controllers are made from: open-licence speakers,
     # with their attribution. Copied into the voice folder at setup.
     datas.append((str(ROOT / "meridianatc" / "audio" / "clones"),

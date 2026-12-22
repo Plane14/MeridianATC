@@ -160,11 +160,14 @@ class Pid:
         if measurement is not None:
             self._prev_measure = measurement
 
+        if not math.isfinite(error) or (
+                measurement is not None and not math.isfinite(measurement)):
+            return self._out if self._out is not None else 0.0
         # Output clamp, then the slew limit: keep slew active even on resume.
         raw_clamped = max(t.low, min(t.high, out))
         out = raw_clamped
         slew_clamped = False
-        if self._out is not None and t.slew < math.inf and dt > 0.0:
+        if self._out is not None and t.slew < math.inf and dt >= 0.0:
             step = t.slew * min(dt, self.DT_MAX)
             slewed = max(self._out - step, min(self._out + step, out))
             slew_clamped = slewed != out
@@ -190,7 +193,7 @@ class Pid:
         """
         t = self.terms
         self._i = 0.0
-        if output is not None and t.ki:
+        if output is not None and t.ki > 0.0:
             self._i = output / t.ki
             cap = t.integral_cap / t.ki
             self._i = max(-cap, min(cap, self._i))

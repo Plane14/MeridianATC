@@ -16,6 +16,25 @@ _PRESSURIZED_PISTONS = frozenset({
 })
 
 
+def oxygen_system_available(state) -> bool:
+    """Whether the aircraft carries usable supplemental crew oxygen.
+
+    A published capacity proves the system exists; when the remaining
+    gauge is published, it must show oxygen left. Older models that do
+    not publish a contents gauge rely on the installed capacity.
+    """
+    if state is None:
+        return False
+    capacity = float(getattr(state, "oxygen_capacity_liters", 0.0) or 0.0)
+    remaining = float(getattr(state, "oxygen_remaining_liters", 0.0) or 0.0)
+    if capacity > 0.0:
+        unavailable = getattr(state, "unavailable", ()) or ()
+        if "oxygen_remaining_liters" not in unavailable:
+            return remaining > 0.0
+        return True
+    return bool(remaining > 0.0 or getattr(state, "oxygen_on", False))
+
+
 def is_pressurized_type(code: str = "", ac_class: str = "", state=None) -> bool:
     """Shared single source of truth for cabin pressurization capability."""
     if state is not None:
@@ -226,7 +245,11 @@ def resolve_envelope(
     retractable = bool(
         getattr(profile, "retractable_gear", False)
         if profile is not None
-        else (ac_class in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN) or vlo > 0.0 and code not in ("C172", "PA18", "ASK21", "A103"))
+        else (
+            spec.get("retractable_gear")
+            if "retractable_gear" in spec
+            else ac_class in (ac.AIRLINER, ac.BUSINESS_JET, ac.TURBOPROP_TWIN)
+        )
     )
 
     service_ceiling = float(
@@ -244,15 +267,7 @@ def resolve_envelope(
         or 0.0
     )
     if ceiling_ft > 0.0 and not pressurized and state is not None:
-        capacity = float(getattr(state, "oxygen_capacity_liters", 0.0) or 0.0)
-        remaining = float(getattr(state, "oxygen_remaining_liters", 0.0) or 0.0)
-        unavailable = getattr(state, "unavailable", ()) or ()
-        oxygen_available = bool(
-            capacity > 0.0
-            and (remaining > 0.0
-                 or "oxygen_remaining_liters" not in unavailable
-                 or getattr(state, "oxygen_on", False))
-        )
+        oxygen_available = oxygen_system_available(state)
         # A service ceiling is an engine/wing number, not evidence that the
         # occupants can breathe there. EASA/FAA operational practice keeps an
         # unpressurised crew below 10,000 ft without supplemental oxygen;

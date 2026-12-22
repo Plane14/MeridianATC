@@ -45,6 +45,8 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from .local_time import sim_utc_now
+
 STATUTE_MILE_M = 1609.34
 
 # The control-zone VMC: (ceiling ft, ground visibility m).
@@ -103,7 +105,7 @@ def is_night(lat: float, lon: float, region: str,
              when: datetime | None = None) -> bool:
     from .afis import _sun_elevation
 
-    when = when or datetime.now(UTC)
+    when = when or sim_utc_now() or datetime.now(UTC)
     below = _NIGHT_BELOW_DEG.get(region, _NIGHT_BELOW_DEFAULT)
     return _sun_elevation(when, lat, lon) < below
 

@@ -64,7 +64,8 @@ function mhz(value) {
 }
 
 function feet(value) {
-  return value ? `${Math.round(value).toLocaleString()} ft` : "—";
+  return (value === null || value === undefined || value === "")
+    ? "—" : `${Math.round(value).toLocaleString()} ft`;
 }
 
 /**
@@ -81,8 +82,8 @@ function feet(value) {
  * running in this page's origin can reach every endpoint the panel can.
  */
 function esc(value) {
-  return String(value ?? "").replace(/[&<>"]/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  return String(value ?? "").replace(/[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
 function order(value) {
@@ -757,7 +758,11 @@ const TURN_KIND = {
   // is somebody talking to you, but marked out: none of it is on the radio,
   // and a first officer's callout must never be mistaken for a clearance.
   crew: "from-atc is-crew",
-  info: "from-system", error: "from-system is-error",
+  cpdlc: "from-atc is-cpdlc",
+  info: "from-system",
+  warn: "from-system is-warning",
+  warning: "from-system is-warning",
+  error: "from-system is-error",
 };
 
 const NAMED_KINDS = new Set(["pilot", "atc", "atis", "traffic", "crew"]);
@@ -1098,7 +1103,7 @@ function paintCraftCard() {
     <div class="craft-grid">
       ${cell(t("craft.altitude", "Altitude"), aircraft.on_ground ? "GND" : feet(aircraft.altitude_ft))}
       ${cell(t("craft.speed", "Speed"), `${Math.round(aircraft.ground_speed_kt || 0)} kt`)}
-      ${cell(t("craft.heading", "Heading"), `${String((Math.round(aircraft.heading || 0) % 360) || 360).padStart(3, "0")}°`)}
+      ${cell(t("craft.heading", "Heading"), `${String((((Math.round(aircraft.heading || 0) % 360) + 360) % 360) || 360).padStart(3, "0")}°`)}
       ${cell(t("craft.vertical", "Climb"), aircraft.on_ground ? "—" : `${up > 0 ? "+" : ""}${up} fpm`)}
       ${cell(t("craft.runway", "Runway"), aircraft.runway || "—")}
       ${cell(t("craft.squawk", "Squawk"), aircraft.squawk || "—")}
@@ -1177,8 +1182,9 @@ function paintMapChrome(data) {
 function coordinate(value, hemispheres) {
   const sign = value < 0 ? hemispheres[1] : hemispheres[0];
   const size = Math.abs(value);
-  const degrees = Math.floor(size);
-  const minutes = Math.round((size - degrees) * 60);
+  const totalMin = Math.round(size * 60);
+  const degrees = Math.floor(totalMin / 60);
+  const minutes = totalMin % 60;
   return `${sign}${degrees}°${String(minutes).padStart(2, "0")}'`;
 }
 
@@ -1326,7 +1332,7 @@ function paintFrequencies() {
     row.innerHTML = `
       <div class="pos-tag">${esc(station.position)}</div>
       <div class="lead">
-        <div class="top">${station.mhz.toFixed(3)}</div>
+        <div class="top">${esc(Number(station.mhz).toFixed(3))}</div>
         <div class="bottom">${esc(station.callsign)}</div>
       </div>`;
     const button = document.createElement("button");
@@ -2629,6 +2635,7 @@ function wireMap() {
       stopMotion();
       const to = model && model.active ? model.panPixels(-dx, -dy) : null;
       if (to) {
+        app.followCallsign = "";
         Airspace.follow(false);
         Airspace.setCentre(to.lat, to.lon);
       } else {

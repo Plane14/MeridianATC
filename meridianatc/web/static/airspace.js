@@ -217,6 +217,7 @@ const Airspace = (() => {
    * ------------------------------------------------------------------ */
 
   function setCentre(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     view.lat = Math.max(-85, Math.min(85, lat));
     view.lon = ((lon + 540) % 360) - 180;
     // The first position is also when the scale gets a value: it cannot be
@@ -310,7 +311,7 @@ const Airspace = (() => {
         loadLevel("coarse");
         return data;
       })
-      .catch(() => { world = null; return null; });
+      .catch(() => { world = null; worldPending = null; return null; });
     return worldPending;
   }
 

@@ -25,8 +25,26 @@ def _copy_text_win32(text: str) -> bool:
 
     if sys.platform != "win32":
         return False
+    from ctypes import wintypes
+
     user32 = ctypes.windll.user32
     kernel32 = ctypes.windll.kernel32
+    kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    kernel32.GlobalAlloc.restype = wintypes.HGLOBAL
+    kernel32.GlobalLock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalLock.restype = ctypes.c_void_p
+    kernel32.GlobalUnlock.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalUnlock.restype = wintypes.BOOL
+    kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
+    kernel32.GlobalFree.restype = wintypes.HGLOBAL
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.argtypes = []
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    user32.CloseClipboard.argtypes = []
+    user32.CloseClipboard.restype = wintypes.BOOL
     CF_UNICODETEXT = 13
     GMEM_MOVEABLE = 0x0002
     data = (text + "\0").encode("utf-16-le")
@@ -234,14 +252,20 @@ class TransmissionMixin:
             self.emit("info", "Nothing heard on that transmission.",
                       key="log.nothing_heard")
             return
+        speaker = self._talk_speaker
+        self._talk_speaker = ""
+        radio = self._radio_talk
         if hasattr(self, "_submit_io"):
-            self._submit_io(self._handle_transmission, captured, name="MeridianATC-stt")
+            self._submit_io(self._handle_transmission, captured, speaker, radio,
+                            name="MeridianATC-stt")
         else:
             threading.Thread(
-                target=self._handle_transmission, args=(captured,), daemon=True
+                target=self._handle_transmission, args=(captured, speaker, radio),
+                daemon=True
             ).start()
 
-    def _handle_transmission(self, captured) -> None:
+    def _handle_transmission(self, captured, speaker: str | None = None,
+                             radio: int | None = None) -> None:
         if not self._busy.acquire(blocking=False):
             # This transmission is dropped whole. A stream opened for it has
             # no transcribe coming to collect its finals, so it is ended here
@@ -276,16 +300,19 @@ class TransmissionMixin:
 
             # "spoken": the panel empties its box, so a draft left in it is
             # not sent again on the end of the next typed call.
+            if radio is None:
+                radio = self._radio_talk
+            if speaker is None:
+                speaker = self._talk_speaker
+                self._talk_speaker = ""
             self.emit("pilot", transcript.text, action="spoken",
-                      radio=f"com{self._radio_talk}")
+                      radio=f"com{radio}")
             if transcript.confidence < self.config.speech.min_confidence:
                 log.info("low confidence %.2f: %s", transcript.confidence,
                          transcript.text,
                          extra={"confidence": round(transcript.confidence, 3),
                                 "heard": transcript.text})
 
-            speaker = self._talk_speaker
-            self._talk_speaker = ""
             self.handle_text(transcript.text, transcript.language,
                              speaker=speaker,
                              confidence=transcript.confidence)

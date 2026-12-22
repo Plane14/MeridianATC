@@ -674,7 +674,7 @@ class TowerWatchMixin:
             return
         # Slower than the one in front, or the gap merely stops shrinking
         # instead of opening.
-        wanted = min(approach_speed(ahead.distance_nm, flight.performance) - 15.0,
+        wanted = min(approach_speed(ahead.distance_nm, ahead.performance) - 15.0,
                      flight.performance.approach_kt)
         # 7110.65 5-7-3: the floor is 170 knots on anything that flies its
         # approach that fast, 150 on the rest -- not a fraction of the
@@ -783,6 +783,7 @@ class TowerWatchMixin:
             runway=(final[1] if final else self.field.arrival_runway),
             phase="final", latitude=user.latitude, longitude=user.longitude,
             altitude_ft=user.altitude_ft, heading=user.heading,
+            ground_speed_kt=float(getattr(user, "ground_speed_kt", 0.0) or 0.0),
             distance_nm=(distance_nm if distance_nm is not None
                          else self._user_on_final() or 0.0),
         )

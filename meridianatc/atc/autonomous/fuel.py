@@ -351,6 +351,11 @@ class FuelMixin:
                         log.debug("emergency checklist %s did not start",
                                   card, exc_info=True)
         if dest is not None:
+            # Save the pre-diversion destination before telling the
+            # controller so _execute_diversion knows whether it still
+            # needs to re-route away from the old field.
+            prev_dest = getattr(self.session, "destination", None)
+            self._divert_from_ident = getattr(prev_dest, "ident", "") or ""
             # The frequency hears the diversion before the maneuvering
             # below is safe to begin. Make the session agree first: the
             # controller answers this transmission synchronously, and an
@@ -391,11 +396,17 @@ class FuelMixin:
         dest = self.state.emergency_destination
         if dest is None:
             return
-        current_destination = getattr(self.session, "destination", None)
-        same_destination = bool(
-            current_destination is not None
-            and getattr(current_destination, "ident", "")
-            == getattr(dest, "ident", ""))
+        prev_ident = getattr(self, "_divert_from_ident", None)
+        if prev_ident is not None:
+            same_destination = bool(
+                prev_ident and prev_ident == getattr(dest, "ident", ""))
+            self._divert_from_ident = None
+        else:
+            current_destination = getattr(self.session, "destination", None)
+            same_destination = bool(
+                current_destination is not None
+                and getattr(current_destination, "ident", "")
+                == getattr(dest, "ident", ""))
         self.session.destination = dest
         # The filing is moot; the guidance is not: IFR stays so the
         # diversion can still fly the new field's ILS, and the
@@ -415,7 +426,9 @@ class FuelMixin:
         # middle of the manoeuvre without buying any guidance at all.
         if not same_destination or self.state.phase not in (
                 AutonomousPhase.APPROACH, AutonomousPhase.LANDING):
-            elev = (getattr(dest, "elev_ft", 0.0) or 0.0)                 or self._field_elevation(state)
+            dest_elev = getattr(dest, "elev_ft", None)
+            elev = (float(dest_elev) if dest_elev is not None
+                    else self._field_elevation(state))
             self.session.assigned_altitude_ft = elev + 2500.0
             self.state.emergency_descent = True
 

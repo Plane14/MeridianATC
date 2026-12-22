@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from ..navdata.db import Airport, NavDB
 from ..navdata.db import transition_altitude as transition_for
 from . import speech as sp
+from .local_time import sim_utc_now
 from .phraseology import Phraseology, Weather
 
 log = logging.getLogger(__name__)
@@ -115,7 +116,7 @@ class AtisGenerator:
 
     def _letter_from_clock(self) -> int:
         """Start on a plausible letter rather than always on Alpha."""
-        now = datetime.now(UTC)
+        now = sim_utc_now() or datetime.now(UTC)
         return (now.hour * 2 + now.minute // 30) % 26
 
     # ------------------------------------------------------------------
@@ -232,7 +233,7 @@ class AtisGenerator:
     def compose(self, letter: str, wx: Weather, runways: list[str],
                 departing: list[str] | None = None) -> str:
         """Assemble the spoken broadcast."""
-        split = bool(runways and departing and departing[0] != runways[0])
+        split = bool(runways and departing and departing != runways)
         if getattr(self.phrase, "dialect", "") == "fr":
             return self._compose_french(letter, wx, runways,
                                         departing if split else None)
@@ -425,8 +426,11 @@ class AtisGenerator:
         if runways and departing:
             # The form heard on French ATIS; not checked against a DGAC
             # publication.
-            parts.append(f"piste en service à l'atterrissage {p.rwy(runways[0])}, "
-                         f"au décollage {p.rwy(departing[0])}")
+            landing = " et ".join(p.rwy(r) for r in runways)
+            taking_off = " et ".join(p.rwy(r) for r in departing)
+            parts.append(f"piste{'s' if len(runways) > 1 else ''} en service "
+                         f"à l'atterrissage {landing}, "
+                         f"au décollage {taking_off}")
             parts.append(f"approche {self._approach_type(runways)} à prévoir")
         elif runways:
             if len(runways) == 1:
@@ -479,7 +483,10 @@ class AtisGenerator:
                     continue
             if choices:
                 return min(choices, key=lambda when: abs((when - now).total_seconds()))
-        return datetime.now(UTC)
+        # Sim-only weather carries no observation stamp, so the broadcast
+        # quotes the sim's own clock -- a night flight's ATIS says the
+        # field's night hour, not the PC's.
+        return sim_utc_now() or datetime.now(UTC)
 
     def _visibility(self, wx: Weather) -> list[str]:
         """The visibility item, or CAVOK when the sky allows it.
@@ -492,13 +499,15 @@ class AtisGenerator:
         p = self.phrase
         if p.dialect == "faa":
             return [sp.visibility(wx.visibility_sm, p.digit_dialect)]
-        metres = int(min(9999, round(wx.visibility_sm * 1609.34 / 100.0) * 100))
+        metres = int(max(0, min(9999, round(max(0.0, wx.visibility_sm) * 1609.34 / 100.0) * 100)))
         low_cloud = any(h < 5000 for _cover, h in (wx.clouds or []))
         if metres >= 9999 and not low_cloud and not wx.cb \
                 and not (wx.present or "").strip():
             return ["CAVOK"]
         if metres >= 9999:
             return ["visibility one zero kilometres or more"]
+        if metres == 0:
+            return ["visibility zero metres"]
         # Whole hundreds and thousands are read as such, not digit by
         # digit: two thousand metres, not two zero zero zero.
         if metres % 1000 == 0:

@@ -173,7 +173,9 @@ class LiveTrackerMixin:
         not applied above FL180."""
         weather = self.field.weather
         qnh = getattr(weather, "qnh_hpa", None) if weather is not None else None
-        if not qnh or pressure_ft > 18000.0:
+        from ...navdata.db import transition_altitude
+        ta = float(transition_altitude(self.field.ident) or 18000.0)
+        if not qnh or pressure_ft > ta:
             return pressure_ft
         return pressure_ft + (float(qnh) - 1013.25) * FT_PER_HPA
 
@@ -934,7 +936,7 @@ class LiveTrackerMixin:
             if arriving:
                 stand = self._free_stand(
                     airliner=flight.operator is not None or flight.ifr,
-                    gate=self._wants_gate(flight))
+                    gate=self._wants_gate(flight), flight=flight)
                 taxi = stand is not None and layout.to_stand(
                     x, z, stand,
                     closed=self._closed_runway_edges(

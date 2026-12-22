@@ -668,7 +668,7 @@ class Synthesizer:
             sample_rate=sample_rate,
             voice_key=assignment.key,
             speaker=f"{facility} {position}".strip(),
-            duration_s=len(audio) / float(sample_rate),
+            duration_s=len(audio) / float(sample_rate or 1),
         )
         self._remember(cache_key, result)
         return result
@@ -740,9 +740,12 @@ class Synthesizer:
 
     def _remember(self, key: str, value: Transmission) -> None:
         with self._lock:
+            limit = max(0, int(self._cache_size))
+            if limit == 0:
+                return
             self._cache[key] = value
             self._cache_order.append(key)
-            while len(self._cache_order) > self._cache_size:
+            while len(self._cache_order) > limit:
                 self._cache.pop(self._cache_order.pop(0), None)
 
     def warm(self, keys: list[str] | None = None, piper: bool = True) -> None:

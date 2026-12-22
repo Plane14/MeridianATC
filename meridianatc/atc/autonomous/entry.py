@@ -604,12 +604,14 @@ class EntryMixin:
         self._ready_asked_at = 0.0
         self._departure_deviation_said = False
         self._weather_deviation_requested_at = 0.0
-        self._step_climb_at = 0.0
-        self._step_climb_target = 0.0
         self._step_climb_asked_at = 0.0
         self._step_climb_session = None
         self._step_climb_level = 0.0
+        self._step_climb_level_at = 0.0
         self._step_climb_reference_lb = 0.0
+        self._step_climb_fuel_burned_lb = 0.0
+        self._step_climb_fuel_at = 0.0
+        self._tod_planned_alt_ft = 0.0
         self._touchdown_since = 0.0
         self._last_ga_flap_at = 0.0
         self._short_final_ap_at = 0.0
@@ -618,6 +620,34 @@ class EntryMixin:
         self._stall_last_hdg = None
         self._stall_last_hdg_at = 0.0
         self._last_hdg = None
+        # Additional per-leg state that must not leak across chained legs
+        # or aircraft switches.
+        self._first_tick_mono = None
+        self._fuel_capacity_seen = 0.0
+        self._fuel_known = False
+        self._load_on_ground = None
+        self._ga_revision_seen = None
+        self._heli_wp_index = 0
+        self._weather_deviation_request_sent = False
+        self._weather_deviation_request_why = ""
+        self._weather_deviation_plan = None
+        self._urgent_deviation_side = ""
+        self._rejoin_completed = False
+        self._circle_missed_close = False
+        self._crank_event_sent = False
+        self._crank_lit_count = 0
+        self._crank_throttle_cracked = False
+        self._backtrack_turned = False
+        self._stop_since = None
+        self._rolling_stop_since = None
+        self._lineup_settling = False
+        self._divert_from_ident = None
+        self._taxi_in_still_since = 0.0
+        self._at_seen_working = False
+        self._terrain_floor_active = False
+        self._flc_off_at = 0.0
+        self._brake_stuck_warned = False
+        self._climb_speed_warned = False
         self._seed_control_learning()
 
     def _seed_control_learning(self) -> None:

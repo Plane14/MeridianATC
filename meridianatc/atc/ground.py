@@ -235,6 +235,17 @@ class GroundLayout:
         # node -> [(neighbour, metres, is_runway, taxiway name)]
         self.edges: dict[object, list[tuple[object, float, bool, str]]] = {}
         self.runway_nodes: set[object] = set()
+        # apt.dat 1204 active zones, X-Plane only: frozenset({node, node})
+        # -> [("arrival"|"departure"|"ils", runway ends)] -- the scenery
+        # author's own marking of the runway environment, which the
+        # hold-short and crossing logic can trust where geometry would
+        # only guess. Empty under MSFS, whose facility data has none.
+        self.active_zones: dict = {}
+        # apt.dat 1301 stand metadata, X-Plane only: stand index ->
+        # (size code, op type, airline ICAO codes). The stand pickers
+        # read the airline list to give a carrier its own gates; empty
+        # under MSFS.
+        self.stand_meta: dict = {}
         # The service roads, a graph of their own: a bus driven across the
         # apron in a straight line from wherever it was to beside the
         # aeroplane went over grass and through parked traffic, and the
@@ -514,16 +525,19 @@ class GroundLayout:
                    occupied: list[tuple[float, float, float]],
                    taken: set[int], choose=None,
                    min_radius_m: float = 0.0,
-                   gate: bool | None = None) -> Stand | None:
+                   gate: bool | None = None,
+                   airlines: frozenset | None = None) -> Stand | None:
         """A stand this aeroplane fits on that nobody is on or near.
 
         ``occupied`` is (x, z, radius) for everything already on the ground --
         the pilot first among them -- and ``taken`` the stands already given
         out. ``choose`` picks among the candidates; the first is taken without
-        one.
+        one. ``airlines`` is the arriving carrier's ICAO codes, matched
+        against apt.dat's 1301 stand metadata where the layout carries it.
         """
         candidates = self.free_stands(airliner, occupied, taken,
-                                      min_radius_m=min_radius_m, gate=gate)
+                                      min_radius_m=min_radius_m, gate=gate,
+                                      airlines=airlines)
         if not candidates:
             return None
         return choose(candidates) if choose else candidates[0]
@@ -532,7 +546,8 @@ class GroundLayout:
                     occupied: list[tuple[float, float, float]],
                     taken: set[int],
                     min_radius_m: float = 0.0,
-                    gate: bool | None = None) -> list[Stand]:
+                    gate: bool | None = None,
+                    airlines: frozenset | None = None) -> list[Stand]:
         """Every stand :meth:`free_stand` would choose from, in layout order.
 
         Public because the pilot's own stand is chosen from the same list
@@ -564,6 +579,17 @@ class GroundLayout:
             # on it, and takes an airliner's stand only when there is not.
             small = [c for c in candidates if c.radius < AIRLINER_RADIUS_M]
             candidates = small or candidates
+        if candidates and airlines:
+            # apt.dat's 1301 airline list is the stand's own say-so of who
+            # it is for: the carrier's aeroplane takes its stands while
+            # one is free, and anyone else's when there is not -- the same
+            # kind of preference the gate and ramp layers give, and empty
+            # everywhere the layout carries no metadata (MSFS).
+            matched = [c for c in candidates
+                       if airlines & set(
+                           (self.stand_meta.get(c.index)
+                            or (None, None, ()))[2])]
+            candidates = matched or candidates
         return candidates
 
     # -- the runway -------------------------------------------------------
@@ -888,6 +914,7 @@ class GroundLayout:
                 if not runway_edge and label:
                     line_up.entry_name = label
                     break
+        line_up.entry_raw_along_m = max(0.0, along)
         line_up.entry_along_m = max(0.0, along + PAST_ENTRY_M)
         return taxi_out, line_up
 

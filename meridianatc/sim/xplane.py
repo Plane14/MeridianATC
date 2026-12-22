@@ -215,6 +215,11 @@ DATAREFS = {
     "max_gross_weight_lb": ("sim/aircraft/weight/acf_m_max", LB),
     "fuel_total_lb": ("sim/flightmodel/weight/m_fuel_total", LB),
     "paused": ("sim/time/paused", 1),
+    # The sim's own clock: seconds since Zulu and local midnight. The
+    # world's greetings, traffic rhythm and apt.dat flow windows keep
+    # the field's time, not the host PC's.
+    "zulu_time_sec": ("sim/time/zulu_time_sec", 1),
+    "local_time_sec": ("sim/time/local_time_sec", 1),
     "ambient_wind_direction": ("sim/weather/aircraft/wind_now_direction_degt", 1),
     "ambient_wind_velocity": ("sim/weather/aircraft/wind_now_speed_msc", KT),
     "ambient_temperature_c": ("sim/weather/aircraft/temperature_ambient_deg_c", 1),
@@ -916,12 +921,16 @@ class XPlaneSource:
                 try:
                     _tag, lon, lat, base_m, top_m, clouds, precip = struct.unpack(
                         "<4sxffffff", packet)
+                    if not (math.isfinite(lat) and math.isfinite(lon)
+                            and math.isfinite(base_m) and math.isfinite(top_m)
+                            and math.isfinite(clouds) and math.isfinite(precip)):
+                        continue
                     key = (round(lat, 3), round(lon, 3))
                     stamp = time.time()
                     with self._lock:
                         self._radar[key] = (lat, lon, base_m, top_m,
                                             clouds, precip, stamp)
-                except struct.error:
+                except (struct.error, ValueError, OverflowError):
                     pass
                 continue
             if len(packet) < 13 or packet[:4] != b"RREF" or (len(packet) - 5) % 8:
@@ -1032,7 +1041,7 @@ class XPlaneSource:
                     state.gear_down = True
                 elif getattr(self, "_gear_deploy_live", False):
                     state.gear_down = False
-        if "alias:parking_brake" not in values:
+        if "alias:parking_brake" not in values or "parking_brake" not in self._alias_factors:
             # X-Plane 12.2 replaced the old ratio with the master brake
             # cylinder's request: toe braking for a sharp turn can leave
             # it non-zero without any parking brake selected. On a
@@ -1095,8 +1104,8 @@ class XPlaneSource:
         # The pitot's signed flightpath figure can read a knot or two
         # negative standing still; indicated airspeed itself cannot.
         state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
-        state.autothrottle_enabled = float(
-            values.get("control:autothrottle", 0.0) or 0.0)
+        raw_at = values.get("control:autothrottle")
+        state.autothrottle_enabled = -1.0 if raw_at is None else float(raw_at)
         def combusting(index: int) -> bool:
             flag = values.get(f"running{index}")
             if flag is not None and bool(flag):
@@ -1453,8 +1462,8 @@ class XPlaneSource:
             wx, wz = values.get("wind_x_ms", 0.0), values.get("wind_z_ms", 0.0)
             state.aircraft_wind_x_kt = (wx * math.cos(psi)
                                         + wz * math.sin(psi)) * KT
-            state.aircraft_wind_z_kt = (wx * math.sin(psi)
-                                        - wz * math.cos(psi)) * KT
+            state.aircraft_wind_z_kt = (-wx * math.sin(psi)
+                                        + wz * math.cos(psi)) * KT
         if "wind_y_ms" in values:
             vertical = values["wind_y_ms"] * KT
             state.ambient_wind_y_kt = vertical
@@ -1560,7 +1569,7 @@ class XPlaneSource:
                                     ("ambient_in_cloud", "cloud_cov0")):
             if source_key in values:
                 known.add(derived)
-        if trq is not None and trq_red > 0.0:
+        if trq is not None and reference_nm > 0.0:
             known.add("eng_torque_pct")
         if trq is not None:
             known.add("eng_torque_nm")
@@ -1623,7 +1632,8 @@ class XPlaneSource:
                 lat0, lon0, t0 = self._last_geo
                 dt = max(0.05, now - t0)
                 dlat = (state.latitude - lat0) * 60.0
-                dlon = ((state.longitude - lon0)
+                delta_lon = (state.longitude - lon0 + 180.0) % 360.0 - 180.0
+                dlon = (delta_lon
                         * math.cos(math.radians((state.latitude + lat0) / 2))
                         * 60.0)
                 reach_nm = (state.ground_speed_kt or 0.0) / 3600.0 * dt * 2.5 + 0.25
@@ -1893,14 +1903,14 @@ class XPlaneSource:
             value = float(value)
             if not math.isfinite(value):
                 return False
-            if self._controls.set_variable(name, value, unit):
-                return True
             # The add-on watches its own dataref for this switch, not
             # the stock actuator the WRITABLE table names.
             if (path := XP_WRITE_ALIASES.get(self._model,
                                              {}).get(name)) is not None:
                 return self._dref(
                     path, xp_write_position(self._model, name, value))
+            if self._controls.set_variable(name, value, unit):
+                return True
             if name == "LIGHT LANDING":
                 # cockpit2's scalar switch drives only the first light.
                 # X-Plane models up to sixteen independent landing-light
@@ -2099,6 +2109,10 @@ class XPlaneSource:
         self._sender = None
         self._answered.clear()
         self._controls.clear()
+        http = getattr(self, "_http", None)
+        if http is not None:
+            with contextlib.suppress(Exception):
+                http.close()
 
 
 # The real class object for sibling transports. Tests monkeypatch the public

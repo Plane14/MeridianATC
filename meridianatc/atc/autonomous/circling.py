@@ -445,6 +445,7 @@ class CirclingMixin:
         descent_kt = max(self.performance.approach_kt, 0.85 * cruise)
         slow = max(0.0, cruise - descent_kt) / 10.0
         self.state.tod_nm = max(0.0, agl / 318.0 + slow)
+        self._tod_planned_alt_ft = float(state.altitude_ft or 0.0)
 
     def _descent_floor(self, state) -> float:
         """The lowest level the descent may level at: pattern height."""
@@ -533,6 +534,9 @@ class CirclingMixin:
         if height_above_field <= 0.0:
             height_above_field = state.altitude_agl_ft or 0.0
         if height_above_field > 1500.0 or height_above_field <= 0.0:
+            if height_above_field > 1500.0:
+                self.state.stabilized = False
+                self.state.stable_since = 0.0
             return
         vs = abs(state.vertical_speed_fpm or 0.0)
         ias = state.indicated_airspeed_kt or 0.0

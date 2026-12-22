@@ -379,7 +379,7 @@ class RunnerMixin:
         threshold, heading = runway
         stand = self._free_stand(airliner=flight.operator is not None
                                  or flight.ifr,
-                                 gate=self._wants_gate(flight))
+                                 gate=self._wants_gate(flight), flight=flight)
         if stand is None:
             return False
         x, z = layout.to_xy(flight.latitude, flight.longitude)

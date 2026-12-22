@@ -629,6 +629,7 @@ class RadioPlayer:
                 audio = pcm(pcm(item.audio) * self.volume)
                 audio, sample_rate = _output_audio(sd, self.device, audio, item.sample_rate)
                 sd.play(audio, sample_rate, device=self.device, blocking=True)
+                self._reported = False
             except Exception as exc:
                 log.error("playback failed: %s", exc)
                 self._trouble(str(exc))
@@ -957,18 +958,21 @@ class CabinPlayer:
         # step would click, and the ramp is short enough that the first word
         # of a transmission is already in the clear.
         step = self.BLOCK / max(1.0, self.DUCK_RAMP_S * rate)
-        with sd.OutputStream(samplerate=sample_rate,
-                             channels=audio.shape[1],
-                             device=self.device,
-                             dtype="float32",
-                             blocksize=self.BLOCK) as stream:
-            self._stream = stream
-            for start in range(0, len(audio), self.BLOCK):
-                if self._stop.is_set() or self._skip.is_set():
-                    break
-                block = audio[start:start + self.BLOCK]
-                stream.write(self._shaped(block, step))
-                self._wrote += len(block)
+        try:
+            with sd.OutputStream(samplerate=sample_rate,
+                                 channels=audio.shape[1],
+                                 device=self.device,
+                                 dtype="float32",
+                                 blocksize=self.BLOCK) as stream:
+                self._stream = stream
+                for start in range(0, len(audio), self.BLOCK):
+                    if self._stop.is_set() or self._skip.is_set():
+                        break
+                    block = audio[start:start + self.BLOCK]
+                    stream.write(self._shaped(block, step))
+                    self._wrote += len(block)
+        finally:
+            self._stream = None
 
     # ------------------------------------------------------------------
     # the bed
@@ -1020,15 +1024,18 @@ class CabinPlayer:
                                  device=self.device, dtype="float32",
                                  blocksize=self.BLOCK) as stream:
                 self._stream = stream
-                while (self._bed is original and not self._stop.is_set()
-                       and self._queue.empty()):
-                    stream.write(self._shaped(self._next_bed_block(bed), step)
-                                 * level)
-                    # Ducked, and all the way down: the fade is finished, so
-                    # this is where the stream closes rather than at the first
-                    # block of it, which would be a click.
-                    if self.ducked and self._gain <= self.DUCKED:
-                        break
+                try:
+                    while (self._bed is original and not self._stop.is_set()
+                           and self._queue.empty()):
+                        stream.write(self._shaped(self._next_bed_block(bed), step)
+                                     * level)
+                        # Ducked, and all the way down: the fade is finished, so
+                        # this is where the stream closes rather than at the first
+                        # block of it, which would be a click.
+                        if self.ducked and self._gain <= self.DUCKED:
+                            break
+                finally:
+                    self._stream = None
             self._reported = False
         except Exception as exc:
             # The music is the least important thing this program does, so a
@@ -1207,10 +1214,11 @@ class InputMeter:
                 self._peak = loudest
 
         try:
+            actual_rate = _input_rate(sd, device, self.sample_rate)
             self._stream = sd.InputStream(
-                device=device, samplerate=_input_rate(sd, device, self.sample_rate), channels=1,
+                device=device, samplerate=actual_rate, channels=1,
                 dtype="float32", callback=callback,
-                blocksize=int(self.sample_rate * BLOCK_MS / 1000))
+                blocksize=max(1, int(actual_rate * BLOCK_MS / 1000)))
             self._stream.start()
         except Exception as exc:
             self._shut()

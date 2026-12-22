@@ -183,7 +183,9 @@ def parse(data, now: float | None = None) -> list[Flight]:
             continue
         # alt_baro is the usual altitude; feeds that only send the
         # geometric figure still get an altitude from alt_geom.
-        alt = a.get("alt_baro") or a.get("alt_geom")
+        alt = a.get("alt_baro")
+        if alt is None:
+            alt = a.get("alt_geom")
         ground = alt == "ground"
         gs_kt = _number(a.get("gs"), 0.0)
         heading = _number(a.get("true_heading"))
@@ -636,8 +638,10 @@ class LiveFeedThread:
 
     def stop(self) -> None:
         self._stop.set()
-        if self._thread is not None:
-            self._thread.join(timeout=2.0)
+        thread = self._thread
+        self._thread = None
+        if thread is not None:
+            thread.join(timeout=2.0)
         if self.book is not None:
             self.book.save()
 

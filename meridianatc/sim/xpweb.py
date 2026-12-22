@@ -325,7 +325,10 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
 
     async def _ws_sender(self, websocket) -> None:
         while not self._stop.is_set():
-            payload = await asyncio.to_thread(self._outbox.get)
+            try:
+                payload = await asyncio.to_thread(self._outbox.get, True, 0.5)
+            except queue.Empty:
+                continue
             if payload is None:
                 await websocket.close()
                 return
@@ -611,7 +614,6 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         return None
 
     def close(self):
-        self._release_overrides()
         self._stop.set()
         self._outbox.put(None)
         if (self._ws_thread is not None
@@ -622,6 +624,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 and self._sticky_thread is not threading.current_thread()):
             self._sticky_thread.join(timeout=0.5)
         self._sticky_thread = None
+        self._release_overrides()
         self._ws_ready.clear()
         self._answered.clear()
         if self._socket is not None:
@@ -631,3 +634,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._peer = None
         self._sender = None
         self._controls.clear()
+        http = getattr(self, "_http", None)
+        if http is not None:
+            with contextlib.suppress(Exception):
+                http.close()

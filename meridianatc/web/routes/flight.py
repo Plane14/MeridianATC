@@ -399,7 +399,8 @@ def _traffic_strips(engine: Engine) -> list[dict[str, Any]]:
             # so the panel can show who can actually be heard.
             "on_frequency": bool(here) and flight["position"] == here,
             "ifr": flight.get("ifr", True),
-            "in_simulator": engine.simtraffic.has(flight["callsign"]),
+            "in_simulator": bool(flight.get("observed")
+                                 or engine.simtraffic.has(flight["callsign"])),
             # What the tower last told it, and what it is doing about it.
             "order": _order_view(flight.get("order")),
             "heading": flight.get("heading", 0),
@@ -596,6 +597,16 @@ def register(app: FastAPI, engine: Engine) -> None:
         airspace regions and the major fields when wide, everything down to
         the grass strips and the runway geometry when close.
         """
+        import math
+        if not (math.isfinite(south) and math.isfinite(north)
+                and math.isfinite(west) and math.isfinite(east)
+                and math.isfinite(span_nm)) or span_nm < 0:
+            return {"span_nm": 0.0, "airports": [], "boundaries": [],
+                    "traffic": [], "stations": [], "ownship": _ownship(engine),
+                    "route": _route_view(engine),
+                    "areas": _areas_view(engine),
+                    "final": _final_view(engine),
+                    "live": _live_view(engine)}
         db = engine.navdb
         south, north = min(south, north), max(south, north)
         if north == south:
@@ -810,10 +821,7 @@ def register(app: FastAPI, engine: Engine) -> None:
                 book = checklist_files.load(cls.name, code, title=title, simulator=sim)
                 crew.checklists.use(book, rules="vfr")
 
-    @app.get("/api/checklists")
-    async def get_checklists() -> dict:
-        """Return loaded checklist book, active checklist run, and live check verification."""
-        await asyncio.to_thread(_ensure_checklists_loaded)
+    def _checklist_view() -> dict:
         state = getattr(engine, "state", None)
         crew = getattr(engine, "crew", None)
         if crew is None or getattr(crew, "checklists", None) is None:
@@ -833,6 +841,12 @@ def register(app: FastAPI, engine: Engine) -> None:
         })
         return snap
 
+    @app.get("/api/checklists")
+    async def get_checklists() -> dict:
+        """Return loaded checklist book, active checklist run, and live check verification."""
+        await asyncio.to_thread(_ensure_checklists_loaded)
+        return _checklist_view()
+
     @app.post("/api/checklist")
     async def checklist(payload: dict) -> dict:
         """Start a named checklist with the first officer."""
@@ -848,7 +862,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         def _start_and_tick() -> dict:
             engine.crew.checklists.start(name, manual=True)
             engine.crew.checklists.tick(engine.state, session=getattr(engine, "session", None))
-            return engine.crew.checklists.snapshot(engine.state)
+            return _checklist_view()
 
         snap = await asyncio.to_thread(_start_and_tick)
         return {"ok": True, "checklist": name, "state": snap}
@@ -875,7 +889,7 @@ def register(app: FastAPI, engine: Engine) -> None:
                 runner.reset()
                 ok = True
             runner.tick(engine.state, session=getattr(engine, "session", None))
-            return ok, runner.snapshot(engine.state)
+            return ok, _checklist_view()
 
         ok, snap = await asyncio.to_thread(_do)
         return {"ok": ok, "action": action, "state": snap}
@@ -892,11 +906,26 @@ def register(app: FastAPI, engine: Engine) -> None:
             engine.continuous.stop()
             return {"running": False}
         if action == "start":
+            try:
+                min_nm = float(30 if body.get("min_nm") is None else body["min_nm"])
+                max_nm = float(150 if body.get("max_nm") is None else body["max_nm"])
+                service_minutes = int(
+                    30 if body.get("service_minutes") is None
+                    else body["service_minutes"])
+                reserve_factor = float(
+                    1.2 if body.get("reserve_factor") is None
+                    else body["reserve_factor"])
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "invalid mission parameter"}
+            import math
+            if not (math.isfinite(min_nm) and math.isfinite(max_nm)
+                    and math.isfinite(reserve_factor)):
+                return {"ok": False, "error": "invalid mission parameter"}
             request = MissionRequest(
-                min_nm=float(body.get("min_nm") or 30),
-                max_nm=float(body.get("max_nm") or 150),
-                service_minutes=int(body.get("service_minutes") or 30),
-                reserve_factor=float(body.get("reserve_factor") or 1.2),
+                min_nm=min_nm,
+                max_nm=max_nm,
+                service_minutes=service_minutes,
+                reserve_factor=reserve_factor,
                 flight_rules=str(body.get("flight_rules") or "ifr"))
             errors = engine.continuous.start(request)
             if errors:
@@ -981,15 +1010,18 @@ def register(app: FastAPI, engine: Engine) -> None:
         """Fill the flight in from the latest SimBrief plan."""
         from ...integrations.simbrief import SimBriefError
 
-        user = (payload.get("username") or "").strip()
-        if user:
-            engine.config.simbrief.username = user
+        raw_user = payload.get("username")
+        if raw_user is not None and not isinstance(raw_user, str):
+            return {"ok": False, "error": "invalid username"}
+        user = (raw_user or "").strip()
         try:
             described = await asyncio.to_thread(engine.load_flight_plan, user)
         except SimBriefError as why:
             return {"ok": False, "error": str(why)}
         except Exception as exc:                    # pragma: no cover
             return {"ok": False, "error": str(exc)}
+        if user:
+            engine.config.simbrief.username = user
         return {"ok": True, "plan": described,
                 "flight": _plan_view(engine.plan),
                 "settings": _settings_view(engine)}
@@ -1000,7 +1032,10 @@ def register(app: FastAPI, engine: Engine) -> None:
         window has no path to give, only what the pilot picked."""
         from ...engine import NotAFlightPlan
 
-        text = payload.get("text") or ""
+        raw_text = payload.get("text")
+        if raw_text is not None and not isinstance(raw_text, str):
+            return {"ok": False, "error": "invalid route text"}
+        text = raw_text or ""
         try:
             described = await asyncio.to_thread(engine.load_route_text, text)
         except NotAFlightPlan:
@@ -1048,33 +1083,49 @@ def register(app: FastAPI, engine: Engine) -> None:
         the flight plan between the two airports; blank files the direct
         route rather than leaving an older plan in place.
         """
+        pending_flight: dict[str, Any] = {}
         for key in ("callsign", "aircraft_type", "departure", "destination"):
             if key in payload and payload[key] is not None:
-                setattr(engine.config.flight, key, str(payload[key]).strip())
+                pending_flight[key] = str(payload[key]).strip()
         if "cruise_altitude_ft" in payload:
             with contextlib.suppress(TypeError, ValueError):
-                engine.config.flight.cruise_altitude_ft = int(
-                    payload["cruise_altitude_ft"] or 0
-                )
+                alt_val = int(payload["cruise_altitude_ft"] or 0)
+                if 0 <= alt_val <= 60000:
+                    pending_flight["cruise_altitude_ft"] = alt_val
         if "ifr" in payload:
-            engine.config.flight.ifr = bool(payload["ifr"])
+            pending_flight["ifr"] = bool(payload["ifr"])
         plan = ""
         notes: list[str] = []
         route_loaded = False
         if "route" in payload:
+            dep = pending_flight.get("departure", engine.config.flight.departure)
+            dest = pending_flight.get("destination", engine.config.flight.destination)
+            cruise = pending_flight.get(
+                "cruise_altitude_ft", engine.config.flight.cruise_altitude_ft)
+            prev_flight = {
+                k: getattr(engine.config.flight, k)
+                for k in ("callsign", "aircraft_type", "ifr")
+                if k in pending_flight
+            }
+            for k in prev_flight:
+                setattr(engine.config.flight, k, pending_flight[k])
             try:
                 plan = await asyncio.to_thread(
                     engine.load_route_string,
                     str(payload.get("route") or ""),
-                    engine.config.flight.departure,
-                    engine.config.flight.destination,
-                    engine.config.flight.cruise_altitude_ft,
+                    dep,
+                    dest,
+                    cruise,
                 )
                 notes = list(getattr(engine.route, "notes", ()) or ())
                 route_loaded = True
             except Exception as exc:
+                for k, v in prev_flight.items():
+                    setattr(engine.config.flight, k, v)
                 return {"ok": False, "error": str(exc)}
         if not route_loaded:
+            for key, value in pending_flight.items():
+                setattr(engine.config.flight, key, value)
             await asyncio.to_thread(engine.begin_session)
         from .state import snapshot
         return {"ok": True, "state": snapshot(engine), "plan": plan,

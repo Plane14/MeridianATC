@@ -421,6 +421,8 @@
   "set.autonomous_service_why": "After each leg: engines off, refuel for the next one -- GSX where the stand can ask for it.",
   "set.autonomous_reserve": "Diversion reserve (minutes)",
   "set.autonomous_reserve_why": "Cruise fuel held back for the missed approach and the flight to the alternate, on top of what the leg burns -- as a real dispatch requires.",
+  "set.autonomous_auto_step_climb": "Auto step climbs",
+  "set.autonomous_auto_step_climb_why": "Ask ATC for higher cruise flight levels as fuel burns off and optimum altitude rises, up to the aircraft ceiling.",
   "set.autonomous_weather": "React to the weather",
   "set.autonomous_weather_why": "Anti-ice on in icing, slower in rough air, go around in windshear, hold when the wind is past the limits, and divert when the field stays below minima.",
   "set.autonomous_departure_hold": "Hold departure for a thunderstorm",

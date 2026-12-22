@@ -22,10 +22,12 @@ class OxygenMixin:
         here the pilot is told once if manual flying has put the cabin
         there anyway.
         """
-        cabin = float(getattr(state, "cabin_altitude_ft", 0.0) or 0.0)
-        if not cabin:
+        raw_cabin = getattr(state, "cabin_altitude_ft", None)
+        if raw_cabin is None:
             cabin = float(getattr(state, "pressure_altitude_ft", 0.0)
                           or getattr(state, "altitude_ft", 0.0) or 0.0)
+        else:
+            cabin = float(raw_cabin)
         felt = float(getattr(state, "pilot_felt_altitude_ft", 0.0) or 0.0)
         if max(cabin, felt) < self.OXYGEN_ON_FT:
             return

@@ -199,13 +199,18 @@ def path_steering(lat: float, lon: float, path: list[tuple[float, float]],
                 prog += 1
             if index > prog and haversine_nm(
                     lat, lon, path[index][0], path[index][1]) * 1852.0 \
-                    <= PROGRESS_VERTEX_M:
+                    <= PROGRESS_VERTEX_M and all(
+                        haversine_nm(lat, lon, path[k][0], path[k][1]) * 1852.0
+                        <= PROGRESS_VERTEX_M for k in range(prog + 1, index)):
                 prog = index
-            if prog < len(path) - 2 and haversine_nm(
+            end_seg = len(path) - 2
+            if prog < end_seg and haversine_nm(
                     lat, lon, path[-1][0], path[-1][1]) * 1852.0 \
-                    <= PROGRESS_VERTEX_M:
-                prog = len(path) - 2
-            prog = min(prog, len(path) - 2)
+                    <= PROGRESS_VERTEX_M and all(
+                        haversine_nm(lat, lon, path[k][0], path[k][1]) * 1852.0
+                        <= PROGRESS_VERTEX_M for k in range(prog + 1, end_seg + 1)):
+                prog = end_seg
+            prog = min(prog, end_seg)
         path.progress = prog
         if index != prog:
             index = prog

@@ -482,10 +482,21 @@ class Updater:
         self._cancel.set()
 
     def _download(self, release: Release) -> None:
+        archive: Path | None = None
+        part: Path | None = None
         try:
+            import re
+
             folder = updates_dir()
             folder.mkdir(parents=True, exist_ok=True)
-            archive = folder / (release.asset or "MeridianATC.zip")
+            raw_asset = release.asset or "MeridianATC.zip"
+            asset_name = Path(raw_asset).name
+            if (asset_name != raw_asset
+                    or not re.fullmatch(r"[A-Za-z0-9._-]+\.zip", asset_name)):
+                raise RuntimeError(f"unsafe release asset name: {raw_asset!r}")
+            archive = (folder / asset_name).resolve()
+            if archive.parent != folder.resolve():
+                raise RuntimeError(f"unsafe release asset path: {raw_asset!r}")
             part = archive.with_suffix(archive.suffix + ".part")
             self._fetch_to(release, part)
             if self._cancel.is_set():
@@ -507,24 +518,61 @@ class Updater:
             self._staged = program
             self._set(phase="ready", progress=1.0)
         except Exception as exc:
+            if part is not None:
+                part.unlink(missing_ok=True)
+            if archive is not None:
+                archive.unlink(missing_ok=True)
             log.warning("update download failed: %s", exc, exc_info=True)
             self._set(phase="failed", error=str(exc))
 
     def _fetch_to(self, release: Release, path: Path) -> None:
+        from urllib.parse import urlsplit
+
+        allowed_hosts = ("github.com", "objects.githubusercontent.com")
+
+        def _check_url(raw: str, label: str) -> None:
+            p = urlsplit(raw or "")
+            if (p.scheme.lower() != "https"
+                    or (p.hostname or "").lower() not in allowed_hosts
+                    or "@" in (p.netloc or "")
+                    or p.port not in (None, 443)):
+                raise RuntimeError(f"refusing update {label} untrusted URL: {raw!r}")
+
+        _check_url(release.asset_url, "download from")
+        max_bytes = (release.asset_size + 1024 * 1024
+                     if release.asset_size > 0 else 2 * 1024 * 1024 * 1024)
         request = urllib.request.Request(release.asset_url, headers={
             "User-Agent": USER_AGENT})
         received = 0
         last = 0.0
-        with self._opener(request, timeout=DOWNLOAD_TIMEOUT_S) as response, \
+
+        class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                _check_url(newurl, "redirect to")
+                return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+        opener = (
+            urllib.request.build_opener(_SafeRedirect).open
+            if self._opener is urllib.request.urlopen
+            else self._opener
+        )
+        with opener(request, timeout=DOWNLOAD_TIMEOUT_S) as response, \
                 open(path, "wb") as out:
-            total = int(response.headers.get("Content-Length") or 0) \
-                or release.asset_size
+            final_url = getattr(response, "geturl", lambda: release.asset_url)()
+            _check_url(final_url, "redirect to")
+            try:
+                content_len = int(response.headers.get("Content-Length") or 0)
+            except (TypeError, ValueError):
+                content_len = 0
+            total = content_len or release.asset_size
             while not self._cancel.is_set():
                 chunk = response.read(CHUNK)
                 if not chunk:
                     break
-                out.write(chunk)
                 received += len(chunk)
+                if received > max_bytes:
+                    raise RuntimeError("update download exceeded size limit")
+                out.write(chunk)
                 now = time.monotonic()
                 if now - last > 0.25:
                     last = now
@@ -582,10 +630,16 @@ class Updater:
         return True
 
 
-def _safe_extract(zf: zipfile.ZipFile, target: Path) -> None:
-    """Unpack, refusing any name that would land outside ``target``."""
+def _safe_extract(zf: zipfile.ZipFile, target: Path,
+                  *, max_files: int = 50_000,
+                  max_bytes: int = 4 * 1024 * 1024 * 1024) -> None:
+    """Unpack, refusing any path escaping ``target`` or exceeding limits."""
     root = target.resolve()
-    for member in zf.infolist():
+    members = zf.infolist()
+    if len(members) > max_files:
+        raise RuntimeError(f"release zip has too many entries: {len(members)}")
+    total_written = 0
+    for member in members:
         name = member.filename.replace("\\", "/")
         dest = (root / name).resolve()
         if root != dest and root not in dest.parents:
@@ -595,7 +649,14 @@ def _safe_extract(zf: zipfile.ZipFile, target: Path) -> None:
             continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         with zf.open(member) as src, open(dest, "wb") as out:
-            shutil.copyfileobj(src, out, CHUNK)
+            while True:
+                chunk = src.read(CHUNK)
+                if not chunk:
+                    break
+                total_written += len(chunk)
+                if total_written > max_bytes:
+                    raise RuntimeError("release zip exceeded extraction size limit")
+                out.write(chunk)
 
 
 def cleanup() -> None:

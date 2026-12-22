@@ -315,8 +315,7 @@ class FlightDirector:
             res = adapter.altitude(feet)
             if res is not None:
                 return bool(res)
-        self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
-        return True
+        return self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
 
     def alt_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
@@ -333,8 +332,7 @@ class FlightDirector:
             res = adapter.vertical_speed(fpm)
             if res is not None:
                 return bool(res)
-        self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
-        return True
+        return self.send(b"AP_VS_VAR_SET_ENGLISH", int(round(fpm)))
 
     def vs_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
@@ -390,7 +388,7 @@ class FlightDirector:
         ok = self.send(b"AP_SPD_VAR_SET", int(round(knots)))
         if not ok:
             ok = self.send(b"AP_SPD_VAR_SET_EX1", int(round(knots * 100.0)))
-        return True
+        return ok
 
     def airspeed_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
@@ -791,7 +789,11 @@ class FlightDirector:
             return True
         if self.write("WATER RUDDER HANDLE POSITION", 1.0 if down else 0.0):
             return True
-        if str(getattr(self.sim, "source", "") or "").lower() == "xplane":
+        is_xplane = (
+            str(getattr(self.sim, "source", "") or "").lower() == "xplane"
+            or type(self.sim).__name__ == "XPlaneSource"
+        )
+        if is_xplane:
             return self.send(
                 b"sim/flight_controls/water_rudder_down" if down
                 else b"sim/flight_controls/water_rudder_up",

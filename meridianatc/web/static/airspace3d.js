@@ -789,7 +789,12 @@ const Airspace3D = (() => {
         + ` ${((1 - v.y) / 2 * box.height).toFixed(1)}px) translate(-50%, -100%)`;
     }
     for (const [callsign, label] of labels) {
-      label.hidden = !keep.has(callsign);
+      if (!craft.has(callsign)) {
+        label.remove();
+        labels.delete(callsign);
+      } else {
+        label.hidden = !keep.has(callsign);
+      }
     }
   }
 
@@ -817,6 +822,7 @@ const Airspace3D = (() => {
   function pick(clientX, clientY) {
     if (!ok || !active) return "";
     const box = canvas.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0) return "";
     const pointer = new THREE.Vector2(
       ((clientX - box.left) / box.width) * 2 - 1,
       -((clientY - box.top) / box.height) * 2 + 1);
@@ -853,7 +859,7 @@ const Airspace3D = (() => {
     const north = dx * Math.sin(bearing) + dy * Math.cos(bearing) * stretch;
     const cos = Math.cos(view.lat * RAD);
     return {
-      lat: view.lat - (north * metresPerPixel) / 110540,
+      lat: view.lat + (north * metresPerPixel) / 110540,
       lon: view.lon + (east * metresPerPixel) / (111320 * cos),
     };
   }

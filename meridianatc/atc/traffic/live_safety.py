@@ -94,7 +94,6 @@ class LiveSafetyMixin:
             return
 
         if phase == "taxi" and not flight.arriving:
-            flight.step = 1
             route: list[str] = []
             hold_at = ""
             if self.ground is not None:
@@ -105,6 +104,7 @@ class LiveSafetyMixin:
                                     inbound=False)
                 if not route:
                     return
+            flight.step = 1
             flight.taxi_spoken_at = now
             self._exchange(
                 flight, now, "GND" if "GND" in self.field.stations else "TWR",
@@ -242,12 +242,11 @@ class LiveSafetyMixin:
         traffic manager, which does the same three things.
         """
         hold = self.hold_live
-        on_runway = self._user_on_runway()
         to_run = self._user_on_final()
-        busy = on_runway or (to_run is not None and to_run <= PILOT_FINAL_NM)
         for flight in list(self.flights):
             if flight.done or not flight.observed or flight.source != "live":
                 continue
+            on_runway = self._user_on_runway(flight.runway)
             # Arrivals: one about to land on top of the pilot goes around.
             if (flight.phase == "final" and not flight.on_ground
                     and flight.distance_nm <= LIVE_GO_AROUND_NM
@@ -257,6 +256,7 @@ class LiveSafetyMixin:
                                        and flight.distance_nm > to_run))):
                 self._take_over_for_a_go_around(flight, now)
                 continue
+            busy = on_runway or (to_run is not None and to_run <= PILOT_FINAL_NM)
             if hold is None:
                 continue
             # Departures: kept off the pilot's runway, and held before the
@@ -352,18 +352,19 @@ class LiveSafetyMixin:
         for object_id, ours in list(self._flown_for.items()):
             if object_id in self._parked_since:
                 continue
-            if ours.done or ours.static or ours.parked_at:
-                self._parked_since[object_id] = now
-            elif (ours is None
-                  or (all(f is not ours for f in self.flights)
-                      and all(f is not ours for f in self.statics)
-                      and all(f is not ours for f in self._materialising))):
+            if ours is None or (
+                    all(f is not ours for f in self.flights)
+                    and all(f is not ours for f in self.statics)
+                    and all(f is not ours for f in self._materialising)
+                    and not (ours.done or ours.static or ours.parked_at)):
                 # Ours was dropped before it ever parked -- a field change
                 # or the invented switch took it whole. The suppression
                 # dies with it: held forever, the real aeroplane is
                 # filtered out of this feed for the rest of the session.
                 self._taken_over.discard(object_id)
                 self._flown_for.pop(object_id, None)
+            elif ours.done or ours.static or ours.parked_at:
+                self._parked_since[object_id] = now
         heard = {one.object_id for one in seen
                  if getattr(one, "source", "") == "live"}
         for object_id, since in list(self._parked_since.items()):

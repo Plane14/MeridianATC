@@ -80,9 +80,15 @@ class History:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(str(self.path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        with self._lock:
-            self._conn.executescript(_SCHEMA)
+        try:
+            with self._lock:
+                self._conn.execute("PRAGMA foreign_keys=ON;")
+                self._conn.executescript(_SCHEMA)
+        except Exception:
+            self._conn.close()
+            raise
         self._session_id: int | None = None
+        self._closed = False
 
     def open_session(self, departure: str = "", destination: str = "",
                      callsign: str = "", aircraft: str = "",
@@ -93,6 +99,8 @@ class History:
         flight that ends by the next one beginning still gets an end time.
         """
         with self._lock:
+            if self._closed:
+                return -1
             if self._session_id is not None:
                 self._conn.execute(
                     "UPDATE sessions SET ended_at = ? WHERE id = ? "
@@ -111,6 +119,8 @@ class History:
         """End the open session's row and forget it: later lines belong to
         the next flight, not this one."""
         with self._lock:
+            if self._closed:
+                return
             if self._session_id is not None:
                 self._conn.execute(
                     "UPDATE sessions SET ended_at = ? WHERE id = ?",
@@ -123,6 +133,8 @@ class History:
                session_id: int | None = None) -> None:
         """Append one transcript line to the current (or named) session."""
         with self._lock:
+            if self._closed:
+                return
             sid = session_id if session_id is not None else self._session_id
             if sid is None:
                 return
@@ -138,6 +150,8 @@ class History:
 
     def sessions(self, limit: int = 50, offset: int = 0) -> list[SessionRow]:
         with self._lock:
+            if self._closed:
+                return []
             rows = self._conn.execute(
                 "SELECT * FROM sessions ORDER BY started_at DESC "
                 "LIMIT ? OFFSET ?", (limit, offset)).fetchall()
@@ -149,16 +163,29 @@ class History:
     def transcript(self, session_id: int,
                    limit: int = 500) -> list[TranscriptRow]:
         with self._lock:
+            if self._closed:
+                return []
             rows = self._conn.execute(
                 "SELECT * FROM transcript WHERE session_id = ? "
                 "ORDER BY at LIMIT ?", (session_id, limit)).fetchall()
-        return [TranscriptRow(r["id"], r["session_id"], r["at"], r["who"],
-                              r["station"] or "", r["text"], r["intent"] or "",
-                              json.loads(r["meta"] or "{}"))
-                for r in rows]
+        out: list[TranscriptRow] = []
+        for r in rows:
+            try:
+                meta = json.loads(r["meta"] or "{}")
+                if not isinstance(meta, dict):
+                    meta = {}
+            except (TypeError, ValueError):
+                meta = {}
+            out.append(TranscriptRow(
+                r["id"], r["session_id"], r["at"], r["who"],
+                r["station"] or "", r["text"], r["intent"] or "", meta))
+        return out
 
     def close(self) -> None:
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self._conn.close()
 
 

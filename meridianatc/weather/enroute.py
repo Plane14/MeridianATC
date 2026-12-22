@@ -141,7 +141,8 @@ def xplane_cells(points, altitude_ft: float = 0.0,
     now = time.time() if now is None else now
     fresh = []
     for point in points or ():
-        at = float(getattr(point, "at", now) or now)
+        raw_at = getattr(point, "at", None)
+        at = float(now if raw_at is None else raw_at)
         if now - at > RADR_POINT_AGE_S:
             continue
         precip = float(getattr(point, "precip_ratio", 0.0) or 0.0)
@@ -206,12 +207,15 @@ def metar_convective_cells(raw_reports, now: float | None = None) -> list[Hazard
         if lat is None or lon is None:
             continue
         weather = parse_metar(raw)
-        text = ((weather.present or "") + " " + raw.split(" RMK", 1)[0]).upper()
+        present = (weather.present or "").upper()
+        body = raw.split(" RMK", 1)[0].upper()
+        text = f"{present} {body}"
         explicit = weather.cb or bool(re.search(
             r"(?:^|\s)[-+]?(?:VCTS|TS\w*|GR|SQ|FC)(?:\s|$)|\b(?:FEW|SCT|BKN|OVC|VV)\d{3}CB\b", text))
         if not explicit:
             continue
-        severe = any(token in text for token in ("+TS", "GR", "SQ", "FC"))
+        severe = bool(re.search(
+            r"(?:^|\s)(?:\+TS\w*|[-+]?(?:GR|SQ|FC))(?:\s|$)", present or body))
         station = str(row.get("stationId") or row.get("station")
                         or row.get("site") or row.get("id")
                         or row.get("icaoId")
@@ -234,7 +238,7 @@ def metar_convective_cells(raw_reports, now: float | None = None) -> list[Hazard
 def _rings_from_geometry(value) -> tuple[tuple[float, float], ...]:
     """Decode GeoJSON or compact AWC coordinate geometry to (lat, lon)."""
     if isinstance(value, str):
-        text = value.strip()
+        text = re.sub(r"^\s*SRID\s*=\s*\d+\s*;\s*", "", value.strip(), flags=re.I)
         if not text:
             return ()
         # Domestic SIGMETs have historically carried WKT-ish polygons.  This
@@ -279,25 +283,39 @@ def sigmet_cells(rows, altitude_ft: float = 0.0,
         if hazard not in ("CONV", "CONVECTIVE") and "CONVECTIVE" not in raw \
                 and " TS" not in raw:
             continue
-        now_wall = time.time()
         valid_from = row.get("validTimeFrom")
         valid_to = row.get("validTimeTo")
         try:
             if valid_from is not None \
-                    and now_wall < float(valid_from) - 300.0:
+                    and now < float(valid_from) - 300.0:
                 continue
             if valid_to is not None \
-                    and now_wall > float(valid_to) + 300.0:
+                    and now > float(valid_to) + 300.0:
                 continue
         except (TypeError, ValueError):
             # A service timestamp shape Meridian does not know is not a reason
             # to discard explicit convective geometry.
             pass
-        base = row.get("altitudeLow1", row.get("base"))
-        top = row.get("altitudeHi1", row.get("top"))
-        if altitude_ft and base is not None and top is not None \
-                and (altitude_ft < float(base) - 3000.0
-                     or altitude_ft > float(top) + 3000.0):
+        def _alt_ft(raw_alt):
+            if raw_alt is None:
+                return None
+            try:
+                val = float(raw_alt)
+                return val if math.isfinite(val) else None
+            except (TypeError, ValueError):
+                return None
+
+        raw_base = row.get("altitudeLow1")
+        if raw_base is None:
+            raw_base = row.get("base")
+        raw_top = row.get("altitudeHi1")
+        if raw_top is None:
+            raw_top = row.get("top")
+        base_f = _alt_ft(raw_base)
+        top_f = _alt_ft(raw_top)
+        if altitude_ft is not None and base_f is not None and top_f is not None \
+                and (altitude_ft < base_f - 3000.0
+                     or altitude_ft > top_f + 3000.0):
             continue
         polygon = _rings_from_geometry(row.get("coords") or row.get("geometry")
                                        or row.get("geom"))
@@ -309,7 +327,7 @@ def sigmet_cells(rows, altitude_ft: float = 0.0,
         severity = 0.9 if "SEV" in str(row.get("severity") or row.get("qualifier") or "").upper() else 0.8
         cells.append(HazardCell(
             lat, lon, min(80.0, max(5.0, radius)), severity, "awc-sigmet",
-            "convective SIGMET", float(base or 0.0), float(top or 0.0),
+            "convective SIGMET", base_f or 0.0, top_f or 0.0,
             now, polygon))
     return cells
 

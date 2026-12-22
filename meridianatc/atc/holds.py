@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..navdata.build import bearing_deg, haversine_nm
+from .local_time import sim_epoch
 
 # The hold fix, this far from the field (the IFR plan).
 HOLD_FIX_NM = (15.0, 60.0)
@@ -81,9 +82,12 @@ class Hold:
     number: int = 0               # the place in the sequence, 0 unknown
     entered: bool = False
     asked_off: bool = False
-    issued_at: float = field(default_factory=lambda: time.time())
+    # The sim's clock where it reports one (``local_time.sim_epoch``), so
+    # the EFC a sequence says and the moment it expires on are the same
+    # field time.
+    issued_at: float = field(default_factory=sim_epoch)
     # When the place and the time were last said.
-    said_at: float = field(default_factory=lambda: time.time())
+    said_at: float = field(default_factory=sim_epoch)
     # Published holding turns: L or R; invented holds are standard right turns.
     turn: str = "R"
 

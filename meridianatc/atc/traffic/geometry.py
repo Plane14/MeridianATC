@@ -253,13 +253,15 @@ class GeometryMixin:
         flight.remaining_m = 0.0
         if legs is not None:
             along = getattr(legs[1], "entry_along_m", None)
-            if along is not None and along > INTERSECTION_M:
+            raw_along = getattr(legs[1], "entry_raw_along_m", along)
+            if raw_along is not None and raw_along > INTERSECTION_M:
                 names = layout.names_along(legs[0].nodes)
                 joined_on = getattr(legs[1], "entry_name", "")
                 name = joined_on or (names[-1] if names else "")
                 if name:
                     flight.intersection = name
-                    flight.remaining_m = max(0.0, length_m - along)
+                    flight.remaining_m = max(
+                        0.0, length_m - (along if along is not None else raw_along))
         return legs
 
     def _said_intersection(self, flight: Flight) -> str:

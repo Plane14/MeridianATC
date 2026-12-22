@@ -485,7 +485,8 @@ class DebugToolsMixin:
         old = session.aircraft
         session.aircraft = Aircraft(
             alternatives["en"], old.type_code, old.wake, is_heavy=old.is_heavy,
-            callsigns=alternatives, language=old.language)
+            callsigns=alternatives, language=old.language,
+            wake_every=old.wake_every, on_floats=old.on_floats)
         self.understanding.set_callsign(session.aircraft.variants())
         decision("callsign_heard", was=written, now=heard, was_from=was_from)
         self.emit("info", f"Callsign {heard}, as said on the radio "

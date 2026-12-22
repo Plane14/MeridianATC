@@ -263,17 +263,19 @@ class OnlineNetwork:
         if not self.enabled:
             return
         now = time.monotonic()
-        if self._busy:
-            return
-        if self._fetched_at and now - self._started < self.refresh_s:
-            return
-        self._started = now
-        self._busy = True
+        with self._lock:
+            if self._busy:
+                return
+            if self._fetched_at and now - self._started < self.refresh_s:
+                return
+            self._started = now
+            self._busy = True
         try:
             threading.Thread(target=self._fetch, name="MeridianATC-network",
                              daemon=True).start()
         except RuntimeError:
-            self._busy = False
+            with self._lock:
+                self._busy = False
 
     def refresh(self) -> list[OnlineController]:
         """Fetch now, on this thread. For the command line and the tests."""

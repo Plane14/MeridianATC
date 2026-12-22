@@ -182,6 +182,7 @@ class CabinMixin:
         self._cast.clear()
         self._language = self._spoken_language(language)
         self._held_at = None
+        self._radio_call_at = None
         self._now = None
         self._blocked_since = 0.0
         self._type = session.aircraft.type_code if session else ""
@@ -386,6 +387,10 @@ class CabinMixin:
             waited = max(0.0, time.monotonic() - held)
             for pending in self.state.queue:
                 pending.at += waited
+                if getattr(pending, "expires", 0.0):
+                    pending.expires += waited
+                if getattr(pending, "stale_at", 0.0):
+                    pending.stale_at += waited
             if self.state.levelled_at:
                 self.state.levelled_at += waited
             if self.state.last_chatter:
@@ -507,7 +512,7 @@ class CabinMixin:
                 self._drain()
                 self._send_the_call()
                 self._run_checklists(state, session)
-            elif self.state.queue:
+            elif self._has_queued():
                 self.stop()
             return
 
@@ -527,7 +532,8 @@ class CabinMixin:
         if previous is None:
             return
 
-        self.state.highest_ft = max(self.state.highest_ft, state.altitude_ft)
+        if state.altitude_ft is not None:
+            self.state.highest_ft = max(self.state.highest_ft, state.altitude_ft)
 
         self._watch_ground(previous, state, session)
         self._watch_push(previous, state, session)
@@ -1306,14 +1312,15 @@ class CabinMixin:
         PC's clock is only what is left when neither can say.
         """
         state = self._now
-        lon = float(getattr(state, "longitude", 0.0) or 0.0) \
-            if state is not None else 0.0
-        if not lon and airport is not None:
-            lon = float(getattr(airport, "lon", 0.0) or 0.0)
-        if not lon:
+        lon = getattr(state, "longitude", None) if state is not None else None
+        if lon is None and airport is not None:
+            lon = getattr(airport, "lon", None)
+        if lon is None:
             departure = getattr(self._session, "departure", None)
-            lon = float(getattr(departure, "lon", 0.0) or 0.0)
-        return field_hour(lon) if lon else host_hour()
+            lon = getattr(departure, "lon", None)
+        if lon is None:
+            return host_hour()
+        return field_hour(float(lon))
 
     def _flight(self) -> Flight:
         """What a recording is being chosen for."""

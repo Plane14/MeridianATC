@@ -156,8 +156,14 @@ class Understanding:
                         merged[key] = val
                     elif isinstance(val, (int, float)) and not isinstance(val, bool):
                         num_str = str(int(val)) if float(val).is_integer() else str(val)
-                        fl_str = f"fl{int(val) // 100}" if key == "altitude_ft" and val >= 1000 else ""
-                        if (num_str in low) or (fl_str and fl_str in low):
+                        fl_str = (
+                            f"fl\\s*{int(val) // 100}"
+                            if key == "altitude_ft" and val >= 1000
+                            else ""
+                        )
+                        num_ok = bool(re.search(rf"(?<![\d.]){re.escape(num_str)}(?![\d.])", low))
+                        fl_ok = bool(fl_str and re.search(rf"\b{fl_str}\b", low))
+                        if num_ok or fl_ok:
                             merged[key] = val
                 merged.update(parsed.values)
                 enriched.values = merged
@@ -223,10 +229,12 @@ class Understanding:
             return ""
         started = time.perf_counter()
         try:
-            raw = self.provider.classify(build_prompt(text),
-                                         self.CHECKLIST_SYSTEM)
+            call = getattr(self.provider, "complete", None) or self.provider.classify
+            raw = call(build_prompt(text), self.CHECKLIST_SYSTEM)
         except Exception as exc:
             self.stats.model_failures += 1
+            self._failures += 1
+            self._retry_at = time.monotonic() + min(60.0, 2.0 ** min(self._failures, 6))
             log.warning("AI checklist reading failed (%s)", type(exc).__name__)
             return ""
         finally:

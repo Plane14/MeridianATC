@@ -319,16 +319,21 @@ def _altitude_words(feet, language: str = "en",
         # exactly the same reason.
         level = _digits(int(value / 100), 3)
         return f"niveau {level}" if language == "fr" else f"flight level {level}"
-    thousands, hundreds = divmod(value, 1000)
+    sign = "-" if value < 0 else ""
+    thousands, hundreds = divmod(abs(value), 1000)
     if language == "fr":
         words = f"{thousands} mille" if thousands else ""
         if hundreds:
             words = f"{words} {hundreds}".strip()
-        return f"{words or 'zéro'} pieds"
+        if not words:
+            return "zéro pieds"
+        return f"{'moins ' if sign else ''}{words} pieds"
     words = f"{thousands} thousand" if thousands else ""
     if hundreds:
         words = f"{words} {hundreds}".strip()
-    return f"{words or 'zero'} feet"
+    if not words:
+        return "zero feet"
+    return f"{'minus ' if sign else ''}{words} feet"
 
 
 def _frequency_words(mhz) -> str:

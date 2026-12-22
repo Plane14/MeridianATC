@@ -212,6 +212,8 @@ class XPlaneControls:
     def clear(self):
         self.pending.clear()
         self.autothrottle = None
+        if hasattr(self, "_vs_dial_written"):
+            self._vs_dial_written = None
         self._release_starters()
         self._release_overrides()
 
@@ -589,12 +591,12 @@ class XPlaneControls:
             side = ("control:fuel_selector_left",
                     "control:fuel_selector_right")[index % 2] \
                 if getattr(self.source, "_values", None) is not None else None
-            current = 0
+            current = None
             eng_count = 1
             if getattr(self.source, "_values", None) is not None:
                 with self.source._lock:
-                    if side:
-                        current = int(self.source._values.get(side, 0) or 0)
+                    if side and side in self.source._values:
+                        current = int(self.source._values.get(side) or 0)
                     eng_count = max(1, int(self.source._values.get("engine_count", 1) or 1))
             prefix = (
                 ("sim/fuel/left_fuel_selector_", "sim/fuel/right_fuel_selector_")[index]
@@ -612,7 +614,7 @@ class XPlaneControls:
                 if pos == 6:
                     return self.source._command(prefix + "ctr")
                 return self.source._command(prefix + "lft")
-            if not current:
+            if current == 0:
                 return True
             return self.source._command(prefix + "none" if prefix != "sim/fuel/fuel_selector_" else "sim/fuel/fuel_selector_off")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
@@ -746,7 +748,9 @@ class XPlaneControls:
             # The SimConnect enum (0 off, 1 standby, 2 test, 3 on, 4 alt,
             # 5 ground) onto X-Plane's transponder_mode knob, whose order
             # differs (0 off, 1 stby, 2 on, 3 alt, 4 test, 5 gnd).
-            mode = {0: 0, 1: 1, 2: 4, 3: 2, 4: 3, 5: 5}.get(int(value), 7)
+            mode = {0: 0, 1: 1, 2: 4, 3: 2, 4: 3, 5: 5}.get(int(value))
+            if mode is None:
+                return False
             return self.source._dref(
                 "sim/cockpit2/radios/actuators/transponder_mode", mode)
         if name == "FLAPS HANDLE INDEX":
@@ -890,7 +894,8 @@ class XPlaneControls:
             if not -16384 <= value <= 16384:
                 return False
             with source._lock:
-                limit = source._values.get("steer_deg") or 60.0
+                raw_limit = source._values.get("steer_deg")
+                limit = 60.0 if raw_limit is None else float(raw_limit)
             degrees = max(-1.0, min(1.0, value / 16383.0)) * max(0.0, min(75.0, limit))
             self._latch_override("override_wheel_steer")
             source._dref("sim/cockpit2/controls/nosewheel_steer_on", 1)
@@ -1065,11 +1070,14 @@ class XPlaneControls:
             # own degree steps, not an arbitrary angle: the nearest step
             # to what was asked for is what it gets.
             with source._lock:
-                angles = [source._values.get(f"bank_angle{i}", 0)
-                          for i in range(6)]
-            angles = [a for a in angles if a > 0] or [5, 10, 15, 20, 25, 30]
-            mode = min(range(len(angles)),
-                       key=lambda i: abs(angles[i] - value)) + 1
+                indexed = [
+                    (i + 1, source._values.get(f"bank_angle{i}", 0))
+                    for i in range(6)
+                ]
+            candidates = [(m, a) for m, a in indexed if a > 0]
+            if not candidates:
+                candidates = list(enumerate((5, 10, 15, 20, 25, 30), start=1))
+            mode = min(candidates, key=lambda pair: abs(pair[1] - value))[0]
             return source._dref(AP + "bank_angle_mode", mode)
         if name in SWITCHES:
             return value in (0, 1) and source.set_variable(SWITCHES[name], value)

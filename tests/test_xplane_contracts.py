@@ -28,6 +28,8 @@ def test_xpground_scan_index_accepts_float_elev_and_7char_id_and_json_stamp(tmp_
     block = _parse_block(apt.read_text(encoding="utf-8"))
     # 1204 ils must not relabel a taxiway segment as a runway.
     assert block.edges[0][3] == "B"
+    # ...but its active zone is kept: the segment sits in 09's ILS area.
+    assert block.zones[0] == [("ils", frozenset({"09"}))]
     ground = XPlaneGround(root=tmp_path)
     idx1 = ground._index_for(apt)
     # Cached stamp roundtrips as JSON list so cache stays valid on next instance.

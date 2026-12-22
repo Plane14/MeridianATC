@@ -377,10 +377,11 @@ def start_engines(director, state=None) -> bool:
             n2_value = float(n2) if n2 is not None else None
         except (TypeError, ValueError):
             n2_value = None
-        if n2_value is not None and 0.0 < n2_value <= 1.5:
+        if alias is None and n2_value is not None and 0.0 < n2_value <= 1.5:
             # Some X-Plane turbine arrays answer 0..1 while the checklist
-            # speaks in per-cent. Values this small cannot affect the 12%
-            # decision either way, so normalising the fallback is harmless.
+            # speaks in per-cent. Only scale the stock fallback -- the
+            # plugin's con_n2_* alias is already in percent, so 0.6% during
+            # light-off must not be promoted to 60% ("running").
             n2_value *= 100.0
         running = bool(combustion) or (n2_value is not None and n2_value >= 55.0)
         return n2_value, running

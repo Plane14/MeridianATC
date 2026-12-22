@@ -394,7 +394,9 @@ class DispatchMixin:
         heard = str(parsed.get("atis_letter") or "").strip().upper()
         if not heard or self.atis is None:
             return ""
-        if station.position in ("APP", "DEP", "CTR"):
+        if station.position == "DEP":
+            field = session.departure
+        elif station.position in ("APP", "CTR"):
             field = session.destination
         else:
             field = self.navdb.airport(station.ident)

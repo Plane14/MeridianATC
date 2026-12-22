@@ -567,7 +567,9 @@ class XPNativeTraffic(XPlaneTraffic):
             # sync with a KeyError and drew no traffic at all.
             by_id = {}
             for position in positions:
-                by_id.setdefault(position["callsign"], position)
+                raw_cs = str(position.get("callsign") or "").strip().upper()
+                if raw_cs:
+                    by_id.setdefault(raw_cs, position)
             for slot, ident, tcode, _op, _pos in roster:
                 position = by_id.get(ident)
                 if position is None or position.get("_slot") is None:

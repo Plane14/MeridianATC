@@ -30,6 +30,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import re
 import threading
 from pathlib import Path
@@ -115,7 +116,8 @@ def _scan_index(path: Path) -> dict[str, tuple[int, int]]:
     with open(path, "rb") as handle:
         offset = handle.tell()
         for raw in handle:
-            if raw.startswith(b"1 ") or raw == b"1\n" or raw == b"1\r\n":
+            if (raw.startswith((b"1 ", b"16 ", b"17 "))
+                    or raw in (b"1\n", b"1\r\n", b"16\n", b"16\r\n", b"17\n", b"17\r\n")):
                 fields = raw.split(None, 5)
                 if len(fields) >= 5 and 3 <= len(fields[4]) <= 7:
                     try:
@@ -173,6 +175,11 @@ class _AirportBlock:
         # id -> (lat, lon); edges -> (a_id, b_id, taxiway-name-or-"runway")
         self.nodes: dict[int, tuple[float, float]] = {}
         self.edges: list[tuple[int, int, bool, str]] = []
+        # edge index -> [("arrival"|"departure"|"ils", runway ends)], from
+        # the 1204 rows that follow a 1202: the segment sits inside that
+        # runway's active zone -- its entries and exits, or an ILS
+        # critical area.
+        self.zones: dict[int, list[tuple[str, frozenset]]] = {}
         self.roads: list[tuple[int, int]] = []
         # (lat, lon, heading, kind, aircraft, name)
         self.stands: list[tuple[float, float, float, str, str, str]] = []
@@ -202,9 +209,9 @@ class _AirportBlock:
 def _parse_block(text: str) -> _AirportBlock:
     """The taxi network of one airport's apt.dat block.
 
-    A 1204 after a 1202 says that segment is inside a runway's zone --
-    for routing it is runway pavement, not taxiway. A 1206 is a service
-    road; a 1301 only describes the stand before it.
+    A 1204 after a 1202 records that segment's runway active zone
+    (arrival/departure/ils) without relabelling a taxiway as pavement.
+    A 1206 is a service road; a 1301 only describes the stand before it.
     """
     block = _AirportBlock()
     datum: dict[str, float] = {}
@@ -246,14 +253,23 @@ def _parse_block(text: str) -> _AirportBlock:
                     # Barajas's C5 "Charlie" the same way.
                     name = " ".join(fields[5:])
                 else:
+                    last_edge = -1
                     continue
                 block.edges.append((int(fields[1]), int(fields[2]),
                                     fields[3].lower() == "twoway", name))
                 last_edge = len(block.edges) - 1
-            elif code == "1204" and last_edge >= 0 \
-                    and len(fields) >= 2 and fields[1].lower() == "runway":
-                a, b, _two, _name = block.edges[last_edge]
-                block.edges[last_edge] = (a, b, _two, "runway")
+            elif code == "1204" and last_edge >= 0:
+                # <arrival|departure|ils> <runway ends, comma-separated,
+                # up to four>: the edge above is inside that runway's
+                # active zone. Several rows may follow one 1202.
+                kind = fields[1].lower() if len(fields) > 1 else ""
+                runways = frozenset(
+                    end.strip().upper()
+                    for token in fields[2:]
+                    for end in token.split(",") if end.strip())
+                if kind in ("arrival", "departure", "ils") and runways:
+                    block.zones.setdefault(last_edge, []).append(
+                        (kind, runways))
             elif code == "1206" and len(fields) >= 3:
                 block.roads.append((int(fields[1]), int(fields[2])))
             elif code == "100" and len(fields) >= 20:
@@ -364,7 +380,12 @@ def _parse_block(text: str) -> _AirportBlock:
             elif code == "1301" and block.stands and len(fields) >= 3:
                 size_code = fields[1].upper()
                 op_type = fields[2].lower()
-                airlines = tuple(a.upper() for a in fields[3:] if a)
+                # Airline ICAO codes, space- or pipe-separated depending
+                # on the exporter.
+                airlines = tuple(
+                    code.upper()
+                    for token in fields[3:]
+                    for code in token.split("|") if code.strip())
                 block.stand_meta[len(block.stands) - 1] = (size_code, op_type, airlines)
             elif code in ("1", "99") and block.nodes:
                 break
@@ -484,19 +505,37 @@ class XPlaneGround:
                     cached = json.loads(disk.read_text("utf-8"))
                     if cached.get("stamp") == stamp and \
                             isinstance(cached.get("airports"), dict):
-                        index = {key.upper(): tuple(pair)
-                                 for key, pair in cached["airports"].items()}
+                        parsed_index: dict[str, tuple[int, int]] = {}
+                        valid = True
+                        for key, pair in cached["airports"].items():
+                            if (isinstance(key, str)
+                                    and isinstance(pair, (list, tuple))
+                                    and len(pair) == 2
+                                    and isinstance(pair[0], int)
+                                    and not isinstance(pair[0], bool)
+                                    and isinstance(pair[1], int)
+                                    and not isinstance(pair[1], bool)
+                                    and 0 <= pair[0] <= pair[1]):
+                                parsed_index[key.upper()] = (pair[0], pair[1])
+                            else:
+                                valid = False
+                                break
+                        if valid:
+                            index = parsed_index
                 except (OSError, ValueError, TypeError, AttributeError):
                     pass
                 if not index:
                     index = _scan_index(path)
                     try:
                         disk.parent.mkdir(parents=True, exist_ok=True)
-                        disk.write_text(json.dumps(
+                        tmp = disk.with_name(
+                            f".{disk.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+                        tmp.write_text(json.dumps(
                             {"stamp": stamp,
                              "airports": {key: list(pair)
                                           for key, pair in index.items()}}),
                             "utf-8")
+                        os.replace(tmp, disk)
                     except OSError:
                         pass
             except OSError:
@@ -651,6 +690,22 @@ class XPlaneGround:
         layout.stand_meta = dict(block.stand_meta)
         layout.helipads = list(block.helipads)
         layout.metadata = dict(block.metadata)
+        # The 1204 rows, rekeyed from apt.dat edge indexes onto the
+        # layout's node pairs: an edge is in a zone whatever direction
+        # it is driven, so the frozenset is the direction-agnostic key.
+        zones: dict[frozenset, list[tuple[str, frozenset]]] = {}
+        for edge_index, zone_rows in block.zones.items():
+            if edge_index >= len(block.edges):
+                continue
+            a_id, b_id = block.edges[edge_index][0], block.edges[edge_index][1]
+            if a_id not in index or b_id not in index:
+                continue
+            edge_key = frozenset((("p", index[a_id]), ("p", index[b_id])))
+            existing_zones = zones.setdefault(edge_key, [])
+            for row in zone_rows:
+                if row not in existing_zones:
+                    existing_zones.append(row)
+        layout.active_zones = zones
         # apt.dat's ``runway`` segments are not just the pavement: they are
         # the whole runway environment, each holding position linked to the
         # centreline by one. On the pavement is what the planner's

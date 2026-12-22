@@ -458,40 +458,42 @@ class CrossingWatch:
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
 
+        hold_key = (ident, strip)
         # Off the strip again. Only the far side spends the crossing: an
         # aircraft that comes back off the side it entered from still has
         # that runway ahead and must hold short of it again.
         if was_pending and not on_pending:
-            approached = self._approach_side.get(strip, 0)
+            approached = self._approach_side.get(hold_key, 0)
             now_side = self._side_of_runway(ident, strip, state)
             if approached and now_side and approached != now_side:
                 crossed = session.spend_crossing()
-                self._approach_side.pop(strip, None)
+                self._approach_side.pop(hold_key, None)
                 decision("runway_crossing", airport=ident, event="vacated",
                          runway=crossed)
             else:
                 returned = session.abort_crossing()
                 if now_side:
-                    self._approach_side[strip] = now_side
+                    self._approach_side[hold_key] = now_side
                 decision("runway_crossing", airport=ident, event="returned",
                          runway=returned)
             pending = session.pending_crossing()
             if not pending:
                 return None
             strip = self.navdb.runway_strip(ident, pending)
+            hold_key = (ident, strip)
             on_pending = bool(under) and \
                 self.navdb.runway_strip(ident, under) == strip
 
         if not on_pending:
             side = self._side_of_runway(ident, strip, state)
             if side:
-                self._approach_side[strip] = side
+                self._approach_side[hold_key] = side
 
         # On the runway without a crossing clearance, granted or spent --
         # the same call the surface watch makes for a line-up, with the
         # alignment test it cannot make for a crossing.
         if on_pending and not session.crossing_granted:
-            key = f"incursion:cross:{strip}"
+            key = f"incursion:cross:{ident}:{strip}"
             if session.advise_once(key):
                 decision("runway_crossing", airport=ident,
                          event="incursion", runway=under)
@@ -509,13 +511,13 @@ class CrossingWatch:
         # Held short of it, or still on the way: issue hold-short once on
         # arrival at the bars, then wait quietly until the runway clears
         # (never nagging readback-required hold-short every 60 seconds).
-        remind = strip not in self._held
+        remind = hold_key not in self._held
         reply = self.brain.crossing_clearance(
             session, station, p, state, remind=remind)
         if reply is not None and not session.crossing_granted:
-            self._held[strip] = time.monotonic()
+            self._held[hold_key] = time.monotonic()
         elif session.crossing_granted:
-            self._held.pop(strip, None)
+            self._held.pop(hold_key, None)
         return reply
 
     # A runway strip is not just the paved rectangle: its end zone reaches
@@ -988,7 +990,7 @@ class DeviationAssistWatch:
                     or (delta < 0.0 and vs <= -100.0)
                 if not closing:
                     out.append("altitude")
-        if session.assigned_heading:
+        if session.assigned_heading is not None:
             heading = self._magnetic(state)
             error = (session.assigned_heading - heading
                      + 540.0) % 360.0 - 180.0
@@ -1018,9 +1020,12 @@ class DeviationAssistWatch:
         leaves the magnetic at zero, and comparing an assigned heading with
         a true one deviates by the variation itself.
         """
-        heading = float(getattr(state, "heading_magnetic", 0.0) or 0.0)
-        if heading or not getattr(state, "has_position", False):
-            return heading
+        raw = getattr(state, "heading_magnetic", None)
+        if raw is not None and not (isinstance(raw, float) and raw == 0.0
+                                    and "heading_magnetic" in getattr(state, "unavailable", ())):
+            return float(raw)
+        if not getattr(state, "has_position", False):
+            return float(raw or 0.0)
         from ..navdata.magvar import to_magnetic, variation
         true = float(getattr(state, "heading_true", 0.0) or 0.0)
         return to_magnetic(true, variation(state.latitude, state.longitude))

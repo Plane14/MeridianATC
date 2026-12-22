@@ -107,14 +107,7 @@ class RadarDepartureMixin:
             # FO has already cleared its own executive state before saying
             # it; clearing it here as well keeps a typed/user report from
             # leaving the old deviation steering in charge.
-            session.deviating = ""
-            session.weather_deviation_side = ""
-            session.weather_deviation_degrees = 0
-            session.weather_deviation_miles_nm = 0
-            session.weather_deviation_rejoin = ""
-            session.weather_deviation_at = 0.0
-            session.weather_deviation_course = -1.0
-            session.weather_deviation_urgent = False
+            session.clear_weather_deviation()
             return Reply(p.roger(session.aircraft), station)
 
         if parsed.intent in (Intent.REQUEST_DEVIATION, Intent.REPORT_DEVIATION) \
@@ -173,8 +166,12 @@ class RadarDepartureMixin:
             # A centre's step climb. Departure and approach climb their
             # flights on a plan of their own and are left as they were.
             blocking = None
+            limit_nm = float(getattr(self, "STEP_CLIMB_TRAFFIC_NM", 10.0))
             if station.position == "CTR":
-                blocking = self._climb_blocked_by(state, target)
+                if hasattr(self, "_climb_block_info"):
+                    blocking, limit_nm = self._climb_block_info(state, target)
+                else:
+                    blocking = self._climb_blocked_by(state, target)
                 decision("enroute_step_climb", station=station.callsign,
                          event="step climb granted" if blocking is None
                          else "step climb refused",
@@ -185,19 +182,30 @@ class RadarDepartureMixin:
                                  if blocking is None else
                                  f"to {int(target)} ft, {blocking.written} at "
                                  f"{int(blocking.altitude_ft)} ft inside "
-                                 f"{self.STEP_CLIMB_TRAFFIC_NM:g} nm"))
+                                 f"{limit_nm:g} nm"))
+            station_apt = self.navdb.airport(station.ident)
+            from ...navdata.db import transition_altitude
+            ta = self._transition_altitude(station_apt) if station_apt is not None else transition_altitude(station.ident)
             if blocking is not None:
                 current = float(getattr(state, "altitude_ft", 0.0) or 0.0)
                 return Reply(p.unable_climb_traffic(
                     aircraft, target, round(current / 100.0) * 100.0,
-                    transition_altitude=self._transition_altitude(
-                        self.navdb.airport(station.ident))), station)
-            text = p.climb_maintain(aircraft, target,
-                                    transition_altitude=self._transition_altitude(
-                                        self.navdb.airport(station.ident)))
+                    transition_altitude=ta), station)
+            rounded = int(round(target / 100.0) * 100)
+            if station.position == "CTR" and rounded > float(session.cruise_altitude_ft or 0.0):
+                from ..perftable import clamp_cruise_altitude
+                max_ft = clamp_cruise_altitude(
+                    rounded,
+                    type_code=session.aircraft.type_code,
+                    profile=session.profile,
+                    wake=session.aircraft.wake,
+                )
+                if max_ft and rounded <= max_ft:
+                    session.cruise_altitude_ft = float(rounded)
+            text = p.climb_maintain(aircraft, target, transition_altitude=ta)
             instruction = session.remember(
                 Instruction("altitude", station_key(station), text,
-                            {"altitude_ft": int(round(target / 100.0) * 100)})
+                            {"altitude_ft": rounded})
             )
             return Reply(text, station, instruction=instruction)
 
@@ -719,7 +727,11 @@ class RadarDepartureMixin:
             return Reply(p.roger(aircraft), station)
 
         session.arrival_runway = runway
+        session.field_in_sight = True
         session.phase = Phase.APPROACH
+        from ..arrival import CLEARED_APPROACH_KEY
+        session.advise_once(CLEARED_APPROACH_KEY)
+        session.advise_once("arrival:expect_approach")
         clearance = p.cleared_visual_approach(
             aircraft, runway, destination.spoken if destination else ""
         )
@@ -734,6 +746,7 @@ class RadarDepartureMixin:
         if tower and tower.mhz:
             values["frequency"] = tower.mhz
             values["station"] = self._station_name(tower, p, short=True)
+            session.advise_once("handoff:tower")
         instruction = session.remember(
             Instruction("visual_approach", station_key(station), text, values)
         )

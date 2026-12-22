@@ -501,6 +501,8 @@ class LiveRoster:
     def _forget(self, hex_: str) -> None:
         self.history.pop(hex_, None)
         self.flights.pop(hex_, None)
+        self.routes.pop(hex_, None)
+        self._implausible.pop(hex_, None)
         self._held.pop(hex_, None)
         self._behind.pop(hex_, None)
 
@@ -527,7 +529,7 @@ class LiveRoster:
             if last.gs > 0 and dt > 0:
                 lat, lon = project(lat, lon, last.track, last.gs * dt / 3600.0)
             alt = (elevation if last.on_ground or last.alt is None
-                   else last.alt + last.vs * dt / 60.0)
+                   else max(elevation, last.alt + last.vs * dt / 60.0))
             # Carried as far as it can be, the aeroplane no longer moves:
             # reporting the last speed with the pinned position was a strip
             # saying one thing and a picture doing another for half a minute.
@@ -614,6 +616,7 @@ class LiveRoster:
         if landed is None or now - landed < LANDED_GONE_S:
             return False
         self.carried.pop(one.hex, None)
+        self._landed_at.pop(one.hex, None)
         return True
 
 

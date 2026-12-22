@@ -130,14 +130,10 @@ class AutonomousEmergenciesMixin:
                 (getattr(self, "_engines_since", 0.0) or now) \
                 if engines_out else 0.0
             count = int(getattr(state, "engine_count", 0) or 0)
-            if engines_out \
-                    and now - self._engines_since \
-                    < self.ENGINES_PERSIST_S:
-                return
-            if engines_out and engines_out >= max(count, engines_seen):
-                self._declare_emergency("engine", state, mayday=True)
-                return
-            if engines_out > 0:
+            if engines_out and now - self._engines_since >= self.ENGINES_PERSIST_S:
+                if engines_out >= max(count, engines_seen):
+                    self._declare_emergency("engine", state, mayday=True)
+                    return
                 self._declare_emergency("engine-out", state, mayday=False)
                 return
 

@@ -711,7 +711,7 @@ class EnginesMixin:
         source = str(getattr(state, "source", "") or "").lower()
         if source and source != "xplane":
             return
-        if getattr(state, "engine_count", 0) <= 0:
+        if (getattr(state, "engine_count", 0) or 0) <= 0:
             return
         if float(getattr(state, "fuel_total_gal", 0.0) or 0.0) <= 0.0:
             return

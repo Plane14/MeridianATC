@@ -7197,7 +7197,7 @@ def test_an_unconfirmed_dial_still_lets_the_call_go():
     flight, state, dialled, kinds = _radio_flight()
     now = _time.monotonic()
     flight._comms_settled = False
-    flight._dialled_at = now - 45.0           # dialled, never confirmed
+    flight._com_dialled_at = now - 45.0       # dialled, never confirmed
     flight._work_the_frequency = Mock(return_value=False)
     flight._answer_the_queries = Mock()
     flight._manage_comms(state, now)
@@ -7931,10 +7931,9 @@ def test_enroute_descent_does_not_hop_between_neighbouring_approaches():
 
 
 def test_weight_based_step_climb_is_pilot_requested_and_capped_by_cruise():
-    """A jet does not get a higher level merely because time passed. Once
-    level at an enroute clearance, the FO waits for real weight to burn
-    off, then asks the centre for the next valid level -- never above the
-    filed/approved cruise."""
+    """With auto-step disabled, a jet still requests weight-based climbs
+    only up to the filed/approved cruise and outside the projected TOD
+    margin (auto-step above filed cruise is covered in test_step_climb.py)."""
     from meridianatc.atc.autonomous._shared import AutonomousPhase, AutonomousState
     from meridianatc.atc.autonomous.core import AutonomousFlight
     from meridianatc.atc.phraseology import Aircraft
@@ -7950,10 +7949,11 @@ def test_weight_based_step_climb_is_pilot_requested_and_capped_by_cruise():
     session.assigned_altitude_ft = 31000
     session.current_station = station
     session.establish(station)
-    session.destination = SimpleNamespace(lat=40.0, lon=-3.0)
+    session.destination = SimpleNamespace(lat=40.0, lon=-3.0, elevation_ft=0.0)
     fo.session = session
     fo.state = AutonomousState(phase=AutonomousPhase.CRUISE)
     fo._manage_radio = True
+    fo._auto_step_climb = False
     fo._aircraft_class = "airliner"
     fo.brain = SimpleNamespace(
         _valid_level=lambda feet, state, airport, upward: feet)
@@ -7963,7 +7963,7 @@ def test_weight_based_step_climb_is_pilot_requested_and_capped_by_cruise():
         altitude_ft=31000.0, vertical_speed_fpm=0.0,
         total_weight_lb=100000.0, max_gross_weight_lb=120000.0,
         service_ceiling_ft=41000.0, design_cruise_alt_ft=39000.0,
-        has_position=True, distance_to=lambda lat, lon: 140.0)
+        has_position=True, distance_to=lambda lat, lon: 250.0)
     fo._manage_step_climb(state, 100.0)
     assert calls == []
     state.total_weight_lb = 96500.0

@@ -55,7 +55,7 @@ class CircuitControlMixin:
                  or float(state.altitude_ft or 0.0) - elevation)
         if above > self.PATTERN_FINAL_BELOW_AGL_FT:
             return False
-        final = final_for(self.navdb, airport.ident, runway)
+        final = final_for(self.navdb, airport.ident, runway) if airport is not None else None
         if final is None:
             # No threshold to measure from: the old radius, still with the
             # height and the descent.
@@ -644,7 +644,7 @@ class CircuitControlMixin:
         if state is not None and getattr(state, "has_position", False)                 and airport is not None:
             from ..flying import glide_altitude
             distance = self._distance_to(state, airport)
-            final = final_for(self.navdb, airport.ident, runway)
+            final = final_for(self.navdb, airport.ident, runway) if airport is not None else None
             final_distance = (final.distance(state) if final is not None
                               else distance)
             elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
@@ -712,7 +712,7 @@ class CircuitControlMixin:
         # Judge the clearance range from the threshold, not the airport
         # reference point: LOWS measured a 9.5 NM final as more than ten
         # miles from the airport centre and repeated "continue approach".
-        final = final_for(self.navdb, airport.ident, runway)
+        final = final_for(self.navdb, airport.ident, runway) if airport is not None else None
         if final is not None and state is not None \
                 and getattr(state, "has_position", False):
             threshold_nm = final.distance(state)

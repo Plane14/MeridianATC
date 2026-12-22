@@ -266,7 +266,8 @@ class KinematicsMixin:
             steer = path_steering(
                 flight.latitude, flight.longitude,
                 bare + bare[:4] if len(bare) > 1 else bare) if bare else None
-            target.heading = (steer or {}).get("heading") or heading
+            steer_hdg = (steer or {}).get("heading")
+            target.heading = heading if steer_hdg is None else steer_hdg
             target.altitude_ft = flight.missed_hold_alt_ft
             target.speed_kt = ias_to_tas(performance.climb_kt * 0.9,
                                          flight.altitude_ft)

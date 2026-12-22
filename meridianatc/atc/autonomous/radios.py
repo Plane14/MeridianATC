@@ -206,8 +206,9 @@ class RadiosMixin:
         handed = self._handoff_claim(session, handed)
         self._comms_settled = self._work_the_frequency(
             state, session, handed, now)
+        dialled_at = float(getattr(self, "_com_dialled_at", 0.0) or 0.0)
         if not self._comms_settled \
-                and now - getattr(self, "_com_dialled_at", 0.0) > 30.0:
+                and dialled_at > 0.0 and now - dialled_at > 30.0:
             # A radio that never confirms the dial still carried the
             # write -- keyed anyway after half a minute, or a model
             # that ignores COM writes wedges every call it owns.

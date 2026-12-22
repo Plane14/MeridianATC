@@ -23,9 +23,12 @@ def _host_ok(host: str) -> bool:
     name; a stranger's domain pointed at loopback is what DNS rebinding
     is, so any other name is refused.
     """
-    name = _host_name(host)
-    if not name:
+    raw = (host or "").strip()
+    if not raw:
         return True                        # HTTP/1.0 carries no Host
+    name = _host_name(raw)
+    if not name:
+        return False
     try:
         ipaddress.ip_address(name)
         return True
@@ -34,15 +37,28 @@ def _host_ok(host: str) -> bool:
     return name in _LOCAL_HOSTS or name == socket.gethostname().lower()
 
 
+def _host_port(host: str) -> int | None:
+    raw = (host or "").strip()
+    if not raw:
+        return None
+    try:
+        return urlsplit(f"http://{raw}").port
+    except ValueError:
+        return None
+
+
 def _origin_ok(origin: str, host: str = "") -> bool:
     """Whether the page a request came from is one that may call the API."""
     if origin == "null":
         # Opaque origins: a file:// page, the simulator's own panel frames.
         # Any website can produce one too, through a sandboxed iframe or a
         # data: URL, so it is only trusted pointed at this machine itself.
-        name = _host_name(host)
-        if not name:
+        raw_host = (host or "").strip()
+        if not raw_host:
             return True
+        name = _host_name(raw_host)
+        if not name:
+            return False
         try:
             return ipaddress.ip_address(name).is_loopback
         except ValueError:
@@ -54,10 +70,13 @@ def _origin_ok(origin: str, host: str = "") -> bool:
         return False
     name = (parts.hostname or "").lower()
     if name in _LOCAL_HOSTS:
-        return True
+        if not (host or "").strip():
+            return True
+        hp = _host_port(host)
+        return hp is None or parts.port == hp
     # A page this server itself served comes back with the request's own
     # host -- that is how the panel works over the LAN (--host 0.0.0.0).
-    return bool(host) and name == _host_name(host)
+    return bool(host) and (parts.netloc.lower() == host.lower())
 
 
 def _same_machine(scope) -> bool:

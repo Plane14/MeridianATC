@@ -13,10 +13,13 @@ import re
 REPLACEMENT = "[REDACTED]"
 
 _AUTH_HEADER = re.compile(
-    r"\b(authorization\s*[:=]\s*(?:bearer|token)\s+)[^\s,;\"']+",
+    r"([\"']?\bauthorization[\"']?\s*[:=]\s*[\"']?(?:bearer|basic|token)\s+)[^\s,;\"']+",
     re.IGNORECASE)
 _CREDENTIAL_FIELD = re.compile(
-    r"([\"']?(?:api[_-]?key|access[_-]?token|secret|password)[\"']?"
+    r"([\"']?[A-Za-z0-9_.-]*(?:api[_-]?key|deepgram[_-]?key|openai[_-]?key|"
+    r"anthropic[_-]?key|groq[_-]?key|deepseek[_-]?key|secret[_-]?key|"
+    r"access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|"
+    r"session[_-]?token|private[_-]?key|secret|password|credential|x-api-key)[\"']?"
     r"\s*[:=]\s*[\"']?)([^\"'\s,\r\n]+)([\"']?)",
     re.IGNORECASE)
 _PROVIDER_KEY = re.compile(r"\b(?:sk-or-v1-|sk-|gsk-)[A-Za-z0-9_-]{12,}\b")
@@ -43,12 +46,22 @@ def _scrub(obj):
 
 
 class RedactingFilter(logging.Filter):
-    """Applies :func:`redact` to a record's message and arguments."""
+    """Applies :func:`redact` to a record's formatted message and args."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        if record.args:
-            record.args = _scrub(record.args)
-            record.msg = _scrub(record.msg)
-        else:
-            record.msg = _scrub(record.msg)
+        try:
+            rendered = record.getMessage()
+            redacted = redact(rendered)
+            if redacted != rendered:
+                record.msg = redacted
+                record.args = None
+        except Exception:
+            if record.args:
+                record.args = _scrub(record.args)
+            elif isinstance(record.msg, str):
+                record.msg = redact(record.msg)
+        if record.exc_text:
+            record.exc_text = redact(record.exc_text)
+        if record.stack_info:
+            record.stack_info = redact(record.stack_info)
         return True

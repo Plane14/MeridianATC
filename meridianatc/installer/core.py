@@ -93,14 +93,24 @@ class Payload:
         if not exe:
             raise InstallError("err.payload", f"{self.path.name} has no {EXECUTABLE}")
         self.prefix = exe[0][: -len(EXECUTABLE)]
+        from pathlib import PureWindowsPath
+
+        max_files = 50000
+        max_total_bytes = 8 * 1024 * 1024 * 1024
+        total_bytes = 0
         self.members = []
         for info in self._zip.infolist():
             name = info.filename.replace("\\", "/")
             if not name.startswith(self.prefix) or name.endswith("/"):
                 continue
             rel = name[len(self.prefix):]
-            if not rel or ".." in rel.split("/") or rel.startswith("/"):
+            if (not rel or ".." in rel.split("/") or rel.startswith("/")
+                    or ":" in rel or any(ord(ch) < 32 for ch in rel)
+                    or PureWindowsPath(rel).drive):
                 continue
+            total_bytes += max(0, int(info.file_size))
+            if len(self.members) >= max_files or total_bytes > max_total_bytes:
+                raise InstallError("err.payload", "payload exceeds safety limits")
             self.members.append((info, rel))
 
     @property
@@ -449,7 +459,12 @@ def install(payload: Payload, target: Path, options: Options,
         raise InstallError("err.folder", str(exc)) from exc
 
     old = target / "_internal"
-    aside = target / f"_internal.old-{int(time.time())}"
+    stamp = int(time.time())
+    aside = target / f"_internal.old-{stamp}"
+    seq = 1
+    while aside.exists():
+        aside = target / f"_internal.old-{stamp}-{seq}"
+        seq += 1
     moved = False
     if old.is_dir():
         try:
@@ -460,9 +475,12 @@ def install(payload: Payload, target: Path, options: Options,
 
     total = payload.size
     done = 0
+    target_resolved = target.resolve()
     try:
         for info, rel in payload.members:
             dest = target.joinpath(*rel.split("/"))
+            if target_resolved not in dest.resolve().parents:
+                raise InstallError("err.payload", f"unsafe payload path: {rel}")
             if (rel.startswith("data/navdata/") and dest.name in PILOT_FILES
                     and dest.exists()):
                 done += info.file_size
@@ -591,16 +609,24 @@ def write_settings(target: Path, check: bool, language: str = "") -> None:
     which keeps the pilot's comments and order; no file at all when both are
     the defaults.
     """
+    import re
+
+    clean_lang = ""
+    if language:
+        candidate = str(language).strip()
+        if re.fullmatch(r"[A-Za-z-]{2,12}", candidate):
+            clean_lang = candidate
     config = target / "config.yaml"
     if not config.exists():
         lines = []
-        if language:
-            lines.append(f"  language: {language}")
+        if clean_lang:
+            lines.append(f"  language: {clean_lang}")
         if not check:
             lines.append("  check_updates: false")
         if lines:
             config.write_text("ui:\n" + "\n".join(lines) + "\n", encoding="utf-8")
         return
+    language = clean_lang
     from ruamel.yaml import YAML
     from ruamel.yaml.comments import CommentedMap
 
@@ -739,7 +765,7 @@ PROGRAM_ITEMS = ("_internal", "MeridianATC.exe", "MeridianATC-console.exe",
                  ".write-test", PANEL_FOLDER, PANEL_LIST,
                  "xplane-plugin", XPLANE_LIST, "XPLANE-README.md")
 PILOT_ITEMS = ("data", "logs", "airports", "announcements", "checklists",
-               "config.yaml", "config.local.yaml")
+               "config.yaml", "config.local.yaml", "secrets.dat", "history.db")
 
 
 def uninstaller_script() -> str:
@@ -771,7 +797,7 @@ function Tell($text) {{
 if ((Ask (Say 'Uninstall MeridianATC?' 'Désinstaller MeridianATC ?') 'Question') -ne 'Yes') {{ exit 0 }}
 
 $open = Get-Process -Name 'MeridianATC', 'MeridianATC-console' -ErrorAction SilentlyContinue |
-  Where-Object {{ $_.Path -and $_.Path.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) }}
+  Where-Object {{ $_.Path -and $_.Path.StartsWith(($dir.TrimEnd('\') + '\'), [System.StringComparison]::OrdinalIgnoreCase) }}
 if ($open) {{
   Tell (Say 'MeridianATC is still open. Close it, then uninstall again.' 'MeridianATC est encore ouvert. Fermez-le, puis relancez la désinstallation.')
   exit 2

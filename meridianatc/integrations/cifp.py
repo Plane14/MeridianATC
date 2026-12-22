@@ -619,12 +619,12 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
              if leg.index > map_index
              and leg.altitude_constraint),
             0.0)
-        # The PRDAT inside this final (it sits between the final's rows
-        # in the file) carries the RNAV minima lines.
+        # The PRDAT inside (or immediately after) this final carries the
+        # RNAV minima lines.
         lines = set()
         lo, hi = min(positions), max(positions)
         for pos, prdat in af.prdats:
-            if lo <= pos <= hi:
+            if lo <= pos <= hi + 1:
                 for value in prdat:
                     word = value.strip().upper()
                     if word in _PRDAT_LINES:

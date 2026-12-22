@@ -70,9 +70,13 @@ class GroundOpsMixin:
         return getattr(flight, "category", "") == livemod.AIRLINE
 
     def _free_stand(self, airliner: bool, also=(), prefer: int | None = None,
-                    gate: bool | None = None):
+                    gate: bool | None = None, flight=None):
         """A free stand, chosen at random -- or ``prefer``, the one an
-        arrival has held since it was invented, while it is still free."""
+        arrival has held since it was invented, while it is still free.
+
+        ``flight`` lends its operator's ICAO to the stand pick: where the
+        layout's apt.dat metadata says which stands are a carrier's own,
+        its aeroplane takes them while one is free."""
         occupied = self._on_ground_obstacles() + list(also) + [
             (*self.ground.to_xy(lat, lon), 20.0)
             for lat, lon in self._parked_seen]
@@ -86,8 +90,13 @@ class GroundOpsMixin:
                     if option.index == prefer:
                         return option
                 return self.random.choice(options)
+        airlines = None
+        operator = getattr(flight, "operator", None)
+        icao = (getattr(operator, "icao", "") or "").strip().upper()
+        if icao:
+            airlines = frozenset({icao})
         return self.ground.free_stand(airliner, occupied, taken, choose=choose,
-                                      gate=gate)
+                                      gate=gate, airlines=airlines)
 
     def ground_occupancy(self, layout: groundwork.GroundLayout
                          ) -> tuple[list[tuple[float, float, float]], set[int]]:
@@ -253,7 +262,7 @@ class GroundOpsMixin:
         answer, so a frequency never goes quiet for want of a route.
         """
         home = self._field_airport()
-        if home is None or not home.lat:
+        if home is None or home.lat is None or home.lon is None:
             name = self._elsewhere()
             return name, DESTINATION_AIRPORTS.get(name, "")
         reach = range_nm if range_nm > 0 else perftable.range_for(type_code)

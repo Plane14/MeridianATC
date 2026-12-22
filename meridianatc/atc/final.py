@@ -48,6 +48,7 @@ class Final:
     lat: float
     lon: float
     course: float          # true
+    displaced_nm: float = 0.0
 
     def distance(self, state) -> float:
         """Miles from the aeroplane to the threshold."""
@@ -181,10 +182,13 @@ def _final_for(navdb, ident: str, runway: str) -> Final | None:
                 displaced = float(getattr(rw, "le_displaced_ft", 0.0) or 0.0)
             elif end == getattr(rw, "he_ident", None):
                 displaced = float(getattr(rw, "he_displaced_ft", 0.0) or 0.0)
+            displaced_nm = 0.0
             if displaced:
+                displaced_nm = float(displaced) / 6076.11549
                 lat, lon = project(float(lat), float(lon), float(heading),
-                                   float(displaced) / 6076.11549)
-            return Final(end, float(lat), float(lon), float(heading))
+                                   displaced_nm)
+            return Final(end, float(lat), float(lon), float(heading),
+                         displaced_nm=displaced_nm)
     return None
 
 

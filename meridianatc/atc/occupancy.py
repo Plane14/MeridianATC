@@ -125,13 +125,15 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
     published = runway_half_width_nm(navdb, airport.ident, runway)
     margin_nm = 30.0 / FT_PER_NM          # ~10 m of wing/taxi error
     aligned_width = (published + margin_nm) if published else ACROSS_ALIGNED_NM
+    displaced_nm = float(getattr(final, "displaced_nm", 0.0) or 0.0)
+    min_along = -(displaced_nm + 0.05)
     found = []
     for contact in contacts:
         if not contact.on_ground and contact.altitude_ft - elevation > STILL_ON_IT_FT:
             continue
         along, across = runway_frame(contact.latitude, contact.longitude,
                                      final.lat, final.lon, final.course)
-        if not -0.05 <= along <= length + 0.05:
+        if not min_along <= along <= length + 0.05:
             continue
         axis = min(_turn(contact.heading, final.course),
                    _turn(contact.heading, final.course + 180.0))
@@ -243,6 +245,8 @@ def departure_conflicts(navdb, airport, runway: str, contacts,
         return []
     length = runway_length_nm(navdb, airport.ident, runway)
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    displaced_nm = float(getattr(final, "displaced_nm", 0.0) or 0.0)
+    min_along = -(displaced_nm + 0.05)
     found = []
     for contact in contacts:
         if contact.on_ground:
@@ -251,7 +255,7 @@ def departure_conflicts(navdb, airport, runway: str, contacts,
             continue
         along, across = runway_frame(contact.latitude, contact.longitude,
                                      final.lat, final.lon, final.course)
-        if not -0.05 <= along <= length + DEPARTURE_SCAN_BEYOND_NM:
+        if not min_along <= along <= length + DEPARTURE_SCAN_BEYOND_NM:
             continue
         if abs(across) > 0.5:
             continue

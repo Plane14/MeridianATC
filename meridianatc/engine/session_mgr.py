@@ -22,6 +22,47 @@ from ._shared import (
 )
 
 
+def apply_loaded_route(engine, route) -> str:
+    """Apply ``route`` onto ``engine``, rebuild session, and flush deferred FO start."""
+    text_lock = getattr(engine, "_text_lock", None)
+
+    def _apply() -> None:
+        flight = engine.config.flight
+        if route.origin:
+            flight.departure = route.origin
+        if route.destination:
+            flight.destination = route.destination
+        if route.cruise_ft and route.cruise_ft > 0 \
+                and (getattr(route, "cruise_exact", True)
+                     or getattr(route, "source", "") != "sim"
+                     or not flight.cruise_altitude_ft):
+            flight.cruise_altitude_ft = route.cruise_ft
+        if getattr(route, "ifr", None) is not None:
+            flight.ifr = route.ifr
+        if hasattr(engine, "brain") and hasattr(engine.brain, "plan_runways"):
+            engine.brain.plan_runways = {}
+            if route.origin:
+                engine.brain.plan_runways[route.origin] = {
+                    "departing": route.sid_runway, "sid": route.sid}
+            if route.destination:
+                engine.brain.plan_runways.setdefault(route.destination, {})
+                engine.brain.plan_runways[route.destination]["landing"] = \
+                    route.star_runway
+        engine.use_route(route)
+        if engine.session is not None:
+            engine.begin_session()
+
+    if text_lock is not None:
+        with text_lock:
+            _apply()
+        if hasattr(engine, "_start_deferred_autonomous") and not bool(
+                getattr(text_lock, "_is_owned", lambda: False)()):
+            engine._start_deferred_autonomous()
+    else:
+        _apply()
+    return route.described()
+
+
 def _off_runway_start(navdb, airport) -> tuple[float, float]:
     """A plausible no-sim parking position, never the runway itself.
 
@@ -573,37 +614,7 @@ class SessionMixin:
 
     def _use_loaded_route(self, route) -> str:
         """A parsed route as the flight's, with the session rebuilt."""
-        text_lock = getattr(self, "_text_lock", None)
-        def _apply() -> None:
-            flight = self.config.flight
-            if route.origin:
-                flight.departure = route.origin
-            if route.destination:
-                flight.destination = route.destination
-            if route.cruise_ft and route.cruise_ft > 0 \
-                    and (getattr(route, "cruise_exact", True)
-                         or getattr(route, "source", "") != "sim"
-                         or not flight.cruise_altitude_ft):
-                flight.cruise_altitude_ft = route.cruise_ft
-            if getattr(route, "ifr", None) is not None:
-                flight.ifr = route.ifr
-            self.brain.plan_runways = {}
-            if route.origin:
-                self.brain.plan_runways[route.origin] = {
-                    "departing": route.sid_runway, "sid": route.sid}
-            if route.destination:
-                self.brain.plan_runways.setdefault(route.destination, {})
-                self.brain.plan_runways[route.destination]["landing"] = \
-                    route.star_runway
-            self.use_route(route)
-            if self.session is not None:
-                self.begin_session()
-        if text_lock is not None:
-            with text_lock:
-                _apply()
-        else:
-            _apply()
-        return route.described()
+        return apply_loaded_route(self, route)
 
     def load_route_text(self, text: str) -> str:
         """A simulator flight plan (``.pln``) as the flight's route: the

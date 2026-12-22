@@ -828,13 +828,15 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                     self._text_active = max(0, getattr(self, "_text_active", 1) - 1)
 
     def _submit_io(self, fn, *args, name: str = "MeridianATC-io") -> None:
+        if self._stop.is_set():
+            return
         pool = getattr(self, "_io_pool", None)
-        if pool is not None and not self._stop.is_set():
+        if pool is not None:
             try:
                 pool.submit(fn, *args)
                 return
             except RuntimeError:
-                pass
+                return
         threading.Thread(target=fn, args=args, name=name, daemon=True).start()
 
     def _watch_landing(self, previous, state, session) -> None:
@@ -1028,9 +1030,14 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
             # The question is what the aeroplane is doing, not what it
             # was told: answering with the assignment confirms a figure
             # nobody may be flying and the deviation is never caught.
-            hdg = getattr(self.state, "heading_magnetic", 0.0) \
-                or getattr(self.state, "heading_true", 0.0) or 0.0
-            if not hdg:
+            unavailable = getattr(self.state, "unavailable", ()) or ()
+            raw_mag = getattr(self.state, "heading_magnetic", None)
+            raw_true = getattr(self.state, "heading_true", None)
+            if raw_mag is not None and "heading_magnetic" not in unavailable:
+                hdg = float(raw_mag)
+            elif raw_true is not None and "heading_true" not in unavailable:
+                hdg = float(raw_true)
+            else:
                 return "", "no heading"
             return speech.heading(aircraft, hdg), ""
         if kind == "verify_speed":
@@ -1070,10 +1077,12 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
                 return "", "no intentions"
             return speech.report(aircraft, ", ".join(parts)), ""
         if kind == "step_climb":
-            target = getattr(getattr(self.autonomous_flight, "state", None),
-                             "step_climb_target_ft", 0.0)
+            fo_state = getattr(self.autonomous_flight, "state", None)
+            target = getattr(fo_state, "step_climb_target_ft", 0.0)
             if not target:
                 return "", "no step climb"
+            if getattr(fo_state, "step_climb_cruise_climb", False):
+                return speech.request_cruise_climb(aircraft, name, target), ""
             return speech.request_level(aircraft, name, target), ""
         if kind == "weather_deviation":
             plan = getattr(self.autonomous_flight, "_weather_deviation_plan", None)

@@ -75,6 +75,10 @@ class _BaseSpecialtyFlight:
     def _want_heading_true(self, state) -> float:
         assigned = getattr(self.session, "assigned_heading", None)
         if assigned is not None:
+            if getattr(state, "has_position", False):
+                from ...navdata.magvar import to_true, variation
+                return to_true(float(assigned),
+                               variation(state.latitude, state.longitude))
             return float(assigned) % 360.0
         brg = self._dest_bearing_true(state)
         if brg is not None:
@@ -186,7 +190,8 @@ class GliderFlight(_BaseSpecialtyFlight):
 
         dist = self._dist_nm(state)
         if agl <= 30.0:
-            self._goto("flare", AutonomousPhase.LANDING)
+            if self.stage != "flare":
+                self._goto("flare", AutonomousPhase.LANDING)
             d.spoilers(0.5)
             want_pitch = max(0.0, min(max_flare, 4.0 + (30.0 - agl) * 0.15))
             d.elevator(max(-0.3, min(0.45, (want_pitch - pitch) * 0.05)))
@@ -229,14 +234,14 @@ class AirshipFlight(_BaseSpecialtyFlight):
         target_agl = float(getattr(self.session, "cruise_altitude_ft", 0.0) or self.CRUISE_AGL_FT)
         target_agl = max(500.0, min(3000.0, target_agl))
 
-        if dist is not None and dist < 1.0 and agl < 80.0:
+        if self.stage == "done":
+            return
+        if self.stage != "ground" and dist is not None and dist < 1.0 and agl < 80.0:
             d.throttle(0.0)
             d.elevator(0.0)
             d.rudder(0.0)
             d.parking_brake(True)
             self._goto("done", AutonomousPhase.COMPLETE)
-            return
-        if self.stage == "done":
             return
 
         if dist is not None and dist < 4.0:
@@ -290,8 +295,9 @@ class GyroplaneFlight(_BaseSpecialtyFlight):
                 self._goto("airborne", AutonomousPhase.CLIMB)
             return
 
-        if self.stage == "rollout" or (on_ground and self.stage in ("approach", "flare")):
-            self.stage = "rollout"
+        if self.stage == "rollout" or (on_ground and self.stage != "ground"):
+            if self.stage != "rollout":
+                self._goto("rollout", AutonomousPhase.LANDING)
             d.throttle(0.0)
             d.elevator(0.0)
             d.aileron(0.0)

@@ -21,21 +21,10 @@ class EnvelopeMixin:
 
     @staticmethod
     def _oxygen_system_available(state) -> bool:
-        """Whether the model carries usable crew oxygen.
+        """Whether the model carries usable crew oxygen."""
+        from ..envelope_model import oxygen_system_available
 
-        The .acf capacity proves the system exists; the simulator's
-        contents gauge, where it answers, proves there is oxygen in it.
-        A missing gauge answer is not an empty bottle -- older models
-        never publish one -- so the capacity is enough then.
-        """
-        capacity = float(getattr(state, "oxygen_capacity_liters", 0.0) or 0.0)
-        remaining = float(getattr(state, "oxygen_remaining_liters", 0.0) or 0.0)
-        if capacity > 0.0:
-            unavailable = getattr(state, "unavailable", ()) or ()
-            if "oxygen_remaining_liters" not in unavailable:
-                return remaining > 0.0
-            return True
-        return bool(remaining > 0.0 or getattr(state, "oxygen_on", False))
+        return oxygen_system_available(state)
 
     def _physiological_ceiling(self, state) -> float:
         """The altitude the airframe's occupants can be planned to, or 0.
@@ -159,8 +148,8 @@ class EnvelopeMixin:
             "gear_extended_kt": gear_extended,
             "max_mach": max_mach,
             "ceiling_ft": ceiling,
-            "vs_up_fpm": min(env.climb_fpm or perf.climb_fpm, 10000.0 if (env.climb_fpm or 0.0) > 4000.0 else 4000.0),
-            "vs_dn_fpm": -min(env.descend_fpm or perf.descend_fpm, 10000.0 if (env.descend_fpm or 0.0) > 4000.0 else 4000.0),
+            "vs_up_fpm": min(up_fpm := (env.climb_fpm or perf.climb_fpm), 10000.0 if up_fpm > 4000.0 else 4000.0),
+            "vs_dn_fpm": -min(dn_fpm := (env.descend_fpm or perf.descend_fpm), 10000.0 if dn_fpm > 4000.0 else 4000.0),
             "g_pos": pos_g,
             "g_neg": neg_g,
             "envelope": env,

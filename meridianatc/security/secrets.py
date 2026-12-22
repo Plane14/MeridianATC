@@ -122,7 +122,8 @@ class SecretStore:
     # -- the contract ---------------------------------------------------
 
     def get(self, key: str) -> str | None:
-        return self._load().get(key)
+        with self._lock:
+            return self._load().get(key)
 
     def set(self, key: str, value: str) -> None:
         if not key or not key.strip():
@@ -130,7 +131,7 @@ class SecretStore:
         if value is None:
             raise ValueError("a secret needs a value")
         with self._lock:
-            secrets = self._load()
+            secrets = self._load(strict=True)
             secrets[key] = value
             self._save(secrets)
         # The name is safe to log; the value must never reach a log sink.
@@ -138,7 +139,7 @@ class SecretStore:
 
     def remove(self, key: str) -> bool:
         with self._lock:
-            secrets = self._load()
+            secrets = self._load(strict=True)
             if key not in secrets:
                 return False
             del secrets[key]
@@ -147,15 +148,17 @@ class SecretStore:
         return True
 
     def has(self, key: str) -> bool:
-        return key in self._load()
+        with self._lock:
+            return key in self._load()
 
     def keys(self) -> list[str]:
         """The names held, never the values."""
-        return sorted(self._load())
+        with self._lock:
+            return sorted(self._load())
 
     # -- the file ---------------------------------------------------------
 
-    def _load(self) -> dict[str, str]:
+    def _load(self, *, strict: bool = False) -> dict[str, str]:
         if not self.path.is_file():
             return {}
         try:
@@ -163,24 +166,40 @@ class SecretStore:
             if self._protected:
                 raw = _dpapi_unprotect(raw)
             secrets = json.loads(raw.decode("utf-8"))
-            return secrets if isinstance(secrets, dict) else {}
-        except Exception:
+            if not isinstance(secrets, dict):
+                raise ValueError("secret store root is not a dict")
+            return secrets
+        except FileNotFoundError:
+            return {}
+        except Exception as exc:
             # The exception's own message is not logged: it can echo input.
-            log.warning("the secret store could not be read; treating it as "
-                        "empty, and any saved keys will have to be re-entered")
+            log.warning("the secret store could not be read; refusing to "
+                        "overwrite existing data on write")
+            if strict:
+                raise RuntimeError("secret store unreadable") from exc
             return {}
 
     def _save(self, secrets: dict[str, str]) -> None:
+        import tempfile
+
         self.path.parent.mkdir(parents=True, exist_ok=True)
         raw = json.dumps(secrets, separators=(",", ":")).encode("utf-8")
         if self._protected:
             raw = _dpapi_protect(raw)
-        temp = self.path.with_suffix(self.path.suffix + ".tmp")
-        temp.write_bytes(raw)
-        if not self._protected:
+        fd, tmp_name = tempfile.mkstemp(
+            prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent)
+        temp = Path(tmp_name)
+        try:
+            if not self._protected:
+                with contextlib.suppress(OSError):
+                    os.chmod(temp, 0o600)
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(raw)
+            os.replace(temp, self.path)
+        except Exception:
             with contextlib.suppress(OSError):
-                os.chmod(temp, 0o600)
-        os.replace(temp, self.path)
+                temp.unlink(missing_ok=True)
+            raise
 
 
 class InMemorySecretStore:

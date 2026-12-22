@@ -90,7 +90,7 @@ def _parse_choice(raw: str):
         value = value.strip().lower()
         if value == "none":
             return "none"
-        if value.isdigit():
+        if value.isascii() and value.isdigit():
             return int(value)
         return None
     if isinstance(value, int) and not isinstance(value, bool):
@@ -247,9 +247,9 @@ class Decisions:
     def _ask_bounded(self, prompt: str, system: str, scope: str,
                      wait_s: float) -> str | None:
         """``_ask`` on a bounded executor, waited out for ``wait_s`` seconds."""
-        if self._closed.is_set():
-            return None
         with self._pool_lock:
+            if self._closed.is_set():
+                return None
             if self._pool is None:
                 self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ai-advisor")
             future = self._pool.submit(self._ask, prompt, system, scope)
@@ -307,9 +307,11 @@ class Decisions:
             self._pool = None
         if pool is not None:
             pool.shutdown(wait=False, cancel_futures=True)
-        if self.scopes:
-            summary = {scope: {k: counts.get(k, 0) for k in _SCOPE_KEYS}
-                       for scope, counts in sorted(self.scopes.items())}
+        with self._pool_lock:
+            summary = ({scope: {k: counts.get(k, 0) for k in _SCOPE_KEYS}
+                        for scope, counts in sorted(self.scopes.items())}
+                       if self.scopes else None)
+        if summary:
             log.info("AI advisor telemetry: %s", summary)
             try:
                 decision("ai_advisor_stats", scopes=summary)

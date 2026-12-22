@@ -1864,19 +1864,31 @@ def _download(url: str, target: Path, label: str,
     import requests
 
     tmp = target.with_suffix(target.suffix + ".part")
-    with requests.get(url, stream=True, timeout=180) as r:
-        r.raise_for_status()
-        total = int(r.headers.get("content-length", 0))
-        written = 0
-        with tmp.open("wb") as fh:
-            for chunk in r.iter_content(chunk_size=1 << 18):
-                fh.write(chunk)
-                written += len(chunk)
-                if on_progress is not None:
-                    on_progress(label, written, total)
-                elif total:
-                    print(f"\r  {label:46} {100*written/total:5.1f}%", end="")
-    tmp.replace(target)
+    try:
+        with requests.get(url, stream=True, timeout=180) as r:
+            r.raise_for_status()
+            try:
+                total = int(r.headers.get("content-length") or 0)
+            except (TypeError, ValueError):
+                total = 0
+            written = 0
+            with tmp.open("wb") as fh:
+                for chunk in r.iter_content(chunk_size=1 << 18):
+                    if not chunk:
+                        continue
+                    fh.write(chunk)
+                    written += len(chunk)
+                    if on_progress is not None:
+                        on_progress(label, written, total)
+                    elif total:
+                        print(f"\r  {label:46} {100*written/total:5.1f}%", end="")
+            if total > 0 and written != total:
+                raise RuntimeError(
+                    f"truncated download for {label}: got {written} of {total} bytes")
+        tmp.replace(target)
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
     if on_progress is not None:
         on_progress(label, written, written)
     else:

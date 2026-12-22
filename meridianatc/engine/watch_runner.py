@@ -481,11 +481,7 @@ class WatchRunnerMixin:
         active_lock = getattr(self, "_text_active_lock", None)
         if active_lock is not None:
             with active_lock:
-                if getattr(self, "_text_active", 0) > 0:
-                    return True
-        held = getattr(self._text_lock, "locked", None)
-        if callable(held):
-            return bool(held())
+                return getattr(self, "_text_active", 0) > 0
         return False
 
     def radio_busy(self) -> bool:
@@ -612,7 +608,12 @@ class WatchRunnerMixin:
 
         spoken = self._language_for(station.ident, self.last_language)
         p = self.brain.for_station(station, spoken)
-        session.aircraft.language = getattr(p, "language", "en")
+        text_lock = getattr(self, "_text_lock", None)
+        if text_lock is not None:
+            with text_lock:
+                session.aircraft.language = getattr(p, "language", "en")
+        else:
+            session.aircraft.language = getattr(p, "language", "en")
         handoff = session.handoff_pending
         text = build_readback(
             pending, session.aircraft, p, spoken,
@@ -622,7 +623,7 @@ class WatchRunnerMixin:
             return False
         self.emit("pilot", text, "First officer")
         try:
-            self.handle_text(text, spoken)
+            self.handle_text(text, spoken, speaker="first_officer")
         except Exception:
             log.debug("the first officer's readback failed", exc_info=True)
             return False
@@ -647,7 +648,7 @@ class WatchRunnerMixin:
         # being recognised. The clock is restarted rather than merely paused,
         # so the wait is time the pilot actually had to reply in.
         if (self.player.busy or self.microphone.recording
-                or self._busy.locked()):
+                or self._busy.locked() or self._text_pipeline_active()):
             pending.hold_off()
             return
         spoken = self._language_for(station.ident, self.last_language)

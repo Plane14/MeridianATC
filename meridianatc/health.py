@@ -141,10 +141,7 @@ def _speech(config: Config) -> Check:
     # one and the status line has to say so.
     resolved = model_for(config.speech.languages, config.speech.model)
     folder = model_dir()
-    cached = (
-        list(folder.glob(f"**/*{resolved}/**/model.bin"))
-        or list(folder.glob("**/model.bin"))
-    ) if folder.exists() else []
+    cached = list(folder.glob(f"**/*{resolved}/**/model.bin")) if folder.exists() else []
     languages = ", ".join(config.speech.languages) or "en"
     detail = f"{resolved} ({config.speech.compute_type}), {languages}"
     if cached:
@@ -456,17 +453,36 @@ def _frequencies(config: Config) -> Check:
 
 def _ai(config: Config) -> Check:
     from .llm.providers import build_provider
+    from .security.secrets import ai_secret_path, default_store, resolve_secret
 
+    _provider_env = {
+        "openrouter": ("OPENROUTER_API_KEY",),
+        "openai": ("OPENAI_API_KEY",),
+        "anthropic": ("ANTHROPIC_API_KEY",),
+        "groq": ("GROQ_API_KEY",),
+        "deepseek": ("DEEPSEEK_API_KEY",),
+    }
+    api_key = resolve_secret(
+        config,
+        ai_secret_path(config.ai.provider),
+        env=_provider_env.get((config.ai.provider or "").lower(), ()),
+        store=default_store(),
+    ) or config.ai.api_key
     provider = build_provider(config.ai.provider, model=config.ai.model,
-                              host=config.ai.host, api_key=config.ai.api_key)
+                              host=config.ai.host, api_key=api_key)
     if provider is None:
         return Check("ai", "AI understanding", "off",
                      "rules only; set ai.provider to ollama, local or anthropic")
-    if provider.available():
-        return Check("ai", "AI understanding", "ok",
-                     f"{provider.name} ({getattr(provider, 'model', '?')})")
-    return Check("ai", "AI understanding", "warn",
-                 f"{provider.name} configured but not reachable")
+    try:
+        if provider.available():
+            return Check("ai", "AI understanding", "ok",
+                         f"{provider.name} ({getattr(provider, 'model', '?')})")
+        return Check("ai", "AI understanding", "warn",
+                     f"{provider.name} configured but not reachable")
+    finally:
+        close = getattr(provider, "close", None)
+        if callable(close):
+            close()
 
 
 def _windows_block(config: Config) -> Check | None:

@@ -140,12 +140,12 @@ class FileBridge(Bridge):
         except OSError:
             return {}
         if stamp != self._stamp:
-            self._stamp = stamp
             try:
                 loaded = json.loads(self.path.read_text(encoding="utf-8"))
             except Exception:
                 log.debug("could not read %s", self.path, exc_info=True)
                 return self._values
+            self._stamp = stamp
             if isinstance(loaded, dict):
                 self._values = {
                     str(k): float(v) for k, v in loaded.items()
@@ -1209,7 +1209,9 @@ class InputEventBridge(Bridge):
             return False
         clean = name[2:] if name.startswith(("B:", "b:")) else name
         with self._lock:
-            hash_id = self._hashes.get(clean) or self._hashes.get(name)
+            hash_id = self._hashes.get(clean)
+            if hash_id is None:
+                hash_id = self._hashes.get(name)
             if hash_id is None:
                 return False
             self._next_get_id += 1

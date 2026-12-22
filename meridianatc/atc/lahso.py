@@ -65,20 +65,39 @@ def _xy(lat: float, lon: float, lat0: float, lon0: float) -> tuple[float, float]
     return east, north
 
 
+def _split_runway(ident: str) -> tuple[int, str] | None:
+    norm = normalize_runway(ident)
+    digits = ""
+    i = 0
+    while i < len(norm) and norm[i].isdigit():
+        digits += norm[i]
+        i += 1
+    if not digits:
+        return None
+    try:
+        num = int(digits)
+    except ValueError:
+        return None
+    if not 1 <= num <= 36:
+        return None
+    return num, norm[i:]
+
+
 def _same_strip(a: str, b: str) -> bool:
     """Whether two directions are ends of one physical strip."""
     aa, bb = normalize_runway(a), normalize_runway(b)
     if aa == bb:
         return True
-    for x, y in ((aa, bb), (bb, aa)):
-        try:
-            num = int(x[:2])
-            reciprocal = f"{((num + 17) % 36) + 1:02d}"
-            if y.startswith(reciprocal):
-                return True
-        except (TypeError, ValueError):
-            pass
-    return False
+    pa, pb = _split_runway(aa), _split_runway(bb)
+    if pa is None or pb is None:
+        return False
+    num_a, suf_a = pa
+    num_b, suf_b = pb
+    reciprocal = ((num_a + 17) % 36) + 1
+    if num_b != reciprocal:
+        return False
+    mirror = {"L": "R", "R": "L", "C": "C", "": ""}
+    return mirror.get(suf_a, suf_a) == suf_b
 
 
 def crossing(navdb, ident: str, runway: str, other: str) -> Crossing | None:

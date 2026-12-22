@@ -86,8 +86,8 @@ log = logging.getLogger(__name__)
 # rather than a particular provider, because the next provider will be a
 # different prefix and the same mistake.
 _SECRET = re.compile(
-    r"(?i)\b(api[_-]?key|authorization|bearer|token|secret|password)\b"
-    r"\s*[:=]?\s*['\"]?([A-Za-z0-9._\-]{8,})"
+    r"(?i)\b(api[_-]?key|authorization|bearer|basic|token|secret|password)\b"
+    r"\s*[:=]?\s*['\"]?([A-Za-z0-9._\-+/=]{6,})"
 )
 _KEY_SHAPED = re.compile(r"\b(sk-[A-Za-z0-9._\-]{8,}|gsk-[A-Za-z0-9._\-]{8,}|xoxb-[A-Za-z0-9._\-]{8,})\b")
 _CREDENTIAL_NAME = re.compile(
@@ -509,12 +509,19 @@ def _level(value) -> int:
     return found if isinstance(found, int) else logging.INFO
 
 
+_hooks_installed = False
+
+
 def _install_hooks() -> None:
     """Send an unhandled exception to the log before it reaches the console.
 
     A crash in a background thread otherwise prints to a console the pilot
     closed, and is gone. This is the one place that can still write it down.
     """
+    global _hooks_installed
+    if _hooks_installed:
+        return
+    _hooks_installed = True
     previous = sys.excepthook
 
     def hook(kind, value, tb) -> None:
@@ -535,16 +542,28 @@ def _install_hooks() -> None:
 
 
 def _prune(directory: Path, keep_days: int) -> None:
-    """Delete logs older than the retention window."""
+    """Delete MeridianATC log files older than the retention window."""
     if keep_days <= 0:
         return
     cutoff = time.time() - keep_days * 86400
-    for path in directory.glob("*"):
-        try:
-            if path.is_file() and path.stat().st_mtime < cutoff:
-                path.unlink()
-        except OSError:
-            continue
+    patterns = (
+        "meridianatc.log*",
+        "meridianatc.jsonl*",
+        "radio.jsonl*",
+        "crew.jsonl*",
+        "controller-report-*.txt",
+    )
+    seen: set[Path] = set()
+    for pattern in patterns:
+        for path in directory.glob(pattern):
+            if path in seen:
+                continue
+            seen.add(path)
+            try:
+                if path.is_file() and path.stat().st_mtime < cutoff:
+                    path.unlink()
+            except OSError:
+                continue
 
 
 # --------------------------------------------------------------------------

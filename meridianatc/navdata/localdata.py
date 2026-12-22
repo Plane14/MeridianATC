@@ -180,6 +180,14 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
                 "WHERE ident = ? AND description LIKE '%RWY%'", (ident,))
         }
 
+        # The simulator carries what is at the airport, not what a civil radio
+        # can select: de Gaulle's list includes military frequencies above the
+        # airband. Anything a COM radio could not be tuned to is not something
+        # a pilot can be answered on. Filter BEFORE deleting so an out-of-band
+        # simulator list cannot wipe out the airport's existing frequencies.
+        usable = [f for f in frequencies if is_valid_channel(f.mhz)]
+        if not usable:
+            return 0, 0
         gone = conn.execute(
             "DELETE FROM frequencies WHERE ident = ? "
             "AND COALESCE(source, '') != ?", (ident, LOCAL)).rowcount
@@ -190,11 +198,6 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
         # "DELTA". The airport's own ones are the frequencies a pilot is
         # handed to, which is why the simulator's ATC menu offers 121.610 as
         # de Gaulle Ground and the apron frequencies unnamed after it.
-        # The simulator carries what is at the airport, not what a civil radio
-        # can select: de Gaulle's list includes military frequencies above the
-        # airband. Anything a COM radio could not be tuned to is not something
-        # a pilot can be answered on.
-        usable = [f for f in frequencies if is_valid_channel(f.mhz)]
         tally: dict[str, int] = {}
         for entry in usable:
             key = " ".join((entry.name or "").split()).upper()

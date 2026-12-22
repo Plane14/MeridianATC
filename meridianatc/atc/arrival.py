@@ -63,6 +63,7 @@ from . import vectors as vec
 from .approaches import VISUAL
 from .controller import ControllerBrain, Reply
 from .final import Final, final_for
+from .local_time import sim_epoch
 from .phraseology import Weather, language_of
 from .procedures import ON_STAR_NM, along_to, frame, star_join
 from .procedures import written as written_procedure
@@ -1358,7 +1359,7 @@ class ArrivalWatch:
         reason, ahead = self._hold_reason(session, destination, state,
                                           weather_for)
         hold = session.hold
-        now = time.time()
+        now = sim_epoch()
         if hold is None:
             if not reason:
                 return None
@@ -1499,7 +1500,7 @@ class ArrivalWatch:
             side=hold_rules.side_of_fix(inbound), leg_minutes=legs,
             altitude_ft=altitude, reason=reason,
             efc_hhmm=hold_rules.efc(now, self._delay(reason, ahead)),
-            number=ahead + 1, issued_at=now,
+            number=ahead + 1, issued_at=now, said_at=now,
             turn=("L" if published_leg.turn == "L" else "R")
             if published_leg is not None else "R")
         session.hold = hold

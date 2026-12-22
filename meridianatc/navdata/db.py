@@ -515,15 +515,26 @@ def transition_level(altitude_ft: int, qnh_hpa: float, ident: str = "") -> int:
     4500 at standard pressure. It is an approximation of each state's own
     table, not a copy of it: not verified against any State's publication.
     """
-    qnh = float(qnh_hpa or 1013.25)
+    try:
+        qnh = float(1013.25 if qnh_hpa is None else qnh_hpa)
+    except (TypeError, ValueError, OverflowError):
+        qnh = 1013.25
+    if not math.isfinite(qnh) or qnh <= 0.0:
+        qnh = 1013.25
     if altitude_ft >= DEFAULT_TRANSITION_FT or dialect_for(ident) == "faa":
         inhg = qnh / 33.8638866667
         if inhg >= 29.92 - 0.005:
             return 18000
+        if inhg >= 29.42 - 0.005:
+            return 18500
         if inhg >= 28.92 - 0.005:
             return 19000
+        if inhg >= 28.42 - 0.005:
+            return 19500
         if inhg >= 27.92 - 0.005:
             return 20000
+        if inhg >= 27.42 - 0.005:
+            return 20500
         return 21000
     # About 27 ft per hectopascal near sea level: a flight level sits that
     # much lower over a low QNH.
@@ -783,17 +794,28 @@ def _civil_hour(tzname: str, lon: float) -> float:
     Barcelona the difference is about an hour in winter and two in summer.
     Rows without a timezone keep the longitude approximation.
     """
+    from ..atc.local_time import field_hour, sim_utc_hour
+
+    zulu_hour = sim_utc_hour()
     if tzname:
         try:
             from datetime import datetime
             from zoneinfo import ZoneInfo
 
+            if zulu_hour is not None:
+                # The sim's clock read as the field's civil hour: Zulu
+                # plus the zone's offset. The sim publishes a time of
+                # day, not a date, so the offset is the one in force at
+                # the real now -- a DST boundary can be an hour out for
+                # a day or two a year, which a night-window check does
+                # not notice.
+                offset = datetime.now(ZoneInfo(tzname)).utcoffset()
+                return (zulu_hour
+                        + offset.total_seconds() / 3600.0) % 24.0
             now = datetime.now(ZoneInfo(tzname))
             return now.hour + now.minute / 60.0 + now.second / 3600.0
         except Exception:
             pass
-    from ..atc.local_time import field_hour
-
     return field_hour(lon)
 
 
@@ -1262,6 +1284,9 @@ class NavDB:
                 break
         if airport is None or match is None or not rows:
             return None
+        if any(getattr(match, k, None) is None
+               for k in ("le_lat", "he_lat", "le_lon", "he_lon")):
+            return None
 
         def point(rw):
             north = (rw.le_lat + rw.he_lat) / 2.0 - airport.lat
@@ -1292,8 +1317,11 @@ class NavDB:
         same = []
         seen = set()
         for end, hdg, rw in rows:
-            strip = tuple(sorted((normalize_runway(end),
-                                  normalize_runway(getattr(rw, 'he_ident', '')))))
+            if any(getattr(rw, k, None) is None
+                   for k in ("le_lat", "he_lat", "le_lon", "he_lon")):
+                continue
+            strip = tuple(sorted((normalize_runway(getattr(rw, "le_ident", "")),
+                                  normalize_runway(getattr(rw, "he_ident", "")))))
             if strip in seen:
                 continue
             seen.add(strip)

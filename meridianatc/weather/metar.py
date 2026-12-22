@@ -26,6 +26,7 @@ from __future__ import annotations
 import calendar
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -240,7 +241,10 @@ def _parse_visibility(body: str) -> float | None:
         whole = float(m.group(1)) if m.group(1) else 0.0
         if m.group(2):
             num, _, den = m.group(2).partition("/")
-            whole += float(num) / float(den)
+            den_f = float(den)
+            if den_f == 0.0:
+                return None
+            whole += float(num) / den_f
         return whole
     # Metric visibility is a bare four-digit group, but so are many other
     # things, so only accept it where a visibility group can legally appear.
@@ -315,23 +319,37 @@ class WeatherProvider:
             # METARs are issued at least hourly; a cache file surviving a
             # restart must not serve last week's sky as this hour's.
             raw = entry.get("raw", "")
-            if now - (entry.get("fetched", 0.0) or 0.0) > 3 * 3600.0:
+            fetched = entry.get("fetched", 0.0)
+            if not isinstance(raw, str) or isinstance(fetched, bool):
+                continue
+            try:
+                fetched_f = float(fetched or 0.0)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if now - fetched_f > 3 * 3600.0:
                 continue
             obs = _obs_epoch(raw, now)
             if obs is not None and now - obs > 3 * 3600.0:
                 continue
             wx = parse_metar(raw)
-            self._memory[station] = (entry.get("fetched", 0.0), wx, raw)
+            self._memory[station] = (fetched_f, wx, raw)
 
     def _save_cache(self) -> None:
         try:
+            import os
+
             self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            with self._lock:
+                items = list(self._memory.items())
             payload = {
                 station: {"fetched": fetched, "raw": raw}
-                for station, (fetched, _wx, raw) in self._memory.items()
+                for station, (fetched, _wx, raw) in items
                 if raw
             }
-            self.cache_path.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+            tmp = self.cache_path.with_name(
+                f".{self.cache_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(payload, indent=1), encoding="utf-8")
+            os.replace(tmp, self.cache_path)
         except Exception as exc:
             log.debug("could not write weather cache: %s", exc)
 
@@ -455,13 +473,22 @@ class WeatherProvider:
         wx = parse_metar(raw)
 
         # The API carries a few fields more reliably than the raw text.
-        if row.get("altim") is not None and not _RE_ALTIM_IN.search(raw.upper()):
-            wx.qnh_hpa = float(row["altim"])
-            wx.altimeter_inhg = inhg_from_hpa(wx.qnh_hpa)
-        if row.get("temp") is not None:
-            wx.temperature_c = float(row["temp"])
-        if row.get("dewp") is not None:
-            wx.dewpoint_c = float(row["dewp"])
+        try:
+            if row.get("altim") is not None and not _RE_ALTIM_IN.search(raw.upper()):
+                altim = float(row["altim"])
+                if math.isfinite(altim) and 800.0 < altim < 1100.0:
+                    wx.qnh_hpa = altim
+                    wx.altimeter_inhg = inhg_from_hpa(wx.qnh_hpa)
+            if row.get("temp") is not None:
+                temp = float(row["temp"])
+                if math.isfinite(temp):
+                    wx.temperature_c = temp
+            if row.get("dewp") is not None:
+                dewp = float(row["dewp"])
+                if math.isfinite(dewp):
+                    wx.dewpoint_c = dewp
+        except (TypeError, ValueError, OverflowError):
+            pass
         return raw, wx
 
     # Separate names so the test suite can switch the network off by
@@ -505,7 +532,7 @@ def weather_from_sim(state) -> Weather | None:
     if state is None:
         return None
     pressure = getattr(state, "sea_level_pressure_hpa", 0.0) or 0.0
-    if pressure <= 800 or pressure >= 1100:
+    if not (math.isfinite(pressure) and 800 < pressure < 1100):
         return None
 
     wx = Weather()
@@ -543,8 +570,9 @@ def at_the_surface(state, airport) -> bool:
     if state.on_ground:
         return True
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    above = (getattr(state, "altitude_agl_ft", 0.0)
-             or max(0.0, float(state.altitude_ft or 0.0) - elevation))
+    raw_agl = getattr(state, "altitude_agl_ft", None)
+    above = (float(raw_agl) if raw_agl is not None
+             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
     return above <= SURFACE_WIND_AGL_FT
 
 
@@ -564,8 +592,9 @@ def in_the_circuit(state, airport) -> bool:
     if state.on_ground:
         return True
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    above = (getattr(state, "altitude_agl_ft", 0.0)
-             or max(0.0, float(state.altitude_ft or 0.0) - elevation))
+    raw_agl = getattr(state, "altitude_agl_ft", None)
+    above = (float(raw_agl) if raw_agl is not None
+             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
     return above <= CIRCUIT_AGL_FT
 
 
@@ -578,8 +607,9 @@ def near_the_field(state, airport) -> bool:
     if state.on_ground:
         return True
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    above = (getattr(state, "altitude_agl_ft", 0.0)
-             or max(0.0, float(state.altitude_ft or 0.0) - elevation))
+    raw_agl = getattr(state, "altitude_agl_ft", None)
+    above = (float(raw_agl) if raw_agl is not None
+             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
     return above <= NEAR_FIELD_AGL_FT
 
 

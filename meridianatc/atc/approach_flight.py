@@ -409,7 +409,8 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
             map_lat, map_lon = points[-1][0], points[-1][1]
             map_course = _segment_course(points)
             offset = abs((map_course - course + 540.0) % 360.0 - 180.0) \
-                if map_course > 0 else 0.0
+                if map_course is not None else 0.0
+            map_course = 0.0 if map_course is None else map_course
             offset_final = offset > 25.0
             # The published FAF, where a leg carries the mark.
             faf_leg = next((leg for leg in published if leg.is_faf
@@ -465,10 +466,10 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
         why=getattr(choice, "why", "") or "")
 
 
-def _segment_course(points) -> float:
-    """The course the last built segment runs, degrees true."""
+def _segment_course(points) -> float | None:
+    """The course the last built segment runs, degrees true (or None)."""
     if len(points) < 2:
-        return 0.0
+        return None
     from ..navdata.build import bearing_deg
     a, b = points[-2], points[-1]
     return bearing_deg(a[0], a[1], b[0], b[1])

@@ -34,12 +34,15 @@ log = logging.getLogger(__name__)
 _FACT = re.compile(
     r"\b(?:\d{1,3}\.\d{1,3}|[0-9A-Z]+[0-9]+[0-9A-Z]*|\d+[LRW]?)\b")
 _ACTIONS = frozenset((
-    "climb", "descend", "cleared", "cancel", "hold", "short",
-    "stop", "not", "never", "no", "cannot", "can't", "don't",
-    "direct", "via", "cross", "line", "wait", "go", "around",
-    "expedite", "immediately", "unable", "standby", "below", "above",
-    "maintain", "squawk", "ident", "heading", "turn", "left", "right",
-    "ne", "pas", "non", "nicht", "nao", "montez", "descendez",
+    "climb", "descend", "cleared", "approved", "cancel", "hold", "short",
+    "stop", "not", "never", "no", "cannot", "can't", "don't", "won't",
+    "isn't", "aren't", "direct", "via", "cross", "line", "lineup", "wait",
+    "go", "around", "expedite", "immediately", "unable", "standby", "below",
+    "above", "maintain", "squawk", "ident", "heading", "turn", "left", "right",
+    "takeoff", "land", "landing", "approach", "contact", "monitor", "report",
+    "departure", "arrival", "backtrack", "vacate", "pushback", "taxi",
+    "ne", "pas", "non", "aucun", "jamais", "nicht", "kein", "keine", "ohne",
+    "nao", "sin", "senza", "niet", "geen", "montez", "descendez",
 ))
 
 _SENTENCE_BREAK = re.compile(r"(?:^|[.!?]\s+)$")

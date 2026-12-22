@@ -117,7 +117,7 @@ _OPENAIR_CLASSES = {"CTR": "D", "RMZ": "C", "TMZ": "C"}
 
 _DMS = re.compile(
     r"(\d+):(\d+)(?::([\d.]+))?\s*([NS])\s+(\d+):(\d+)(?::([\d.]+))?\s*([EW])")
-_LIMIT = re.compile(r"([\d.]+)\s*([A-Z]*)")
+_LIMIT = re.compile(r"([\d.]+)\s*(?:(FT|M)\b)?\s*(AGL|AMSL|MSL|SFC)?")
 
 
 def _openair_class(text: str) -> str | None:
@@ -155,10 +155,12 @@ def _limit(text: str, upper: bool) -> tuple[int, str]:
     if not m:
         return (UNLIMITED_FT, "MSL") if upper else (0, "MSL")
     value = float(m.group(1))
-    unit = m.group(2)
+    unit = m.group(2) or ""
+    datum = m.group(3) or ""
     if unit == "M":
         value *= METERS_TO_FT
-    return (int(round(value)), "AGL" if unit == "AGL" else "MSL")
+    is_agl = datum == "AGL" or "AGL" in t[m.end():]
+    return (int(round(value)), "AGL" if is_agl else "MSL")
 
 
 def _arc_points(center: tuple[float, float], a: tuple[float, float],
