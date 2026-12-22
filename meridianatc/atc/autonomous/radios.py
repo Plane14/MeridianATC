@@ -86,22 +86,28 @@ class RadiosMixin:
         made -- nothing to say, or nobody to say it on, a volunteered
         call the frequency change is not ready for, or a frequency that
         has not been quiet for the beat a crew leaves before keying."""
+        self._fo_say_why = ""
         if kind in _VOLUNTEERED and not self._comms_ready():
+            self._fo_say_why = "comms not ready"
             return False
         if kind not in _CANNOT_WAIT and not self._unkeyed():
+            self._fo_say_why = "frequency busy"
             return False
         crew = getattr(self, "crew", None)
         if crew is None or getattr(crew, "radio_call", None) is None \
                 or getattr(crew, "transmit", None) is None:
+            self._fo_say_why = "no radio"
             return False
         try:
             text, why = self.crew.radio_call(kind)
         except Exception:
             log.debug("the first officer's %s call failed", kind,
                       exc_info=True)
+            self._fo_say_why = "call failed"
             return False
         if not text:
             log.debug("first officer %s call not made: %s", kind, why)
+            self._fo_say_why = why or "nothing to say"
             return False
         try:
             self.crew.transmit(text)
@@ -110,6 +116,7 @@ class RadiosMixin:
                 self._transmit_warned = True
                 log.warning("the first officer's radio call failed",
                             exc_info=True)
+            self._fo_say_why = "transmit failed"
             return False
         self.state.last_radio_at = time.monotonic()
         # Which station this call went to: the re-ask clocks the asks

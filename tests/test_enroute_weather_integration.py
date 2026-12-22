@@ -290,6 +290,45 @@ def test_fo_deviates_immediately_when_close_weather_call_cannot_be_made():
     assert fo.session.weather_deviation_urgent
 
 
+def test_fo_retries_a_weather_deviation_request_that_never_got_out():
+    """A congested beat or a retune is seconds long: the crew keys the
+    request again on a later poll rather than deviating without ever
+    having reached ATC."""
+    fo = _fo_weather_fixture()
+    plan = SimpleNamespace(threatening=True, nearest_nm=25.0, side="left",
+                           degrees=30, miles_nm=20, source="point-evidence")
+    fo._enroute_weather_plan = lambda state: plan
+    fo._fo_say = Mock(side_effect=[False, True])
+    state = AircraftState(latitude=50.0, longitude=8.0, on_ground=False,
+                          track_true=90.0, heading_true=90.0)
+    t0 = time.monotonic()
+    fo._watch_enroute_convection(state, t0)
+    assert fo.session.deviating != "approved"
+    fo._watch_enroute_convection(state, t0 + 3.0)
+    assert fo._fo_say.call_count == 2
+    assert all(call.args == ("weather_deviation",)
+               for call in fo._fo_say.call_args_list)
+    assert fo.session.deviating != "approved"
+    assert fo._weather_deviation_request_sent is True
+
+
+def test_fo_does_not_rekey_a_weather_deviation_request_already_sent():
+    """Once the request is on the frequency the crew waits for the answer
+    on the safety clock -- it does not ask the same thing twice."""
+    fo = _fo_weather_fixture()
+    plan = SimpleNamespace(threatening=True, nearest_nm=25.0, side="left",
+                           degrees=30, miles_nm=20, source="point-evidence")
+    fo._enroute_weather_plan = lambda state: plan
+    fo._fo_say = Mock(return_value=True)
+    state = AircraftState(latitude=50.0, longitude=8.0, on_ground=False,
+                          track_true=90.0, heading_true=90.0)
+    t0 = time.monotonic()
+    fo._watch_enroute_convection(state, t0)
+    fo._watch_enroute_convection(state, t0 + 3.0)
+    assert fo._fo_say.call_count == 1
+    assert fo.session.deviating != "approved"
+
+
 def test_weather_deviation_clears_when_approach_phase_begins():
     fo = _fo_weather_fixture()
     fo.state.phase = AutonomousPhase.APPROACH

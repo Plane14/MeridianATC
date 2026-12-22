@@ -122,41 +122,64 @@ class WeatherOpsMixin:
                       and getattr(session, "weather_deviation_at", 0.0))
         if active:
             self._weather_deviation_requested_at = 0.0
+            self._weather_deviation_request_sent = True
+            self._weather_deviation_request_why = ""
             return
         plan = self._enroute_weather_plan(state)
         if plan is None or not plan.threatening:
             self._weather_deviation_requested_at = 0.0
+            self._weather_deviation_request_sent = True
+            self._weather_deviation_request_why = ""
             return
         asked = float(getattr(self, "_weather_deviation_requested_at", 0.0) or 0.0)
-        transmission_failed = False
-        if not asked:
+        first = not asked
+        request_sent = bool(getattr(self, "_weather_deviation_request_sent", True))
+        # A frequency still unkeying after the readback is not "no ATC
+        # answer": the crew waits the beat and keys the request rather
+        # than treating one congested second as lost communications. The
+        # request is therefore keyed on first sighting and keyed again on
+        # later polls while the last attempt never got out -- a retune or a
+        # congested beat lasts seconds, and a crew that asked once and heard
+        # nothing should ask again rather than maneuver without ever having
+        # reached ATC. The safety clock below is latched on first sighting
+        # either way, so a dead frequency still ends in a deviation instead
+        # of a wait that never runs out. The comms state is only consulted
+        # while a request is still owed -- the first sighting or a retry --
+        # never once it is on the frequency and the crew waits on the answer.
+        frequency_busy = ((first or not request_sent)
+                          and self._comms_ready() and not self._unkeyed())
+        if first or (not request_sent and not frequency_busy):
             self._weather_deviation_plan = plan
-            # A frequency still unkeying after the readback is not "no ATC
-            # answer": the crew waits the beat and keys the request rather
-            # than treating one congested second as lost communications.
-            frequency_busy = self._comms_ready() and not self._unkeyed()
             transmitted = self._fo_say("weather_deviation")
-            # Start the clock even when nobody can take the call. Otherwise a
-            # CTAF, a dead frequency, or a congested one would leave the crew
-            # flying into the cell while it waited for a timer that never ran.
-            self._weather_deviation_requested_at = now
-            asked = now
+            if first:
+                self._weather_deviation_requested_at = now
+                asked = now
             if transmitted:
+                self._weather_deviation_request_sent = True
+                self._weather_deviation_request_why = ""
                 self._emit("info",
                            f"Convective weather {plan.nearest_nm:.0f} miles ahead "
                            f"({self._weather_source_label(plan)}): requesting {plan.degrees} degrees {plan.side}",
                            "autonomous.weather.deviation_request")
                 return
-            transmission_failed = True
-            if frequency_busy:
-                return
+            # The outcome of the attempt is kept for the urgent emit below:
+            # it is asked again for the advisory itself and would overwrite
+            # the reason the request was refused.
+            self._weather_deviation_request_sent = False
+            self._weather_deviation_request_why = (
+                getattr(self, "_fo_say_why", "") or "unsent")
+            request_sent = False
         # A quiet frequency is acceptable when the weather is still far away;
         # it is not acceptable with the cell at the windshield. Maneuver and
         # inform ATC, as the pilot-in-command ultimately must. When the call
         # cannot be made at all and the cell is already close, there is no
-        # controller whose answer is worth waiting for.
+        # controller whose answer is worth waiting for -- but a frequency
+        # that is merely busy is not "cannot be made", so the crew keeps
+        # asking until the safety clock runs out rather than deviating on
+        # one congested second.
+        cannot_reach = (not request_sent) and not frequency_busy
         close = plan.nearest_nm <= 12.0
-        if (not transmission_failed or not close) and (
+        if (not cannot_reach or not close) and (
                 now - asked < 18.0 or not close):
             return
         course = float(getattr(state, "track_true", 0.0)
@@ -230,8 +253,13 @@ class WeatherOpsMixin:
         session.weather_deviation_urgent = True
         self._urgent_deviation_side = deviation_side
         self._fo_say("deviating_weather")
+        sent = bool(getattr(self, "_weather_deviation_request_sent", True))
+        why = (f", request_why={getattr(self, '_weather_deviation_request_why', '')}"
+               if not sent else "")
         self._emit("warning",
-                   "No ATC answer with convection imminent: deviating and advising",
+                   "No ATC answer with convection imminent: deviating and advising "
+                   f"(request_sent={sent}, "
+                   f"cell={plan.nearest_nm:.0f}nm, waited={now - asked:.0f}s{why})",
                    "autonomous.weather.deviation_urgent")
 
     def _watch_ifr_pickup(self, state, now: float) -> None:
