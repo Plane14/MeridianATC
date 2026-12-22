@@ -689,23 +689,32 @@ class FlightDirector:
     # -- configuration ------------------------------------------------------
 
     def flaps(self, position: float) -> bool:
-        """Flap handle, 0 retracted .. 1 full, nearest detent.
+        """Flap handle, 0 retracted .. 1 full, snapped to nearest detent.
 
         ``FLAPS_SET`` takes 0..16383 up-to-down; the signed axis event
         ``AXIS_FLAPS_SET`` (-16383 up .. +16383 down) is the fallback,
         and the old code's unsigned value left the retracted end of it
         sitting at mid-flap.
         """
+        from .flaps import snap_flap
+
+        detents = 0
+        values = getattr(self.sim, "_values", None)
+        if isinstance(values, dict):
+            detents = int(values.get("flap_detents", 0) or 0)
+        if detents <= 1:
+            sim_state = getattr(self.sim, "_state", None)
+            detents = int(getattr(sim_state, "flaps_detents", 0) or 0)
+        _idx, snapped = snap_flap(position, detents)
         adapter = self._adapter
         if adapter is not None:
-            res = adapter.flaps(position)
+            res = adapter.flaps(snapped)
             if res is not None:
                 return res
-        position = max(0.0, min(1.0, position))
-        ok = self.send(b"FLAPS_SET", int(round(position * 16383.0)))
+        ok = self.send(b"FLAPS_SET", int(round(snapped * 16383.0)))
         if not ok:
             ok = self.send(b"AXIS_FLAPS_SET",
-                           int(round(-16383.0 + position * 32766.0)))
+                           int(round(-16383.0 + snapped * 32766.0)))
         return ok
 
     def gear(self, down: bool) -> bool:

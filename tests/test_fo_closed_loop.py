@@ -314,7 +314,9 @@ def test_a_flap_stage_refused_for_speed_is_selected_once_slow_enough():
     fast = fo._limits(state)["flap_max_kt"] + 20.0
     state.indicated_airspeed_kt = fast
     fo._set_flaps(state, 0.5)
-    assert plant.flaps == 0.0 and fo._flaps_owed == 0.5
+    # Four detents snap 0.5 up to the third notch (2/3), and that is the
+    # stage the speed gate owes until the aeroplane is slow enough.
+    assert plant.flaps == 0.0 and fo._flaps_owed == pytest.approx(2.0 / 3.0)
     fo._configure_owed(state)
     assert plant.flaps == 0.0
     state.indicated_airspeed_kt = fast - 40.0
@@ -492,4 +494,9 @@ def test_an_unchanged_flap_position_is_not_rewritten_every_tick():
 
     state.flaps_index = 2
     AutonomousFlight._set_flaps(flight, state, 0.5)
+    # 0.5 and 0.75 both snap to detent 2 (2/3) on a 4-detent handle, so no
+    # redundant write is sent; moving down to detent 1 (0.25 -> 1/3) sends one.
+    assert flight.director.flaps.call_count == 2
+    AutonomousFlight._set_flaps(flight, state, 0.25)
     assert flight.director.flaps.call_count == 3
+    assert abs(flight.director.flaps.call_args.args[0] - (1.0 / 3.0)) < 1e-6

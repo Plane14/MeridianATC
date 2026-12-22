@@ -328,26 +328,27 @@ class EnvelopeMixin:
         return True
 
     def _set_flaps(self, state, fraction: float) -> None:
-        """Move the flap lever -- an extension is gated by the flap speed.
+        """Move the flap lever to the nearest real detent -- extensions gated by speed.
 
         Retraction is always allowed: bringing them in early is a drag
-        penalty, never an airframe one. The lever's last request stands
-        for where it is now: a request below it is coming in, whatever
-        the schedule called the move -- a go-around's first stage asked
-        while past the flap speed must not be held as an extension.
+        penalty, never an airframe one. Both the bookkeeping and the
+        command sent to the simulator use the snapped detent ratio so the
+        handle never stops between physical notches.
         """
-        retracting = fraction <= getattr(self, "_flaps_asked", 0.0)
+        from ..flaps import flap_detent_count, snap_flap
+
+        detents = flap_detent_count(state)
+        expected, snapped = snap_flap(fraction, detents)
+        retracting = snapped <= getattr(self, "_flaps_asked", 0.0)
         commanded = getattr(self, "_flaps_commanded", None)
-        if fraction > 0.0 and commanded is not None                 and abs(fraction - commanded) < 0.001:
-            detents = int(getattr(state, "flaps_detents", 0) or 0)
-            if detents <= 1:
-                self._flaps_asked = fraction
+        if snapped > 0.0 and commanded is not None \
+                and abs(snapped - commanded) < 0.001:
+            if expected is None:
+                self._flaps_asked = snapped
                 self._flaps_owed = None
                 return
-            top = detents - 1
-            expected = max(0, min(top, int(fraction * top + 0.5)))
             if int(getattr(state, "flaps_index", 0) or 0) == expected:
-                self._flaps_asked = fraction
+                self._flaps_asked = snapped
                 self._flaps_owed = None
                 return
             # The handle telemetry contradicts the remembered command --
@@ -356,26 +357,28 @@ class EnvelopeMixin:
             # position is therefore due again; trusting the bookkeeping
             # alone would leave the aeroplane in somebody else's flap.
         if retracting or self._flaps_allowed(state):
-            self._flaps_asked = fraction
+            self._flaps_asked = snapped
             self._flaps_owed = None
-            self.director.flaps(fraction)
+            self.director.flaps(snapped)
             # FLAPS_SET is an absolute lever position, not a momentary
             # nudge. Repeating it every control tick cannot move the
             # surface faster; it only floods the simulator and masks the
             # writes that are actually changing something.
-            self._flaps_commanded = fraction
+            self._flaps_commanded = snapped
         else:
             # Refused for speed: the stage is owed, not done. It is
             # selected the moment the aeroplane is slow enough for it
             # (see _configure_owed) -- a schedule that ticked the stage
             # off here flew the rest of the descent, and sometimes the
             # final, with the flap it never got.
-            self._flaps_owed = fraction
+            self._flaps_owed = snapped
 
     def _configure_owed(self, state) -> None:
         """Select the flap a speed gate refused earlier, now the speed
         allows it. Run every tick. (The gear is asked again by the
         approach itself until the model says it is down.)"""
+        from ..flaps import flap_detent_count, snap_flap
+
         if getattr(state, "on_ground", False) \
                 or self.state.phase not in (AutonomousPhase.DESCENT,
                                             AutonomousPhase.APPROACH,
@@ -387,10 +390,11 @@ class EnvelopeMixin:
         if owed is not None \
                 and ias <= self._limits(state)["flap_max_kt"]:
             self._flaps_owed = None
-            if owed > getattr(self, "_flaps_asked", 0.0):
-                self._flaps_asked = owed
-                self.director.flaps(owed)
-                self._flaps_commanded = owed
+            _idx, snapped = snap_flap(owed, flap_detent_count(state))
+            if snapped > getattr(self, "_flaps_asked", 0.0):
+                self._flaps_asked = snapped
+                self.director.flaps(snapped)
+                self._flaps_commanded = snapped
 
     def _lever_position(self, state) -> float:
         """Where the levers are, 0..1, as the sim last reported them."""

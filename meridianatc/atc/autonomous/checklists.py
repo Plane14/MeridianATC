@@ -511,15 +511,18 @@ class ChecklistsMixin(GroundControlMixin):
 
     def _checklist_flaps(self, state, expected) -> bool:
         """The flap detent a checklist item names, behind the direction-aware speed gate."""
-        detents = int(getattr(state, "flaps_detents", 0) or 0)
+        from ..flaps import flap_detent_count, snap_flap
+
+        detents = flap_detent_count(state)
         top_index = max(1, detents - 1) if detents > 1 else 4
-        want = min(1.0, float(expected) / top_index)
+        idx = max(0, min(top_index, int(expected)))
+        _snap_idx, want = snap_flap(idx / float(top_index), detents)
         if want > getattr(self, "_flaps_asked", 0.0) \
                 and not self._flaps_allowed(state):
             return False
         self._flaps_asked = want
         d = self.director
-        done = bool(d.write("FLAPS HANDLE INDEX", float(expected))
+        done = bool(d.write("FLAPS HANDLE INDEX", float(idx))
                     or d.flaps(want))
         if done:
             self._flaps_commanded = want

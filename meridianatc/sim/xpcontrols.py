@@ -1107,6 +1107,13 @@ class XPlaneControls:
             if not minimum <= value <= 16383:
                 return False
             ratio = (value - minimum) / (16383 - minimum)
+            if "FLAPS" in name:
+                with source._lock:
+                    detents = int(source._values.get("flap_detents", 0) or 0)
+                if detents > 1:
+                    top = detents - 1
+                    idx = max(0, min(top, int(math.floor(ratio * top + 0.5))))
+                    ratio = idx / float(top)
             # A quadrant flap or spoiler axis left at a different detent
             # fights the write the same way a throttle quadrant does.
             self._latch_override("override_flap_handle" if "FLAPS" in name
