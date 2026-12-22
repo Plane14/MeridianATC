@@ -150,13 +150,17 @@ def cmd_freq(args) -> int:
     if getattr(args, "restore", False):
         from ..navdata.localdata import restore_published
 
-        back = restore_published(args.airport)
-        if not back:
-            console.print(f"[yellow]{args.airport.upper()} was never imported "
-                          f"from a simulator.[/yellow]")
+        back, removed = restore_published(args.airport)
+        if not back and not removed:
+            console.print(f"[yellow]{args.airport.upper()}: nothing to restore.[/yellow]")
             return 1
-        console.print(f"[green]{args.airport.upper()}: {back} published "
-                      f"frequencies restored.[/green]")
+        if back:
+            console.print(f"[green]{args.airport.upper()}: {back} published "
+                          f"frequencies restored.[/green]")
+        else:
+            label = "frequency" if removed == 1 else "frequencies"
+            console.print(f"[green]{args.airport.upper()}: {removed} simulator "
+                          f"{label} removed; no published frequencies to restore.[/green]")
     elif getattr(args, "from_sim", False):
         code = _frequencies_from_sim(args.airport, _cli().Config.load(args.config))
         if code:
@@ -957,5 +961,4 @@ def _tail_json(path, count: int) -> list[dict]:
             except ValueError:
                 continue
     return rows
-
 

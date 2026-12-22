@@ -49,7 +49,7 @@ def test_a_sim_import_sets_the_published_rows_aside_and_restore_brings_them_back
     assert [r[1] for r in _rows(path)] == [121.6, 118.65]
     assert len(_rows(path, "frequencies_published")) == 2
 
-    assert localdata.restore_published("LFPG", db_path=path) == 2
+    assert localdata.restore_published("LFPG", db_path=path) == (2, 2)
     assert [r[1] for r in _rows(path)] == [121.8, 118.65]
     assert _rows(path, "frequencies_published") == []
 
@@ -62,6 +62,42 @@ def test_a_second_import_neither_loses_the_backup_nor_nests_the_runway_note(tmp_
     (tower,) = _rows(path)
     assert tower[2] == "DE GAULLE (TWR (RWY 08L/26R))"
     assert len(_rows(path, "frequencies_published")) == 2
+
+
+def test_cli_restore_removes_sim_rows_even_without_published_frequencies(tmp_path, monkeypatch):
+    from meridianatc import cli
+    from meridianatc.cli_cmds import sim_cmds
+
+    path = _db(tmp_path)
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute("DELETE FROM frequencies WHERE ident = 'LFPG'")
+    conn.close()
+    assert localdata.replace_airport(
+        "LFPG", _sim(("TWR", 118.650, "DE GAULLE")), db_path=path) == (1, 0)
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.execute("INSERT INTO frequencies VALUES "
+                     "('LFPG', 'GND', 121.8, 'Pilot', 'Pilot entry', -2, 'local')")
+    conn.close()
+
+    output = []
+    monkeypatch.setattr(localdata, "DB_PATH", path)
+    monkeypatch.setattr(sim_cmds, "console", SimpleNamespace(print=output.append))
+    monkeypatch.setattr(cli, "NavDB", lambda: SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(
+            ident=ident, name="Charles de Gaulle", spoken="De Gaulle",
+            elev_ft=392, dialect="icao"),
+        stations=lambda _: [], runways=lambda _: [],
+    ))
+    args = SimpleNamespace(airport="LFPG", restore=True)
+    assert sim_cmds.cmd_freq(args) == 0
+    assert _rows(path) == [("GND", 121.8, "Pilot entry")]
+    assert "1 simulator frequency removed" in output[0]
+
+    output.clear()
+    assert sim_cmds.cmd_freq(args) == 1
+    assert "nothing to restore" in output[0]
 
 
 def test_an_out_of_band_sim_list_leaves_the_published_rows_live(tmp_path):

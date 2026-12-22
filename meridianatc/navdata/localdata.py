@@ -309,11 +309,10 @@ def _set_aside_published(conn, ident: str) -> int:
         "AND COALESCE(source, '') != ?", (ident, LOCAL)).rowcount
 
 
-def restore_published(ident: str, db_path=None) -> int:
+def restore_published(ident: str, db_path=None) -> tuple[int, int]:
     """Put an airport's published frequencies back in place of an import.
 
-    Returns how many published rows came back; 0 when the airport was never
-    imported from a simulator.
+    Returns (published rows restored, simulator rows removed).
     """
     ident = (ident or "").strip().upper()
     path = Path(db_path) if db_path else Path(DB_PATH)
@@ -326,10 +325,8 @@ def restore_published(ident: str, db_path=None) -> int:
             "SELECT ident, position, mhz, facility, description, priority, "
             "source FROM frequencies_published WHERE ident = ?",
             (ident,)).fetchall()
-        if not rows:
-            return 0
-        conn.execute("DELETE FROM frequencies WHERE ident = ? AND "
-                     "COALESCE(source, '') = ?", (ident, FROM_SIM))
+        removed = conn.execute("DELETE FROM frequencies WHERE ident = ? AND "
+                               "COALESCE(source, '') = ?", (ident, FROM_SIM)).rowcount
         conn.executemany(
             "INSERT INTO frequencies "
             "(ident, position, mhz, facility, description, priority, source) "
@@ -337,7 +334,7 @@ def restore_published(ident: str, db_path=None) -> int:
         conn.execute("DELETE FROM frequencies_published WHERE ident = ?",
                      (ident,))
         conn.commit()
-        return len(rows)
+        return len(rows), removed
     finally:
         conn.close()
 
