@@ -17,7 +17,7 @@ def _resolve(ident, _region="", _kind=""):
 
 
 class _Owner(SessionMixin):
-    def _route_resolver(self):
+    def _route_resolver(self, origin=None):
         return _resolve
 
     def use_route(self, route):
@@ -53,6 +53,30 @@ def test_blank_typed_route_files_direct_not_a_stale_plan():
     owner = _owner()
     SessionMixin.load_route_string(owner, "", "ELLX", "EDRB", 4500)
     assert [f.ident for f in owner.route.fixes] == ["ELLX", "EDRB"]
+
+
+def test_typed_route_resolves_duplicate_navaid_near_the_new_departure(monkeypatch):
+    owner = _owner()
+    old_departure = (40.0, -74.0)
+    new_departure = _resolve("ELLX")
+    owner.config.flight.departure = "KJFK"
+    owner.config.sim = SimpleNamespace(enabled=False)
+    airports = {"KJFK": old_departure, "ELLX": new_departure, "EDRB": _resolve("EDRB")}
+
+    def airport(ident):
+        pos = airports.get(ident)
+        return SimpleNamespace(lat=pos[0], lon=pos[1]) if pos else None
+
+    def navaid(ident, near=None, **_):
+        lat, lon = _resolve(ident) if near == new_departure else old_departure
+        return {"lat": lat, "lon": lon}
+
+    owner.navdb = SimpleNamespace(
+        airport=airport, navaid=navaid,
+    )
+    monkeypatch.setattr(_Owner, "_route_resolver", SessionMixin._route_resolver)
+    owner.load_route_string("GTQ", "ELLX", "EDRB")
+    assert (owner.route.fixes[1].lat, owner.route.fixes[1].lon) == _resolve("GTQ")
 
 
 def test_typed_route_serializes_back_in_the_same_form():
