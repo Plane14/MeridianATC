@@ -113,6 +113,20 @@ def test_navdb_asks_the_simulator_before_its_own_table():
     assert db.nearest_navaids(0.0, 0.0)[0][0]["ident"] == "SIM"
 
 
+def test_xplane_prefers_retuned_navaid_without_hiding_a_distinct_station(tmp_path):
+    from meridianatc.integrations.xpnavaids import XPlaneNavaids
+
+    root = tmp_path / "xp"
+    _earth_nav(
+        root,
+        custom="3 50.9100 4.5000 100 11465 130 0.0 HUL ENRT EB HUL VOR/DME\n",
+        default=("3 50.9000 4.5000 100 11460 130 0.0 HUL ENRT EB HUL VOR/DME\n"
+                 "3 51.9000 4.5000 100 11465 130 0.0 HUL ENRT EB OTHER VOR/DME\n"))
+    nearby = XPlaneNavaids(root).nearest(50.9, 4.5)
+    assert [row["freq_khz"] for row, _ in nearby] == [114650.0, 114650.0]
+    assert [row["lat"] for row, _ in nearby] == [50.91, 51.9]
+
+
 def test_the_runway_navaid_ignores_a_same_ident_station_on_another_continent():
     from meridianatc.atc.approach_flight import _navaid
 

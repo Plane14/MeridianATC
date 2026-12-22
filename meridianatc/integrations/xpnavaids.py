@@ -16,6 +16,8 @@ from ..xplane_plugin import install_roots
 
 log = logging.getLogger(__name__)
 
+_SAME_STATION_NM = 15.0
+
 
 def _rows(path: Path, priority: int = 0):
     try:
@@ -149,10 +151,11 @@ class XPlaneNavaids:
         from ..navdata.build import haversine_nm
 
         wanted = {t.upper() for t in types or ()}
-        dlat = max_nm / 60.0
+        search_nm = max_nm + _SAME_STATION_NM
+        dlat = search_nm / 60.0
         cos_lat = max(0.02, math.cos(math.radians(lat)))
-        dlon = min(180.0, max_nm / (60.0 * cos_lat))
-        best: dict[tuple[str, str, int], tuple[dict, float, int]] = {}
+        dlon = min(180.0, search_nm / (60.0 * cos_lat))
+        candidates = []
         for rec in self._load():
             if abs(rec["lat"] - lat) > dlat:
                 continue
@@ -162,14 +165,19 @@ class XPlaneNavaids:
             if wanted and row["type"] not in wanted:
                 continue
             d = haversine_nm(lat, lon, rec["lat"], rec["lon"])
-            if d > max_nm:
+            if d <= search_nm:
+                candidates.append((rec["priority"], d, row))
+        stations: dict[tuple[str, str], list[dict]] = {}
+        out = []
+        for _, d, row in sorted(candidates, key=lambda item: item[:2]):
+            same_ident = stations.setdefault((row["ident"], row["type"]), [])
+            if any(haversine_nm(row["lat"], row["lon"], held["lat"], held["lon"])
+                   <= _SAME_STATION_NM for held in same_ident):
                 continue
-            key = (row["ident"], row["type"], round(rec["freq_khz"]))
-            held = best.get(key)
-            if held is None or (rec["priority"], d) < (held[2], held[1]):
-                best[key] = (row, d, rec["priority"])
-        out = sorted(((row, d) for row, d, _ in best.values()),
-                     key=lambda item: item[1])
+            same_ident.append(row)
+            if d <= max_nm:
+                out.append((row, d))
+        out.sort(key=lambda item: item[1])
         return out[:limit]
 
 
