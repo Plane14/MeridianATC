@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 
 from meridianatc.navdata.build import _clean_facility
-from meridianatc.navdata.db import NavDB, Station
+from meridianatc.navdata.db import NavDB, Runway, Station
 
 
 def test_cld_is_noise_in_delivery_facility_names():
@@ -107,3 +107,29 @@ def test_the_recipe_navaid_falls_back_to_the_simulator_lookup():
     nav = _navaid(navdb, "EBBR", "25L", "ils", (50.9, 4.48), brain)
     assert nav is not None
     assert nav.freq_mhz == pytest.approx(110.3)
+
+
+def test_runway_designators_at_names_every_overlapping_strip():
+    """Intersecting pavement is inside two rectangles at once. The watch
+    needs both strips; ``runway_at`` still answers the nearest one."""
+    east_west = Runway(
+        ident="TEST", le_ident="04R", he_ident="22L", length_ft=72800.0,
+        width_ft=100.0, surface="ASP", lighted=True, closed=False,
+        le_lat=0.0, le_lon=0.0, le_heading=40.0,
+        he_lat=0.0, he_lon=0.2, he_heading=220.0)
+    north_south = Runway(
+        ident="TEST", le_ident="09", he_ident="27", length_ft=72800.0,
+        width_ft=100.0, surface="ASP", lighted=True, closed=False,
+        le_lat=0.0, le_lon=0.1, le_heading=90.0,
+        he_lat=0.2, he_lon=0.1, he_heading=270.0)
+    navdb = NavDB.__new__(NavDB)
+    navdb.runways = lambda ident, include_closed=False: (east_west, north_south)
+
+    # On 09/27's centreline and inside 04R/22L's width: the ambiguous stop
+    # that used to flap ``occupying_runway`` between the two strips.
+    found = navdb.runway_designators_at("TEST", 0.00008, 0.1, heading=270.0)
+
+    assert found == ("27", "22L")
+    assert navdb.runway_strip("TEST", found[0]) == "09/27"
+    assert navdb.runway_strip("TEST", found[1]) == "04R/22L"
+    assert navdb.runway_at("TEST", 0.00008, 0.1, heading=270.0) == "27"

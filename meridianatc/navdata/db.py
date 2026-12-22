@@ -776,6 +776,23 @@ def _heading_from_ident(ident: str) -> float | None:
         return None
 
 
+def _runway_end_ident(runway: Runway, heading: float | None) -> str:
+    """The designator of ``runway`` facing ``heading``.
+
+    Two designators are 180 degrees apart; a difference over 90 means the
+    aircraft is facing the other end. With no heading the lower end stands
+    in, which is the answer :meth:`NavDB.runway_at` has always given.
+    """
+    best = runway.le_ident
+    if heading is not None:
+        le_heading = runway.le_heading
+        if le_heading is None:
+            le_heading = _heading_from_ident(runway.le_ident) or 0.0
+        apart = abs(((float(heading) - float(le_heading)) + 180.0) % 360.0 - 180.0)
+        best = runway.he_ident if apart > 90.0 else runway.le_ident
+    return best
+
+
 def _end_position(end_ident: str, runway) -> tuple[float, float] | None:
     """The threshold's ``(lat, lon)`` for one end of a runway record."""
     if (end_ident or "").upper() == (runway.le_ident or "").upper():
@@ -1630,6 +1647,49 @@ class NavDB:
         out.sort(key=lambda rw: -(rw.length_ft or 0))
         return tuple(out)
 
+    def _runway_hits_at(self, ident: str, latitude: float, longitude: float,
+                        margin_ft: float = 60.0) -> list[tuple[float, Runway]]:
+        """``(centreline offset ft, runway)`` for every strip containing the point."""
+        hits: list[tuple[float, Runway]] = []
+        for rw in self.runways(ident):
+            if None in (rw.le_lat, rw.le_lon, rw.he_lat, rw.he_lon):
+                continue
+            along, offset = _segment_position(
+                latitude, longitude,
+                rw.le_lat, rw.le_lon, rw.he_lat, rw.he_lon,
+            )
+            half_width_ft = max(float(rw.width_ft or 0.0), 75.0) / 2.0 + margin_ft
+            if not (0.0 <= along <= 1.0) or offset > half_width_ft:
+                continue
+            hits.append((offset, rw))
+        hits.sort(key=lambda hit: hit[0])
+        return hits
+
+    def runway_designators_at(self, ident: str, latitude: float,
+                              longitude: float,
+                              heading: float | None = None,
+                              margin_ft: float = 60.0) -> tuple[str, ...]:
+        """Every runway end a surface point is standing on.
+
+        Intersecting strips overlap, so one position can be inside two
+        rectangles at once. This returns one facing designator per strip,
+        nearest centreline first; :meth:`runway_at` is the same answer cut
+        down to the single best strip for callers that only need one.
+        """
+        out: list[str] = []
+        seen: set[str] = set()
+        for _offset, rw in self._runway_hits_at(
+                ident, latitude, longitude, margin_ft=margin_ft):
+            strip = self.runway_strip(ident, rw.le_ident)
+            if strip in seen:
+                continue
+            end = _runway_end_ident(rw, heading)
+            if not end:
+                continue
+            seen.add(strip)
+            out.append(end)
+        return tuple(out)
+
     def runway_at(self, ident: str, latitude: float, longitude: float,
                   heading: float | None = None,
                   margin_ft: float = 60.0) -> str:
@@ -1645,31 +1705,11 @@ class NavDB:
         aircraft lined up on 31L is told it is on 31L rather than on 13R.
         Empty when it is not on a runway, which is the normal answer.
         """
-        best = ""
-        best_offset = float("inf")
-        for rw in self.runways(ident):
-            if None in (rw.le_lat, rw.le_lon, rw.he_lat, rw.he_lon):
-                continue
-            along, offset = _segment_position(
-                latitude, longitude,
-                rw.le_lat, rw.le_lon, rw.he_lat, rw.he_lon,
-            )
-            half_width_ft = max(float(rw.width_ft or 0.0), 75.0) / 2.0 + margin_ft
-            if not (0.0 <= along <= 1.0) or offset > half_width_ft:
-                continue
-            if offset >= best_offset:
-                continue
-            best_offset = offset
-            best = rw.le_ident
-            if heading is not None:
-                # Two designators, 180 degrees apart. Take the one the
-                # aircraft is facing; a difference over 90 means the other.
-                le_heading = rw.le_heading
-                if le_heading is None:
-                    le_heading = _heading_from_ident(rw.le_ident) or 0.0
-                apart = abs(((float(heading) - float(le_heading)) + 180.0) % 360.0 - 180.0)
-                best = rw.he_ident if apart > 90.0 else rw.le_ident
-        return best
+        hits = self._runway_hits_at(ident, latitude, longitude,
+                                    margin_ft=margin_ft)
+        if not hits:
+            return ""
+        return _runway_end_ident(hits[0][1], heading)
 
     def at_the_runway(self, ident: str, runway: str,
                       latitude: float, longitude: float,

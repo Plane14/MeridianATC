@@ -44,6 +44,35 @@ def _navdb():
     return navdb
 
 
+def _overlap_navdb():
+    """KBOS's shape: 04R/22L crossed by 09/27, with published geometry."""
+    from meridianatc.navdata.db import NavDB, Runway
+
+    east_west = Runway(
+        ident="TEST", le_ident="04R", he_ident="22L", length_ft=72800.0,
+        width_ft=100.0, surface="ASP", lighted=True, closed=False,
+        le_lat=0.0, le_lon=0.0, le_heading=40.0,
+        he_lat=0.0, he_lon=0.2, he_heading=220.0)
+    north_south = Runway(
+        ident="TEST", le_ident="09", he_ident="27", length_ft=72800.0,
+        width_ft=100.0, surface="ASP", lighted=True, closed=False,
+        le_lat=0.0, le_lon=0.1, le_heading=90.0,
+        he_lat=0.2, he_lon=0.1, he_heading=270.0)
+    navdb = NavDB.__new__(NavDB)
+    navdb.runways = lambda ident, include_closed=False: (east_west, north_south)
+    navdb.airport = lambda ident: SimpleNamespace(ident="TEST", lat=0.0,
+                                                  lon=0.1)
+    navdb.station_for = lambda *a, **k: None
+    return navdb
+
+
+def _overlap_state():
+    # On 09/27's centreline, inside 04R/22L's width: the ambiguous rollout
+    # stop that used to read as runway 27 and hold the aeroplane.
+    return AircraftState(latitude=0.00008, longitude=0.1, on_ground=True,
+                         heading_true=270.0)
+
+
 def _brain(navdb, layout, *, occupied=False, arrival_s=1e9, on_strip=()):
     from meridianatc.atc.controller import ControllerBrain
 
@@ -279,6 +308,86 @@ def test_crossing_watch_calls_an_uncleared_entry_once():
     assert reply is not None and "hold position" in reply.text.lower()
     # Once, not every poll.
     assert watch.look(session, GROUND, ON, ON) is None
+
+
+def test_surface_watch_prefers_the_cleared_strip_at_an_intersection():
+    """KBOS 22 Dec: rollout stopped where 04R/22L crosses 09/27. The point
+    is inside both rectangles, and the nearest-centreline answer read 27 --
+    an uncleared strip -- while the aeroplane was still on its cleared
+    arrival pavement. Occupancy has to prefer the strip in use."""
+    from meridianatc.atc.watch import SurfaceWatch
+
+    navdb = _overlap_navdb()
+    p = SimpleNamespace(language="en")
+    p.hold_position_incursion = Mock(return_value="incursion")
+    brain = SimpleNamespace(
+        issues_clearances=lambda station: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda *a, **k: p)
+    watch = SurfaceWatch(navdb, brain)
+    session = _session(())
+    session.cleared_runway = "04R"
+    session.arrival_runway = "04R"
+    state = _overlap_state()
+
+    # The single-answer lookup still sees the nearer strip; that is exactly
+    # the ambiguity the watch must not hand to the incursion check.
+    assert navdb.runway_at("TEST", state.latitude, state.longitude,
+                           state.heading_true) == "27"
+    reply = watch.look(session, GROUND, state, state)
+
+    assert reply is None
+    assert session.occupying_runway == "22L"
+    assert navdb.runway_strip("TEST", session.occupying_runway) == "04R/22L"
+    assert not session.hold_position
+    p.hold_position_incursion.assert_not_called()
+
+
+def test_surface_watch_still_calls_the_nearest_uncleared_strip():
+    from meridianatc.atc.watch import SurfaceWatch
+
+    navdb = _overlap_navdb()
+    p = SimpleNamespace(language="en")
+    p.hold_position_incursion = Mock(return_value="incursion")
+    brain = SimpleNamespace(
+        issues_clearances=lambda station: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda *a, **k: p)
+    watch = SurfaceWatch(navdb, brain)
+    session = _session(())
+    state = _overlap_state()
+
+    reply = watch.look(session, GROUND, state, state)
+
+    assert reply is not None
+    assert session.occupying_runway == "27"
+    assert session.hold_position
+    p.hold_position_incursion.assert_called_once()
+
+
+def test_crossing_watch_uses_the_same_overlap_preference():
+    from meridianatc.atc.watch import CrossingWatch
+
+    navdb = _overlap_navdb()
+    brain = SimpleNamespace(
+        issues_clearances=lambda station: True,
+        for_station=lambda *a, **k: SimpleNamespace(language="en"),
+        crossing_clearance=Mock(return_value=None))
+    watch = CrossingWatch(navdb, brain)
+    session = _session(("09",))
+    session.cleared_runway = "04R"
+    state = _overlap_state()
+
+    # Cleared for 04R, the intersection reads as 04R/22L -- not as an
+    # uncleared entry on the pending 09/27 crossing.
+    assert watch._runway_under("TEST", state, session) == "22L"
+    session.occupying_runway = "22L"
+    assert watch.look(session, GROUND, state, state) is None
+    assert not session.hold_position
+
+    # Once the crossing itself is granted, that strip is the preferred one.
+    session.grant_crossing("09")
+    assert watch._runway_under("TEST", state, session) == "27"
 
 
 @pytest.mark.parametrize("language", ["en", "fr", "es", "de", "it", "pt"])

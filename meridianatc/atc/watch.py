@@ -73,6 +73,56 @@ WRONG_SURFACE_CONE_DEG = 15.0
 WRONG_SURFACE_ALIGNED_DEG = 20.0
 
 
+def _runway_preference(session: FlightSession | None) -> str:
+    """The strip the session is working, for overlap ties."""
+    for runway in (getattr(session, "crossing_granted", ""),
+                   getattr(session, "cleared_runway", ""),
+                   getattr(session, "arrival_runway", ""),
+                   getattr(session, "departure_runway", "")):
+        if runway:
+            return runway
+    return ""
+
+
+def _runway_designators(navdb: NavDB, ident: str, state) -> tuple[str, ...]:
+    """Every runway end under ``state``, or empty where the database cannot say."""
+    try:
+        lookup = getattr(navdb, "runway_designators_at", None)
+        if lookup is None:
+            return ()
+        found = lookup(ident, state.latitude, state.longitude,
+                       heading=getattr(state, "heading_true", None))
+    except Exception:
+        log.debug("runway candidates failed at %s", ident, exc_info=True)
+        return ()
+    if not isinstance(found, (tuple, list)):
+        return ()
+    return tuple(found)
+
+
+def _choose_runway(navdb: NavDB, ident: str,
+                   session: FlightSession | None,
+                   candidates: tuple[str, ...]) -> str:
+    """The occupancy answer at an intersection: the strip the session is
+    working when it is under the aircraft, else the nearest centreline."""
+    if not candidates:
+        return ""
+    prefer = _runway_preference(session)
+    if prefer:
+        try:
+            wanted = navdb.runway_strip(ident, prefer)
+        except Exception:
+            wanted = ""
+        if wanted:
+            for candidate in candidates:
+                try:
+                    if navdb.runway_strip(ident, candidate) == wanted:
+                        return candidate
+                except Exception:
+                    continue
+    return candidates[0]
+
+
 class SurfaceWatch:
     """Watches the aircraft and speaks when it does something uncleared."""
 
@@ -121,7 +171,7 @@ class SurfaceWatch:
             if rest is not None:
                 return rest
 
-        runway = self._runway_under(airport.ident, state)
+        runway = self._runway_under(airport.ident, state, session)
         if state.on_ground:
             session.occupying_runway = runway
             if not runway:
@@ -305,9 +355,13 @@ class SurfaceWatch:
         # distance() answers in nautical miles; the verdict wants metres.
         return (was - now) * 1852.0 / dt
 
-    def _runway_under(self, ident: str, state) -> str:
+    def _runway_under(self, ident: str, state,
+                      session: FlightSession | None = None) -> str:
         # True, because the runway ends it is compared with are true.
         heading = getattr(state, "heading_true", None)
+        candidates = _runway_designators(self.navdb, ident, state)
+        if candidates:
+            return _choose_runway(self.navdb, ident, session, candidates)
         try:
             return self.navdb.runway_at(
                 ident, state.latitude, state.longitude, heading
@@ -448,8 +502,8 @@ class CrossingWatch:
         if not pending:
             return None
         strip = self.navdb.runway_strip(ident, pending)
-        before = self._runway_under(ident, previous)
-        under = session.occupying_runway or self._runway_under(ident, state)
+        before = self._runway_under(ident, previous, session)
+        under = session.occupying_runway or self._runway_under(ident, state, session)
         on_pending = bool(under) and \
             self.navdb.runway_strip(ident, under) == strip
         was_pending = bool(before) and \
@@ -526,8 +580,12 @@ class CrossingWatch:
     # "on" the runway and the crossing is never spent.
     END_ZONE_FT = 200.0
 
-    def _runway_under(self, ident: str, state) -> str:
+    def _runway_under(self, ident: str, state,
+                      session: FlightSession | None = None) -> str:
         heading = getattr(state, "heading_true", None)
+        candidates = _runway_designators(self.navdb, ident, state)
+        if candidates:
+            return _choose_runway(self.navdb, ident, session, candidates)
         try:
             found = self.navdb.runway_at(
                 ident, state.latitude, state.longitude, heading
