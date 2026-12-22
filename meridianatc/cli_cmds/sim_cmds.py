@@ -150,7 +150,12 @@ def cmd_freq(args) -> int:
     if getattr(args, "restore", False):
         from ..navdata.localdata import restore_published
 
-        back, removed = restore_published(args.airport)
+        restored = restore_published(args.airport)
+        if restored is None:
+            console.print(f"[yellow]{args.airport.upper()}: published frequencies cannot be "
+                          f"restored without an archive; simulator frequencies kept.[/yellow]")
+            return 1
+        back, removed = restored
         if not back and not removed:
             console.print(f"[yellow]{args.airport.upper()}: nothing to restore.[/yellow]")
             return 1
@@ -961,4 +966,3 @@ def _tail_json(path, count: int) -> list[dict]:
             except ValueError:
                 continue
     return rows
-

@@ -100,6 +100,39 @@ def test_cli_restore_removes_sim_rows_even_without_published_frequencies(tmp_pat
     assert "nothing to restore" in output[0]
 
 
+@pytest.mark.parametrize("reimport", [False, True])
+def test_cli_restore_preserves_legacy_import_without_an_archive(tmp_path, monkeypatch, reimport):
+    from meridianatc import cli
+    from meridianatc.cli_cmds import sim_cmds
+
+    path = _db(tmp_path)
+    conn = sqlite3.connect(path)
+    with conn:
+        conn.executescript(
+            "ALTER TABLE frequencies ADD COLUMN source TEXT DEFAULT '';"
+            "DELETE FROM frequencies WHERE ident = 'LFPG';"
+            "INSERT INTO frequencies VALUES "
+            "('LFPG', 'TWR', 118.65, 'De Gaulle', 'Legacy import', -1, 'sim');")
+    conn.close()
+    if reimport:
+        assert localdata.replace_airport(
+            "LFPG", _sim(("TWR", 118.650, "DE GAULLE")), db_path=path) == (1, 1)
+    before = _rows(path)
+
+    def navdb_after_restore():
+        assert _rows(path) == before
+        pytest.fail("legacy restore should stop after warning the user")
+
+    output = []
+    monkeypatch.setattr(cli, "NavDB", navdb_after_restore)
+    monkeypatch.setattr(localdata, "DB_PATH", path)
+    monkeypatch.setattr(sim_cmds, "console", SimpleNamespace(print=output.append))
+    assert sim_cmds.cmd_freq(SimpleNamespace(airport="LFPG", restore=True)) == 1
+    assert "published frequencies cannot be restored" in output[0]
+    assert "simulator frequencies kept" in output[0]
+    assert _rows(path) == before
+
+
 def test_an_out_of_band_sim_list_leaves_the_published_rows_live(tmp_path):
     path = _db(tmp_path)
     assert localdata.replace_airport(

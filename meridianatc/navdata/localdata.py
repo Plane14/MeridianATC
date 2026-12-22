@@ -281,6 +281,9 @@ def _with_archive(conn) -> None:
     if "source" not in columns:
         conn.execute("ALTER TABLE frequencies_published "
                      "ADD COLUMN source TEXT DEFAULT ''")
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS frequencies_sim_imports ("
+        "ident TEXT PRIMARY KEY NOT NULL)")
 
 
 def _set_aside_published(conn, ident: str) -> int:
@@ -294,8 +297,9 @@ def _set_aside_published(conn, ident: str) -> int:
     """
     _with_archive(conn)
     archived = conn.execute(
-        "SELECT 1 FROM frequencies_published WHERE ident = ? LIMIT 1",
-        (ident,)).fetchone()
+        "SELECT 1 FROM frequencies_sim_imports WHERE ident = ? "
+        "UNION ALL SELECT 1 FROM frequencies_published WHERE ident = ? LIMIT 1",
+        (ident, ident)).fetchone()
     if archived is None:
         conn.execute(
             "INSERT INTO frequencies_published "
@@ -304,15 +308,23 @@ def _set_aside_published(conn, ident: str) -> int:
             "COALESCE(source, '') FROM frequencies "
             "WHERE ident = ? AND COALESCE(source, '') NOT IN (?, ?)",
             (ident, LOCAL, FROM_SIM))
+        # An empty backup is restorable only if there was no previous
+        # unarchived import that might already have erased published rows.
+        conn.execute(
+            "INSERT INTO frequencies_sim_imports (ident) "
+            "SELECT ? WHERE NOT EXISTS ("
+            "SELECT 1 FROM frequencies WHERE ident = ? AND source = ?)",
+            (ident, ident, FROM_SIM))
     return conn.execute(
         "DELETE FROM frequencies WHERE ident = ? "
         "AND COALESCE(source, '') != ?", (ident, LOCAL)).rowcount
 
 
-def restore_published(ident: str, db_path=None) -> tuple[int, int]:
+def restore_published(ident: str, db_path=None) -> tuple[int, int] | None:
     """Put an airport's published frequencies back in place of an import.
 
-    Returns (published rows restored, simulator rows removed).
+    Returns (published rows restored, simulator rows removed), or None
+    when a legacy import has no archive and must be kept.
     """
     ident = (ident or "").strip().upper()
     path = Path(db_path) if db_path else Path(DB_PATH)
@@ -325,6 +337,13 @@ def restore_published(ident: str, db_path=None) -> tuple[int, int]:
             "SELECT ident, position, mhz, facility, description, priority, "
             "source FROM frequencies_published WHERE ident = ?",
             (ident,)).fetchall()
+        if not rows and conn.execute(
+                "SELECT 1 FROM frequencies_sim_imports WHERE ident = ?",
+                (ident,)).fetchone() is None:
+            legacy = conn.execute(
+                "SELECT 1 FROM frequencies WHERE ident = ? AND source = ? LIMIT 1",
+                (ident, FROM_SIM)).fetchone()
+            return None if legacy else (0, 0)
         removed = conn.execute("DELETE FROM frequencies WHERE ident = ? AND "
                                "COALESCE(source, '') = ?", (ident, FROM_SIM)).rowcount
         conn.executemany(
@@ -332,6 +351,8 @@ def restore_published(ident: str, db_path=None) -> tuple[int, int]:
             "(ident, position, mhz, facility, description, priority, source) "
             "VALUES (?,?,?,?,?,?,?)", [tuple(r) for r in rows])
         conn.execute("DELETE FROM frequencies_published WHERE ident = ?",
+                     (ident,))
+        conn.execute("DELETE FROM frequencies_sim_imports WHERE ident = ?",
                      (ident,))
         conn.commit()
         return len(rows), removed
