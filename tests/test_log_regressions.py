@@ -4170,6 +4170,56 @@ def test_the_watch_stays_quiet_through_the_settling_touch():
     assert reply is not None
 
 
+def test_the_watch_stays_quiet_on_the_departures_own_settling_touch():
+    """The same settle, on the way out: the takeoff clearance is spent at
+    liftoff, and a low rotation puts the aeroplane back on the strip before
+    it is really gone. With ``cleared_runway`` already spent the surface
+    watch read that contact as a fresh entry and called it an incursion --
+    "entered runway without a clearance" on an aeroplane cleared for this
+    very takeoff. Inside the settling window on the departure runway it is
+    the departure's own contact, not an entry."""
+    import time as _time
+
+    from meridianatc.atc.session import Phase
+    from meridianatc.atc.watch import SurfaceWatch
+    station = SimpleNamespace(ident="LEVX", position="TWR",
+                              callsign="Vigo Tower",
+                              callsign_in=lambda lang: "Vigo Tower")
+    p = SimpleNamespace(language="en")
+    p.hold_position_incursion = Mock(return_value="incursion")
+    brain = SimpleNamespace(
+        issues_clearances=lambda s: True,
+        rest_of_taxi=lambda *a, **k: None,
+        for_station=lambda *a, **k: p)
+    navdb = SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(
+            ident="LEVX", lat=42.232, lon=-8.627),
+        runway_at=lambda *a, **k: "01",
+        runway_strip=lambda _i, rwy: "01" if rwy == "01" else rwy,
+        station_for=lambda *a, **k: None)
+    watch = SurfaceWatch(navdb, brain)
+    session = _departure_session(Phase.DEPARTURE)
+    session.departure_runway = "01"
+    session.departed_at = _time.monotonic()
+    session.takeoff_clearance_spent_at = session.departed_at
+    session.cleared_runway = ""
+    session.cleared_takeoff = False
+    state = _rolling_read(True, 55.0)
+    state.heading_true = 10.0  # lined up on runway 01
+    reply = watch.look(session, station, state, state)
+    assert reply is None
+    p.hold_position_incursion.assert_not_called()
+    # Well past the settle window the same wheels-down read on the strip is
+    # a fresh entry the tower has to call.
+    session.departed_at = _time.monotonic() - 60.0
+    session.takeoff_clearance_spent_at = session.departed_at
+    state = _rolling_read(True, 55.0)
+    state.heading_true = 10.0
+    reply = watch.look(session, station, state, state)
+    assert reply is not None
+    assert "incursion" in reply.text
+
+
 def test_the_rotate_is_airspeeds_not_the_grounds():
     """The books' rotation is flown on the needle: at Vigo the roll
     spooled the groundspeed twelve knots ahead of the indicated

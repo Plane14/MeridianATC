@@ -48,7 +48,7 @@ from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.db import NavDB, Station
 from .controller import ControllerBrain, Reply
 from .phraseology import language_of
-from .session import FlightSession, Phase, mark_going_around
+from .session import SETTLING_TOUCH_S, FlightSession, Phase, mark_going_around
 
 log = logging.getLogger(__name__)
 
@@ -203,6 +203,8 @@ class SurfaceWatch:
         # --- lined up on a runway without a clearance -----------------
         if (state.on_ground and runway and not self._allowed(
                 airport.ident, session, runway)
+                and not self._settling_back_on_departure(
+                    airport.ident, session, runway)
                 and self._aligned(runway, self.magnetic_heading(state))):
             key = f"incursion:{self.navdb.runway_strip(airport.ident, runway)}"
             if session.advise_once(key):
@@ -335,6 +337,27 @@ class SurfaceWatch:
                 session.conditional_lineup_behind = ""
                 return True
         return False
+
+    def _settling_back_on_departure(self, ident: str, session: FlightSession,
+                                    runway: str) -> bool:
+        """Whether this wheels-down read is the takeoff's own settle back
+        onto the strip it just left, not a fresh entry without a clearance.
+
+        The takeoff clearance is spent at liftoff, but a low rotation puts
+        the aeroplane back on the pavement inside the settling window before
+        it is really gone. That contact is the departure finishing what it
+        started; whether the departure itself was cleared is the departed
+        watch's question a few lines up, not the incursion advisory's. Only
+        the runway it departed from is excused -- coming back to any other
+        strip, or this one after the window, is still an entry to call.
+        """
+        if not session.departure_runway:
+            return False
+        if not (session.departed_at
+                and time.monotonic() - session.departed_at < SETTLING_TOUCH_S):
+            return False
+        return (self.navdb.runway_strip(ident, runway)
+                == self.navdb.runway_strip(ident, session.departure_runway))
 
     @staticmethod
     def magnetic_heading(state) -> float | None:
