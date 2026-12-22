@@ -17,6 +17,7 @@ from ..xplane_plugin import install_roots
 log = logging.getLogger(__name__)
 
 _SAME_STATION_NM = 15.0
+_KIND_FAMILY = {"LOC": "ILS", "VOR-DME": "VOR", "VORTAC": "VOR", "TACAN": "VOR"}
 
 
 def _rows(path: Path, priority: int = 0):
@@ -160,13 +161,11 @@ class XPlaneNavaids:
                 continue
             if abs(((rec["lon"] - lon + 180.0) % 360.0) - 180.0) > dlon:
                 continue
-            row = _as_row(rec)
-            if wanted and row["type"] not in wanted:
-                continue
             d = haversine_nm(lat, lon, rec["lat"], rec["lon"])
             if d <= search_nm:
-                candidates.append((rec["priority"], d, row))
-        out = [(row, d) for row, d in _unique_stations(candidates) if d <= max_nm]
+                candidates.append((rec["priority"], d, _as_row(rec)))
+        out = [(row, d) for row, d in _unique_stations(candidates)
+               if d <= max_nm and (not wanted or row["type"] in wanted)]
         out.sort(key=lambda item: item[1])
         return out[:limit]
 
@@ -176,7 +175,9 @@ def _unique_stations(candidates):
 
     stations: dict[tuple[str, str], list[dict]] = {}
     for _, d, row in sorted(candidates, key=lambda item: item[:2]):
-        same_ident = stations.setdefault((row["ident"], row["type"]), [])
+        kind = row["type"]
+        family = _KIND_FAMILY.get(kind, kind)
+        same_ident = stations.setdefault((row["ident"], family), [])
         if any(haversine_nm(row["lat"], row["lon"], held["lat"], held["lon"])
                <= _SAME_STATION_NM for held in same_ident):
             continue

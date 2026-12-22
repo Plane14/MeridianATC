@@ -196,6 +196,25 @@ def test_xplane_prefers_retuned_navaid_without_hiding_a_distinct_station(tmp_pat
     assert [row["lat"] for row, _ in nearby] == [50.91, 51.9]
 
 
+def test_xplane_deduplicates_reclassified_navaids_but_keeps_separate_dme(tmp_path):
+    from meridianatc.integrations.xpnavaids import XPlaneNavaids
+
+    root = tmp_path / "xp"
+    _earth_nav(
+        root,
+        custom=("5 50.9100 4.5000 175 11035 25 249.9 IBRU EBBR EB 25L LOC\n"
+                "3 50.9200 4.5000 100 11465 130 0.0 HUL ENRT EB HUL VORTAC\n"),
+        default=("4 50.9000 4.5000 175 11030 25 249.9 IBRU EBBR EB 25L ILS\n"
+                 "12 50.9000 4.5000 175 11030 25 0.0 IBRU EBBR EB DME\n"
+                 "3 50.9000 4.5000 100 11460 130 0.0 HUL ENRT EB HUL VOR/DME\n"))
+    nav = XPlaneNavaids(root)
+    nearby = nav.nearest(50.9, 4.5)
+    assert [(row["type"], row["freq_khz"]) for row, _ in nearby] == [
+        ("DME", 110300.0), ("LOC", 110350.0), ("VORTAC", 114650.0),
+    ]
+    assert nav.nearest(50.9, 4.5, types=("ILS", "VOR-DME")) == []
+
+
 @pytest.mark.parametrize(("kind", "region", "expected"), [
     ("VOR", "EB", 50.0),
     ("NDB", "EB", 51.0),
