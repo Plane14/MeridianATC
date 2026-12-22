@@ -127,6 +127,44 @@ def test_xplane_prefers_retuned_navaid_without_hiding_a_distinct_station(tmp_pat
     assert [row["lat"] for row, _ in nearby] == [50.91, 51.9]
 
 
+@pytest.mark.parametrize(("kind", "region", "expected"), [
+    ("VOR", "EB", 50.0),
+    ("NDB", "EB", 51.0),
+    ("VOR", "EG", 52.0),
+    ("VOR", "LF", 48.0),
+    ("VOR", "", 50.0),
+])
+def test_pln_without_coordinates_respects_navaid_kind_region_and_near(
+        tmp_path, kind, region, expected):
+    from meridianatc.atc.route import from_pln, resolver
+    from meridianatc.integrations.xpnavaids import XPlaneNavaids
+    from meridianatc.navdata.db import NavDB
+
+    root = tmp_path / "xp"
+    _earth_nav(
+        root,
+        custom=("3 10.0 10.0 0 11460 130 0.0 ABC ENRT DN ABC VOR\n"
+                "3 52.0 4.0 0 11460 130 0.0 ABC ENRT EG ABC VOR\n"
+                "2 51.0 4.0 0 352 50 0.0 ABC ENRT EB ABC NDB\n"),
+        default="3 50.0 4.0 0 11465 130 0.0 ABC ENRT EB ABC VOR/DME\n")
+    db = NavDB.__new__(NavDB)
+    sim = XPlaneNavaids(root)
+    db.use_sim_navaids(lambda: sim)
+    with sqlite3.connect(":memory:") as conn:
+        conn.row_factory = sqlite3.Row
+        conn.executescript(
+            "CREATE TABLE navaids (ident TEXT, type TEXT, lat REAL, lon REAL);"
+            "INSERT INTO navaids VALUES ('ABC', 'NDB', 49, 4), ('ABC', 'VOR', 48, 4);")
+        db._local = SimpleNamespace(conn=conn)
+        plan = from_pln(f"""
+            <FlightPlan.FlightPlan><ATCWaypoint id="ABC">
+              <ATCWaypointType>{kind}</ATCWaypointType>
+              <ICAO><ICAORegion>{region}</ICAORegion></ICAO>
+            </ATCWaypoint></FlightPlan.FlightPlan>
+        """, resolver(db, near=(49.0, 4.0)))
+    assert [fix.lat for fix in plan.fixes] == [expected]
+
+
 def test_the_runway_navaid_ignores_a_same_ident_station_on_another_continent():
     from meridianatc.atc.approach_flight import _navaid
 

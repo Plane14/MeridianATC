@@ -962,7 +962,7 @@ def resolver(navdb, sim: Resolver | None = None,
             if airport is not None:
                 return airport.lat, airport.lon
         if kind in ("", "vor", "ndb") and navdb is not None:
-            row = navdb.navaid(ident, near=near)
+            row = navdb.navaid(ident, near=near, kind=kind, region=region)
             if row is not None:
                 return float(row["lat"]), float(row["lon"])
         return None

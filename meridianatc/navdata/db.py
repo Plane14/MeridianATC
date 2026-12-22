@@ -2312,7 +2312,8 @@ class NavDB:
 
         ``provider`` is a callable returning the active simulator's navaid
         source (or None while it has none ready); the source answers
-        ``navaid(ident, near=...)`` and, when it can list an area,
+        ``navaid(ident, near=...)`` (optionally filtered by region and types)
+        and, when it can list an area,
         ``nearest(lat, lon, limit=, max_nm=, types=)``. The database's
         navaids are the backup: used only when the simulator has no answer.
         """
@@ -2328,21 +2329,35 @@ class NavDB:
             log.debug("the simulator's navaid source failed", exc_info=True)
             return None
 
-    def navaid(self, ident: str, near: tuple[float, float] | None = None):
+    def navaid(self, ident: str, near: tuple[float, float] | None = None, *,
+               kind: str = "", region: str = ""):
         ident = (ident or "").strip().upper()
+        kind = (kind or "").strip().upper()
+        region = (region or "").strip().upper()
+        types = {"VOR": ("VOR", "VOR-DME", "VORTAC"),
+                 "NDB": ("NDB", "NDB-DME")}.get(kind, (kind,) if kind else ())
         sim = self._sim_navaid_source()
         if sim is not None and ident:
+            filters = {}
+            if region:
+                filters["region"] = region
+            if types:
+                filters["types"] = types
             try:
-                found = sim.navaid(ident, near=near)
+                found = sim.navaid(ident, near=near, **filters)
             except Exception:
                 log.debug("the simulator could not find %s", ident,
                           exc_info=True)
                 found = None
-            if found:
+            if (found and (not types or found.get("type") in types)
+                    and (not region or found.get("region") == region)):
                 return found
+        # The bundled data records ISO countries, not ICAO nav regions.
         rows = self._conn.execute(
             "SELECT * FROM navaids WHERE ident = ?", (ident,)
         ).fetchall()
+        if types:
+            rows = [row for row in rows if row["type"] in types]
         if not rows:
             return None
         if near and len(rows) > 1:

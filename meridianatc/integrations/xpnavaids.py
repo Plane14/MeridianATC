@@ -87,7 +87,8 @@ class XPlaneNavaids:
             return records
 
     def navaid(self, ident: str, airport: str = "", runway: str = "",
-               region: str = "", near: tuple[float, float] | None = None) -> dict | None:
+               region: str = "", near: tuple[float, float] | None = None, *,
+               types=()) -> dict | None:
         ident = (ident or "").strip().upper()
         airport = (airport or "").strip().upper()
         runway = (runway or "").strip().upper()
@@ -109,22 +110,20 @@ class XPlaneNavaids:
                 return None
             candidates = exact
         if region:
-            exact = [row for row in candidates if row["region"] == region]
-            if exact:
-                candidates = exact
+            candidates = [row for row in candidates if row["region"] == region]
+        if types:
+            wanted = {t.upper() for t in types}
+            candidates = [row for row in candidates if _kind(row) in wanted]
         if not candidates:
             return None
-        if near is not None:
-            nlat, nlon = near
-            cos_lat = math.cos(math.radians(nlat))
-            candidates.sort(key=lambda r: (
-                r["priority"],
-                (r["lat"] - nlat) ** 2
-                + ((((r["lon"] - nlon + 180.0) % 360.0) - 180.0) * cos_lat) ** 2,
-            ))
-        else:
-            candidates.sort(key=lambda r: r["priority"])
-        return _as_row(candidates[0])
+        if near is None:
+            return _as_row(min(candidates, key=lambda row: row["priority"]))
+        from ..navdata.build import haversine_nm
+
+        stations = _unique_stations(
+            (rec["priority"], haversine_nm(*near, rec["lat"], rec["lon"]), _as_row(rec))
+            for rec in candidates)
+        return min(stations, key=lambda item: item[1])[0]
 
     @property
     def ready(self) -> bool:
@@ -167,18 +166,22 @@ class XPlaneNavaids:
             d = haversine_nm(lat, lon, rec["lat"], rec["lon"])
             if d <= search_nm:
                 candidates.append((rec["priority"], d, row))
-        stations: dict[tuple[str, str], list[dict]] = {}
-        out = []
-        for _, d, row in sorted(candidates, key=lambda item: item[:2]):
-            same_ident = stations.setdefault((row["ident"], row["type"]), [])
-            if any(haversine_nm(row["lat"], row["lon"], held["lat"], held["lon"])
-                   <= _SAME_STATION_NM for held in same_ident):
-                continue
-            same_ident.append(row)
-            if d <= max_nm:
-                out.append((row, d))
+        out = [(row, d) for row, d in _unique_stations(candidates) if d <= max_nm]
         out.sort(key=lambda item: item[1])
         return out[:limit]
+
+
+def _unique_stations(candidates):
+    from ..navdata.build import haversine_nm
+
+    stations: dict[tuple[str, str], list[dict]] = {}
+    for _, d, row in sorted(candidates, key=lambda item: item[:2]):
+        same_ident = stations.setdefault((row["ident"], row["type"]), [])
+        if any(haversine_nm(row["lat"], row["lon"], held["lat"], held["lon"])
+               <= _SAME_STATION_NM for held in same_ident):
+            continue
+        same_ident.append(row)
+        yield row, d
 
 
 def _kind(rec: dict) -> str:
@@ -204,7 +207,7 @@ def _as_row(rec: dict) -> dict:
         "type": _kind(rec),
         "freq_khz": rec["freq_khz"], "lat": rec["lat"],
         "lon": rec["lon"], "elev_ft": rec["elev_ft"],
-        "country": "", "airport": rec["airport"],
+        "country": "", "airport": rec["airport"], "region": rec["region"],
     }
 
 
