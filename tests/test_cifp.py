@@ -255,3 +255,29 @@ def test_max_on_approach_scales():
     assert injector._max_on_approach() == 8
     injector.density = 0.0
     assert injector._max_on_approach() == 1
+
+
+def test_altitude_descriptions_follow_arinc_424():
+    from meridianatc.atc.procedure_legs import (
+        ALT_AT,
+        ALT_AT_OR_ABOVE,
+        ALT_AT_OR_BELOW,
+    )
+    from meridianatc.integrations.cifp import _alt_desc, _altitudes
+
+    assert _alt_desc("C") == ALT_AT_OR_ABOVE
+    assert _altitudes("C", "     ", "05000") == (5000.0, 0.0)
+    assert _alt_desc("H") == ALT_AT_OR_ABOVE
+    assert _alt_desc("V") == ALT_AT_OR_ABOVE
+    assert _alt_desc("Y") == ALT_AT_OR_BELOW
+    assert _alt_desc("X") == ALT_AT
+    assert _altitudes("+", "08000", "") == (8000.0, 0.0)
+
+
+def test_a_region_match_prefers_the_enroute_fix_to_another_fields():
+    from meridianatc.integrations.cifp import _FixIndex
+
+    index = _FixIndex()
+    index.by_ident["DUPEX"] = [("K1", "KOTH", 40.0, -80.0),
+                               ("K1", "ENRT", 41.0, -81.0)]
+    assert index.resolve("DUPEX", "K1", "TEST") == (41.0, -81.0)

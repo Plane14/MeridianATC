@@ -983,13 +983,14 @@ class NavDB:
         dlat = max_nm / 60.0
         coslat = max(0.02, math.cos(math.radians(lat)))
         dlon = min(180.0, max_nm / (60.0 * coslat))
+        lon_sql, lon_args = _lon_where("lon", lon - dlon, lon + dlon)
         rows = self._conn.execute(
-            """
+            f"""
             SELECT * FROM airports
-            WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?
+            WHERE lat BETWEEN ? AND ? AND {lon_sql}
               AND size_rank >= ?
             """,
-            (lat - dlat, lat + dlat, lon - dlon, lon + dlon, min_rank),
+            (lat - dlat, lat + dlat, *lon_args, min_rank),
         ).fetchall()
 
         out: list[tuple[Airport, float]] = []
@@ -1447,17 +1448,18 @@ class NavDB:
         # carrier; which of the rows in it actually count is decided by the
         # carrier comparison below, so nothing adjacent slips through.
         window = max(tolerance, 0.008)
+        lon_sql, lon_args = _lon_where("a.lon", lon - dlon, lon + dlon)
         rows = self._conn.execute(
-            """
+            f"""
             SELECT f.*, a.lat AS alat, a.lon AS alon, a.size_rank AS rank,
                    a.spoken AS aspoken, a.name AS aname, a.elev_ft AS aelev
             FROM frequencies f
             JOIN airports a ON a.ident = f.ident
             WHERE f.mhz BETWEEN ? AND ?
-              AND a.lat BETWEEN ? AND ? AND a.lon BETWEEN ? AND ?
+              AND a.lat BETWEEN ? AND ? AND {lon_sql}
             """,
             (mhz - window, mhz + window,
-             lat - dlat, lat + dlat, lon - dlon, lon + dlon),
+             lat - dlat, lat + dlat, *lon_args),
         ).fetchall()
 
         scored: list[tuple[float, Station]] = []
@@ -2386,9 +2388,10 @@ class NavDB:
                 found = None
             if found:
                 return found
+        lon_sql, lon_args = _lon_where("lon", lon - dlon, lon + dlon)
         rows = self._conn.execute(
-            "SELECT * FROM navaids WHERE lat BETWEEN ? AND ? AND lon BETWEEN ? AND ?",
-            (lat - dlat, lat + dlat, lon - dlon, lon + dlon),
+            f"SELECT * FROM navaids WHERE lat BETWEEN ? AND ? AND {lon_sql}",
+            (lat - dlat, lat + dlat, *lon_args),
         ).fetchall()
         out = []
         for r in rows:
@@ -2550,15 +2553,16 @@ class NavDB:
         if not spoken:
             return []
         south, north, west, east = box
+        lon_sql, lon_args = _lon_where(
+            "a.lon", west - margin_deg, east + margin_deg)
         rows = self._conn.execute(
-            """
+            f"""
             SELECT f.*, a.lat AS alat, a.lon AS alon
             FROM frequencies f JOIN airports a ON a.ident = f.ident
             WHERE f.position = 'CTR'
-              AND a.lat BETWEEN ? AND ? AND a.lon BETWEEN ? AND ?
+              AND a.lat BETWEEN ? AND ? AND {lon_sql}
             """,
-            (south - margin_deg, north + margin_deg,
-             west - margin_deg, east + margin_deg),
+            (south - margin_deg, north + margin_deg, *lon_args),
         ).fetchall()
         out = []
         for r in rows:
@@ -2792,14 +2796,15 @@ class NavDB:
         dlat = max_nm / 60.0
         coslat = max(0.02, math.cos(math.radians(lat)))
         dlon = min(180.0, max_nm / (60.0 * coslat))
+        lon_sql, lon_args = _lon_where("a.lon", lon - dlon, lon + dlon)
         rows = self._conn.execute(
-            """
+            f"""
             SELECT f.*, a.lat AS alat, a.lon AS alon
             FROM frequencies f JOIN airports a ON a.ident = f.ident
             WHERE f.position = 'CTR'
-              AND a.lat BETWEEN ? AND ? AND a.lon BETWEEN ? AND ?
+              AND a.lat BETWEEN ? AND ? AND {lon_sql}
             """,
-            (lat - dlat, lat + dlat, lon - dlon, lon + dlon),
+            (lat - dlat, lat + dlat, *lon_args),
         ).fetchall()
         best = None
         best_rank = None
@@ -2810,6 +2815,8 @@ class NavDB:
             if not name:
                 continue
             d = haversine_nm(lat, lon, r["alat"], r["alon"])
+            if d > max_nm:
+                continue
             rank = (0 if _names_match(name, sector) else 1, d)
             if best_rank is None or rank < best_rank:
                 best_rank = rank
@@ -2864,6 +2871,17 @@ def _segment_position(
     # Perpendicular distance to the infinite line through the two ends.
     offset = abs((px - ax) * dy - (py - ay) * dx) / math.sqrt(length_sq)
     return along, offset
+
+
+def _lon_where(column: str, west: float, east: float) -> tuple[str, tuple]:
+    """A longitude range as SQL, split where it crosses the date line."""
+    if east - west >= 360.0:
+        return "1", ()
+    west = ((west + 180.0) % 360.0) - 180.0
+    east = ((east + 180.0) % 360.0) - 180.0
+    if west <= east:
+        return f"{column} BETWEEN ? AND ?", (west, east)
+    return f"({column} >= ? OR {column} <= ?)", (west, east)
 
 
 def _point_in_ring(x: float, y: float, ring: Sequence[Sequence[float]]) -> bool:

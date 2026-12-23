@@ -158,14 +158,28 @@ def _altitude(text: str) -> float:
 
 
 def _alt_desc(code: str) -> int:
-    """4.1.9.1 col 83 altitude description -> the model's constants."""
+    """ARINC 424 5.29 altitude description -> the model's constants.
+
+    "C" is at or above the *second* altitude; :func:`_altitudes` moves it
+    into the first. "H"/"J"/"V" are at-or-above step-downs, "X" an at,
+    "Y" an at-or-below; "G"/"I" are at, the second altitude being the
+    glide slope's.
+    """
     return {
-        " ": ALT_AT, "+": ALT_AT_OR_ABOVE, "-": ALT_AT_OR_BELOW,
-        "B": ALT_IN_BETWEEN, "C": ALT_AT_OR_BELOW,
-        # Glide-slope-related codes: "at", the second altitude being the
-        # intercept's. Read as AT rather than dropped.
-        "G": ALT_AT, "H": ALT_AT, "I": ALT_AT, "J": ALT_AT,
+        " ": ALT_AT, "@": ALT_AT, "+": ALT_AT_OR_ABOVE,
+        "-": ALT_AT_OR_BELOW, "B": ALT_IN_BETWEEN, "C": ALT_AT_OR_ABOVE,
+        "G": ALT_AT, "I": ALT_AT, "X": ALT_AT,
+        "H": ALT_AT_OR_ABOVE, "J": ALT_AT_OR_ABOVE, "V": ALT_AT_OR_ABOVE,
+        "Y": ALT_AT_OR_BELOW,
     }.get((code or " ").strip()[:1] or " ", ALT_NOT_USED)
+
+
+def _altitudes(code: str, first: str, second: str) -> tuple[float, float]:
+    """The leg's (alt1, alt2), with a "C" constraint's level moved first."""
+    alt1, alt2 = _altitude(first), _altitude(second)
+    if (code or "").strip()[:1] == "C" and alt2:
+        return alt2, 0.0
+    return alt1, alt2
 
 
 def _lat(text: str) -> float:
@@ -287,6 +301,9 @@ class _FixIndex:
                     if (not want_region or e[0] == want_region)
                     and (not want_term or e[1] == want_term)]
             if pool:
+                if not want_term:
+                    # Another field's terminal fix is not this one's.
+                    pool.sort(key=lambda e: e[1] != "ENRT")
                 return pool[0][2], pool[0][3]
         if near is not None and (near[0] or near[1]):
             from ..navdata.build import haversine_nm
@@ -386,7 +403,7 @@ class _LegReader:
         origin_sect, origin_sub = self._section(fields, 13)
         distance, is_time = _distance(at(21))
         course_deg, is_true_course = _course(at(20))
-        alt1 = _altitude(at(23))
+        alt1, alt2 = _altitudes(at(22), at(23), at(24))
         arc_ident = at(30).strip().upper()
         arc_sect, arc_sub = self._section(fields, 30)
         role = desc[3:4]
@@ -422,7 +439,7 @@ class _LegReader:
             route_distance=distance,
             alt_desc=_alt_desc(at(22)),
             alt1_ft=alt1,
-            alt2_ft=_altitude(at(24)),
+            alt2_ft=alt2,
             speed_limit_kt=_number(at(27)),
             vertical_angle=_number(at(28)) / 100.0,
             arc_ident=arc_ident,
