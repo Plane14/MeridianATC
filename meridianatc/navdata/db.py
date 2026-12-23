@@ -2815,6 +2815,8 @@ class NavDB:
             if not name:
                 continue
             d = haversine_nm(lat, lon, r["alat"], r["alon"])
+            if d > max_nm:
+                continue
             rank = (0 if _names_match(name, sector) else 1, d)
             if best_rank is None or rank < best_rank:
                 best_rank = rank
