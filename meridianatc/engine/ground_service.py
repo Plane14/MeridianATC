@@ -233,26 +233,56 @@ class GroundServiceMixin:
             if capabilities(self.state.source).facilities:
                 return self.simnavaids.navaid(ident)
             if self.state.source == "xplane":
-                # The plugin reports the install root only after it
-                # connects; a lookup service built at engine start from
-                # Laminar's install list can therefore be empty on a
-                # portable/unregistered install. Bind the live root then.
-                sysroot = getattr(getattr(self, "simtraffic", None),
-                                  "sysroot", "")
-                if sysroot and (self.xpnavaids is None
-                                or not getattr(self.xpnavaids, "_roots", [])):
-                    from ..integrations.xpnavaids import XPlaneNavaids
-                    try:
-                        self.xpnavaids = XPlaneNavaids(sysroot)
-                    except Exception:
-                        log.debug("could not bind X-Plane navdata root %s",
-                                  sysroot, exc_info=True)
-                if self.xpnavaids is not None:
-                    return self.xpnavaids.navaid(ident, airport=airport,
-                                                 runway=runway)
+                xpnavaids = self._xp_navaids()
+                if xpnavaids is not None:
+                    return xpnavaids.navaid(ident, airport=airport,
+                                            runway=runway, near=near)
         except Exception:
             log.debug("could not look up navaid %s", ident, exc_info=True)
         return None
+
+    def _xp_navaids(self):
+        """X-Plane's earth_nav.dat reader, bound to the live install.
+
+        The plugin reports the install root only after it connects; a
+        reader built at engine start from Laminar's install list can be
+        empty on a portable/unregistered install, or point at another
+        install than the one flying. Rebind once the live root is known.
+        """
+        sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "")
+        current = getattr(self, "xpnavaids", None)
+        if sysroot and getattr(self, "_xpnavaids_root", "") != sysroot:
+            from ..integrations.xpnavaids import XPlaneNavaids
+            try:
+                current = self.xpnavaids = XPlaneNavaids(sysroot)
+                self._xpnavaids_root = sysroot
+            except Exception:
+                log.debug("could not bind X-Plane navdata root %s",
+                          sysroot, exc_info=True)
+        if current is None or not getattr(current, "_roots", []):
+            return None
+        return current
+
+    def sim_navaid_source(self):
+        """The navaid source NavDB asks before its own table, or None.
+
+        X-Plane's earth_nav.dat is the simulator's own navaid list (its
+        AIRAC, its VORs and NDBs, its localizers). It is read on a
+        background thread the first time it is wanted, and the database
+        answers until it is ready, so no controller turn waits on the disk.
+        MSFS answers one ident at a time over a SimConnect round trip of
+        seconds, which is the resolvers' to make (``_sim_navaid``,
+        ``route.resolver``), not every navdb lookup's.
+        """
+        if getattr(self.state, "source", "") != "xplane":
+            return None
+        xpnavaids = self._xp_navaids()
+        if xpnavaids is None:
+            return None
+        if not getattr(xpnavaids, "ready", True):
+            xpnavaids.warm()
+            return None
+        return xpnavaids
 
     def _procedure_sources(self):
         """The procedure and approach readers for the active simulator.
@@ -274,12 +304,16 @@ class GroundServiceMixin:
         """The CIFP provider for the X-Plane install, built once its
         root is known: the plugin reports its own system path in its
         status, and Laminar's install list is the fallback."""
-        if self._cifp is not None:
+        sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "")
+        # Built before the plugin reported its root, the provider read
+        # Laminar's install list -- possibly another install than the one
+        # flying. Rebuild once, when the live root arrives.
+        if self._cifp is not None and (
+                not sysroot or getattr(self, "_cifp_root", "") == sysroot):
             return self._cifp
         from pathlib import Path
         roots = []
         candidates = []
-        sysroot = getattr(getattr(self, "simtraffic", None), "sysroot", "")
         if sysroot:
             candidates.append(Path(sysroot))
         try:
@@ -296,6 +330,7 @@ class GroundServiceMixin:
             return None
         from ..integrations.cifp import CifpSource
         self._cifp = CifpSource(roots)
+        self._cifp_root = sysroot
         log.info("X-Plane procedures from CIFP: %s",
                  ", ".join(str(r) for r in roots))
         return self._cifp

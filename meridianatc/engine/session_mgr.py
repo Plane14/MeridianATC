@@ -592,7 +592,7 @@ class SessionMixin:
         return self.load_route_text(
             Path(path).read_text(encoding="utf-8-sig", errors="replace"))
 
-    def _route_resolver(self):
+    def _route_resolver(self, origin: str | None = None):
         """The fix resolver every hand-loaded route shares."""
         from ..atc.route import resolver
 
@@ -608,7 +608,9 @@ class SessionMixin:
 
                 sim = XPlaneFixes(
                     sysroot=getattr(self.simtraffic, "sysroot", ""))
-        departure = self.navdb.airport(self.config.flight.departure or "")
+        if origin is None:
+            origin = self.config.flight.departure
+        departure = self.navdb.airport(origin or "")
         near = (departure.lat, departure.lon) if departure else None
         return resolver(self.navdb, sim, near=near)
 
@@ -650,7 +652,7 @@ class SessionMixin:
         from ..atc.route import from_string
 
         route = from_string(text, origin, destination,
-                            self._route_resolver(), cruise_ft=cruise_ft)
+                            self._route_resolver(origin), cruise_ft=cruise_ft)
         if not route:
             raise ValueError("the route could not be placed")
         return self._use_loaded_route(route)
@@ -674,4 +676,3 @@ class SessionMixin:
                      cross_track_nm=round(found.cross_track_nm, 1),
                      to_go_nm=round(found.to_go_nm, 1),
                      altitude_ft=round(state.altitude_ft))
-

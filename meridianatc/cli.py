@@ -187,7 +187,10 @@ def build_parser() -> argparse.ArgumentParser:
     freq.add_argument("--note", help="where you got it from")
     freq.add_argument("--from-sim", action="store_true",
                       help="take the airport's frequencies from the running "
-                           "simulator, replacing the published ones")
+                           "simulator, setting the published ones aside")
+    freq.add_argument("--restore", action="store_true",
+                      help="put back the published frequencies a simulator "
+                           "import set aside")
     freq.add_argument("--audit", action="store_true",
                       help="check every frequency in the database")
     freq.add_argument("--fix", action="store_true",
