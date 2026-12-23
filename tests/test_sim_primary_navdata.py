@@ -313,3 +313,13 @@ def test_the_route_resolver_hands_the_departure_to_the_simulator():
     assert resolver(None, sim, near=(50.0, 4.0))("ABC", "", "wpt") == (1.0, 2.0)
     assert seen["near"] == (50.0, 4.0)
     assert resolver(None, lambda i, r, k: (3.0, 4.0))("ABC", "", "wpt") == (3.0, 4.0)
+
+
+def test_area_lookups_reach_across_the_date_line():
+    from meridianatc.navdata.db import _lon_where
+
+    assert _lon_where("lon", 179.0, 181.0) == (
+        "(lon >= ? OR lon <= ?)", (179.0, -179.0))
+    assert _lon_where("lon", -10.0, 10.0) == ("lon BETWEEN ? AND ?",
+                                              (-10.0, 10.0))
+    assert _lon_where("lon", -200.0, 200.0) == ("1", ())
