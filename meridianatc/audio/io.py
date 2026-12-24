@@ -602,14 +602,6 @@ class RadioPlayer:
             self._thread.start()
 
     def _run(self) -> None:
-        try:
-            import sounddevice as sd
-        except ImportError:
-            log.error("audio playback unavailable; install sounddevice and reconnect the output device")
-            self._stop.set()
-            self.clear()
-            return
-
         while not self._stop.is_set():
             try:
                 item = self._queue.get(timeout=0.2)
@@ -624,6 +616,13 @@ class RadioPlayer:
                               + seconds * self.STALL_FACTOR + self.STALL_GRACE_S)
             started = time.monotonic()
             try:
+                # Import inside the item's failure handling: sounddevice itself
+                # can fail to load (its PortAudio library is missing) with an
+                # OSError rather than ImportError. That is a broken speaker,
+                # not a dead worker thread, and the frequency still stays
+                # occupied for the transmission's duration below.
+                import sounddevice as sd
+
                 if item.on_start:
                     item.on_start()
                 audio = pcm(pcm(item.audio) * self.volume)

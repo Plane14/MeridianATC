@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import itertools
 import queue
 import sys
@@ -247,6 +248,28 @@ def test_failed_playback_still_takes_a_transmissions_time(device):
     time.sleep(0.05)
     assert not completed.is_set()
     assert completed.wait(1.0)
+    player.stop()
+
+
+def test_a_portaudio_load_failure_is_a_dead_speaker_not_a_dead_thread(monkeypatch):
+    """sounddevice raises OSError when PortAudio itself is absent, before any
+    device is opened. The item still has to be consumed and reported; a worker
+    dying on the import leaves every later transmission queued forever."""
+    real_import = builtins.__import__
+
+    def broken_import(name, *args, **kwargs):
+        if name == "sounddevice":
+            raise OSError("PortAudio library not found")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", broken_import)
+    player = RadioPlayer()
+    trouble = []
+    player.on_trouble = trouble.append
+    completed = threading.Event()
+    player.play(np.zeros(32), 16000, on_done=completed.set)
+    assert completed.wait(2)
+    assert trouble and "PortAudio" in trouble[0]
     player.stop()
 
 
