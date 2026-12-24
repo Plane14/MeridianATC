@@ -57,10 +57,10 @@ from types import SimpleNamespace
 
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm
-from ..navdata.db import NavDB, Station
+from ..navdata.db import NavDB, Station, normalize_runway
 from . import holds as hold_rules
 from . import vectors as vec
-from .approaches import VISUAL
+from .approaches import UNABLE, VISUAL, visual_allowed
 from .controller import ControllerBrain, Reply
 from .final import Final, final_for
 from .local_time import sim_epoch
@@ -942,6 +942,8 @@ class ArrivalWatch:
         runway = self._runway(session, destination, weather_for)
         weather = self._weather(weather_for, destination)
         choice = self.brain.approach_choice(session, destination, runway, weather)
+        if getattr(choice, "kind", "") == UNABLE:
+            return None
         final = self._vector_final(destination, runway, choice)
         if final is None:
             return None
@@ -989,7 +991,7 @@ class ArrivalWatch:
         speed = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         altitude = float(state.altitude_ft or 0.0)
         elevation = float(getattr(destination, "elev_ft", 0.0) or 0.0)
-        visual = choice.kind == VISUAL
+        visual = getattr(choice, "kind", "") == VISUAL and visual_allowed(weather)
         leg = vec.vector(final, state.latitude, state.longitude,
                          speed_kt=speed, heading_true=heading,
                          after=session.vector_leg,
@@ -1113,16 +1115,39 @@ class ArrivalWatch:
              "transition_level": int(terms.get("transition_level", 0) or 0)}))
         return Reply(text, station, instruction=instruction)
 
+    @staticmethod
+    def _approach_runway(choice, runway: str) -> str:
+        """The runway the procedure is flown to.
+
+        A circling-only plate (VOR-A) has no published approach runway of
+        its own, so its clearance omits the runway before "approach" instead
+        of inventing one or repeating the landing runway twice.
+        """
+        if getattr(choice.approach, "runway", ""):
+            return choice.approach.runway
+        return "" if getattr(choice, "circle_to", "") else runway
+
+    def _circle_said(self, p, choice) -> str:
+        say = getattr(self.brain, "circle_said", None)
+        if callable(say):
+            return say(p, choice)
+        if getattr(choice, "circle_to", ""):
+            return p.circle_clause(choice.circle_to,
+                                   getattr(choice, "circle_side", "") or "")
+        return ""
+
     def _intercept(self, session, station, state, destination, runway, choice,
-                   leg, weather, p) -> Reply:
+                   leg, weather, p) -> Reply | None:
         """The last vector, with the clearance: the visual only with the
         field in sight, else the instrument approach."""
-        visual = leg.leg == "final" and choice.kind == VISUAL \
-            and session.field_in_sight
         flown = self._flown(session, destination, runway, choice, weather)
-        approach_runway = flown.approach.runway or runway
-        intercept = self.brain.intercept_altitude(destination, approach_runway,
-                                                  flown.approach.name)
+        if getattr(flown, "kind", "") == UNABLE:
+            return None
+        visual = leg.leg == "final" and getattr(flown, "kind", "") == VISUAL \
+            and session.field_in_sight and visual_allowed(weather)
+        approach_runway = self._approach_runway(flown, runway)
+        intercept = self.brain.intercept_altitude(
+            destination, approach_runway or runway, flown.approach.name)
         current = float(state.altitude_ft or 0.0)
         hold = intercept if current >= intercept - 300.0 \
             else float(int(current / 100.0) * 100)
@@ -1149,18 +1174,27 @@ class ArrivalWatch:
             self.brain.approach_said(p, flown), approach_runway,
             maintain_ft=hold, visual=visual,
             localizer=kind_name in ("ILS", "LOC", "LDA", "SDF"),
-            transition_altitude=self.brain.transition_altitude(destination))
+            transition_altitude=self.brain.transition_altitude(destination),
+            circle=self._circle_said(p, flown))
         decision("approach_clearance", airport=destination.ident,
-                 runway=approach_runway, clearance=(
+                 runway=runway, clearance=(
                      "visual_approach" if visual else "approach_clearance"),
                  approach="VISUAL" if visual else flown.approach.name,
+                 approach_runway=approach_runway or None,
                  via=f"vectors, {leg.leg}", heading=heading,
                  field_in_sight=session.field_in_sight or None,
                  altitude_ft=int(hold))
         values = {"heading": heading, "runway": runway}
         required = {"heading", "runway"}
-        if not visual and getattr(p, "dialect", "") == "faa":
-            # Said only in the FAA's form ("maintain ... until established").
+        if not visual and approach_runway and normalize_runway(
+                approach_runway) != normalize_runway(runway):
+            values["approach_runway"] = normalize_runway(approach_runway)
+            required.add("approach_runway")
+        if flown.circle_to:
+            values["circle_to"] = flown.circle_to
+        if not visual and hold:
+            # Said in every dialect's intercept clearance now, so it is owed
+            # in every dialect's readback.
             values["altitude_ft"] = int(hold)
             required.add("altitude_ft")
         instruction = session.remember(Instruction(
@@ -1263,14 +1297,19 @@ class ArrivalWatch:
             Instruction("speed", station_key(station), text, values)))
 
     def _flown(self, session, destination, runway, choice, weather):
-        """The approach the intercept carries: the choice, or -- a visual
-        with the field never reported -- the instrument approach."""
-        if choice.kind != VISUAL or session.field_in_sight:
+        """The approach the clearance carries: the choice, or -- a visual
+        with the field never reported or the weather no longer permitting
+        one -- the instrument approach."""
+        if getattr(choice, "kind", "") != VISUAL:
             return choice
-        known = self.brain.approach_data.get(destination.ident)
+        if session.field_in_sight and visual_allowed(weather):
+            return choice
+        known = (getattr(self.brain, "approach_data", {}) or {}).get(
+            destination.ident)
         from .approaches import plan
         return plan(known, runway, weather, region="icao",
-                    airliner=bool(getattr(session.profile, "airliner", True)))
+                    airliner=bool(getattr(session.profile, "airliner", True)),
+                    allow_visual=False)
 
     @staticmethod
     def _magnetic(true_heading: float, state) -> float:
@@ -1637,10 +1676,12 @@ class ArrivalWatch:
         choice = self.brain.approach_choice(
             session, destination, runway,
             self._weather(weather_for, destination))
+        if getattr(choice, "kind", "") == UNABLE:
+            return None
         text = p.expect_approach(
             session.aircraft, self.brain.approach_said(p, choice),
-            choice.approach.runway or runway, destination.spoken,
-            circle=self.brain.circle_said(p, choice))
+            self._approach_runway(choice, runway), destination.spoken,
+            circle=self._circle_said(p, choice))
         instruction = session.remember(
             Instruction("expect_approach", station_key(station), text,
                         {"runway": runway}, readback_required=False))
@@ -1666,13 +1707,18 @@ class ArrivalWatch:
                 session, destination, state):
             return None
         runway = self._runway(session, destination, weather_for)
+        weather = self._weather(weather_for, destination)
         choice = self.brain.approach_choice(
-            session, destination, runway,
-            self._weather(weather_for, destination))
+            session, destination, runway, weather)
+        if getattr(choice, "kind", "") == UNABLE:
+            return None
+        flown = self._flown(session, destination, runway, choice, weather)
+        if getattr(flown, "kind", "") == UNABLE:
+            return None
         # A circle is flown off the procedure's own final, not the landing
         # runway's: the aeroplane comes in on 25 to land on 07.
-        flown = choice.approach.runway or runway
-        final = self._vector_final(destination, runway, choice)
+        approach_runway = self._approach_runway(flown, runway)
+        final = self._vector_final(destination, runway, flown)
         on_star = self._on_a_star_to_the_final(destination, final, state)
         if on_star is not None:
             # A STAR that runs onto the final: no vectors, the clearance
@@ -1715,13 +1761,13 @@ class ArrivalWatch:
         session.advise_once("arrival:expect_approach")
         session.phase = Phase.APPROACH
 
-        approach = choice.approach.name
-        intercept = self.brain.intercept_altitude(destination, flown, approach)
+        approach = flown.approach.name
+        intercept = self.brain.intercept_altitude(
+            destination, approach_runway or runway, approach)
         current = float(state.altitude_ft or 0.0)
         assigned = float(session.assigned_altitude_ft or 0.0)
         altitude = {}
         if current > intercept + NEAR_INTERCEPT_FT:
-            weather = self._weather(weather_for, destination)
             altitude = {"descend_ft": intercept, **self.brain.descent_terms(
                 destination, weather, p, max(current, assigned), intercept)}
             session.assigned_altitude_ft = intercept
@@ -1733,7 +1779,8 @@ class ArrivalWatch:
             session.assigned_altitude_ft = held
             altitude = {"maintain_ft": held, "transition_altitude":
                         self.brain.transition_altitude(destination)}
-        if approach == VISUAL:
+        if approach == VISUAL and session.field_in_sight \
+                and visual_allowed(weather):
             # Nothing published to this runway, or the pilot asked for
             # it: a visual approach, never an ILS that is not there.
             text = p.cleared_visual_approach(session.aircraft, runway,
@@ -1741,9 +1788,10 @@ class ArrivalWatch:
             kind = "visual_approach"
         else:
             text = p.cleared_approach(session.aircraft,
-                                      self.brain.approach_said(p, choice),
-                                      flown, circle=self.brain.circle_said(
-                                          p, choice), **altitude)
+                                      self.brain.approach_said(p, flown),
+                                      approach_runway,
+                                      circle=self._circle_said(
+                                          p, flown), **altitude)
             kind = "approach_clearance"
         # What has to come back: the runway, the altitude to hold or descend
         # to, and the pressure setting when one was given. Only the runway
@@ -1751,6 +1799,12 @@ class ArrivalWatch:
         # be read back as "four right" and nothing else.
         values = {"runway": runway}
         required = {"runway"}
+        if kind == "approach_clearance" and approach_runway and normalize_runway(
+                approach_runway) != normalize_runway(runway):
+            values["approach_runway"] = normalize_runway(approach_runway)
+            required.add("approach_runway")
+        if flown.circle_to:
+            values["circle_to"] = flown.circle_to
         if session.ifr and session.assigned_altitude_ft and kind == "approach_clearance":
             values["altitude_ft"] = int(session.assigned_altitude_ft)
             required.add("altitude_ft")
@@ -1766,9 +1820,10 @@ class ArrivalWatch:
         decision("approach_clearance", airport=destination.ident, runway=runway,
                  clearance=kind, approach=(approach if session.ifr
                                            else "VISUAL"),
+                 approach_runway=approach_runway or None,
                  via=(f"STAR, joining at {session.star_join}"
                       if session.star_join else "the final"),
-                 circle_to=choice.circle_to or None,
+                 circle_to=flown.circle_to or None,
                  altitude_ft=values.get("altitude_ft"),
                  altitude_source=(self.brain.altitude_source(destination, runway)
                                   if session.ifr else ""),

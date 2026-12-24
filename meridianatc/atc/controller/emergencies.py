@@ -42,6 +42,9 @@ class EmergenciesMixin:
         kind = parsed.intent.value
         first = not session.emergency
         session.emergency = kind
+        for key in ("souls", "fuel_minutes"):
+            if key in (parsed.values or {}):
+                session.emergency_details[key] = parsed.values[key]
         # What the trouble is, when the crew has said. The declaration
         # itself often carries it ("mayday, engine fire") and the answer
         # to the controller's question always does.

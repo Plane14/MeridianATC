@@ -652,9 +652,18 @@ class GroundLayout:
         return along_edges, crossing_edges
 
     def entries(self, threshold: tuple[float, float], heading: float,
-                length_m: float) -> list[tuple[float, object]]:
+                length_m: float, *,
+                max_along_m: float | None = None,
+                end_slack_m: float = 0.0
+                ) -> list[tuple[float, object]]:
         """Where taxiways meet this runway, as (metres from the threshold,
-        node), nearest the threshold first."""
+        node), nearest the threshold first.
+
+        ``max_along_m`` is a strict cap for callers -- a LAHSO arrival's
+        protected intersection -- and ``end_slack_m`` is the old departure
+        tolerance for a junction just past the published end. A caller
+        asking for a hard rollout limit gets neither.
+        """
         found = []
         # Two junction shapes: a node on the runway surface that a taxiway
         # also touches (the SimConnect shape -- ``runway_nodes`` holds it
@@ -689,8 +698,11 @@ class GroundLayout:
                 node = joined
                 along, across = self.runway_frame(*self.xy[node],
                                                   threshold, heading)
+            upper = length_m + max(0.0, end_slack_m)
+            if max_along_m is not None:
+                upper = min(upper, max_along_m)
             if abs(across) > ENTRY_ACROSS_M \
-                    or not -150.0 <= along <= length_m + 150.0:
+                    or not -150.0 <= along <= upper:
                 continue
             if not any(node == entry for _, entry in found):
                 found.append((along, node))
@@ -763,7 +775,8 @@ class GroundLayout:
         cheapest entry kept where the runway offers no intersection at
         all, because asking is not a way onto a runway that is not there.
         """
-        found = self.entries(threshold, heading, length_m)
+        found = self.entries(threshold, heading, length_m,
+                             end_slack_m=150.0)
         entries = [(along, node) for along, node in found
                    if length_m - along - PAST_ENTRY_M >= need_m] \
             or found[:1]
@@ -929,11 +942,19 @@ class GroundLayout:
                length_m: float, stand: Stand,
                avoid: set[object] | None = None,
                closed: set[tuple[object, object]] | None = None,
-               behind_first: bool = False
+               behind_first: bool = False,
+               max_exit_m: float | None = None
                ) -> Taxiing | None:
-        """Off the runway at the first exit ahead, and on to a stand."""
+        """Off the runway at the first exit ahead, and on to a stand.
+
+        Exits beyond ``max_exit_m`` -- or beyond ``length_m`` when no
+        separate cap is given -- are not legal: a LAHSO arrival clearing a
+        protected crossing must not be routed off at an exit past it.
+        """
         along_here, _ = self.runway_frame(x, z, threshold, runway_heading)
-        entries = self.entries(threshold, runway_heading, length_m)
+        cap = length_m if max_exit_m is None else min(length_m, max_exit_m)
+        entries = self.entries(threshold, runway_heading, length_m,
+                               max_along_m=cap)
         ahead = [(along, node) for along, node in entries
                  if along >= along_here + 20.0]
         # The first one ahead, or -- at the end of the runway -- the last one

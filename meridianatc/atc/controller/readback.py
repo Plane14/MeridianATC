@@ -5,6 +5,7 @@ from ._shared import (
     ATTEMPTS_BEFORE_REISSUE,
     PROMPTS_BEFORE_REISSUE,
     FlightSession,
+    Instruction,
     Intent,
     ParsedIntent,
     Phase,
@@ -84,22 +85,12 @@ class ReadbackMixin:
             session.clear_pending()
             return None
 
-        if parsed.intent is Intent.UNABLE \
-                and pending.kind == "landing_clearance" \
-                and pending.values.get("lahso_runway"):
-            # LAHSO is voluntary. "Unable" refuses the conditional part, not
-            # merely the readback: the tower cannot treat that clearance as
-            # accepted, and the arrival continues without a landing clearance
-            # until ordinary intersecting-runway separation exists.
-            session.cleared_landing = False
-            session.landing_withheld = True
-            if hasattr(session, "clear_lahso"):
-                session.clear_lahso()
-            session.clear_pending()
-            decision("lahso_refused", station=station.callsign,
-                     runway=pending.values.get("runway"),
-                     crossing=pending.values.get("lahso_runway"))
-            return Reply(p.roger(session.aircraft), station)
+        if parsed.intent in (Intent.UNABLE, Intent.NEGATIVE):
+            # Unable/negative to an instruction is an answer to it, not an
+            # ignored readback: clear what is outstanding, revert what the
+            # instruction changed, and answer the refusal rather than chase
+            # a readback that is never coming.
+            return self._refuse_pending(parsed, session, station, p, pending)
 
         if parsed.intent in self._READBACK_EXEMPT:
             return None
@@ -132,6 +123,110 @@ class ReadbackMixin:
             return None
 
         return self._insist(session, station, p)
+
+    def _refuse_pending(self, parsed: ParsedIntent, session: FlightSession,
+                        station: Station, p: Phraseology,
+                        pending: Instruction) -> Reply:
+        """The pilot declined the pending instruction: cancel and revert it."""
+        aircraft = session.aircraft
+        kind = pending.kind
+        values = pending.values or {}
+        session.clear_pending()
+
+        def clear_runway() -> None:
+            if hasattr(session, "allow_runway"):
+                try:
+                    session.allow_runway("")
+                except Exception:
+                    pass
+
+        if kind in ("landing_clearance", "option_clearance",
+                    "low_approach_clearance"):
+            session.cleared_landing = False
+            if kind == "option_clearance" and hasattr(session, "cleared_option"):
+                session.cleared_option = False
+            if hasattr(session, "clear_lahso"):
+                session.clear_lahso()
+            if hasattr(session, "landing_anticipated"):
+                session.landing_anticipated = ""
+            if hasattr(session, "landing_withheld"):
+                session.landing_withheld = True
+            clear_runway()
+            if values.get("lahso_runway"):
+                decision("lahso_refused", station=station.callsign,
+                         runway=values.get("runway"),
+                         crossing=values.get("lahso_runway"))
+                return Reply(p.roger(aircraft), station)
+            decision("landing_refused", station=station.callsign,
+                     runway=values.get("runway"))
+            return Reply(p.continue_approach(aircraft), station)
+
+        if kind == "takeoff_clearance":
+            session.cleared_takeoff = False
+            if hasattr(session, "cleared_takeoff_at"):
+                session.cleared_takeoff_at = 0.0
+            if hasattr(session, "takeoff_cancelled"):
+                session.takeoff_cancelled = True
+            session.lined_up = False
+            if hasattr(session, "lined_up_at"):
+                session.lined_up_at = 0.0
+            if hasattr(session, "phase") and session.phase is Phase.TAKEOFF:
+                session.phase = Phase.HOLDING_SHORT
+            clear_runway()
+            decision("takeoff_refused", station=station.callsign,
+                     runway=values.get("runway"))
+            return Reply(p.cancel_takeoff(aircraft), station)
+
+        if kind in ("line_up_and_wait", "line_up_behind"):
+            session.lined_up = False
+            if hasattr(session, "lined_up_at"):
+                session.lined_up_at = 0.0
+            if hasattr(session, "conditional_lineup_behind"):
+                session.conditional_lineup_behind = ""
+            if hasattr(session, "phase") and session.phase is Phase.LINED_UP:
+                session.phase = Phase.HOLDING_SHORT
+            clear_runway()
+            decision("lineup_refused", station=station.callsign,
+                     runway=values.get("runway"))
+            return Reply(p.hold_position(aircraft), station)
+
+        if kind == "hold_short":
+            if hasattr(session, "hold_position"):
+                session.hold_position = True
+            clear_runway()
+            decision("hold_short_refused", station=station.callsign,
+                     runway=values.get("runway") or values.get("hold_short"))
+            return Reply(p.hold_position(aircraft), station)
+
+        if kind == "cross_runway":
+            if hasattr(session, "abort_crossing"):
+                try:
+                    session.abort_crossing()
+                except Exception:
+                    pass
+            decision("crossing_refused", station=station.callsign,
+                     runway=values.get("runway"))
+            return Reply(p.hold_position(aircraft), station)
+
+        if kind in ("taxi", "taxi_in"):
+            if hasattr(session, "hold_position"):
+                session.hold_position = True
+            decision("taxi_refused", station=station.callsign,
+                     runway=values.get("runway"))
+            return Reply(p.hold_position(aircraft), station)
+
+        if kind in ("speed", "speed_kt") and hasattr(session, "assigned_speed_kt"):
+            session.assigned_speed_kt = None
+            if hasattr(session, "speed_given"):
+                session.speed_given = ""
+            if hasattr(session, "speed_lifted"):
+                session.speed_lifted = False
+
+        decision("instruction_refused", station=station.callsign,
+                 instruction_kind=kind)
+        text = (p.say_intentions(aircraft)
+                if hasattr(p, "say_intentions") else p.roger(aircraft))
+        return Reply(text, station)
 
     def _insist(self, session: FlightSession, station: Station,
                 p: Phraseology) -> Reply:

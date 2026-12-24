@@ -361,7 +361,20 @@ class ApproachExecMixin:
         if self._use_pids:
             self._pid("vertical").reset()
         error = alt - desired
-        vs = max(0.0, min(1000.0, vs + error * 2.0))
+        # The cap is the envelope's own descent limit (or the profile's
+        # published path, whichever is deeper), not a flat thousand feet
+        # a minute: a steep published approach such as London City's
+        # 5.5 degrees legitimately asks for more than that.
+        limit = 1800.0
+        try:
+            profile = abs(float(self._limits(state).get("vs_dn_fpm", 0.0)
+                                or 0.0))
+            if profile > 0.0:
+                limit = min(1800.0, max(1000.0, profile))
+        except Exception:
+            limit = 1800.0
+        limit = max(limit, vs)
+        vs = max(0.0, min(limit, vs + error * 2.0))
         return -vs
 
     def _vpa_distance_nm(self, recipe, steer) -> float | None:
@@ -468,7 +481,8 @@ class ApproachExecMixin:
                 return -max(150.0, min(700.0, max(0.0, agl) * 0.9))
             return self._three_degree_vs(
                 state, recipe.threshold_lat, recipe.threshold_lon,
-                recipe.field_elev_ft, recipe.final_course)
+                recipe.field_elev_ft, recipe.final_course,
+                angle_deg=getattr(recipe, "glide_angle_deg", 0.0) or 3.0)
 
         if steer is None or steer.get("done"):
             return _rollout_vs()
@@ -798,9 +812,12 @@ class ApproachExecMixin:
             # the command from ever firing.
             self.director.gear(True)
         field_elev = self._field_elevation(state)
+        recipe = getattr(self.state, "approach_recipe", None)
+        glide_angle = float(getattr(recipe, "glide_angle_deg", 0.0)
+                            or 0.0) or 3.0
         vs_fpm = self._three_degree_vs(
             state, self.state.runway_lat, self.state.runway_lon,
-            field_elev, rwy_hdg)
+            field_elev, rwy_hdg, angle_deg=glide_angle)
         if offset is not None and getattr(state, "has_position", False):
             # Do not come down off the circuit while still turning onto
             # the final. At a light-aircraft pattern height the old path
@@ -838,7 +855,7 @@ class ApproachExecMixin:
             # the final is joined high; the envelope clamp was trimming
             # it back to five hundred the pass after, which is the
             # relax-then-go-around the live LECO final kept showing.
-            max_sink_fpm=1000.0)
+            max_sink_fpm=1800.0)
         return True
 
     def _final_lookahead_m(self, state) -> float:

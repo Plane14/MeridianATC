@@ -190,6 +190,109 @@ def _as_flight(one: LiveSeen):
         lat=one.latitude, lon=one.longitude, track=one.heading)
 
 
+def observed_type(raw: str) -> str:
+    """A type designator from whatever a feed or model string calls it.
+
+    The shared parser in ``atc.traffic`` knows numeric designators; this
+    wrapper adds the letter-only and five-character ones the simulator and
+    ADS-B feeds also use (``CUB``, ``GLID``, ``BALL``, ``ASK21``). Anything
+    that is still not a plausible designator comes back empty.
+    """
+    from .traffic import _shared as shared
+
+    found = shared.observed_type(raw)
+    if found:
+        return found
+    text = (raw or "").strip().upper()
+    if not text:
+        return ""
+    if "AC_MODEL" in text:
+        text = text.split("AC_MODEL", 1)[1]
+    text = text.strip("_. ").split(".", 1)[0].strip("_ ")
+    head = text.replace("-", " ").split()
+    token = "".join(c for c in (head[0] if head else "") if c.isalnum())
+    token = shared._MODEL_NAMES.get(token, token)
+    if not (2 <= len(token) <= 5 and token.isalnum()
+            and any(c.isalpha() for c in token)):
+        return ""
+    if any(c.isdigit() for c in token):
+        return token
+    from . import aircraft_class
+    words = {k for k in aircraft_class.DOC_8643 if k.isalpha()}
+    return token if token in words else ""
+
+
+def type_kind(type_code: str = "", adsb_category: str = "",
+              title: str = "") -> str:
+    """What kind of airframe this is: fixed-wing, rotorcraft, glider, balloon.
+
+    Type designators, the ADS-B emitter category and (where the simulator
+    gives one) the model title are all evidence. Empty means nothing is
+    known about the type; callers treat that as an ordinary fixed-wing
+    aeroplane only where nothing better is available.
+    """
+    code = (type_code or "").strip().upper()
+    emitter = (adsb_category or "").strip().upper()
+    said = (title or "").lower().replace("-", " ").replace("_", " ")
+    if emitter == "A7":
+        return "rotorcraft"
+    if emitter == "B1":
+        return "glider"
+    if emitter == "B2":
+        return "balloon"
+    if not code and not said:
+        return ""
+    if any(word in said for word in ("helicopter", "rotorcraft", "gyrocopter")):
+        return "rotorcraft"
+    if "balloon" in said:
+        return "balloon"
+    if any(word in said for word in ("glider", "sailplane", "ask 21")):
+        return "glider"
+    try:
+        from . import perftable
+        if code in perftable.HELI_TYPES:
+            return "rotorcraft"
+    except Exception:
+        pass
+    try:
+        from . import aircraft_class as _ac
+        description = _ac.DOC_8643.get(code, "")
+        if description[:1] == "H":
+            return "rotorcraft"
+        if description[:1] == "T":
+            return "powered_lift"
+    except Exception:
+        pass
+    try:
+        from . import aircraft_catalog
+        profile = aircraft_catalog.profile_for(code, title or "")
+        mode = profile.flight_mode
+        if mode == "rotorcraft":
+            return "rotorcraft"
+        if mode == "lighter_than_air":
+            return ("balloon" if code == "BALL" or "balloon" in said
+                    else "airship")
+        if mode == "airship":
+            return "airship"
+        if mode == "glider":
+            return "glider"
+        if mode == "powered_lift":
+            return "powered_lift"
+    except Exception:
+        pass
+    if code in {"GLID", "ASK21", "AS21", "ASK1", "LS8", "DG1T", "DG10",
+                "DG80", "ASW2", "TAUR"}:
+        return "glider"
+    if code == "BALL":
+        return "balloon"
+    if code == "SHIP":
+        return "airship"
+    if code in {"V22", "A609", "AW69", "ALIA", "A250", "JBY4", "AMID",
+                "JAS4", "MDNT", "HAR", "AV8B"}:
+        return "powered_lift"
+    return "fixed_wing"
+
+
 def category_of(callsign: str, type_code: str = "",
                 adsb_category: str = "", operator=None) -> str:
     """``airline``, ``cargo`` or ``ga`` for one aeroplane."""
@@ -201,8 +304,11 @@ def category_of(callsign: str, type_code: str = "",
     if airline_code in CARGO_ICAO or (operator is not None
                                       and operator.fleet == FREIGHT):
         return CARGO
+    kind = type_kind(type_code, adsb_category)
     light = (adsb_category in LIGHT_CATEGORIES
-             or (type_code or "").upper() in fleets.GA_TYPES)
+             or (type_code or "").upper() in fleets.GA_TYPES
+             or kind in ("rotorcraft", "glider", "balloon", "airship",
+                         "powered_lift"))
     if airline_code and not light:
         return AIRLINE
     return GA
@@ -631,4 +737,5 @@ def _address(hex_: str) -> int:
 
 __all__ = ["AIRLINE", "CARGO", "GA", "CATEGORIES", "LiveRoster", "LiveSeen",
            "category_of", "flight_category", "field_categories",
-           "wanted_by_category", "room", "cargo_share", "written_callsign"]
+           "wanted_by_category", "room", "cargo_share", "written_callsign",
+           "observed_type", "type_kind"]

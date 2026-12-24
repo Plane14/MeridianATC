@@ -27,6 +27,7 @@ produces the same words.
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -418,20 +419,13 @@ class Phraseology:
         # --- altitude ---
         if self.dialect == "faa":
             climb = f"maintain {self.alt(initial_altitude, transition_altitude)}"
-            if cruise_altitude and cruise_altitude > initial_altitude \
-                    and self.dialect == "faa":
-                climb += (
-                    f", expect {self.alt(cruise_altitude, transition_altitude)} "
-                    f"{self.d(expect_minutes)} minutes after departure"
-                )
         else:
             climb = f"climb to {self.alt(initial_altitude, transition_altitude)}"
-            if cruise_altitude and cruise_altitude > initial_altitude \
-                    and self.dialect == "faa":
-                climb += (
-                    f", expect {self.alt(cruise_altitude, transition_altitude)} "
-                    f"{self.d(expect_minutes)} minutes after departure"
-                )
+        if cruise_altitude and cruise_altitude > initial_altitude:
+            climb += (
+                f", expect {self.alt(cruise_altitude, transition_altitude)} "
+                f"{self.d(expect_minutes)} minutes after departure"
+            )
 
         parts = [self.addressed(aircraft, station), cleared_to]
         if runway:
@@ -753,7 +747,8 @@ class Phraseology:
             # Same LAHSO template, the taxiway row of it: HOLD SHORT OF
             # TAXIWAY (taxiway) -- the word is part of the form, so a pilot
             # never mistakes a taxiway designator for a runway number.
-            parts.append(f"hold short of {hold_short}")
+            taxiway = hold_short[len("taxiway "):]
+            parts.append(f"hold short of taxiway {sp.taxiway(taxiway)}")
         elif hold_short:
             # FAA JO 7110.65 3-10-5: RUNWAY (number) CLEARED TO LAND,
             # HOLD SHORT OF RUNWAY (number), traffic information.
@@ -969,11 +964,36 @@ class Phraseology:
         return _join(self.addressed(aircraft, station, not station),
                      sequence, body) + "."
 
+    def tower_check_in(self, aircraft: Aircraft, runway: str,
+                       weather: Weather | None = None, *, station: str = "",
+                       abbreviated: bool = True) -> str:
+        """The tower's answer to a departure checking in on the ground.
+
+        It is not a takeoff clearance: the runway in use, the wind, the
+        pressure setting, and the report that starts the departure.
+        """
+        parts = [self.addressed(aircraft, station, abbreviated),
+                 f"runway {self.rwy(runway)}"]
+        if weather is not None:
+            parts.append(self.wind(weather))
+            parts.append(self.pressure(self.pressure_value(weather)))
+        parts.append("report ready for departure")
+        return _join(*parts) + "."
+
+    def continue_for_final(self, aircraft: Aircraft, nm: float,
+                           sequence: str = "") -> str:
+        """Continue the approach and report the next final report point."""
+        return _join(aircraft.spoken(True), sequence,
+                     f"continue approach, report {self.miles_final(nm)}") + "."
+
     def continue_approach(self, aircraft: Aircraft, reason: str = "") -> str:
         parts = [aircraft.spoken(True), "continue approach"]
         if reason:
             parts.append(reason)
         return _join(*parts) + "."
+
+    def say_intentions(self, aircraft: Aircraft) -> str:
+        return _join(aircraft.spoken(True), "say intentions") + "."
 
     def sequence_number(self, position: int, traffic: str = "") -> str:
         """``"number two, follow the Boeing seven three seven on short final"``."""
@@ -1019,9 +1039,7 @@ class Phraseology:
             parts.append(f"report {report}")
         if weather is not None:
             parts.append(self.wind(weather))
-            parts.append(self.pressure(
-                weather.altimeter_inhg if self.dialect == "faa" else weather.qnh_hpa
-            ))
+            parts.append(self.pressure(self.pressure_value(weather)))
         return _join(*parts) + "."
 
     def vrp(self, name: str, altitude_ft: float = 0.0) -> str:
@@ -1337,9 +1355,9 @@ class Phraseology:
                  fix_spoken: str = "") -> str:
         qualifier = ""
         if at_or_above:
-            qualifier = "at or above "
+            qualifier = "or above "
         elif at_or_below:
-            qualifier = "at or below "
+            qualifier = "or below "
         return (f"cross {fix_name(fix, fix_spoken)} at {qualifier}"
                 f"{self.alt(feet, transition_altitude)}")
 
@@ -1446,7 +1464,8 @@ class Phraseology:
                             direction: str, approach: str, runway: str, *,
                             maintain_ft: float = 0.0, localizer: bool = True,
                             visual: bool = False, transition_altitude: int = 0,
-                            transition_level: int = 0) -> str:
+                            transition_level: int = 0,
+                            circle: str = "") -> str:
         """The last vector, carrying the clearance. FAA JO 7110.65 4-8-1:
         "turn left heading 190, maintain 4000 until established on the
         localizer, cleared ILS runway 16L approach"; CAP 413: "turn left
@@ -1456,19 +1475,31 @@ class Phraseology:
         turn = (f"turn {direction} heading {self.hdg(heading)}" if direction
                 else f"fly heading {self.hdg(heading)}")
         if visual:
-            return _join(aircraft.spoken(True), turn,
-                         f"cleared visual approach runway {self.rwy(runway)}") + "."
+            parts = [aircraft.spoken(True), turn,
+                     f"cleared visual approach runway {self.rwy(runway)}"]
+            if circle:
+                parts.append(circle)
+            return _join(*parts) + "."
+        course = "the localizer" if localizer else "the final approach course"
+        rwy = f" runway {self.rwy(runway)}" if runway else ""
         if self.dialect == "faa":
             parts = [aircraft.spoken(True), turn]
             if maintain_ft:
-                course = "the localizer" if localizer else "the final approach course"
                 parts.append(f"maintain {self.alt(maintain_ft, transition_altitude, transition_level)} "
                              f"until established on {course}")
-            parts.append(f"cleared {approach} runway {self.rwy(runway)} approach")
+            parts.append(f"cleared {approach}{rwy} approach")
+            if circle:
+                parts.append(circle)
             return _join(*parts) + "."
-        return _join(aircraft.spoken(True), turn,
-                     f"cleared {approach} approach runway {self.rwy(runway)}",
-                     "report established") + "."
+        parts = [aircraft.spoken(True), turn]
+        if maintain_ft:
+            parts.append(f"maintain {self.alt(maintain_ft, transition_altitude, transition_level)} "
+                         f"until established on {course}")
+        parts.append(f"cleared {approach} approach{rwy}")
+        if circle:
+            parts.append(circle)
+        parts.append("report established")
+        return _join(*parts) + "."
 
     # The en route (the IFR plan, Phase 2, atc/routing.py).
 
@@ -1680,9 +1711,13 @@ class Phraseology:
                         airport: str = "", circle: str = "") -> str:
         if approach == "visual":
             # 7110.65 7-4-2: "expect visual approach runway (number)".
-            body = f"expect visual approach runway {self.rwy(runway)}"
-        else:
+            body = (f"expect visual approach runway {self.rwy(runway)}"
+                    if runway else "expect visual approach")
+        elif runway:
             body = f"expect the {approach} runway {self.rwy(runway)} approach"
+        else:
+            # A circling-only procedure has no approach runway of its own.
+            body = f"expect the {approach} approach"
         if airport:
             body += f" at {airport}"
         return _join(aircraft.spoken(True), body, circle) + "."
@@ -1758,7 +1793,8 @@ class Phraseology:
         cleared ILS runway two five left approach", JO 7110.65 4-8-1).
         """
         prefix = "cleared straight-in" if straight_in else "cleared"
-        clearance = f"{prefix} {approach} runway {self.rwy(runway)} approach"
+        rwy = f" runway {self.rwy(runway)}" if runway else ""
+        clearance = f"{prefix} {approach}{rwy} approach"
         if circle:
             clearance = f"{clearance}, {circle}"
         parts = [aircraft.spoken(True)]
@@ -1950,6 +1986,11 @@ class Phraseology:
         return _join(aircraft.spoken(True), "maintain VFR",
                      "altitude your discretion") + "."
 
+    def vfr_direct_to(self, aircraft: Aircraft, airport: str) -> str:
+        """A VFR diversion: direct to the field, altitude the pilot's own."""
+        return _join(aircraft.spoken(True), f"proceed direct {airport}, VFR",
+                     "altitude your discretion") + "."
+
     def cleared_through_airspace(
         self, aircraft: Aircraft, airspace: str, *, altitude_ft: float = 0.0,
         route: str = "", report: str = "", transition_altitude: int = 0,
@@ -2095,8 +2136,7 @@ class Phraseology:
                    weather: Weather, *, direction: str = "", traffic: str = "",
                    report: str = "") -> str:
         """The aerodrome as it is: what an arrival or a departure is told."""
-        pressure = (weather.altimeter_inhg if self.dialect == "faa"
-                    else weather.qnh_hpa)
+        pressure = self.pressure_value(weather)
         parts = [self.addressed(aircraft, station),
                  f"runway {self.rwy(runway)} in use"]
         if direction:
@@ -2176,8 +2216,7 @@ class Phraseology:
 
     def weather_report(self, aircraft: Aircraft, field: str,
                        weather: Weather) -> str:
-        pressure = (weather.altimeter_inhg if self.dialect == "faa"
-                    else weather.qnh_hpa)
+        pressure = self.pressure_value(weather)
         return _join(aircraft.spoken(True), f"{field} weather",
                      self.wind(weather), self.pressure(pressure)) + "."
 
@@ -2256,6 +2295,29 @@ class Phraseology:
     def ident(self, aircraft: Aircraft) -> str:
         return _join(aircraft.spoken(True), "ident") + "."
 
+    @property
+    def pressure_in_inches(self) -> bool:
+        """Whether this phraseology states the pressure in inches of mercury.
+
+        A fact about the field, not the language: English, Spanish or French
+        at a US field all say the altimeter in inches, and Canada does too.
+        The field is carried on ``channels`` (set by
+        :func:`meridianatc.atc.language.phraseology_for`); a pinned region
+        overrides it.
+        """
+        if self.region == "faa":
+            return True
+        ident = (getattr(self, "channels", "") or "").upper()
+        if not ident:
+            return False
+        from ..navdata.db import dialect_for
+
+        return dialect_for(ident) == "faa" or ident.startswith("C")
+
+    def pressure_value(self, weather: Weather) -> float:
+        """The pressure setting from ``weather`` in this phraseology's units."""
+        return weather.altimeter_inhg if self.pressure_in_inches else weather.qnh_hpa
+
     def pressure(self, value: float) -> str:
         """Altimeter setting in the units the region uses.
 
@@ -2263,7 +2325,7 @@ class Phraseology:
         decimal point in the US, four digits of hectopascals elsewhere -- while
         the digit words follow the configured style.
         """
-        if self.dialect == "faa":
+        if self.pressure_in_inches:
             return f"altimeter {self.d(f'{float(value):.2f}'.replace('.', ''))}"
         # Three figures below a thousand: "QNH niner niner zero", never with
         # a zero in front of it.
@@ -2488,7 +2550,11 @@ class Phraseology:
     # class rather than of finding strings scattered through the decision code.
 
     # Fragments the decision layer needs to pass back into a template.
-    ROUTE_RADAR_VECTORS = "radar vectors, then as filed"
+    @property
+    def ROUTE_RADAR_VECTORS(self) -> str:
+        """The route of a clearance issued with vectors rather than a SID."""
+        return ("radar vectors, then as filed" if self.dialect == "faa"
+                else "radar vectors, then flight planned route")
 
     @property
     def ROUTE_AS_FILED(self) -> str:
@@ -2699,16 +2765,22 @@ class Phraseology:
     def unable_unknown_destination(self, aircraft: Aircraft) -> str:
         return self.unable(aircraft, "say your destination")
 
+    def published_missed(self) -> str:
+        """The missed-approach instruction when the procedure is published."""
+        return "fly the published missed approach"
+
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
                            transition_altitude: int = 0,
                            runway_heading: bool = True,
-                           reason: str = "") -> str:
+                           reason: str = "", missed: str = "",
+                           efc: str = "") -> str:
         verb = "climb and maintain" if self.dialect == "faa" else "climb to"
         climb = f"{verb} {self.alt(altitude_ft, transition_altitude)}"
-        return self.go_around(
-            aircraft, reason,
-            f"{self.RUNWAY_HEADING}, {climb}" if runway_heading else climb,
-        )
+        guidance = missed or (self.RUNWAY_HEADING if runway_heading else "")
+        parts = [piece for piece in (guidance, climb) if piece]
+        if efc:
+            parts.append(f"expect further clearance {self.d(efc)}")
+        return self.go_around(aircraft, reason, ", ".join(parts))
 
     def correction(
         self,
@@ -2753,6 +2825,8 @@ class Phraseology:
                 parts.append(f"fly heading {self.hdg(value)}")
             elif key == "runway":
                 parts.append(f"runway {self.rwy(value)}")
+            elif key == "approach_runway":
+                parts.append(f"runway {self.rwy(value)} approach")
             elif key == "squawk":
                 parts.append(f"squawk {sp.squawk(str(value), self.digit_dialect)}")
             elif key == "frequency":
@@ -2784,10 +2858,27 @@ class Phraseology:
                 else:
                     parts.append(f"follow the {self.procedure(value)} arrival")
             elif key == "hold_short":
-                # Name the runway. "Hold short, read back" told a pilot who had
-                # just read back the wrong runway nothing about which one.
-                if isinstance(value, str) and value:
-                    parts.append(f"hold short of runway {self.rwy(value)}")
+                # Name the runway or taxiway. "Hold short, read back" told a
+                # pilot who had just read back the wrong one nothing about
+                # which one.
+                value_text = str(value or "").strip()
+                lahso = str(values.get("lahso_runway", "") or "").strip()
+                if value_text and (
+                        value_text.lower().startswith("taxiway ")
+                        or lahso.lower().startswith("taxiway ")
+                        or not re.fullmatch(r"\d{1,2}[LRCGW]?", value_text,
+                                            re.I)):
+                    taxiway = (value_text[len("taxiway "):]
+                               if value_text.lower().startswith("taxiway ")
+                               else value_text)
+                    if not taxiway and lahso.lower().startswith("taxiway "):
+                        taxiway = lahso[len("taxiway "):]
+                    if taxiway:
+                        parts.append(f"hold short of taxiway {sp.taxiway(taxiway)}")
+                    else:
+                        parts.append("hold short")
+                elif value_text:
+                    parts.append(f"hold short of runway {self.rwy(value_text)}")
                 else:
                     parts.append("hold short")
         if confirm:

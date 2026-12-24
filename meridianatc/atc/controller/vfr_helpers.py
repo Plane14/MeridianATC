@@ -107,8 +107,15 @@ class VfrHelpersMixin:
         session.altimeter_issued = True
         airspace = p.airspace(self._airspace_class(airport, station))
         zone = getattr(airport, "spoken", "") or ""
-        pressure = (weather.altimeter_inhg if p.region == "faa"
-                    else weather.qnh_hpa)
+        if hasattr(p, "pressure_value") and not getattr(p, "channels", ""):
+            try:
+                p.channels = getattr(station, "ident", "") or ""
+            except Exception:
+                pass
+        pressure = (p.pressure_value(weather)
+                    if hasattr(p, "pressure_value")
+                    else (weather.altimeter_inhg if p.region == "faa"
+                          else weather.qnh_hpa))
 
         if airborne:
             point = None

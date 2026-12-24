@@ -1432,6 +1432,27 @@ class RunwayWatch:
             instruction = session.remember(Instruction(
                 "pattern_entry", station_key(station), rejoin,
                 {"runway": now, "pattern_direction": session.pattern_direction}))
+        elif (airborne and session.ifr and session.arrival_runway == was
+                and not session.cleared_landing):
+            # An IFR arrival still working an approach keeps the runway the
+            # controller now broadcasts as in use: left on the old strip,
+            # ArrivalWatch would go on to clear and land the old runway
+            # while the frequency had just been told the new one. Its
+            # approach choice, clearance and vectors were all for the old
+            # strip, so they are re-armed for the new one.
+            session.arrival_runway = now
+            session.allow_runway("")
+            session.approach_choice, session.approach_key = None, ()
+            session.joined_final = False
+            session.vector_leg, session.vector_side, session.vector_at = \
+                "", 0.0, 0.0
+            session.advisories.difference_update({
+                "arrival:cleared_approach", "arrival:expect_approach"})
+            pending = getattr(session, "pending", None)
+            if pending is not None and getattr(pending, "kind", "") in (
+                    "approach_clearance", "visual_approach", "expect_approach"):
+                session.clear_pending()
+            flight = "approach_runway_changed"
         elif (not airborne and session.departure_runway == was
                 and not session.lined_up and not session.cleared_takeoff
                 and not session.taxi_path):
@@ -1469,14 +1490,79 @@ class RunwayWatch:
                 # Inside the flare floor a runway change is not a sidestep
                 # clearance: even on a parallel strip it is a missed-approach
                 # instruction in practice. Say so plainly rather than writing
-                # a new landing runway under an aircraft seconds from touchdown.
-                go = p.go_around(
-                    session.aircraft,
-                    reason=f"runway change to runway {p.rwy(now)}")
-                text = f"{text} {go}"
+                # a new landing runway under an aircraft seconds from touchdown,
+                # and give the complete instruction (heading/missed, climb,
+                # altitude) as an instruction owed a readback.
+                reason = f"runway change to runway {p.rwy(now)}"
+                revision = int(getattr(session, "going_around_revision", 0) or 0)
+                order = None
+                go = getattr(self.brain, "go_around", None)
+                if callable(go):
+                    try:
+                        order = go(session, station, weather, p, airport,
+                                   told=True, reason=reason)
+                    except TypeError:
+                        try:
+                            order = go(session, station, weather, p, airport,
+                                       told=True)
+                        except TypeError:
+                            order = go(session, station, weather, p, airport)
+                go_text = getattr(order, "text", "") or ""
+                instruction = getattr(order, "instruction", None)
+                values = getattr(instruction, "values", {}) or {}
+                altitude = float(
+                    values.get("altitude_ft")
+                    or getattr(session, "assigned_altitude_ft", 0.0) or 0.0)
+                if not altitude:
+                    helper = getattr(self.brain, "go_around_altitude", None)
+                    if callable(helper):
+                        try:
+                            altitude = float(helper(airport, session.arrival_runway))
+                        except Exception:
+                            altitude = 0.0
+                    if not altitude:
+                        elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+                        altitude = math.ceil((elevation + 2500.0) / 1000.0) * 1000.0
+                session.assigned_altitude_ft = altitude
+                complete = bool(instruction is not None and go_text)
+                if not complete:
+                    transition = 0
+                    trans = getattr(self.brain, "transition_altitude", None)
+                    if callable(trans):
+                        try:
+                            transition = int(trans(airport) or 0)
+                        except Exception:
+                            transition = 0
+                    published = False
+                    known = getattr(self.brain, "approach_data", {}) or {}
+                    field_known = known.get(getattr(airport, "ident", ""))
+                    if field_known is not None:
+                        try:
+                            published = field_known.missed_for(
+                                session.arrival_runway, "") is not None
+                        except Exception:
+                            published = False
+                    missed = (p.published_missed()
+                              if published and hasattr(p, "published_missed")
+                              else "")
+                    go_text = p.go_around_standard(
+                        session.aircraft, altitude, transition,
+                        runway_heading=not published, reason=reason,
+                        missed=missed)
+                if instruction is None:
+                    instruction = session.remember(Instruction(
+                        "go_around", station_key(station), go_text,
+                        {"altitude_ft": int(altitude)}))
+                text = f"{text} {go_text}"
                 session.cleared_landing = False
-                mark_going_around(session, ordered=True)
+                if int(getattr(session, "going_around_revision", 0) or 0) \
+                        == revision:
+                    mark_going_around(session, ordered=True)
+                session.advisories.difference_update({
+                    "arrival:cleared_approach", "arrival:expect_approach",
+                    "handoff:tower", "handoff:missed"})
                 session.arrival_runway = now
+                session.approach_choice, session.approach_key = None, ()
                 session.allow_runway("")
                 flight = "go_around_runway_change"
             else:

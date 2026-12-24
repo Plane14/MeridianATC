@@ -103,8 +103,9 @@ class DepartureWatch:
             return self._expedite_the_rollout(
                 session, station, state, now, language)
         if session.cleared_takeoff:
-            if float(getattr(state, "ground_speed_kt", 0.0) or 0.0) \
-                    >= self.ROLLING_KT:
+            if (float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+                    >= self.ROLLING_KT
+                    or getattr(session, "rejected_takeoff", False)):
                 self._rolled_for = session.cleared_takeoff_at
             reply = self._cancel_for_incursion(
                 session, station, state, now, language)
@@ -244,8 +245,9 @@ class DepartureWatch:
         """
         if not session.phase.outbound:
             return None
-        if self._rolled_for != session.cleared_takeoff_at \
-                or not session.cleared_takeoff_at:
+        rejected = bool(getattr(session, "rejected_takeoff", False))
+        if (self._rolled_for != session.cleared_takeoff_at
+                or not session.cleared_takeoff_at) and not rejected:
             # Never rolled under this clearance: holding on the numbers
             # for a departure ahead or a gap in the arrivals is the
             # clearance doing what "line up and wait" is for, not an
@@ -278,6 +280,7 @@ class DepartureWatch:
         session.cleared_takeoff = False
         session.cleared_takeoff_at = 0.0
         session.takeoff_cancelled = False
+        session.rejected_takeoff = False
         session.lined_up = False
         if not session.arrival_runway:
             session.arrival_runway = runway

@@ -61,7 +61,19 @@ class TakeoffLandingMixin:
         abbreviated = bool(session.established_with(station))
         region = getattr(p, "region", "icao")
         final = final_for(self.navdb, airport.ident, runway)
+        phase = str(getattr(first.contact, "phase", "") or "").lower()
+        arriving_ahead = bool(
+            getattr(first.contact, "arriving", False)
+            or phase in ("final", "landed", "rollout", "taxi_in", "inbound",
+                         "joining", "downwind", "base", "upwind", "crosswind",
+                         "missed", "missed_hold", "go_around", "go-around"))
+        # Anticipated separation is only for a departure genuinely rolling:
+        # a landing rollout (or any arriving contact) is never "departing
+        # prior to your arrival", and the runway stays protected.
         departing = bool(final is not None and first.moving
+                         and not arriving_ahead
+                         and phase in ("takeoff", "departing", "departed",
+                                       "roll", "rolling")
                          and abs(((first.contact.heading
                          - final.course) + 540.0) % 360.0 - 180.0) <= 30.0
                          and first.along_nm < 0.5 * max(0.3, runway_length_nm(
@@ -145,16 +157,22 @@ class TakeoffLandingMixin:
         session.landing_withheld = False
         session.landing_anticipated = ""
         session.clear_lahso()
-        then = self.go_around(session, station, weather, p, airport, told=True)
         reason = runway_traffic(language_of(p))
+        # The phraseology puts the reason in its own go-around template, in
+        # whichever language it speaks; no English word search is needed.
+        then = self.go_around(session, station, weather, p, airport, told=True,
+                              reason=reason)
         if reason and reason.lower() not in (then.text or "").lower():
-            # Insert reason without repeating callsign and "go around".
-            if ", go around" in (then.text or "").lower():
-                idx = then.text.lower().index(", go around") + len(", go around")
-                then.text = f"{then.text[:idx]}, {reason}{then.text[idx:]}"
+            # A test double go_around may ignore the reason; keep the reason
+            # in the order without duplicating the callsign or the order.
+            order = p.go_around(session.aircraft, reason=reason)
+            aircraft_part = session.aircraft.spoken(True)
+            suffix = (then.text or "")
+            if aircraft_part and suffix.lower().startswith(aircraft_part.lower()):
+                suffix = suffix[len(aircraft_part):].lstrip(", .")
+                then.text = f"{order.rstrip('.')}, {suffix}"
             else:
-                order = p.go_around(session.aircraft, reason=reason)
-                then.text = f"{order} {then.text}"
+                then.text = f"{order} {suffix}"
             if then.instruction is not None:
                 then.instruction.text = then.text
         return then
@@ -262,6 +280,19 @@ class TakeoffLandingMixin:
             intersection=bool(session.pattern_work
                               or session.departure_intersection),
             behind_type=session.aircraft.type_code)
+        occupants = self.runway_occupants(airport, runway)
+        if occupants and not session.lined_up and not session.held_for_landing:
+            # Somebody is physically on the strip (an arrival still rolling
+            # out counts): lining up would put this departure on an occupied
+            # runway and open the incursion guard for it.
+            session.held_for_departure_release = True
+            session.tell_to_wait(hold=True)
+            decision("takeoff", airport=getattr(airport, "ident", ""),
+                     runway=runway, said="hold_runway_occupied",
+                     occupant=occupants[0].written or None,
+                     occupant_type=getattr(occupants[0].contact,
+                                           "type_code", None) or None)
+            return Reply(p.hold_position(session.aircraft), station)
         blocked = (self._runway_blocked(airport, runway)
                    or bool(self.departure_conflicts(
                        airport, runway, session.aircraft.type_code))
@@ -450,6 +481,7 @@ class TakeoffLandingMixin:
         # departure cancelled for traffic and then re-cleared on its own
         # ready call sat on the numbers obeying a spent cancel forever.
         session.takeoff_cancelled = False
+        session.rejected_takeoff = False
         session.cleared_takeoff = True
         session.cleared_takeoff_at = time.monotonic()
         session.phase = Phase.TAKEOFF

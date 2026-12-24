@@ -1607,11 +1607,12 @@ def test_the_closest_approach_arithmetic():
         40.0, -8.0, 3000.0, 90.0, 200.0,
         40.0, -7.95, 4200.0, 270.0, 200.0)
     assert miss < 0.05 and vgap == 1200.0
-    # Already behind and opening: the closest point is now.
+    # Already behind and opening: the closest point is behind them, which
+    # is distinguished from a CPA at now (zero).
     miss, t, _ = closest_approach(
         40.0, -8.0, 3000.0, 90.0, 200.0,
         40.0, -8.05, 3000.0, 270.0, 200.0)
-    assert t == 0.0
+    assert t < 0.0
 
 
 def _enroute_fo(contacts):

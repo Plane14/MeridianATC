@@ -110,7 +110,8 @@ def test_snapshot_and_confirmation(plugin, link):
         "reg": "D-AIAB", "lat": 48.1, "lon": 11.7, "alt_ft": 12000, "hdg": 359,
         "pitch": 2, "roll": 3, "gs_kt": 250, "vs_fpm": 600, "gnd": False,
         "gear": .2, "flaps": .1, "lights": {"taxi": 1, "land": 0, "bcn": 1, "strb": 1, "nav": 1},
-        "squawk": "4321"}]
+        "squawk": "4321", "phase": "departed", "rollout": False,
+        "spoilers": 0.0, "reversers": False}]
     assert not link.has("DLH4AB") and not link.failed("DLH4AB")
     plugin.drawn = ["DLH4AB", "NOTOURS"]
     plugin.status()

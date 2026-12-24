@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from .. import fleet as fleets
 from ._shared import (
     FT_PER_HPA,
     LIFTOFF_AFTER_S,
@@ -36,7 +37,6 @@ from ._shared import (
     haversine_nm,
     livemod,
     math,
-    observed_type,
     offset_from_track,
     perftable,
     reply_language,
@@ -405,7 +405,7 @@ class LiveTrackerMixin:
                     callsign=(one.callsign or "").strip().upper().strip("@")
                              .strip(),
                     registration=getattr(one, "registration", "") or "",
-                    type_code=observed_type(one.type_code),
+                    type_code=livemod.observed_type(one.type_code),
                     title=getattr(one, "title", "") or "",
                     since=now if flight is not None else 0.0,
                     live=getattr(one, "source", "") == "live",
@@ -513,7 +513,10 @@ class LiveTrackerMixin:
         written = (one.callsign or "").strip().upper()
         if not written:
             return None
-        type_code = observed_type(one.type_code)
+        type_code = livemod.observed_type(one.type_code)
+        adsb_category = str(getattr(one, "adsb_category", "") or "")
+        title = str(getattr(one, "title", "") or "")
+        airframe_kind = livemod.type_kind(type_code, adsb_category, title)
         operator = by_icao(written[:3]) if (
             len(written) > 3 and written[:3].isalpha()
             and written[3].isdigit()) else None
@@ -529,15 +532,18 @@ class LiveTrackerMixin:
         self._used_callsigns.add(written)
         source = getattr(one, "source", "") or "simulator"
         category = (getattr(one, "category", "")
-                    or livemod.category_of(written, type_code,
-                                           operator=operator))
+                    or livemod.category_of(
+                        written, type_code, adsb_category=adsb_category,
+                        operator=operator))
+        ifr = self._observed_ifr(one, written, type_code, operator, category,
+                                 airframe_kind)
         final = self._final_for(one)
         runway = (final[1] if final else self._pick_runway(
             arriving=not one.on_ground, type_code=type_code))
-        return Flight(
+        flight = Flight(
             written=written, type_code=type_code, aircraft=aircraft,
             language=language, operator=operator, arriving=not one.on_ground,
-            ifr=True, observed=True, observed_id=one.object_id,
+            ifr=ifr, observed=True, observed_id=one.object_id,
             runway=runway,
             phase="taxi", step=0, source=source, category=category,
             origin=getattr(one, "origin", "") or "",
@@ -546,6 +552,53 @@ class LiveTrackerMixin:
             registration=getattr(one, "registration", "") or "",
             squawk=_squawk(getattr(one, "squawk", "")),
         )
+        flight.airframe_kind = airframe_kind
+        # VFR needs no IFR clearance; the observed-traffic radio script uses
+        # this latch to skip a Delivery clearance exchange.
+        flight.cleared = not ifr
+        return flight
+
+    def _observed_ifr(self, one, written: str, type_code: str,
+                      operator, category: str, airframe_kind: str) -> bool:
+        """Whether an observed aeroplane is flying under IFR.
+
+        A Cessna or a Robinson is not filed IFR because the receiver heard
+        it: airline and cargo flights are IFR, as are jets and business
+        aircraft; light singles/twins, rotorcraft, gliders and balloons are
+        VFR unless an operator or route says otherwise. Getting this wrong
+        put GA aeroplanes on airliner stands and through IFR clearances and
+        missed approaches.
+        """
+        if airframe_kind in ("rotorcraft", "glider", "balloon", "airship"):
+            return False
+        if category in (livemod.AIRLINE, livemod.CARGO):
+            return True
+        if operator is not None:
+            return True
+        if (type_code or "").upper() in fleets.BUSINESS:
+            return True
+        origin = str(getattr(one, "origin", "") or "").strip().upper()
+        destination = str(getattr(one, "destination", "") or "").strip().upper()
+        light = set(fleets.SINGLES + fleets.EUROPE_SINGLES + fleets.TWINS
+                    + fleets.ROTORCRAFT)
+        if type_code in light:
+            return False
+        try:
+            from .. import aircraft_class
+            description = aircraft_class.DOC_8643.get(type_code, "")
+        except Exception:
+            description = ""
+        if description:
+            # Piston singles/twins and unpowered types are the GA default;
+            # transport jets and turboprops are IFR unless a light type is
+            # already excluded above.
+            if description[-1:] in ("P", "-"):
+                return False
+            return True
+        if not type_code:
+            return bool(origin and destination
+                        and origin != destination)
+        return True
 
     def _read_observed(self, flight: Flight, one, now: float) -> None:
         """Put what the simulator says onto the strip, and work out the phase."""
@@ -585,7 +638,7 @@ class LiveTrackerMixin:
         was = flight.phase
         if flight.live_held:
             return
-        flight.phase = self._observed_phase(flight, lead, lead_to_run)
+        flight.phase = self._observed_phase(flight, lead, lead_to_run, now)
         flight.arriving = flight.phase in ("inbound", "final")
         if flight.phase != was:
             ground_dwell = (
@@ -609,7 +662,8 @@ class LiveTrackerMixin:
             # nobody on the right one.
             self._hold_runway(under, now, 8.0)
 
-    def _observed_phase(self, flight: Flight, one, to_run) -> str:
+    def _observed_phase(self, flight: Flight, one, to_run,
+                        now: float | None = None) -> str:
         """What an observed aeroplane is doing, from what it is doing.
 
         There is no plan to read and no instruction it was given, so this is
@@ -617,31 +671,87 @@ class LiveTrackerMixin:
         used for the strip, for the frequency an aeroplane is worked on, and
         for the landing sequence, and none of those needs to know the
         difference between a base leg and a long final.
+
+        A grounded aeroplane is read from the pavement and its motion, not
+        from the phase it happened to arrive in: an arrival can roll out,
+        taxi in, line up again, and take off, and a touch-and-go is all of
+        those within a few seconds.
         """
+        prior = flight.phase
+        gs = float(getattr(one, "ground_speed_kt", 0.0) or 0.0)
+        previous_gs = getattr(flight, "_obs_prev_gs", None)
+        previous_at = getattr(flight, "_obs_prev_t", None)
+        accel = 0.0
+        if (now is not None and previous_gs is not None
+                and previous_at is not None and now > previous_at):
+            accel = (gs - previous_gs) / max(now - previous_at, 1e-6)
+        rising = (previous_gs is not None and gs > previous_gs + 0.5)
+        falling = (previous_gs is not None and gs < previous_gs - 0.5)
+        accelerating = accel >= 0.6 or (now is None and rising)
+        decelerating = accel <= -0.5 or (now is None and falling)
+        if now is not None:
+            flight._obs_prev_gs = gs
+            flight._obs_prev_t = now
+        else:
+            flight._obs_prev_gs = gs
+
         if one.on_ground:
-            # An arrival first: it rolls down the runway at the same speed
-            # a departure does, and the one thing that tells them apart is
-            # that it was on final a moment ago.
-            if flight.phase in ("final", "landed", "taxi_in"):
-                return "landed" if one.ground_speed_kt >= ROLLING_KT else "taxi_in"
-            if one.ground_speed_kt >= ROLLING_KT and self._on_runway(one):
-                return "takeoff"
-            if self._lined_up(one) and flight.phase in (
-                    "taxi", "holding", "lineup", "pushback"):
+            on_runway = self._on_runway(one)
+            lined_up = self._lined_up(one)
+            arrival_roll = prior in ("inbound", "joining", "final",
+                                     "landed", "taxi_in")
+            if on_runway:
+                if gs >= ROLLING_KT:
+                    if prior == "final":
+                        return "landed"
+                    if arrival_roll:
+                        # Still the landing roll unless it is accelerating
+                        # back up -- a touch-and-go or a re-departure.
+                        return "takeoff" if accelerating else "landed"
+                    return "takeoff"
+                # Slow on the runway: lined up for departure, or still
+                # rolling out / taxiing in.
+                if lined_up and prior in ("taxi", "holding", "lineup",
+                                          "pushback", "ready"):
+                    return "lineup"
+                if (lined_up and prior == "taxi_in"
+                        and not decelerating):
+                    return "lineup"
+                if (lined_up and prior == "landed" and accelerating):
+                    return "lineup"
+                if arrival_roll:
+                    return "taxi_in"
+                nose = self._pushback_nose_reference(one)
+                if nose is not None:
+                    track = getattr(one, "track", None)
+                    if (track is not None
+                            and prior in ("holding", "pushback", "taxi")
+                            and TAXIING_KT <= gs < PUSHBACK_KT
+                            and abs((track - nose + 540.0) % 360.0 - 180.0)
+                            > PUSHBACK_DEG):
+                        return "pushback"
+                if gs >= TAXIING_KT:
+                    return "taxi"
+                return "holding"
+            # Off the runway.
+            if lined_up and prior in ("taxi", "holding", "lineup",
+                                      "pushback", "ready"):
+                return "lineup"
+            if lined_up and arrival_roll and accelerating:
                 return "lineup"
             track = getattr(one, "track", None)
             nose = self._pushback_nose_reference(one)
             if nose is None:
                 nose = one.heading
             if (track is not None
-                    and flight.phase in ("holding", "pushback", "taxi")
-                    and TAXIING_KT <= one.ground_speed_kt < PUSHBACK_KT
+                    and prior in ("holding", "pushback", "taxi")
+                    and TAXIING_KT <= gs < PUSHBACK_KT
                     and abs((track - nose + 540.0) % 360.0 - 180.0)
                     > PUSHBACK_DEG):
                 # Moving tail first off a stand: being pushed back.
                 return "pushback"
-            if one.ground_speed_kt >= TAXIING_KT:
-                return "taxi"
+            if gs >= TAXIING_KT:
+                return "taxi_in" if arrival_roll and prior != "final" else "taxi"
             return "holding"
         destination = (flight.destination or "").upper()
         foreign_transit = (destination not in ("", (self.field.ident or "").upper())
@@ -658,15 +768,19 @@ class LiveTrackerMixin:
         if to_run is not None and to_run <= 12.0:
             return "final"
         climbing = one.vertical_speed_fpm > 300.0
-        if climbing and flight.phase in ("takeoff", "departed", "taxi",
-                                         "holding", "lineup"):
+        if climbing and prior in ("takeoff", "departed", "taxi", "holding",
+                                  "lineup", "landed", "taxi_in", "pushback"):
+            # A liftoff or touch-and-go clears the arrival status: it is
+            # climbing away, not still coming in.
             return "departed"
-        if flight.phase in ("takeoff", "departed") \
+        if prior in ("takeoff", "departed", "landed", "taxi_in") \
                 and one.vertical_speed_fpm > -300.0 and to_run is None:
-            # Hysteresis for departing traffic levelling briefly during step-climb.
+            # Hysteresis for departing traffic levelling briefly during
+            # step-climb, and an aircraft just off the ground after a
+            # touch-and-go before it has built its climb rate.
             return "departed"
         if not climbing and to_run is None \
-                and flight.phase not in ("inbound", "final") \
+                and prior not in ("inbound", "final") \
                 and flight.distance_nm > 15.0 \
                 and destination != (self.field.ident or "").upper():
             return "overflight"
@@ -904,6 +1018,15 @@ class LiveTrackerMixin:
             # handed off a second time, and a third, for as long as the
             # real aeroplane stays in reach.
             return False
+        airframe_kind = getattr(flight, "airframe_kind", "") or \
+            livemod.type_kind(
+                flight.type_code, str(getattr(one, "adsb_category", "") or ""),
+                str(getattr(one, "title", "") or ""))
+        if airframe_kind in ("rotorcraft", "glider", "balloon", "airship"):
+            # The managed traffic model is a fixed-wing one (runway roll,
+            # three-degree approach, circuit). Rotorcraft, gliders and
+            # balloons stay read from the feed rather than flown through it.
+            return False
         arriving = self._live_arriving(flight, one)
         if arriving is None:
             return False
@@ -965,6 +1088,10 @@ class LiveTrackerMixin:
         flight.lead_at = None
         flight.lead_distance_nm = 0.0
         flight.live_held = ""
+        # A VFR flight has no IFR clearance to collect on Delivery; mark
+        # that leg of the radio done so the observed-traffic script never
+        # asks a Cessna for an airways clearance.
+        flight.cleared = not flight.ifr
         flight.performance = perftable.traffic_performance(
             flight.type_code,
             light=livemod.flight_category(flight) == livemod.GA)

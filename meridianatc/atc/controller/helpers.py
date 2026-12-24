@@ -97,9 +97,24 @@ class HelpersMixin:
                  gust_kt=round(float(getattr(weather, "gust_kt", 0.0) or 0.0)) or None,
                  variable=bool(getattr(weather, "variable", False)),
                  weather=getattr(weather, "source", "") or None)
-        if not departing or airport.ident not in self.runway_changes \
-                or self.runway_changes[airport.ident][1] != now:
+        # Keep the two directions' records separately: a split-runway field
+        # (landing 27R, departing 27L) can change both, and a departure-only
+        # change must not overwrite the landing runway the watch announces.
+        records = getattr(self, "runway_changes_by_direction", None)
+        if records is None:
+            records = {}
+            self.runway_changes_by_direction = records
+        records[(airport.ident, bool(departing))] = (was, now)
+        if not departing:
+            # The landing runway is the one the tower announces.
             self.runway_changes[airport.ident] = (was, now)
+        elif (airport.ident, False) not in records:
+            # No landing change recorded: a departure-only change is the
+            # only one there is to announce, and later departure changes
+            # replace it rather than being swallowed.
+            if airport.ident not in self.runway_changes \
+                    or self.runway_changes[airport.ident][1] != now:
+                self.runway_changes[airport.ident] = (was, now)
 
 
     def _ai_runway_choice(self, airport, weather, *, departing: bool,
@@ -434,8 +449,8 @@ class HelpersMixin:
             wake=session.aircraft.wake,
         )
         # Steps as a controller gives them: two thousand below the flight
-        # levels, the big steps above.
-        step = 2000 if current < 18000 else 10000
+        # levels, then RVSM's thousand-foot steps in the flight levels.
+        step = 2000 if current < 18000 else 1000
         airport = self.navdb.airport(getattr(session.departure, "ident", "") or "") \
             if session.departure else None
         wanted = max(current + step, 3000.0)
@@ -550,14 +565,39 @@ class HelpersMixin:
     SPEED_LIMIT_BELOW_FT = 10000.0
 
     def _answer_speed(self, parsed, session, station, p, state) -> Reply:
-        """A speed, or no restriction: unable below 10,000 ft above 250 kt,
-        and unable while there is somebody to follow."""
+        """A requested speed, or the pilot's own speed.
+
+        A numeric request is issued as a speed restriction and stored on the
+        session; above the 10,000 ft limit it is refused below it. A request
+        for own speed / no restriction lifts only a restriction the controller
+        had given -- and never lifts the regulatory 250 kt limit below 10,000
+        ft.
+        """
         asked = int(parsed.get("speed_kt") or 0)
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         aircraft = session.aircraft
-        if asked > self.SPEED_LIMIT_KT and altitude < self.SPEED_LIMIT_BELOW_FT:
+        if asked > 0:
+            if altitude < self.SPEED_LIMIT_BELOW_FT \
+                    and asked > self.SPEED_LIMIT_KT:
+                decision("request", asked="speed", answer="unable",
+                         why="speed limit", knots=asked)
+                return Reply(p.unable_because(aircraft, "speed_limit"), station)
+            current = float(
+                getattr(state, "indicated_airspeed_kt", 0.0)
+                or getattr(state, "ground_speed_kt", 0.0) or 0.0)
+            reduce = bool(current and asked < current - 5.0)
+            text = p.speed_restriction(aircraft, asked, maintain=not reduce)
+            session.assigned_speed_kt = float(asked)
+            session.speed_given = "requested"
+            session.speed_lifted = False
+            decision("request", asked="speed", answer="assigned",
+                     knots=asked, maintain=not reduce)
+            instruction = session.remember(Instruction(
+                "speed", station_key(station), text, {"speed_kt": int(asked)}))
+            return Reply(text, station, instruction=instruction)
+        if altitude < self.SPEED_LIMIT_BELOW_FT:
             decision("request", asked="speed", answer="unable",
-                     why="speed limit", knots=asked)
+                     why="speed limit", knots=None)
             return Reply(p.unable_because(aircraft, "speed_limit"), station)
         destination = session.destination
         if (session.speed_given and not session.speed_lifted
@@ -569,9 +609,10 @@ class HelpersMixin:
             decision("request", asked="speed", answer="unable",
                      why="traffic ahead")
             return Reply(p.unable_because(aircraft, "traffic_ahead"), station)
-        session.speed_lifted = bool(session.speed_given)
-        if session.speed_lifted:
-            session.assigned_speed_kt = None
+        had_restriction = bool(
+            session.speed_given or session.assigned_speed_kt)
+        session.speed_lifted = had_restriction
+        session.assigned_speed_kt = None
         decision("request", asked="speed", answer="no restriction",
                  knots=asked or None)
         return Reply(p.no_speed_restrictions(aircraft), station)
@@ -669,6 +710,17 @@ class HelpersMixin:
                      answer="unable", why="no airport")
             return Reply(p.unable_because(aircraft, "no_alternate"), station)
         self._new_destination(session, target)
+        if not session.ifr:
+            decision("request", asked="return" if back else "diversion",
+                     answer="cleared", to=target.ident, rules="vfr")
+            text = (p.vfr_direct_to(aircraft, target.spoken)
+                    if hasattr(p, "vfr_direct_to")
+                    else p.vfr_altitude_discretion(aircraft))
+            instruction = session.remember(Instruction(
+                "diversion", station_key(station), text,
+                {"airport": target.spoken}, required_items=set(),
+                readback_required=False))
+            return Reply(text, station, instruction=instruction)
         altitude = float(session.assigned_altitude_ft
                          or round(float(getattr(state, "altitude_ft", 0.0) or 0.0), -2))
         session.assigned_altitude_ft = altitude

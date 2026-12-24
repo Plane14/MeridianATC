@@ -91,6 +91,7 @@ class ControllerBrain(DispatchMixin, EmergenciesMixin, AdvisoriesMixin, Readback
         # each, ``(was, now)``, for the tower to announce (watch.RunwayWatch).
         self.runway_in_use: dict[tuple[str, bool], str] = {}
         self.runway_changes: dict[str, tuple[str, str]] = {}
+        self.runway_changes_by_direction: dict[tuple[str, bool], tuple[str, str]] = {}
 
     def controller_at(self, ident: str, position: str,
                       runway: str = "") -> Station | None:

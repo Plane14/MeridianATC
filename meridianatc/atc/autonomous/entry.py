@@ -627,7 +627,6 @@ class EntryMixin:
         self._fuel_known = False
         self._load_on_ground = None
         self._ga_revision_seen = None
-        self._heli_wp_index = 0
         self._weather_deviation_request_sent = False
         self._weather_deviation_request_why = ""
         self._weather_deviation_plan = None

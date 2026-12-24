@@ -28,8 +28,9 @@ weather in the US and Canada; and, at a runway with no instrument
 approach in weather too poor for a visual, an approach to another runway
 and a circle to land, its side restricted when the landing is the other
 way round (FAA JO 7110.65 4-8-6). The choice is kept by the controller
-(``ControllerBrain.approach_choice``) and changes only with the runway or a
-request, never because the weather got known on the way in.
+(``ControllerBrain.approach_choice``) and changes with the runway, a request,
+or weather that materially changes what can be flown; a visual approach is
+never named unless the weather actually permits one.
 
 Without the simulator nothing is known about any runway, and the answer is
 the old one -- the ILS -- because the alternative would be telling every pilot
@@ -58,6 +59,10 @@ TYPE_NAMES = {
 PREFERENCE = ("ILS", "RNAV", "LOC", "LDA", "SDF", "VOR", "NDB")
 
 VISUAL = "VISUAL"
+# No approach can be flown at the field in these conditions. The controller
+# must not silently substitute a visual approach (or some other procedure the
+# aeroplane cannot use) for the one that was asked for.
+UNABLE = "UNABLE"
 
 # What a pilot may ask for, as heard, mapped to the name used here.
 _ASKED = re.compile(
@@ -118,7 +123,14 @@ class FieldApproaches:
         return 0.0, 0.0
 
     def types(self, runway: str) -> set[str]:
-        return set(self.by_runway.get(normalize_runway(runway), set()))
+        key = normalize_runway(runway)
+        found = set(self.by_runway.get(key, set()))
+        # A circling-only procedure is published for the field and can serve
+        # any landing runway, so it is available to a request for this one.
+        for approach in self.procedures:
+            if not approach.runway:
+                found.add(LEGACY_KIND.get(approach.kind, approach.kind))
+        return found
 
     def missed_for(self, runway: str, name: str = ""):
         """The procedure whose published missed an aeroplane goes around
@@ -151,16 +163,19 @@ class FieldApproaches:
             _letter_rank(a.suffix)))
 
 
-def choose(available: set[str] | None, requested: str = "") -> str:
+def choose(available: set[str] | None, requested: str = "",
+           weather=None) -> str:
     """The approach to name for a runway.
 
     ``available`` is None when nothing is known about the runway, which keeps
     the ILS; an empty set is a runway known to have nothing, which is a
-    visual approach.
+    visual approach only when the weather actually allows one.
     """
     requested = (requested or "").upper()
     if requested == VISUAL:
-        return VISUAL
+        if visual_allowed(weather):
+            return VISUAL
+        requested = ""
     if available is None:
         return requested or "ILS"
     if requested and requested in available:
@@ -168,7 +183,7 @@ def choose(available: set[str] | None, requested: str = "") -> str:
     for kind in PREFERENCE:
         if kind in available:
             return kind
-    return VISUAL
+    return VISUAL if visual_allowed(weather) else UNABLE
 
 
 def asked_for(text: str) -> str:
@@ -367,10 +382,61 @@ def _below_basic_vfr(weather) -> bool:
         or (visibility is not None and visibility < BASIC_VFR[1])
 
 
+def visual_allowed(weather) -> bool:
+    """Whether the weather permits any visual approach at all.
+
+    The hard floor is basic VFR: a thousand feet and three miles. Unknown
+    weather is not permission for a visual approach -- the controller cannot
+    see that it is legal to issue one.
+    """
+    if weather is None:
+        return False
+    ceiling = ceiling_ft(weather)
+    visibility = _visibility(weather)
+    if visibility is None:
+        return False
+    return (ceiling is None or ceiling >= BASIC_VFR[0]) \
+        and visibility >= BASIC_VFR[1]
+
+
+def weather_fingerprint(weather) -> tuple:
+    """The weather facts that can change which approach is chosen."""
+    if weather is None:
+        return ()
+    ceiling = ceiling_ft(weather)
+    visibility = _visibility(weather)
+    return (ceiling,
+            None if visibility is None else round(float(visibility), 2))
+
+
+def cache_key(ident: str, runway: str, requested: str, weather) -> tuple:
+    """The key an approach choice is cached under, weather included."""
+    return (ident, normalize_runway(runway),
+            (requested or "").upper(), weather_fingerprint(weather))
+
+
+def matches_request(approach: Approach, requested: str, *,
+                    airliner: bool = True) -> bool:
+    """Whether a pilot's request names this published procedure.
+
+    The simulator folds VOR/DME into VOR and NDB/DME into NDB in the older
+    ``types`` view, so a request for "VOR" has to match a VOR/DME plate as
+    well as an exact kind or charted name.
+    """
+    requested = (requested or "").upper()
+    if not requested:
+        return False
+    if requested in (approach.kind.upper(), approach.name.upper()):
+        return True
+    if requested == legacy_kind(approach.name).upper():
+        return True
+    return requested == "RNAV" and approach.kind == RNP and airliner
+
+
 def plan(known: FieldApproaches | None, runway: str, weather=None, *,
          requested: str = "", airliner: bool = True, region: str = "icao",
          runway_headings: dict | None = None,
-         ils: bool | None = None) -> Choice:
+         ils: bool | None = None, allow_visual: bool = True) -> Choice:
     """The approach to name for landing on ``runway``.
 
     ``known`` None is a field the simulator has said nothing about: the
@@ -383,7 +449,12 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
     runway = normalize_runway(runway)
     requested = (requested or "").upper()
     if requested == VISUAL:
-        return Choice(Approach(VISUAL, runway), runway, why="asked for")
+        if allow_visual and visual_allowed(weather):
+            return Choice(Approach(VISUAL, runway), runway, why="asked for")
+        # A pilot asking for a visual in instrument weather is given the
+        # instrument approach the runway has instead, never a clearance the
+        # weather forbids.
+        requested = ""
     if known is None:
         if not requested and ils is False:
             # UNVERIFIED: an end with no ILS ident read as having none.
@@ -407,8 +478,7 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
     if requested:
         for approach in sorted(here + circling_here,
                                key=lambda a: (a.circling_only, _letter_rank(a.suffix))):
-            if requested in (approach.kind, approach.name) or (
-                    requested == "RNAV" and approach.kind == RNP and airliner):
+            if matches_request(approach, requested, airliner=airliner):
                 found = usable(approach)
                 if found:
                     circle_to = runway if approach.circling_only else ""
@@ -419,7 +489,7 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
         # it. Falling through gives it what the runway does have rather
         # than a clearance onto a plate it cannot use.
 
-    if region in VISUAL_REGIONS and _visual_weather(weather):
+    if allow_visual and region in VISUAL_REGIONS and _visual_weather(weather):
         return Choice(Approach(VISUAL, runway), runway,
                       why="visual weather in the US and Canada")
 
@@ -472,7 +542,8 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
                 return Choice(approach, runway, circle_to=runway,
                               line=line, why=why)
 
-    if not here and not circling_here and not _below_basic_vfr(weather):
+    if allow_visual and not here and not circling_here \
+            and visual_allowed(weather):
         return Choice(Approach(VISUAL, runway), runway,
                       why="nothing published to this runway")
 
@@ -504,8 +575,8 @@ def plan(known: FieldApproaches | None, runway: str, weather=None, *,
         (_m, approach) = min(flyable, key=lambda p: p[0][0])
         return Choice(approach, runway, line=_m[2],
                       why="below minima everywhere; the lowest named")
-    return Choice(Approach(VISUAL, runway), runway,
-                  why="nothing flyable anywhere at the field")
+    return Choice(Approach(UNABLE, runway), runway,
+                  why="no approach available in these conditions")
 
 
 _COMPASS = ("north", "east", "south", "west")
@@ -588,6 +659,8 @@ def load_fixture(path) -> FieldApproaches:
 
 
 __all__ = ["FieldApproaches", "choose", "asked_for", "runway_from",
-           "TYPE_NAMES", "PREFERENCE", "VISUAL", "Approach", "Choice", "plan",
-           "KINDS", "MINIMA", "CIRCLING", "RNP", "ceiling_ft", "load_fixture",
-           "split_name", "legacy_kind"]
+           "TYPE_NAMES", "PREFERENCE", "VISUAL", "UNABLE", "Approach",
+           "Choice", "plan", "KINDS", "MINIMA", "CIRCLING", "RNP",
+           "ceiling_ft", "load_fixture", "split_name", "legacy_kind",
+           "matches_request", "visual_allowed", "weather_fingerprint",
+           "cache_key"]

@@ -438,24 +438,32 @@ class DeepgramRecognizer:
         session = self._take_stream()
         if session is not None:
             t0 = time.perf_counter()
-            if session.finish(self.stream_finalize_s) and not session.error:
+            finished = session.finish(self.stream_finalize_s)
+            failure = ""
+            if finished and not session.error:
                 text = " ".join(t for t in session.finals if t).strip()
-                samples = pcm(audio, mono=True)
-                duration = len(samples) / float(rate(sample_rate)
-                                                or SAMPLE_RATE)
-                return Transcript(
-                    text=text, confidence=session.confidence,
-                    duration_s=duration,
-                    decode_s=time.perf_counter() - t0,
-                    language=session.detected or self.language or "en",
-                    language_confidence=session.confidence,
-                    segments=[text] if text else [])
+                if text:
+                    samples = pcm(audio, mono=True)
+                    duration = len(samples) / float(rate(sample_rate)
+                                                    or SAMPLE_RATE)
+                    return Transcript(
+                        text=text, confidence=session.confidence,
+                        duration_s=duration,
+                        decode_s=time.perf_counter() - t0,
+                        language=session.detected or self.language or "en",
+                        language_confidence=session.confidence,
+                        segments=[text])
+                # A clean close with no final transcript (a very short or
+                # closed stream) is not a transcript of an unreadable call:
+                # send the captured audio to REST as the stream failed.
+                failure = "returned no final transcript"
+            else:
+                failure = str(session.error or "timed out")
             session.abort()
             # The recording is identical either way: whatever the socket
             # failed to deliver, the REST endpoint is still asked for it.
             log.info("streamed recognition failed (%s); sending the "
-                     "recording over REST instead",
-                     session.error or "timed out")
+                     "recording over REST instead", failure)
         if self.fallback is None:
             return self._transcribe_cloud(audio, sample_rate, prompt=prompt, language=language)
         if self.api_key and time.monotonic() >= self._retry_at:
@@ -463,7 +471,8 @@ class DeepgramRecognizer:
                 result = self._transcribe_cloud(audio, sample_rate, prompt=prompt, language=language)
                 self._failures = 0
                 return result
-            except (DeepgramError, ValueError, TypeError, IndexError, KeyError) as exc:
+            except (DeepgramError, ValueError, TypeError, AttributeError,
+                    IndexError, KeyError) as exc:
                 self._failures += 1
                 self._retry_at = time.monotonic() + min(60.0, 2.0 ** min(self._failures, 6))
                 log.warning("cloud recognition failed (%s); using the installed offline model during backoff", type(exc).__name__)
@@ -512,9 +521,25 @@ class DeepgramRecognizer:
 
         if response.status_code != 200:
             raise DeepgramError(f"listen returned {response.status_code}")
-        body = response.json()
-        channel = (body.get("results") or {}).get("channels", [{}])[0]
-        alt = (channel.get("alternatives") or [{}])[0]
+        try:
+            body = response.json()
+        except (ValueError, AttributeError) as exc:
+            raise DeepgramError("listen returned invalid JSON") from exc
+        if not isinstance(body, dict):
+            raise DeepgramError("listen returned a non-object JSON body")
+        results = body.get("results")
+        if not isinstance(results, dict):
+            raise DeepgramError("listen response has no results object")
+        channels = results.get("channels")
+        if (not isinstance(channels, list) or not channels
+                or not isinstance(channels[0], dict)):
+            raise DeepgramError("listen response has no channel")
+        channel = channels[0]
+        alternatives = channel.get("alternatives")
+        if (not isinstance(alternatives, list) or not alternatives
+                or not isinstance(alternatives[0], dict)):
+            raise DeepgramError("listen response has no alternative")
+        alt = alternatives[0]
         text = (alt.get("transcript") or "").strip()
         confidence = float(alt.get("confidence") or 0.0)
         requested = params.get("language") or "en"

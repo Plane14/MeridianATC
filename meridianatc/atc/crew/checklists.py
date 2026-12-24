@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ._shared import *
+from .callouts import _crew_runway
 from ._shared import (
     _airline_code,
     _airline_from,
@@ -480,7 +481,7 @@ class ChecklistsMixin:
             "time": _duration(session, state, language),
             "local": local,
             "temperature": temperature,
-            "runway": (session.departure_runway or session.arrival_runway
+            "runway": (_crew_runway(session, state)
                        or _say(language, "in_use")),
             # The notices' figures, which always come with the notice
             # (_run_notices); empty here so no line can reach the speaker

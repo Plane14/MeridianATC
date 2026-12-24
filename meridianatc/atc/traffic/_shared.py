@@ -328,6 +328,10 @@ class Flight:
     # departure profile underneath its real altitude.
     live_airborne: bool = False
     cleared: bool = False        # delivery has given it its clearance
+    # The initial altitude delivery cleared it to, kept through takeoff so
+    # a generic departure holds that level rather than climbing past it to
+    # the generic terminal level.
+    cleared_altitude_ft: float | None = None
     # An intersecting runway this arrival has accepted to hold short of
     # (LAHSO). Empty means no such acknowledgment exists.
     lahso_runway: str = ""
@@ -878,6 +882,20 @@ ARRIVAL_SPEED_KT = 250.0
 SLOWING_FROM_NM = 15.0
 STABLE_BY_NM = 4.0
 
+# 14 CFR 91.117(a) / SERA.6001: no more than this indicated below 10,000 ft.
+SPEED_LIMIT_KT = 250.0
+SPEED_LIMIT_BELOW_FT = 10_000.0
+
+
+def tas_to_ias(tas_kt: float, altitude_ft: float) -> float:
+    """Indicated airspeed for a true figure at altitude, ISA.
+
+    The inverse of :func:`meridianatc.atc.flying.ias_to_tas`, for comparing
+    the movement model's integrated true airspeed with an ATC speed figure.
+    """
+    sigma = max(0.2, (1.0 - 6.8756e-6 * max(0.0, altitude_ft)) ** 4.2561)
+    return max(0.0, float(tas_kt or 0.0)) * math.sqrt(sigma)
+
 
 def _squawk(code: str) -> str:
     """The real one's code where it is a code, the conspicuity one else."""
@@ -914,7 +932,19 @@ def observed_type(raw: str) -> str:
     if 3 <= len(text) <= 4 and text[0].isalpha() and any(
             c.isdigit() for c in text):
         return text
-    return ""
+    # The letter-only and five-character designators the simulator and
+    # ADS-B feeds also use (CUB, GLID, BALL, ASK21). Anything with a digit
+    # in it and a plausible length is a designator; a letter-only token
+    # must be one the ICAO Doc 8643 table actually names, so a plain model
+    # name ("Cherokee") still comes back empty.
+    if not (2 <= len(text) <= 5 and text.isalnum()
+            and any(c.isalpha() for c in text)):
+        return ""
+    if any(c.isdigit() for c in text):
+        return text
+    from .. import aircraft_class
+    words = {key for key in aircraft_class.DOC_8643 if key.isalpha()}
+    return text if text in words else ""
 
 
 #: What FSLTL writes in ATC MODEL for the types it does not give a designator
@@ -935,11 +965,24 @@ def approach_speed(distance_nm: float,
 
     Threshold speed close in, arrival speed far out, and the deceleration
     spread over the miles between. With a performance it is that type's own
-    two numbers, which is what keeps a Dash 8 off an airliner's profile and a
-    Cessna off both.
+    figures: the final approach speed close in and the terminal arrival IAS
+    far out -- which for a fixed-wing is its published approach IAS, capped
+    at 250 kt below 10,000 ft, not the FL150 climb speed that used to stand
+    in for "cruise". A rotorcraft keeps its cruise-to-approach schedule.
     """
-    stable = APPROACH_SPEED_KT if performance is None else performance.approach_kt
-    arrival = ARRIVAL_SPEED_KT if performance is None else performance.cruise_kt
+    if performance is None:
+        stable = APPROACH_SPEED_KT
+        arrival = ARRIVAL_SPEED_KT
+    else:
+        stable = float(performance.approach_kt)
+        arrival = float(getattr(performance, "arrival_kt", 0.0) or 0.0)
+        if arrival <= 0.0:
+            # Profiles built outside the table have no separate arrival IAS;
+            # use their cruise figure but keep the terminal arrival under
+            # the below-10,000 ft limit rather than flying a jet's cruise
+            # speed down the approach.
+            arrival = min(ARRIVAL_SPEED_KT, float(performance.cruise_kt))
+        arrival = max(stable, min(ARRIVAL_SPEED_KT, arrival))
     if distance_nm <= STABLE_BY_NM:
         return stable
     if distance_nm >= SLOWING_FROM_NM:
@@ -1323,6 +1366,9 @@ __all__ = [
     "observed_type",
     "_MODEL_NAMES",
     "approach_speed",
+    "SPEED_LIMIT_KT",
+    "SPEED_LIMIT_BELOW_FT",
+    "tas_to_ias",
     "Call",
     "AIRLINER_FOOTPRINT_M",
     "LIGHT_FOOTPRINT_M",

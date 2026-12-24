@@ -70,13 +70,16 @@ void TrafficAircraft::Apply(const AircraftState& s, double now, bool visible, bo
     const double thr = std::clamp(s.gs / (s.ground ? 40.0 : 250.0), 0.0, 1.0);
     SetThrustRatio(static_cast<float>(thr));
 
-    const bool rollout = s.ground && s.gs > 45.0 && s.vs <= 100.0;
+    const bool landingRoll = s.ground && s.gs > 45.0 && s.vs <= 100.0 &&
+        (s.phase.empty() || s.phase == "landed");
+    const bool rollout = s.hasRollout ? s.rollout : landingRoll;
     const float spoilerRatio = s.spoilers >= 0.0
         ? static_cast<float>(s.spoilers)
         : (rollout ? 1.0f : 0.0f);
     SetSpoilerRatio(spoilerRatio);
     SetSpeedbrakeRatio(spoilerRatio);
-    const float revRatio = rollout ? 1.0f : 0.0f;
+    const bool reversers = s.hasReversers ? s.reversers : rollout;
+    const float revRatio = reversers ? 1.0f : 0.0f;
     SetThrustReversRatio(revRatio);
     SetReversDeployRatio(revRatio);
 
@@ -497,7 +500,8 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         {"SR22", {"SR20", "DA40", "C172"}}, {"SR20", {"SR22"}},
         {"TB20", {"DR40", "P28A", "BE36"}}, {"TB21", {"TB20", "DR40"}},
         {"DR40", {"TB20", "P28A", "C172"}}, {"RV7", {"RV10", "PA18"}},
-        {"RV10", {"RV7", "BE36"}}, {"EVOT", {"ALIA", "SF50"}},
+        {"RV10", {"RV7", "BE36"}},
+        {"EVOT", {"TBM9", "PC12", "C208", "BE9L"}},
         {"DC3", {"DC3T", "BT67", "C46"}}, {"DC3T", {"DC3"}},
         {"BT67", {"DC3T", "DC3"}}, {"C46", {"DC3"}},
         {"DHC6", {"SC7", "DHC7"}}, {"SC7", {"DHC6", "TRIS"}},
@@ -525,7 +529,7 @@ std::string TrafficRenderer::ModelFor(const std::string& type, const std::string
         "R22", "R44", "R66", "S76", "B407", "B429", "B06", "B412",
         "AS50", "AS55", "AS32", "EC30", "EC35", "EC45", "A109",
         "A139", "MD52", "MD60", "UH1", "H500", "H160", "H145",
-        "H47", "H53", "H64", "H125", "V22", "ALIA", "EVOT",
+        "H47", "H53", "H64", "H125", "V22", "ALIA",
     };
     const bool heli = heliTypes.count(type) != 0;
     auto pick = [&](const char* code) -> fs::path {

@@ -15,6 +15,7 @@ from ._shared import (
     every_language,
     make_of,
     runway_traffic,
+    tas_to_ias,
     wake_suffix,
     wind_moved,
     wind_snapshot,
@@ -117,14 +118,17 @@ class TowerWatchMixin:
 
     def _conflict(self, flight: Flight, other_lat: float, other_lon: float,
                   other_alt: float, other_hdg: float,
-                  other_gs: float, *, heading: float | None = None
-                  ) -> tuple | None:
+                  other_gs: float, *, heading: float | None = None,
+                  other_vs: float = 0.0) -> tuple | None:
         """(miss_nm, seconds, vertical_gap_ft) where this flight and the
         other come closest -- None where the meeting is already past or
         no conflict is predicted. ``heading`` asks the question of a
-        track other than the one being flown."""
+        track other than the one being flown. Vertical rates are part of
+        the CPA: two aeroplanes a thousand feet apart level are clear,
+        but one climbing and one descending through that level are not."""
         from ..trafficinfo import closest_approach
 
+        own_vs = float(getattr(flight, "vertical_rate_fpm", 0.0) or 0.0)
         try:
             miss, t, vgap = closest_approach(
                 flight.latitude, flight.longitude,
@@ -134,14 +138,20 @@ class TowerWatchMixin:
                 float(flight.ground_speed_kt or 0.0),
                 other_lat, other_lon, float(other_alt or 0.0),
                 float(other_hdg or 0.0), float(other_gs or 0.0),
+                own_vs_fpm=own_vs, vs_fpm=float(other_vs or 0.0),
                 horizon_s=self.CONFLICT_LOOKAHEAD_S)
         except Exception:
             return None
-        if t <= 0.0:
-            # The closest point is behind them: they are opening.
+        if t > 0.0:
+            if miss < self.CONFLICT_NM and vgap < self.CONFLICT_FT:
+                return miss, t, vgap
             return None
+        # CPA is at now or behind. A pair already opening from far apart is
+        # no threat, but a pair still inside the box -- stationary relative
+        # geometry, or CPA right now -- must not be discarded just because
+        # there is no future positive time to report.
         if miss < self.CONFLICT_NM and vgap < self.CONFLICT_FT:
-            return miss, t, vgap
+            return miss, 0.0, vgap
         return None
 
     def _watch_conflict(self, flight: Flight, now: float) -> None:
@@ -163,17 +173,23 @@ class TowerWatchMixin:
         for other in self.flights:
             if other is flight or other.done or other.on_ground:
                 continue
-            hit = self._conflict(flight, other.latitude, other.longitude,
-                                 other.altitude_ft, other.heading,
-                                 other.ground_speed_kt)
+            hit = self._conflict(
+                flight, other.latitude, other.longitude,
+                other.altitude_ft, other.heading,
+                other.ground_speed_kt,
+                other_vs=float(getattr(other, "vertical_rate_fpm", 0.0)
+                               or 0.0))
             if hit is not None:
                 threat = (other, hit)
                 break
         if threat is None and user is not None and user.has_position \
                 and not user.on_ground:
-            hit = self._conflict(flight, user.latitude, user.longitude,
-                                 user.altitude_ft, user.heading,
-                                 user.ground_speed_kt)
+            hit = self._conflict(
+                flight, user.latitude, user.longitude,
+                user.altitude_ft, user.heading,
+                user.ground_speed_kt,
+                other_vs=float(getattr(user, "vertical_rate_fpm", 0.0)
+                               or 0.0))
             if hit is not None:
                 threat = (user, hit)
 
@@ -247,9 +263,11 @@ class TowerWatchMixin:
                       if f is not flight and not f.done and not f.on_ground
                       and f.written == key]
         return any(
-            self._conflict(flight, o.latitude, o.longitude, o.altitude_ft,
-                           o.heading, o.ground_speed_kt,
-                           heading=heading) is not None
+            self._conflict(
+                flight, o.latitude, o.longitude, o.altitude_ft,
+                o.heading, o.ground_speed_kt, heading=heading,
+                other_vs=float(getattr(o, "vertical_rate_fpm", 0.0)
+                               or 0.0)) is not None
             for o in others)
 
     @staticmethod
@@ -676,11 +694,30 @@ class TowerWatchMixin:
         # instead of opening.
         wanted = min(approach_speed(ahead.distance_nm, ahead.performance) - 15.0,
                      flight.performance.approach_kt)
+        if wanted <= 0.0:
+            return
         # 7110.65 5-7-3: the floor is 170 knots on anything that flies its
         # approach that fast, 150 on the rest -- not a fraction of the
         # type's own speed, which asked a jet for 140.
         floor_kt = 170.0 if flight.performance.approach_kt >= 160 else 150.0
         slower = max(round(wanted / 10.0) * 10, floor_kt)
+        # A restriction at or above the speed the aeroplane is already flying,
+        # or above the speed its own approach schedule has it flying here,
+        # is not a restriction: for a Cessna/ATR/business type the 150-kt
+        # floor turned "reduce speed" into "accelerate to 150". The floor
+        # only applies to an aeroplane able to hold it; otherwise say nothing
+        # rather than speed it up.
+        tas = float(getattr(flight, "air_speed_kt", 0.0) or 0.0)
+        if tas <= 0.0:
+            tas = float(getattr(flight, "ground_speed_kt", 0.0) or 0.0)
+        current = (tas_to_ias(tas, float(getattr(flight, "altitude_ft", 0.0)
+                                        or 0.0))
+                   if tas > 0.0 else 0.0)
+        planned = approach_speed(flight.distance_nm, flight.performance)
+        if current > 0.0 and slower >= current:
+            return
+        if planned > 0.0 and slower >= planned:
+            return
         self._exchange(
             flight, now, flight.position,
             controller=lambda c, a, s: c.speed_restriction(a, slower),

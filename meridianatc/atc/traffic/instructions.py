@@ -66,6 +66,19 @@ class InstructionsMixin:
             # Released: no longer waiting, and no longer a reason for the
             # tower to hold the arrivals off.
             flight.held_since = 0.0
+        if kind == "clearance":
+            # The delivery clearance's initial altitude is what a generic
+            # departure climbs to and holds until a later altitude clearance,
+            # not a number for the radio only.
+            level = values.get("altitude_ft")
+            try:
+                level = float(level) if level is not None else 0.0
+            except (TypeError, ValueError):
+                level = 0.0
+            if level > 0.0:
+                flight.cleared_altitude_ft = level
+                flight.assigned_altitude_ft = level
+            flight.cleared = True
         if kind == "land":
             # LAHSO exists only once the pilot has read the hold-short back.
             flight.lahso_runway = str(values.get("lahso_runway", "") or "")
@@ -92,7 +105,8 @@ class InstructionsMixin:
             flight.phase = "lineup" if kind == "line_up" else "takeoff"
             if kind != "line_up":
                 flight.assigned_heading = None
-                flight.assigned_altitude_ft = None
+                flight.assigned_altitude_ft = getattr(
+                    flight, "cleared_altitude_ft", None)
                 flight.assigned_speed_kt = None
                 self._hold_runway(flight.runway, now, RUNWAY_ROLL_S + 30.0)
         elif kind == "line_up":
@@ -104,7 +118,8 @@ class InstructionsMixin:
                 self._start_flying(flight)
             flight.phase = "takeoff"
             flight.assigned_heading = None
-            flight.assigned_altitude_ft = None
+            flight.assigned_altitude_ft = getattr(
+                flight, "cleared_altitude_ft", None)
             flight.assigned_speed_kt = None
             self._hold_runway(flight.runway, now, RUNWAY_ROLL_S)
         elif kind == "go_around":

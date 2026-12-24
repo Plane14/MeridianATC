@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import threading
 import time
 from dataclasses import dataclass
 
@@ -208,8 +209,8 @@ def radio_callsign(registration: str, airline: str, flight_number: str,
     ``model`` is the simulator's ATC MODEL, which is only sometimes a type
     designator; one that is not says nothing, and the airline is believed.
     """
+    from ..atc.live import observed_type
     from ..atc.speech import radio_callsign as build
-    from ..atc.traffic import observed_type
 
     return build(registration, airline, flight_number, observed_type(model))
 
@@ -287,10 +288,18 @@ class SimAircraft:
         self._hook = None
         self._asked = 0
         self._answered = 0
+        # The SimConnect pump thread writes _seen/user_object_id while the
+        # situation thread polls; every access is under this lock.
+        self._lock = threading.RLock()
+        self._accepting = True
         # Everything seen recently, by simulator object id. Kept between polls
         # so that an aeroplane the simulator forgets to mention for one cycle
         # does not vanish off the frequency and come back.
         self._seen: dict[int, Seen] = {}
+        # The last complete set handed to poll(), returned rather than an
+        # empty list if an internal read fails: set_observed treats an empty
+        # list as every observed aeroplane having vanished.
+        self._last_polled: list[Seen] = []
         self._polled_at = 0.0
         # The user's own aeroplane, which the simulator reports alongside the
         # AI and which must never be treated as traffic: by callsign, and
@@ -307,7 +316,8 @@ class SimAircraft:
 
     @property
     def count(self) -> int:
-        return len(self._seen)
+        with self._lock:
+            return len(self._seen)
 
     def attach(self, simconnect) -> bool:
         """Take a live SimConnect session and build the data definition."""
@@ -359,17 +369,23 @@ class SimAircraft:
             self._failed = True
             return False
 
+        with self._lock:
+            self._accepting = True
         self._ready = True
         return True
 
     def detach(self) -> None:
         """Stop listening, and forget everything seen."""
+        with self._lock:
+            self._accepting = False
         if self._hook is not None:
             remove_dispatch(self._sim, self._hook)
-        self._hook = None
-        self._seen.clear()
-        self._ready = False
-        self._sim = self._dll = self._handle = None
+        with self._lock:
+            self._hook = None
+            self._seen.clear()
+            self._last_polled = []
+            self._ready = False
+            self._sim = self._dll = self._handle = None
 
     # -- reading them -------------------------------------------------
 
@@ -409,21 +425,24 @@ class SimAircraft:
         except Exception:
             log.debug("could not understand an aircraft reply", exc_info=True)
             return
-        self._answered += 1
-        if float(getattr(reply, "is_user", 0.0) or 0.0) >= 0.5:
-            # The pilot's own aeroplane, said so by the simulator: never
-            # traffic, never parked, never anybody's doors to open.
-            self.user_object_id = seen.object_id
-            self._seen.pop(seen.object_id, None)
-            return
-        if not seen.positioned:
-            return
-        # The user is in this list too. An aeroplane being sequenced behind
-        # itself is the one mistake this integration could make that would be
-        # visible from the cockpit.
-        if callsign and callsign.upper() == (self.own_callsign or "").upper():
-            return
-        self._seen[seen.object_id] = seen
+        with self._lock:
+            self._answered += 1
+            if not self._accepting:
+                return
+            if float(getattr(reply, "is_user", 0.0) or 0.0) >= 0.5:
+                # The pilot's own aeroplane, said so by the simulator: never
+                # traffic, never parked, never anybody's doors to open.
+                self.user_object_id = seen.object_id
+                self._seen.pop(seen.object_id, None)
+                return
+            if not seen.positioned:
+                return
+            # The user is in this list too. An aeroplane being sequenced
+            # behind itself is the one mistake this integration could make
+            # that would be visible from the cockpit.
+            if callsign and callsign.upper() == (self.own_callsign or "").upper():
+                return
+            self._seen[seen.object_id] = seen
 
     def request(self) -> bool:
         """Ask the simulator what it is holding. The answers arrive later."""
@@ -440,7 +459,8 @@ class SimAircraft:
         if result != 0:
             self._failed = True
             return False
-        self._asked += 1
+        with self._lock:
+            self._asked += 1
         return True
 
     def poll(self, now: float | None = None) -> list[Seen]:
@@ -450,18 +470,35 @@ class SimAircraft:
         back since -- which on the first call is nothing, because the answers
         are messages and the pump has not run yet. That is not a failure: the
         next pass has them.
+
+        The snapshot is taken under the pump lock so the simulator thread
+        cannot change the dictionary mid-iteration; if an internal read still
+        fails, the previous snapshot is returned rather than an empty list --
+        ``set_observed`` treats empty as every observed aeroplane gone.
         """
         now = time.monotonic() if now is None else now
         if not self.available:
             return []
-        if now - self._polled_at >= POLL_S:
-            self._polled_at = now
-            self.request()
-        stale = [key for key, seen in self._seen.items()
-                 if now - seen.at > FORGET_S]
-        for key in stale:
-            del self._seen[key]
-        return list(self._seen.values())
+        try:
+            with self._lock:
+                due = now - self._polled_at >= POLL_S
+                if due:
+                    self._polled_at = now
+            if due:
+                self.request()
+            with self._lock:
+                stale = [key for key, seen in self._seen.items()
+                         if now - seen.at > FORGET_S]
+                for key in stale:
+                    del self._seen[key]
+                snapshot = list(self._seen.values())
+                self._last_polled = snapshot
+                return list(snapshot)
+        except Exception:
+            log.debug("could not take the simulator traffic snapshot",
+                      exc_info=True)
+            with self._lock:
+                return list(self._last_polled)
 
     def describe(self) -> str:
         """One line for the console and the diagnostics."""
@@ -469,11 +506,14 @@ class SimAircraft:
             return "simulator traffic: not being read"
         if not self.available:
             return "simulator traffic: nothing connected"
-        if self._asked and not self._answered:
+        with self._lock:
+            asked, answered = self._asked, self._answered
+            count = len(self._seen)
+        if asked and not answered:
             return ("simulator traffic: asked for, nothing reported -- "
                     "no injector is running, or the simulator will not "
                     "enumerate AI")
-        return f"simulator traffic: {len(self._seen)} aircraft"
+        return f"simulator traffic: {count} aircraft"
 
 
 __all__ = ["SimAircraft", "Seen", "RADIUS_M", "POLL_S", "FORGET_S"]

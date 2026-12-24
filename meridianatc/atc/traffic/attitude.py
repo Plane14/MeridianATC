@@ -180,14 +180,20 @@ def step(flight, surface_ft: float, now: float, light: bool,
     class's rate rather than reached: a wing comes down into the turn and
     back up out of it, and the nose rotates instead of jumping.
     """
+    pitch = getattr(flight, "att_pitch", 0.0) or 0.0
+    roll = getattr(flight, "att_roll", 0.0) or 0.0
+    prev_t = getattr(flight, "_att_step_t", None)
+    if prev_t is not None and now <= prev_t:
+        # The same tick asked twice (positions() and motion_of(), or the map
+        # and the simulator both reading this frame): the attitude already
+        # computed is the answer. Recomputing it with dt=0 would measure a
+        # zero turn rate and snap a banked aeroplane wings-level.
+        return pitch, roll
     cap, roll_rate = class_limits(light, heavy)
     target_roll, _rate = roll_target(flight, now, cap)
     target_pitch = pitch_target(flight, surface_ft, light)
     target_pitch = _clamp(target_pitch, PITCH_LOW_DEG, PITCH_HIGH_DEG)
 
-    pitch = getattr(flight, "att_pitch", 0.0) or 0.0
-    roll = getattr(flight, "att_roll", 0.0) or 0.0
-    prev_t = getattr(flight, "_att_step_t", None)
     dt = now - prev_t if prev_t is not None else 0.0
     flight._att_step_t = now
     # A paused or sparse clock must not slew the attitude in one jump --

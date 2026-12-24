@@ -699,8 +699,9 @@ def test_taxiway_lahso_readback_names_the_taxiway():
     low = readback.lower()
     assert "holding short of taxiway b13" in low
     from meridianatc.atc.intents import extract_hold_short
-    # No runway number in it: the hold-short is acknowledged, not assigned.
-    assert extract_hold_short(readback) is True
+    # The taxiway identifier itself is carried, not merely "hold short" --
+    # a readback naming the wrong taxiway must be caught.
+    assert extract_hold_short(readback) == "B13"
     # A runway hold-short still parses to the runway, so the two are never
     # confused in the readback checker.
     runway = PilotSpeech("en", p).land(aircraft, "27", hold_short="18")

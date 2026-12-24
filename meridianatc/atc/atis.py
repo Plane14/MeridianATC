@@ -56,6 +56,24 @@ class AtisReport:
         return self.approach if self.landing_runways else ""
 
 
+_PRECIPITATION = re.compile(
+    r"[-+]?(?:TS|SH|FZ)?(?:DZ|RA|SN|SG|PL|GR|GS|UP)+")
+
+
+def _present_tokens(weather: Weather) -> tuple[str, ...]:
+    """The weather's present-weather groups, split into whole tokens."""
+    raw = (getattr(weather, "raw", "") or "").upper()
+    if raw:
+        from ..weather.metar import weather_tokens
+
+        body = raw.split(" RMK", 1)[0]
+        tokens = weather_tokens(body)
+        if tokens:
+            return tuple(tokens)
+    return tuple(t for t in (getattr(weather, "present", "") or "").upper().split()
+                 if t)
+
+
 def _round_to(value: float, step: int) -> int:
     return int(round(float(value) / step) * step)
 
@@ -76,6 +94,10 @@ class AtisGenerator:
         self.navdb = navdb
         self.airport = airport
         self.phrase = phraseology or Phraseology(airport.dialect)
+        if not getattr(self.phrase, "channels", ""):
+            # Lets the phraseology know which state's pressure units apply
+            # when the caller handed in a bare phrasebook class.
+            self.phrase.channels = getattr(airport, "ident", "") or ""
         # Where the airport is, unless the caller knows better. It used to be
         # eighteen thousand feet whatever the airport was, which is the
         # American figure and made a European ATIS quote a transition level
@@ -151,10 +173,26 @@ class AtisGenerator:
             return True
         if abs(((old.wind_dir - new.wind_dir) + 540) % 360 - 180) >= 30 and new.wind_kt >= 5:
             return True
+        # A gust spread appearing or dying changes what the runway-in-use
+        # and the runway condition remarks say; the mean wind alone missed it.
+        old_spread = max(0.0, float(getattr(old, "gust_kt", 0.0) or 0.0)
+                         - float(getattr(old, "wind_kt", 0.0) or 0.0))
+        new_spread = max(0.0, float(getattr(new, "gust_kt", 0.0) or 0.0)
+                         - float(getattr(new, "wind_kt", 0.0) or 0.0))
+        if abs(new_spread - old_spread) >= 10.0:
+            return True
+        if bool(getattr(old, "variable", False)) != bool(
+                getattr(new, "variable", False)):
+            return True
         if _round_to(old.visibility_sm, 1) != _round_to(new.visibility_sm, 1):
             return True
         # Ceilings, not just coverage: BKN008 to BKN045 is a new letter.
-        if [c[:2] for c in old.clouds] != [c[:2] for c in new.clouds]:
+        if [(str(c[0])[:3], int(c[1])) for c in old.clouds] != \
+                [(str(c[0])[:3], int(c[1])) for c in new.clouds]:
+            return True
+        if bool(getattr(old, "cb", False)) != bool(getattr(new, "cb", False)):
+            return True
+        if _present_tokens(old) != _present_tokens(new):
             return True
         # A runway change always forces a new letter; update() already
         # compares the broadcast's runways against the live choice, which
@@ -267,11 +305,12 @@ class AtisGenerator:
             f"temperature {self._signed(wx.temperature_c)}, "
             f"dew point {self._signed(wx.dewpoint_c)}"
         )
-        altimeter = (wx.altimeter_inhg
-                     if (p.dialect == "faa"
-                         or (self.airport.ident or "").upper().startswith("C"))
-                     else wx.qnh_hpa)
-        weather.append(p.pressure(altimeter))
+        pressure = (p.pressure_value(wx) if hasattr(p, "pressure_value")
+                    else (wx.altimeter_inhg
+                          if p.dialect == "faa"
+                          or (self.airport.ident or "").upper().startswith("C")
+                          else wx.qnh_hpa))
+        weather.append(p.pressure(pressure))
         parts.extend(weather)
 
         # --- runways and the approach in use ---
@@ -371,7 +410,11 @@ class AtisGenerator:
         one. Each is derived from the report, not invented -- a calm
         clear ATIS has no remarks to make, same as a real one.
         """
-        present = (wx.present or "").upper()
+        tokens = _present_tokens(wx)
+        # Vicinity and recent groups do not wet a runway or brake it: only
+        # precipitation falling at the field does.
+        field_tokens = [t for t in tokens
+                        if not t.startswith(("VC", "RE"))]
         remarks: list[str] = []
         # Low visibility procedures: what a field below CAT I weather is
         # actually running, said the way ATISes say it.
@@ -385,11 +428,12 @@ class AtisGenerator:
             )
         # Wet, then freezing: the two braking-action stories a crew is
         # briefed for, in the order a real broadcast hedges them.
-        freezing = any(tag in present
-                       for tag in ("FZRA", "FZDZ", "FZFG", "SN", "SG", "PL"))
-        precip = any(tag in present
-                     for tag in ("RA", "DZ", "SN", "SG", "PL", "GR",
-                                 "GS", "SH", "UP"))
+        freezing = any(
+            tag in token
+            for token in field_tokens
+            for tag in ("FZRA", "FZDZ", "FZFG", "SN", "SG", "PL"))
+        precip = any(_PRECIPITATION.fullmatch(token)
+                     for token in field_tokens)
         if freezing or (precip and wx.temperature_c <= 1.0):
             remarks.append(
                 "attention, freinage peut être réduit" if french
@@ -398,7 +442,7 @@ class AtisGenerator:
         elif precip:
             remarks.append("pistes mouillées" if french else "runways wet")
         # A thunderstorm on the field is never just cloud.
-        if wx.cb or "TS" in present:
+        if wx.cb or any("TS" in token for token in tokens):
             remarks.append(
                 "orage à proximité" if french else "thunderstorm in the vicinity"
             )
@@ -448,7 +492,9 @@ class AtisGenerator:
             f"température {sfr.temperature(wx.temperature_c)}, "
             f"point de rosée {sfr.temperature(wx.dewpoint_c)}"
         )
-        parts.append(p.pressure(wx.qnh_hpa))
+        parts.append(p.pressure(
+            p.pressure_value(wx) if hasattr(p, "pressure_value")
+            else wx.qnh_hpa))
         if self.transition_altitude:
             level = self._transition_level(wx)
             if level:

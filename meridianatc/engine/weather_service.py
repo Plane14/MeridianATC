@@ -225,9 +225,12 @@ class WeatherServiceMixin:
         # nearest-observation fallback hands the same one to every field near
         # it -- writing this field's variation into it gave them all the last
         # field's.
+        observed_utc = (sample.weather.observed_utc
+                        or getattr(sample, "observed_utc", "") or "")
         weather = replace(sample.weather,
                           clouds=list(sample.weather.clouds),
-                          wind_from=dict(sample.weather.wind_from or {}))
+                          wind_from=dict(sample.weather.wind_from or {}),
+                          observed_utc=observed_utc)
         if not weather.wind_from:
             weather.wind_from = dict.fromkeys(
                 ("direction", "speed", "gust"),
@@ -275,7 +278,9 @@ class WeatherServiceMixin:
         raw = xp.metar(station)
         if not raw:
             return None
-        return WeatherSample(parse_metar(raw), "metar", station)
+        weather = parse_metar(raw)
+        return WeatherSample(weather, "metar", station,
+                             observed_utc=weather.observed_utc)
 
     def atis_for(self, airport_ident: str,
                  language: str | None = None) -> AtisReport | None:

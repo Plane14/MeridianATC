@@ -34,8 +34,8 @@ _AMBIENT_MIX = (0.62, 0.26)      # IFR share, VFR share; the rest is rotary
 # Rotorcraft types the native renderer has a default model and a law
 # for -- the ones common enough to belong in the background.
 _HELI_TYPES = (
-    "R44", "R66", "B06", "B407", "EC30", "EC35", "EC45", "AS50",
-    "S76", "A109", "A139", "B412", "UH1", "H145", "H160", "AS32",
+    "R44", "R22", "R66", "B06", "B407", "EC30", "EC35", "EC45", "AS50",
+    "S76", "A109", "A139", "B412", "UH1", "H125", "H145", "H160", "AS32",
 )
 
 # How the letdown is drawn: three hundred feet a mile, the glide every

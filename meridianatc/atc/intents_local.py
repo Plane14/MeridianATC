@@ -394,6 +394,103 @@ def extract_fix(norm: str, grammar: Grammar) -> str:
     return word.upper()
 
 
+_SOULS_WORDS = {
+    "es": r"personas|pasajeros|almas|pob",
+    "de": r"personen|passagiere|seelen|menschen|pob",
+    "it": r"persone|passeggeri|anime|pob",
+    "pt": r"pessoas|passageiros|almas|pob",
+}
+_FUEL_WORDS = {
+    "es": r"combustible|autonomia|endurance",
+    "de": r"kraftstoff|ausdauer|endurance",
+    "it": r"carburante|autonomia|endurance",
+    "pt": r"combustivel|autonomia|endurance",
+}
+_HOUR_WORDS = {
+    "es": r"horas|hora",
+    "de": r"stunden|stunde",
+    "it": r"ore|ora",
+    "pt": r"horas|hora",
+}
+_MINUTE_WORDS = {
+    "es": r"minutos|minuto",
+    "de": r"minuten|minute",
+    "it": r"minuti|minuto",
+    "pt": r"minutos|minuto",
+}
+
+
+_FRACTION_FALLBACK = {
+    "uma": 1, "una": 1, "une": 1, "one": 1, "ein": 1, "eine": 1,
+    "duas": 2, "dos": 2, "due": 2, "deux": 2, "two": 2, "zwei": 2,
+    "tres": 3, "drei": 3, "trois": 3,
+}
+
+
+def _count_before_keyword(norm: str, keyword: str, language: str) -> int | None:
+    """A count immediately before ``keyword``, not the callsign's digits."""
+    if not keyword:
+        return None
+    match = re.search(rf"\b(?:{keyword})\b", norm)
+    if not match:
+        return None
+    allowed = _number_tokens(language)
+    glue = num._GLUE.get(language, frozenset())
+    taken: list[str] = []
+    for token in reversed(norm[:match.start()].split()):
+        if (token in allowed or token.isdigit()
+                or token in _FRACTION_FALLBACK):
+            taken.insert(0, token)
+        else:
+            break
+    while taken and taken[0] in glue:
+        taken.pop(0)
+    # A numeric callsign ("Speedbird 123") before word-numbered details
+    # ("ciento cincuenta") joined the count; drop the leading numeral run.
+    while len(taken) > 1 and taken[0].isdigit() and not all(
+            t.isdigit() for t in taken):
+        taken.pop(0)
+    if taken and taken[0] in glue:
+        return _FRACTION_FALLBACK.get(taken[-1])
+    if not taken:
+        return None
+    if all(t.isdigit() for t in taken):
+        return int("".join(taken))
+    value = num.parse_number(" ".join(taken), language)
+    if value is not None:
+        return int(value)
+    return _FRACTION_FALLBACK.get(taken[-1])
+
+
+def _emergency_details(norm: str, grammar: Grammar) -> dict[str, Any]:
+    found: dict[str, Any] = {}
+    language = grammar.language
+    souls_words = _SOULS_WORDS.get(language, "")
+    if souls_words:
+        match = re.search(rf"\b({souls_words})\b", norm)
+        if match:
+            if match.group(1) == "pob":
+                count = number_after(norm, "pob", language)
+            else:
+                count = _count_before_keyword(norm, match.group(1), language)
+            if count:
+                found["souls"] = count
+    fuel_words = _FUEL_WORDS.get(language, "")
+    if fuel_words and re.search(rf"\b(?:{fuel_words})\b", norm):
+        minutes = 0
+        hours = _count_before_keyword(
+            norm, _HOUR_WORDS.get(language, ""), language)
+        if hours:
+            minutes += 60 * hours
+        mins = _count_before_keyword(
+            norm, _MINUTE_WORDS.get(language, ""), language)
+        if mins:
+            minutes += mins
+        if minutes:
+            found["fuel_minutes"] = minutes
+    return found
+
+
 def values(norm: str, grammar: Grammar) -> dict[str, Any]:
     """Every value a transmission carries, in whichever language it was said."""
     found: dict[str, Any] = {}
@@ -456,6 +553,7 @@ def values(norm: str, grammar: Grammar) -> dict[str, Any]:
         if re.search(rf"\b(?:{local})\b", norm):
             found["pattern_leg"] = english
             break
+    found.update(_emergency_details(norm, grammar))
     return found
 
 
@@ -489,6 +587,9 @@ SPANISH = Grammar(
     rules=(
         ("emergency", r"\b(mayday|declaro emergencia|emergencia)\b"),
         ("urgency", r"\bpanpan\b"),
+        ("emergency_details",
+         r"\b((personas|pasajeros|almas) a bordo|pob|"
+         r"combustible (restante|para)|autonomia|horas de combustible)\b"),
         ("minimum_fuel", r"\b(combustible minimo|minimo de combustible)\b"),
 
         ("going_around", r"\b(motor y al aire|vamos al aire|al aire)\b"),
@@ -504,6 +605,24 @@ SPANISH = Grammar(
                              r"cual es (el )?(qnh|altimetro))\b"),
         ("request_qdm", r"\bqdm\b"),
         ("request_qdr", r"\bqdr\b"),
+        ("request_position",
+         r"\b(solicito (mi |nuestra |una )?posicion|"
+         r"(cual es|donde estoy|donde estamos) (mi |nuestra )?posicion|"
+         r"(estoy|estamos) perdidos?)\b"),
+        ("open_flight_plan",
+         r"\b(?:plan de vuelo\b.*\b(abre|abrir|abro|abra|activa|activar|activo|active)|"
+         r"\b(abre|abrir|abro|abra|activa|activar|activo|active)\b.*\bplan de vuelo)\b"),
+        ("close_flight_plan",
+         r"\b(?:plan de vuelo\b.*\b(cierra|cerrar|cierro|cierre|cancela|cancelar|cancelo|cancele)|"
+         r"\b(cierra|cerrar|cierro|cierre|cancela|cancelar|cancelo|cancele)\b"
+         r".*\bplan de vuelo)\b"),
+        ("request_weather",
+         r"\b(solicito (el |la )?(metar|tiempo|meteorologia|informacion meteorologica)|"
+         r"(ultimo|actual) (metar|tiempo|meteorologia)|como esta el tiempo|"
+         r"metar por favor|informacion meteorologica)\b"),
+        ("report_lined_up",
+         r"\b((alineado|alineados)(?!\s+y\s+(esperando|espere))|"
+         r"en (la )?pista listo|listo en pista)\b"),
         ("radio_check", r"\b(prueba de radio|como me (copia|recibe)|"
                         r"control de radio)\b"),
 
@@ -543,6 +662,14 @@ SPANISH = Grammar(
         ("cancel_ifr", r"\b(cancelo (el )?ifr|cancelacion ifr)\b"),
 
         ("report_field_in_sight", r"\b((campo|pista|aerodromo) a la vista)\b"),
+        ("report_runway_vacated",
+         r"\b(pista (libre|despejada|desocupada)|"
+         r"(libre|despejada|desocupada) de la pista|"
+         r"(he |hemos )?despejado la pista)\b"),
+        ("report_leaving",
+         r"\b((abandon(ando|o|amos)|sal(go|imos|iendo)|dejo) (la |el )?"
+         r"(zona|ctr|atz|circuito|trafico|frecuencia)|"
+         r"fuera de (la |el )?(zona|ctr|circuito))\b"),
         # UNVERIFIED: the Spanish forms for still looking and not seeing it.
         ("report_traffic_not_in_sight", r"\b(trafico no a la vista|no tengo el trafico|"
                                         r"negativo (contacto|trafico))\b"),
@@ -571,7 +698,7 @@ SPANISH = Grammar(
         ("check_in", r"\b(buenos dias|buenas tardes|buenas noches|hola|"
                      r"le escuchamos|(?<!ascienda )(?<!descienda )"
                      r"(?<!mantenga )(ascendiendo|descendiendo|estable|"
-                     r"pasando|mantenemos))\b"),
+                     r"pasando))\b"),
         ("position_report", r"\b((?:{number}) millas al (norte|sur|este|oeste)|"
                             r"vertical del campo|en (viento en cola|base|final))\b"),
 
@@ -581,10 +708,11 @@ SPANISH = Grammar(
         ("negative", r"\b(negativo|incorrecto)\b"),
         ("acknowledge", r"\b(recibido|entendido|copiado|de acuerdo|wilco)\b"),
     ),
-    readback=r"\b(autoriz\w*|ascien\w*|sub\w*|descien\w*|mantenga|vire|gire|"
+    readback=r"\b(autoriz\w*|ascien\w*|ascendemos|sub\w*|subimos|descien\w*|"
+             r"descendemos|mantenga|mantenemos|vire|gire|"
              r"rumbo|transpondedor|ruede|rodaje|punto de espera|contacte|qnh|"
-             r"pista|flightlevel|directo|reduzca|velocidad|nudos|grados|"
-             r"alinee|alineese)\b",
+             r"pista|flightlevel|directo|reduzca|reducimos|velocidad|nudos|"
+             r"grados|alinee|alineese)\b",
     stations=r"\b(tierra|torre|autorizaciones|entrega|aproximacion|salida|"
              r"control|centro|informacion|radio|trafico)\b",
     extra_digits={"un": "1", "una": "1"},
@@ -617,6 +745,10 @@ GERMAN = Grammar(
     rules=(
         ("emergency", r"\b(mayday|notfall|ich erklare einen notfall)\b"),
         ("urgency", r"\bpanpan\b"),
+        ("emergency_details",
+         r"\b((personen|seelen|passagiere) an bord|pob|"
+         r"(verbleibender )?kraftstoff( verbleibend| an bord| fur)?|"
+         r"ausdauer|stunden kraftstoff)\b"),
         ("minimum_fuel", r"\b(minimum fuel|mindestkraftstoff)\b"),
 
         ("going_around", r"\b(durchstarten|wir starten durch|"
@@ -632,6 +764,23 @@ GERMAN = Grammar(
                              r"wie ist (das )?qnh|erbitte (die )?hoehe)\b"),
         ("request_qdm", r"\bqdm\b"),
         ("request_qdr", r"\bqdr\b"),
+        ("request_position",
+         r"\b(erbitte (meine |unsere |eine )?position|positionsmeldung|"
+         r"wo bin ich|wo sind wir|orientierung verloren)\b"),
+        ("open_flight_plan",
+         r"\b(?:(vfr )?flugplan\b.*\b(eroffne|eroffnen|eroffnet|offne|offnen|aktiviere|aktivieren)|"
+         r"\b(eroffne|eroffnen|eroffnet|offne|offnen|aktiviere|aktivieren)\b"
+         r".*\b(vfr )?flugplan)\b"),
+        ("close_flight_plan",
+         r"\b(?:(vfr )?flugplan\b.*\b(schliesse|schliessen|schliesst|beende|beenden|annulliere|"
+         r"annullieren|storniere)|"
+         r"\b(schliesse|schliessen|schliesst|beende|beenden|annulliere|"
+         r"annullieren|storniere)\b.*\b(vfr )?flugplan)\b"),
+        ("request_weather",
+         r"\b(erbitte (das )?(wetter|metar|wetterberatung|wetterinformation)|"
+         r"wetter bitte|aktuelles wetter|wie ist das wetter|metar bitte|wetterberatung)\b"),
+        ("report_lined_up",
+         r"\b(aufgerollt|auf der (startbahn|piste) bereit)\b"),
         # "Wie hören Sie" with or without the "mich", and the "Radiocheck"
         # German pilots say as often as "Funkprobe": at Heubach a radio check
         # was "unknown" in the frequency's own language.
@@ -669,6 +818,14 @@ GERMAN = Grammar(
         ("cancel_ifr", r"\b(ifr annullieren|annulliere ifr)\b"),
 
         ("report_field_in_sight", r"\b((platz|piste|feld|bahn) in sicht)\b"),
+        ("report_runway_vacated",
+         r"\b(piste (frei|geraumt|verlassen)|(frei|geraumt) von der piste|"
+         r"bahn (frei|geraumt))\b"),
+        ("report_leaving",
+         r"\b(verlasse (die )?(kontrollzone|zone|platzrunde|frequenz)|"
+         r"verlassen (die )?(kontrollzone|zone|platzrunde|frequenz)|"
+         r"ausserhalb (der )?(kontrollzone|zone|platzrunde)|"
+         r"(bin|sind) draussen)\b"),
         # UNVERIFIED: the German forms.
         ("report_traffic_not_in_sight", r"\b(verkehr nicht in sicht|kein kontakt|"
                                         r"negativ kontakt)\b"),
@@ -709,7 +866,8 @@ GERMAN = Grammar(
     ),
     readback=r"\b(freigab\w*|steig\w*|sink\w*|halten|drehen|kurs|squawk|"
              r"transponder|roll\w*|rollhalt|rufen|qnh|piste|bahn|flightlevel|"
-             r"direkt|reduzier\w*|geschwindigkeit|knoten|grad|einreihen)\b",
+             r"direkt|reduzier\w*|reduzieren|geschwindigkeit|knoten|grad|"
+             r"einreihen)\b",
     stations=r"\b(rollkontrolle|boden|turm|tower|vorfeld|anflug|abflug|radar|"
              r"kontrolle|zentrale|information|funk|verkehr|director)\b",
     extra_digits={"zwei": "2", "ein": "1", "eine": "1", "eins": "1",
@@ -743,6 +901,9 @@ ITALIAN = Grammar(
     rules=(
         ("emergency", r"\b(mayday|dichiaro emergenza|emergenza)\b"),
         ("urgency", r"\bpanpan\b"),
+        ("emergency_details",
+         r"\b((persone|anime|passeggeri) a bordo|pob|"
+         r"carburante (rimanente|per)|autonomia|ore di carburante)\b"),
         ("minimum_fuel", r"\b(carburante minimo|minimo carburante)\b"),
 
         ("going_around", r"\b(riattacc\w+)\b"),
@@ -757,6 +918,25 @@ ITALIAN = Grammar(
                              r"qual e (il )?qnh|qual e l altimetro)\b"),
         ("request_qdm", r"\bqdm\b"),
         ("request_qdr", r"\bqdr\b"),
+        ("request_position",
+         r"\b(chiedo (la )?(mia |nostra |una )?posizione|"
+         r"qual e (la )?(mia |nostra )?posizione|dove (sono|siamo)|"
+         r"(siamo|sono) pers[io])\b"),
+        ("open_flight_plan",
+         r"\b(?:(piano di volo|piano vfr)\b.*\b(apri|aprire|apro|apra|attiva|attivare|attivo|attivi)|"
+         r"\b(apri|aprire|apro|apra|attiva|attivare|attivo|attivi)\b"
+         r".*\b(piano di volo|piano vfr))\b"),
+        ("close_flight_plan",
+         r"\b(?:(piano di volo|piano vfr)\b.*\b(chiudi|chiudere|chiudo|chiuda|annulla|annullare|annullo|"
+         r"annulli|cancella|cancellare)|"
+         r"\b(chiudi|chiudere|chiudo|chiuda|annulla|annullare|annullo|"
+         r"annulli|cancella|cancellare)\b.*\b(piano di volo|piano vfr))\b"),
+        ("request_weather",
+         r"\b(chiedo (il |la )?(meteo|metar|tempo|informazioni meteorologiche|"
+         r"bollettino meteo)|(ultimo|attuale) (metar|meteo|tempo)|"
+         r"com e il tempo|meteo per favore)\b"),
+        ("report_lined_up",
+         r"\b(allineato|allineati)(?!\s+e\s+(in attesa|attesa|attendo|aspettando))\b"),
         ("radio_check", r"\b(prova radio|come mi ricev\w+|controllo radio)\b"),
 
         ("request_clearance", r"\b(chiedo (l )?autorizzazione|"
@@ -792,6 +972,13 @@ ITALIAN = Grammar(
         ("cancel_ifr", r"\b(cancello (l )?ifr|cancellazione ifr)\b"),
 
         ("report_field_in_sight", r"\b((campo|pista|aeroporto) in vista)\b"),
+        ("report_runway_vacated",
+         r"\b(pista (libera|libero|sgombera|sgombrata)|"
+         r"(libero|liberato|sgomberato) dalla pista|pista liberata)\b"),
+        ("report_leaving",
+         r"\b(lascio (la )?(zona|ctr|circuito|frequenza)|"
+         r"(stiamo )?lasciando (la )?(zona|ctr|circuito|frequenza)|"
+         r"fuori (dalla|dalla )?(zona|ctr|circuito))\b"),
         # UNVERIFIED: the Italian forms.
         ("report_traffic_not_in_sight", r"\b(traffico non in vista|non ho il traffico|"
                                         r"negativo contatto)\b"),
@@ -818,7 +1005,7 @@ ITALIAN = Grammar(
 
         ("check_in", r"\b(buongiorno|buonasera|salve|"
                      r"(?<!salga )(?<!scenda )(?<!mantenga )"
-                     r"(in salita|in discesa|stabile|passando|manteniamo))\b"),
+                     r"(in salita|in discesa|stabile|passando))\b"),
         ("position_report", r"\b((?:{number}) miglia a (nord|sud|est|ovest)|"
                             r"verticale (del )?campo|in (sottovento|base|finale))\b"),
 
@@ -828,9 +1015,10 @@ ITALIAN = Grammar(
         ("negative", r"\b(negativo|sbagliato)\b"),
         ("acknowledge", r"\b(ricevuto|capito|copiato|va bene|wilco)\b"),
     ),
-    readback=r"\b(autorizz\w*|salg\w*|scend\w*|mantenga|viri|prua|transponder|"
+    readback=r"\b(autorizz\w*|salg\w*|saliamo|scend\w*|scendiamo|mantenga|"
+             r"manteniamo|viri|prua|transponder|"
              r"rull\w*|punto attesa|contatti|qnh|pista|flightlevel|diretto|"
-             r"riduca|velocita|nodi|gradi|allinei)\b",
+             r"riduca|riduciamo|velocita|nodi|gradi|allinei)\b",
     stations=r"\b(terra|ground|torre|autorizzazioni|avvicinamento|partenza|"
              r"controllo|centro|informazioni|radio|traffico)\b",
     extra_digits={"un": "1", "una": "1", "tre": "3"},
@@ -863,6 +1051,9 @@ PORTUGUESE = Grammar(
     rules=(
         ("emergency", r"\b(mayday|declaro emergencia|emergencia)\b"),
         ("urgency", r"\bpanpan\b"),
+        ("emergency_details",
+         r"\b((pessoas|passageiros|almas) a bordo|pob|"
+         r"combustivel (restante|para)|autonomia|horas de combustivel)\b"),
         ("minimum_fuel", r"\b(combustivel minimo|minimo de combustivel)\b"),
 
         ("going_around", r"\b(arremet\w+|motor e no ar)\b"),
@@ -878,6 +1069,25 @@ PORTUGUESE = Grammar(
                              r"qual (e )?o qnh|peco (o )?altimetro)\b"),
         ("request_qdm", r"\bqdm\b"),
         ("request_qdr", r"\bqdr\b"),
+        ("request_position",
+         r"\b(peco (a )?(minha |nossa |uma )?posicao|"
+         r"qual e (a )?(minha |nossa )?posicao|onde (estou|estamos)|"
+         r"estamos perdidos|perdi a posicao)\b"),
+        ("open_flight_plan",
+         r"\b(?:(plano de voo|plano vfr)\b.*\b(abri|abrir|abro|abra|ativar|ativo|ative|ativa)|"
+         r"\b(abri|abrir|abro|abra|ativar|ativo|ative|ativa)\b"
+         r".*\b(plano de voo|plano vfr))\b"),
+        ("close_flight_plan",
+         r"\b(?:(plano de voo|plano vfr)\b.*\b(fechar|fecho|feche|fecha|cancelar|cancelo|cancele|encerrar|"
+         r"encerro)|"
+         r"\b(fechar|fecho|feche|fecha|cancelar|cancelo|cancele|encerrar|"
+         r"encerro)\b.*\b(plano de voo|plano vfr))\b"),
+        ("request_weather",
+         r"\b(peco (o |a )?(metar|tempo|meteorologia|informacao meteorologica)|"
+         r"(ultimo|actual|atual) (metar|tempo|meteorologia)|como esta o tempo|"
+         r"metar por favor)\b"),
+        ("report_lined_up",
+         r"\b(alinhado|alinhados)(?!\s+e\s+(a aguardar|aguardando|aguardo))\b"),
         ("radio_check", r"\b(teste de radio|como me recebe|controlo de radio)\b"),
 
         ("request_clearance", r"\b(peco (a )?autorizacao|autorizacao de partida|"
@@ -913,6 +1123,15 @@ PORTUGUESE = Grammar(
         ("cancel_ifr", r"\b(cancelo (o )?ifr|cancelamento ifr)\b"),
 
         ("report_field_in_sight", r"\b((campo|pista|aerodromo) a vista)\b"),
+        ("report_runway_vacated",
+         r"\b(pista (livre|desimpedida|desocupada)|"
+         r"(livre|desimpedido|desocupado) da pista|pista libertada|"
+         r"desocupei a pista)\b"),
+        ("report_leaving",
+         r"\b(deixo (a )?(zona|ctr|circuito|frequencia)|"
+         r"(estamos a )?deixar (a )?(zona|ctr|circuito|frequencia)|"
+         r"fora (da )?(zona|ctr|circuito)|"
+         r"abandon(ando|o|amos) (a )?(zona|ctr|circuito|frequencia))\b"),
         # UNVERIFIED: the Portuguese forms.
         ("report_traffic_not_in_sight", r"\b(trafego nao a vista|nao tenho o trafego|"
                                         r"negativo contacto)\b"),
@@ -939,7 +1158,7 @@ PORTUGUESE = Grammar(
 
         ("check_in", r"\b(bom dia|boa tarde|boa noite|ola|"
                      r"(?<!suba )(?<!desca )(?<!mantenha )"
-                     r"(a subir|a descer|estavel|a passar|mantemos))\b"),
+                     r"(a subir|a descer|estavel|a passar))\b"),
         ("position_report", r"\b((?:{number}) milhas a (norte|sul|este|oeste)|"
                             r"vertical do campo|em (final|base|vento em cauda))\b"),
 
@@ -949,9 +1168,11 @@ PORTUGUESE = Grammar(
         ("negative", r"\b(negativo|errado)\b"),
         ("acknowledge", r"\b(recebido|entendido|copiado|wilco|esta bem)\b"),
     ),
-    readback=r"\b(autoriz\w*|sub\w*|desc\w*|mantenha|vire|proa|transponder|"
+    readback=r"\b(autoriz\w*|sub\w*|subimos|desc\w*|descemos|mantenha|"
+             r"mantemos|vire|proa|transponder|"
              r"taxi\w*|rolagem|ponto de espera|contacte|contate|qnh|pista|"
-             r"flightlevel|directo|direto|reduza|velocidade|nos|graus|alinhe)\b",
+             r"flightlevel|directo|direto|reduza|reduzimos|velocidade|nos|"
+             r"graus|alinhe)\b",
     stations=r"\b(solo|terra|torre|autorizacoes|entrega|aproximacao|partida|"
              r"controlo|controle|centro|informacao|radio|trafego)\b",
     extra_digits={"um": "1", "uma": "1", "tres": "3"},

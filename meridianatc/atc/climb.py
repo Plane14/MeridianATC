@@ -121,13 +121,20 @@ def departure_step(station: str, callsign: str, assigned_ft: float,
 def centre_step(station: str, here_ft: float, assigned_ft: float,
                 cruise_ft: float) -> int:
     """A centre's next altitude: its own usual level while the cruise is
-    well above it and the flight well below it, else the cruise."""
+    well above it and the flight well below it, else the next realistic
+    step toward the cruise -- never the whole remaining climb at once."""
     cruise = int(cruise_ft or 0)
+    if not cruise:
+        return 0
+    current = max(float(here_ft or 0), float(assigned_ft or 0))
     step = CENTRE_STEPS_FT[_hash(station) % len(CENTRE_STEPS_FT)]
     if cruise - step >= CENTRE_STEP_GAP_FT \
-            and step > max(float(here_ft or 0), float(assigned_ft or 0)) + 2000:
+            and step > current + 2000:
         return step
-    return cruise
+    # Habitual level behind the flight or too close to the cruise: climb a
+    # couple of thousand at a time rather than skipping to the filed level.
+    next_step = int(math.ceil((current + 2000) / 1000.0) * 1000)
+    return int(min(next_step, cruise))
 
 
 def centre_wait_s(station: str) -> float:

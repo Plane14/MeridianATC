@@ -104,6 +104,8 @@ class PilotBook:
     # An approach clearance, read back: "cleared ILS approach runway two five
     # left". Each book sets its own.
     cleared_approach: str = "cleared {approach} approach runway {runway}"
+    # A circling-only procedure has no approach runway of its own.
+    cleared_approach_plain: str = "cleared {approach} approach"
     # Reporting a leg of the circuit, and reading back the option. The
     # intention is part of a downwind report where one is needed: CAP 413's
     # example is "downwind touch and go", and an unstated intention is a
@@ -216,6 +218,7 @@ FRENCH = PilotBook(
     deviation_readback="déviation de {degrees} degrés à {side}",
     clear_of_weather="clair de la météo, reprise de route",
     cleared_approach="autorisés approche {approach} piste {runway}",
+    cleared_approach_plain="autorisés approche {approach}",
     request_clearance="demande la clairance IFR pour {dest}",
     request_clearance_plain="demande la clairance IFR",
     request_taxi="demande le roulage",
@@ -284,6 +287,7 @@ SPANISH = PilotBook(
     deviation_readback="desviación de {degrees} grados a la {side}",
     clear_of_weather="fuera de la meteorología, reanudando ruta",
     cleared_approach="autorizados aproximación {approach} pista {runway}",
+    cleared_approach_plain="autorizados aproximación {approach}",
     request_clearance="solicito autorización IFR para {dest}",
     request_clearance_plain="solicito autorización IFR",
     request_taxi="solicito rodaje",
@@ -351,6 +355,7 @@ GERMAN = PilotBook(
     deviation_readback="Ausweichen {degrees} Grad {side}",
     clear_of_weather="frei vom Wetter, setzen Kurs fort",
     cleared_approach="freigegeben {approach} Anflug Piste {runway}",
+    cleared_approach_plain="freigegeben {approach} Anflug",
     request_clearance="erbitte IFR Freigabe nach {dest}",
     request_clearance_plain="erbitte IFR Freigabe",
     request_taxi="erbitte Rollen",
@@ -418,6 +423,7 @@ ITALIAN = PilotBook(
     deviation_readback="deviazione di {degrees} gradi a {side}",
     clear_of_weather="fuori dal maltempo, riprendiamo la rotta",
     cleared_approach="autorizzati avvicinamento {approach} pista {runway}",
+    cleared_approach_plain="autorizzati avvicinamento {approach}",
     request_clearance="chiedo autorizzazione IFR per {dest}",
     request_clearance_plain="chiedo autorizzazione IFR",
     request_taxi="chiedo rullaggio",
@@ -484,6 +490,7 @@ PORTUGUESE = PilotBook(
     deviation_readback="desvio de {degrees} graus à {side}",
     clear_of_weather="livre da meteorologia, retomando a rota",
     cleared_approach="autorizados aproximação {approach} pista {runway}",
+    cleared_approach_plain="autorizados aproximação {approach}",
     request_clearance="peço autorização IFR para {dest}",
     request_clearance_plain="peço autorização IFR",
     request_taxi="peço táxi",
@@ -818,11 +825,17 @@ class PilotSpeech:
         return self.report(aircraft, body)
 
     def approach(self, aircraft: Aircraft, approach: str, runway: str,
-                 altitude_ft: float = 0.0, pressure: float = 0.0) -> str:
+                 altitude_ft: float = 0.0, pressure: float = 0.0,
+                 circle: str = "") -> str:
         """An approach clearance read back: the approach and runway, the
         altitude, and the pressure setting if one came with it."""
-        body = self.book.cleared_approach.format(
-            approach=approach, runway=self.p.rwy(runway))
+        if runway:
+            body = self.book.cleared_approach.format(
+                approach=approach, runway=self.p.rwy(runway))
+        else:
+            body = self.book.cleared_approach_plain.format(approach=approach)
+        if circle:
+            body += ", " + circle
         if altitude_ft:
             body += ", " + self.p.alt(altitude_ft)
         if pressure:
@@ -830,13 +843,20 @@ class PilotSpeech:
         return self.report(aircraft, body)
 
     def intercept(self, aircraft: Aircraft, heading: float, approach: str,
-                  runway: str, altitude_ft: float = 0.0) -> str:
+                  runway: str, altitude_ft: float = 0.0,
+                  circle: str = "") -> str:
         """The last vector read back with its clearance: the heading first,
         as it was given, then the approach and runway, then the altitude
         to hold until established."""
+        if runway:
+            cleared = self.book.cleared_approach.format(
+                approach=approach, runway=self.p.rwy(runway))
+        else:
+            cleared = self.book.cleared_approach_plain.format(approach=approach)
+        if circle:
+            cleared += ", " + circle
         body = self.book.heading.format(heading=self.p.hdg(heading)) + ", " \
-            + self.book.cleared_approach.format(approach=approach,
-                                                runway=self.p.rwy(runway))
+            + cleared
         if altitude_ft:
             body += ", " + self.p.alt(altitude_ft)
         return self.report(aircraft, body)

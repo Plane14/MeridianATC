@@ -348,7 +348,8 @@ def _runway_from_hold_short(values: dict[str, Any]) -> None:
     "hold short of one three right, runway zero four left" assigns 04L.
     """
     held = values.get("hold_short")
-    if isinstance(held, str) and held and "runway" not in values:
+    if (isinstance(held, str) and held and "runway" not in values
+            and re.fullmatch(r"\d{1,2}[LRCGW]?", held, re.I)):
         values["runway"] = held
 
 
@@ -466,20 +467,32 @@ def _count_next_to(words: list[str], at: int, before: bool) -> int | None:
 # would use; matched most specific first, because "engine fire" is fire,
 # not merely an engine problem.
 EMERGENCY_NATURES = (
-    ("fire", ("fire", "smoke", "flames", "burning")),
-    ("gear", ("gear", "landing gear", "wheels", "gear unsafe")),
-    ("medical", ("medical", "heart", "unwell", "passenger ill",
-                 "sick passenger", "injured")),
+    ("fire", ("fire", "smoke", "flames", "burning", "feu", "fumee",
+              "fuego", "humo", "incendie", "feuer", "brand", "incendio",
+              "fumo", "fogo", "fumaca")),
+    ("gear", ("gear", "landing gear", "wheels", "gear unsafe", "train",
+              "train d atterrissage", "tren", "tren de aterrizaje",
+              "fahrwerk", "carrello", "trem de aterragem")),
+    ("medical", ("medical", "medicale", "medica", "medico", "medizin",
+                 "heart", "unwell", "passenger ill", "sick passenger",
+                 "injured", "krank", "malato", "doente", "passager malade")),
     ("fuel", ("fuel emergency", "mayday fuel", "out of fuel",
-              "fuel exhaustion", "flameout", "flamed out")),
+              "fuel exhaustion", "flameout", "flamed out", "panne de carburant",
+              "urgence carburant", "sin combustible", "treibstoff",
+              "carburante", "combustivel", "emergencia de combustible")),
     ("engine", ("engine failure", "engine out", "engine failed",
                 "lost an engine", "engine problem", "roughness",
-                "loss of power", "engine emergency", "engine-out")),
+                "loss of power", "engine emergency", "engine-out",
+                "panne moteur", "moteur", "motor", "triebwerk", "motore")),
     ("electrical", ("electrical", "electric failure", "battery",
-                    "generator", "bus failure", "electrical emergency")),
-    ("hydraulic", ("hydraulic",)),
+                    "generator", "bus failure", "electrical emergency",
+                    "electrique", "electrico", "elektrik", "elettrico")),
+    ("hydraulic", ("hydraulic", "hydraulique", "hidraulico", "hydraulik",
+                   "idraulico")),
     ("pressurization", ("pressurization", "pressurisation", "cabin altitude",
-                        "decompression")),
+                        "decompression", "despressurisation", "presurizacion",
+                        "druckabfall", "pressurizzazione",
+                        "despressurizacao")),
 )
 
 
@@ -650,15 +663,27 @@ _RE_HOLD_SHORT = re.compile(
     rf"(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
 
+_RE_HOLD_SHORT_TAXIWAY = re.compile(
+    r"\b(?:taxiway|twy)\b\s*(.*)$"
+)
+_RE_TAXIWAY_ID = re.compile(r"^([a-z])(\d{1,3})$")
+
 _RE_RUNWAY = re.compile(
     rf"\brunway\s+(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
-# "Cleared ILS two five right": the approach names the runway, and a pilot
-# reading it back seldom says the word. Only straight after an approach type,
-# so an altitude or a heading is never taken for one.
+# "Circle to (land) runway zero seven": the landing runway of a circling
+# clearance, which comes after the approach runway in the same transmission.
+_RE_CIRCLE_RUNWAY = re.compile(
+    r"\bcircle\s+to\s+(?:land\s+)?runway\s+"
+    rf"(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
+)
+# "Cleared ILS two five right", "cleared ILS runway two five approach":
+# the approach names its own runway, with or without the word "runway".
+# Only after an approach type, so an altitude or a heading is never taken
+# for one.
 _RE_APPROACH_RUNWAY = re.compile(
-    r"\b(?:ils|rnav|gps|rnp|loc|localizer|localiser|vor|ndb|visual)"
-    rf"(?:\s+approach)?\s+(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
+    r"\b(?:ils|rnav|rnp|gps|loc|localizer|localiser|lda|sdf|vor|ndb|visual)\b"
+    rf"[^0-9]{{0,24}}?(?:runway\s+)?(\d{{1,2}})\s*({_RUNWAY_SUFFIX_WORDS})?\b"
 )
 _SIDE = {"left": "L", "l": "L", "right": "R", "r": "R",
          "centre": "C", "center": "C", "c": "C",
@@ -667,12 +692,41 @@ _SIDE = {"left": "L", "l": "L", "right": "R", "r": "R",
 
 
 
-def extract_hold_short(text: str) -> str | bool | None:
-    """Which runway the pilot said they would hold short of.
+def _taxiway_from_said(tail: str) -> str:
+    """The taxiway designator after "taxiway", spoken or written."""
+    tokens = [t for t in re.split(r"[\s,]+", (tail or "").strip()) if t]
+    if not tokens:
+        return "taxiway"
+    first = tokens[0]
+    number = ""
+    letter = ""
+    direct = _RE_TAXIWAY_ID.match(first)
+    if direct:
+        letter, number = direct.group(1).upper(), direct.group(2)
+    elif len(first) == 1 and first.isalpha():
+        letter = first.upper()
+        if len(tokens) > 1 and tokens[1].isdigit():
+            number = tokens[1]
+    else:
+        phonetic = _ALPHABET_REVERSE.get(first)
+        if phonetic and len(phonetic) == 1:
+            letter = phonetic.upper()
+        else:
+            letter = first.upper()
+        if len(tokens) > 1 and tokens[1].isdigit():
+            number = tokens[1]
+    if not letter or letter in ("AND", "AT", "HOLD", "HOLDING", "SHORT", "OF"):
+        return "taxiway"
+    return f"{letter}{number}"
 
-    The runway when they named one, ``True`` when they said they were holding
-    short without naming it, and ``None`` when they said nothing about it. The
-    three are different answers and the readback checker needs all three.
+
+def extract_hold_short(text: str) -> str | bool | None:
+    """Which runway or taxiway the pilot said they would hold short of.
+
+    The runway when they named one, the taxiway designator when it is a
+    taxiway hold-short, ``True`` when they said they were holding short
+    without naming it, and ``None`` when they said nothing about it. The
+    different answers are what the readback checker needs.
     """
     collapsed = _digit_runs(normalize(text, keep_commas=True))
     m = _RE_HOLD_SHORT.search(collapsed)
@@ -682,8 +736,19 @@ def extract_hold_short(text: str) -> str | bool | None:
             side = _SIDE.get((m.group(2) or "").lower(), "")
             return f"{number:02d}{side}"
     if re.search(r"\bhold(?:ing)?\s+short\b", collapsed):
+        taxiway = _RE_HOLD_SHORT_TAXIWAY.search(collapsed)
+        if taxiway:
+            return _taxiway_from_said(taxiway.group(1))
         return True
     return None
+
+
+def _runway_from_match(m) -> str | None:
+    number = int(m.group(1))
+    if not 1 <= number <= 36:
+        return None
+    side = _SIDE.get((m.group(2) or "").lower(), "")
+    return f"{number:02d}{side}"
 
 
 def extract_runway(text: str) -> str | None:
@@ -693,17 +758,29 @@ def extract_runway(text: str) -> str | None:
     enter. Reading it as the runway assignment meant that answering a
     hold-short correction contradicted the assignment, and the exchange could
     not be got out of.
+
+    A circling clearance names two runways: the approach runway and the one
+    to circle to. The assigned landing runway is the circle-to one.
     """
     collapsed = _digit_runs(normalize(text, keep_commas=True))
     collapsed = _RE_HOLD_SHORT.sub(" ", collapsed)
+    circle = _RE_CIRCLE_RUNWAY.search(collapsed)
+    if circle:
+        return _runway_from_match(circle)
     m = _RE_RUNWAY.search(collapsed) or _RE_APPROACH_RUNWAY.search(collapsed)
-    if not m:
-        return None
-    number = int(m.group(1))
-    if not 1 <= number <= 36:
-        return None
-    side = _SIDE.get((m.group(2) or "").lower(), "")
-    return f"{number:02d}{side}"
+    return _runway_from_match(m) if m else None
+
+
+def extract_approach_runway(text: str) -> str | None:
+    """The runway a named approach serves, separately from a circle-to
+    landing runway."""
+    collapsed = _digit_runs(normalize(text, keep_commas=True))
+    collapsed = _RE_HOLD_SHORT.sub(" ", collapsed)
+    circle = _RE_CIRCLE_RUNWAY.search(collapsed)
+    if circle:
+        collapsed = collapsed[:circle.start()] + " " + collapsed[circle.end():]
+    m = _RE_APPROACH_RUNWAY.search(collapsed)
+    return _runway_from_match(m) if m else None
 
 
 _RE_SQUAWK = re.compile(r"\b(?:squawk|squawking|transponder|code)\s+(\d{4})\b")
@@ -789,12 +866,15 @@ def extract_fix(text: str) -> str:
 # Ordered most specific first: an emergency call that also mentions landing is
 # an emergency, and a readback that also contains "with you" is a check-in.
 _RULES: list[tuple[Intent, str]] = [
+    # A declaration comes before the details it may carry: "Mayday, engine
+    # fire, 150 souls on board, two hours fuel" is a distress call, not a
+    # details report answered "roger".
+    (Intent.EMERGENCY, r"\b(mayday|declaring an emergency|emergency)\b"),
+    (Intent.URGENCY, r"\b(panpan|pan pan|declaring an urgency)\b"),
     (Intent.EMERGENCY_DETAILS,
      r"\b((souls|persons|people|passengers) on board|on board \d|pob|"
      r"fuel (remaining|endurance|for)|endurance|"
      r"(hours?|minutes) of fuel|fuel \d)"),
-    (Intent.EMERGENCY, r"\b(mayday|declaring an emergency|emergency)\b"),
-    (Intent.URGENCY, r"\b(panpan|pan pan|declaring an urgency)\b"),
     (Intent.MINIMUM_FUEL, r"\b(minimum fuel|min fuel|fuel emergency)\b"),
 
     (Intent.GOING_AROUND, r"\b(going around|go around|go(ing)? missed|executing (the )?missed)\b"),
@@ -1318,6 +1398,7 @@ class IntentParser:
             ("heading", extract_heading),
             ("frequency", extract_frequency),
             ("runway", extract_runway),
+            ("approach_runway", extract_approach_runway),
             ("squawk", extract_squawk),
             ("speed_kt", extract_speed),
             ("altimeter", extract_altimeter),
@@ -1366,7 +1447,7 @@ class IntentParser:
 __all__ = [
     "Intent", "ParsedIntent", "IntentParser", "normalize", "flight_rules",
     "extract_altitude", "extract_heading", "extract_frequency",
-    "extract_runway", "extract_squawk", "extract_speed",
-    "extract_atis_letter", "extract_altimeter", "extract_fix",
-    "extract_hold_short",
+    "extract_runway", "extract_approach_runway", "extract_squawk",
+    "extract_speed", "extract_atis_letter", "extract_altimeter",
+    "extract_fix", "extract_hold_short",
 ]

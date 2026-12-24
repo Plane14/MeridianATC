@@ -331,9 +331,13 @@ def extract_qnh_fr(text: str) -> float | None:
     readback of the controller's own words was refused.
     """
     norm = normalize_fr(text)
-    m = re.search(r"\bqnh\s+(\d{3,4})\b", digit_runs_fr(norm))
+    collapsed = digit_runs_fr(norm)
+    m = re.search(r"\bqnh\s+(\d{3,4})\b", collapsed)
     if m and 900 <= int(m.group(1)) <= 1100:
         return float(m.group(1))
+    m = re.search(r"\b(?:altimetre|altimeter)\s+(\d{4})\b", collapsed)
+    if m and 2700 <= int(m.group(1)) <= 3200:
+        return int(m.group(1)) / 100.0
     value = number_after(norm, "qnh")
     if value is not None and 900 <= value <= 1100:
         return float(value)
@@ -409,10 +413,10 @@ _CARDINAL_WORDS_BY_VALUE: dict[int, str] = {
 
 # Ordered most specific first, exactly as the English table is.
 RULES_FR: list[tuple[str, str]] = [
-    ("emergency_details", r"\b((personnes?|ames|passagers) a bord|autonomie|"
-                          r"carburant (restant|pour))\b"),
     ("emergency", r"\b(mayday|detresse|je declare une urgence)\b"),
     ("urgency", r"\b(panpan|pan pan)\b"),
+    ("emergency_details", r"\b((personnes?|ames|passagers) a bord|autonomie|"
+                          r"carburant (restant|pour))\b"),
     ("minimum_fuel", r"\b(carburant minimum|minimum de carburant)\b"),
 
     ("going_around", r"\b(remise de gaz|on remet les gaz|je remets les gaz|"
@@ -539,7 +543,7 @@ RULES_FR: list[tuple[str, str]] = [
     # of it are what distinguish the two.
     ("check_in", r"\b(bonjour|bonsoir|on vous ecoute|a vous|"
                  r"(?<!montez )(?<!descendez )(?<!maintenez )"
-                 r"(en (montee|descente)|stable|passons|passant|maintenons))\b"),
+                 r"(en (montee|descente)|stable|passons|passant))\b"),
     # UNVERIFIED: the end of an orbit, as a French pilot says it.
     ("position_report", r"\b(tour complet termine|orbite terminee|360 termine)\b"),
     ("position_report", r"\b((?:{number}) (milles?|nautiques?) "
@@ -556,9 +560,10 @@ RULES_FR: list[tuple[str, str]] = [
 
 # Words that mean the pilot is reading an instruction back.
 READBACK_MARKERS_FR = re.compile(
-    r"\b(autoris\w*|mont\w*|descend\w*|maintenez|maintien|tourn\w*|cap|"
-    r"affich\w*|roul\w*|point d'?\s*attente|contact\w*|qnh|piste|niveaudevol|"
-    r"direct|reduis\w*|vitesse|travers\w*|align\w*|noeuds|degres)\b"
+    r"\b(autoris\w*|mont\w*|descend\w*|maintenez|maintenons|maintien|tourn\w*|"
+    r"cap|affich\w*|roul\w*|point d'?\s*attente|contact\w*|qnh|piste|"
+    r"niveaudevol|direct|reduis\w*|reduisons|vitesse|travers\w*|align\w*|"
+    r"noeuds|degres|altimetre)\b"
 )
 
 
@@ -584,15 +589,42 @@ def values_fr(text: str) -> dict[str, Any]:
     # The answer to a MAYDAY: "cent cinquante personnes a bord, deux heures
     # d'autonomie".
     details = normalize_fr(text)
+
+    def count_before(keyword: str) -> int | None:
+        match = re.search(rf"\b{keyword}\b", details)
+        if not match:
+            return None
+        tokens = [t for t in details[:match.start()].split() if t]
+        taken: list[str] = []
+        for token in reversed(tokens):
+            if (token in _NUMBER_TOKENS or token.isdigit()
+                    or token in ("une", "un", "deux")):
+                taken.insert(0, token)
+            else:
+                break
+        while taken and taken[0] == "et":
+            taken.pop(0)
+        while len(taken) > 1 and taken[0].isdigit() and not all(
+                t.isdigit() for t in taken):
+            taken.pop(0)
+        if not taken:
+            return None
+        if all(t.isdigit() for t in taken):
+            return int("".join(taken))
+        value = sfr.words_to_number(" ".join(taken))
+        if value is not None:
+            return int(value)
+        return {"une": 1, "un": 1, "deux": 2}.get(taken[-1])
+
     for word in ("personnes", "personne", "ames", "passagers"):
-        souls = number_before(details, word)
+        souls = count_before(word)
         if souls:
             values["souls"] = souls
             break
     if re.search(r"\b(autonomie|carburant)\b", details):
-        minutes = (60 * (number_before(details, "heures")
-                         or number_before(details, "heure") or 0)
-                   + (number_before(details, "minutes") or 0))
+        minutes = (60 * (count_before("heures")
+                         or count_before("heure") or 0)
+                   + (count_before("minutes") or 0))
         if minutes:
             values["fuel_minutes"] = minutes
 

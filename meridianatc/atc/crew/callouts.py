@@ -6,6 +6,48 @@ from ._shared import (
 )
 
 
+_OUTBOUND_PHASES = frozenset({
+    "preflight", "cleared", "pushback", "taxi_out", "holding_short",
+    "lined_up", "takeoff", "departure",
+})
+_INBOUND_PHASES = frozenset({
+    "enroute", "descent", "approach", "landing", "landed", "taxi_in",
+    "parked",
+})
+
+
+def _crew_runway(session, state=None) -> str:
+    """The runway the crew should name for this end of the flight.
+
+    The session phase decides: pre-departure and outbound phases name the
+    departure runway, while enroute, approach, landing and taxi-in name
+    the arrival runway. Where a phase is absent, an airborne aeroplane is
+    already on the arrival.
+    """
+    if session is None:
+        return ""
+    departure = str(getattr(session, "departure_runway", "") or "")
+    arrival = str(getattr(session, "arrival_runway", "") or "")
+    if not departure:
+        return arrival
+    if not arrival:
+        return departure
+    phase = getattr(session, "phase", None)
+    outbound = getattr(phase, "outbound", None)
+    if isinstance(outbound, bool):
+        return departure if outbound else arrival
+    name = str(getattr(phase, "value", phase) or "").strip().lower()
+    if name in _OUTBOUND_PHASES:
+        return departure
+    if name in _INBOUND_PHASES:
+        return arrival
+    if state is not None:
+        on_ground = getattr(state, "on_ground", None)
+        if on_ground is False:
+            return arrival
+    return departure or arrival
+
+
 class CalloutsMixin:
     # ------------------------------------------------------------------
     # the callouts
@@ -236,8 +278,7 @@ class CalloutsMixin:
             text = (words["qnh"].format(value=self._figures(
                 self._pressure(qnh), language)) if qnh else words["no_qnh"])
         elif asked == "runway":
-            runway = (getattr(session, "departure_runway", "")
-                      or getattr(session, "arrival_runway", ""))
+            runway = _crew_runway(session, self._now)
             text = (words["runway"].format(
                 value=self._runway_words(runway, language)) if runway
                 else words["no_runway"])

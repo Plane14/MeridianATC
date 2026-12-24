@@ -313,23 +313,170 @@ class GeometryMixin:
                 pass
         return True
 
+    #: 7110.65 3-9-7 departure wake separation behind a heavy/super.
+    WAKE_HEAVY_S = 120.0
+    WAKE_SUPER_S = 180.0
+    #: Parallel runways closer than this share wake separation; at or beyond
+    #: it a departure on one is clear of the other's wake.
+    WAKE_PARALLEL_CLOSE_FT = 2500.0
+
+    def _record_wake_event(self, runway: str, now: float, type_code: str,
+                           flight: Flight | None = None) -> None:
+        """Record a wake-generating takeoff clearance or landing touchdown.
+
+        The runway geometry travels with the event so a later departure can
+        tell same-runway, crossing and closely-spaced parallel operations
+        from the far-apart ones that do not share wake.
+        """
+        wake = wake_suffix(type_code)
+        runway = runway or getattr(self.field, "departure_runway", "")
+        events = getattr(self, "_wake_events", None)
+        if events is None:
+            events = self._wake_events = []
+        # Keep only the window any wake separation can still reach.
+        events[:] = [event for event in events
+                     if now - float(event[0]) < 600.0]
+        events.append((float(now), wake, runway, flight))
+        rolled = getattr(self, "_wake_rolled", None)
+        if rolled is None:
+            rolled = self._wake_rolled = {}
+        rolled[_runway_key(runway)] = (float(now), wake, runway)
+
+    def _wake_parallel_spacing_ft(self, a: str, b: str) -> float | None:
+        """Lateral separation of two parallel strips, in feet."""
+        fn = getattr(self, "_parallel_spacing_ft", None)
+        if callable(fn):
+            try:
+                found = fn(a, b)
+                if found is not None:
+                    return float(found)
+            except Exception:
+                pass
+        try:
+            import math
+
+            def end_row(key: str):
+                end = key.split("/")[0]
+                rows = self.navdb.runways(self.field.ident) or []
+                for row in rows:
+                    for side in ("le", "he"):
+                        if getattr(row, f"{side}_ident", "") == end:
+                            return (float(getattr(row, f"{side}_lat", 0.0)),
+                                    float(getattr(row, f"{side}_lon", 0.0)),
+                                    float(getattr(row, f"{side}_heading", 0.0)
+                                          or 0.0))
+                return None
+
+            first, second = end_row(a), end_row(b)
+            if first is None or second is None:
+                return None
+            lat1, lon1, _h = first
+            lat2, lon2, heading_deg = second
+            heading = math.radians(heading_deg)
+            dy = (lat2 - lat1) * 364000.0
+            dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
+            return abs(dx * math.cos(heading) - dy * math.sin(heading))
+        except Exception:
+            return None
+
+    def _wake_reaches_runway(self, own_runway: str,
+                             other_runway: str = "",
+                             other_strip: str = "") -> bool:
+        """Whether a wake event on ``other_runway`` affects ``own_runway``.
+
+        7110.65 3-9-7: the same runway, an intersecting/crossing runway, or
+        a parallel runway whose centrelines are less than 2,500 ft apart.
+        Parallels further apart are independent; with no geometry to prove
+        that, the conservative answer is that the wake reaches.
+        """
+        own = own_runway or getattr(self.field, "departure_runway", "")
+        if not own:
+            return bool(other_runway or other_strip)
+        strip = _runway_key(own)
+        if other_strip:
+            theirs = other_strip
+        elif other_runway:
+            theirs = _runway_key(other_runway)
+        else:
+            return True
+        if theirs == strip:
+            return True
+        if _strips_parallel(theirs, strip):
+            spacing = self._wake_parallel_spacing_ft(strip, theirs)
+            if (spacing is not None
+                    and spacing >= self.WAKE_PARALLEL_CLOSE_FT):
+                return False
+            return True
+        other_name = other_runway or (
+            theirs.split("/")[0] if theirs else "")
+        navdb = getattr(self, "navdb", None)
+        ident = getattr(getattr(self, "field", None), "ident", "")
+        if navdb is not None and ident and other_name:
+            try:
+                from ..lahso import converging_crossings, crossings
+
+                hits = (crossings(navdb, ident, own)
+                        + converging_crossings(navdb, ident, own))
+                if any(_runway_key(hit.runway) == _runway_key(other_name)
+                       for hit in hits):
+                    return True
+                # Both strips are known and neither crossing nor converging:
+                # they do not share wake on the pavement or climb-out.
+                if navdb.runways(ident):
+                    return False
+            except Exception:
+                pass
+        return True
+
     def _wake_departure_wait_s(self, flight: Flight, now: float) -> float:
-        """Seconds still owed to the last roll's wake on this runway.
+        """Seconds still owed to a heavy/super departure or landing.
 
         7110.65 3-9-7: two minutes behind a heavy, three behind a super,
-        before the next aeroplane lines up or is cleared on the same strip
-        or a crossing one -- the wake lies on the pavement and under the
-        climb-out either way.
+        before the next aeroplane lines up or is cleared on the same strip,
+        a crossing strip, or a parallel strip less than 2,500 ft away.
         """
-        rolled = getattr(self, "_wake_rolled", None)
-        if not rolled:
-            return 0.0
-        strip = _runway_key(flight.runway or self.field.departure_runway)
-        wait = 0.0
-        for other_strip, (rolled_at, wake) in rolled.items():
-            if other_strip != strip                     and _strips_parallel(other_strip, strip):
+        own_runway = flight.runway or self.field.departure_runway
+        events: list[tuple] = []
+        for event in getattr(self, "_wake_events", ()) or ():
+            if event:
+                events.append(tuple(event))
+        for strip_key, value in (
+                getattr(self, "_wake_rolled", None) or {}).items():
+            if not value:
                 continue
-            need = 180.0 if wake == "super"                 else (120.0 if wake == "heavy" else 0.0)
+            if len(value) >= 3:
+                events.append((value[0], value[1], value[2]))
+            else:
+                # Legacy two-tuple: the strip key is the only geometry.
+                events.append((value[0], value[1], "", None,
+                               strip_key))
+        # Merge the event list and the legacy ordered map, letting a real
+        # owner reference survive the duplicate so an aeroplane's own wake
+        # event never holds it.
+        merged: dict[tuple, Flight | None] = {}
+        for event in events:
+            rolled_at = float(event[0])
+            wake = event[1] if len(event) > 1 else ""
+            if wake not in ("heavy", "super"):
+                continue
+            other_runway = (event[2] if len(event) > 2 else "") or ""
+            owner = event[3] if len(event) > 3 else None
+            other_strip = event[4] if len(event) > 4 else ""
+            marker = (rolled_at, wake, other_runway, other_strip)
+            if marker not in merged or owner is not None:
+                merged[marker] = owner
+        wait = 0.0
+        for marker, owner in merged.items():
+            rolled_at, wake, other_runway, other_strip = marker
+            if owner is flight:
+                continue
+            if not other_runway and not other_strip:
+                other_strip = _runway_key(own_runway)
+            if not self._wake_reaches_runway(own_runway, other_runway,
+                                             other_strip):
+                continue
+            need = (self.WAKE_SUPER_S if wake == "super"
+                    else self.WAKE_HEAVY_S)
             wait = max(wait, rolled_at + need - now)
         return max(0.0, wait)
 
@@ -483,7 +630,10 @@ class GeometryMixin:
             return
 
         wake_wait = self._wake_departure_wait_s(flight, now)
-        if wake_wait > 0.0 and not pressing:
+        if wake_wait > 0.0:
+            # Even an aeroplane already lined up ("pressing") is held: wake
+            # separation is owed before takeoff clearance, not only before
+            # the first aeroplane lines up.
             flight.next_at = now + min(wake_wait, 20.0)
             return
 
@@ -572,12 +722,9 @@ class GeometryMixin:
                 command=("takeoff", {"runway": flight.runway}),
             )
         flight.wind_at_clearance = wind_snapshot(self.field.weather)
-        rolled = getattr(self, "_wake_rolled", None)
-        if rolled is None:
-            rolled = self._wake_rolled = {}
-        rolled[_runway_key(flight.runway
-                           or self.field.departure_runway)] = (
-            now, wake_suffix(flight.type_code))
+        self._record_wake_event(
+            flight.runway or self.field.departure_runway, now,
+            flight.type_code, flight=flight)
         self._hold_runway(flight.runway, now, RUNWAY_ROLL_S)
         flight.next_at = now + RUNWAY_ROLL_S * 0.5
 

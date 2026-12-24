@@ -383,6 +383,7 @@ class WeatherProvider:
         if cached and not force and fetch_age < self.refresh_s \
                 and obs_age < 75 * 60:
             return WeatherSample(cached[1], "metar", station,
+                                 observed_utc=cached[1].observed_utc,
                                  age_s=obs_age)
 
         recently_failed = (failed_at is not None and not force
@@ -395,7 +396,8 @@ class WeatherProvider:
             else:
                 fetched = self._fetch_and_store(station)
                 if fetched is not None:
-                    return WeatherSample(fetched, "metar", station)
+                    return WeatherSample(fetched, "metar", station,
+                                         observed_utc=fetched.observed_utc)
 
         return self._known(station, now)
 
@@ -406,6 +408,7 @@ class WeatherProvider:
         if cached:
             served = min(cached[0], _obs_epoch(cached[2], now) or cached[0])
             return WeatherSample(cached[1], "cache", station,
+                                 observed_utc=cached[1].observed_utc,
                                  age_s=now - served)
         return WeatherSample(Weather(), "default", station)
 
@@ -523,13 +526,39 @@ class WeatherProvider:
         return WeatherSample(Weather(), "default")
 
 
+# Fields the simulator must actually have published before its ambient
+# conditions may replace a real observation. AircraftState carries sensible-
+# looking defaults for all of them (15 C, 1013.25 hPa, 16000 m, calm wind);
+# without this gate a manual/replay aircraft or a simulator connection before
+# its weather datarefs arrive looks like clear VFR and overwrites the METAR.
+_SIM_WEATHER_SOURCES = frozenset(("simconnect", "xplane"))
+_SIM_WEATHER_FIELDS = (
+    "sea_level_pressure_hpa",
+    "ambient_temperature_c",
+    "ambient_visibility_m",
+    "ambient_wind_direction",
+    "ambient_wind_velocity",
+)
+
+
+def _sim_weather_published(state) -> bool:
+    """Whether *state* carries ambient weather the simulator really answered."""
+    source = str(getattr(state, "source", "") or "").strip().lower()
+    if source not in _SIM_WEATHER_SOURCES:
+        return False
+    if not getattr(state, "connected", False):
+        return False
+    unavailable = set(getattr(state, "unavailable", ()) or ())
+    return not any(field in unavailable for field in _SIM_WEATHER_FIELDS)
+
+
 def weather_from_sim(state) -> Weather | None:
     """Build a :class:`Weather` from what the simulator reports.
 
     Returns ``None`` when the sim is not supplying usable values, so the caller
     can fall back to a real-world observation.
     """
-    if state is None:
+    if state is None or not _sim_weather_published(state):
         return None
     pressure = getattr(state, "sea_level_pressure_hpa", 0.0) or 0.0
     if not (math.isfinite(pressure) and 800 < pressure < 1100):
@@ -638,25 +667,15 @@ def merge_weather(sim: Weather | None, real: WeatherSample,
         temperature = real.weather.temperature_c
         dewpoint = real.weather.dewpoint_c
     use_sim_wind = wind or real.source == "default"
-    # If the simulator explicitly reports unlimited/clear VFR while the METAR
-    # shows low IFR ceilings or active thunderstorms, avoid painting bogus
-    # contradictory storms/IFR ceilings over clear sim skies.
-    real_ceiling = min(
-        (h for c, h in (real.weather.clouds or []) if c in ("BKN", "OVC", "VV")),
-        default=99999,
-    )
-    sim_clear = (
-        float(getattr(sim, "visibility_sm", 0.0) or 0.0) >= 9.9
-        and not getattr(sim, "clouds", None)
-        and not getattr(sim, "cb", False)
-        and not (getattr(sim, "present", "") or "").strip()
-    )
-    real_severe_conflict = real_ceiling < 1000 or bool(real.weather.cb) or "TS" in (real.weather.present or "").upper()
-    drop_real_obscuration = sim_clear and real_severe_conflict
-    # The whole wind from one place. The gust used to fall back to the
-    # observation's when the simulator had none, which put Lille's 45 kt
-    # gust on Kortrijk's calm.
+    # The simulator's ambient feed has visibility, wind, pressure and
+    # temperature but no cloud layers or present-weather group; an empty
+    # ``clouds``/``present`` there means "not published", never "clear".
+    # Dropping the observation's ceiling or thunderstorm on that basis turned
+    # OVC006 and 10SM TSRA into clear VFR. Keep the observation's obscuration
+    # always; the sim still owns the fields it actually publishes.
     observed = f"{real.source} {real.station}".strip()
+    observed_utc = (getattr(real.weather, "observed_utc", "") or
+                    getattr(real, "observed_utc", "") or "")
     merged = Weather(
         wind_dir=sim.wind_dir if use_sim_wind else real.weather.wind_dir,
         wind_kt=sim.wind_kt if use_sim_wind else real.weather.wind_kt,
@@ -667,14 +686,15 @@ def merge_weather(sim: Weather | None, real: WeatherSample,
         qnh_hpa=sim.qnh_hpa,
         temperature_c=temperature,
         dewpoint_c=dewpoint,
-        clouds=[] if drop_real_obscuration else real.weather.clouds,
-        present="" if drop_real_obscuration else real.weather.present,
-        cb=False if drop_real_obscuration else real.weather.cb,
+        clouds=real.weather.clouds,
+        present=real.weather.present,
+        cb=real.weather.cb,
         raw=real.weather.raw,
         wind_from=dict.fromkeys(("direction", "speed", "gust"),
                                 "sim" if use_sim_wind else observed),
+        observed_utc=observed_utc,
     )
-    return WeatherSample(merged, "sim", real.station, real.observed_utc)
+    return WeatherSample(merged, "sim", real.station, observed_utc)
 
 
 def flight_category(wx: Weather) -> str:

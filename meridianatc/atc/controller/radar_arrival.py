@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..approaches import VISUAL, UNABLE, cache_key, visual_allowed
 from ..session import clear_going_around, mark_going_around
 from ._shared import (
     Any,
@@ -63,8 +64,8 @@ class RadarArrivalMixin:
                      weather=None) -> str:
         """The approach to name for this runway, as charted ("ILS Z",
         "RNAV", "VISUAL"): :meth:`approach_choice`'s."""
-        return self.approach_choice(session, airport, runway,
-                                    weather).approach.name
+        choice = self.approach_choice(session, airport, runway, weather)
+        return "" if choice.kind == UNABLE else choice.approach.name
 
     def _current_runway_heard(self, parsed, session, station) -> None:
         """A runway the pilot names by the number the database had and the
@@ -132,20 +133,21 @@ class RadarArrivalMixin:
     def approach_choice(self, session, airport, runway: str,
                         weather=None) -> Choice:
         """The approach a controller names for landing on ``runway``
-        (atc/approaches.py ``plan``), chosen once and kept: it changes with
-        the runway or a request, never because the weather got known on the
-        way in. Never an ILS the simulator says is not there."""
+        (atc/approaches.py ``plan``), kept while the runway, request and
+        material weather stay the same. It never names an ILS the simulator
+        says is not there, and never a visual approach the weather forbids."""
         ident = getattr(airport, "ident", "") or ""
         requested = getattr(session, "requested_approach", "") if session else ""
-        key = (ident, runway, requested)
+        key = cache_key(ident, runway, requested, weather)
         kept = getattr(session, "approach_choice", None) if session else None
         if kept is not None and getattr(session, "approach_key", None) == key:
             return kept
         known = self.approach_data.get(ident)
         if not self.realism.approach_catalogue:
             available = known.types(runway) if known is not None else None
-            return Choice(Approach(choose(available, requested), runway),
-                          runway, why="the catalogue is switched off")
+            chosen = choose(available, requested, weather)
+            return Choice(Approach(chosen, runway), runway,
+                          why="the catalogue is switched off")
         headings = {}
         for end, heading, _rw in self.navdb.runway_ends(ident) if ident else ():
             headings[end] = heading
@@ -166,7 +168,8 @@ class RadarArrivalMixin:
                      approach=choice.approach.name, line=choice.line or None,
                      circle_to=choice.circle_to or None,
                      circle_side=choice.circle_side or None, why=choice.why,
-                     requested=requested or None)
+                     requested=requested or None,
+                     weather=list(key[-1]) if key[-1] else None)
         return choice
 
     def approach_said(self, p, choice: Choice) -> str:
@@ -324,9 +327,11 @@ class RadarArrivalMixin:
             published = known.missed_for(session.arrival_runway,
                                          approach_name) is not None
         if station.position == "TWR" or told:
+            missed = (p.published_missed()
+                      if published and hasattr(p, "published_missed") else "")
             text = p.go_around_standard(aircraft, altitude, transition,
                                         runway_heading=not published,
-                                        reason=reason)
+                                        reason=reason, missed=missed)
         else:
             text = p.climb_maintain(aircraft, altitude,
                                     transition_altitude=transition)

@@ -14,6 +14,7 @@ from ._shared import (
     decision,
     language_of,
     log,
+    re,
     station_key,
 )
 
@@ -78,10 +79,16 @@ class DispatchMixin:
             # The answer to "state the nature" names it here rather than
             # in the declaration itself.
             from ..intents import extract_emergency_nature
-            nature = extract_emergency_nature(
-                getattr(parsed, "normalized", "") or "")
+            heard = (getattr(parsed, "normalized", "") or
+                     getattr(parsed, "text", "") or "")
+            nature = extract_emergency_nature(heard)
             if nature:
                 session.emergency_detail = nature
+            if not session.emergency:
+                if re.search(r"\bmayday\b", heard):
+                    session.emergency = Intent.EMERGENCY.value
+                elif re.search(r"\b(panpan|pan pan)\b", heard):
+                    session.emergency = Intent.URGENCY.value
             if not session.emergency:
                 return Reply(p.roger(aircraft), station)
             runway = self._emergency_runway(session, station, weather, state)
@@ -352,8 +359,10 @@ class DispatchMixin:
         # frequency: it is not an instruction, and the answer is the
         # weather, not the position.
         if parsed.intent is Intent.REQUEST_ALTIMETER:
-            value = (weather.altimeter_inhg if p.dialect == "faa"
-                     else weather.qnh_hpa)
+            value = (p.pressure_value(weather)
+                     if hasattr(p, "pressure_value")
+                     else (weather.altimeter_inhg if p.dialect == "faa"
+                           else weather.qnh_hpa))
             session.establish(station)
             decision("request", asked="altimeter", value=value,
                      station=station.callsign)
@@ -413,8 +422,10 @@ class DispatchMixin:
         if report is None or not report.letter or report.letter.upper() == heard:
             return ""
         weather = report.weather
-        pressure = (weather.altimeter_inhg if p.dialect == "faa"
-                    else weather.qnh_hpa)
+        pressure = (p.pressure_value(weather)
+                    if hasattr(p, "pressure_value")
+                    else (weather.altimeter_inhg if p.dialect == "faa"
+                          else weather.qnh_hpa))
         decision("atis_letter_old", airport=field.ident, heard=heard,
                  current=report.letter)
         return p.information_current(report.letter, pressure)

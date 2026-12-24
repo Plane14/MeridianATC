@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ..approaches import UNABLE, matches_request
 from ._shared import (
     CLIMBING_FPM,
     DEPARTURE_REACHING_FT,
@@ -114,6 +115,15 @@ class RadarDepartureMixin:
                 and self.realism.deviations and session.ifr:
             return self._approve_deviation(parsed, session, station, p, state)
 
+        # A diversion or return is handled for VFR flights too: the tower
+        # already does, and on radar a VFR pilot asking to divert used to
+        # fall through to "say again". IFR diversions remain part of the
+        # pilot-request realism set.
+        if parsed.intent in (Intent.REQUEST_RETURN, Intent.REQUEST_DIVERSION) \
+                and (not session.ifr or self.realism.pilot_requests):
+            return self._divert(parsed, session, station, p, state,
+                                back=parsed.intent is Intent.REQUEST_RETURN)
+
         # The pilot's other requests (the IFR plan, Phase 6): each answered
         # with a clearance, or "unable" and the reason.
         if self.realism.pilot_requests and session.ifr:
@@ -121,12 +131,6 @@ class RadarDepartureMixin:
                 return self._answer_speed(parsed, session, station, p, state)
             if parsed.intent is Intent.REQUEST_HOLD and self.realism.holds:
                 return self._answer_hold(session, station, p, state)
-            if parsed.intent is Intent.REQUEST_RETURN:
-                return self._divert(parsed, session, station, p, state,
-                                    back=True)
-            if parsed.intent is Intent.REQUEST_DIVERSION:
-                return self._divert(parsed, session, station, p, state,
-                                    back=False)
             if parsed.intent is Intent.REQUEST_DESCENT:
                 early = self._descent_asked_early(session, station, p, state)
                 if early is not None:
@@ -707,9 +711,28 @@ class RadarDepartureMixin:
             return Reply(text, station, instruction=instruction)
 
         choice = self.approach_choice(session, destination, runway, weather)
+        if choice.kind == UNABLE:
+            return Reply(p.unable_because(
+                aircraft, "no_approach", approach=p.approach_name(asked or "ILS"),
+                runway=runway, other=p.approach_name("RNAV")), station)
+        if asked and asked != VISUAL and not matches_request(
+                choice.approach, asked,
+                airliner=bool(getattr(getattr(session, "profile", None),
+                                      "airliner", True))):
+            # The requested procedure is published but this aeroplane cannot
+            # fly it: say unable and name what it will get instead rather
+            # than silently clearing something else.
+            decision("request", asked="approach", answer="unable",
+                     approach=asked, runway=runway,
+                     instead=choice.approach.name)
+            return Reply(p.unable_because(
+                aircraft, "no_approach", approach=p.approach_name(asked),
+                runway=runway, other=self.approach_said(p, choice)), station)
+        approach_runway = getattr(choice.approach, "runway", "") or (
+            "" if choice.circle_to else runway)
         text = p.expect_approach(
             aircraft, self.approach_said(p, choice),
-            choice.approach.runway or runway, destination.spoken,
+            approach_runway, destination.spoken,
             circle=self.circle_said(p, choice))
         instruction = session.remember(
             Instruction("expect_approach", station_key(station), text, {},
@@ -725,6 +748,13 @@ class RadarDepartureMixin:
         )
         if not runway:
             return Reply(p.roger(aircraft), station)
+        from ..approaches import visual_allowed
+        if not visual_allowed(weather):
+            # Below basic VFR a visual approach cannot be issued even when
+            # the pilot reports the field; the instrument approach stands.
+            return Reply(p.unable(
+                aircraft, "visual approach not available, expect instrument approach"),
+                station)
 
         session.arrival_runway = runway
         session.field_in_sight = True

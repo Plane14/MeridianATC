@@ -67,6 +67,42 @@ class CircuitControlMixin:
     # so that :meth:`respond` writes one only for those that have not.
     _circuit_logged = False
 
+    def _circuit_final_geometry(self, session, airport, runway: str,
+                                state, reported: str = "") -> tuple[bool, float]:
+        """Whether a reported final is close enough and in the cone to clear.
+
+        Without a simulator position the pilot's report is all there is; with
+        one, a "final" call at fifteen miles or off the centreline is
+        answered with a report point, not a landing clearance.
+        """
+        if state is None or not getattr(state, "has_position", False):
+            if getattr(session, "going_around", False):
+                return False, 5.0
+            return True, 0.0
+        final = (final_for(self.navdb, airport.ident, runway)
+                 if airport is not None else None)
+        distance = self._distance_to(state, airport)
+        if final is not None:
+            measured = final.distance(state)
+            if math.isfinite(measured):
+                distance = measured
+            in_cone = final.in_cone(state, self.LANDING_CLEARANCE_NM,
+                                    aligned=False)
+        else:
+            in_cone = False
+        if not (math.isfinite(distance)
+                and distance <= self.LANDING_CLEARANCE_NM):
+            return False, max(1.0, min(5.0, distance
+                                       if math.isfinite(distance) else 5.0))
+        if reported == "final" and final is not None and not in_cone:
+            return False, max(1.0, min(5.0, round(distance)))
+        if reported not in ("base",) and final is not None and not in_cone:
+            return False, max(1.0, min(5.0, round(distance)))
+        if getattr(session, "going_around", False) \
+                and not self.re_established(session, airport, state):
+            return False, max(1.0, min(5.0, round(distance)))
+        return True, round(distance)
+
     # How far round the circuit an aeroplane has to be behind the one it
     # follows: about a minute at a light aircraft's circuit speed. Closer
     # than that on the downwind, it is extended and its base called later.
@@ -352,6 +388,23 @@ class CircuitControlMixin:
                             readback_required=False))
             return Reply(text, station, instruction=instruction)
         if on_final and not session.cleared_landing:
+            cleared_now, report_nm = self._circuit_final_geometry(
+                session, airport, runway, state, reported)
+            if not cleared_now:
+                session.phase = Phase.APPROACH
+                session.expected_report = "final"
+                session.expected_report_chased = False
+                self.log_circuit(session, station, here, said="continue_final",
+                                 **note)
+                text = (p.continue_for_final(aircraft, report_nm, sequence)
+                        if hasattr(p, "continue_for_final")
+                        else p.report_position(aircraft,
+                                               p.miles_final(report_nm),
+                                               sequence=sequence))
+                instruction = session.remember(Instruction(
+                    "circuit_report", station_key(station), text, {},
+                    readback_required=False))
+                return Reply(text, station, instruction=instruction)
             self.log_circuit(session, station, here, said="clearance", **note)
             return self._clear_the_circuit(
                 session, station, weather, p, runway, sequence, station_name,
@@ -423,8 +476,11 @@ class CircuitControlMixin:
             overhead_ft = math.ceil((elevation + 2000.0) / 100.0) * 100.0
             session.expected_report = "downwind"
             session.expected_report_chased = False
+            pressure = (p.pressure_value(weather)
+                        if hasattr(p, "pressure_value")
+                        else weather.qnh_hpa)
             text = p.join_overhead(aircraft, station_name, runway, overhead_ft,
-                                   weather.qnh_hpa, direction)
+                                   pressure, direction)
             self.log_circuit(session, station, here, said="join", join=join,
                              spoken_join=join, overhead_ft=overhead_ft, **note)
             instruction = session.remember(

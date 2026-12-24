@@ -55,6 +55,7 @@ SPANISH = Phrasebook(
     farewells=("Buenos días.", "Buen vuelo.", "Hasta luego."),
     say={
         "wind": "viento", "gusting": "con rachas de",
+        "altimeter": "altímetro",
         "wind_variable": "viento variable", "wind_calm": "viento en calma",
         # clearance delivery
         "cleared_to": "autorizado a {destination} {via}",
@@ -165,6 +166,7 @@ SPANISH = Phrasebook(
         "descend_discretion": "descienda a discreción a {altitude}",
         "maintain_altitude": "mantenga {altitude}",
         "cross_at": "cruce {fix} a {altitude}",
+        "cross_at_qualified": "cruce {fix} {altitude}",
         "at_or_above": "a o por encima de",
         "at_or_below": "a o por debajo de",
         "turn_heading": "gire a la {side} rumbo {heading}",
@@ -188,7 +190,9 @@ SPANISH = Phrasebook(
         "at_airport": "en {airport}",
         "distance_from": "a {distance} de {fix}",
         "maintain_until_established":
-            "mantenga {altitude} hasta establecido en el localizador",
+            "mantenga {altitude} hasta establecido en {reference}",
+        "reference_localizer": "el localizador",
+        "reference_final_course": "el curso de aproximación final",
         "cleared_approach": "autorizado aproximación {approach} pista {runway}",
         "cleared_straight_in_approach":
             "autorizado aproximación directa {approach} pista {runway}",
@@ -265,6 +269,11 @@ SPANISH = Phrasebook(
         "expect_runway": "espere pista {runway}",
         "equipment_standing_by": "los servicios de emergencia están preparados",
         "the_airport_is_yours": "el aeropuerto es suyo",
+        "emergency_fire": "indique si va a evacuar en la pista",
+        "emergency_medical": "asistencia médica estará esperando a su llegada",
+        "emergency_gear": "podemos ver el tren desde la torre, ¿desea una pasada baja primero?",
+        "emergency_fuel": "sin demora",
+        "report_ready_for_departure": "notifique listo para la salida",
         "expecting": "espero {calls}",
         "or_else": "o",
         # insisting on a readback
@@ -376,6 +385,7 @@ SPANISH = Phrasebook(
         "flight_plan_relayed": "recibido, cerraré su plan de vuelo",
         # fragments passed back in
         "route_radar_vectors": "vectores radar, después ruta prevista",
+        "route_as_filed": "ruta prevista",
         "runway_heading": "rumbo de pista",
         "parking": "la plataforma",
         # A stand by number, for a taxi in. Not checked against the
@@ -423,6 +433,7 @@ GERMAN = Phrasebook(
     farewells=("Guten Tag.", "Guten Flug.", "Auf Wiederhören."),
     say={
         "wind": "Wind", "gusting": "in Böen",
+        "altimeter": "Altimeter",
         # Not verified against DFS phraseology.
         "wind_variable": "Wind umlaufend", "wind_calm": "Wind still",
         # clearance delivery
@@ -534,6 +545,7 @@ GERMAN = Phrasebook(
         "descend_discretion": "sinken Sie nach eigenem Ermessen auf {altitude}",
         "maintain_altitude": "halten Sie {altitude}",
         "cross_at": "überfliegen Sie {fix} in {altitude}",
+        "cross_at_qualified": "überfliegen Sie {fix} {altitude}",
         "at_or_above": "auf oder über",
         "at_or_below": "auf oder unter",
         "turn_heading": "drehen Sie {side} auf Kurs {heading}",
@@ -557,7 +569,9 @@ GERMAN = Phrasebook(
         "at_airport": "in {airport}",
         "distance_from": "in {distance} von {fix}",
         "maintain_until_established":
-            "halten Sie {altitude} bis zum Einflug in den Localizer",
+            "halten Sie {altitude} bis zum Einflug in {reference}",
+        "reference_localizer": "den Localizer",
+        "reference_final_course": "den Endanflugkurs",
         "cleared_approach": "Freigabe zum {approach} Anflug Piste {runway}",
         "cleared_straight_in_approach":
             "Freigabe zum direkten {approach} Anflug Piste {runway}",
@@ -635,6 +649,11 @@ GERMAN = Phrasebook(
         "expect_runway": "erwarten Sie Piste {runway}",
         "equipment_standing_by": "die Rettungsdienste stehen bereit",
         "the_airport_is_yours": "der Flughafen gehört Ihnen",
+        "emergency_fire": "melden Sie, ob Sie auf der Piste evakuieren",
+        "emergency_medical": "medizinische Hilfe wartet bei Ihrer Ankunft",
+        "emergency_gear": "wir sehen das Fahrwerk vom Turm, möchten Sie zuerst einen tiefen Überflug?",
+        "emergency_fuel": "keine Verzögerung",
+        "report_ready_for_departure": "melden Sie startbereit",
         "expecting": "erwarte {calls}",
         "or_else": "oder",
         # insisting on a readback
@@ -746,6 +765,7 @@ GERMAN = Phrasebook(
         "flight_plan_relayed": "verstanden, ich schließe Ihren Flugplan",
         # fragments passed back in
         "route_radar_vectors": "Radarführung, danach wie geplant",
+        "route_as_filed": "wie geplant",
         "runway_heading": "Pistenkurs",
         "parking": "das Vorfeld",
         # A stand by number, for a taxi in. Not checked against the
@@ -791,6 +811,7 @@ ITALIAN = Phrasebook(
     farewells=("Buongiorno.", "Buon volo.", "Arrivederci."),
     say={
         "wind": "vento", "gusting": "con raffiche di",
+        "altimeter": "altimetro",
         "wind_variable": "vento variabile", "wind_calm": "vento calmo",
         # clearance delivery
         "cleared_to": "autorizzato a {destination} {via}",
@@ -901,6 +922,7 @@ ITALIAN = Phrasebook(
         "descend_discretion": "scenda a sua discrezione a {altitude}",
         "maintain_altitude": "mantenga {altitude}",
         "cross_at": "attraversi {fix} a {altitude}",
+        "cross_at_qualified": "attraversi {fix} {altitude}",
         "at_or_above": "a o al di sopra di",
         "at_or_below": "a o al di sotto di",
         "turn_heading": "viri a {side} prua {heading}",
@@ -924,7 +946,9 @@ ITALIAN = Phrasebook(
         "at_airport": "a {airport}",
         "distance_from": "a {distance} da {fix}",
         "maintain_until_established":
-            "mantenga {altitude} fino a stabilizzato sul localizzatore",
+            "mantenga {altitude} fino a stabilizzato {reference}",
+        "reference_localizer": "sul localizzatore",
+        "reference_final_course": "sulla rotta di avvicinamento finale",
         "cleared_approach": "autorizzato avvicinamento {approach} pista {runway}",
         "cleared_straight_in_approach":
             "autorizzato avvicinamento diretto {approach} pista {runway}",
@@ -1001,6 +1025,11 @@ ITALIAN = Phrasebook(
         "expect_runway": "preveda pista {runway}",
         "equipment_standing_by": "i mezzi di soccorso sono pronti",
         "the_airport_is_yours": "l'aeroporto è suo",
+        "emergency_fire": "indichi se evacuerà sulla pista",
+        "emergency_medical": "assistenza medica sarà in attesa all'arrivo",
+        "emergency_gear": "vediamo il carrello dalla torre, desidera una prima passata bassa?",
+        "emergency_fuel": "nessun ritardo",
+        "report_ready_for_departure": "riporti pronto alla partenza",
         "expecting": "attendo {calls}",
         "or_else": "o",
         # insisting on a readback
@@ -1112,6 +1141,7 @@ ITALIAN = Phrasebook(
         "flight_plan_relayed": "ricevuto, chiudo il vostro piano di volo",
         # fragments passed back in
         "route_radar_vectors": "guida radar, poi come da piano",
+        "route_as_filed": "come da piano",
         "runway_heading": "prua pista",
         "parking": "il piazzale",
         # A stand by number, for a taxi in. Not checked against the
@@ -1158,6 +1188,7 @@ PORTUGUESE = Phrasebook(
     farewells=("Bom dia.", "Bom voo.", "Até logo."),
     say={
         "wind": "vento", "gusting": "com rajadas de",
+        "altimeter": "altímetro",
         "wind_variable": "vento variável", "wind_calm": "vento calmo",
         # clearance delivery
         "cleared_to": "autorizado para {destination} {via}",
@@ -1268,6 +1299,7 @@ PORTUGUESE = Phrasebook(
         "descend_discretion": "desça ao seu critério para {altitude}",
         "maintain_altitude": "mantenha {altitude}",
         "cross_at": "cruze {fix} a {altitude}",
+        "cross_at_qualified": "cruze {fix} {altitude}",
         "at_or_above": "a ou acima de",
         "at_or_below": "a ou abaixo de",
         "turn_heading": "vire à {side} proa {heading}",
@@ -1291,7 +1323,9 @@ PORTUGUESE = Phrasebook(
         "at_airport": "em {airport}",
         "distance_from": "a {distance} de {fix}",
         "maintain_until_established":
-            "mantenha {altitude} até estabelecido no localizador",
+            "mantenha {altitude} até estabelecido {reference}",
+        "reference_localizer": "no localizador",
+        "reference_final_course": "no curso de aproximação final",
         "cleared_approach": "autorizado aproximação {approach} pista {runway}",
         "cleared_straight_in_approach":
             "autorizado aproximação directa {approach} pista {runway}",
@@ -1368,6 +1402,11 @@ PORTUGUESE = Phrasebook(
         "expect_runway": "espere pista {runway}",
         "equipment_standing_by": "os meios de socorro estão prontos",
         "the_airport_is_yours": "o aeroporto é seu",
+        "emergency_fire": "indique se vai evacuar na pista",
+        "emergency_medical": "assistência médica estará à espera à chegada",
+        "emergency_gear": "podemos ver o trem de aterragem da torre, deseja uma passagem baixa primeiro?",
+        "emergency_fuel": "sem demora",
+        "report_ready_for_departure": "reporte pronto para a descolagem",
         "expecting": "aguardo {calls}",
         "or_else": "ou",
         # insisting on a readback
@@ -1479,6 +1518,7 @@ PORTUGUESE = Phrasebook(
         "flight_plan_relayed": "recebido, vou fechar o seu plano de voo",
         # fragments passed back in
         "route_radar_vectors": "vectores radar, depois como planeado",
+        "route_as_filed": "como planeado",
         "runway_heading": "proa da pista",
         "parking": "a placa",
         # A stand by number, for a taxi in. Not checked against the

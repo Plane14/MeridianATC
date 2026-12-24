@@ -729,9 +729,19 @@ class PushbackHelpersMixin:
         # cruise belongs to ALT + SPD).
         self.director.level_change(False)
         self.director.alt_hold(True)
-        own = self._route_lateral(state)
-        if own >= 0.0:
-            self.director.heading(own)
+        session = getattr(self, "session", None)
+        assigned = getattr(session, "assigned_heading", None)
+        if assigned is not None:
+            # A heading vector is the lateral clearance: preserve it and
+            # do not arm NAV or replace it with the route's own course.
+            self.director.heading(assigned)
+            self.state.ap_hdg_mode = True
+            self.state.ap_nav_mode = False
+        else:
+            own = self._route_lateral(state)
+            if own >= 0.0:
+                self.director.heading(own)
+                self.state.ap_hdg_mode = True
         eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
         has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
                   or (eng_type not in (0, 2, 3, 4, 5) and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 280.0))
@@ -743,7 +753,9 @@ class PushbackHelpersMixin:
                 self.director.autothrottle_arm()
         self.director.vs_hold(False)
         self.state.ap_alt_mode = True
+        self.state.ap_vs_mode = False
         self.state.ap_speed_mode = at_on
+        self._flc_asked_at = 0.0
 
     def _shutdown_engines(self) -> None:
         """Shutdown engines cleanly across piston, turboprop, jet, and custom models."""

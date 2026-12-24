@@ -141,6 +141,10 @@ class ClearanceMixin:
         cruise = self._default_cruise(session)
         if session.cruise_altitude_ft > cruise:
             session.cruise_altitude_ft = cruise
+        elif not session.cruise_altitude_ft:
+            # The computed default was spoken in the clearance; keep it on
+            # the session so ClimbWatch and the FO's level share it.
+            session.cruise_altitude_ft = float(cruise)
 
         departure_station = (
             self.navdb.station_for(station.ident, "DEP")
@@ -537,9 +541,15 @@ class ClearanceMixin:
         # say it again with the taxi.
         session.altimeter_issued = weather is not None
 
+        if hasattr(p, "pressure_value") and not getattr(p, "channels", ""):
+            try:
+                p.channels = getattr(station, "ident", "") or ""
+            except Exception:
+                pass
         pressure = (0.0 if weather is None else
-                    weather.altimeter_inhg if p.region == "faa"
-                    else weather.qnh_hpa)
+                    p.pressure_value(weather) if hasattr(p, "pressure_value")
+                    else (weather.altimeter_inhg if p.region == "faa"
+                          else weather.qnh_hpa))
         text = p.vfr_departure_clearance(
             session.aircraft,
             self._station_name(station, p) if not session.established_with(station) else "",

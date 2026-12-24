@@ -82,6 +82,9 @@ class TransmissionMixin:
 
     def _begin_transmission(self) -> None:
         if self.microphone.recording:
+            # A talk-copilot press during an existing transmission must not
+            # leave its speaker tag behind for the next ordinary PTT.
+            self._talk_speaker = ""
             return
         try:
             if self.player.busy:
@@ -116,8 +119,14 @@ class TransmissionMixin:
             # next one arrives, and this is the failure that then explains
             # everything else that happens for the rest of the session.
             log.warning("could not open the microphone: %s", exc, exc_info=True)
+            self._talk_speaker = ""
             self.emit("error", f"Could not open the microphone: {exc}",
                        key="log.mic_failed", detail=exc)
+            return
+        if not getattr(self.microphone, "recording", False):
+            # A microphone that did not enter the recording state cannot be
+            # the first officer's transmission; do not leak the speaker tag.
+            self._talk_speaker = ""
 
     # The longest a transmission may run before the program stops believing
     # in it. Well past the configured limit on a transmission's length, so
@@ -235,34 +244,38 @@ class TransmissionMixin:
             self._end_transmission()
 
     def _end_transmission(self) -> None:
-        if not self.microphone.recording:
-            return
-        captured = self.microphone.stop()
-        if captured.too_quiet:
-            # A stream opened for this transmission has no transcribe coming
-            # to collect its finals; end it rather than leaving it to its
-            # own lifetime bound, as a dropped transmission below does.
-            abort = getattr(self.recognizer, "abort_stream", None)
-            if abort is not None:
-                try:
-                    abort()
-                except Exception:
-                    log.debug("could not abandon the recognition stream",
-                              exc_info=True)
-            self.emit("info", "Nothing heard on that transmission.",
-                      key="log.nothing_heard")
-            return
         speaker = self._talk_speaker
-        self._talk_speaker = ""
-        radio = self._radio_talk
-        if hasattr(self, "_submit_io"):
-            self._submit_io(self._handle_transmission, captured, speaker, radio,
-                            name="MeridianATC-stt")
-        else:
-            threading.Thread(
-                target=self._handle_transmission, args=(captured, speaker, radio),
-                daemon=True
-            ).start()
+        try:
+            if not self.microphone.recording:
+                return
+            captured = self.microphone.stop()
+            if captured.too_quiet:
+                # A stream opened for this transmission has no transcribe
+                # coming to collect its finals; end it rather than leaving it
+                # to its own lifetime bound, as a dropped transmission below
+                # does.
+                abort = getattr(self.recognizer, "abort_stream", None)
+                if abort is not None:
+                    try:
+                        abort()
+                    except Exception:
+                        log.debug("could not abandon the recognition stream",
+                                  exc_info=True)
+                self.emit("info", "Nothing heard on that transmission.",
+                          key="log.nothing_heard")
+                return
+            radio = self._radio_talk
+            if hasattr(self, "_submit_io"):
+                self._submit_io(self._handle_transmission, captured, speaker,
+                                radio, name="MeridianATC-stt")
+            else:
+                threading.Thread(
+                    target=self._handle_transmission,
+                    args=(captured, speaker, radio),
+                    daemon=True
+                ).start()
+        finally:
+            self._talk_speaker = ""
 
     def _handle_transmission(self, captured, speaker: str | None = None,
                              radio: int | None = None) -> None:

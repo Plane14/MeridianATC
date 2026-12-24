@@ -68,12 +68,34 @@ class RadioComposeMixin:
         the aeroplane acts on it whether or not the frequency was clear enough
         for the words to be heard.
         """
+        if not getattr(flight, "ifr", True) and position == "DEL":
+            # VFR traffic does not call Delivery for an airways clearance;
+            # observed VFR tracks otherwise got a written IFR clearance
+            # script just because a field happened to have a DEL station.
+            if command is not None:
+                self._tell(flight, command[0], now + 1.0, **command[1])
+            return
+        if self.uncontrolled:
+            if getattr(flight, "observed", False) \
+                    and not close_to_field_frequency(flight, self.field):
+                # Observed traffic is a strip over a wide radius, not a
+                # circuit full of radios. At an uncontrolled field only a
+                # live aeroplane close and low enough to be on the traffic
+                # frequency may transmit there -- and neither half of a
+                # controller exchange exists at such a field anyway.
+                if command is not None:
+                    self._tell(flight, command[0], now + 1.0, **command[1])
+                return
         if self.uncontrolled and self.field.afis is not None:
             self._afis_exchange(flight, now, pilot_first=pilot_first,
                                 announce=announce, command=command)
             return
         if self.uncontrolled:
-            say = announce or pilot_first or pilot_back
+            # At a field without a controller there is no exchange to have:
+            # only an explicit announcement or a pilot-initiated call is
+            # heard. A bare readback (roger/wilco) of something nobody said
+            # is not a CTAF transmission.
+            say = announce or pilot_first
             if say is not None:
                 self._queue(flight, now, "CTAF", True, say)
             if command is not None:

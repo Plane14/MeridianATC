@@ -1791,6 +1791,7 @@ class PhasesAirMixin:
 
     def _phase_climb(self, state, now: float) -> None:
         """Climb to the assigned or planned level."""
+        self._refresh_speeds(state)
         target = self._altitude_target(state)
         alt = self._flown_altitude_ft(state)
         # The initial-climb window is the flaps' scheduled moment, not
@@ -1946,6 +1947,7 @@ class PhasesAirMixin:
 
     def _phase_cruise(self, state, now: float) -> None:
         """Cruise: NAV on the route, fuel watched, clearances followed."""
+        self._refresh_speeds(state)
         self._run_checklist_for_phase("cruise")
         # A flap out at cruise is a climb leftover, not a cruise
         # configuration: the same test the climb ran, applied here so a
@@ -2022,7 +2024,16 @@ class PhasesAirMixin:
                 # find the sea: a zero on the bug is a descent to it.
                 if target:
                     self.director.altitude(target)
+                # Capture clears every vertical mode that was flying the
+                # change: VS hold and managed level-change are mutually
+                # exclusive with altitude hold, and leaving either armed
+                # keeps fighting the captured level.
+                self.director.level_change(False)
+                self.director.vs_hold(False)
                 self.director.alt_hold(True)
+                self.state.ap_alt_mode = True
+                self.state.ap_vs_mode = False
+                self._flc_asked_at = 0.0
                 if vector is not None:
                     # A vector given in level cruise is flown like one
                     # given in the climb: NAV kept on the route with a
@@ -2067,6 +2078,7 @@ class PhasesAirMixin:
 
     def _phase_descent(self, state, now: float) -> None:
         """Descend: TOD planning, configuration, approach capture."""
+        self._refresh_speeds(state)
         self._run_checklist_for_phase("descent")
         target = self.session.assigned_altitude_ft or self._descent_floor(state)
         hold = getattr(self.session, "hold", None)
@@ -2329,6 +2341,7 @@ class PhasesAirMixin:
 
     def _phase_approach(self, state, now: float) -> None:
         """The approach: intercept, stabilize, land or go around."""
+        self._refresh_speeds(state)
         if not self.state.sub:
             self._goto_sub("intercept")
         sub = self.state.sub
@@ -2462,6 +2475,7 @@ class PhasesAirMixin:
 
     def _phase_landing(self, state, now: float) -> None:
         """Flare, touchdown, rollout, vacate."""
+        self._refresh_speeds(state)
         d = self.director
         sub = self.state.sub or "flare"
 

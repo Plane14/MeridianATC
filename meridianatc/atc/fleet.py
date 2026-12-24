@@ -49,17 +49,25 @@ from . import perftable
 FT_PER_M = 3.28084
 
 # The light singles of every general-aviation field, and the Robin that only
-# Europe has. No helicopter: they flew the same circuit as the Cessnas.
+# Europe has. Helicopters are kept separate: they are common at airfields and
+# in the circuit, but they must not be flown as a Cessna's fixed-wing circuit.
 SINGLES: tuple[str, ...] = (
     "C172", "C152", "C182", "P28A", "PA28", "DA40", "SR22", "BE36", "TB20",
 )
 EUROPE_SINGLES: tuple[str, ...] = ("DR40",)
 TWINS: tuple[str, ...] = ("DA42", "PA34", "BE58")
+ROTORCRAFT: tuple[str, ...] = (
+    "R44", "R22", "H125", "B06", "B407", "S76", "EC35", "EC30", "AS50",
+)
 BUSINESS: tuple[str, ...] = ("C25A", "C56X", "PC12", "TBM9")
-GA_TYPES: tuple[str, ...] = SINGLES + EUROPE_SINGLES + TWINS + BUSINESS
+GA_TYPES: tuple[str, ...] = (
+    SINGLES + EUROPE_SINGLES + TWINS + ROTORCRAFT + BUSINESS
+)
 
-# Of an airfield's aeroplanes: a few twins, and where the runway takes them a
-# small share of business aircraft. UNVERIFIED: the figures.
+# Of an airfield's aeroplanes: a few twins, a handful of rotorcraft, and
+# where the runway takes them a small share of business aircraft. UNVERIFIED:
+# the figures.
+ROTOR_SHARE = 0.08
 TWIN_SHARE = 0.10
 BUSINESS_SHARE = 0.06
 
@@ -208,6 +216,9 @@ def light_type(kind: FieldKind, roll) -> str:
         if draw < BUSINESS_SHARE:
             return roll.choice(BUSINESS)
         draw -= BUSINESS_SHARE
+    if draw < ROTOR_SHARE:
+        return roll.choice(ROTORCRAFT)
+    draw -= ROTOR_SHARE
     if draw < TWIN_SHARE:
         return roll.choice(TWINS)
     singles = SINGLES + (EUROPE_SINGLES if kind.europe else ())
@@ -216,4 +227,5 @@ def light_type(kind: FieldKind, roll) -> str:
 
 __all__ = ["FieldKind", "classify", "light_type", "longest_runway_m",
            "fits_runway",
-           "SINGLES", "EUROPE_SINGLES", "TWINS", "BUSINESS", "GA_TYPES"]
+           "SINGLES", "EUROPE_SINGLES", "TWINS", "ROTORCRAFT", "BUSINESS",
+           "GA_TYPES"]

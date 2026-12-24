@@ -27,6 +27,7 @@ English one, so it reads as French rather than as translated English.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from ..navdata.channels import spoken_channel
@@ -184,7 +185,24 @@ class FrenchPhraseology:
     def rwy(self, ident: str) -> str:
         return fr.runway(ident)
 
+    @property
+    def pressure_in_inches(self) -> bool:
+        if self.region == "faa":
+            return True
+        ident = (getattr(self, "channels", "") or "").upper()
+        if not ident:
+            return False
+        from ..navdata.db import dialect_for
+
+        return dialect_for(ident) == "faa" or ident.startswith("C")
+
+    def pressure_value(self, weather: Weather) -> float:
+        return weather.altimeter_inhg if self.pressure_in_inches else weather.qnh_hpa
+
     def pressure(self, value: float) -> str:
+        if self.pressure_in_inches:
+            return (f"altimètre "
+                    f"{fr.digits(f'{float(value):.2f}'.replace('.', ''))}")
         return fr.qnh(value)
 
     def wind(self, weather: Weather) -> str:
@@ -465,7 +483,7 @@ class FrenchPhraseology:
     def cleared_to_land(
         self, aircraft: Aircraft, runway: str, weather: Weather | None = None,
         *, station: str = "", sequence: str = "", abbreviated: bool = True,
-        caution: str = "",
+        caution: str = "", hold_short: str = "", traffic: str = "",
     ) -> str:
         parts = [self.addressed(aircraft, station, abbreviated)]
         if sequence:
@@ -476,6 +494,13 @@ class FrenchPhraseology:
             parts.append(caution)
         parts.append(f"piste {self.rwy(runway)}")
         parts.append("autorisé atterrissage")
+        if hold_short.startswith("taxiway "):
+            taxiway = hold_short[len("taxiway "):]
+            parts.append(f"maintenez avant {fr.taxiway(taxiway)}")
+        elif hold_short:
+            parts.append(f"maintenez avant la piste {self.rwy(hold_short)}")
+        if traffic:
+            parts.append(traffic)
         return _join(*parts) + "."
 
     def change_runway_cleared_to_land(
@@ -622,14 +647,20 @@ class FrenchPhraseology:
             parts.append(instruction)
         return _join(*parts) + "."
 
+    def published_missed(self) -> str:
+        return "suivez l'approche manquée publiée"
+
     def go_around_standard(self, aircraft: Aircraft, altitude_ft: float = 3000,
                            transition_altitude: int = 5000,
                            runway_heading: bool = True,
-                           reason: str = "") -> str:
+                           reason: str = "", missed: str = "",
+                           efc: str = "") -> str:
         climb = f"montez {self.alt(altitude_ft, transition_altitude)}"
-        instruction = (f"{self.RUNWAY_HEADING}, {climb}"
-                       if runway_heading else climb)
-        return self.go_around(aircraft, reason, instruction)
+        guidance = missed or (self.RUNWAY_HEADING if runway_heading else "")
+        parts = [piece for piece in (guidance, climb) if piece]
+        if efc:
+            parts.append(f"autorisation ultérieure prévue {self.d(efc)}")
+        return self.go_around(aircraft, reason, ", ".join(parts))
 
     def continue_approach(self, aircraft: Aircraft, reason: str = "") -> str:
         parts = [aircraft.spoken(True), "continuez l'approche"]
@@ -674,7 +705,7 @@ class FrenchPhraseology:
                 parts.append(f"rappelez {report}")
         if weather is not None:
             parts.append(self.wind(weather))
-            parts.append(self.pressure(weather.qnh_hpa))
+            parts.append(self.pressure(self.pressure_value(weather)))
         return _join(*parts) + "."
 
     def vrp(self, name: str, altitude_ft: float = 0.0) -> str:
@@ -916,28 +947,72 @@ class FrenchPhraseology:
     def fly_present_heading(self, aircraft: Aircraft, reason: str = "") -> str:
         return _join(aircraft.spoken(True), "maintenez le cap actuel", reason) + "."
 
+    @staticmethod
+    def _establishment_reference(approach: str, localizer: bool | None = None) -> str:
+        if localizer is None:
+            first = ((approach or "").split() or [""])[0].upper()
+            localizer = first in ("ILS", "LOC", "LOCALIZER", "LOCALISER",
+                                  "LDA", "SDF")
+        return "sur le localizer" if localizer else "sur l'axe d'approche final"
+
     def intercept_clearance(self, aircraft: Aircraft, heading: float,
                             direction: str, approach: str, runway: str, *,
                             maintain_ft: float = 0.0, localizer: bool = True,
                             visual: bool = False, transition_altitude: int = 5000,
-                            transition_level: int = 0) -> str:
+                            transition_level: int = 0,
+                            circle: str = "") -> str:
         """See :meth:`Phraseology.intercept_clearance`. UNVERIFIED: the
         DGAC wording for the intercept and "rappelez établi"."""
         side = {"left": "gauche", "right": "droite"}.get(direction, "")
         turn = (f"tournez à {side} cap {self.hdg(heading)}" if side
                 else f"prenez le cap {self.hdg(heading)}")
         if visual:
-            return _join(aircraft.spoken(True), turn,
-                         f"autorisé approche à vue piste {self.rwy(runway)}") + "."
-        return _join(aircraft.spoken(True), turn,
-                     f"autorisé approche {approach} piste {self.rwy(runway)}",
-                     "rappelez établi") + "."
+            parts = [aircraft.spoken(True), turn,
+                     f"autorisé approche à vue piste {self.rwy(runway)}"]
+            if circle:
+                parts.append(circle)
+            return _join(*parts) + "."
+        parts = [aircraft.spoken(True), turn]
+        if maintain_ft:
+            reference = self._establishment_reference(approach, localizer)
+            parts.append(
+                f"maintenez "
+                f"{self.alt(maintain_ft, transition_altitude, transition_level)} "
+                f"jusqu'à l'établissement {reference}")
+        if runway:
+            parts.append(f"autorisé approche {approach} piste {self.rwy(runway)}")
+        else:
+            parts.append(f"autorisé approche {approach}")
+        if circle:
+            parts.append(circle)
+        parts.append("rappelez établi")
+        return _join(*parts) + "."
 
     def tower_continue(self, aircraft: Aircraft, runway: str,
                        station: str = "", sequence: str = "") -> str:
         # UNVERIFIED: the DGAC wording for the check-in on the final.
         return _join(self.addressed(aircraft, station, not station), sequence,
                      f"continuez l'approche, piste {self.rwy(runway)}") + "."
+
+    def tower_check_in(self, aircraft: Aircraft, runway: str,
+                       weather: Weather | None = None, *, station: str = "",
+                       abbreviated: bool = True) -> str:
+        parts = [self.addressed(aircraft, station, abbreviated),
+                 f"piste {self.rwy(runway)}"]
+        if weather is not None:
+            parts.append(self.wind(weather))
+            parts.append(self.pressure(self.pressure_value(weather)))
+        parts.append("rappelez prêt au départ")
+        return _join(*parts) + "."
+
+    def continue_for_final(self, aircraft: Aircraft, nm: float,
+                           sequence: str = "") -> str:
+        return _join(aircraft.spoken(True), sequence,
+                     f"continuez l'approche, rappelez "
+                     f"{self.miles_final(nm)}") + "."
+
+    def say_intentions(self, aircraft: Aircraft) -> str:
+        return _join(aircraft.spoken(True), "annoncez vos intentions") + "."
 
     def hold_clearance(self, aircraft: Aircraft, fix: str, side: str,
                        inbound: float, altitude_ft: float, leg_minutes: float,
@@ -1115,7 +1190,8 @@ class FrenchPhraseology:
 
     def expect_approach(self, aircraft: Aircraft, approach: str, runway: str,
                         airport: str = "", circle: str = "") -> str:
-        body = f"prévoyez l'approche {approach} piste {self.rwy(runway)}"
+        body = (f"prévoyez l'approche {approach} piste {self.rwy(runway)}"
+                if runway else f"prévoyez l'approche {approach}")
         if airport:
             body += f" à {airport}"
         return _join(aircraft.spoken(True), body, circle) + "."
@@ -1128,12 +1204,13 @@ class FrenchPhraseology:
         side = {"left": "gauche", "right": "droite"}.get(direction, "")
         turn = (f"tournez à {side} cap {self.hdg(heading)}" if side
                 else f"prenez le cap {self.hdg(heading)}")
+        reference = self._establishment_reference(approach)
         parts = [
             aircraft.spoken(True),
             f"à {fr.distance(distance_nm)} de {fix_name_fr(fix, fix_spoken)}",
             turn,
             f"maintenez {self.alt(altitude_ft, transition_altitude)} "
-            f"jusqu'à l'établissement sur le localizer",
+            f"jusqu'à l'établissement {reference}",
             f"autorisé approche {approach} piste {self.rwy(runway)}",
         ]
         return _join(*parts) + "."
@@ -1145,7 +1222,8 @@ class FrenchPhraseology:
                          circle: str = "") -> str:
         """See :meth:`Phraseology.cleared_approach`. "Jusqu'à l'établissement"
         is the wording :meth:`vector_to_final` already used; it is not
-        checked against a DGAC publication."""
+        checked against a DGAC publication. Doc 9432 puts the altitude
+        condition before the clearance."""
         from .speech import is_flight_level
 
         prefix = "autorisé approche directe" if straight_in else "autorisé approche"
@@ -1156,12 +1234,18 @@ class FrenchPhraseology:
                     descend_ft, transition_altitude or self.transition,
                     transition_level):
                 parts.append(self.pressure(pressure))
-        parts.append(f"{prefix} {approach} piste {self.rwy(runway)}")
+        if maintain_ft:
+            reference = self._establishment_reference(approach)
+            parts.append(
+                f"maintenez "
+                f"{self.alt(maintain_ft, transition_altitude, transition_level)} "
+                f"jusqu'à l'établissement {reference}")
+        if runway:
+            parts.append(f"{prefix} {approach} piste {self.rwy(runway)}")
+        else:
+            parts.append(f"{prefix} {approach}")
         if circle:
             parts.append(circle)
-        if maintain_ft:
-            parts.append(f"maintenez {self.alt(maintain_ft, transition_altitude, transition_level)} "
-                         "jusqu'à l'établissement")
         return _join(*parts) + "."
 
     def cleared_visual_approach(self, aircraft: Aircraft, runway: str,
@@ -1281,6 +1365,10 @@ class FrenchPhraseology:
         return _join(aircraft.spoken(True), "maintenez VFR",
                      "altitude à votre convenance") + "."
 
+    def vfr_direct_to(self, aircraft: Aircraft, airport: str) -> str:
+        return _join(aircraft.spoken(True), f"direct {airport}, VFR",
+                     "altitude à votre convenance") + "."
+
     def cleared_through_airspace(
         self, aircraft: Aircraft, airspace: str, *, altitude_ft: float = 0.0,
         route: str = "", report: str = "", transition_altitude: int = 5000,
@@ -1380,7 +1468,7 @@ class FrenchPhraseology:
                  f"piste {self.rwy(runway)} en service"]
         if direction:
             parts.append(f"tour de piste main {direction}")
-        parts += [self.wind(weather), self.pressure(weather.qnh_hpa),
+        parts += [self.wind(weather), self.pressure(self.pressure_value(weather)),
                   f"trafic {traffic}" if traffic else "pas de trafic signalé"]
         if report:
             parts.append(f"rappelez {report}")
@@ -1444,7 +1532,8 @@ class FrenchPhraseology:
     def weather_report(self, aircraft: Aircraft, field: str,
                        weather: Weather) -> str:
         return _join(aircraft.spoken(True), f"météo {field}",
-                     self.wind(weather), self.pressure(weather.qnh_hpa)) + "."
+                     self.wind(weather),
+                     self.pressure(self.pressure_value(weather))) + "."
 
     def radar_service_terminated(self, aircraft: Aircraft, *,
                                  squawk_vfr: bool = True,
@@ -1691,6 +1780,8 @@ class FrenchPhraseology:
                 parts.append(f"cap {self.hdg(value)}")
             elif key == "runway":
                 parts.append(f"piste {self.rwy(value)}")
+            elif key == "approach_runway":
+                parts.append(f"approche piste {self.rwy(value)}")
             elif key == "squawk":
                 parts.append(f"affichez {self.d(value)}")
             elif key == "frequency":
@@ -1710,8 +1801,25 @@ class FrenchPhraseology:
                 # d'attente" names the holding point of the runway being
                 # crossed, which is not what was said and is not something a
                 # readback could ever satisfy.
-                if isinstance(value, str) and value:
-                    parts.append(f"maintenez avant la piste {self.rwy(value)}")
+                value_text = str(value or "").strip()
+                lahso = str(values.get("lahso_runway", "") or "").strip()
+                if value_text and (
+                        value_text.lower().startswith("taxiway ")
+                        or lahso.lower().startswith("taxiway ")
+                        or not re.fullmatch(r"\d{1,2}[LRCGW]?", value_text,
+                                            re.I)):
+                    taxiway = (value_text[len("taxiway "):]
+                               if value_text.lower().startswith("taxiway ")
+                               else value_text)
+                    if not taxiway and lahso.lower().startswith("taxiway "):
+                        taxiway = lahso[len("taxiway "):]
+                    if taxiway:
+                        parts.append(
+                            f"maintenez avant le taxiway {fr.taxiway(taxiway)}")
+                    else:
+                        parts.append("maintenez avant la piste")
+                elif value_text:
+                    parts.append(f"maintenez avant la piste {self.rwy(value_text)}")
                 else:
                     parts.append("maintenez avant la piste")
         if confirm:
@@ -1732,13 +1840,23 @@ class FrenchPhraseology:
         return _join(*parts) + "."
 
     def emergency_priority(self, aircraft: Aircraft, runway: str,
-                           heading: float = 0.0, equipment: bool = True) -> str:
+                           heading: float = 0.0, equipment: bool = True,
+                           nature: str = "") -> str:
         parts = [aircraft.spoken(True), "reçu", "vous avez la priorité"]
         if heading:
             parts.append(f"prenez le cap {self.hdg(heading)}")
         parts.append(f"prévoyez la piste {self.rwy(runway)}")
         if equipment:
             parts.append("les secours sont alertés")
+        if nature == "fire":
+            parts.append("indiquez si vous évacuerez sur la piste")
+        elif nature == "medical":
+            parts.append("une assistance médicale vous attendra à l'arrivée")
+        elif nature == "gear":
+            parts.append("nous voyons le train depuis la tour, "
+                         "souhaitez-vous une première approche")
+        elif nature == "fuel":
+            parts.append("aucun retard")
         return _join(*parts) + "."
 
     def emergency_cleared_to_land(self, aircraft: Aircraft, runway: str,

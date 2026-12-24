@@ -254,9 +254,13 @@ def test_weather_merge_and_fo_icing_mixture_guards():
     sim = Weather(wind_dir=180, wind_kt=5, visibility_sm=10.0, clouds=[], cb=False, present="")
     real = WeatherSample(Weather(clouds=[("OVC", 300)], cb=True, present="TSRA"), "metar", "TEST", "000000Z")
     merged = merge_weather(sim, real)
-    assert merged.weather.clouds == []
-    assert merged.weather.present == ""
-    assert merged.weather.cb is False
+    # The simulator ambient feed does not publish clouds/present/CB; its
+    # empty list is not a clear-sky report and must not erase the METAR's
+    # IFR ceiling, thunderstorm or observation time.
+    assert merged.weather.clouds == [("OVC", 300)]
+    assert merged.weather.present == "TSRA"
+    assert merged.weather.cb is True
+    assert merged.weather.observed_utc == "000000Z"
 
     # Engine mixture announcement happens once per climb; icing respects 60s cooldown + 2C deadband
     fo = AutonomousFlight.__new__(AutonomousFlight)

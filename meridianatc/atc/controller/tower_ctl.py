@@ -5,6 +5,7 @@ from ._shared import (
     Intent,
     Phase,
     Reply,
+    Weather,
     _airborne,
     decision,
     station_key,
@@ -82,7 +83,11 @@ class TowerControlMixin:
 
         if parsed.intent is Intent.CHECK_IN and session.phase.outbound:
             if not airborne:
-                return self._issue_takeoff(session, station, weather, p, parsed, state)
+                # A departure checking in on the ground is not asking for
+                # takeoff: the tower answers with the runway, wind and
+                # pressure and asks for the ready report.
+                return self._tower_ground_check_in(session, station, weather,
+                                                   p, state)
             # Already off the ground and still on the tower frequency: what
             # they need is the next controller, not a clearance to do the
             # thing they have already done.
@@ -108,6 +113,12 @@ class TowerControlMixin:
             if session.visual and airborne:
                 return self._work_the_circuit(session, station, weather, p,
                                               parsed, state)
+            if not airborne:
+                if session.phase in (Phase.LANDED, Phase.TAXI_IN):
+                    return self._tower_ground_check_in(session, station,
+                                                       weather, p, state)
+                return self._tower_ground_check_in(session, station, weather,
+                                                   p, state)
             return self._issue_landing(session, station, weather, p, parsed, state)
 
         if parsed.intent in (Intent.GOING_AROUND, Intent.MISSED_APPROACH):
@@ -121,11 +132,13 @@ class TowerControlMixin:
             # "Stopping" -- the word the tower is owed the moment the
             # roll is refused. The runway stays protected until the
             # aeroplane is off it, and the abort watch works it off once
-            # it has stopped; the call itself is answered with the roger
-            # a controller gives.
+            # it has stopped. Flag it so the watch starts even if the
+            # aeroplane never reached the rolling-speed threshold.
             decision("rejected_takeoff", airport=station.ident,
                      runway=session.departure_runway or None)
-            return Reply(p.roger(aircraft), station)
+            session.rejected_takeoff = True
+            session.tell_to_wait(hold=True)
+            return Reply(p.hold_position(aircraft), station)
 
         # A clearance asked of the tower: whoever delivers them here, or the
         # tower itself where nobody else does. It had no case at all, and the
@@ -173,6 +186,25 @@ class TowerControlMixin:
             return Reply("", station, silent=True)
 
         return self._not_understood(session, station, p, state, parsed=parsed)
+
+    def _tower_ground_check_in(self, session, station, weather, p,
+                               state) -> Reply:
+        """Answer a ground check-in with the field's runway and weather."""
+        aircraft = session.aircraft
+        airport = self.navdb.airport(station.ident)
+        weather = weather or Weather()
+        runway = (session.departure_runway
+                  or self._departure_runway(airport, weather))
+        session.departure_runway = runway
+        station_name = (self._station_name(station, p)
+                        if not session.established_with(station) else "")
+        text = p.tower_check_in(
+            aircraft, runway, weather, station=station_name,
+            abbreviated=session.established_with(station))
+        instruction = session.remember(Instruction(
+            "check_in_info", station_key(station), text, {},
+            readback_required=False))
+        return Reply(text, station, instruction=instruction)
 
     def _hand_off_departure(self, session, station, p) -> Reply:
         """Send an airborne aircraft on to whoever works departures."""

@@ -362,24 +362,35 @@ class SimLinkMixin:
             sim = attempt.result()
         except Exception:
             log.debug("simulator connection attempt failed", exc_info=True)
-            if not self._sim_waiting_said:
-                # Said here and not at start(): a connect attempt already in
-                # flight is not a missing simulator, only an unanswered one.
-                self._sim_waiting_said = True
-                self.emit(
-                    "info",
-                    "Simulator not detected. Waiting for it, and flying from "
-                    "the manually set aircraft state until it appears.",
-                    key="log.sim_waiting",
-                )
+            self._note_simulator_waiting()
             return
-        if self._adopt_simulator(sim):
-            self._sim_waiting_said = False
-            # A flight built around a typed departure field is not the flight
-            # the simulator is holding. Rebuild it from what is actually
-            # there, which is what stops the panel insisting on the old
-            # airport once the aeroplane is somewhere else.
-            self.begin_session()
+        # ``open_source`` normally reports "no simulator" by returning a
+        # ManualSource rather than raising. Treat that exactly like a failed
+        # attempt: say once that the simulator is not detected, leave the
+        # retry timer running, and never adopt the placeholder as the sim.
+        if not self._adopt_simulator(sim):
+            self._note_simulator_waiting()
+            return
+        self._sim_waiting_said = False
+        # A flight built around a typed departure field is not the flight
+        # the simulator is holding. Rebuild it from what is actually
+        # there, which is what stops the panel insisting on the old
+        # airport once the aeroplane is somewhere else.
+        self.begin_session()
+
+    def _note_simulator_waiting(self) -> None:
+        """Say once that no simulator has answered yet."""
+        if getattr(self, "_sim_waiting_said", False):
+            return
+        # Said here and not at start(): a connect attempt already in
+        # flight is not a missing simulator, only an unanswered one.
+        self._sim_waiting_said = True
+        self.emit(
+            "info",
+            "Simulator not detected. Waiting for it, and flying from "
+            "the manually set aircraft state until it appears.",
+            key="log.sim_waiting",
+        )
 
     # ------------------------------------------------------------------
 

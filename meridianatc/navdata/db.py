@@ -1647,6 +1647,8 @@ class NavDB:
                     he_heading=r["he_heading"] if r["he_heading"] is not None
                     else _heading_from_ident(r["he_ident"]),
                     le_elev_ft=r["le_elev"], he_elev_ft=r["he_elev"],
+                    le_displaced_ft=r["le_displaced"] or 0.0,
+                    he_displaced_ft=r["he_displaced"] or 0.0,
                 )
             )
         out.sort(key=lambda rw: -(rw.length_ft or 0))

@@ -29,6 +29,7 @@ minima.
 
 from __future__ import annotations
 
+import logging
 import math
 from dataclasses import dataclass
 
@@ -42,9 +43,12 @@ from .approaches import (
     MINIMA,
     RNAV_LINES,
     VISUAL,
+    cache_key,
     legacy_kind,
 )
 from .final import final_for
+
+log = logging.getLogger(__name__)
 
 # The approach kinds grouped by how they are flown. The catalogue's kinds
 # (approaches.KINDS) fold into these: a VOR/DME is a VOR flown with distance
@@ -306,7 +310,8 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     been computed; a session that never heard one (a flight begun inside
     the arrival, the catalogue switched off) gets the same answer asked for
     now, which is also what caches it for the radio work. A choice made for
-    a different field or a different landing runway is asked again.
+    a different field, landing runway or materially changed weather is asked
+    again.
     """
     destination = getattr(session, "destination", None)
     if destination is None and getattr(state, "has_position", False):
@@ -330,14 +335,29 @@ def resolve(session, brain, navdb, state) -> ApproachRecipe | None:
     if choice is not None:
         chosen_landing = getattr(choice, "circle_to", "") or \
             getattr(choice, "runway", "") or ""
+        # A visual choice from VMC must not survive the weather going below
+        # VFR: the weather is part of the key the controller cached under.
+    weather = None
+    weather_for = getattr(brain, "weather_for", None)
+    if callable(weather_for):
+        try:
+            weather = weather_for(ident)
+        except Exception:
+            log.debug("no weather for %s", ident, exc_info=True)
+            weather = None
     stale = choice is None or not key or key[0] != ident \
         or (chosen_landing and normalize_runway(chosen_landing)
             != normalize_runway(runway))
+    if not stale and weather is not None and key != cache_key(
+            ident, runway, getattr(session, "requested_approach", ""),
+            weather):
+        stale = True
     if stale:
-        choice = brain.approach_choice(session, destination, runway,
-                                       weather=None)
+        if brain is None:
+            return None
+        choice = brain.approach_choice(session, destination, runway, weather)
     approach = getattr(choice, "approach", None)
-    if approach is None:
+    if approach is None or not getattr(approach, "kind", ""):
         return None
 
     kind = getattr(approach, "kind", "") or ""

@@ -47,6 +47,12 @@ VATSIM_URL = "https://data.vatsim.net/v3/vatsim-data.json"
 IVAO_URL = "https://api.ivao.aero/v2/tracker/whazzup"
 
 TIMEOUT_S = 15.0
+#: A failed fetch is retried after this long, doubling per consecutive
+#: failure up to the cap -- the same discipline as the ADS-B sources. A
+#: hanging feed must not be serialised into a new timeout every situation
+#: tick just because no answer has ever landed.
+FAILURE_BACKOFF_S = 30.0
+FAILURE_BACKOFF_MAX_S = 600.0
 
 #: How close two frequencies have to be to be the same one. Both networks
 #: publish to the kilohertz; a 25 kHz radio and an 8.33 kHz one disagree in the
@@ -224,6 +230,8 @@ class OnlineNetwork:
         self._error = ""
         self._lock = threading.Lock()
         self._busy = False
+        self._failures = 0
+        self._attempted = False
 
     # ------------------------------------------------------------------
 
@@ -258,6 +266,13 @@ class OnlineNetwork:
 
     # ------------------------------------------------------------------
 
+    def _retry_interval(self) -> float:
+        """Seconds to wait after the last attempt started."""
+        if self._failures <= 0:
+            return self.refresh_s
+        return min(FAILURE_BACKOFF_MAX_S,
+                   FAILURE_BACKOFF_S * (2 ** min(self._failures - 1, 6)))
+
     def poll(self) -> None:
         """Refresh if the picture is stale. Returns at once either way."""
         if not self.enabled:
@@ -266,8 +281,14 @@ class OnlineNetwork:
         with self._lock:
             if self._busy:
                 return
-            if self._fetched_at and now - self._started < self.refresh_s:
+            # Base the retry window on when the last attempt *started*,
+            # whether or not it ever succeeded. A failed initial fetch leaves
+            # _fetched_at at zero, and keying the guard on that launched a
+            # fresh thread (and another full timeout) on every tick.
+            if (self._attempted
+                    and now - self._started < self._retry_interval()):
                 return
+            self._attempted = True
             self._started = now
             self._busy = True
         try:
@@ -295,20 +316,24 @@ class OnlineNetwork:
         except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
             with self._lock:
                 self._error = str(exc)
+                self._failures += 1
             log.debug("could not read %s", self.provider, exc_info=True)
             return
         except Exception as exc:            # a feed that changed shape
             with self._lock:
                 self._error = str(exc)
+                self._failures += 1
             log.debug("could not parse %s", self.provider, exc_info=True)
             return
         finally:
-            self._busy = False
+            with self._lock:
+                self._busy = False
 
         with self._lock:
             self._controllers = found
             self._fetched_at = time.monotonic()
             self._error = ""
+            self._failures = 0
 
     # ------------------------------------------------------------------
     # the questions the engine asks

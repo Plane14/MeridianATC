@@ -19,6 +19,8 @@ from ._shared import (
     LIFTOFF_AFTER_S,
     LIGHT_FOOTPRINT_M,
     LIGHT_PERFORMANCE,
+    SPEED_LIMIT_BELOW_FT,
+    SPEED_LIMIT_KT,
     TAXIING_KT,
     Flight,
     _turn_radius_nm,
@@ -145,8 +147,10 @@ class KinematicsMixin:
         if len(nav.points) > 1:
             flight.heading = bearing_deg(
                 flight.latitude, flight.longitude, *nav.points[1][:2])
-        flight.ground_speed_kt = ias_to_tas(
-            flight.performance.cruise_kt, flight.altitude_ft)
+        entry_ias = flight.performance.cruise_kt
+        if flight.altitude_ft < SPEED_LIMIT_BELOW_FT:
+            entry_ias = min(entry_ias, SPEED_LIMIT_KT)
+        flight.ground_speed_kt = ias_to_tas(entry_ias, flight.altitude_ft)
         flight.air_speed_kt = flight.ground_speed_kt
         flight.on_ground = False
         flight.procedure_nav = nav
@@ -183,6 +187,7 @@ class KinematicsMixin:
         surface = self._surface_ft(flight)
         performance = flight.performance
         phase = flight.phase
+        cleared_level = getattr(flight, "cleared_altitude_ft", None)
 
         if phase == "lineup":
             target.heading = heading
@@ -199,7 +204,8 @@ class KinematicsMixin:
                 target.accel_kt_s = performance.takeoff_kt_s
                 target.intent = "rolling"
             else:
-                target.altitude_ft = elevation + INITIAL_CLIMB_FT
+                target.altitude_ft = (cleared_level if cleared_level
+                                      else elevation + INITIAL_CLIMB_FT)
                 target.intent = "climbing out"
                 if flight.altitude_ft < surface + ACCELERATE_AT_FT:
                     # V2 plus a little to the acceleration height, nose high,
@@ -213,7 +219,8 @@ class KinematicsMixin:
             target.heading = heading
             target.speed_kt = ias_to_tas(performance.cruise_kt,
                                          flight.altitude_ft)
-            target.altitude_ft = elevation + CLIMB_TO_FT
+            target.altitude_ft = (cleared_level if cleared_level
+                                  else elevation + CLIMB_TO_FT)
             target.intent = "climbing out"
             if getattr(flight, "source", "") == "live":
                 # A live departure keeps climbing the way the real one
@@ -334,7 +341,11 @@ class KinematicsMixin:
         if flight.assigned_heading is not None:
             target.heading = flight.assigned_heading
             target.course = None
-        if flight.assigned_altitude_ft is not None:
+        if flight.assigned_altitude_ft is not None and not (
+                flight.on_ground and phase in ("lineup", "takeoff", "landed")):
+            # A cleared initial altitude is not a command to lift off the
+            # runway: while lined up or rolling the surface is still the
+            # target altitude.
             target.altitude_ft = flight.assigned_altitude_ft
         if (flight.assigned_speed_kt is not None and not target.hold
                 and not flight.on_ground):
@@ -355,6 +366,15 @@ class KinematicsMixin:
             if flight.on_ground:
                 target.accel_kt_s = max(target.accel_kt_s or 0.0,
                                         performance.takeoff_kt_s * 1.3)
+        # 14 CFR 91.117(a) / SERA.6001: below 10,000 ft the aircraft is
+        # held to 250 KIAS even when its type's terminal climb speed (the
+        # FL150 figure the performance table carries as "cruise") is higher.
+        altitude = float(getattr(flight, "altitude_ft", 0.0) or 0.0)
+        if (target.speed_kt is not None and not flight.on_ground
+                and altitude < SPEED_LIMIT_BELOW_FT):
+            target.speed_kt = min(
+                target.speed_kt,
+                ias_to_tas(SPEED_LIMIT_KT, altitude))
 
     def _next_procedure(self, flight: Flight) -> bool:
         """The cleared approach's own legs take over when the ones
@@ -729,6 +749,60 @@ class KinematicsMixin:
         return circuitry.runway_frame(flight.latitude, flight.longitude,
                                       end[0], end[1], runway_heading)
 
+    # How close to the extended centreline and runway heading an arrival
+    # has to be before its distance to run is measured along the runway
+    # axis. A STAR entry abeam the field, an offset approach leg or an
+    # off-axis inbound is still miles of flying away even when its along-axis
+    # projection is zero or positive; collapsing those to -along made the
+    # arrival look already on final and handed it to the tower/cleared it to
+    # land while still far out.
+    FINAL_AXIS_ACROSS_NM = 0.75
+    FINAL_AXIS_HEADING_DEG = 35.0
+
+    def _on_final_axis(self, flight: Flight, along: float, across: float,
+                       runway_heading: float) -> bool:
+        """Whether the aeroplane is established in the narrow final cone."""
+        if abs(across) > self.FINAL_AXIS_ACROSS_NM:
+            return False
+        phase = getattr(flight, "phase", "")
+        if along > 0.25 and phase not in ("final", "landed"):
+            return False
+        heading = float(getattr(flight, "heading", 0.0) or 0.0)
+        off = abs((heading - runway_heading + 540.0) % 360.0 - 180.0)
+        return off <= self.FINAL_AXIS_HEADING_DEG
+
+    def _arrival_distance_nm(self, flight: Flight, end) -> float:
+        """True distance still to run for an arrival off the final axis.
+
+        A STAR/approach navigator's remaining path is the honest distance
+        while one is being flown -- an entry abeam the field may be only a
+        few miles from the threshold in a straight line but still have most
+        of the arrival to fly. Without one, the great-circle distance to the
+        threshold is the safe fallback.
+        """
+        nav = getattr(flight, "procedure_nav", None)
+        if nav is not None:
+            path = getattr(nav, "_bare", None) or getattr(nav, "points", None)
+            if path:
+                try:
+                    from ..auto_nav import path_steering
+
+                    steer = path_steering(flight.latitude, flight.longitude,
+                                          path)
+                    if steer is not None:
+                        remaining = max(
+                            0.0, float(steer.get("remaining_m") or 0.0)
+                            / 1852.0)
+                        last = path[-1]
+                        remaining += haversine_nm(
+                            last[0], last[1], end[0], end[1])
+                        if remaining > 0.0:
+                            return remaining
+                except Exception:
+                    pass
+        return haversine_nm(flight.latitude, flight.longitude,
+                            end[0], end[1])
+
     def _after_flying(self, flight: Flight) -> None:
         """Read back off the aeroplane whatever the rest of the module asks it.
 
@@ -739,8 +813,14 @@ class KinematicsMixin:
         end = self._threshold(flight.runway)
         if end is None:
             return
-        along, _across = self._runway_frame(flight, end[2])
-        if flight.arriving or flight.phase in _CIRCUIT_PHASES:
+        along, across = self._runway_frame(flight, end[2])
+        if flight.arriving:
+            if (flight.phase in ("inbound", "final", "landed")
+                    and self._on_final_axis(flight, along, across, end[2])):
+                flight.distance_nm = max(0.0, -along)
+            else:
+                flight.distance_nm = self._arrival_distance_nm(flight, end)
+        elif flight.phase in _CIRCUIT_PHASES:
             flight.distance_nm = max(0.0, -along)
         elif getattr(flight, "live_airborne", False):
             # Keeping its own course rather than the runway's axis:

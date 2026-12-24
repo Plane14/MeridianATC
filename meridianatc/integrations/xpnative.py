@@ -32,11 +32,12 @@ _POSITION = "sim/multiplayer/position"
 
 # ICAO type designators that are rotorcraft: the pilots for these get the
 # rotor law, and the plugin maps them onto the S-76/R22 default models.
+# EVOT is Lancair's fixed-wing turboprop Evolution, not a helicopter.
 HELICOPTER_TYPES = frozenset({
     "R22", "R44", "R66", "S76", "B407", "B429", "B06", "B412",
     "AS50", "AS55", "AS32", "EC30", "EC35", "EC45", "A109", "A139",
     "MD52", "MD60", "UH1", "H500", "H160", "H145", "H47", "H53", "H64",
-    "EVOT", "ALIA", "V22",
+    "ALIA", "V22",
 })
 
 # Rotorcraft types whose gear is wheels rather than skids. Everything

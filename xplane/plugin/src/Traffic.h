@@ -21,12 +21,14 @@ inline double Wrap(double angle) { return angle - 360.0 * std::floor(angle / 360
 inline double Delta(double from, double to) { return Wrap(to - from + 180.0) - 180.0; }
 
 struct AircraftState {
-    std::string id, type, op, livery, reg, squawk;
+    std::string id, type, op, livery, reg, squawk, phase;
     double lat = 0, lon = 0, alt = 0, hdg = 0, pitch = 0, roll = 0, gs = 0, vs = 0;
     double track = 0;
     bool hasTrack = false;
     double gear = 1, flaps = 0, spoilers = -1;
     bool ground = false, taxi = false, land = false, beacon = true, strobe = false, nav = true;
+    bool rollout = false, hasRollout = false;
+    bool reversers = false, hasReversers = false;
 };
 
 struct RotationRates {
@@ -462,8 +464,17 @@ inline Packet Parse(const std::string& wire, bool reassembled = false) {
         s.pitch = Number(a, "pitch", -90, 90); s.roll = Number(a, "roll", -180, 180);
         s.gs = Number(a, "gs_kt", 0, 2000); s.vs = Number(a, "vs_fpm", -30000, 30000);
         s.ground = a.at("gnd").get<bool>();
+        if (a.contains("phase")) s.phase = Text(a, "phase", 24);
         s.gear = Number(a, "gear", 0, 1); s.flaps = Number(a, "flaps", 0, 1);
         if (a.contains("spoilers")) s.spoilers = Number(a, "spoilers", 0, 1);
+        if (a.contains("rollout")) {
+            s.rollout = Light(a, "rollout");
+            s.hasRollout = true;
+        }
+        if (a.contains("reversers")) {
+            s.reversers = Light(a, "reversers");
+            s.hasReversers = true;
+        }
         const auto& lights = a.at("lights");
         s.taxi = Light(lights, "taxi"); s.land = Light(lights, "land");
         s.beacon = Light(lights, "bcn"); s.strobe = Light(lights, "strb"); s.nav = Light(lights, "nav");

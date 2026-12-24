@@ -146,6 +146,17 @@ def readback(instruction: Instruction, aircraft: Aircraft,
         if kind == "go_around":
             return speech.going_around(
                 aircraft, float(values.get("altitude_ft", 0) or 0))
+        circle = ""
+        approach_runway = str(values.get("approach_runway")
+                              or values.get("runway", ""))
+        if values.get("circle_to"):
+            if values.get("approach_runway"):
+                circle = phraseology.circle_clause(str(values["circle_to"]))
+            else:
+                # Circling-only procedure: the cleared phrase has no approach
+                # runway, and the circle clause names the landing runway once.
+                circle = phraseology.circle_clause(str(values["circle_to"]))
+                approach_runway = ""
         if kind in ("approach_clearance", "visual_approach") \
                 and "heading" in values:
             # A vector carrying the clearance (atc/vectors.py): both are owed.
@@ -154,17 +165,19 @@ def readback(instruction: Instruction, aircraft: Aircraft,
                 aircraft, float(values["heading"]),
                 phraseology.approach_name("VISUAL") if visual
                 else _approach_named(instruction.text),
-                str(values.get("runway", "")),
-                0.0 if visual else float(values.get("altitude_ft", 0) or 0))
+                approach_runway,
+                0.0 if visual else float(values.get("altitude_ft", 0) or 0),
+                circle=circle)
         if kind == "approach_clearance":
             # Not the hold-short frame the runway-only fallback gives, which
             # read "hold short runway two two" back to an approach clearance
             # and set off a loop of corrections.
             return speech.approach(
                 aircraft, _approach_named(instruction.text),
-                str(values.get("runway", "")),
+                approach_runway,
                 float(values.get("altitude_ft", 0) or 0),
-                float(values.get("altimeter", 0) or 0))
+                float(values.get("altimeter", 0) or 0),
+                circle=circle)
         if kind in ("ifr_clearance", "ifr_popup"):
             return speech.clearance(
                 aircraft,

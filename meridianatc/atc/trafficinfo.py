@@ -222,8 +222,12 @@ def closest_approach(own_lat: float, own_lon: float, own_alt_ft: float,
     ahead, real tracks change little enough that the flat answer is the
     honest one.
 
-    ``seconds_to_it`` of zero means the closest point is now or behind:
-    the pair is already opening, whatever the distance reads.
+    ``seconds_to_it`` is negative when the closest point is behind them
+    (they are already opening), zero when the closest point is now or the
+    relative motion is stationary, and positive for a future CPA up to
+    ``horizon_s``. In the first two cases the miss and vertical figures are
+    the current separations, so a caller can preserve an already-close
+    conflict without mistaking an opening pair far apart for one.
     """
     distance = haversine_nm(own_lat, own_lon, lat, lon)
     bearing = bearing_deg(own_lat, own_lon, lat, lon)
@@ -240,10 +244,12 @@ def closest_approach(own_lat: float, own_lon: float, own_alt_ft: float,
         # Stationary relative motion: the distance is what it is.
         t = 0.0
     else:
-        t = max(0.0, min(horizon_s, -(rx * vx + ry * vy) / speed2))
-    miss = math.hypot(rx + vx * t, ry + vy * t)
-    vertical = abs((alt_ft + vs_fpm * t / 60.0)
-                   - (own_alt_ft + own_vs_fpm * t / 60.0))
+        raw = -(rx * vx + ry * vy) / speed2
+        t = raw if raw <= 0.0 else min(horizon_s, raw)
+    at = max(0.0, t)
+    miss = math.hypot(rx + vx * at, ry + vy * at)
+    vertical = abs((alt_ft + vs_fpm * at / 60.0)
+                   - (own_alt_ft + own_vs_fpm * at / 60.0))
     return miss, t, vertical
 
 

@@ -306,6 +306,19 @@ class WeatherOpsMixin:
         self._emit("info", "In cloud on a VFR leg: picking up IFR",
                    "autonomous.weather.ifr_pickup")
 
+    # The phases that are still at the departure field before the takeoff
+    # the density-altitude numbers belong to. Arrival taxi-in and landing
+    # are excluded: the takeoff warning has no business there.
+    PRE_DEPARTURE_PHASES = (
+        AutonomousPhase.INIT,
+        AutonomousPhase.PREFLIGHT,
+        AutonomousPhase.REQUEST_CLEARANCE,
+        AutonomousPhase.PUSHBACK,
+        AutonomousPhase.TAXI_OUT,
+        AutonomousPhase.HOLDING_SHORT,
+        AutonomousPhase.LINE_UP,
+    )
+
     def _watch_density_altitude(self, state) -> None:
         """The hot-and-high briefing, before the takeoff it matters to.
 
@@ -316,11 +329,24 @@ class WeatherOpsMixin:
         crew that rotates into a longer takeoff than they briefed. Said
         once, on the ground, where the numbers still come cheap.
         """
+        phase = getattr(self.state, "phase", None)
         if getattr(self.state, "density_alt_said", False) \
-                or not state.on_ground:
+                or not state.on_ground \
+                or phase not in self.PRE_DEPARTURE_PHASES:
             return
-        elev = self._field_elevation(state)
-        density_alt = self._density_altitude(state)
+        airport = getattr(getattr(self, "session", None), "departure", None)
+        elev_raw = (getattr(airport, "elev_ft", None)
+                    if airport is not None else None)
+        if elev_raw is None:
+            getter = getattr(self, "_get_current_airport", None)
+            if callable(getter):
+                with contextlib.suppress(Exception):
+                    airport = getter()
+                    elev_raw = getattr(airport, "elev_ft", None)
+        # The field the aeroplane is taking off from, not the
+        # destination the session happens to prefer in _field_elevation.
+        elev = float(elev_raw) if elev_raw is not None else 0.0
+        density_alt = self._density_altitude(state, elev)
         if density_alt is None:
             return
         oat_raw = getattr(state, "ambient_temperature_c", None)
@@ -334,7 +360,7 @@ class WeatherOpsMixin:
             f"{elev:,.0f} ft, {oat:.0f} C): expect a longer takeoff",
             "autonomous.weather.density")
 
-    def _density_altitude(self, state):
+    def _density_altitude(self, state, elev_ft: float | None = None):
         """Density altitude in feet (including sea-level and below-sea-level fields)."""
         if state is None:
             return None
@@ -342,7 +368,8 @@ class WeatherOpsMixin:
         da = density_altitude_ft(state)
         if da is not None:
             return da
-        elev = self._field_elevation(state)
+        elev = (float(elev_ft) if elev_ft is not None
+                else self._field_elevation(state))
         oat_raw = getattr(state, "ambient_temperature_c", None)
         oat = 15.0 if oat_raw is None else float(oat_raw)
         isa = 15.0 - 2.0 * (elev / 1000.0)
@@ -819,6 +846,9 @@ class WeatherOpsMixin:
         """The approach speed as a crew would fly it: the figure, plus
         half the gust, capped -- the additive a gusty day asks for, so
         the speed that is flown covers the speed that gusts."""
+        refresh = getattr(self, "_refresh_speeds", None)
+        if callable(refresh) and state is not None:
+            refresh(state)
         base = (self.state.vapp_kt
                 or self.performance.approach_kt
                 or (self.performance.touchdown_kt + 5.0
@@ -832,11 +862,23 @@ class WeatherOpsMixin:
             return base
         return base + max(0.0, min((gust - steady) * 0.5, 15.0))
 
-    def _route_diversion(self) -> None:
+    def _route_diversion(self, state=None) -> None:
         """The destination changed under the flight: the plan filed again
         direct, the old field's procedures dropped, and the approach
         machinery reset so the new field is worked out fresh rather
         than on the old one's numbers."""
+        phase = self.state.phase
+        sub = getattr(self.state, "sub", "") or ""
+        if state is None:
+            state = getattr(self, "_last_state", None)
+        on_ground = (bool(getattr(state, "on_ground", False))
+                     if state is not None else False)
+        committed_landing = (
+            phase == AutonomousPhase.LANDING
+            and (on_ground or sub == "rollout"
+                 or float(getattr(self.state, "touchdown_at", 0.0)
+                          or 0.0) > 0.0)
+        )
         self.session.sid = ""
         self.session.descend_via = ""
         self.session.star_join = ""
@@ -892,7 +934,8 @@ class WeatherOpsMixin:
         session.assigned_altitude_ft = 0.0
         session.cleared_landing = False
         clear_going_around(session)
-        session.arrival_runway = ""
+        if not committed_landing:
+            session.arrival_runway = ""
         # The tower's orbit was spacing at the old field: the emergency
         # arrival at the new one does not resume it, at the height it
         # began or the turn it had left. The direct to a fix on the old
@@ -912,11 +955,17 @@ class WeatherOpsMixin:
         # old airport's downwind point.
         self._rejoin_path = None
         self._crab_deg = 0.0
-        if self.state.phase in (AutonomousPhase.CLIMB,
-                                AutonomousPhase.CRUISE,
-                                AutonomousPhase.DESCENT,
-                                AutonomousPhase.APPROACH):
+        if phase in (AutonomousPhase.CLIMB,
+                     AutonomousPhase.CRUISE,
+                     AutonomousPhase.DESCENT,
+                     AutonomousPhase.APPROACH) or (
+                phase == AutonomousPhase.LANDING and not committed_landing):
             self.state.runway_heading = 0.0
+            self.state.runway_lat = 0.0
+            self.state.runway_lon = 0.0
+            self.state.runway_length_ft = 0.0
+            self.state.runway_width_ft = 0.0
+            self.state.runway_key = ()
             self.state.aligned = False
             self.state.stabilized = False
             self.state.configured = ""
@@ -932,6 +981,9 @@ class WeatherOpsMixin:
             self.state.tod_nm = 0.0
             self.state.weather_gas = 0
             self.state.weather_ga_active = False
+            self.state.missed_nav = None
+            self.state.missed_circle_target = None
+            self.state.speed_plan_anchor_kt = 0.0
             # The old field's approach scars are done with too: its
             # go-around count, its flare clock, its gear-up call and the
             # missed-approach height the throttle gate still reads. A
@@ -939,6 +991,8 @@ class WeatherOpsMixin:
             # it sinks under sixty feet.
             self.state.go_arounds = 0
             self.state.flare_at = 0.0
+            self.state.touchdown_at = 0.0
+            self.state.rollout_at = 0.0
             self.state.missed_alt_ft = 0.0
             self.state.gear_ga_done = False
             self.state.gear_up_said = False
@@ -1233,5 +1287,5 @@ class WeatherOpsMixin:
                     f"diverting to {dest.ident}, weather below minima")
         self.session.destination = dest
         self.state.weather_gas = 0
-        self._route_diversion()
+        self._route_diversion(state)
 

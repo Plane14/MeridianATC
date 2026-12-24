@@ -34,7 +34,7 @@ the fields a row actually states.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields
 
 from . import flying as fly
 from .flying import Performance
@@ -207,6 +207,22 @@ def _takeoff_accel_kt_s(perf: TypePerf) -> float:
     return a_ms2 / 0.514444
 
 
+@dataclass(frozen=True)
+class TrafficPerformance(Performance):
+    """The class profile plus the per-type figures the terminal model uses.
+
+    ``approach_ias_kt`` is the type's published approach IAS -- the speed a
+    fixed-wing arrives at from the terminal area (250 kt or less below ten
+    thousand). ``approach_kt`` remains the final/threshold speed: for a
+    fixed-wing that is Vat, for a rotorcraft its approach IAS. ``arrival_kt``
+    is the far-out arrival schedule figure, kept separate from ``cruise_kt``
+    so the enroute/terminal climb speed is not mistaken for an approach IAS.
+    """
+
+    approach_ias_kt: float = 0.0
+    arrival_kt: float = 0.0
+
+
 def traffic_performance(type_code: str, light: bool = False) -> Performance:
     """How this type flies, for the invented traffic.
 
@@ -216,10 +232,12 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
     know is exactly what it was before.
     """
     base = fly.performance_for(type_code, light=light)
-    perf = TABLE.get((type_code or "").strip().upper())
+    code = (type_code or "").strip().upper()
+    perf = TABLE.get(code)
     if perf is None:
         return base
 
+    rotors = code in HELI_TYPES
     more: dict[str, float] = {}
     if perf.climb_roc_fpm > 0:
         more["climb_fpm"] = perf.climb_roc_fpm
@@ -231,7 +249,7 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
         # cruise TAS would have it racing at flight level, which is not what
         # this number is for.
         more["cruise_kt"] = perf.climb150_ias_kt
-    elif (type_code or "").upper() in HELI_TYPES and perf.cruise_tas_kt > 0:
+    elif rotors and perf.cruise_tas_kt > 0:
         # A rotorcraft has no FL150 leg to read; its cruise TAS is the
         # figure, and the class fallback would leave it at jet speed.
         more["cruise_kt"] = perf.cruise_tas_kt
@@ -240,7 +258,7 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
     # Final-approach speed: the landing Vat for a fixed-wing, the approach
     # IAS for a rotorcraft whose Vat is a near-zero figure.
     approach = perf.approach_ias_kt if perf.db and \
-        (type_code or "").upper() in HELI_TYPES else perf.vat_kt
+        rotors else perf.vat_kt
     if approach <= 0:
         approach = perf.approach_ias_kt
     if approach > 0:
@@ -254,7 +272,24 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
         more["ceiling_ft"] = perf.ceiling_ft
     if perf.cruise_ft > 0:
         more["cruise_ft"] = perf.cruise_ft
-    return replace(base, **more) if more else base
+
+    # Keep the arrival IAS separate from the FL150 climb/cruise figure. A
+    # fixed-wing's terminal arrival is its approach IAS (capped at the
+    # 250 kt below 10,000 ft limit); a rotorcraft historically arrives at
+    # its cruise figure and slows to its approach IAS on final.
+    approach_ias = perf.approach_ias_kt if perf.approach_ias_kt > 0 else 0.0
+    if rotors:
+        arrival = more.get("cruise_kt", base.cruise_kt)
+    elif approach_ias > 0:
+        arrival = min(250.0, approach_ias)
+    else:
+        arrival = min(250.0, more.get("cruise_kt", base.cruise_kt))
+
+    values = {item.name: getattr(base, item.name)
+              for item in fields(Performance)}
+    values.update(more)
+    return TrafficPerformance(**values, approach_ias_kt=approach_ias,
+                              arrival_kt=arrival)
 
 
 def range_for(type_code: str, light: bool = False) -> float:
@@ -328,6 +363,6 @@ def clamp_cruise_altitude(requested_ft: float, type_code: str = "",
     return max(3000.0, round(level / 1000.0) * 1000.0)
 
 
-__all__ = ["HELI_TYPES", "TABLE", "TypePerf", "ceiling_for",
-           "clamp_cruise_altitude", "range_for",
+__all__ = ["HELI_TYPES", "TABLE", "TrafficPerformance", "TypePerf",
+           "ceiling_for", "clamp_cruise_altitude", "range_for",
            "traffic_performance", "type_perf"]

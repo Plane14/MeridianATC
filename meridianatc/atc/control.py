@@ -94,9 +94,23 @@ class Pid:
                rate: float | None = None,
                effort: float = 1.0) -> float:
         t = self.terms
+        previous = self._out if self._out is not None else 0.0
+        # Non-finite inputs are a bad sample, not a control demand: reject
+        # them before touching the integrator, derivative filter, or any
+        # history, so one NaN cannot poison every output after it.
+        if not math.isfinite(error) \
+                or (measurement is not None
+                    and not math.isfinite(measurement)) \
+                or (rate is not None and not math.isfinite(rate)) \
+                or (dt is not None and not math.isfinite(dt)):
+            return previous
         now = self._clock()
+        if not math.isfinite(now):
+            return previous
         if dt is None:
             dt = 0.0 if self._prev_t is None else now - self._prev_t
+        if not math.isfinite(dt):
+            return previous
         self._prev_t = now
         fresh = 0.0 < dt <= self.DT_MAX
         if dt > self.DT_MAX:
@@ -160,9 +174,6 @@ class Pid:
         if measurement is not None:
             self._prev_measure = measurement
 
-        if not math.isfinite(error) or (
-                measurement is not None and not math.isfinite(measurement)):
-            return self._out if self._out is not None else 0.0
         # Output clamp, then the slew limit: keep slew active even on resume.
         raw_clamped = max(t.low, min(t.high, out))
         out = raw_clamped

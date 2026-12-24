@@ -380,7 +380,9 @@ class GroundControlMixin:
             session.crossing_granted = ""
 
         altimeter = (
-            weather.altimeter_inhg if p.dialect == "faa" else weather.qnh_hpa
+            p.pressure_value(weather) if hasattr(p, "pressure_value")
+            else (weather.altimeter_inhg if p.dialect == "faa"
+                  else weather.qnh_hpa)
         )
         said = say_words(station.ident, route)
         said_altimeter = (0.0 if getattr(session, "altimeter_issued", False)

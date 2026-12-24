@@ -73,6 +73,11 @@ def aircraft_packet(position):
         raise ValueError("invalid squawk")
     heading = _number(motion.get("heading", p["heading"]), -1e9, 1e9) % 360
     track = _number(motion.get("track", p.get("track", heading)), -1e9, 1e9) % 360
+    vs = _number(motion.get("vs", p.get("vertical_rate_fpm", 0)), -30000, 30000)
+    # Landing rollout only -- a departing roll is still accelerating at
+    # takeoff thrust with the boards stowed and no reverser. The phase is
+    # sent so the renderer can tell the two apart.
+    rollout = bool(ground and phase == "landed" and speed > 45.0 and vs <= 100.0)
     packet = {
         "id": _text(p["callsign"], 64, True), "type": _text(p.get("type") or "C172", 4, True),
         "op": _text(p.get("operator"), 3), "livery": _text(p.get("livery"), 128),
@@ -83,9 +88,13 @@ def aircraft_packet(position):
         "pitch": _number(p.get("pitch", motion.get("pitch", 0)), -90, 90),
         "roll": _number(p.get("roll", motion.get("roll", 0)), -180, 180),
         "gs_kt": speed,
-        "vs_fpm": _number(motion.get("vs", p.get("vertical_rate_fpm", 0)), -30000, 30000),
+        "vs_fpm": vs,
         "gnd": ground, "gear": _number(p.get("gear", float(gear)), 0, 1),
         "flaps": _number(p.get("flaps", flaps), 0, 1), "lights": lights, "squawk": squawk,
+        "phase": _text(phase, 24),
+        "rollout": rollout,
+        "spoilers": 1.0 if rollout else 0.0,
+        "reversers": rollout,
     }
     if abs((track - heading + 180.0) % 360.0 - 180.0) > 0.5:
         packet["trk"] = track

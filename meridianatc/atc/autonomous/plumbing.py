@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     _SUB_RESETS,
     FlightDirector,
@@ -203,21 +205,62 @@ class PlumbingMixin:
             pids[channel] = pid
         return pid
 
+    def _stated_speeds(self):
+        """The V-speeds the pilot stated for this flight, or None."""
+        stated = getattr(getattr(self, "crew", None), "_stated", None)
+        if stated is None:
+            return None
+        values = {}
+        for name in ("v1", "vr", "v2", "vapp"):
+            raw = getattr(stated, name, None)
+            if raw is None:
+                continue
+            if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+                return None
+            value = float(raw)
+            if not math.isfinite(value) or value <= 0.0:
+                continue
+            values[name] = value
+        return vspeeds.Stated(**values) if values else None
+
+    def _refresh_speeds(self, state=None) -> None:
+        """Recompute the cached V-speeds when the pilot stated new ones.
+
+        A no-op until the takeoff has resolved the flight's speeds, or
+        when the crew have no stated speeds to contribute -- so the
+        manual figures a test or panel may have placed on the state are
+        left alone.
+        """
+        if not getattr(self, "_speeds_computed", False) \
+                and self._stated_speeds() is None:
+            return
+        try:
+            self._compute_speeds(state)
+        except Exception:
+            return
+
     def _compute_speeds(self, state=None) -> vspeeds.Speeds:
         """This leg's V-speeds, once: the model's own where it declares
-        them, the table where it does not."""
+        them, the table where it does not, and the pilot's stated
+        figures over either where they gave them."""
         code = self._type_code_now()
+        stated = self._stated_speeds()
+        stated_key = (None if stated is None else
+                      (stated.v1, stated.vr, stated.v2, stated.vapp))
         # As with ``performance``: an unstamped figure is trusted, only a
-        # figure computed under another code is a wrong-aeroplane cache.
-        speeds_stale = getattr(self, "_speeds_computed", False) \
-            and getattr(self, "_speeds_code", None) != code
+        # figure computed under another code or from different stated
+        # speeds is a stale cache.
+        speeds_stale = (
+            getattr(self, "_speeds_computed", False)
+            and (getattr(self, "_speeds_code", None) != code
+                 or getattr(self, "_speeds_stated", None) != stated_key))
         if getattr(self, "_speeds", None) is not None and not speeds_stale:
             return self._speeds
         if state is None:
             state = self.get_state()
         cls = getattr(self, "_aircraft_class", "") or "airliner"
         self._speeds = vspeeds.speeds_for(
-            code, cls,
+            code, cls, stated=stated,
             min_rotation_kt=float(getattr(state, "min_rotation_kt", 0.0) or 0.0),
             design_takeoff_kt=float(getattr(state, "design_takeoff_kt", 0.0)
                                     or 0.0))
@@ -242,6 +285,7 @@ class PlumbingMixin:
             s.vapp_kt = vs0 * 1.3
         s.climb_kt = self.performance.climb_kt
         self._speeds_code = code
+        self._speeds_stated = stated_key
         self._speeds_computed = True
         return self._speeds
 

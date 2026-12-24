@@ -332,9 +332,13 @@ class SimFacilities:
             if complete:
                 self._cache[icao] = found
                 self._retry_at.pop(icao, None)
-            else:
-                self._retry_at[icao] = time.monotonic() + 30.0
-            return found
+                return found
+            # A timeout/disconnect/exception leaves only a prefix of the
+            # airport's frequencies. Returning that subset made the caller
+            # replace the complete published list with it (and archive the
+            # rest); incomplete answers are no answer.
+            self._retry_at[icao] = time.monotonic() + 30.0
+            return []
 
     def _ask(self, icao: str) -> tuple[list[Frequency], bool]:
         dll, handle = self._dll, self._handle

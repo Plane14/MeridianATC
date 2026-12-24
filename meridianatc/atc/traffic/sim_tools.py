@@ -315,6 +315,16 @@ class SimToolsMixin:
         written, type_code, operator = made
         if self.force_types:
             type_code = self.random.choice(self.force_types)
+        airframe_kind = livemod.type_kind(type_code)
+        if (airframe_kind == "rotorcraft" and arriving
+                and not self.force_types):
+            # A rotorcraft arrival has no fixed-wing circuit to join in the
+            # current movement model; keep arrivals to fixed-wing types and
+            # let rotorcraft appear as airfield departures and parked traffic
+            # (and in the ambient transits, which fly their own leg).
+            type_code = self.random.choice(
+                fleets.SINGLES + fleets.EUROPE_SINGLES + fleets.TWINS)
+            airframe_kind = livemod.type_kind(type_code)
 
         language = (operator.speaks_at(self.field.ident) if operator
                     else _local_or_english(self.field.ident))
@@ -345,7 +355,8 @@ class SimToolsMixin:
             origin=self._elsewhere(),
             phase="inbound" if arriving else "clearance",
             next_at=now + self.random.uniform(2.0, 12.0),
-            ifr=airline_field,
+            ifr=(airline_field and airframe_kind in
+                 ("fixed_wing", "powered_lift", "")),
             wind_deg=self.field.weather.wind_dir
             if self.field.weather else 0.0,
             wind_kt=self.field.weather.wind_kt
@@ -356,6 +367,7 @@ class SimToolsMixin:
                       and operator.fleet == livemod.FREIGHT
                       else livemod.AIRLINE if airline_field else livemod.GA),
         )
+        flight.airframe_kind = airframe_kind
         if arriving and flight.ifr                 and self.random.random() < self.EMERGENCY_RATE:
             # Inbound with something wrong: the emergency code on the box
             # and the field working it to the ground ahead of the queue.
@@ -384,7 +396,8 @@ class SimToolsMixin:
             # the clouds at all.
             kind = self.field.kind
             share = kind.circuit_share if kind is not None else CIRCUIT_SHARE
-            flight.pattern_work = (type_code not in fleets.BUSINESS
+            flight.pattern_work = (airframe_kind in ("fixed_wing", "")
+                                   and type_code not in fleets.BUSINESS
                                    and self._vmc()
                                    and self.random.random() < share)
             # And it comes from, or goes to, a field near this one, not Nice.

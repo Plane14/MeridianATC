@@ -25,7 +25,7 @@ import re
 import threading
 import time
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import Protocol
 
 from .capabilities import capabilities as sim_capabilities
@@ -1697,10 +1697,17 @@ class SimConnectSource:
     def _get(self, name: str):
         if self._requests is None or name in self._missing:
             return None
-        if name in self._batch_set and time.monotonic() >= getattr(self, "_batch_retry_at", 0.0):
-            # The batched read's last answer; bypassed during backoff so
-            # stalled batches fall back cleanly to individual requests.
-            return self._batch_raw.get(name)
+        if name in self._batch_set:
+            raw = getattr(self, "_batch_raw", {}) or {}
+            if name in raw or time.monotonic() >= getattr(self, "_batch_retry_at", 0.0):
+                # The batched read's last answer. During a stalled batch's
+                # backoff the last good value is still non-blocking and far
+                # better than one timeout per variable on the telemetry lane.
+                return raw.get(name)
+            # No cached batch value yet while the batch is backing off: fall
+            # back to individual requests only within a small per-read budget.
+            if not self._take_fallback_budget():
+                return None
         try:
             return self._requests.get(name)
         except Exception as exc:
@@ -1709,6 +1716,25 @@ class SimConnectSource:
             self._missing.add(name)
             log.debug("simvar %s unavailable: %s", name, exc)
             return None
+
+    # How much per-variable blocking fallback a single read may spend while
+    # the batched definition is stalled. The wrapper waits up to its full
+    # request timeout per variable; letting every fast and slow name fall
+    # back in one pass used to stall telemetry for seconds.
+    BATCH_FALLBACK_PER_READ = 2
+    BATCH_FALLBACK_MAX_S = 0.25
+
+    def _take_fallback_budget(self) -> bool:
+        limit = getattr(self, "_fallback_limit", None)
+        if limit is None:
+            return True
+        if getattr(self, "_fallback_calls", 0) >= limit:
+            return False
+        if time.monotonic() > getattr(self, "_fallback_deadline",
+                                       float("inf")):
+            return False
+        self._fallback_calls = getattr(self, "_fallback_calls", 0) + 1
+        return True
 
     def _get_live(self, name: str):
         """One variable asked for now, skipping the batched read's cache.
@@ -1728,10 +1754,10 @@ class SimConnectSource:
             log.debug("simvar %s unavailable: %s", name, exc)
             return None
 
-    # How many of the slowly-changing variables are refreshed per read. Four
-    # covers the whole set in six passes, which at a quarter-second interval
-    # is a second and a half -- well inside the time it takes a parking brake
-    # or an aircraft title to matter.
+    # How many per-request (non-batched) slow variables are refreshed per
+    # read. Numeric slow variables come from the batch reply and are applied
+    # whole every read; this rotation is only for the few strings and refused
+    # names that have no batched datum.
     SLOW_PER_READ = 4
 
     def read(self) -> AircraftState:
@@ -1739,6 +1765,9 @@ class SimConnectSource:
             return AircraftState(connected=False, source="simconnect")
 
         now_batch = time.monotonic()
+        self._fallback_limit = self.BATCH_FALLBACK_PER_READ
+        self._fallback_deadline = now_batch + self.BATCH_FALLBACK_MAX_S
+        self._fallback_calls = 0
         if self._batch_names and now_batch >= self._batch_retry_at:
             self._batch_read()
             if self._batch_fails >= self.BATCH_FAILURES:
@@ -1747,7 +1776,8 @@ class SimConnectSource:
                 self._batch_retry_at = now_batch + self._batch_backoff_s
                 self._batch_backoff_s = min(30.0, self._batch_backoff_s * 2.0)
                 self._batch_fails = 0
-                self._batch_raw = {}
+                # Keep the last good _batch_raw: dropping it is what made the
+                # whole fast tier pay a blocking timeout per variable.
         fresh = 0
         for name, attribute, kind in self._fast:
             if self._fetch(name, attribute, kind):
@@ -1779,19 +1809,34 @@ class SimConnectSource:
                 for name, attribute, kind in self._slow:
                     self._fetch(name, attribute, kind)
                 self._full_sweep = False
-            elif self._slow:
-                now_slow = time.monotonic()
-                for _ in range(min(self.SLOW_PER_READ, len(self._slow))):
-                    name, attribute, kind = self._slow[self._next_slow]
-                    self._next_slow = (self._next_slow + 1) % len(self._slow)
-                    if kind == "text" and attribute in self._values:
-                        last = self._text_refreshed_at.get(name, 0.0)
-                        if now_slow - last < 10.0:
-                            continue
-                        self._text_refreshed_at[name] = now_slow
-                    elif kind == "text":
-                        self._text_refreshed_at[name] = now_slow
-                    self._fetch(name, attribute, kind)
+            else:
+                # Every numeric slow variable rides the batched reply already
+                # in hand; apply the whole slow table from it each read with
+                # no extra I/O so switches/lights/fuel/weather are never
+                # 10-15 s stale. Only strings and refused names fall back to
+                # the per-request rotation.
+                for name, attribute, kind in self._slow:
+                    if name in self._batch_set:
+                        self._fetch(name, attribute, kind)
+                manual = [row for row in self._slow
+                          if row[0] not in self._batch_set]
+                if manual:
+                    now_slow = time.monotonic()
+                    if self._next_slow >= len(manual):
+                        self._next_slow = 0
+                    for _ in range(min(self.SLOW_PER_READ, len(manual))):
+                        (name, attribute,
+                         kind) = manual[self._next_slow]
+                        self._next_slow = (self._next_slow + 1) % len(manual)
+                        if kind == "text" and attribute in self._values:
+                            last = self._text_refreshed_at.get(name, 0.0)
+                            if now_slow - last < 10.0:
+                                continue
+                            self._text_refreshed_at[name] = now_slow
+                        elif kind == "text":
+                            self._text_refreshed_at[name] = now_slow
+                        self._fetch(name, attribute, kind)
+        self._fallback_limit = None
 
         if not fresh and not self._values:
             # The connection object exists but the sim has gone away.
@@ -1859,9 +1904,7 @@ class SimConnectSource:
             # batch with the add-on's variable names in place of the
             # stock ones it bypasses, and re-ask what never answered.
             self._model = model
-            self._silent.clear()
-            self._missing.clear()
-            self._make_batch()
+            self._reset_model_caches()
         state.indicated_airspeed_kt = max(0.0, state.indicated_airspeed_kt)
         state.true_airspeed_kt = max(0.0, state.true_airspeed_kt)
         state.ground_speed_kt = max(0.0, state.ground_speed_kt)
@@ -1887,6 +1930,7 @@ class SimConnectSource:
                     self._relocated_until = now + 2.0
             self._last_geo = (state.latitude, state.longitude, now)
         state.relocated = now < self._relocated_until
+        state.unavailable = self._unavailable_fields(state)
         self._derive(state)
         # A turboprop whose own condition-lever variable never answered
         # carries that lever on the mixture axis -- the engines.cfg
@@ -2075,6 +2119,107 @@ class SimConnectSource:
             # unit X-Plane's ENGN_ITT_c already speaks.
             return (float(raw) - 491.67) * 5.0 / 9.0
         return float(raw)
+
+    def _reset_model_caches(self) -> None:
+        """Forget per-aircraft write/event/alias state after a model swap.
+
+        A stock SimVar refused for an add-on alias used to stay in
+        ``_unwritable`` for the rest of the session, so every later write on
+        a stock aeroplane returned False without trying; Request objects in
+        ``_writers`` could still point at the old model's definition.
+        """
+        defaults = {
+            "_silent": dict, "_missing": set, "_unwritable": set,
+            "_writers": dict, "_write_send_names": dict, "_events": dict,
+            "_dead_events": set, "_event_send_names": dict,
+            "_freq_event_style": dict, "_switch_writes": dict,
+            "_text_refreshed_at": dict,
+        }
+        for name, factory in defaults.items():
+            coll = getattr(self, name, None)
+            if coll is None:
+                setattr(self, name, factory())
+            else:
+                coll.clear()
+        self._batch_raw = {}
+        self._batch_at = 0.0
+        self._batch_asked_at = 0.0
+        self._batch_consumed_at = 0.0
+        self._batch_fails = 0
+        self._batch_retry_at = 0.0
+        self._batch_backoff_s = 2.0
+        self._make_batch()
+
+    @staticmethod
+    def _engine_slot(name: str) -> int:
+        """The per-engine slot a state attribute belongs to, 0 if scalar."""
+        match = re.match(r"^(?:eng|magneto)(\d+)_", name or "")
+        if not match:
+            return 0
+        index = int(match.group(1))
+        return index if index > 1 else 0
+
+    def _unavailable_fields(self, state: AircraftState) -> tuple[str, ...]:
+        """Attributes this snapshot did not really get from the simulator.
+
+        Mirrors X-Plane's contract: a default on AircraftState is not
+        evidence. Fields whose backend value answered are known; derived
+        fields are known only when their source answered; per-engine slots
+        past the reported engine count are phantom zeros and unavailable.
+        """
+        values = getattr(self, "_values", {}) or {}
+        known = {attr for _name, attr, _kind, _tier in self.REQUESTS
+                 if attr in values}
+        known.update(("connected", "source", "timestamp", "stalled",
+                      "paused", "relocated", "unavailable"))
+        if "callsign" in values or ("airline" in values
+                                    and "flight_number" in values):
+            known.update(("callsign", "tail_number"))
+        if "type_code" in values or (
+                "title" in values
+                and type_from_title(state.title, state.type_code)):
+            known.add("type_code")
+        if "title" in values or ("surface_type" in values and state.on_ground):
+            known.add("on_floats")
+        if "transponder_state" in values:
+            known.add("transponder_mode")
+        for i in range(1, 17):
+            if f"magneto{i}_left" in values or f"magneto{i}_right" in values:
+                known.add("magneto_pos" if i == 1
+                          else f"eng{i}_magneto_pos")
+        if any(f"exit{i}_open_pct" in values for i in range(1, 5)):
+            known.add("exits_open_pct")
+        if "engine_type" in values:
+            known.add("is_electric")
+        if state.engine_type == 5 and "mixture_pct" in values:
+            known.add("condition_pct")
+        if state.engine_type == 5:
+            for i in range(2, 17):
+                if f"eng{i}_mixture_pct" in values:
+                    known.add(f"eng{i}_condition_pct")
+        if state.prop_rotation_dirs:
+            known.add("prop_rotation_dirs")
+        cfg = getattr(self, "_aircraft_config", None)
+        if cfg is not None:
+            for attr_name, cfg_value in (
+                    ("service_ceiling_ft",
+                     getattr(cfg, "certified_ceiling_ft", 0.0)),
+                    ("design_cruise_alt_ft",
+                     getattr(cfg, "cruise_alt_ft", 0.0)),
+                    ("max_indicated_kt", getattr(cfg, "max_indicated_kt", 0.0)),
+                    ("flap_max_kt", getattr(cfg, "flap_max_kt", 0.0)),
+                    ("gear_max_kt", getattr(cfg, "gear_max_kt", 0.0)),
+                    ("max_rated_rpm", getattr(cfg, "max_rated_rpm", 0.0))):
+                if cfg_value > 0.0:
+                    known.add(attr_name)
+            if getattr(cfg, "max_mach", 0.0) > 0.0:
+                known.add("mach_max_operate")
+        count = max(0, int(getattr(state, "engine_count", 0) or 0))
+        known = {name for name in known
+                 if (slot := self._engine_slot(name)) == 0
+                 or slot <= count}
+        return tuple(f.name for f in fields(AircraftState)
+                     if f.name not in known)
 
     @staticmethod
     def _derive(state: AircraftState) -> None:
@@ -2564,6 +2709,71 @@ class SimConnectSource:
         return self._send(b"ADF_COMPLETE_SET",
                           encode_bcd32(value * 1000.0))
 
+    # How long a toggle write is trusted as in-flight before re-reading the
+    # cached state. Longer than a telemetry tick so repeated writes from a
+    # control loop before the next refresh do not toggle the switch back off.
+    SWITCH_WRITE_HOLD_S = 2.0
+
+    def _switch_pending(self) -> dict:
+        pending = getattr(self, "_switch_writes", None)
+        if pending is None:
+            pending = self._switch_writes = {}
+        return pending
+
+    def _live_switch_value(self, name: str) -> bool | None:
+        """Read a switch's live state, or None when the sim cannot be asked."""
+        if (getattr(self, "_requests", None) is None
+                or getattr(self, "_sim", None) is None):
+            return None
+        try:
+            raw = self._get_live(name)
+        except Exception:
+            return None
+        if raw is None:
+            return None
+        try:
+            return bool(float(raw))
+        except (TypeError, ValueError):
+            return None
+
+    def _toggle_switch(self, target: str, request_name: str, attr: str,
+                       state, want: bool, event: bytes) -> bool:
+        """Send a toggle event only if the switch is not already there.
+
+        Reads the live SimVar where a SimConnect session exists, falls back
+        to the cached state, and remembers a just-sent desired state so a
+        second identical write before the next telemetry refresh is a no-op
+        rather than a second toggle turning the switch off again.
+        """
+        pending = self._switch_pending()
+        now = time.monotonic()
+        prior = pending.get(target)
+        if prior is not None:
+            desired, at = prior
+            if now - at >= self.SWITCH_WRITE_HOLD_S:
+                pending.pop(target, None)
+            elif desired == want:
+                return True
+        current = getattr(state, attr, None)
+        if current is not None and bool(current) == want:
+            pending.pop(target, None)
+            return True
+        # Cached state says the switch needs changing (or never answered):
+        # confirm live where the session can be asked before toggling, so a
+        # just-landed write is not toggled straight back off.
+        live = self._live_switch_value(request_name)
+        if live is not None:
+            if live == want:
+                pending.pop(target, None)
+                return True
+            current = live
+        if current is None:
+            return False
+        if not self._send(event, 0):
+            return False
+        pending[target] = (want, now)
+        return True
+
     def _set_via_key_event(self, target: str, value: float) -> bool | None:
         """Route read-only MSFS switches through documented Key Events.
 
@@ -2577,10 +2787,10 @@ class SimConnectSource:
         if target == "EXTERNAL POWER ON:1":
             return self.gpu(want)
         if target == "CABIN SEATBELTS ALERT SWITCH":
-            current = getattr(state, "seatbelt_sign", None)
-            if current is not None and bool(current) == want:
-                return True
-            return self._send(b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE", 0)
+            return self._toggle_switch(
+                target, "CABIN_SEATBELTS_ALERT_SWITCH",
+                "seatbelt_sign", state, want,
+                b"CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE")
         if target.startswith("FUEL TANK SELECTOR:"):
             suffix = target.rsplit(":", 1)[1]
             if suffix.isdigit():
@@ -2595,41 +2805,49 @@ class SimConnectSource:
             if suffix.isdigit():
                 idx = int(suffix)
                 if 1 <= idx <= 4:
-                    attr = "fuel_pump_on" if idx == 1 else f"eng{idx}_fuel_pump_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"), 0)
+                    attr = ("fuel_pump_on" if idx == 1
+                            else f"eng{idx}_fuel_pump_on")
+                    return self._toggle_switch(
+                        target,
+                        f"GENERAL_ENG_FUEL_PUMP_SWITCH:{idx}",
+                        attr, state, want,
+                        f"TOGGLE_ELECT_FUEL_PUMP{idx}".encode("ascii"))
             return None
         if target.startswith("GENERAL ENG GENERATOR SWITCH:"):
             suffix = target.rsplit(":", 1)[1]
             if suffix.isdigit():
                 idx = int(suffix)
                 if 1 <= idx <= 4:
-                    attr = "generator_on" if idx == 1 else f"eng{idx}_generator_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
-                        return False
-                    return self._send(f"TOGGLE_ALTERNATOR{idx}".encode("ascii"), 0)
+                    attr = ("generator_on" if idx == 1
+                            else f"eng{idx}_generator_on")
+                    return self._toggle_switch(
+                        target,
+                        f"GENERAL_ENG_GENERATOR_SWITCH:{idx}",
+                        attr, state, want,
+                        f"TOGGLE_ALTERNATOR{idx}".encode("ascii"))
             return None
         if target.startswith("TURB ENG IGNITION SWITCH:"):
             suffix = target.rsplit(":", 1)[1]
             if suffix.isdigit():
                 idx = int(suffix)
                 if 1 <= idx <= 4:
-                    attr = "ignition_on" if idx == 1 else f"eng{idx}_ignition_on"
-                    current = getattr(state, attr, None)
-                    if current is not None and bool(current) == want:
-                        return True
-                    if current is None:
+                    attr = ("ignition_on" if idx == 1
+                            else f"eng{idx}_ignition_on")
+                    if idx != 1:
+                        # No per-engine toggle event documented; preserve
+                        # the existing refusal.
+                        live = self._live_switch_value(
+                            f"TURB_ENG_IGNITION_SWITCH:{idx}")
+                        current = (live if live is not None
+                                   else getattr(state, attr, None))
+                        if current is not None and bool(current) == want:
+                            return True
                         return False
-                    if idx == 1:
-                        return self._send(b"TURBINE_IGNITION_SWITCH_TOGGLE", 0)
-                    return False
+                    return self._toggle_switch(
+                        target,
+                        "TURB_ENG_IGNITION_SWITCH:1",
+                        attr, state, want,
+                        b"TURBINE_IGNITION_SWITCH_TOGGLE")
             return None
         return None
 

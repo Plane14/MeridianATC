@@ -12,6 +12,10 @@ from ._shared import (
 
 
 class FuelMixin:
+    # Climb power burns more than the settled cruise figure the flow
+    # estimate publishes -- roughly a third again for a normal climb.
+    CLIMB_FUEL_FACTOR = 1.35
+
     # -- fuel planning -------------------------------------------------------
 
     def _is_electric(self, state) -> bool:
@@ -254,7 +258,7 @@ class FuelMixin:
         climb_alt = float(getattr(self.session, "cruise_altitude_ft",
                                   0.0) or 8000.0) or 8000.0
         climb_hr = min(leg_hr, climb_alt / (1200.0 * 60.0))
-        climb_gal = climb_hr * flow * 0.5 / per_gal
+        climb_gal = climb_hr * flow * self.CLIMB_FUEL_FACTOR / per_gal
         contingency_gal = (leg_gal + climb_gal) * 0.05
         # Alternate fuel is an IFR requirement (91.169); a VFR leg does
         # not file one and is not priced for a field it will never
@@ -284,11 +288,21 @@ class FuelMixin:
         """
         # Severity outranks, it does not silence: a PAN PAN already made
         # does not swallow a MAYDAY after it, and a MAYDAY is not
-        # repeated for every lesser thing that follows.
+        # repeated for every lesser thing that follows. A distinct
+        # failure at the same severity -- an engine failure after fuel --
+        # is still new and owns the aeroplane (best glide, its card), so
+        # only a repeat of the same kind at the same or lower severity is
+        # suppressed.
         level = 2 if mayday else 1
-        if level <= getattr(self, "_emergency_level", 0):
+        current_level = getattr(self, "_emergency_level", 0) or 0
+        handled = getattr(self, "_emergency_kinds", None)
+        if not handled or current_level <= 0:
+            handled = {}
+            self._emergency_kinds = handled
+        if handled.get(kind, 0) >= level:
             return
-        self._emergency_level = level
+        handled[kind] = level
+        self._emergency_level = max(current_level, level)
         self.state.emergency = kind
         self.state.emergency_declared = True
         # An emergency ends the chain: nobody flies the next leg on one.
@@ -417,15 +431,20 @@ class FuelMixin:
         # approach is waved off for the new field, with the cached
         # runway geometry dropped so it resolves again.
         if not same_destination:
-            self._route_diversion()
+            self._route_diversion(state)
         # Aviate: get down toward a height the field can be landed
         # from, now -- a MAYDAY does not fly the plan's top of
         # descent, it flies the ground it is over. Already being on
         # the destination's approach is the exception: reloading the
         # same field as a "diversion" resets the phase machine in the
         # middle of the manoeuvre without buying any guidance at all.
-        if not same_destination or self.state.phase not in (
-                AutonomousPhase.APPROACH, AutonomousPhase.LANDING):
+        committed_landing = (
+            self.state.phase == AutonomousPhase.LANDING
+            and (getattr(state, "on_ground", False)
+                 or getattr(self.state, "sub", "") == "rollout"))
+        if not committed_landing and (
+                not same_destination or self.state.phase not in (
+                    AutonomousPhase.APPROACH, AutonomousPhase.LANDING)):
             dest_elev = getattr(dest, "elev_ft", None)
             elev = (float(dest_elev) if dest_elev is not None
                     else self._field_elevation(state))

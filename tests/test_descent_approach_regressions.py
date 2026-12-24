@@ -666,7 +666,14 @@ def test_a_runway_change_on_short_final_is_a_go_around_not_a_reclearance():
     assert session.going_around
     assert session.going_around_revision == 1
     assert session.arrival_runway == "21"
-    assert reply.instruction is None
+    # The short-final order is a full missed-approach instruction owed a
+    # readback, not a bare "go around".
+    assert reply.instruction is not None
+    assert reply.instruction.kind == "go_around"
+    assert reply.instruction.values["altitude_ft"] > 0
+    assert session.assigned_altitude_ft > 0
+    assert "runway heading" in lowered
+    assert "climb" in lowered
 
 
 

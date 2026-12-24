@@ -449,10 +449,16 @@ class ArrivalsMixin:
             flight.runway or self.field.arrival_runway)
         taxi = None
         rollout_m = self._arrival_rollout_limit_m(flight)
+        intersection_m = self._lahso_intersection_m(flight)
         for avoid in (standing, self._avoid_user(), set()):
             taxi = layout.vacate(x, z, flight.heading, threshold, heading,
                                  rollout_m, stand, avoid=avoid,
                                  closed=closed)
+            if taxi is not None and getattr(flight, "lahso_runway", "") \
+                    and (intersection_m is None
+                         or not self._taxi_leaves_runway_before(
+                             taxi, threshold, heading, intersection_m)):
+                taxi = None
             if taxi is not None:
                 break
         if taxi is None and closed:
@@ -460,6 +466,11 @@ class ArrivalsMixin:
                 taxi = layout.vacate(x, z, flight.heading, threshold,
                                      heading, rollout_m, stand,
                                      avoid=avoid)
+                if taxi is not None and getattr(flight, "lahso_runway", "") \
+                        and (intersection_m is None
+                             or not self._taxi_leaves_runway_before(
+                                 taxi, threshold, heading, intersection_m)):
+                    taxi = None
                 if taxi is not None:
                     break
         if taxi is None:
@@ -488,6 +499,39 @@ class ArrivalsMixin:
                     and 0.0 < -along <= 12.0)
         return on_strip or on_final
 
+    def _lahso_intersection_m(self, flight: Flight) -> float | None:
+        """The protected crossing's distance along the landing runway, m."""
+        if not getattr(flight, "lahso_runway", ""):
+            return None
+        try:
+            from ..lahso import crossing
+            hit = crossing(self.navdb, self.field.ident, flight.runway,
+                           flight.lahso_runway)
+        except Exception:
+            hit = None
+        if hit is None:
+            return None
+        return hit.along_nm * 1852.0
+
+    def _taxi_leaves_runway_before(self, taxi, threshold, heading: float,
+                                   intersection_m: float) -> bool:
+        """Whether a vacating route is properly off the runway before the
+        LAHSO crossing point, rather than rolling across it to reach an exit
+        beyond."""
+        layout = self.ground
+        if taxi is None or layout is None:
+            return False
+        try:
+            from ..ground import RUNWAY_HALF_M
+        except Exception:
+            RUNWAY_HALF_M = 30.0
+        clear_of_pavement = RUNWAY_HALF_M + 5.0
+        for x, z in taxi.points:
+            along, across = layout.runway_frame(x, z, threshold, heading)
+            if abs(across) > clear_of_pavement:
+                return along < intersection_m
+        return False
+
     def _arrival_rollout_limit_m(self, flight: Flight) -> float:
         """How far along its runway a LAHSO arrival may use.
 
@@ -497,17 +541,12 @@ class ArrivalsMixin:
         """
         if not getattr(flight, "lahso_runway", ""):
             return self.RUNWAY_LENGTH_M
-        try:
-            from ..lahso import crossing
-            hit = crossing(self.navdb, self.field.ident, flight.runway,
-                           flight.lahso_runway)
-        except Exception:
-            hit = None
-        if hit is None:
+        intersection_m = self._lahso_intersection_m(flight)
+        if intersection_m is None:
             return 0.0
         # Keep the nosewheel short of the brickwork rather than exactly on
         # the centreline intersection.
-        return max(0.0, hit.along_nm * 1852.0 - 35.0)
+        return max(0.0, intersection_m - 35.0)
 
     def _arrival_lahso(self, flight: Flight) -> str:
         """The crossing runway this arrival accepts to hold short of.
@@ -674,6 +713,10 @@ class ArrivalsMixin:
             return
 
         self._hold_runway(flight.runway, now, LANDING_ROLL_S)
+        record_wake = getattr(self, "_record_wake_event", None)
+        if callable(record_wake):
+            record_wake(flight.runway, now,
+                        getattr(flight, "type_code", ""), flight=flight)
         # Down. Everything it was given for the approach is finished with.
         flight.assigned_speed_kt = None
         flight.assigned_heading = None
