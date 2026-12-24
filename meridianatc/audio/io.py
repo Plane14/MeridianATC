@@ -1200,8 +1200,6 @@ class InputMeter:
             self._shut()
 
     def _open(self, device) -> None:
-        import sounddevice as sd
-
         self._shut()
         self._device = device
         self._error = ""
@@ -1213,6 +1211,8 @@ class InputMeter:
                 self._peak = loudest
 
         try:
+            import sounddevice as sd
+
             actual_rate = _input_rate(sd, device, self.sample_rate)
             self._stream = sd.InputStream(
                 device=device, samplerate=actual_rate, channels=1,

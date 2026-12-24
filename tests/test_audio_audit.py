@@ -126,6 +126,23 @@ def test_meter_reopens_lost_device_and_cleans_partial_start(device):
     meter.close()
 
 
+def test_meter_reports_a_portaudio_load_failure_instead_of_raising(monkeypatch):
+    """The setup panel polls the meter over HTTP. Importing sounddevice is
+    where a missing PortAudio library fails, so that has to become the meter's
+    structured error rather than a 500."""
+    real_import = builtins.__import__
+
+    def broken_import(name, *args, **kwargs):
+        if name == "sounddevice":
+            raise OSError("PortAudio library not found")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", broken_import)
+    answer = InputMeter().read()
+    assert answer["ok"] is False
+    assert "PortAudio" in answer["error"]
+
+
 def test_enumeration_loss_is_recoverable(device):
     sd, _ = device
     def fail():
