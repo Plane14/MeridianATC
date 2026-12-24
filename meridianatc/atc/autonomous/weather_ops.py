@@ -8,6 +8,7 @@ from ._shared import (
     math,
     re,
     time,
+    track_or_heading_true,
 )
 
 
@@ -182,8 +183,7 @@ class WeatherOpsMixin:
         if (not cannot_reach or not close) and (
                 now - asked < 18.0 or not close):
             return
-        course = float(getattr(state, "track_true", 0.0)
-                       or getattr(state, "heading_true", 0.0) or 0.0)
+        course = track_or_heading_true(state)
         # Once the deterministic safety timer has expired the crew must act;
         # the model's only authority is which safe side of the cell to use.
         # Continuing into close convection is explicitly safety-critical and

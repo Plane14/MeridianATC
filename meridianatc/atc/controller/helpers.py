@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from ...sim.state import track_or_heading_true
 from ..local_time import sim_epoch
 from ._shared import (
     DEFAULT_TRANSITION_FT,
@@ -759,8 +760,7 @@ class HelpersMixin:
             or getattr(fix, "ident", "") or ""
         if not (active and not heard_degrees):
             session.weather_deviation_at = time.monotonic()
-        current_course = float(
-            getattr(state, "track_true", 0.0) or getattr(state, "heading_true", 0.0) or 0.0)
+        current_course = track_or_heading_true(state)
         # Re-clearing an active deviation continues the manoeuvre relative
         # to the original course. Resetting the reference to the present
         # deviation heading every five minutes makes the aircraft spiral:

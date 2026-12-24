@@ -438,6 +438,32 @@ def test_an_approach_navigator_carries_the_published_vpa_angle():
     assert guide.vpa_ft_per_nm == pytest.approx(585.0, rel=0.03)
 
 
+def test_the_vpa_anchor_is_the_second_arinc_altitude():
+    """ARINC's first altitude on a step-down or precision final leg is the
+    procedure constraint; the second is where the coded vertical angle
+    passes the fix. Anchoring the path on the first leaves every continuous
+    descent high by their difference."""
+    from meridianatc.atc.procedure_legs import ProcedureNavigator, TerminalProcedure
+    threshold = (51.504894, 0.066026)
+    start = (51.5700, -0.0500)
+    legs = [
+        _leg("IF", fix_ident="LC500", lat=start[0], lon=start[1],
+             alt1_ft=3000.0),
+        _leg("TF", fix_ident="RW27", lat=threshold[0], lon=threshold[1],
+             alt_desc=1, alt1_ft=1500.0, alt2_ft=69.0,
+             vertical_angle=-3.0, is_map=True),
+    ]
+    transition = ProcedureTransition(name="RNP 27", legs=tuple(legs))
+    procedure = TerminalProcedure(name="RNP 27", kind="approach",
+                                  transitions={"": transition})
+    nav = ProcedureNavigator(procedure, transition, start=start)
+    assert nav._vpa_alt_ft == pytest.approx(69.0)
+
+    window = _leg("TF", alt_desc=ALT_IN_BETWEEN, alt1_ft=4000.0,
+                  alt2_ft=3000.0, vertical_angle=-3.0)
+    assert window.vertical_path_altitude_ft == pytest.approx(4000.0)
+
+
 def test_procedure_speed_limit_is_a_ceiling_not_a_target():
     from meridianatc.atc.procedure_legs import ProcedureNavigator, TerminalProcedure
     legs = [

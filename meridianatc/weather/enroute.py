@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 import requests
 
 from ..navdata.build import bearing_deg, haversine_nm
+from ..navdata.db import _point_in_ring
 from .metar import parse_metar
 
 log = logging.getLogger(__name__)
@@ -113,22 +114,15 @@ class RadarPoint:
 
 def point_in_polygon(lat: float, lon: float,
                      polygon: tuple[tuple[float, float], ...]) -> bool:
-    """Ray-casting containment for a small geographic polygon."""
-    inside = False
-    count = len(polygon)
-    if count < 3:
-        return False
-    x, y = lon, lat
-    j = count - 1
-    for i in range(count):
-        xi, yi = polygon[i][1], polygon[i][0]
-        xj, yj = polygon[j][1], polygon[j][0]
-        if (yi > y) != (yj > y):
-            crossing = (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi
-            if x < crossing:
-                inside = not inside
-        j = i
-    return inside
+    """Ray-casting containment for a small geographic polygon.
+
+    SIGMET and AIRMET vertices cross the Pacific date line. The vertices are
+    geographic, not Cartesian, so this shares the FIR/sector test's unwrapped
+    longitude frame rather than reading a 20-mile polygon there as one that
+    spans the whole planet.
+    """
+    ring = [(plon, plat) for plat, plon in polygon]
+    return _point_in_ring(lon, lat, ring)
 
 
 def _angle_delta(a: float, b: float) -> float:

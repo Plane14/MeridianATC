@@ -39,7 +39,7 @@ import time
 from dataclasses import dataclass, replace
 
 from ..sim.source import SimConnectSource
-from ..sim.state import combustion
+from ..sim.state import combustion, track_or_heading_true
 from ..sim.xplane import XPlaneSource
 from .adaptive_axis import (
     committed_error,
@@ -4549,7 +4549,7 @@ class RotorcraftFlight:
         # right, so rightward drift and right bank require negative
         # correction.
         hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
-        track = float(getattr(state, "track_true", hdg) or hdg)
+        track = track_or_heading_true(state)
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         rel_track = math.radians(_heading_error(track, hdg))
         forward = gs * math.cos(rel_track) if gs > 0.3 else 0.0

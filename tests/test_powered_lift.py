@@ -169,3 +169,17 @@ def test_powered_lift_midair_engage_tiltrotor():
     assert pl.state.vtol_kind == "tiltrotor"
     assert pl.state.stage == "cruise"
     assert owner.state.phase == AutonomousPhase.CRUISE
+
+
+def test_powered_lift_north_magnetic_heading_is_not_mistaken_for_missing():
+    state = AircraftState(connected=True, type_code="ALIA", is_vtol=True,
+                          heading_magnetic=0.0, heading_true=35.0,
+                          unavailable=())
+    owner = _make_owner(state, "ALIA", "BETA ALIA-250")
+    pl = PoweredLiftFlight(owner)
+    pl.begin(owner.session)
+    pl.state.dest_lat = 0.0
+    assert pl._desired_hdg_mag(state) == 0.0
+
+    state.unavailable = ("heading_magnetic",)
+    assert pl._desired_hdg_mag(state) == 35.0

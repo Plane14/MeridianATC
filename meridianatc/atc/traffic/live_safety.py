@@ -297,18 +297,24 @@ class LiveSafetyMixin:
                 flight.live_held = ""
                 hold(flight.hex, False)
         # Let the held departures go once the pilot is clear: one at a time.
-        if hold is not None and not busy \
-                and now - self._last_release >= RELEASE_GAP_S:
+        # ``busy`` above is the runway of the flight being considered inside
+        # the loop; there is no loop-wide value to reuse here (and no loop at
+        # all when the feed is empty). Ask it again for the departure at the
+        # head of the release queue.
+        if hold is not None and now - self._last_release >= RELEASE_GAP_S:
             waiting = [f for f in self.flights
                        if f.live_held == "runway" and not f.done]
             if waiting:
                 first = waiting[0]
-                first.live_held = ""
-                first.step = 0                 # its line-up is said now
-                hold(first.hex, False)
-                self._last_release = now
-                decision("live_traffic", event="released",
-                         callsign=first.written, why="the pilot is clear")
+                first_busy = self._user_on_runway(first.runway) or (
+                    to_run is not None and to_run <= PILOT_FINAL_NM)
+                if not first_busy:
+                    first.live_held = ""
+                    first.step = 0                 # its line-up is said now
+                    hold(first.hex, False)
+                    self._last_release = now
+                    decision("live_traffic", event="released",
+                             callsign=first.written, why="the pilot is clear")
 
     # The last bit of taxiway before the strip -- where an observed
     # departure can still be stopped short of it.

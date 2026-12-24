@@ -813,12 +813,7 @@ class XPlaneSource:
                 self._thread = threading.Thread(target=self._receive,
                                                 name="XPlane-RREF", daemon=True)
                 self._thread.start()
-                for start in range(0, len(self._subscriptions), self.SUBSCRIBE_CHUNK):
-                    for index, (_key, path) in enumerate(
-                            self._subscriptions[start:start + self.SUBSCRIBE_CHUNK], start):
-                        self._subscribe(index, path, self.frequency)
-                    if start + self.SUBSCRIBE_CHUNK < len(self._subscriptions):
-                        time.sleep(self.SUBSCRIBE_GAP_S)
+                self._subscribe_all(self.frequency)
                 self._resend_at = time.monotonic() + 1.0
                 # Ten scan vertices is the documented tactical-weather
                 # cadence; X-Plane walks them around the aircraft itself.
@@ -869,6 +864,21 @@ class XPlaneSource:
 
     def _subscribe(self, index, path, frequency):
         self._packet(b"RREF\0" + struct.pack("<ii400s", frequency, index, path.encode("ascii")))
+
+    def _subscribe_all(self, frequency: int) -> None:
+        """Point every RREF slot at ``frequency``, paced like the connect burst.
+
+        The teardown table is the same thousand-plus datagrams as the
+        connect table; sent back-to-back it overflows the simulator's UDP
+        receive queue the same way, and the slots whose unsubscribe is the
+        dropped packet keep streaming after the link is gone.
+        """
+        for start in range(0, len(self._subscriptions), self.SUBSCRIBE_CHUNK):
+            for index, (_key, path) in enumerate(
+                    self._subscriptions[start:start + self.SUBSCRIBE_CHUNK], start):
+                self._subscribe(index, path, frequency)
+            if start + self.SUBSCRIBE_CHUNK < len(self._subscriptions):
+                time.sleep(self.SUBSCRIBE_GAP_S)
 
     #: Passes a dropped subscription is re-asked before it is called
     #: refused: ten seconds of unanswered streaming is a name the
@@ -2098,9 +2108,8 @@ class XPlaneSource:
                 with contextlib.suppress(OSError, ValueError):
                     self._packet(b"DREF\0" + struct.pack(
                         "<f500s", 0.0, (OVR + flag).encode("ascii")))
-            for index, (_key, path) in enumerate(self._subscriptions):
-                with contextlib.suppress(OSError):
-                    self._subscribe(index, path, 0)
+            with contextlib.suppress(OSError):
+                self._subscribe_all(0)
             with contextlib.suppress(OSError):
                 self._request_radar(0)
             self._socket.close()

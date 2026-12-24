@@ -43,6 +43,7 @@ from ...navdata.db import Airport, NavDB
 from ...sim.adapters.base import AircraftAdapter
 from ...sim.capabilities import autofly_limit, capabilities
 from ...sim.source import SimConnectSource
+from ...sim.state import track_or_heading_true
 from .. import approach_flight, auto_nav, procedure_legs, vspeeds
 from .. import flying as fly
 from .. import interphone as ip
@@ -558,6 +559,7 @@ __all__ = [
     "autofly_limit",
     "capabilities",
     "SimConnectSource",
+    "track_or_heading_true",
     "approach_flight",
     "auto_nav",
     "procedure_legs",

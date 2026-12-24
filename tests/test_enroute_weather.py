@@ -7,6 +7,7 @@ from meridianatc.weather.enroute import (
     RadarPoint,
     _course_geometry_cost,
     avoidance_plan,
+    point_in_polygon,
     scan_route,
     sigmet_cells,
     xplane_cells,
@@ -293,3 +294,10 @@ def test_repeated_station_metars_are_one_weather_cell_not_inflated_coverage():
         })
     cells = metar_convective_cells(rows)
     assert len(cells) == 1
+
+
+def test_sigmet_polygon_contains_either_side_of_the_antimeridian():
+    polygon = ((0.1, 179.9), (0.1, -179.9), (-0.1, -179.9), (-0.1, 179.9))
+    assert point_in_polygon(0.0, 179.95, polygon)
+    assert point_in_polygon(0.0, -179.95, polygon)
+    assert not point_in_polygon(0.0, 0.0, polygon)

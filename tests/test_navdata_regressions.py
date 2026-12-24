@@ -133,3 +133,84 @@ def test_runway_designators_at_names_every_overlapping_strip():
     assert navdb.runway_strip("TEST", found[0]) == "09/27"
     assert navdb.runway_strip("TEST", found[1]) == "04R/22L"
     assert navdb.runway_at("TEST", 0.00008, 0.1, heading=270.0) == "27"
+
+
+def test_date_line_polygons_are_read_in_their_own_longitude_frame():
+    """FIR GeoJSON jumps +179/-179 while NASR writes the same ring past
+    180. Both encodings must contain the same airspace."""
+    from meridianatc.navdata.db import _point_in_ring
+
+    normalized = [[170, 10], [-170, 10], [-170, -10], [170, -10], [170, 10]]
+    continuous = [[170, 10], [190, 10], [190, -10], [170, -10], [170, 10]]
+    for ring in (normalized, continuous):
+        assert _point_in_ring(179.0, 0.0, ring)
+        assert _point_in_ring(-179.0, 0.0, ring)
+        assert not _point_in_ring(0.0, 0.0, ring)
+        assert not _point_in_ring(150.0, 0.0, ring)
+
+
+def test_fir_at_accepts_a_normalized_date_line_boundary():
+    """The raw min/max box of a small date-line polygon is nearly worldwide
+    (-170..170 for a 170..190 ring), so it cannot be used as a literal
+    longitude filter."""
+    db = NavDB.__new__(NavDB)
+    db._fir_details = lambda fid: {
+        "id": fid, "icao": "PAZA", "name": "Anchorage",
+        "spoken": "Anchorage", "callsign": "Anchorage"}
+    ring = [[170, 10], [-170, 10], [-170, -10], [170, -10], [170, 10]]
+    db._boundaries = [("PAZA", -10.0, 10.0, -170.0, 170.0, [ring], False)]
+
+    assert db.fir_at(0.0, 179.0)["icao"] == "PAZA"
+    assert db.fir_at(0.0, -179.0)["icao"] == "PAZA"
+    assert db.fir_at(0.0, 0.0) is None
+
+
+def test_sector_bbox_lookup_reaches_continuous_date_line_indexes(tmp_path):
+    """NASR writes Anchorage's longitudes continuously past 180; a sector
+    hand-written in the usual -180..180 frame has the complementary wide
+    raw box. Both representations must survive the SQL prefilter."""
+    import json
+    import sqlite3
+
+    path = tmp_path / "nav.sqlite"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE sectors (min_lat REAL, max_lat REAL, min_lon REAL, max_lon REAL, polygon TEXT)")
+    continuous = [[170, 10], [190, 10], [190, -10], [170, -10], [170, 10]]
+    normalized = [[170, 10], [-170, 10], [-170, -10], [170, -10], [170, 10]]
+    for west, east, ring in ((170.0, 190.0, continuous), (-170.0, 170.0, normalized)):
+        conn.execute("INSERT INTO sectors VALUES (?,?,?,?,?)",
+                     (-10.0, 10.0, west, east, json.dumps([ring])))
+    conn.commit()
+    conn.close()
+
+    db = NavDB(path)
+    for lon in (179.0, -179.0):
+        rows = db._sector_rows(0.0, lon)
+        assert len(rows) == 2
+    # The normalized row's raw box is unavoidably permissive away from the
+    # date line; the continuous row is still excluded by the prefilter, and
+    # the exact polygon test downstream excludes both.
+    assert not [row for row in db._sector_rows(0.0, 0.0) if row["max_lon"] > 180.0]
+
+
+def test_compressed_downloads_are_not_judged_against_the_wire_length(tmp_path, monkeypatch):
+    """A gzip Content-Length is compressed bytes; the CSV written is larger."""
+    import gzip
+
+    from meridianatc.navdata import fetch
+
+    plain = b"id,ident\n1,LEBL\n" * 1000
+    packed = gzip.compress(plain)
+
+    class Response:
+        headers = {"content-length": str(len(packed)), "content-encoding": "gzip"}
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def raise_for_status(self): pass
+        def iter_content(self, chunk_size=1):
+            for at in range(0, len(plain), chunk_size):
+                yield plain[at:at + chunk_size]
+
+    monkeypatch.setattr(fetch.requests, "get", lambda *a, **kw: Response())
+    out = fetch.download("airports.csv", "https://example.invalid/x", tmp_path)
+    assert out.read_bytes() == plain

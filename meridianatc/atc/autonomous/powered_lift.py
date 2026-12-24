@@ -478,7 +478,11 @@ class PoweredLiftFlight:
         if getattr(state, "has_position", False) and self.state.dest_lat:
             hdg_true = state.bearing_to(self.state.dest_lat, self.state.dest_lon)
             return self.owner._magnetic(hdg_true, state) % 360.0
-        return float(getattr(state, "heading_magnetic", 0.0) or getattr(state, "heading_true", 0.0) or 0.0)
+        magnetic = getattr(state, "heading_magnetic", None)
+        if magnetic is not None and "heading_magnetic" not in (
+                getattr(state, "unavailable", ()) or ()):
+            return float(magnetic)
+        return float(getattr(state, "heading_true", 0.0) or 0.0)
 
     def _dist_nm(self, state) -> float | None:
         if not getattr(state, "has_position", False) or not self.state.dest_lat:

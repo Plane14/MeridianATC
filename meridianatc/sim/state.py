@@ -707,6 +707,40 @@ def combustion(state) -> tuple:
         getattr(state, f"eng{n}_combustion", None) for n in range(2, 17))
 
 
+def track_or_heading_true(state, default: float = 0.0) -> float:
+    """The aircraft's true track, falling back to heading when no track exists.
+
+    Track is a ground vector and 0.0 is a valid due-north answer, so it is
+    never a sentinel for "unpublished". ``state.unavailable`` is the
+    sentinel. The fallback is needed for sources and moments with no ground
+    track at all; substituting the nose only then keeps crosswind drift and
+    crab geometry right when the aircraft really is tracking north.
+    """
+    unavailable = getattr(state, "unavailable", ()) or ()
+    track = getattr(state, "track_true", None)
+    if track is not None and "track_true" not in unavailable:
+        try:
+            track = float(track)
+            # The manual/no-source stand-ins never measure a ground vector;
+            # their untouched zero is the dataclass default, not a valid
+            # due-north answer. Simulator sources publish the field and are
+            # trusted at zero.
+            if math.isfinite(track) and not (
+                    track == 0.0 and getattr(state, "source", "") in ("none", "manual")):
+                return track
+        except (TypeError, ValueError, OverflowError):
+            pass
+    heading = getattr(state, "heading_true", None)
+    if heading is not None and "heading_true" not in unavailable:
+        try:
+            heading = float(heading)
+            if math.isfinite(heading):
+                return heading
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return float(default)
+
+
 def normalize_angle(value: float, source_is_radians: bool = False) -> float:
     """Return an angle in degrees ``[0, 360)``.
 

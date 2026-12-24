@@ -125,6 +125,24 @@ class ProcedureLeg:
             return 0.0
         return self.alt1_ft or self.alt2_ft
 
+    @property
+    def vertical_path_altitude_ft(self) -> float:
+        """The altitude on this leg's coded vertical path, feet.
+
+        ARINC's two altitude fields mean different things on final: the
+        first is the procedure constraint, the second is where the coded
+        vertical angle passes the fix (the glide-slope altitude in the
+        precision-approach codes, or the step-down fix's vertical-path
+        altitude in V/X/Y). The decoded descriptor no longer names those
+        letters, but a second altitude on a leg with a vertical angle is
+        exactly that path altitude. A between window's second altitude is
+        its ceiling instead, and is not one.
+        """
+        if self.alt_desc != ALT_IN_BETWEEN and self.alt2_ft \
+                and abs(float(self.vertical_angle or 0.0)) > 0.1:
+            return self.alt2_ft
+        return self.altitude_constraint
+
 
 @dataclass
 class ProcedureTransition:
@@ -864,7 +882,7 @@ class ProcedureNavigator:
                                 self.points[anchor][1],
                                 vpa_leg.lat, vpa_leg.lon) <= 0.25:
                     self._vpa_alt_ft = float(
-                        vpa_leg.altitude_constraint or 0.0)
+                        vpa_leg.vertical_path_altitude_ft or 0.0)
                     self._vpa_ft_per_nm = (6076.12 * math.tan(
                         math.radians(angle)))
                     remaining = 0.0

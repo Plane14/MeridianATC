@@ -6,6 +6,8 @@ import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
+
 from meridianatc.atc.autonomous._shared import AutonomousState
 from meridianatc.atc.phraseology import Aircraft
 from meridianatc.atc.session import FlightSession, Instruction
@@ -126,3 +128,21 @@ def test_identifier_keys_are_not_mistaken_for_credentials():
     traced["instruction"] = safe_value(Instruction(
         kind="taxi", station_key="leco_app"))
     assert traced["instruction"]["station_key"] == "leco_app"
+
+
+def test_due_north_track_is_not_mistaken_for_a_missing_track():
+    """Track 000 is a valid answer: substituting the nose because zero is
+    false destroys exactly the crosswind crab these calculations need."""
+    from meridianatc.sim.state import track_or_heading_true
+
+    northbound = AircraftState(track_true=0.0, heading_true=35.0,
+                               source="simconnect", unavailable=())
+    assert track_or_heading_true(northbound) == pytest.approx(0.0)
+
+    untracked = AircraftState(track_true=0.0, heading_true=35.0,
+                              unavailable=("track_true",))
+    assert track_or_heading_true(untracked) == pytest.approx(35.0)
+
+    manual = AircraftState(track_true=0.0, heading_true=35.0,
+                           source="manual", unavailable=())
+    assert track_or_heading_true(manual) == pytest.approx(35.0)

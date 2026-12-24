@@ -2422,7 +2422,8 @@ class NavDB:
         self._load_boundaries()
         for fid, min_lat, max_lat, min_lon, max_lon, rings, oceanic \
                 in self._boundaries:
-            if not (min_lat <= lat <= max_lat and min_lon <= lon <= max_lon):
+            if not (min_lat <= lat <= max_lat
+                    and _longitude_in_span(lon, min_lon, max_lon)):
                 continue
             if any(_point_in_ring(lon, lat, ring) for ring in rings):
                 details = self._fir_details(fid)
@@ -2591,8 +2592,16 @@ class NavDB:
                      owner: str = "") -> list:
         try:
             query = ("SELECT * FROM sectors WHERE min_lat <= ? AND max_lat >= ? "
-                     "AND min_lon <= ? AND max_lon >= ?")
-            args: list = [lat + margin, lat - margin, lon + margin, lon - margin]
+                     "AND ((min_lon <= ? AND max_lon >= ?) "
+                     "OR (min_lon <= ? AND max_lon >= ?) "
+                     "OR (min_lon <= ? AND max_lon >= ?) "
+                     "OR (max_lon - min_lon) >= 180.0)")
+            args: list = [lat + margin, lat - margin]
+            # A date-line sector may be indexed in either the usual
+            # -180..180 frame or a continuous frame past either end of it.
+            # Try the point in all three; the exact ring test below decides.
+            for shift in (0.0, 360.0, -360.0):
+                args.extend((lon + shift + margin, lon + shift - margin))
             if owner:
                 query += " AND owners LIKE ?"
                 args.append(f'%"{owner}"%')
@@ -2884,14 +2893,63 @@ def _lon_where(column: str, west: float, east: float) -> tuple[str, tuple]:
     return f"({column} >= ? OR {column} <= ?)", (west, east)
 
 
+def _longitude_in_span(x: float, west: float, east: float) -> bool:
+    """Whether ``x`` is inside a continuous west..east longitude span.
+
+    Boundary rows indexed past the date line carry spans such as 170..230
+    (or -230..-170), while the aeroplane's longitude is always -180..180.
+    Shifting the point by whole turns into the span's own frame makes the
+    comparison exact; a span that already reaches around the world is true.
+    """
+    if east - west >= 180.0:
+        # A raw min/max box for a small polygon across the date line is
+        # itself nearly world-wide (-170..170 for a 170..190 ring). It is
+        # only a prefilter, so wide boxes pass and the unwrapped ring test
+        # decides; treating them as literal spans would exclude both edges
+        # of the date line.
+        return True
+    middle = (west + east) / 2.0
+    shifted = x + round((middle - x) / 360.0) * 360.0
+    return west <= shifted <= east
+
+
+def _unwrapped_ring(ring: Sequence[Sequence[float]]) -> list[list[float]]:
+    """``ring`` with date-line jumps taken out of its longitude sequence.
+
+    The same boundary is published both ways: FIR GeoJSON normally jumps
+    from +179 to -179, while the NASR sectors are written continuously past
+    180. Both are the same ring. Unwrapping each edge by its shortest turn
+    gives ray casting one continuous longitude frame instead of a false
+    chord across the whole map.
+    """
+    if not ring:
+        return []
+    out = [[float(ring[0][0]), float(ring[0][1])]]
+    previous = out[0][0]
+    for point in ring[1:]:
+        lon = float(point[0])
+        while lon - previous > 180.0:
+            lon -= 360.0
+        while lon - previous < -180.0:
+            lon += 360.0
+        out.append([lon, float(point[1])])
+        previous = lon
+    return out
+
+
 def _point_in_ring(x: float, y: float, ring: Sequence[Sequence[float]]) -> bool:
     """Ray-casting point-in-polygon. ``ring`` is a list of ``[lon, lat]``."""
+    continuous = _unwrapped_ring(ring)
+    if len(continuous) < 3:
+        return False
+    centre = sum(point[0] for point in continuous) / len(continuous)
+    x += round((centre - x) / 360.0) * 360.0
     inside = False
-    n = len(ring)
+    n = len(continuous)
     j = n - 1
     for i in range(n):
-        xi, yi = ring[i][0], ring[i][1]
-        xj, yj = ring[j][0], ring[j][1]
+        xi, yi = continuous[i][0], continuous[i][1]
+        xj, yj = continuous[j][0], continuous[j][1]
         if ((yi > y) != (yj > y)
                 and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-12) + xi):
             inside = not inside

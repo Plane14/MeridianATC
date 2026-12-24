@@ -97,6 +97,13 @@ def download(name: str, url: str, dest: Path, timeout: int = 120,
                 total = int(r.headers.get("content-length") or 0)
             except (TypeError, ValueError):
                 total = 0
+            if (r.headers.get("content-encoding") or "identity").lower() not in ("", "identity"):
+                # Content-Length counts the compressed bytes on the wire;
+                # iter_content hands back the decompressed CSV. Comparing the
+                # two reads every successful gzip download as impossible
+                # growth (12 MB "of" 3 MB), and a genuinely truncated gzip
+                # stream already raises while it is decoded.
+                total = 0
             written = 0
             with tmp.open("wb") as fh:
                 for chunk in r.iter_content(chunk_size=1 << 16):

@@ -228,3 +228,38 @@ def test_a_live_departure_about_to_enter_is_still_held():
     _pilot_protection(injector, near=False)
     injector._protect_the_pilot(100.0)
     assert flight.live_held == "runway"
+
+
+def test_pilot_protection_survives_an_empty_live_feed():
+    injector = _injector()
+    injector.flights = []
+    injector.hold_live = Mock(return_value=True)
+    injector._user_on_final = lambda: None
+    injector._protect_the_pilot(100.0)
+
+
+def test_the_release_decision_is_the_held_departures_own_runway():
+    injector = _injector()
+    flight = _departure(observed=True, source="live", phase="taxi")
+    _observed(injector, flight)
+    flight.live_held = "runway"
+    injector.user = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    injector._user_on_final = lambda: None
+    injector._on_runway = lambda f: False
+    injector._near_departure_runway = lambda f: True
+    injector._pilot_ahead = lambda f, now=0.0: False
+    injector.hold_live = Mock(return_value=True)
+    answers = {"17": False, "03": True}
+    injector._user_on_runway = lambda runway="": answers.get(runway, False)
+    injector._last_release = 0.0
+    injector._protect_the_pilot(100.0)
+    assert flight.live_held == ""
+    injector.hold_live.assert_called_with(flight.hex, False)
+
+    flight.live_held = "runway"
+    injector._last_release = 0.0
+    answers["17"] = True
+    injector.hold_live.reset_mock()
+    injector._protect_the_pilot(200.0)
+    assert flight.live_held == "runway"
+    injector.hold_live.assert_not_called()

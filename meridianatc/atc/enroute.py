@@ -47,7 +47,13 @@ from pathlib import Path
 from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm, project
 from ..navdata.channels import same_channel
-from ..navdata.db import NavDB, Station, _point_in_ring, dialect_for
+from ..navdata.db import (
+    NavDB,
+    Station,
+    _longitude_in_span,
+    _point_in_ring,
+    dialect_for,
+)
 
 log = logging.getLogger(__name__)
 
@@ -393,8 +399,8 @@ class EnRoute:
     def _containing(sectors, lat, lon, altitude_ft):
         """The smallest of ``sectors`` holding the point at the level.
 
-        A ring across the 180th meridian is written with longitudes past
-        180 (scripts/build_nasr.py), so the point is tried there too.
+        Ring longitude frames differ across the sources; the span and
+        polygon tests put the point in the ring's own frame.
         """
         best = None
         for s in sectors:
@@ -403,9 +409,8 @@ class EnRoute:
                 continue
             if not (s.floor_ft <= altitude_ft < s.ceiling_ft):
                 continue
-            if not any(west <= x <= east
-                       and any(_point_in_ring(x, lat, ring) for ring in s.rings)
-                       for x in (lon, lon + 360.0)):
+            if not (_longitude_in_span(lon, west, east)
+                    and any(_point_in_ring(lon, lat, ring) for ring in s.rings)):
                 continue
             area = (north - south) * (east - west)
             if best is None or area < best[0]:
