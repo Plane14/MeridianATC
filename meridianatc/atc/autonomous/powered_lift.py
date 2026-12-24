@@ -64,6 +64,7 @@ class PoweredLiftState:
     start_sent: bool = False
     shutdown_sent: bool = False
     shutdown_at: float = 0.0
+    shutdown_warned: bool = False
 
 
 class PoweredLiftFlight:
@@ -231,29 +232,68 @@ class PoweredLiftFlight:
         # Speed where full hover (ratio 1.0) is permitted.
         return pts[0][2]
 
+    def _corridor_max_ratio(self, ias_kt: float, *, outbound: bool) -> float:
+        """Continuous corridor boundary at this IAS.
+
+        The envelope's points are discrete samples of a conversion
+        corridor. Reading the boundary as a step function left a
+        full-hover tilt allowed at low speed and refused any tilt at all
+        below the next point's min IAS, so the aircraft sat at ratio 1.0
+        unable to accelerate and convert. Interpolate between adjacent
+        points instead: a partial nacelle tilt is allowed at low speed and
+        decreases continuously as IAS builds.
+        """
+        pts = self._corridor_points()
+        if not pts:
+            return 0.0 if outbound else 1.0
+        if len(pts) == 1:
+            return max(0.0, min(1.0, pts[0][0]))
+        if outbound:
+            # Smallest ratio whose min_ias <= current speed. min_ias is
+            # highest at the lowest ratio (full wingborne needs speed).
+            if ias_kt >= pts[-1][1]:
+                return max(0.0, min(1.0, pts[-1][0]))
+            if ias_kt <= pts[0][1]:
+                return max(0.0, min(1.0, pts[0][0]))
+            for hi, lo in zip(pts, pts[1:]):
+                r_hi, mn_hi = hi[0], hi[1]
+                r_lo, mn_lo = lo[0], lo[1]
+                if mn_hi <= ias_kt < mn_lo:
+                    span = mn_lo - mn_hi
+                    frac = (ias_kt - mn_hi) / span if span > 0.0 else 1.0
+                    return max(0.0, min(1.0, r_hi + frac * (r_lo - r_hi)))
+            return max(0.0, min(1.0, pts[-1][0]))
+        # Inbound: largest ratio whose max_ias >= current speed. max_ias
+        # is lowest at the highest ratio (hover is slow).
+        if ias_kt <= pts[0][2]:
+            return max(0.0, min(1.0, pts[0][0]))
+        if ias_kt >= pts[-1][2]:
+            return max(0.0, min(1.0, pts[-1][0]))
+        for hi, lo in zip(pts, pts[1:]):
+            r_hi, mx_hi = hi[0], hi[2]
+            r_lo, mx_lo = lo[0], lo[2]
+            if mx_hi < ias_kt <= mx_lo:
+                span = mx_lo - mx_hi
+                frac = (mx_lo - ias_kt) / span if span > 0.0 else 0.0
+                return max(0.0, min(1.0, r_lo + frac * (r_hi - r_lo)))
+        return max(0.0, min(1.0, pts[-1][0]))
+
     def _corridor_clamp(self, target_ratio: float, ias_kt: float | None,
                         agl_ft: float | None = None) -> float:
         if ias_kt is None:
             return max(0.0, min(1.0, target_ratio))
-        pts = self._corridor_points()
-        cur = self.state.vector_ratio
+        cur = max(0.0, min(1.0, self.state.vector_ratio))
         # Enforce vertical clearance before full forward conversion on VTOL lift-off.
         if (target_ratio < 0.5 and self.state.vtol_kind != "stovl"
                 and agl_ft is not None and agl_ft < 30.0):
             target_ratio = max(target_ratio, 0.5)
         if target_ratio < cur:
             # Outbound: never drop below a vector ratio whose min_ias exceeds current IAS.
-            allowed = cur
-            for r, mn, _mx in pts:
-                if ias_kt >= mn:
-                    allowed = min(allowed, r)
+            allowed = self._corridor_max_ratio(float(ias_kt), outbound=True)
             return max(target_ratio, min(cur, allowed))
         if target_ratio > cur:
             # Inbound: never tilt above a vector ratio whose max_ias is below current IAS.
-            allowed = cur
-            for r, _mn, mx in pts:
-                if ias_kt <= mx:
-                    allowed = max(allowed, r)
+            allowed = self._corridor_max_ratio(float(ias_kt), outbound=False)
             return min(target_ratio, max(cur, allowed))
         return max(0.0, min(1.0, target_ratio))
 
@@ -273,6 +313,41 @@ class PoweredLiftFlight:
             return "collective_position" not in unavail
         return int(getattr(state, "num_main_rotors", 0) or 0) > 0 \
             and "collective_position" not in set(getattr(state, "unavailable", ()) or ())
+
+    @staticmethod
+    def _engine_flags(state) -> list[bool]:
+        """Every reported combustion flag for the engine roster."""
+        count = max(0, int(getattr(state, "engine_count", 0) or 0))
+        slots = max(1, count)
+        flags: list[bool] = []
+        for i in range(1, slots + 1):
+            name = "engines_running" if i == 1 else f"eng{i}_combustion"
+            flag = getattr(state, name, None)
+            if flag is not None:
+                flags.append(bool(flag))
+        return flags
+
+    def _engines_lit(self, state) -> bool:
+        """Whether every reported engine is combusting.
+
+        A twin is not ready on engine one's flag alone: engine_count
+        selects the slots inspected and any reported False holds the
+        start until that engine lights too.
+        """
+        flags = self._engine_flags(state)
+        return bool(flags) and all(flags)
+
+    def _all_engines_out(self, state) -> bool:
+        """Whether no reported engine is still combusting."""
+        check = getattr(self.owner, "_all_engines_out", None)
+        if callable(check):
+            try:
+                result = check(state)
+                if isinstance(result, bool):
+                    return result
+            except Exception:
+                log.debug("powered-lift engine-out check raised", exc_info=True)
+        return not any(self._engine_flags(state))
 
     def _vertical_thrust(self, state, demand: float) -> None:
         d = self._director
@@ -574,7 +649,7 @@ class PoweredLiftFlight:
             ready = (bool(getattr(state, "engines_running", False))
                      or self._elapsed() >= 3.0) and bat_ok and bus_ok
         else:
-            ready = bool(getattr(state, "engines_running", False))
+            ready = self._engines_lit(state)
         if ready:
             if not self.state.is_electric:
                 d.all_starters(False)
@@ -652,8 +727,12 @@ class PoweredLiftFlight:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
-        ratio = self._set_vector(0.0, rate_per_s=0.15, state=state, enforce_corridor=True)
-        d.throttle(0.90)
+        ratio = self._set_vector(0.0, rate_per_s=0.15, state=state,
+                                 enforce_corridor=True)
+        # Full takeoff thrust while converting: a partially tilted vector
+        # splits it between lift and the forward component that builds
+        # wingborne airspeed, rather than hovering at ratio 1.0 forever.
+        d.throttle(0.95 if ias < self.state.transition_kt else 0.90)
         if getattr(self._profile, "retractable_gear", False) and agl > 150.0 and vs > 0.0:
             d.gear(False)
         # Level acceleration to safe wingborne speed, slight nose-up once wing carries lift (1 - ratio).
@@ -791,16 +870,22 @@ class PoweredLiftFlight:
             if not self.state.is_electric:
                 d.all_starters(False)
                 self.owner._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
-        all_out = (
-            self.owner._all_engines_out(state)
-            if hasattr(self.owner, "_all_engines_out")
-            else not getattr(state, "engines_running", False)
-        )
-        if (all_out or time.monotonic() - self.state.shutdown_at > 5.0) \
-                and self._checklists_settled():
+        # Electrics are removed only after the engines are actually out
+        # and the shutdown checklist has settled. Never on a clock: a
+        # turbine that has not wound down must hold the stage and be
+        # reported, not have its battery and avionics cut out from under it.
+        all_out = True if self.state.is_electric else self._all_engines_out(state)
+        elapsed = time.monotonic() - self.state.shutdown_at
+        if all_out and self._checklists_settled():
             d.avionics(False)
             d.battery(False)
             self._goto("done")
+            return
+        if not all_out and elapsed > 5.0 and not self.state.shutdown_warned:
+            self.state.shutdown_warned = True
+            self._emit("warning",
+                       "Engine still running; holding electrical shutdown",
+                       "autonomous.powered_lift.shutdown")
 
 
 __all__ = ["PoweredLiftFlight", "PoweredLiftState", "STAGES"]

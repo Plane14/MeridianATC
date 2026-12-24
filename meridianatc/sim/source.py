@@ -502,7 +502,8 @@ TITLE_TO_TYPE: tuple[tuple[str, str], ...] = (
     ("mooney", "M20P"), ("husky", "BL8"), ("icon a5", "A5"),
     ("vision jet", "SF50"), ("sf50", "SF50"),
     ("global 7500", "GL7T"), ("longitude", "C700"),
-    ("h125", "AS50"), ("cabri", "CBRI"), ("h145", "EC45"),
+    ("h125", "AS50"), ("guimbal cabri", "CBRI"), ("cabri", "CBRI"),
+    ("g2ca", "CBRI"), ("h145", "EC45"),
     # Powered lift and STOVL add-ons: most report a marketing title or
     # a long model string rather than the ICAO designator.
     ("mv-22", "V22"), ("cv-22", "V22"), ("v-22", "V22"), ("osprey", "V22"),
@@ -513,10 +514,12 @@ TITLE_TO_TYPE: tuple[tuple[str, str], ...] = (
 
 def type_from_title(title: str, model: str = "") -> str:
     """Best-effort ICAO type designator from the sim's aircraft title."""
+    from ..atc.aircraft_class import canonical_type
+
     text = f"{title} {model}".lower()
     for fragment, code in TITLE_TO_TYPE:
         if fragment in text:
-            return code
+            return canonical_type(code)
     return ""
 
 
@@ -2228,7 +2231,8 @@ class SimConnectSource:
             derived = type_from_title(state.title, state.type_code)
             if derived:
                 state.type_code = derived
-        state.type_code = (state.type_code or "").upper()
+        from ..atc.aircraft_class import canonical_type
+        state.type_code = canonical_type(state.type_code)
 
         # ATC_ID is the tail number; the airline callsign has to be rebuilt
         # from the airline and flight number when the aircraft is a liveried

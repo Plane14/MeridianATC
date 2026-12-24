@@ -38,8 +38,12 @@ class HeliPlant:
 
     def send(self, name: bytes, value: int = 0) -> bool:
         self.sent.append((name, value))
-        if name == b"AXIS_COLLECTIVE_SET":
-            self.coll = (value + 16383.0) / 32766.0 * 100.0
+        if name in (b"AXIS_COLLECTIVE_SET", b"HELICOPTER_COLLECTIVE_SET",
+                    b"COLLECTIVE_SET"):
+            # This plant reports source="simconnect", whose collective axis is
+            # the documented unipolar 0..16384 range (MSFS wire contract).
+            self.coll = max(0.0, min(100.0,
+                                     value / 16384.0 * 100.0))
         elif name == b"AXIS_CYCLIC_LONGITUDINAL_SET":
             self.cyc_long = value
         elif name == b"AXIS_CYCLIC_LATERAL_SET":

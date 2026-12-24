@@ -3,6 +3,7 @@ from __future__ import annotations
 from ._shared import (
     AutonomousPhase,
     Phase,
+    _nws_fade,
     log,
     time,
 )
@@ -387,34 +388,298 @@ class SharedHelpersMixin:
         self.state.vs_bug_at = now
         return bug
 
-    def _pitch_target_deg(self) -> float:
+    def _aircraft_type_probe(self, state=None):
+        """A probe carrying the effective type code/title and gear flags.
+
+        ``tailwheel.is_tailwheel`` and ``is_castoring`` read the sim's own
+        flags first and fall back to the type/title.  The live state may
+        be absent or stale, so the session's identified aircraft supplies
+        the code/title while the live state (or ``_last_state``) supplies
+        the flags it actually knows how to report.
+        """
+        from types import SimpleNamespace
+        live = state if state is not None else getattr(self, "_last_state", None)
+        session = getattr(self, "session", None)
+        aircraft = getattr(session, "aircraft", None)
+        code = ""
+        name = ""
+        if aircraft is not None:
+            code = str(getattr(aircraft, "type_code", "") or "")
+            name = str(getattr(aircraft, "title", "") or "")
+        if not code:
+            try:
+                code = str(self._type_code_now() or "")
+            except Exception:
+                code = ""
+        if live is not None:
+            raw_code = getattr(live, "type_code", "")
+            raw_title = getattr(live, "title", "")
+            live_code = raw_code if isinstance(raw_code, str) else ""
+            live_title = raw_title if isinstance(raw_title, str) else ""
+            if live_code:
+                code = live_code
+            if live_title:
+                name = live_title
+        flags = {}
+        for flag in ("tail_dragger", "castoring_wheel"):
+            value = getattr(live, flag, None) if live is not None else None
+            if value is None and aircraft is not None:
+                value = getattr(aircraft, flag, None)
+            if not isinstance(value, (bool, type(None))):
+                value = None
+            flags[flag] = value
+        on_floats = bool(getattr(live, "on_floats", False)) \
+            if live is not None else False
+        if not on_floats and aircraft is not None:
+            on_floats = bool(getattr(aircraft, "on_floats", False))
+        return SimpleNamespace(
+            type_code=code.strip().upper(), title=name,
+            on_floats=on_floats, **flags)
+
+    def _is_tailwheel_aircraft(self, state=None) -> bool:
+        from .. import tailwheel
+        return tailwheel.is_tailwheel(self._aircraft_type_probe(state))
+
+    def _is_castoring_aircraft(self, state=None) -> bool:
+        from .. import tailwheel
+        return tailwheel.is_castoring(self._aircraft_type_probe(state))
+
+    # Typical tail-down attitude on the ground for a conventional-gear
+    # aeroplane; the wing sits at a positive angle of attack on all three
+    # wheels.  UNVERIFIED type figures, the same tuning spirit as the
+    # tailwheel module's spring angles.
+    _TAILWHEEL_STATIC_DEG = {
+        "PA18": 12.5, "PA11": 12.5, "PA12": 12.5, "PA14": 12.5,
+        "PA16": 12.0, "PA20": 12.0, "PA25": 11.5, "J3": 12.5,
+        "CUB": 12.5, "SAVG": 12.5, "CC19": 12.5,
+        "C120": 12.0, "C140": 12.0, "C170": 11.5, "C180": 10.5,
+        "C185": 11.0, "C188": 11.0, "C195": 11.0,
+        "AT8T": 11.5, "DHC2": 11.5, "DC3": 9.5, "BT67": 9.5,
+    }
+
+    def _tailwheel_static_deg(self, state=None) -> float:
+        """Approximate three-point (tail-down) ground attitude, degrees."""
+        probe = self._aircraft_type_probe(state)
+        code = str(getattr(probe, "type_code", "") or "").upper()
+        title = str(getattr(probe, "title", "") or "").lower()
+        if code in self._TAILWHEEL_STATIC_DEG:
+            return self._TAILWHEEL_STATIC_DEG[code]
+        if any(word in title for word in (
+                "super cub", "carbon cub", "top cub", "sport cub",
+                "savage cub", "cub", "champ", "citabria", "decathlon",
+                "husky", "cubcrafters")):
+            return 12.5
+        if any(word in title for word in ("180", "185", "195", "air tractor")):
+            return 11.0
+        return 11.5
+
+    def _tailwheel_rollout_controls(self, state, gs_kt: float) -> tuple[float, float]:
+        """Tail-down back-stick and wind-corrected aileron for the rollout.
+
+        A conventional-gear aeroplane is held on the tail from the moment
+        the wheels touch: the stick comes back and stays back through the
+        rollout, eased only slightly with speed so a fast Cessna 180
+        landing at fifty-five knots still has the elevator pinning the
+        tailwheel instead of waiting for forty knots to arrive.  The wind
+        components come from ``tailwheel.taxi_controls`` so a quartering
+        wind is answered the reversed taildragger way; in calm air the
+        crosswind aileron falls back to the rollout roll law.
+        """
+        from .. import tailwheel
+        wind_from = float(getattr(state, "ambient_wind_direction", 0.0) or 0.0)
+        wind_kt = float(getattr(state, "ambient_wind_velocity", 0.0) or 0.0)
+        heading = float(getattr(state, "heading_true", 0.0) or 0.0)
+        elev, ail = tailwheel.taxi_controls(wind_from, wind_kt, heading, True)
+        gs = max(0.0, float(gs_kt or 0.0))
+        speed_scale = max(0.45, min(1.0, 1.0 - max(0.0, gs - 30.0) * 0.006))
+        elev *= speed_scale
+        if elev >= 0.0:
+            # A calm or headwind rollout always carries back-stick.
+            elev = max(0.18, elev)
+        if abs(ail) < 1e-6 and hasattr(self, "_roll_aileron"):
+            ail = self._roll_aileron(state, gs, takeoff=False)
+        return (max(-1.0, min(1.0, elev)),
+                max(-0.35, min(0.35, ail)))
+
+    def _pitch_target_deg(self, state=None) -> float:
         """The nose-up attitude the rotation and the go-around aim at.
 
         By the same cruise-speed ladder the envelope sorts aeroplanes
         with -- ten degrees for the light aeroplane, twelve for the
         turboprop, fifteen for the jet -- trimmed toward the attitude
         this model actually lifted off at last time, where the store
-        has measured one. The learned figure is let only a degree and
-        a half off the class's: a tail-scraper is met cautiously, not
-        followed into an increasingly steep transient every flight.
+        has measured one.  A taildragger sits on the ground already
+        tail-down: its rotation target is slightly above the static
+        three-point attitude, never the tricycle's ten degrees which
+        would command a nose-down push from the ground attitude.
         """
-        cls = getattr(self, "_aircraft_class", "") or ""
-        cruise = self.performance.cruise_kt
-        if cls in ("piston_single", "piston_twin"):
-            target = 10.0
-        elif cruise >= 230.0:
-            target = 15.0
-        elif cruise >= 140.0:
-            target = 12.0
+        if self._is_tailwheel_aircraft(state):
+            target = self._tailwheel_static_deg(state) + 1.0
         else:
-            target = 10.0
+            cls = getattr(self, "_aircraft_class", "") or ""
+            cruise = self.performance.cruise_kt
+            if cls in ("piston_single", "piston_twin"):
+                target = 10.0
+            elif cruise >= 230.0:
+                target = 15.0
+            elif cruise >= 140.0:
+                target = 12.0
+            else:
+                target = 10.0
         adapt = getattr(self, "_adapt", None)
         learned = adapt.value("rotate.pitch", 0.0) \
             if adapt is not None else 0.0
         if learned > 0.0:
-            target = max(target - 1.5, min(target + 1.5,
-                                           0.5 * target + 0.5 * learned))
+            floor = (self._tailwheel_static_deg(state)
+                     if self._is_tailwheel_aircraft(state) else target - 1.5)
+            target = max(floor, min(target + 1.5,
+                                    0.5 * target + 0.5 * learned))
         return target
+
+    def _surface_friction(self, state) -> float:
+        """Tyre-to-surface grip factor for braking and stopping figures.
+
+        Dry is exactly 1.0, so every existing dry schedule is untouched.
+        Precipitation, freezing temperature, snow/structural ice and a
+        soft surface scale it down through ``tailwheel.surface_friction``
+        with a conservative ceiling for an airframe carrying ice.
+        """
+        from .. import tailwheel
+        rate = float(getattr(state, "ambient_precip_rate_mmh", 0.0) or 0.0)
+        try:
+            precip_state = int(getattr(state, "ambient_precip_state", 0) or 0)
+        except (TypeError, ValueError):
+            precip_state = 0
+        temp_raw = getattr(state, "ambient_temperature_c", 15.0)
+        try:
+            temp = 15.0 if temp_raw is None else float(temp_raw)
+        except (TypeError, ValueError):
+            temp = 15.0
+        try:
+            ice_pct = float(getattr(state, "structural_ice_pct", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            ice_pct = 0.0
+        snow = bool(getattr(state, "snow", False)) or precip_state in (2, 4, 6) \
+            or ice_pct >= 20.0
+        factor = tailwheel.surface_friction(
+            precip_rate_mmh=rate, precip_state=precip_state,
+            temperature_c=temp, snow=snow)
+        try:
+            surface = int(getattr(state, "surface_type", -1))
+        except (TypeError, ValueError):
+            surface = -1
+        if surface == 1:
+            factor = min(factor, 0.85)
+        if ice_pct >= 20.0:
+            factor = min(factor, 0.45)
+        return max(0.2, min(1.0, factor))
+
+    def _brake_grip_scale(self, state) -> float:
+        """Brake-command scale: 1.0 dry, lower on wet/icy pavement."""
+        return 0.5 + 0.5 * self._surface_friction(state)
+
+    def _stopping_distance_m(self, state, gs_kt: float) -> float:
+        """Conservative ground-stop distance for the rollout and LAHSO gates.
+
+        Dry uses the historic v^2/(2*3 m/s^2) + 12 m latency figure
+        exactly; wet/slippery surfaces stretch both the deceleration and
+        the latency so the end-of-runway brake gate opens earlier.
+        """
+        speed_ms = max(0.0, float(gs_kt or 0.0)) * 0.514444
+        grip = self._surface_friction(state)
+        return speed_ms * speed_ms / (6.0 * grip) + 12.0 / grip
+
+    # -- source-aware ground directional actuation -------------------------
+
+    def _source_is_msfs(self, state) -> bool:
+        sim = getattr(self, "sim", None)
+        sim_kind = str(getattr(sim, "kind", type(sim))).lower()
+        source_kind = str(getattr(state, "source", "") or "").lower()
+        if "xplane" in sim_kind or "xplane" in source_kind \
+                or source_kind in ("xp", "x-plane"):
+            return False
+        return ("simconnect" in sim_kind or "msfs" in sim_kind
+                or source_kind in ("simconnect", "msfs"))
+
+    def _castor_override_live(self, state, gs: float | None = None) -> bool:
+        """Whether a castoring nosewheel is being steered by tiller write.
+
+        X-Plane's wheel-steer override reaches the castered strut; MSFS's
+        same event is unproven on free-castering gear, so the conservative
+        answer there is differential braking.  An unidentified source
+        keeps the old direct-write behaviour unless it is plainly MSFS.
+        """
+        if getattr(state, "on_ground", True) is False:
+            return False
+        if gs is not None and gs >= 25.0:
+            return False
+        sim = getattr(self, "sim", None)
+        sim_kind = str(getattr(sim, "kind", type(sim))).lower()
+        source_kind = str(getattr(state, "source", "") or "").lower()
+        if "xplane" in sim_kind or "xplane" in source_kind \
+                or source_kind in ("xp", "x-plane"):
+            return True
+        if self._source_is_msfs(state):
+            return False
+        # Unknown sim/source: existing ground_control behaviour writes the
+        # steering override rather than assuming MSFS.
+        return True
+
+    def _directional_actuation(self, state, demand: float, gs: float, *,
+                               steer_demand: float | None = None,
+                               tail_demand: float | None = None):
+        """Return ``(steering, add_left, add_right)`` for a ground demand.
+
+        Central source-aware rule for takeoff roll, abort and rollout:
+        X-Plane free-castoring gear below the castor speed window gets a
+        direct tiller write (``_nws_fade``); MSFS and other castor gear
+        gets differential braking from the same heading/rate law without
+        the old 5-degree/0.20 takeoff pulse deadband; taildraggers never
+        write nosewheel steering and use ``tailwheel_steering`` plus
+        ``brake_assist``; ordinary nosewheel gear keeps the faded tiller.
+        Returns ``steering=None`` when no steering write is appropriate.
+        """
+        from .. import tailwheel
+        demand = float(demand or 0.0)
+        steer_demand = demand if steer_demand is None else float(steer_demand or 0.0)
+        tail = tailwheel.is_tailwheel(state)
+        castor = tailwheel.is_castoring(state)
+        try:
+            surface = int(getattr(state, "surface_type", -1))
+        except (TypeError, ValueError):
+            surface = -1
+        if surface == 2:
+            # Water rudder owns the directional control; no wheel brakes.
+            return (None if tail or castor else steer_demand * _nws_fade(gs)), 0.0, 0.0
+        grip = self._brake_grip_scale(state)
+        if tail:
+            full = (tail_demand if tail_demand is not None
+                    else demand / 0.5)
+            full = max(-1.0, min(1.0, float(full)))
+            schedule = tailwheel.tailwheel_steering(full, gs)
+            add_left, add_right = tailwheel.brake_assist(
+                schedule.brake_demand, gs)
+            add_left *= grip
+            add_right *= grip
+            return schedule.nosewheel_steer, add_left, add_right
+        if castor:
+            if self._castor_override_live(state, gs):
+                return steer_demand * _nws_fade(gs), 0.0, 0.0
+            if gs < tailwheel.DIFF_BRAKE_MAX_KT:
+                magnitude = abs(demand)
+                deadband = 0.04
+                if magnitude <= deadband:
+                    return None, 0.0, 0.0
+                brake = min(0.30, max(0.08, (magnitude - deadband) * 0.75))
+                brake *= tailwheel.brake_speed_fade(gs)
+                brake *= grip
+                if brake <= 0.0:
+                    return None, 0.0, 0.0
+                if demand > 0.0:
+                    return None, 0.0, brake
+                return None, brake, 0.0
+            return None, 0.0, 0.0
+        return steer_demand * _nws_fade(gs), 0.0, 0.0
 
     @staticmethod
     def _flown_altitude_ft(state) -> float:

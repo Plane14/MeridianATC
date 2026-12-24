@@ -184,6 +184,8 @@ class PhasesGroundMixin:
         """Engine start, pushback, brakes back on."""
         d = self.director
         sub = self.state.sub or "engines"
+        if not self.state.sub and hasattr(self, "_sync_blank_sub_reset"):
+            self._sync_blank_sub_reset("engines")
 
         if sub == "engines":
             # Keep engines off against an attached fuel hose / active service.
@@ -310,14 +312,33 @@ class PhasesGroundMixin:
             # A stand the simulator says has no pushback will never send
             # a tug: rather than ask into silence, an aeroplane that can
             # drive out just does. ``pushback_available`` unread -- None
-            # -- is not a refusal.
+            # -- is not a refusal. A nose-in gate or a geometry with no
+            # forward way out is not a power-out, however light the type.
             if getattr(state, "pushback_available", None) is False \
                     and self._pushback_skippable():
-                self._emit("info", "No pushback at this stand; "
-                                   "taxiing out",
-                           "autonomous.pushback.skipped")
-                self._goto_sub("taxi")
-                self._transition(AutonomousPhase.TAXI_OUT)
+                clear_now, why_now = (True, "")
+                if hasattr(self, "_stand_clear"):
+                    clear_now, why_now = self._stand_clear()
+                if not clear_now:
+                    if hasattr(self, "_free_the_stand"):
+                        self._free_the_stand(why_now)
+                    return
+                if self._powerout_possible(state):
+                    self._emit("info", "No pushback at this stand; "
+                                       "taxiing out",
+                               "autonomous.pushback.skipped")
+                    self._goto_sub("taxi")
+                    self._transition(AutonomousPhase.TAXI_OUT)
+                    return
+                message = ("No pushback at this stand and no forward "
+                           "power-out path; manual recovery required")
+                if getattr(self.state, "_push_error_latched", "") != message:
+                    self.state._push_error_latched = message
+                    if hasattr(self, "_set_error"):
+                        self._set_error(message)
+                    else:
+                        self._emit("warning", message,
+                                   "autonomous.pushback.skipped")
                 return
             # Where somebody works the surface the push is theirs to
             # approve: the FO asks for it, and the tug the approval sends
@@ -547,7 +568,15 @@ class PhasesGroundMixin:
                                 )
                         else:
                             if self.state.push_retries >= 3:
-                                if self._pushback_skippable():
+                                clear_now, why_now = (True, "")
+                                if hasattr(self, "_stand_clear"):
+                                    clear_now, why_now = self._stand_clear()
+                                if not clear_now:
+                                    if hasattr(self, "_free_the_stand"):
+                                        self._free_the_stand(why_now)
+                                    return
+                                if self._pushback_skippable() \
+                                        and self._powerout_possible(state):
                                     self._emit(
                                         "info",
                                         "No pushback tug responded; taxiing out",
@@ -555,6 +584,26 @@ class PhasesGroundMixin:
                                     )
                                     self._goto_sub("taxi")
                                     self._transition(AutonomousPhase.TAXI_OUT)
+                                    return
+                                if self._pushback_skippable():
+                                    # Light aeroplane, but a nose-in gate
+                                    # or a stand with no forward way out:
+                                    # driving through the stand is worse
+                                    # than holding until a tug or pilot
+                                    # intervenes.
+                                    message = (
+                                        "No pushback tug at a stand with no "
+                                        "power-out path; manual recovery required")
+                                    if not getattr(self.state, "push_timeout_said", False):
+                                        self.state.push_timeout_said = True
+                                        self._emit(
+                                            "warning", message,
+                                            "autonomous.pushback.waiting",
+                                        )
+                                    if getattr(self.state, "_push_error_latched", "") != message:
+                                        self.state._push_error_latched = message
+                                        if hasattr(self, "_set_error"):
+                                            self._set_error(message)
                                     return
                                 if not getattr(self.state, "push_timeout_said", False):
                                     self.state.push_timeout_said = True
@@ -613,6 +662,8 @@ class PhasesGroundMixin:
             return
 
         sub = self.state.sub or "taxi"
+        if not self.state.sub and hasattr(self, "_sync_blank_sub_reset"):
+            self._sync_blank_sub_reset("taxi")
         if sub == "taxi":
             # The wheels turn when the instruction to move has been
             # issued -- or where nobody issues one, once the FO's own

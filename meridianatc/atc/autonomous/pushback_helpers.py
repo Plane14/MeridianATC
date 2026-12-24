@@ -111,6 +111,17 @@ class PushbackHelpersMixin:
         self.state.phase_entered_at = time.monotonic()
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
+        # A blank sub is read by the phase handler as its default sub
+        # without calling _goto_sub, so run the default's hand-state
+        # resets here too -- taxi memory must not survive line-up/takeoff.
+        phase_key = str(getattr(new_phase, "value", new_phase) or "")
+        default_sub = getattr(self, "_PHASE_ENTRY_SUB", {}).get(phase_key, "")
+        if default_sub:
+            if hasattr(self, "_apply_sub_resets"):
+                self._apply_sub_resets(default_sub)
+            self._blank_sub_reset_key = (new_phase, default_sub)
+        else:
+            self._blank_sub_reset_key = None
         d = getattr(self, "_dir", None)
         adapter = real_adapter(d) if d is not None else None
         if adapter is not None:
@@ -365,6 +376,21 @@ class PushbackHelpersMixin:
             ac.PISTON_SINGLE, ac.PISTON_TWIN, ac.TURBOPROP_SINGLE,
             ac.HELICOPTER)
 
+    def _pushback_tailwheel(self, state) -> bool:
+        """Whether the tug is handling a conventional-gear aeroplane.
+
+        MSFS's guided tug heading models the tug on a nosewheel: pushed
+        backwards from the nose, pointing left of the nose swings it right.
+        A taildragger has no nosewheel and its tailwheel/tow geometry is
+        not that model, so the conservative policy is a straight push (no
+        directional tug heading) rather than steering it with the wrong
+        sign or pivot.
+        """
+        if state is None:
+            return False
+        from .. import tailwheel
+        return tailwheel.is_tailwheel(state)
+
     def _powerout_possible(self, state) -> bool:
         """Whether a light aeroplane can drive forward out of this stand.
 
@@ -469,6 +495,7 @@ class PushbackHelpersMixin:
         heading = getattr(state, "heading_true", None)
         if lat is None or lon is None:
             return
+        tailwheel_plan = self._pushback_tailwheel(state)
         s.push_start_lat = float(lat)
         s.push_start_lon = float(lon)
         s.push_direction = "straight"
@@ -545,7 +572,12 @@ class PushbackHelpersMixin:
                 return
             turn = ((s.push_target_heading - float(heading) + 540.0)
                     % 360.0) - 180.0
-            if turn >= 20.0:
+            if tailwheel_plan:
+                # Stock guided-tug steering assumes a nosewheel pivot;
+                # a taildragger is pushed straight rather than steered
+                # through a geometry/sign it does not share.
+                s.push_direction = "straight"
+            elif turn >= 20.0:
                 s.push_direction = "nose_right"
             elif turn <= -20.0:
                 s.push_direction = "nose_left"
@@ -608,6 +640,10 @@ class PushbackHelpersMixin:
         direction = self.state.push_direction
         heading = (self.state.push_target_heading
                    if self.state.push_target_heading >= 0.0 else None)
+        probe = state if state is not None else getattr(self, "_last_state", None)
+        if probe is not None and self._pushback_tailwheel(probe):
+            direction = "straight"
+            heading = None
         # The tug cannot move the aeroplane with the parking brake set,
         # but a tug still on its way is no reason to release it: the brake
         # that held the start holds the wait too, and comes off only once

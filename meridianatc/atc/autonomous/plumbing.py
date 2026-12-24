@@ -289,10 +289,33 @@ class PlumbingMixin:
         self._speeds_computed = True
         return self._speeds
 
-    def _goto_sub(self, sub: str) -> None:
-        """A new sub-step inside the phase."""
-        self.state.sub = sub
-        self.state.sub_entered_at = time.monotonic()
+    # The sub-step each phase starts in when its transition leaves
+    # ``state.sub`` blank.  Used to run the same hand-state resets as an
+    # explicit ``_goto_sub`` into that default sub.
+    _PHASE_ENTRY_SUB = {
+        "preflight": "systems",
+        "request_clearance": "clearance",
+        "pushback": "engines",
+        "taxi_out": "taxi",
+        "holding_short": "hold",
+        "line_up": "align",
+        "takeoff": "wait_clearance",
+        "landing": "flare",
+        "taxi_in": "taxi",
+        "parked": "park",
+        "shutdown": "secure",
+        "turnaround": "pick",
+    }
+
+    def _apply_sub_resets(self, sub: str) -> None:
+        """Reset hand-flown memory for a new sub-step.
+
+        Shared by ``_goto_sub`` and ``_transition``: a phase transition
+        clears ``state.sub`` and the handler reads the blank as its
+        default sub without calling ``_goto_sub``, so the reset has to
+        happen at the transition as well or taxi's wound pedal/tiller/
+        S-turn state leaks into line-up and the takeoff roll.
+        """
         # The hand-flown axes start each sub clean: a flare does not want
         # the integrator the taxi wound, and a new rotation does not want
         # the rejected one's.
@@ -309,7 +332,7 @@ class PlumbingMixin:
             self._takeoff_pedal_out = 0.0
             self._roll_integral = 0.0
             self._roll_bug_sent = False
-        if sub in ("taxi", "roll", "rollout", "align"):
+        if sub in ("taxi", "roll", "rollout", "align", "abort"):
             self._pedal_out = 0.0
             self._roll_pedal_out = 0.0
             self._takeoff_pedal_out = 0.0
@@ -323,6 +346,30 @@ class PlumbingMixin:
             self._demand_streak = 0
             self._weak_streak = 0
             self._brake_demand = 0.0
+            s_turn = getattr(self, "_s_turn", None)
+            if s_turn is not None and hasattr(s_turn, "reset"):
+                s_turn.reset()
+
+    def _sync_blank_sub_reset(self, default_sub: str) -> None:
+        """Run a default-sub reset once when a handler sees a blank sub.
+
+        ``_transition`` already does this for phases entered through it;
+        this covers manually-seeded or spawned states whose handler
+        reads ``state.sub or "align"`` without calling ``_goto_sub``.
+        """
+        if getattr(self.state, "sub", ""):
+            return
+        key = (getattr(self.state, "phase", None), default_sub)
+        if getattr(self, "_blank_sub_reset_key", None) == key:
+            return
+        self._blank_sub_reset_key = key
+        self._apply_sub_resets(default_sub)
+
+    def _goto_sub(self, sub: str) -> None:
+        """A new sub-step inside the phase."""
+        self.state.sub = sub
+        self.state.sub_entered_at = time.monotonic()
+        self._apply_sub_resets(sub)
 
     def _sub_age(self) -> float:
         return time.monotonic() - self.state.sub_entered_at

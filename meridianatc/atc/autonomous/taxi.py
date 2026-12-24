@@ -122,6 +122,14 @@ class TaxiMixin:
     CORNER_BRAKE_KT_M = 0.1
     CORNER_FULL_M = 8.0
 
+    def _s_turn_state(self):
+        """The per-aeroplane see-over-the-nose S-turn phase/amplitude."""
+        tracker = getattr(self, "_s_turn", None)
+        if tracker is None:
+            from .. import tailwheel as _tw
+            tracker = self._s_turn = _tw.STurnState()
+        return tracker
+
     def _runway_crossing_ahead(self) -> bool:
         """Whether a runway crossing still stands between the aeroplane
         and the end of its outbound taxi.
@@ -586,14 +594,27 @@ class TaxiMixin:
                 or (crossing is not None
                     and crossing[0] < crossing_hold_m + 60.0)
             )
-            if (not rejoining and not near_corner and not near_hold
-                    and not until and turn < 20.0 and gs > 4.0):
-                from .. import tailwheel as _tw
-                if _tw.is_tailwheel(state):
-                    # The nose hides the taxiway ahead: a taildragger
-                    # taxis a slow S so the pilot sees past it.
-                    desired = (desired
-                               + _tw.s_turn_offset(now)) % 360.0
+            from .. import tailwheel as _tw
+            on_water_now = (self._on_water(state)
+                            if hasattr(self, "_on_water")
+                            else int(getattr(state, "surface_type", -1)
+                                     or -1) == 2)
+            if _tw.is_tailwheel(state):
+                # The nose hides the taxiway ahead: a taildragger taxes
+                # a slow S so the pilot sees past it. The phase advances
+                # by distance, the amplitude ramps in and out rather
+                # than jumping as a corner clears, and the weave is
+                # suppressed near water/corners/holds. Advances even
+                # when inactive so the ramp-out is continuous.
+                s_active = (
+                    not rejoining and not near_corner and not near_hold
+                    and not until and turn < 20.0 and gs > 4.0
+                    and not on_water_now
+                    and not (corner_at is not None and corner_at < 40.0)
+                )
+                offset = self._s_turn_state().update(now, gs, s_active)
+                if abs(offset) > 1e-9:
+                    desired = (desired + offset) % 360.0
             # The situation's press on the steering ask: coming back to
             # the line from off it, or round a real corner, wants the
             # nose moved now; tracking the centre of a straight leg

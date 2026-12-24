@@ -164,6 +164,28 @@ BRAKES = {
 # "steer_deg", acf_nw_steerdeg1) scales the -1..1 the caller means.
 STEER_DREFS = ("sim/flightmodel2/gear/tire_steer_command_deg[0]",
                "sim/flightmodel/parts/tire_steer_cmd[0]")
+# X-Plane's own castor fallback treats a nosewheel travel below half a
+# degree as free-castering (meridianatc.sim.xplane does the same for
+# state.castoring_wheel). Such a model's acf_nw_steerdeg1 is 0, so scaling
+# the caller's -1..1 by it wrote tire_steer_command_deg[0] = 0 forever
+# even with override_wheel_steer latched. Under the override the dataref
+# is a tiller angle; give the castor a deliberate deflection instead.
+CASTOR_STEER_DEG = 30.0
+DEFAULT_STEER_DEG = 60.0
+
+
+def steering_limit_deg(raw_limit) -> float:
+    """Effective nosewheel/castor tiller authority in degrees."""
+    if raw_limit is None:
+        limit = DEFAULT_STEER_DEG
+    else:
+        try:
+            limit = float(raw_limit)
+        except (TypeError, ValueError, OverflowError):
+            limit = DEFAULT_STEER_DEG
+        if not math.isfinite(limit) or limit < 0.5:
+            limit = CASTOR_STEER_DEG
+    return max(0.5, min(75.0, limit))
 # The trims, on the cockpit's own actuators -- the trim wheels and
 # tabs, not the yoke's override inputs, so no override flag applies and
 # a write holds until the pilot's own trim hardware next moves. Each
@@ -895,8 +917,8 @@ class XPlaneControls:
                 return False
             with source._lock:
                 raw_limit = source._values.get("steer_deg")
-                limit = 60.0 if raw_limit is None else float(raw_limit)
-            degrees = max(-1.0, min(1.0, value / 16383.0)) * max(0.0, min(75.0, limit))
+            limit = steering_limit_deg(raw_limit)
+            degrees = max(-1.0, min(1.0, value / 16383.0)) * limit
             self._latch_override("override_wheel_steer")
             source._dref("sim/cockpit2/controls/nosewheel_steer_on", 1)
             ok = False

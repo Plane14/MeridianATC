@@ -1068,6 +1068,11 @@ class XPlaneSource:
         for key, (_path, size) in STRINGS.items():
             raw = bytes(max(0, min(255, int(values.get(f"{key}:{i}", 0)))) for i in range(size))
             setattr(state, key, raw.split(b"\0", 1)[0].decode("utf-8", errors="replace").strip())
+        # The gear/law detectors normalize too, but keeping the shared state
+        # itself canonical stops a lower-case or padded acf_ICAO from leaking
+        # into catalog/type comparisons.
+        state.type_code = (state.type_code or "").strip().upper()
+        state.title = " ".join((state.title or "").split())
         if state.acf_path != self._ceiling_acf:
             self._ceiling_acf = state.acf_path
             self._acf_design = acf_design_values(state.acf_path)

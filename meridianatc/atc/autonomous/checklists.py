@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
+from ...sim.state import combustion
 from ._shared import (
     _engine_check,
     ip,
     log,
+    time,
 )
 from .ground_control import GroundControlMixin
 
@@ -88,6 +91,13 @@ class ChecklistsMixin(GroundControlMixin):
                 self._checklist_item_since = now
             return
         if run_state not in ("waiting", "queued"):
+            return
+        if self._rotor_shutdown_cool_hold(
+                state, item, running or active):
+            # The rotorcraft shutdown card's idle cool-down line is a real
+            # timed procedural step, not a line to narrate and leave; hold
+            # it until the controller's cool-down clock has elapsed.
+            self._checklist_item_since = now
             return
         # A queued line is already the item being worked. Speech rendering
         # is narration, not procedure time: on a slow or silent machine the
@@ -262,8 +272,6 @@ class ChecklistsMixin(GroundControlMixin):
             "pitot_heat": lambda: d.pitot_heat(want_on),
             "seatbelt_sign": lambda: d.seatbelts(
                 want_on, current_on=getattr(state, "seatbelt_sign", None)),
-            "battery_master": lambda: (want_on or parked) and d.battery(want_on),
-            "avionics_master": lambda: (want_on or parked) and d.avionics(want_on),
             "spoilers_armed": lambda: d.spoilers_arm(want_on),
             # Phase-guard autopilot/autothrottle writes so ground checklists do not
             # accidentally engage airborne servos while taxiing/parked.
@@ -277,23 +285,34 @@ class ChecklistsMixin(GroundControlMixin):
             "fuel_selector": lambda: _fuel_selector_write(),
             # Phase-guard engine cutoff: never cut mixture/condition/engines from a
             # checklist step while airborne.
-            "mixture_pct": lambda: ((num_val > 0.0 or parked)
-                                    and d.mixture(num_val / 100.0)),
+            "battery_master": lambda: (
+                self._checklist_electrical_allowed(state, want_on)
+                and (want_on or parked) and d.battery(want_on)),
+            "avionics_master": lambda: (
+                self._checklist_electrical_allowed(state, want_on)
+                and (want_on or parked) and d.avionics(want_on)),
+            "mixture_pct": lambda: (
+                self._checklist_cutoff_allowed(state, num_val)
+                and (num_val > 0.0 or parked)
+                and d.mixture(num_val / 100.0)),
             "apu_pct": lambda: _apu_write(),
-            "collective_position": lambda: d.send(
-                b"AXIS_COLLECTIVE_SET",
-                int(-16383.0 + (0.0 if num_val <= 10.0 else num_val) / 100.0 * 32766.0)) or d.send(
-                b"HELICOPTER_COLLECTIVE_SET",
-                int(16384.0 * (0.0 if num_val <= 10.0 else num_val) / 100.0)),
-            "rotor_brake_active": lambda: d.send(
-                b"ROTOR_BRAKE_ON" if want_on else b"ROTOR_BRAKE_OFF", 0),
+            "collective_position": lambda: send_collective(
+                d.send,
+                0.0 if num_val <= 10.0 else num_val,
+                xplane=source_is_xplane(self, state)),
+            "rotor_brake_active": lambda: self._checklist_rotor_brake(
+                state, want_on),
             "rotor_clutch_active": lambda: d.send(
                 b"ROTOR_CLUTCH_SWITCH_SET", 1 if want_on else 0),
             "rotor_governor_on": lambda: d.send(
                 b"ROTOR_GOV_SWITCH_ON" if want_on else b"ROTOR_GOV_SWITCH_OFF", 0),
-            "engines_running": lambda: (want_on or parked) and self._engines_for_checklist(want_on),
-            "condition_pct": lambda: ((num_val > 0.0 or parked)
-                                      and d.condition(round(num_val / 50.0))),
+            "engines_running": lambda: (
+                (want_on or parked)
+                and self._engines_for_checklist(want_on, state)),
+            "condition_pct": lambda: (
+                self._checklist_cutoff_allowed(state, num_val)
+                and (num_val > 0.0 or parked)
+                and d.condition(round(num_val / 50.0))),
             "throttle_pct": lambda: ((not on_ground or gs <= 30.0 or num_val <= 20.0)
                                      and d.throttle(min(1.0, num_val / 100.0))),
             "prop_pct": lambda: d.prop(min(1.0, num_val / 100.0)),
@@ -307,10 +326,16 @@ class ChecklistsMixin(GroundControlMixin):
             "spoilers": lambda: d.spoilers(min(1.0, num_val)),
             "fuel_pump_on": lambda: self._write_engines(
                 d, "GENERAL ENG FUEL PUMP SWITCH", 1.0 if want_on else 0.0, eng_count),
-            "generator_on": lambda: (want_on or parked) and self._write_engines(
-                d, "GENERAL ENG GENERATOR SWITCH", 1.0 if want_on else 0.0, eng_count),
-            "alternator_on": lambda: (want_on or parked) and self._write_engines(
-                d, "GENERAL ENG MASTER ALTERNATOR", 1.0 if want_on else 0.0, eng_count),
+            "generator_on": lambda: (
+                self._checklist_electrical_allowed(state, want_on)
+                and (want_on or parked) and self._write_engines(
+                    d, "GENERAL ENG GENERATOR SWITCH",
+                    1.0 if want_on else 0.0, eng_count)),
+            "alternator_on": lambda: (
+                self._checklist_electrical_allowed(state, want_on)
+                and (want_on or parked) and self._write_engines(
+                    d, "GENERAL ENG MASTER ALTERNATOR",
+                    1.0 if want_on else 0.0, eng_count)),
             "ignition_on": lambda: self._write_engines(
                 d, "TURB ENG IGNITION SWITCH", 1.0 if want_on else 0.0, eng_count),
             "starter_active": lambda: self._starter(d, state, want_on),
@@ -448,10 +473,202 @@ class ChecklistsMixin(GroundControlMixin):
         """Whether every named checklist has genuinely finished."""
         return all(self._checklist_ready(name) for name in names if name)
 
-    def _engines_for_checklist(self, want_on: bool) -> bool:
+    def _is_rotorcraft_state(self, state) -> bool:
+        if getattr(self, "_heli", None) is not None \
+                or getattr(self, "_is_helicopter", False):
+            return True
+        if state is None:
+            return False
+        if str(getattr(state, "category", "") or "").lower() == "helicopter":
+            return True
+        code = str(getattr(state, "type_code", "") or "").strip().upper()
+        if code:
+            try:
+                from .. import aircraft_class as ac
+                canon = ac.canonical_type(code)
+                desc = ac.DOC_8643.get(canon, "")
+                if desc.startswith("H") or ac.classify(
+                        canon,
+                        title=str(getattr(state, "title", "") or "")).name \
+                        == ac.HELICOPTER:
+                    return True
+            except Exception:
+                pass
+        # A bare SimpleNamespace in a test/real snapshot may carry rotor
+        # fields without a type code; recognise those as rotorcraft too.
+        d = getattr(state, "__dict__", None)
+        if isinstance(d, dict) and type(state).__name__ != "AircraftState":
+            if any(k in d for k in ("rotor_rpm_pct", "rotor_brake_active",
+                                    "rotor_clutch_active",
+                                    "collective_position")):
+                return True
+        return False
+
+    def _rotor_shutdown_clock(self, state=None) -> float:
+        heli = getattr(self, "_heli", None)
+        candidates = (
+            getattr(getattr(heli, "state", None), "shutdown_at", 0.0),
+            getattr(getattr(self, "state", None), "shutdown_at", 0.0),
+            getattr(state, "shutdown_at", 0.0),
+        )
+        for raw in candidates:
+            try:
+                value = float(raw or 0.0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value > 0.0:
+                return value
+        return 0.0
+
+    def _rotor_shutdown_context(self, state) -> bool:
+        heli_state = getattr(getattr(self, "_heli", None), "state", None)
+        owner_state = getattr(self, "state", None)
+        card = str(getattr(getattr(getattr(self, "crew", None),
+                                   "checklists", None),
+                          "running", "") or
+                   getattr(self, "_checklist_active", "") or "")
+        if card == "shutdown":
+            return True
+        if str(getattr(heli_state, "stage", "") or "") == "shutdown":
+            return True
+        phase = getattr(owner_state, "phase", None)
+        if str(getattr(phase, "value", phase) or "").lower() == "shutdown":
+            return True
+        return self._rotor_shutdown_clock(state) > 0.0
+
+    def _rotor_shutdown_cooled(self, state) -> bool:
+        from ..autonomous_heli import SHUTDOWN_COOLDOWN_S
+        clock = self._rotor_shutdown_clock(state)
+        if clock <= 0.0:
+            return False
+        elapsed = time.monotonic() - clock
+        if elapsed >= SHUTDOWN_COOLDOWN_S:
+            return True
+        unavailable = tuple(getattr(state, "unavailable", ()) or ())
+        raw_rpm = getattr(state, "rotor_rpm_pct", None)
+        if raw_rpm is not None and "rotor_rpm_pct" not in unavailable:
+            try:
+                if float(raw_rpm) < 30.0:
+                    return True
+            except (TypeError, ValueError):
+                pass
+        itt = float(getattr(state, "eng_itt_c", 0.0) or 0.0)
+        if itt > 0.0:
+            idle = 0.0
+            heli = getattr(self, "_heli", None)
+            limits = getattr(heli, "_limits", None)
+            if limits is None:
+                try:
+                    from ..aircraft_class import HELICOPTER
+                    from ..powerplant import limits_for
+                    limits = limits_for(
+                        str(getattr(state, "type_code", "") or ""),
+                        HELICOPTER)
+                except Exception:
+                    limits = None
+            idle = float(getattr(limits, "itt_idle_c", 0.0) or 0.0)
+            if idle > 0.0 and itt <= idle:
+                return True
+        return False
+
+    def _rotor_shutdown_allowed(self, state) -> bool:
+        """Engine-cutoff interlock for a rotorcraft shutdown checklist item."""
+        if not self._is_rotorcraft_state(state):
+            return True
+        from ..autonomous_heli import SHUTDOWN_ENGINE_COLLECTIVE_PCT
+        if not self._rotor_shutdown_cooled(state):
+            return False
+        unavailable = tuple(getattr(state, "unavailable", ()) or ())
+        pos = getattr(state, "collective_position", None)
+        if pos is not None and "collective_position" not in unavailable:
+            try:
+                if float(pos) > SHUTDOWN_ENGINE_COLLECTIVE_PCT:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        heli = getattr(self, "_heli", None)
+        commanded = getattr(heli, "_collective_last_pct", None)
+        if commanded is not None:
+            try:
+                if float(commanded) > SHUTDOWN_ENGINE_COLLECTIVE_PCT:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        return True
+
+    def _checklist_cutoff_allowed(self, state, num_val: float) -> bool:
+        if not self._is_rotorcraft_state(state):
+            return True
+        if float(num_val) > 5.0:
+            return True
+        if not self._rotor_shutdown_context(state):
+            return True
+        return self._rotor_shutdown_allowed(state)
+
+    def _checklist_electrical_allowed(self, state, want_on: bool) -> bool:
+        if want_on or not self._is_rotorcraft_state(state):
+            return True
+        if any(bool(flag) for flag in combustion(state)):
+            return False
+        unavailable = tuple(getattr(state, "unavailable", ()) or ())
+        raw_rpm = getattr(state, "rotor_rpm_pct", None)
+        if raw_rpm is not None and "rotor_rpm_pct" not in unavailable:
+            try:
+                if float(raw_rpm) > 1.0:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        return True
+
+    def _checklist_rotor_brake(self, state, want_on: bool) -> bool:
+        d = self.director
+        if not want_on:
+            return bool(d.send(b"ROTOR_BRAKE_OFF", 0))
+        from ..autonomous_heli import ROTOR_BRAKE_BELOW_PCT
+        if getattr(state, "rotor_brake_available", None) is not True:
+            return False
+        unavailable = tuple(getattr(state, "unavailable", ()) or ())
+        raw_rpm = getattr(state, "rotor_rpm_pct", None)
+        if raw_rpm is None or "rotor_rpm_pct" in unavailable:
+            return False
+        try:
+            if float(raw_rpm) >= ROTOR_BRAKE_BELOW_PCT:
+                return False
+        except (TypeError, ValueError):
+            return False
+        return bool(d.send(b"ROTOR_BRAKE_ON", 0)
+                    or d.send(b"ROTOR_BRAKE", 1))
+
+    def _rotor_shutdown_cool_hold(self, state, item, card_name: str) -> bool:
+        if str(card_name or "") != "shutdown" \
+                or not self._is_rotorcraft_state(state):
+            return False
+        try:
+            challenge = item.challenge_in("en").lower()
+        except Exception:
+            challenge = str(getattr(item, "challenge", "") or "").lower()
+        if "cool" not in challenge and "idle" not in challenge:
+            return False
+        if not self._rotor_shutdown_context(state):
+            return False
+        return not self._rotor_shutdown_cooled(state)
+
+    def _engines_for_checklist(self, want_on: bool, state=None) -> bool:
         """The engine-running state a shutdown/start item verifies."""
         if want_on:
             return bool(self._send_event(b"ENGINE_AUTO_START", 1))
+        if state is None:
+            state = getattr(self, "_last_state", None)
+            if state is None:
+                getter = getattr(self, "get_state", None)
+                if callable(getter):
+                    try:
+                        state = getter()
+                    except Exception:
+                        state = None
+        if state is not None and self._is_rotorcraft_state(state) \
+                and not self._rotor_shutdown_allowed(state):
+            return False
         self._shutdown_engines()
         return True
 

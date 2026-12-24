@@ -51,6 +51,8 @@ class PhasesAirMixin:
         """Line up on runway and prepare for takeoff."""
         d = self.director
         sub = self.state.sub or "align"
+        if not self.state.sub:
+            self._sync_blank_sub_reset("align")
 
         if getattr(state, "parking_brake", False):
             # However the aeroplane arrived at the hold -- a chain that
@@ -769,6 +771,8 @@ class PhasesAirMixin:
         """Takeoff roll, rotation, initial climb."""
         d = self.director
         sub = self.state.sub or "wait_clearance"
+        if not self.state.sub:
+            self._sync_blank_sub_reset("wait_clearance")
         self._compute_speeds(state)
 
         if sub == "wait_clearance":
@@ -1058,11 +1062,16 @@ class PhasesAirMixin:
                         self._goto_sub("abort")
                         return
             from .. import tailwheel
+            tail = tailwheel.is_tailwheel(state)
+            castor = tailwheel.is_castoring(state)
             keep = self._takeoff_directional(state, keep_hdg, gs)
             self._roll_demand = keep
             d.rudder(keep)
-            if not tailwheel.is_castoring(state):
-                d.steering(keep * _nws_fade(gs))
+            pre_demand = keep * self._pedal_dir()
+            steer_cmd, add_left, add_right = self._directional_actuation(
+                state, pre_demand, gs, steer_demand=keep)
+            if state.on_ground and steer_cmd is not None:
+                d.steering(steer_cmd)
             last_trace = getattr(self, "_roll_trace_at", 0.0)
             if now - last_trace >= 1.0:
                 self._roll_trace_at = now
@@ -1109,18 +1118,26 @@ class PhasesAirMixin:
                 d.water_rudder(False, current_down=getattr(state, "water_rudder_down", None))
             brake = 0.0
             brake_err = getattr(self, "_roll_err", 0.0) or 0.0
-            if not roll_water and 0.0 < gs < 30.0:
+            if not roll_water and not tail and not castor and 0.0 < gs < 30.0:
                 beyond = max(0.0, abs(brake_err) - 5.0) * 0.025
                 brake = min(0.20, beyond)
                 brake *= max(0.0, 1.0 - gs / 30.0)
-            if not roll_water and brake > 0.01:
+                brake *= self._brake_grip_scale(state)
+            brake_live = brake > 0.01
+            if not roll_water and (tail or castor):
+                add_left, add_right = tailwheel.split_brakes(
+                    0.0, add_left, add_right)
+                brake_live = max(add_left, add_right) > 0.01
+                if brake_live or getattr(self, "_roll_brake_live", False):
+                    d.brakes_split(add_left, add_right)
+            elif not roll_water and brake > 0.01:
                 if brake_err > 0.0:
                     d.brakes_split(0.0, brake)
                 else:
                     d.brakes_split(brake, 0.0)
             elif not roll_water and getattr(self, "_roll_brake_live", False):
                 d.brakes_split(0.0, 0.0)
-            self._roll_brake_live = (not roll_water) and brake > 0.01
+            self._roll_brake_live = (not roll_water) and brake_live
             # Wind correction + tailwheel stick-back / seaplane step-takeoff pitch.
             ail = self._roll_aileron(state, gs, takeoff=True)
             if roll_water:
@@ -1135,7 +1152,7 @@ class PhasesAirMixin:
                     elif pitch_now > 7.0:
                         step_elev = max(-0.15, -0.04 * (pitch_now - 7.0))
                     d.elevator(step_elev)
-            elif tailwheel.is_tailwheel(state) and gs < rotate_at * 0.6:
+            elif tail:
                 tw_elev, tw_ail = tailwheel.taxi_controls(
                     getattr(state, "ambient_wind_direction", 0.0) or 0.0,
                     getattr(state, "ambient_wind_velocity", 0.0) or 0.0,
@@ -1259,6 +1276,7 @@ class PhasesAirMixin:
             return
 
         if sub == "rotate":
+            tail_att = self._is_tailwheel_aircraft(state)
             if self._airborne_confirmed(state, now):
                 # The attitude that actually flew the wheels off is
                 # this model's liftoff attitude -- written down, so the
@@ -1267,7 +1285,7 @@ class PhasesAirMixin:
                 # different numbers.
                 adapt = getattr(self, "_adapt", None)
                 pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-                target_pitch = self._pitch_target_deg()
+                target_pitch = self._pitch_target_deg(state)
                 ias_now = float(getattr(state, "indicated_airspeed_kt", 0.0)
                                 or 0.0)
                 vs_now = float(getattr(state, "vertical_speed_fpm", 0.0)
@@ -1330,7 +1348,7 @@ class PhasesAirMixin:
             pull_scale = (1.0
                           if self.performance.turn_rate < fly.RATE_LIGHT
                           else 0.8)
-            target_pitch = self._pitch_target_deg()
+            target_pitch = self._pitch_target_deg(state)
             ias_early = state.indicated_airspeed_kt or 0.0
             rotate_book = self.state.rotate_speed_kt or 0.0
             if rotate_book > 0.0 and ias_early < rotate_book:
@@ -1350,9 +1368,24 @@ class PhasesAirMixin:
                 # of pitch and was still rolling when the pavement ran
                 # out.
                 gs_att = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
-                target_pitch = min(target_pitch,
-                                   5.0 if gs_att < 55.0 else 10.0)
+                if tail_att:
+                    # A taildragger already sits tail-down at 10-13
+                    # degrees: hold that three-point attitude rather than
+                    # asking for the tricycle's five-degree wheelie,
+                    # which would be a nose-down command from the ground.
+                    target_pitch = max(self._tailwheel_static_deg(state),
+                                       min(target_pitch,
+                                           self._tailwheel_static_deg(state) + 0.5))
+                else:
+                    target_pitch = min(target_pitch,
+                                       5.0 if gs_att < 55.0 else 10.0)
             err_deg = target_pitch - pitch
+            if tail_att and err_deg < 0.0:
+                # Never push the nose down below the ground attitude
+                # during a normal tailwheel rotation; hold the back-stick
+                # until the tail is flying unless clearly over-pitched.
+                if pitch <= target_pitch + 4.0:
+                    err_deg = 0.0
             # Rotation is a rate-damped attitude manoeuvre: the live
             # Baron trace of the first instrumented rotation showed a
             # textbook pilot-induced oscillation -- the nose rising to
@@ -1506,14 +1539,18 @@ class PhasesAirMixin:
                 tail = tailwheel.is_tailwheel(state)
                 castor = tailwheel.is_castoring(state)
                 rudder_pre = 0.0
+                steer_cmd = None
+                add_left = add_right = 0.0
                 if self.state.runway_heading > 0:
                     rudder = self._ground_directional(
                         state, self._centreline_heading(state, 6.0), gs,
                         rate_cap=4.0)
                     rudder_pre = rudder * self._pedal_dir()
                     d.rudder(rudder)
-                    if not castor:
-                        d.steering(rudder * _nws_fade(gs))
+                    steer_cmd, add_left, add_right = self._directional_actuation(
+                        state, rudder_pre, gs, steer_demand=rudder)
+                    if steer_cmd is not None:
+                        d.steering(steer_cmd)
                 caps = capabilities(getattr(state, "source", ""))
                 eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
                 tcode = str(getattr(state, "type_code", "") or "").upper()
@@ -1572,18 +1609,25 @@ class PhasesAirMixin:
                 # brakes are most of what is left.
                 if not rto_water:
                     yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
+                    grip = self._brake_grip_scale(state)
                     brake = 0.7 if gs > 60.0 else 1.0
                     if yaw_rate > 1.0:
                         brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
+                    brake = min(1.0, brake * grip)
                     if not tail and not castor:
                         d.brakes(brake)
-                    else:
+                    elif tail or add_left > 0.0 or add_right > 0.0:
                         # The ground loop's invitation is a stomp on a
                         # taildragger: capped the way the rollout caps it.
-                        brake = min(brake, 0.45) if tail else brake
-                        add_left, add_right = tailwheel.brake_assist(rudder_pre, gs)
-                        d.brakes_split(max(brake, add_left),
-                                       max(brake, add_right))
+                        if tail:
+                            brake = min(brake, 0.45 * grip)
+                        left_brake, right_brake = tailwheel.split_brakes(
+                            brake, add_left, add_right)
+                        d.brakes_split(left_brake, right_brake)
+                    else:
+                        # Castor gear steered directly by its tiller
+                        # override (X-Plane) needs no brake differential.
+                        d.brakes(brake)
                 elif hasattr(d, "water_rudder"):
                     d.water_rudder(True, current_down=getattr(state, "water_rudder_down", None))
                 return
@@ -1706,8 +1750,9 @@ class PhasesAirMixin:
                 # proportional attitude demand, damped by the rate trend;
                 # high positive rate eases the pull, a weak rate adds a
                 # little, and the result never snaps end to end.
-                target = self._pitch_target_deg()
-                if ias < self._flap_up_kt():
+                target = self._pitch_target_deg(state)
+                if ias < self._flap_up_kt() \
+                        and not self._is_tailwheel_aircraft(state):
                     target = min(target, 10.0)
                 # Pitch is the speed control in the climb, power already
                 # being at the stop: the attitude the class climbs at is
@@ -2478,6 +2523,8 @@ class PhasesAirMixin:
         self._refresh_speeds(state)
         d = self.director
         sub = self.state.sub or "flare"
+        if not self.state.sub:
+            self._sync_blank_sub_reset("flare")
 
         # The flare is short final: the landing light is on -- a crew
         # does not reach the runway with it dark.
@@ -2524,9 +2571,21 @@ class PhasesAirMixin:
                 d.throttle_idle()
                 d.throttle(0.0)
                 self._last_lever = 0.0
-                d.elevator(0.0)
-                d.aileron(0.0)
-                d.center_controls()
+                from .. import tailwheel
+                if tailwheel.is_tailwheel(state):
+                    # Conventional gear touches down tail-low and stays
+                    # on the stick: back-stick pins the tailwheel and the
+                    # wind correction is the taildragger's reversed
+                    # aileron. Centre_controls would wipe both.
+                    elev_td, ail_td = self._tailwheel_rollout_controls(
+                        state, state.ground_speed_kt or 0.0)
+                    d.elevator(elev_td)
+                    d.aileron(ail_td)
+                    d.steering(0.0)
+                else:
+                    d.elevator(0.0)
+                    d.aileron(0.0)
+                    d.center_controls()
                 self._goto_sub("rollout")
                 return
             # Height above the runway is the flare's ruler, not height
@@ -2661,8 +2720,13 @@ class PhasesAirMixin:
                     # nose is already travelling when the sink ceiling
                     # begins to bite.
                     rotate_ft = min(60.0, 45.0 * v_scale)
-                    target_pitch = max(0.5, min(6.0,
-                                                0.5 + (rotate_ft - agl) * 0.1))
+                    if self._is_tailwheel_aircraft(state):
+                        static_tail = self._tailwheel_static_deg(state)
+                        target_pitch = static_tail + max(
+                            0.0, min(2.0, (rotate_ft - agl) * 0.08))
+                    else:
+                        target_pitch = max(0.5, min(6.0,
+                                                    0.5 + (rotate_ft - agl) * 0.1))
                     att = (target_pitch - pitch_now) * 0.012
                     pull = max(-0.05, min(0.40, att + excess / 1200.0))
                     if now - getattr(self, "_flare_trace_at", 0.0) >= 1.0:
@@ -2683,9 +2747,19 @@ class PhasesAirMixin:
                 # types cap at 8 deg so the nose comes down before ballooning.
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
                 tcode = str(getattr(state, "type_code", "") or "").upper()
-                max_flare_deg = 12.0 if tcode in (
+                if self._is_tailwheel_aircraft(state):
+                    # The taildragger flares to its tail-down attitude:
+                    # the tricycle 8-degree cap sits below its static
+                    # three-point attitude and would command a nose-down
+                    # push at touchdown.
+                    max_flare_deg = max(12.0,
+                                        self._tailwheel_static_deg(state) + 3.0)
+                elif tcode in (
                     "CONC", "B2707", "MIRA", "MRF1", "VULC", "JS35", "JS37", "XB1", "OVRT", "DKST",
-                ) else 8.0
+                ):
+                    max_flare_deg = 12.0
+                else:
+                    max_flare_deg = 8.0
                 if pitch_now > max_flare_deg:
                     pull = min(pull, -0.05 - (pitch_now - max_flare_deg) * 0.02)
                 d.elevator(self._g_pull_cap(state, pull))
@@ -2806,31 +2880,40 @@ class PhasesAirMixin:
             # the same demand steers the inside brake, so it has to
             # exist first.
             rudder_pre = 0.0
+            add_left = add_right = 0.0
             if self.state.runway_heading > 0:
                 rudder = self._ground_directional(
                     state, self._centreline_heading(state, 6.0), gs,
                     rate_cap=4.0)
                 rudder_pre = rudder * self._pedal_dir()
                 d.rudder(rudder)
-                if not castor:
-                    d.steering(rudder * _nws_fade(gs))
+                steer_cmd, add_left, add_right = self._directional_actuation(
+                    state, rudder_pre, gs, steer_demand=rudder)
+                if steer_cmd is not None:
+                    d.steering(steer_cmd)
             # The yoke into the wind the other way round: a touch at
             # rollout speed growing to full as the aeroplane slows and
             # the rudder's authority fades with it -- and gusts move it
-            # for real, not on a schedule.
-            d.aileron(self._roll_aileron(state, gs, takeoff=False))
-            if (tail or on_water) and gs < 40.0:
-                # Taildraggers pin the tailwheel; seaplanes keep the bow up
-                # once decelerating off the step.
-                d.elevator(0.6 if tail else 0.5)
+            # for real, not on a schedule. A taildragger stays tail-down
+            # on the stick for the whole rollout, however fast it lands.
+            if tail:
+                elev_tw, ail_tw = self._tailwheel_rollout_controls(state, gs)
+                d.elevator(elev_tw)
+                d.aileron(ail_tw)
+            else:
+                d.aileron(self._roll_aileron(state, gs, takeoff=False))
+                if on_water and gs < 40.0:
+                    # Seaplanes keep the bow up once decelerating off
+                    # the step.
+                    d.elevator(0.5)
             lahso_m = self._lahso_stop_distance_m(state)
             lahso_stop = lahso_m is not None
-            speed_ms = gs * 0.514444
             # v^2/(2a) at a conservative 3 m/s^2, plus the control
-            # latency the rollout itself has. The same energy answer
+            # latency the rollout itself has -- stretched on wet/icy
+            # pavement by the surface grip factor. The same energy answer
             # protects both a LAHSO point and the end of the pavement:
             # taxi speed is only safe while the runway left is.
-            stopping_m = speed_ms * speed_ms / 6.0 + 12.0
+            stopping_m = self._stopping_distance_m(state, gs)
             remaining_m = self._rollout_runway_remaining_m(state)
             end_stop = bool(remaining_m is not None and gs > 1.0
                             and 0.0 < remaining_m <= stopping_m)
@@ -2913,20 +2996,28 @@ class PhasesAirMixin:
                         brake = max(brake, 0.7)
                 if end_stop:
                     brake = 1.0
+                grip = self._brake_grip_scale(state)
+                brake = min(1.0, brake * grip)
                 if not on_water:
                     if not tail and not castor:
                         d.brakes(brake)
-                    else:
+                    elif tail or add_left > 0.0 or add_right > 0.0:
                         # Full pedal on a taildragger at thirty knots is
                         # the ground loop's invitation: the cap keeps the
                         # tail down. On either castoring gear the inside
                         # wheel takes the steering the fading rudder --
-                        # and a wheel that never steered -- cannot.
-                        brake = min(brake, 0.45) if tail else brake
-                        add_left, add_right = tailwheel.brake_assist(
-                            rudder_pre, gs)
-                        d.brakes_split(max(brake, add_left),
-                                       max(brake, add_right))
+                        # and a wheel that never steered -- cannot. The
+                        # split preserves the difference even when the
+                        # base pedal saturates at the stop.
+                        if tail:
+                            brake = min(brake, 0.45 * grip)
+                        left_brake, right_brake = tailwheel.split_brakes(
+                            brake, add_left, add_right)
+                        d.brakes_split(left_brake, right_brake)
+                    else:
+                        # Castor gear steered directly by its tiller
+                        # override (X-Plane) needs no brake differential.
+                        d.brakes(brake)
             else:
                 # Slow enough: brakes off, the boards stowed and
                 # disarmed -- a crew does not taxi to the stand with

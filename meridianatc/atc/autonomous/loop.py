@@ -73,9 +73,19 @@ class LoopMixin:
             self._stall_last_hdg_at = 0.0
             self._last_hdg = None
             if getattr(self, "_heli", None) is not None:
-                self._heli._pedal_at = 0.0
-                self._heli._cyc_at = 0.0
-                self._heli._att_at = 0.0
+                heli = self._heli
+                heli._pedal_at = 0.0
+                heli._cyc_at = 0.0
+                heli._att_at = 0.0
+                heli._deck_hdg = None
+                heli._deck_rate_hdg = None
+                heli._touchdown_committed = False
+                heli._ground_contact_ticks = 0
+                heli._ground_contact_since = 0.0
+                heli._taxi_stopped_since = 0.0
+                heli._taxi_prev_hdg = None
+                heli._taxi_prev_at = 0.0
+                heli._taxi_want_hdg = None
             if getattr(self, "_powered_lift", None) is not None:
                 self._powered_lift._vector_at = 0.0
                 self._powered_lift._hover_hdg = None

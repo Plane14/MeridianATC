@@ -410,14 +410,20 @@ class AircraftState(_ExtraEngines):
     # the governor's target, per cent of nominal RPM. UNVERIFIED on a
     # running 2024: the percent-over-100 scaling and which add-ons
     # publish them at all.
+    #
+    # The rotor brake/clutch booleans are tri-state: None means the
+    # simulator has not published the channel, which is *not* the same as
+    # a brake or clutch reported off. Sources also list unpublished fields
+    # in ``unavailable``; the None default lets a caller holding a bare
+    # state distinguish a known False from a missing sensor.
     collective_position: float = 0.0
     rotor_rpm_pct: float = 0.0
     num_main_rotors: int = 0
     tail_rotor_pedal_position: float = 0.0
-    rotor_brake_active: bool = False
+    rotor_brake_active: bool | None = None
     rotor_brake_handle_pos: float = 0.0
-    rotor_brake_available: bool = False
-    rotor_clutch_active: bool = False
+    rotor_brake_available: bool | None = None
+    rotor_clutch_active: bool | None = None
     low_rotor_rpm: bool | None = None
     high_rotor_rpm: bool | None = None
     is_vtol: bool = False

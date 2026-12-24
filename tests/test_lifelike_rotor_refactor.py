@@ -226,8 +226,9 @@ def test_protection_latch_is_kept_by_the_fast_inner_loop():
     owner.sent.clear()
     heli._fast_tick()
 
+    # MSFS collective axis is the documented unipolar 0..16384 mapping.
     assert _values(owner, COLLECTIVE_SET)[-1] == int(
-        -16383.0 + 42.0 / 100.0 * 32766.0)
+        round(42.0 / 100.0 * 16384.0))
     assert _values(owner, CYCLIC_LONG_SET)[-1] == hm.CYCLIC_MAX
 
 

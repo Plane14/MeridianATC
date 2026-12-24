@@ -70,6 +70,9 @@ class MsfsPushback:
         self.mode_tracked = bool(mode_tracked)
         self.direction = "straight"
         self.target_heading: float | None = None
+        # Conventional gear has no nosewheel for the stock tug's guided
+        # heading geometry to pivot on; policy is a straight push.
+        self.tailwheel = False
         self._guide_at = 0.0
         self._guide_heading: float | None = None
         self._select_sent = False
@@ -153,6 +156,7 @@ class MsfsPushback:
         self.mode = ""
         self.direction = "straight"
         self.target_heading = None
+        self.tailwheel = False
         self._guide_heading = None
         self._active_seen = False
         self._activity_at = 0.0
@@ -276,18 +280,25 @@ class MsfsPushback:
     def start(self, direction: str = "straight", heading: float | None = None,
               *, current_heading: float | None = None,
               wait: bool = False, attached: bool = False,
-              active: bool = False) -> bool:
+              active: bool = False, tailwheel: bool = False) -> bool:
         """Start a straight or directional push, or report one already in hand.
 
         ``heading`` is the aircraft heading the push is briefed to finish on,
         not the value to write blindly into ``KEY_TUG_HEADING``. A repeat ask
         while a tug is coming, attached or physically pushing sends nothing.
         This is not an error: the caller asked for a push and one is owed.
+
+        ``tailwheel`` selects the conventional-gear policy: the stock tug's
+        guided heading assumes a nose-gear pivot and its sign is not valid
+        at the tail, so a taildragger is pushed straight, without
+        ``KEY_TUG_HEADING`` or the tail-first menu selection.
         """
         if wait or attached or active:
+            self.tailwheel = bool(tailwheel)
             return True
         now = self._clock()
         if now - self.sent_at < self.PUSH_ASK_S:
+            self.tailwheel = bool(tailwheel)
             return True
 
         # Motion first. KEY_TUG_HEADING is itself documented to trigger the
@@ -296,10 +307,13 @@ class MsfsPushback:
         if not self._send_toggle():
             return False
 
-        directional = direction in ("nose_left", "nose_right")
+        self.tailwheel = bool(tailwheel)
+        directional = direction in ("nose_left", "nose_right") \
+            and not self.tailwheel
         self.direction = direction if directional else "straight"
         self.target_heading = (self._norm(heading)
-                               if heading is not None else None)
+                               if heading is not None and not self.tailwheel
+                               else None)
         mode = "toggle"
         guide_heading = None
         if directional and heading is not None:

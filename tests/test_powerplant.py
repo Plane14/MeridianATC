@@ -886,7 +886,7 @@ def test_heli_torque_window_is_per_type_not_a_flat_95():
     heli._protect(AircraftState(on_ground=False, eng_torque_pct=90.0),
                   vs=0.0, ias=80.0, agl=1000.0)
     sent = _sent(heli)
-    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 0
+    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 8192
                for c in sent)
     # ...but inside the Bell 412's window (red line 100%).
     heli2 = _heli(type_code="B412")
@@ -932,17 +932,17 @@ def test_rotor_droop_unloads_and_overspeed_loads():
     heli._protect(AircraftState(on_ground=False, rotor_rpm_pct=95.0),
                   vs=0.0, ias=80.0, agl=1000.0)
     sent = _sent(heli)
-    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 0
+    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 8192
                for c in sent)
     assert "autonomous.rotorcraft.droop" in _emit_keys_heli(heli)
     # B407 winding to 106%: over its 104% ceiling -- collective up. The
-    # collective axis is signed: under the floor is below zero, over the
-    # ceiling above it.
+    # MSFS collective axis is unipolar 0..16384; over the 50% trim is above
+    # the midpoint.
     heli2 = _heli(type_code="B407")
     heli2._protect(AircraftState(on_ground=False, rotor_rpm_pct=106.0),
                    vs=0.0, ias=80.0, agl=1000.0)
     sent2 = _sent(heli2)
-    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] > 0
+    assert any(c.args[0] == COLLECTIVE_SET and c.args[1] > 8192
                for c in sent2)
     assert "autonomous.rotorcraft.overspeed" in _emit_keys_heli(heli2)
 
@@ -958,12 +958,17 @@ def test_rotor_watch_stands_down_in_the_autorotation():
     assert not any(c.args[0] == COLLECTIVE_SET for c in sent)
 
 
-def test_departure_accelerates_level_before_it_climbs():
+def test_departure_climbs_out_of_the_hv_curve_before_accelerating():
+    """The old level acceleration at 30 ft put the ship inside the
+    dead-man's curve: climb vertically to the H-V knee first."""
     heli = _heli()
     heli._fly = Mock()
     heli._departure(AircraftState(on_ground=False, altitude_agl_ft=30.0,
                                   indicated_airspeed_kt=10.0))
-    assert heli._fly.call_args.kwargs["vs_target"] == 0.0
+    kw = heli._fly.call_args.kwargs
+    assert kw["vs_target"] > 0.0
+    assert kw["ias_target"] == pytest.approx(0.0, abs=1.0)
+    assert kw["agl_target"] >= heli._departure_safe_agl_ft() - 20.0
     heli._departure(AircraftState(on_ground=False, altitude_agl_ft=60.0,
                                   indicated_airspeed_kt=45.0))
     assert heli._fly.call_args.kwargs["vs_target"] == \
@@ -973,10 +978,12 @@ def test_departure_accelerates_level_before_it_climbs():
 def test_departure_respects_the_takeoff_power_airspeed_ceiling():
     heli = _heli(type_code="H125")
     heli._fly = Mock()
-    heli._departure(AircraftState(on_ground=False, altitude_agl_ft=30.0,
+    # Above the H-V knee the transition acceleration is capped at the
+    # H125's published 40 KIAS takeoff-power ceiling.
+    heli._departure(AircraftState(on_ground=False, altitude_agl_ft=320.0,
                                   indicated_airspeed_kt=10.0))
-    # The H125's takeoff power is published to 40 KIAS.
     assert heli._fly.call_args.kwargs["ias_target"] == pytest.approx(40.0)
+    assert heli._fly.call_args.kwargs["vs_target"] > 0.0
 
 
 def test_departure_climbs_once_the_capped_speed_is_reached():
@@ -1010,11 +1017,11 @@ def test_autorotation_flies_the_types_auto_speed_and_flare():
                                    indicated_airspeed_kt=65.0,
                                    rotor_rpm_pct=0.0))
     sent = _sent(heli)
-    # Throttle chopped, collective near the bottom (~10%) -- deep into
-    # the bottom half of a signed axis.
+    # Throttle chopped, collective near the bottom (~10%) on the unipolar
+    # MSFS collective axis.
     assert any(c.args[0] == HELI_THROTTLE_SET for c in sent)
     coll = [c.args[1] for c in sent if c.args[0] == COLLECTIVE_SET]
-    assert coll and coll[-1] < -8000
+    assert coll and 0 <= coll[-1] < 2000
 
 
 def test_shutdown_idles_the_throttle_for_the_cooldown():

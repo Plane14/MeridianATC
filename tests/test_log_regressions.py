@@ -1261,7 +1261,9 @@ def test_rotorcraft_shutdown_items_have_real_controls():
     """The R22 card's governor/clutch/rotor-brake steps are not advisory
     text: both simulators receive their documented rotor events."""
     flight = _flier()
-    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0)
+    state = SimpleNamespace(
+        on_ground=True, ground_speed_kt=0.0,
+        rotor_brake_available=True, rotor_rpm_pct=20.0)
     assert flight._switch_for(state, "rotor_governor_on", False)
     flight.director.send.assert_called_with(b"ROTOR_GOV_SWITCH_OFF", 0)
     assert flight._switch_for(state, "rotor_clutch_active", False)

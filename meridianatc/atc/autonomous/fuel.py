@@ -10,6 +10,45 @@ from ._shared import (
     log,
 )
 
+#: Fuel density, pounds per US gallon.
+AVGAS_LB_PER_GAL = 6.0
+JET_A_LB_PER_GAL = 6.7
+
+#: Sensible cruise fuel flows for rotorcraft, pounds per hour, total
+#: airframe. Piston helicopters burn avgas at 50-100 lb/hr; turbine
+#: singles and twins sit in their own bands. A type absent from the table
+#: falls back to its powerplant family below.
+_HELI_FUEL_FLOW_PPH: dict[str, float] = {
+    # Piston training / light helicopters.
+    "R22": 55.0, "R44": 85.0, "CBRI": 60.0, "G2CA": 60.0,
+    "B47J": 70.0, "B47G": 70.0,
+    # Light turbine singles.
+    "R66": 130.0, "B06": 220.0, "B407": 240.0, "H125": 240.0,
+    "AS50": 240.0, "AS55": 250.0, "EC30": 260.0, "EC35": 280.0,
+    "EC45": 280.0, "H145": 280.0, "H160": 300.0, "SCOU": 250.0,
+    "WASP": 250.0, "S97": 450.0,
+    # Medium twins and heavy rotorcraft.
+    "UH1": 350.0, "A109": 420.0, "B412": 520.0, "A139": 560.0,
+    "S76": 600.0, "S61": 700.0, "AS32": 850.0, "EC25": 900.0,
+    "H225": 900.0, "S64": 900.0, "H47": 1050.0, "CH53": 1150.0,
+    "H53": 1150.0, "H53S": 1150.0, "EH10": 800.0, "AW10": 800.0,
+}
+
+#: Rotorcraft known to burn Jet-A even if Doc 8643 has no row for the
+#: spelling. A rotorcraft outside this set and without an answered
+#: turboshaft ENGINE TYPE defaults to avgas/piston rather than being
+#: priced as a 300 lb/hr turbine.
+_TURBINE_HELI_TYPES = frozenset({
+    "R66", "B06", "B407", "B412", "B427", "B429", "B430", "B505",
+    "UH1", "EC20", "EC25", "EC30", "EC35", "EC45", "EC55", "H60",
+    "H125", "H145", "H160", "H500", "H64", "AS32", "AS3B", "AS50",
+    "AS55", "AS65", "S61", "S76", "S92", "SK76", "A109", "A119",
+    "A129", "A139", "A149", "A169", "A189", "A6", "MD52", "MD60",
+    "EXPL", "GUMA", "LAMA", "NH90", "TIGR", "SCOU", "WASP", "S64",
+    "S97", "AW10", "CH53", "H53", "H53S", "EH10", "H47", "H225",
+})
+_PISTON_HELI_TYPES = frozenset({"R22", "R44", "CBRI", "G2CA", "B47J", "B47G"})
+
 
 class FuelMixin:
     # Climb power burns more than the settled cruise figure the flow
@@ -18,15 +57,37 @@ class FuelMixin:
 
     # -- fuel planning -------------------------------------------------------
 
+    def _type_code(self, state=None) -> str:
+        from .. import aircraft_class as ac
+        raw = (getattr(state, "type_code", "") or "") \
+            if state is not None else ""
+        if not isinstance(raw, str) or not raw.strip():
+            raw = getattr(getattr(getattr(self, "session", None), "aircraft", None),
+                          "type_code", "")
+        return ac.canonical_type(raw)
+
+    def _is_helicopter_state(self, state, code: str = "") -> bool:
+        from .. import aircraft_class as ac
+        if getattr(self, "_is_helicopter", False):
+            return True
+        description = ac.DOC_8643.get(code, "")
+        if description.startswith("H"):
+            return True
+        if state is not None:
+            if str(getattr(state, "category", "") or "").strip().lower() \
+                    == "helicopter":
+                return True
+            title = (getattr(state, "title", "") or "").lower()
+            if any(word in title for word in ("helicopter", "cabri", "guimbal")):
+                return True
+        return getattr(self, "_aircraft_class", "") == ac.HELICOPTER
+
     def _is_electric(self, state) -> bool:
         """Whether the aircraft is electrically propelled or unpowered (glider)."""
         if state is not None and bool(getattr(state, "is_electric", False)):
             return True
         from ..aircraft_catalog import profile_for
-        code = (getattr(state, "type_code", "") or "").strip().upper() if state is not None else ""
-        if not code:
-            code = (getattr(getattr(getattr(self, "session", None), "aircraft", None),
-                            "type_code", "") or "").strip().upper()
+        code = self._type_code(state)
         title = (getattr(state, "title", "") or "") if state is not None else ""
         return profile_for(code, title, state).propulsion in ("electric", "glider")
 
@@ -52,15 +113,19 @@ class FuelMixin:
             return False
         # The designator's power letter: 'J' and 'T' are Jet-A, 'P' is
         # avgas -- which is also what an H1P helicopter burns.
-        code = (getattr(getattr(getattr(self, "session", None), "aircraft", None),
-                        "type_code", "") or "").strip().upper()
+        code = self._type_code(state)
         description = ac.DOC_8643.get(code)
         if description:
             return description[-1] in ("T", "J")
-        if getattr(self, "_is_helicopter", False):
-            # The helicopter rows the table does not know are the turbine
-            # ones almost everywhere; the pistons are listed above.
-            return True
+        # Unknown helicopter designator: only a known turbine rotorcraft
+        # or an answered turboshaft is Jet-A; an unknown small helicopter
+        # defaults to piston/avgas rather than assuming a 300 lb/hr turbine.
+        if self._is_helicopter_state(state, code):
+            if code in _PISTON_HELI_TYPES:
+                return False
+            if code in _TURBINE_HELI_TYPES:
+                return True
+            return False
         name = getattr(self, "_aircraft_class", "")
         if not name:
             name = ac.classify(code).name
@@ -68,12 +133,13 @@ class FuelMixin:
 
     def _lb_per_gal(self, state=None) -> float:
         """The fuel's weight per gallon: what the tanks themselves say,
-        else Jet-A on a turbine and avgas else."""
+        else Jet-A on a turbine and avgas else (including piston
+        helicopters)."""
         gal = float(getattr(state, "fuel_total_gal", 0.0) or 0.0)
         lb = float(getattr(state, "fuel_total_lb", 0.0) or 0.0)
         if gal > 0.5 and lb > 0.0:
             return lb / gal
-        return 6.7 if self._is_turbine(state) else 6.0
+        return JET_A_LB_PER_GAL if self._is_turbine(state) else AVGAS_LB_PER_GAL
 
     def _fuel_flow_pph(self, state, estimate: bool = False,
                        now: float | None = None) -> float:
@@ -151,11 +217,20 @@ class FuelMixin:
         if typed > 0.0:
             return typed
         count = int(getattr(state, "engine_count", 0) or 0) or 1
-        if getattr(self, "_is_helicopter", False) or kind == 3:
-            return 300.0 * count
-        code = (getattr(getattr(getattr(self, "session", None), "aircraft", None),
-                        "type_code", "") or "").strip().upper()
-        name = getattr(self, "_aircraft_class", "") or ac.classify(code).name
+        code = self._type_code(state)
+        title = (getattr(state, "title", "") or "") if state is not None else ""
+        name = getattr(self, "_aircraft_class", "") or ac.classify(
+            code, title=title).name
+        heli = (self._is_helicopter_state(state, code)
+                or kind == ac.SIM_HELO_TURBINE or name == ac.HELICOPTER)
+        if heli:
+            per_type = _HELI_FUEL_FLOW_PPH.get(code)
+            if per_type is not None:
+                return per_type
+            if self._is_turbine(state) or kind == ac.SIM_HELO_TURBINE:
+                return 300.0 * count
+            # Unknown small piston helicopter.
+            return 75.0 * count
         if kind == ac.SIM_PISTON or name in (ac.PISTON_SINGLE, ac.PISTON_TWIN):
             return 80.0 * count
         if kind == ac.SIM_TURBOPROP or name in (
@@ -166,8 +241,6 @@ class FuelMixin:
             # cruise; the large regional turboprops are about twice that.
             per_engine = 800.0 if code in {"AT76", "DH8D"} else 300.0
             return per_engine * count
-        if kind == ac.SIM_HELO_TURBINE or name == ac.HELICOPTER:
-            return 300.0 * count
         if kind == ac.SIM_JET or name in (ac.BUSINESS_JET, ac.AIRLINER):
             per_engine = 900.0 if name == ac.BUSINESS_JET else 2500.0
             return per_engine * count

@@ -47,6 +47,9 @@ class AircraftProfile:
     vtol_kind: str           # none | helicopter | tiltrotor | lift_cruise | stovl
     flight_mode: str         # fixed_wing | rotorcraft | powered_lift
     retractable_gear: bool = False
+    # Free-castoring gear, including a castoring wheeled helicopter.
+    # gear_kind keeps its wheeled_fixed/wheeled_retract/skid semantics.
+    castoring: bool = False
     afcs_capable: bool = True
     ifr_capable: bool = True
     pressurized: bool = False
@@ -125,18 +128,47 @@ _RETRACT_TYPES = frozenset({
 })
 
 
+_AMPHIB_RETRACT_TYPES = frozenset({
+    "A5", "LAKE", "CL41", "CL2T", "U16", "PBY", "PBYA",
+    "G21", "G73", "G73T", "FN33", "SSEA", "RC3",
+})
+
+
 def _gear_kind(code: str, title: str, ac_class: str, state=None) -> tuple[str, bool]:
+    code = (code or "").strip().upper()
+    title = title or ""
     explicit = getattr(state, "retractable_gear", None) if state is not None else None
     on_floats = bool(getattr(state, "on_floats", False)) if state is not None else False
-    if ac.amphibious(code, on_floats):
-        desc = ac.DOC_8643.get(code, "L")
-        if desc.startswith("S"):
-            return "float", False
-        retract_amphib = bool(explicit) if explicit is not None else (
-            code in ("A5", "LAKE", "CL41", "CL2T", "U16", "PBY", "PBYA", "G21", "G73", "G73T", "FN33", "SSEA", "RC3")
-            or code not in ("DHC2",)
-        )
-        return "amphib", retract_amphib
+    desc = ac.DOC_8643.get(code, "")
+    title_low = title.lower()
+    state_amphib = None
+    for attr in ("amphibious", "is_amphibious"):
+        if state is not None and hasattr(state, attr):
+            value = getattr(state, attr)
+            if value is not None:
+                state_amphib = bool(value)
+    explicitly_amphibious = bool(state_amphib) or "amphib" in title_low
+    water_capable = (ac.amphibious(code, on_floats)
+                     or desc[:1] in ("A", "S")
+                     or "float" in title_low or "seaplane" in title_low
+                     or "pontoon" in title_low)
+    if water_capable:
+        # Doc 8643 'A' types are true amphibians (hull with wheels).
+        # Float conversions of landplanes keep their landplane code --
+        # a C172/C180/PA18 on floats is a fixed floatplane unless the
+        # model itself declares amphibious/retractable wheels.
+        true_amphibian = desc.startswith("A") or explicitly_amphibious
+        if true_amphibian:
+            if explicit is not None:
+                retract_amphib = bool(explicit)
+            else:
+                retract_amphib = code in _AMPHIB_RETRACT_TYPES \
+                    or desc.startswith("A") or explicitly_amphibious
+            return "amphib", retract_amphib
+        if explicit is True:
+            # Retractable wheels on floats are an amphibian by design.
+            return "amphib", True
+        return "float", bool(explicit) if explicit is not None else False
     if ac_class == ac.HELICOPTER:
         if explicit is True or code in _RETRACT_HELI_TYPES:
             return "wheeled_retract", True
@@ -145,7 +177,16 @@ def _gear_kind(code: str, title: str, ac_class: str, state=None) -> tuple[str, b
         ):
             return "wheeled_fixed", False
         return "skid", False
-    probe_state = state if state is not None else SimpleNamespace(type_code=code, title=title)
+    if state is None:
+        probe_state = SimpleNamespace(type_code=code, title=title)
+    else:
+        # Effective code/title arguments win over a stale state, while
+        # the state's reported gear flags (tail_dragger, castoring_wheel,
+        # on_floats) are preserved.
+        probe_state = SimpleNamespace(
+            type_code=code, title=title, on_floats=on_floats,
+            tail_dragger=getattr(state, "tail_dragger", None),
+            castoring_wheel=getattr(state, "castoring_wheel", None))
     if is_tailwheel(probe_state):
         return "tailwheel", (bool(explicit) if explicit is not None else code in _RETRACT_TYPES)
     if is_castoring(probe_state):
@@ -204,6 +245,13 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
 
     propulsion = _propulsion(code, ac_class, state)
     gear_kind, retract = _gear_kind(code, name, ac_class, state)
+    castoring = False
+    if ac_class == ac.HELICOPTER and gear_kind.startswith("wheeled"):
+        probe = SimpleNamespace(
+            type_code=code, title=name,
+            castoring_wheel=(getattr(state, "castoring_wheel", None)
+                             if state is not None else None))
+        castoring = bool(is_castoring(probe))
     if ac_class == ac.HELICOPTER:
         ifr_capable = code in _IFR_HELI_TYPES or (
             state is not None and int(getattr(state, "engine_count", 0) or 0) >= 2
@@ -230,6 +278,7 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
         vtol_kind=vtol_kind,
         flight_mode=flight_mode,
         retractable_gear=retract,
+        castoring=castoring,
         afcs_capable=afcs_capable,
         ifr_capable=ifr_capable,
         pressurized=pressurized,

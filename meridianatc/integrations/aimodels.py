@@ -41,7 +41,7 @@ log = logging.getLogger(__name__)
 #: with a helicopter -- any helicopter -- rather than the airliner
 #: stand-in of its weight class.
 _HELICOPTER_TYPES = frozenset({
-    "R22", "R44", "R66", "G2CA",
+    "R22", "R44", "R66", "G2CA", "CBRI",
     "B06", "B47G", "B407", "B412", "B427", "B429", "B430", "B505", "UH1",
     "EC20", "EC25", "EC30", "EC35", "EC45", "EC55", "H60", "H125", "H160",
     "H500", "H64",
@@ -52,11 +52,14 @@ _HELICOPTER_TYPES = frozenset({
 })
 
 #: How a title that says so is a helicopter, where the type guess does
-#: not: every one of these in a title means rotorcraft.
+#: not: every one of these in a title means rotorcraft. Rotor tokens are
+#: word-anchored so "Cirrus SR22" cannot match "r22".
 _HELICOPTER_WORDS = re.compile(
-    r"helicopter|heli|robinson|cabri|guimbal|r22|r44|r66|h125|h145|h160|"
-    r"bell ?407|bell ?429|bell ?505|jet ?ranger|ec1[34]5|as3[0-9]0|s-?76|"
-    r"aw ?139|md ?5[0-9]0", re.I)
+    r"\bhelicopter\b|\bheli\b|\brobinson\b|\bcabri\b|\bguimbal\b|"
+    r"\br22\b|\br44\b|\br66\b|\bh125\b|\bh145\b|\bh160\b|"
+    r"\bbell ?407\b|\bbell ?429\b|\bbell ?505\b|\bjet ?ranger\b|"
+    r"\bec1[34]5\b|\bas3[0-9]0\b|\bs-?76\b|\baw ?139\b|\bmd ?5[0-9]0\b",
+    re.I)
 
 #: A pack title's airline is its last word: ``FSLTL_B738_EZY`` is
 #: easyJet's. Where the last word is the pack's unpainted model of the
@@ -118,14 +121,19 @@ _NAME_TYPES: tuple[tuple[str, str], ...] = (
     ("H160", "H160"), ("H125", "H125"), ("H145", "EC45"),
     ("AS350", "AS50"), ("AS355", "AS55"), ("EC135", "EC35"),
     ("EC145", "EC45"), ("R66", "R66"), ("R44", "R44"), ("R22", "R22"),
-    ("CABRI", "G2CA"), ("S-76", "S76"), ("S76", "S76"),
+    ("CABRI", "CBRI"), ("G2CA", "CBRI"), ("S-76", "S76"), ("S76", "S76"),
     ("AW139", "A139"), ("A139", "A139"), ("MD500", "H500"),
 )
 
 
+def _canonical(code: str) -> str:
+    from ..atc.aircraft_class import canonical_type
+    return canonical_type(code)
+
+
 def is_helicopter_type(type_code: str) -> bool:
     """Whether an ICAO designator is a rotorcraft's."""
-    return (type_code or "").upper() in _HELICOPTER_TYPES
+    return _canonical(type_code) in _HELICOPTER_TYPES
 
 
 def type_of_title(title: str) -> str:
@@ -145,15 +153,15 @@ def type_of_title(title: str) -> str:
         return ""
     found = observed_type(text)
     if found:
-        return found
+        return _canonical(found)
     upper = text.upper()
     for name, code in _NAME_TYPES:
         if name in upper:
-            return code
+            return _canonical(code)
     for token in re.split(r"[_\s]+", text):
         found = observed_type(token)
         if found:
-            return found
+            return _canonical(found)
     return ""
 
 
@@ -219,6 +227,8 @@ class Catalogue:
     def add(self, info: ModelInfo) -> None:
         if info.title in self._by_title:
             return
+        if info.type_code:
+            info.type_code = _canonical(info.type_code)
         self._by_title[info.title] = info
         if info.type_code:
             self._by_type.setdefault(info.type_code, []).append(info)
@@ -229,7 +239,7 @@ class Catalogue:
         generics and the simulator's own), AI models before flyable ones
         within each. Another airline's painted model is not here -- see
         :meth:`other_titles_for`."""
-        found = self._by_type.get((type_code or "").upper(), [])
+        found = self._by_type.get(_canonical(type_code), [])
         airline = (airline or "").upper()
         painted = [m for m in found if m.airline and m.airline == airline]
         plain = [m for m in found if not m.airline]
@@ -242,7 +252,7 @@ class Catalogue:
         model of the type."""
         airline = (airline or "").upper()
         return [m.title for m in _sorted(
-            m for m in self._by_type.get((type_code or "").upper(), [])
+            m for m in self._by_type.get(_canonical(type_code), [])
             if m.airline and m.airline != airline)]
 
     def heli_titles(self, airline: str = "") -> list[str]:
@@ -256,7 +266,7 @@ class Catalogue:
                 + [m.title for m in _sorted(plain)])
 
     def has_type(self, type_code: str) -> bool:
-        return bool(self._by_type.get((type_code or "").upper()))
+        return bool(self._by_type.get(_canonical(type_code)))
 
 
 def _sorted(models: list[ModelInfo]) -> list[ModelInfo]:

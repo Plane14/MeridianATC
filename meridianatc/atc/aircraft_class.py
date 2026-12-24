@@ -151,7 +151,10 @@ DOC_8643: dict[str, str] = {
     "ALIA": "T5E", "A250": "T5E", "JBY4": "T6E", "AMID": "T6E",
     "JAS4": "T6E", "MDNT": "T6E", "PELI": "T4J",
     # helicopters
-    "R22": "H1P", "R44": "H1P", "R66": "H1T", "CBRI": "H1P",
+    "R22": "H1P", "R44": "H1P", "R66": "H1T",
+    # Guimbal Cabri G2: ICAO Doc 8643 designator CBRI, while MSFS/X-Plane
+    # model metadata also uses G2CA. Accept both as the same rotorcraft.
+    "CBRI": "H1P", "G2CA": "H1P",
     "B47J": "H1P", "SCOU": "H1T", "WASP": "H1T", "UH1": "H1T",
     "AS50": "H1T", "AS55": "H2T", "EC30": "H1T", "B06": "H1T", "B407": "H1T",
     "EC35": "H2T", "EC45": "H2T", "H145": "H2T", "H160": "H2T",
@@ -162,6 +165,20 @@ DOC_8643: dict[str, str] = {
     "EH10": "H3T", "AW10": "H3T", "S61": "H2T",
     "ROTO": "H2T", "S97": "H1T",
 }
+
+#: Model/file type aliases that are the same airframe in Doc 8643. The
+#: canonical spelling is the value, so every profile, limit and checklist
+#: lookup sees one key.
+TYPE_ALIASES: dict[str, str] = {
+    "G2CA": "CBRI",       # Guimbal Cabri G2
+}
+
+
+def canonical_type(type_code: str) -> str:
+    """The canonical upper-case ICAO designator, folding known aliases."""
+    code = (type_code or "").strip().upper()
+    return TYPE_ALIASES.get(code, code)
+
 
 # The airliners' designators begin like this; all of them are jets.
 _AIRLINER_PREFIXES = ("A3", "A2", "B7", "B3", "BCS", "A19", "A20", "A21",
@@ -223,6 +240,29 @@ def _jet(code: str, engines: int, airline: bool, said: str) -> AircraftClass:
     return AircraftClass(BUSINESS_JET, f"{said}, no airline")
 
 
+_POWERED_LIFT_CODES = frozenset({
+    "HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID",
+    "ROTO", "PELI",
+})
+
+# Title fragments for powered-lift aircraft that may carry no Doc 8643
+# designator. "archer" alone is deliberately absent: it is also a Piper
+# Archer (P28A), an ordinary piston single. Only the eVTOL Archer
+# Midnight/A250 and the other named VTOL types match.
+_POWERED_LIFT_TITLE_FRAGMENTS = (
+    "beta alia", "alia 250", "archer midnight", "archer aviation midnight",
+    "archer a250", "joby s4", "joby",
+    "volocity", "volocopter", "jetson one", "osprey", "harrier",
+    "rotodyne", "pelican",
+)
+
+
+def _helicopter_said(title: str) -> bool:
+    """Whether the model title itself names a rotorcraft."""
+    said = (title or "").lower().replace("-", " ").replace("_", " ")
+    return any(word in said for word in ("helicopter", "cabri", "guimbal"))
+
+
 def powered_lift_type(type_code: str = "", title: str = "") -> bool:
     """Whether the evidence names a VTOL/STOVL powered-lift aircraft.
 
@@ -230,20 +270,25 @@ def powered_lift_type(type_code: str = "", title: str = "") -> bool:
     STOVL jets keep the landplane descriptions they share with their
     conventional kin. HAR/AV8B are inherently STOVL; F35 is shared by
     the A, B and C, so only the B in the model title is evidence.
+
+    A known Doc 8643 landplane or helicopter designator outranks a loose
+    title fragment, so an add-on title containing "Osprey" or similar
+    cannot turn a known fixed-wing type into powered lift. Explicit T
+    kinds and known powered-lift designators are checked first.
     """
-    code = (type_code or "").strip().upper()
-    if DOC_8643.get(code, "")[:1] == "T" or code in (
-        "HAR", "AV8B", "ALIA", "A250", "MDNT", "JAS4", "JBY4", "AMID", "ROTO", "PELI",
-    ):
+    code = canonical_type(type_code)
+    description = DOC_8643.get(code, "")
+    if description[:1] == "T" or code in _POWERED_LIFT_CODES:
         return True
     said = (title or "").lower().replace("-", " ").replace("_", " ")
-    if any(fragment in said for fragment in (
-        "beta alia", "alia 250", "archer midnight", "joby s4", "joby", "archer",
-        "volocity", "volocopter", "jetson one", "osprey", "harrier", "sea harrier",
-        "rotodyne", "pelican",
-    )):
-        return True
-    return code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)
+    if code == "F35":
+        return bool("f35b" in said.replace(" ", "") or "stovl" in said)
+    if description:
+        # A conventional type already named by Doc 8643: broad title words
+        # do not override the designator.
+        return False
+    return any(fragment in said
+               for fragment in _POWERED_LIFT_TITLE_FRAGMENTS)
 
 
 def classify(type_code: str = "", *, engine_type: int | None = None,
@@ -256,13 +301,19 @@ def classify(type_code: str = "", *, engine_type: int | None = None,
     it has not said; ``airline`` is whether the flight has an airline
     callsign.
     """
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     if powered_lift_type(code, title):
         return AircraftClass(POWERED_LIFT,
                              f"the type is powered lift/STOVL: {code}")
     if (category or "").strip().lower() == "helicopter" \
             or engine_type == SIM_HELO_TURBINE:
         return AircraftClass(HELICOPTER, "the simulator: a helicopter")
+    description = DOC_8643.get(code)
+    if description and description[:1] == "H":
+        return AircraftClass(HELICOPTER,
+                             f"ICAO Doc 8643: {code} is {description}")
+    if _helicopter_said(title):
+        return AircraftClass(HELICOPTER, "the model title: a helicopter")
     if engine_type in (SIM_PISTON, SIM_TURBOPROP) and engines > 0:
         piston = engine_type == SIM_PISTON
         name = ((PISTON_SINGLE if engines == 1 else PISTON_TWIN) if piston
@@ -272,7 +323,6 @@ def classify(type_code: str = "", *, engine_type: int | None = None,
     if engine_type == SIM_JET:
         return _jet(code, engines, airline, "the simulator: a jet")
 
-    description = DOC_8643.get(code)
     if description:
         if code in ("HAR", "AV8B"):
             return AircraftClass(POWERED_LIFT,
@@ -326,6 +376,30 @@ def stand_radius_m(class_name: str) -> float:
     return STAND_RADIUS_M.get(class_name, STAND_RADIUS_M[PISTON_SINGLE])
 
 
+# Light conventional-gear types operate from short grass strips. These
+# figures are planning minima, not POH takeoff distances; the families
+# line up with tailwheel.TAILWHEEL_TYPES (C180/C185/C170/C120/C140 and
+# the Piper Cub family), plus the Air Tractor AT-8T which the ground
+# handling helper does not yet list. Heavier taildraggers (DC-3,
+# Trimotor, warbirds) keep the longer default below.
+_LIGHT_TAILWHEEL_MIN_RUNWAY_FT: dict[str, int] = {
+    "C120": 1800, "C140": 1800, "C170": 1800,
+    "C180": 2000, "C185": 2000, "C188": 2000, "C195": 2500,
+    "PA11": 1600, "PA12": 1700, "PA14": 1700, "PA15": 1700,
+    "PA16": 1700, "PA18": 1800, "PA20": 1700, "PA25": 1800,
+    "J3": 1700, "CUB": 1700, "SAVG": 1800, "CC19": 1800,
+    "BL8": 2000, "AT8T": 2000, "DHC2": 2000, "DHC3": 2200,
+    "AN2": 2200, "L5": 1700, "STIL": 1800, "L6": 2200, "L19": 1800,
+    "JN4": 1800, "DH82": 1900, "NYP": 1800, "FI15": 2000,
+    "RV7": 1800, "RV8": 1800, "RV14": 2000,
+    "CH7A": 1600, "CH7B": 1700, "PTS1": 1800, "PTS2": 2000,
+    "EXTR": 1800, "EDGE": 1800, "MX2": 1800,
+    "SU26": 1800, "SU29": 1800, "SU31": 1800,
+    "YAK52": 1900, "YAK55": 1900, "ST75": 1800,
+    "WACO": 1800, "YMF5": 1800, "DRCO": 1800,
+}
+
+
 def min_runway_ft(type_code: str) -> int:
     """Feet of runway the type is planned to want.
 
@@ -335,9 +409,11 @@ def min_runway_ft(type_code: str) -> int:
     planning number rather than the performance manual's bare minimum:
     it is the shortest strip the aeroplane is ever aimed at on its own.
     """
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
+    if code in _LIGHT_TAILWHEEL_MIN_RUNWAY_FT:
+        return _LIGHT_TAILWHEEL_MIN_RUNWAY_FT[code]
     if code in ("C152", "C172", "C182", "PA28", "DA40", "SR22", "BE36",
-                "TB20", "PA18", "RV10", "BE58"):
+                "TB20", "RV10", "BE58"):
         return 2500
     # A water strip for an amphibian is marked by the same gate; the
     # figures are the type's own water-run or runway figures.
@@ -471,7 +547,8 @@ def airport_usable(airport, runways, type_code: str = "",
 
 
 __all__ = ["AIRLINER", "AircraftClass", "BUSINESS_JET", "CLASSES", "DOC_8643",
-           "HELICOPTER", "PISTON_SINGLE", "PISTON_TWIN", "POWERED_LIFT", "STAND_RADIUS_M",
-           "TURBOPROP_SINGLE", "TURBOPROP_TWIN", "airport_usable",
-           "amphibious", "classify", "min_runway_ft", "of_state",
-           "runway_usable", "stand_radius_m"]
+           "HELICOPTER", "PISTON_SINGLE", "PISTON_TWIN", "POWERED_LIFT",
+           "STAND_RADIUS_M", "TURBOPROP_SINGLE", "TURBOPROP_TWIN",
+           "TYPE_ALIASES", "airport_usable", "amphibious", "canonical_type",
+           "classify", "min_runway_ft", "of_state", "runway_usable",
+           "stand_radius_m"]

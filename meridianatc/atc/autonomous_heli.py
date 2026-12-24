@@ -38,9 +38,16 @@ import threading
 import time
 from dataclasses import dataclass, replace
 
+from ..navdata.build import bearing_deg, haversine_nm
+from ..sim.adapters.rotorcraft import (
+    collective_unipolar_value,
+    send_collective,
+    source_is_xplane,
+)
 from ..sim.source import SimConnectSource
 from ..sim.state import combustion
 from ..sim.xplane import XPlaneSource
+from . import auto_nav, tailwheel
 from .adaptive_axis import (
     committed_error,
     heading_error_deg,
@@ -56,11 +63,14 @@ log = logging.getLogger(__name__)
 
 # --- the axes -------------------------------------------------------------
 # MSFS 2024 helicopter key events (SDK "Helicopter Specific Events"). The
-# collective and the tail rotor take 0..16384; the cyclics and the steering
-# axis take -16384..16384. ``_send`` masks to a DWORD, which is the
-# two's-complement form SimConnect expects for the signed axes.
+# collective and the tail rotor take 0..16384 on MSFS; the cyclics and the
+# steering axis take -16384..16384. X-Plane's AXIS_COLLECTIVE_SET translator
+# takes the signed joystick axis (-16383..16383); the validated unipolar /
+# signed mapping and named-event fallback live in the rotorcraft adapter's
+# ``send_collective`` helper so every caller shares one contract.
 AXIS_MAX = 16384
 COLLECTIVE_SET = b"AXIS_COLLECTIVE_SET"
+COLLECTIVE_NAMED = (b"HELICOPTER_COLLECTIVE_SET", b"COLLECTIVE_SET")
 CYCLIC_LONG_SET = b"AXIS_CYCLIC_LONGITUDINAL_SET"
 CYCLIC_LAT_SET = b"AXIS_CYCLIC_LATERAL_SET"
 STEERING_SET = b"AXIS_STEERING_SET"
@@ -91,6 +101,7 @@ ENGINE_STOP = b"ENGINE_AUTO_SHUTDOWN"
 # FLIGHT Checklist profiles fly (H125, Bell 407, EC135, UH-1H).
 HOVER_AGL_FT = 10.0            # the low check hover, in ground effect
 TRANSITION_KT = 40.0           # out of ground effect, through the H-V curve
+DEPARTURE_SAFE_AGL_FT = 300.0  # H-V knee: climb vertically before accelerating
 CLIMB_VS_FPM = 800.0           # best-rate-ish, well inside the profiles' 700-1000
 MAX_VS_FPM = 1200.0            # the envelope: never command more
 MAX_IAS_KT = 120.0             # a light single's VNE is near here; never above
@@ -104,18 +115,81 @@ CRUISE_CAP_FT = 6000.0         # a light single does not cruise at 39,000
 START_TIMEOUT_S = 240.0        # spool-up on a cold turbine is slow
 ROTOR_MIN_PCT = 80.0           # "flight RPM" for takeoff, lower than the 85 call
 SHUTDOWN_COOLDOWN_S = 120.0    # best-effort idle cool-down before the brake
+ENGINE_STOP_RETRY_S = 5.0      # re-ask a shutdown event the model ignored
 ROTOR_BRAKE_BELOW_PCT = 40.0   # apply the rotor brake under this, where fitted
+SHUTDOWN_ENGINE_COLLECTIVE_PCT = 10.0
+TOUCHDOWN_SETTLE_TICKS = 3
+TOUCHDOWN_SETTLE_S = 0.25
+DECK_RPM_DEADLINE_S = 2.0
+HOVER_TAXI_AGL_FT = 8.0
+WHEEL_TAXI_KT = 8.0
+HOVER_TAXI_KT = 8.0
+SURFACE_STOP_M = 8.0
+
+
+def _unavailable(state) -> tuple:
+    try:
+        return tuple(getattr(state, "unavailable", ()) or ())
+    except Exception:
+        return ()
+
+
+def _field_published(state, name: str) -> bool:
+    """Whether ``state`` carries a real value for a numeric sensor field."""
+    if name in _unavailable(state):
+        return False
+    value = getattr(state, name, None)
+    return value is not None
+
+
+def _rotor_rpm(state) -> float | None:
+    """Published rotor RPM, or None when the source never answered.
+
+    A published zero is a stopped/braked rotor, not a missing sensor.
+    """
+    if not _field_published(state, "rotor_rpm_pct"):
+        return None
+    try:
+        return float(getattr(state, "rotor_rpm_pct"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _collective_position(state) -> float | None:
+    """Published collective lever position, or None when unavailable."""
+    if not _field_published(state, "collective_position"):
+        return None
+    try:
+        return float(getattr(state, "collective_position"))
+    except (TypeError, ValueError):
+        return None
+
+
+def _rotor_brake_available(state) -> bool:
+    """True only when the model explicitly reports a rotor brake fitted.
+
+    The field is tri-state (None = unpublished/unavailable, False = not
+    fitted); unknown never authorises an automatic brake application.
+    """
+    return getattr(state, "rotor_brake_available", None) is True
 
 
 def _engines_lit(state) -> bool:
-    """Every reported engine combusting -- a twin (B412, S76, A139,
-    A109) is only 'started' with both lit; a model that reports no
-    count is judged on the engine-one flag alone, as before."""
+    """Every engine slot up to the reported count is combusting.
+
+    A twin (B412, S76, A139, A109) is only 'started' with every reported
+    slot lit; a missing second-engine flag is not evidence of the first
+    engine alone. A model that reports no count keeps the historical
+    engine-one behaviour.
+    """
     count = int(getattr(state, "engine_count", 0) or 0)
-    flags = [getattr(state, "engines_running", None)] + [
-        getattr(state, f"eng{i}_combustion", None)
-        for i in range(2, count + 1)]
-    seen = [f for f in flags if f is not None]
+    first = getattr(state, "engines_running", None)
+    if count >= 2:
+        flags = [first] + [
+            getattr(state, f"eng{i}_combustion", None)
+            for i in range(2, count + 1)]
+        return all(flag is True for flag in flags)
+    seen = [f for f in [first] if f is not None]
     return bool(seen) and all(seen)
 
 
@@ -156,6 +230,9 @@ THROTTLE_CRUISE = int(AXIS_MAX * 0.75)
 # meters far less fuel; MeridianATC's override writes the metered use
 # value, so full there is a runaway, not a lever position.
 THROTTLE_DECK = int(AXIS_MAX * 0.45)
+# Flight-idle / recovery setting restored when an engine relights in the
+# autorotation. Same metered figure as the deck idle.
+THROTTLE_FLIGHT_IDLE = THROTTLE_DECK
 
 # --- per-type envelopes ---------------------------------------------------
 # Each rotorcraft is not the same aeroplane: an R44 and an S-76 do not
@@ -195,13 +272,22 @@ class HeliProfile:
     # figure) and the height the flare starts spending it.
     auto_kt: float = 0.0
     auto_flare_ft: float = 40.0
+    # The type's approximate in-ground-effect hover lever, per cent. The
+    # autorotation flare/pull and deck torque feedforward are scheduled
+    # from this rather than one fleet-wide figure: a light piston hovers
+    # near 20%, a medium twin near 65%.
+    hover_coll_pct: float = 55.0
+    # Demonstrated/operational wind limit for landing and approach, knots.
+    max_wind_kt: float = 35.0
 
 
 def _heli_profile(cruise_tas: float, approach_ias: float, roc_fpm: float,
                   ceiling_ft: float, low_g: float = 0.2,
                   auto_kt: float = 0.0,
                   auto_flare_ft: float = 40.0,
-                  vne_kt: float = 0.0) -> HeliProfile:
+                  vne_kt: float = 0.0,
+                  hover_coll_pct: float = 55.0,
+                  max_wind_kt: float = 35.0) -> HeliProfile:
     """Derive a profile from the database's raw figures, clamped to what
     a light helicopter envelope looks like.
 
@@ -223,13 +309,15 @@ def _heli_profile(cruise_tas: float, approach_ias: float, roc_fpm: float,
         ceiling_ft=ceiling_ft,
         transition_kt=clamp(cruise * 0.4, 30.0, 60.0),
         landing_vs_fpm=-clamp(roc_fpm * 0.3, 200.0, 400.0),
-        low_g=low_g, auto_kt=auto_kt, auto_flare_ft=auto_flare_ft)
+        low_g=low_g, auto_kt=auto_kt, auto_flare_ft=auto_flare_ft,
+        hover_coll_pct=hover_coll_pct, max_wind_kt=max_wind_kt)
 
 
 DEFAULT_HELI_PROFILE = HeliProfile(
     ias_cruise_kt=80.0, ias_approach_kt=60.0, climb_vs_fpm=CLIMB_VS_FPM,
     max_vs_fpm=MAX_VS_FPM, max_ias_kt=MAX_IAS_KT, ceiling_ft=CRUISE_CAP_FT,
-    transition_kt=TRANSITION_KT, landing_vs_fpm=LANDING_VS_FPM)
+    transition_kt=TRANSITION_KT, landing_vs_fpm=LANDING_VS_FPM,
+    hover_coll_pct=55.0, max_wind_kt=35.0)
 
 # Keyed by the type code the session carries; where MeridianATC's code is not
 # the database's, the row is the nearest equivalent (B430 stands in for
@@ -239,60 +327,95 @@ _HELI_PROFILES: dict[str, HeliProfile] = {
     # Robinson R44: piston, 110 kt, 1,000 fpm. Teetering rotor. The POH's
     # autorotation speed is ~65 KIAS with the flare at about 40 ft.
     "R44": _heli_profile(110, 80, 1000, 14000, low_g=0.4,
-                         auto_kt=65.0, auto_flare_ft=40.0, vne_kt=130.0),
+                         auto_kt=65.0, auto_flare_ft=40.0, vne_kt=130.0,
+                         hover_coll_pct=22.0, max_wind_kt=30.0),
     # Robinson R22 Beta II: X-Plane 12's native rotorcraft. ~96 KIAS
     # cruise, VNE 102 KIAS, ~1,000 fpm, teetering rotor; the RFM's
     # autorotation window centres on ~70 KIAS with the flare at 40 ft.
     "R22": _heli_profile(96, 55, 1000, 14000, low_g=0.4,
-                         auto_kt=70.0, auto_flare_ft=40.0, vne_kt=102.0),
+                         auto_kt=70.0, auto_flare_ft=40.0, vne_kt=102.0,
+                         hover_coll_pct=18.0, max_wind_kt=30.0),
     # Airbus H125 / Leonardo H125 and the AS350 family via Bell 430.
-    "H125": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=155.0),
-    "B407": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=140.0),
-    "R66": _heli_profile(130, 60, 1400, 14600, low_g=0.4, auto_kt=65.0, vne_kt=140.0),
+    "H125": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=155.0,
+                          hover_coll_pct=50.0),
+    "B407": _heli_profile(130, 60, 1400, 14600, auto_kt=65.0, vne_kt=140.0,
+                          hover_coll_pct=50.0),
+    "R66": _heli_profile(130, 60, 1400, 14600, low_g=0.4, auto_kt=65.0, vne_kt=140.0,
+                         hover_coll_pct=35.0, max_wind_kt=32.0),
     # Leonardo H145 / EC145 via the EC135 row.
-    "H145": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
+    "H145": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0,
+                          hover_coll_pct=55.0, max_wind_kt=40.0),
     # Airbus H160 has no database row; EC35 is its closest published kin.
-    "H160": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=150.0),
+    "H160": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=150.0,
+                          hover_coll_pct=55.0, max_wind_kt=40.0),
     # Eurocopter EC130/135/145 family.
-    "EC30": _heli_profile(135, 90, 1500, 20000, vne_kt=145.0),
-    "EC35": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
-    "EC45": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0),
+    "EC30": _heli_profile(135, 90, 1500, 20000, vne_kt=145.0,
+                          hover_coll_pct=52.0, max_wind_kt=38.0),
+    "EC35": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0,
+                          hover_coll_pct=55.0, max_wind_kt=40.0),
+    "EC45": _heli_profile(135, 90, 1500, 20000, auto_flare_ft=75.0, vne_kt=145.0,
+                          hover_coll_pct=55.0, max_wind_kt=40.0),
     # Airbus AS350 / H125 light single (same airframe as H125).
-    "AS50": _heli_profile(130, 65, 1400, 14600, auto_kt=65.0, vne_kt=155.0),
-    "AS55": _heli_profile(120, 65, 1300, 13500, auto_kt=65.0, vne_kt=150.0),
-    "CBRI": _heli_profile(90, 60, 1000, 13000, low_g=0.4, auto_kt=60.0, vne_kt=130.0),
-    "B47J": _heli_profile(80, 55, 860, 11000, low_g=0.4, auto_kt=60.0, vne_kt=105.0),
-    "B47G": _heli_profile(75, 55, 860, 10500, low_g=0.4, auto_kt=60.0, vne_kt=105.0),
-    "EC25": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0),
-    "H225": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0),
-    "H47": _heli_profile(140, 80, 1400, 20000, auto_flare_ft=75.0, vne_kt=170.0),
-    "S64": _heli_profile(105, 70, 1300, 9000, auto_flare_ft=75.0, vne_kt=130.0),
-    "S61": _heli_profile(120, 75, 1300, 12500, auto_flare_ft=75.0, vne_kt=145.0),
-    "CH53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
-    "H53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
-    "H53S": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0),
-    "EH10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0),
-    "AW10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0),
-    "S97": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=220.0),
-    "SCOU": _heli_profile(105, 55, 1400, 13000, auto_kt=60.0, vne_kt=120.0),
-    "WASP": _heli_profile(105, 60, 1400, 13000, auto_kt=60.0, vne_kt=120.0),
+    "AS50": _heli_profile(130, 65, 1400, 14600, auto_kt=65.0, vne_kt=155.0,
+                          hover_coll_pct=50.0),
+    "AS55": _heli_profile(120, 65, 1300, 13500, auto_kt=65.0, vne_kt=150.0,
+                          hover_coll_pct=52.0, max_wind_kt=38.0),
+    "CBRI": _heli_profile(90, 60, 1000, 13000, low_g=0.4, auto_kt=60.0, vne_kt=130.0,
+                          hover_coll_pct=35.0, max_wind_kt=30.0),
+    "B47J": _heli_profile(80, 55, 860, 11000, low_g=0.4, auto_kt=60.0, vne_kt=105.0,
+                          hover_coll_pct=32.0, max_wind_kt=30.0),
+    "B47G": _heli_profile(75, 55, 860, 10500, low_g=0.4, auto_kt=60.0, vne_kt=105.0,
+                          hover_coll_pct=32.0, max_wind_kt=30.0),
+    "EC25": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
+    "H225": _heli_profile(140, 80, 1400, 19000, auto_flare_ft=75.0, vne_kt=165.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
+    "H47": _heli_profile(140, 80, 1400, 20000, auto_flare_ft=75.0, vne_kt=170.0,
+                         hover_coll_pct=65.0, max_wind_kt=45.0),
+    "S64": _heli_profile(105, 70, 1300, 9000, auto_flare_ft=75.0, vne_kt=130.0,
+                         hover_coll_pct=65.0, max_wind_kt=45.0),
+    "S61": _heli_profile(120, 75, 1300, 12500, auto_flare_ft=75.0, vne_kt=145.0,
+                         hover_coll_pct=65.0, max_wind_kt=45.0),
+    "CH53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
+    "H53": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0,
+                         hover_coll_pct=65.0, max_wind_kt=45.0),
+    "H53S": _heli_profile(140, 85, 1400, 18500, auto_flare_ft=75.0, vne_kt=170.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
+    "EH10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0,
+                          hover_coll_pct=60.0, max_wind_kt=45.0),
+    "AW10": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=167.0,
+                          hover_coll_pct=60.0, max_wind_kt=45.0),
+    "S97": _heli_profile(140, 80, 1400, 15000, auto_flare_ft=75.0, vne_kt=220.0,
+                         hover_coll_pct=60.0, max_wind_kt=45.0),
+    "SCOU": _heli_profile(105, 55, 1400, 13000, auto_kt=60.0, vne_kt=120.0,
+                          hover_coll_pct=45.0),
+    "WASP": _heli_profile(105, 60, 1400, 13000, auto_kt=60.0, vne_kt=120.0,
+                          hover_coll_pct=45.0),
     # Bell 206 light single. Teetering rotor; the auto speed is inside
     # the 52-75 KIAS window the RFM draws.
-    "B06": _heli_profile(120, 80, 1350, 13500, low_g=0.4, auto_kt=60.0, vne_kt=130.0),
+    "B06": _heli_profile(120, 80, 1350, 13500, low_g=0.4, auto_kt=60.0, vne_kt=130.0,
+                         hover_coll_pct=45.0),
     # Bell 412 / Agusta A139 medium twin. The 412 is also teetering.
-    "A139": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0, vne_kt=140.0),
+    "A139": _heli_profile(125, 60, 1300, 20000, auto_flare_ft=75.0, vne_kt=140.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
     "B412": _heli_profile(125, 60, 1300, 20000, low_g=0.4,
-                          auto_flare_ft=75.0, vne_kt=140.0),
+                          auto_flare_ft=75.0, vne_kt=140.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
     # Sikorsky S-76 medium-lift twin.
-    "S76": _heli_profile(150, 60, 1800, 13800, auto_flare_ft=75.0, vne_kt=155.0),
+    "S76": _heli_profile(150, 60, 1800, 13800, auto_flare_ft=75.0, vne_kt=155.0,
+                         hover_coll_pct=65.0, max_wind_kt=45.0),
     # Leonardo AW109 light-medium twin.
-    "A109": _heli_profile(140, 100, 1900, 19600, vne_kt=168.0),
+    "A109": _heli_profile(140, 100, 1900, 19600, vne_kt=168.0,
+                          hover_coll_pct=58.0, max_wind_kt=42.0),
     # Airbus AS332 Super Puma heavy twin.
-    "AS32": _heli_profile(140, 90, 1500, 17000, auto_flare_ft=75.0, vne_kt=150.0),
+    "AS32": _heli_profile(140, 90, 1500, 17000, auto_flare_ft=75.0, vne_kt=150.0,
+                          hover_coll_pct=65.0, max_wind_kt=45.0),
     # Bell UH-1 utility single. Teetering rotor; the book's auto entry
     # is 75-90 KIAS.
     "UH1": _heli_profile(110, 60, 1755, 19000, low_g=0.4,
-                         auto_kt=75.0, auto_flare_ft=60.0, vne_kt=124.0),
+                         auto_kt=75.0, auto_flare_ft=60.0, vne_kt=124.0,
+                         hover_coll_pct=50.0),
 }
 
 
@@ -304,7 +427,7 @@ def heli_profile_for(type_code: str) -> HeliProfile:
 
 # The internal machine. The owner-visible phase (AutonomousPhase) is a
 # coarser view of the same flight.
-STAGES = ("preflight", "clearance", "start", "hover", "departure",
+STAGES = ("preflight", "clearance", "start", "taxi", "hover", "departure",
           "climb", "cruise", "descent", "approach", "landing", "shutdown", "done",
           "autorotate")
 
@@ -313,6 +436,7 @@ _STAGE_PHASE = {
     "preflight": AutonomousPhase.PREFLIGHT,
     "clearance": AutonomousPhase.REQUEST_CLEARANCE,
     "start": AutonomousPhase.PREFLIGHT,
+    "taxi": AutonomousPhase.TAXI_OUT,
     # Hover is the rotorcraft's pre-departure hold: HOLDING_SHORT is what
     # makes the shared radio worker call ready for departure.
     "hover": AutonomousPhase.HOLDING_SHORT,
@@ -399,6 +523,60 @@ def _pedal_authority_at(self, gs: float) -> float:
     if got < 5.0:
         got = PEDAL_AUTH_NOMINAL
     return got
+
+
+#: Main-rotor torque reaction pedal sense by type: +1 needs right pedal,
+#: -1 left pedal, to hold heading as collective comes in. Where the sim
+#: publishes a rotor direction (``prop_rotation_dirs``: +1 clockwise, -1
+#: anticlockwise from the cockpit) that direction answers instead; the
+#: table covers the common types when it does not. The S-76 entry follows
+#: the live X-Plane log's left-yaw torque ramp (right pedal opposes it).
+_ROTOR_TORQUE_PEDAL_SIGN: dict[str, float] = {
+    "R22": -1.0, "R44": -1.0, "R66": -1.0,
+    "B47J": -1.0, "B47G": -1.0, "B06": -1.0, "B407": -1.0,
+    "B412": -1.0, "UH1": -1.0,
+    "H125": -1.0, "AS50": -1.0, "AS55": -1.0,
+    "EC30": -1.0, "EC35": -1.0, "EC45": -1.0,
+    "H145": -1.0, "H160": -1.0, "A109": -1.0, "A139": -1.0,
+    "CBRI": -1.0, "SCOU": -1.0, "WASP": -1.0,
+    "S76": 1.0, "AS32": 1.0, "EC25": 1.0, "H225": 1.0,
+    "S64": 1.0, "S61": 1.0, "H47": 1.0, "CH53": 1.0,
+    "H53": 1.0, "H53S": 1.0, "EH10": 1.0, "AW10": 1.0,
+}
+
+
+def _torque_pedal_sign(self, state) -> float:
+    """The pedal polarity that opposes main-rotor torque on this airframe."""
+    dirs = getattr(state, "prop_rotation_dirs", ()) or ()
+    if dirs:
+        try:
+            first = float(dirs[0])
+        except (TypeError, ValueError):
+            first = 0.0
+        if first != 0.0:
+            return 1.0 if first > 0.0 else -1.0
+    icao = self._type_code_now(state)
+    return _ROTOR_TORQUE_PEDAL_SIGN.get(icao, -1.0)
+
+
+def _torque_feedforward_axis(self, state, lever: float) -> float:
+    """Conservative collective-to-pedal feedforward for this airframe.
+
+    The Robinson pair have a measured curve whose zero is flat pitch and
+    whose full authority arrives by the hover lever. Every other type
+    gets the same shape scaled by its own hover collective and a
+    deliberately smaller gain, so the feedback integrator corrects a
+    mis-signed model rather than the feedforward winding it up first.
+    """
+    icao = self._type_code_now(state)
+    sign = _torque_pedal_sign(self, state)
+    if icao in ("R22", "R44"):
+        load = _clamp((lever - 6.0) / 20.0, 0.0, 1.0)
+        return sign * 0.35 * PEDAL_MAX * load
+    hover = float(getattr(self._profile, "hover_coll_pct", 55.0) or 55.0)
+    span = max(12.0, hover - 6.0)
+    load = _clamp((lever - 6.0) / span, 0.0, 1.0)
+    return sign * 0.18 * PEDAL_MAX * load
 
 
 def _pedal_check(self, demand: int, hdg: float, gs: float = 0.0) -> None:
@@ -518,9 +696,10 @@ class HeliState:
 
     stage: str = "preflight"
     stage_entered_at: float = 0.0
-    # What the flight is for.
-    dest_lat: float = 0.0
-    dest_lon: float = 0.0
+    # What the flight is for. None until the leg has a destination, so a
+    # real latitude/longitude of 0.0 is not mistaken for "no destination".
+    dest_lat: float | None = None
+    dest_lon: float | None = None
     dest_elev_ft: float = 0.0
     dest_ident: str = ""
     cruise_alt_ft: float = 0.0
@@ -545,8 +724,10 @@ class HeliState:
     rotor_brake_sent: bool = False
     rotor_brake_released: bool = False
     wheel_taxi_done: bool = False
+    hover_taxi_done: bool = False
     shutdown_sent: bool = False
     shutdown_secured: bool = False
+    shutdown_warned: bool = False
     # IFR was seen and downgraded, once.
     ifr_downgraded: bool = False
     afcs_engaged: bool = False
@@ -594,6 +775,11 @@ class RotorcraftFlight:
         self._governor = None
         self._governor_at = 0.0
         self._governor_fault = ""
+        self._io_mutex = threading.RLock()
+        self._send_generation = 0
+        self._last_state = None
+        self._tick_serial = 0
+        self._protect_serial = -1
         # The situation loop runs faster than a pilot's hand can; the
         # controls are closed-loop, so a few passes a second is plenty and
         # every pass is a SimConnect round trip.
@@ -765,7 +951,7 @@ class RotorcraftFlight:
 
     def _goto(self, stage: str) -> None:
         self.state.stage = stage
-        if stage in ("start", "hover"):
+        if stage in ("start", "hover", "taxi"):
             self._lift_at = 0.0
             self._liftoff_freeze_until = 0.0
             self._liftoff_coll = 0.0
@@ -782,6 +968,17 @@ class RotorcraftFlight:
             self._deck_hdg = None
             self._deck_rate_hdg = None
             self._deck_yaw_rate = 0.0
+        if stage == "landing":
+            self._touchdown_committed = False
+            self._ground_contact_ticks = 0
+            self._ground_contact_since = 0.0
+        if stage == "taxi":
+            self._taxi_want_hdg = None
+            self._taxi_progress = 0
+            self._taxi_stopped_since = 0.0
+            self._taxi_steer_out = 0.0
+            self._taxi_prev_hdg = None
+            self._taxi_prev_at = 0.0
         self._land_hdg = None
         self._spot_best_m = 1e9
         self._side_want_kt = 0.0
@@ -794,6 +991,28 @@ class RotorcraftFlight:
         if shown is not None and shown != self.owner.state.phase:
             self.owner._transition(shown)
         log.info("rotorcraft stage: %s", stage)
+
+    def _io_lock(self) -> threading.RLock:
+        """The send/handoff mutex, made lazily for __new__-built tests."""
+        lock = getattr(self, "_io_mutex", None)
+        if lock is None:
+            lock = self._io_mutex = threading.RLock()
+        return lock
+
+    def _stop_fast_loop(self, timeout: float = 0.5) -> None:
+        """Stop and join the fast attitude thread, if one is running."""
+        stop = getattr(self, "_fast_stop", None)
+        thread = getattr(self, "_fast_thread", None)
+        if stop is not None:
+            stop.set()
+        if thread is not None and thread is not threading.current_thread():
+            try:
+                thread.join(timeout=timeout)
+            except RuntimeError:
+                pass
+            if not thread.is_alive():
+                self._fast_thread = None
+                self._fast_stop = None
 
     def _ensure_fast_loop(self) -> None:
         """The fast attitude inner loop, running once per process.
@@ -808,7 +1027,11 @@ class RotorcraftFlight:
         twelve hertz -- still slow for a rotor, six times faster than
         the loop it replaces.
         """
-        if getattr(self, "_fast_thread", None) is not None:
+        existing = getattr(self, "_fast_thread", None)
+        existing_stop = getattr(self, "_fast_stop", None)
+        if existing is not None and existing.is_alive() \
+                and not (existing_stop is not None
+                         and existing_stop.is_set()):
             return
         self._fast_active = False
         self._fast_until = 0.0
@@ -830,6 +1053,15 @@ class RotorcraftFlight:
         self._fast_thread.start()
 
     def _fast_tick(self) -> None:
+        """Serialized fast inner-loop tick with a handoff generation guard."""
+        lock = self._io_lock()
+        with lock:
+            if not getattr(self, "_fast_active", False):
+                return
+            generation = getattr(self, "_send_generation", 0)
+            self._fast_tick_locked(generation)
+
+    def _fast_tick_locked(self, generation: int = 0) -> None:
         """One inner-loop iteration: capture the published attitude fast.
 
         Composition is the slow capture's own cascade, evaluated fresh:
@@ -839,6 +1071,9 @@ class RotorcraftFlight:
         of the two-hertz tick -- does most of the work. The trims and the
         reference bases stay the slow loop's; they are slow by nature.
         """
+        if generation != getattr(self, "_send_generation", 0) \
+                or not getattr(self, "_fast_active", False):
+            return
         if time.monotonic() > float(getattr(self, "_fast_until", 0.0) or 0.0):
             # Dead-man: the capture stopped refreshing, so the hover's own
             # law owns the axes now. Writing stale references past the
@@ -914,7 +1149,12 @@ class RotorcraftFlight:
             coll = float(getattr(self, "_fast_coll", 0.0) or 0.0)
             if coll > 5.0:
                 vs = float(snap.get("vertical_speed_fpm", 0.0) or 0.0)
-                self._collective(_clamp(coll - vs * 0.012, 10.0, 65.0))
+                # The pilot's lever runs the whole 0..100 range: heavy
+                # twins hover near 65 and climb into the eighties, and a
+                # fleet-wide 65 ceiling silently clipped every slow-law
+                # demand above it at the fast cadence. Keep the low
+                # ground-idle floor; the upper bound is full travel.
+                self._collective(_clamp(coll - vs * 0.012, 10.0, 100.0))
         # Yaw is the third channel of the same argument. Spiral divergence
         # is a yaw-roll mode: the nose wanders at two-hertz correction
         # rates, sideslip banks the disc, the bank drops the nose, and by
@@ -931,9 +1171,16 @@ class RotorcraftFlight:
             self._send_tail_rotor(int(_clamp(
                 pedal_base + damp, -PEDAL_MAX, PEDAL_MAX)))
 
-    def _send_tail_rotor(self, pedal: int) -> None:
+    def _send_tail_rotor(self, pedal: int, *, immediate: bool = False) -> None:
         """Send yaw command via signed pedal event, falling back cleanly."""
         pedal = int(_clamp(int(pedal), -AXIS_MAX, AXIS_MAX))
+        # Centring the pedals for handoff/landing/shutdown must never be
+        # rate-limited: at a 50 ms tick the slew limiter moves only about
+        # 1200 counts toward zero, leaving the tail rotor deflected after
+        # the release. A zero command is always immediate for the same
+        # safety reason.
+        if pedal == 0:
+            immediate = True
         # The pedal is a physical control, not a relay: the capture loop
         # can legitimately ask for a large correction, but reversing most
         # of the pedal travel inside one 50 ms tick only excites the yaw
@@ -945,7 +1192,7 @@ class RotorcraftFlight:
         now = time.monotonic()
         last = getattr(self, "_pedal_output", None)
         last_at = getattr(self, "_pedal_output_at", None)
-        if last is not None and last_at is not None:
+        if not immediate and last is not None and last_at is not None:
             travel = int(24000.0 * max(0.01, min(0.2, now - float(last_at))))
             pedal = int(_clamp(pedal, int(last) - travel,
                                int(last) + travel))
@@ -954,24 +1201,96 @@ class RotorcraftFlight:
         if self._send(PEDAL_SET, pedal):
             return
         if isinstance(getattr(self, "sim", None), SimConnectSource):
-            unipolar = int(_clamp(8192.0 + pedal * 0.5, 0.0, float(AXIS_MAX)))
-            self._send(TAIL_ROTOR_SET, unipolar)
+            # The signed rudder axis carries full left and right pedal
+            # travel when the helicopter's own event is absent. Ask it
+            # before the tail-rotor speed axis, whose unipolar command
+            # cannot represent a left-pedal input unambiguously.
+            if self._send(b"AXIS_RUDDER_SET", pedal):
+                return
+            if self._send(b"RUDDER_SET", pedal):
+                return
+            # Last resort for a model exposing only the 0..16384 speed
+            # command: map the full signed travel across the whole range.
+            unipolar = int(round(
+                (pedal + float(AXIS_MAX)) / (2.0 * AXIS_MAX) * AXIS_MAX))
+            self._send(TAIL_ROTOR_SET, int(_clamp(
+                unipolar, 0.0, float(AXIS_MAX))))
         else:
             self._send(TAIL_ROTOR_SET, pedal)
 
-    def _is_wheeled(self) -> bool:
+    def _is_wheeled(self, state=None) -> bool:
         cat = getattr(self, "_cat_profile", None)
-        return bool(cat is not None and getattr(cat, "gear_kind", "").startswith("wheeled"))
+        if cat is not None:
+            if getattr(cat, "gear_kind", "").startswith("wheeled"):
+                return True
+            if getattr(cat, "gear_kind", ""):
+                return False
+        if state is not None:
+            retract = getattr(state, "retractable_gear", None)
+            if retract is True:
+                return True
+        # A controller constructed without begin() (many focused tests) can
+        # still discover the gear kind from the type/state catalog.
+        try:
+            from . import aircraft_catalog
+            st = state if state is not None else getattr(self, "_last_state", None)
+            code = self._type_code_now(st)
+            title = (getattr(getattr(self.session, "aircraft", None),
+                             "title", "") or
+                     (getattr(st, "title", "") if st is not None else ""))
+            if not code and not title and not str(
+                    getattr(st, "category", "") or ""):
+                return False
+            profile = aircraft_catalog.profile_for(code, title, state=st)
+            return str(getattr(profile, "gear_kind", "")).startswith("wheeled")
+        except Exception:
+            return False
+
+    def _is_castoring_wheel(self, state) -> bool:
+        """Free-castoring wheel detection for a rotorcraft.
+
+        The catalog exposes castoring beside the wheeled gear kind while
+        keeping ``gear_kind`` wheeled_fixed/wheeled_retract/skid; the
+        controller also reads the sim's own flag and the shared tailwheel
+        detector for profiles built by older callers or stubs.
+        """
+        if not self._is_wheeled(state):
+            return False
+        cat = getattr(self, "_cat_profile", None)
+        if cat is not None and getattr(cat, "castoring", False):
+            return True
+        seen = getattr(state, "castoring_wheel", None)
+        if seen is not None:
+            return bool(seen)
+        try:
+            return bool(tailwheel.is_castoring(state))
+        except Exception:
+            return False
+
+    def _source_xplane(self, state=None) -> bool:
+        sim = (getattr(getattr(self, "owner", None), "sim", None)
+               or getattr(self, "sim", None))
+        holder = sim if sim is not None else self
+        return source_is_xplane(holder, state)
+
 
     def _checklist(self, name: str) -> None:
         request = getattr(self.owner, "_run_checklist_for_phase", None)
         if request is not None:
             request(name)
             return
-        done = self.owner.state.checklists_completed
+        owner_state = getattr(self.owner, "state", None)
+        done = getattr(owner_state, "checklists_completed", None)
+        if done is None:
+            done = set()
+            if owner_state is not None:
+                try:
+                    owner_state.checklists_completed = done
+                except Exception:
+                    pass
         if name in done:
             return
-        runner = self.crew.checklists
+        runner = getattr(self.crew, "checklists", None)
         active = bool(getattr(self.owner, "_checklist_active", ""))
         hw = getattr(runner, "has_work", None) if runner is not None else None
         busy = hw if isinstance(hw, bool) else bool(getattr(runner, "waiting", False))
@@ -996,23 +1315,40 @@ class RotorcraftFlight:
         # The fast inner loop goes silent first: still writing the last
         # published attitude after the overrides are released would re-latch
         # them on the very next tick, and the handoff would be the release
-        # that never happened.
+        # that never happened. Bump the generation and stop the thread
+        # before centering so no in-flight tick can write after the release.
+        self._send_generation = getattr(self, "_send_generation", 0) + 1
         self._fast_active = False
-        try:
-            self._send(CYCLIC_LONG_SET, 0)
-            self._send(CYCLIC_LAT_SET, 0)
-            self._send_tail_rotor(0)
-            self._send(STEERING_SET, 0)
-            if getattr(self.state, "afcs_engaged", False):
-                self._send(b"AUTOPILOT_OFF", 0)
-                self.state.afcs_engaged = False
-            sim = getattr(self, "sim", None) or getattr(getattr(self, "owner", None), "sim", None)
-            if sim is not None and hasattr(sim, "release_overrides"):
-                sim.release_overrides()
-            else:
-                self._send(b"RELEASE_OVERRIDES", 0)
-        except Exception:
-            log.debug("rotorcraft handoff raised", exc_info=True)
+        self._fast_until = 0.0
+        stop = getattr(self, "_fast_stop", None)
+        if stop is not None:
+            stop.set()
+        with self._io_lock():
+            try:
+                self._send(CYCLIC_LONG_SET, 0)
+                self._send(CYCLIC_LAT_SET, 0)
+                self._send_tail_rotor(0, immediate=True)
+                self._send(STEERING_SET, 0)
+                if getattr(self.state, "afcs_engaged", False):
+                    self._send(b"AUTOPILOT_OFF", 0)
+                    self.state.afcs_engaged = False
+                sim = (getattr(getattr(self, "owner", None), "sim", None)
+                       or getattr(self, "sim", None))
+                if sim is not None and hasattr(sim, "release_overrides"):
+                    sim.release_overrides()
+                else:
+                    self._send(b"RELEASE_OVERRIDES", 0)
+            except Exception:
+                log.debug("rotorcraft handoff raised", exc_info=True)
+        thread = getattr(self, "_fast_thread", None)
+        if thread is not None and thread is not threading.current_thread():
+            try:
+                thread.join(timeout=0.5)
+            except RuntimeError:
+                pass
+            if not thread.is_alive():
+                self._fast_thread = None
+                self._fast_stop = None
 
     # -- entry ------------------------------------------------------------
 
@@ -1024,10 +1360,30 @@ class RotorcraftFlight:
         debounce clocks, hover/capture latches and the fast servo's cached
         commands. Left behind, the second leg flies the first leg's ghosts.
         """
+        self._gains = None
         self._pids = {}
+        self._artstab_done = False
+        self._artstab_active = False
+        self._touchdown_committed = False
+        self._ground_contact_ticks = 0
+        self._ground_contact_since = 0.0
+        self._taxi_stopped_since = 0.0
+        self._taxi_brake_check_at = 0.0
+        self._taxi_want_hdg = None
+        self._taxi_progress = 0
+        self._taxi_steer_out = 0.0
+        self._taxi_prev_hdg = None
+        self._taxi_prev_at = 0.0
+        self._engine_stop_retry_at = 0.0
+        self._deck_rpm_wait_since = 0.0
+        self._send_generation = getattr(self, "_send_generation", 0) + 1
+        self._fast_active = False
+        self._fast_until = 0.0
         self._last_tick = 0.0
         self._heli_wp_index = 0
         self._engine_lost_since = 0.0
+        self._autorotate_from = ""
+        self._wind_limit_warned = False
         self._hover_stable_at = 0.0
         self._rotor_green_since = 0.0
         self._spin_unload = False
@@ -1137,6 +1493,7 @@ class RotorcraftFlight:
         self.session = session
         self.state = HeliState()
         self._final_announced = False
+        self._stop_fast_loop()
         self._reset_leg_scratch()
         # A new leg never inherits the last one's capture handoff: the fast
         # inner loop starts silent until this leg's capture publishes.
@@ -1161,20 +1518,10 @@ class RotorcraftFlight:
                 adapt.value("cyclic.trim", CYCLIC_TRIM_AIRBORNE),
                 -CYCLIC_MAX * 0.8, CYCLIC_MAX * 0.8)
             self._pedal_flip = adapt.value("pedals.flip", 0.0) > 0.5
-            # A flip stored by a SimConnect session predates the axis
-            # values being turned round at the wire -- it is the wire's
-            # old mistake, not this model's wiring.
-            if self._pedal_flip and isinstance(
-                    getattr(self.owner, "sim", None),
-                    (SimConnectSource, XPlaneSource)):
-                # Both wire protocols carry a documented signed yaw axis.
-                # In X-Plane positive yoke_heading_ratio is full right
-                # pedal; a stored reversal here is almost always evidence
-                # gathered while engine torque, rather than the pedal,
-                # was yawing the airframe on the deck.
-                self._pedal_flip = False
-                adapt.set("pedals.flip", 0.0)
-                adapt.learn_votes("pedals", 0)
+            # An explicit manual inversion in the adaptation store is the
+            # pilot's own fix for an addon wired backwards. Preserve it
+            # for every source, SimConnect and X-Plane included; silently
+            # erasing it re-inverts a model the operator corrected.
             self._pedal_votes = int(adapt.signs.get("pedals", 0))
             self._cyclic_flip = adapt.value("cyclic.flip", 0.0) > 0.5
             self._cyclic_votes = int(adapt.signs.get("cyclic", 0))
@@ -1223,10 +1570,22 @@ class RotorcraftFlight:
         self._nr_warned = ""
         dest = session.destination
         if dest is not None:
-            self.state.dest_lat = dest.lat
-            self.state.dest_lon = dest.lon
-            self.state.dest_elev_ft = dest.elev_ft
-            self.state.dest_ident = dest.ident
+            # One coordinate source for distance, spot and nose: the
+            # helipad where the field publishes one, else the airport.
+            # _desired_track used to prefer the helipad while distance and
+            # landing used the airport reference, pointing the nose at one
+            # point and flying the approach to another.
+            lat = getattr(dest, "helipad_lat", None)
+            if lat is None:
+                lat = getattr(dest, "lat", None)
+            lon = getattr(dest, "helipad_lon", None)
+            if lon is None:
+                lon = getattr(dest, "lon", None)
+            self.state.dest_lat = float(lat) if lat is not None else None
+            self.state.dest_lon = float(lon) if lon is not None else None
+            self.state.dest_elev_ft = float(
+                getattr(dest, "elev_ft", 0.0) or 0.0)
+            self.state.dest_ident = getattr(dest, "ident", "") or ""
         cruise = session.cruise_altitude_ft or 3000.0
         ceiling = self._profile.ceiling_ft
         if state_now is not None:
@@ -1318,6 +1677,10 @@ class RotorcraftFlight:
             self._att_at = 0.0
             self._deck_hdg = None
             self._deck_rate_hdg = None
+            self._touchdown_committed = False
+            self._ground_contact_ticks = 0
+            self._ground_contact_since = 0.0
+            self._taxi_stopped_since = 0.0
             for pid in getattr(self, "_pids", {}).values():
                 pid.reset(pid.output)
             return
@@ -1329,6 +1692,8 @@ class RotorcraftFlight:
         if now - self._last_tick < self.TICK_S:
             return
         self._last_tick = now
+        self._last_state = state
+        self._tick_serial = getattr(self, "_tick_serial", 0) + 1
         # A chained leg: the owner's chain phase has loaded the next flight
         # plan and put the session back to PREFLIGHT; this controller
         # re-plans for it rather than starting a new object.
@@ -1363,6 +1728,7 @@ class RotorcraftFlight:
                          "autorotate") and self._engine_lost(state):
             if not self.owner.state.emergency_declared:
                 self.owner._declare_emergency("engine", state, mayday=True)
+            self._autorotate_from = stage
             self._goto("autorotate")
             stage = "autorotate"
         try:
@@ -1374,6 +1740,8 @@ class RotorcraftFlight:
                 self._clearance(state)
             elif stage == "start":
                 self._start(state)
+            elif stage == "taxi":
+                self._taxi(state)
             elif stage == "hover":
                 self._hover(state)
             elif stage == "departure":
@@ -1395,6 +1763,12 @@ class RotorcraftFlight:
         except Exception as exc:                       # pragma: no cover
             log.exception("rotorcraft stage %s failed: %s", stage, exc)
             self.owner._set_error(f"rotorcraft {stage}: {exc}")
+        # Every control path ends under the same protective envelope:
+        # start/deck/ramp/capture write the axes directly, not via _fly.
+        if self.state.stage not in ("autorotate", "shutdown", "done") \
+                and getattr(self, "_protect_serial", -1) \
+                != getattr(self, "_tick_serial", 0):
+            self._apply_envelope_guard(state)
 
     # -- preflight and start ----------------------------------------------
 
@@ -1503,8 +1877,9 @@ class RotorcraftFlight:
             # its use value to full unloads the flat-pitch rotor and the
             # live S76 ran away to 189% Nr before the software governor
             # could ever catch it.
-            rpm_now = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-            already_turning = _engines_turning(state) or rpm_now > 1.0
+            rpm_now = _rotor_rpm(state)
+            already_turning = _engines_turning(state) or (
+                rpm_now is not None and rpm_now > 1.0)
             if already_turning:
                 self._throttle(self._governed_throttle(
                     state, THROTTLE_DECK, 5.0))
@@ -1546,12 +1921,15 @@ class RotorcraftFlight:
             self._hold_deck_heading(state)
             self._govern_deck_throttle(state)
         running = _engines_lit(state)
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-        rotor_ok = rpm >= ROTOR_MIN_PCT or (rpm == 0.0 and running)
+        rpm = _rotor_rpm(state)
+        rotor_ok = (rpm >= ROTOR_MIN_PCT if rpm is not None
+                    else running)
+        self._apply_envelope_guard(state)
         if running and rotor_ok:
             self._checklist("after_start")
             if self._checklist_ready("after_start"):
-                self._goto("hover")
+                self._goto("taxi" if self._surface_taxi_needed(state, stage="taxi")
+                           else "hover")
             return
         if self._elapsed() > START_TIMEOUT_S \
                 and getattr(self, "_start_overdue_said", "") != "start":
@@ -1561,6 +1939,7 @@ class RotorcraftFlight:
                 "Rotorcraft engine start is taking a while; still trying "
                 "(the model may need its own start event)",
                 "autonomous.rotorcraft.overdue")
+        self._apply_envelope_guard(state)
 
     # -- the flight --------------------------------------------------------
 
@@ -1734,16 +2113,48 @@ class RotorcraftFlight:
             # A combustion flag can survive the flight-init teleport while
             # the rotor itself has not yet spooled. Do not freeze that stale
             # heading as the target: wait for real rotor speed, then capture
-            # the heading of the scenario actually being flown.
-            rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-            if rpm < 30.0:
+            # the heading of the scenario actually being flown. A published
+            # zero is a stopped rotor and keeps waiting; only an unavailable
+            # RPM sensor falls back to engine evidence or a short deadline.
+            rpm = _rotor_rpm(state)
+            if rpm is not None:
+                rotor_ready = rpm >= 30.0
+            else:
+                eng_rpm = float(getattr(state, "eng_rpm", 0.0) or 0.0)
+                running_flag = getattr(state, "engines_running", None)
+                flags = [flag for flag in combustion(state)
+                         if flag is not None]
+                rotor_ready = (
+                    _engines_turning(state)
+                    or running_flag is True
+                    or eng_rpm > 100.0)
+                if not rotor_ready:
+                    # No RPM sensor at all: if the model publishes no engine
+                    # evidence either, there is nothing to gate a deck
+                    # heading hold on. If it explicitly says the engine is
+                    # stopped, allow a short deadline before proceeding.
+                    no_engine_sensor = (running_flag is None
+                                        and not flags and eng_rpm <= 0.0)
+                    if no_engine_sensor:
+                        rotor_ready = True
+                    else:
+                        now = time.monotonic()
+                        since = float(getattr(self, "_deck_rpm_wait_since", 0.0)
+                                      or 0.0)
+                        if not since:
+                            since = self._deck_rpm_wait_since = now
+                        rotor_ready = now - since >= DECK_RPM_DEADLINE_S
+            if not rotor_ready:
                 self._send_tail_rotor(0)
                 self._send(STEERING_SET, 0)
+                self._apply_envelope_guard(state)
                 return
+            self._deck_rpm_wait_since = 0.0
             self._deck_hdg = hdg
             log.info("rotorcraft deck heading target: %.0f", hdg)
+        deck_pos = _collective_position(state)
         lever = max(float(getattr(self, "_lift_coll", 5.0) or 5.0),
-                    float(getattr(state, "collective_position", 0.0) or 0.0))
+                    float(deck_pos) if deck_pos is not None else 0.0)
         if damp_only and lever > 20.0:
             # Flat pitch is damped rather than steered because pedal
             # position corrections scrub the loaded gear sideways. Once
@@ -1802,11 +2213,14 @@ class RotorcraftFlight:
         # actually needs is what a pilot's feet do -- anti-torque alive
         # from the first moment, small early corrections while the rate
         # is small, never the deadband's permission to wind up.
-        # The stock S76's pedal authority is strongly asymmetric: about
-        # 97 deg/s left at full left pedal but only 51 deg/s right at full
-        # right. Normalizing both directions with one figure doubles the
-        # physical gain of every left/negative correction.
-        authority = 95.0 if rate_error < 0.0 else 50.0
+        # Use the authority this model actually taught the store at this
+        # speed band, not one airframe's left/right asymmetry written
+        # into the whole fleet. Deck friction makes a poisoned learned
+        # figure untrustworthy, though: clamp it to a plausible physical
+        # band so a torque-spin flattered number still leaves real pedal.
+        gs_deck = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        authority = _clamp(_pedal_authority_at(self, gs_deck),
+                           20.0, 100.0)
         # The demand is a proportional rate correction, not a bang-bang.
         # X-Plane's R22 answers a fifth of pedal travel by reversing its
         # rotation inside a second, while this loop's samples arrive late;
@@ -1925,26 +2339,12 @@ class RotorcraftFlight:
         trim_axis = trim_err / 50.0 * PEDAL_MAX * travel
         if not attitude_level and not capture_airborne:
             trim_axis *= 0.25
-        # Robinson's rotor torque direction is type knowledge, not a
-        # fleet-wide assumption: the R22/R44 need left pedal increasingly
-        # as blade pitch comes in. Waiting for yaw rate before any of that
-        # pedal exists hands the light airframe a several-degree-per-second
-        # rotational transient at exactly the same moment the skids unload.
-        # The feedback trim still owns the residual and every other type.
-        torque_axis = 0.0
-        icao = self._type_code_now(state)
-        if icao in ("R22", "R44"):
-            # The torque curve's zero is flat pitch, not twenty per cent:
-            # the light Robinson hovers at a lever of seventeen-to-twenty,
-            # and a curve scaled off twenty computes ZERO feedforward at
-            # exactly the lever the hover is flown at -- the live capture
-            # trace's anti-torque was the integrator's alone, winding rail
-            # to rail through every vertical excursion. Torque is present
-            # from the first blade pitch off flat and scales with the
-            # lever toward the climb figure, so the feedforward must be
-            # alive at the hover lever, not above it.
-            torque_load = _clamp((lever - 6.0) / 20.0, 0.0, 1.0)
-            torque_axis = -0.35 * PEDAL_MAX * torque_load
+        # Rotor torque feedforward comes from this airframe's rotor
+        # direction / type profile, not only the Robinson pair. The
+        # light Robinsons keep their measured full curve; every other
+        # type gets a conservative share scaled by its hover collective.
+        # The feedback trim still owns the residual.
+        torque_axis = _torque_feedforward_axis(self, state, lever)
         raw_pedal = (demand + trim_axis + torque_axis) * _pedal_dir(self)
         pedal = int(_clamp(raw_pedal, -PEDAL_MAX, PEDAL_MAX))
         # Anti-windup: once the pedal is on its stop, do not keep charging
@@ -1968,10 +2368,361 @@ class RotorcraftFlight:
         # The pedals are anti-torque on the deck. Feeding the same demand
         # to nosewheel steering adds a tyre/scrub moment the tail-rotor
         # loop cannot separate from torque, and in the S76 it swamped it.
+        # A wheeled helicopter's surface taxi stage owns the steering
+        # channel itself; in hover/start it stays centred.
         self._send(STEERING_SET, 0)
+        self._apply_envelope_guard(state)
+
+    # -- surface taxi / hover taxi -----------------------------------------
+
+    def _surface_taxi_needed(self, state, *, stage: str = "taxi") -> bool:
+        """Whether this rotorcraft needs the taxi stage before lift-off.
+
+        Wheeled helicopters taxi on their wheels; skid helicopters use the
+        same stage for the vertical lift / hover-taxi check before hover.
+        """
+        return True
+
+    def _surface_director(self):
+        director = getattr(self.owner, "director", None)
+        if director is None and hasattr(self.owner, "_dir"):
+            director = getattr(self.owner, "_dir", None)
+        return director
+
+    def _write_surface_steering(self, norm: float, state=None) -> bool:
+        norm = _clamp(float(norm), -1.0, 1.0)
+        director = self._surface_director()
+        if director is not None:
+            steering = getattr(director, "steering", None)
+            if callable(steering):
+                try:
+                    return bool(steering(norm))
+                except Exception:
+                    log.debug("surface steering write failed", exc_info=True)
+        return self._send(STEERING_SET, int(round(norm * 16383.0)))
+
+    def _write_surface_brakes(self, state, left: float, right: float) -> bool:
+        left = _clamp(float(left), 0.0, 1.0)
+        right = _clamp(float(right), 0.0, 1.0)
+        director = self._surface_director()
+        if director is not None:
+            split = getattr(director, "brakes_split", None)
+            if callable(split):
+                try:
+                    return bool(split(left, right))
+                except Exception:
+                    log.debug("surface brake write failed", exc_info=True)
+            brakes = getattr(director, "brakes", None)
+            if callable(brakes):
+                try:
+                    return bool(brakes(max(left, right)))
+                except Exception:
+                    log.debug("surface brake write failed", exc_info=True)
+        left_raw = int(round(-16383.0 + left * 32766.0))
+        right_raw = int(round(-16383.0 + right * 32766.0))
+        ok = self._send(b"AXIS_LEFT_BRAKE_SET", left_raw)
+        ok = self._send(b"AXIS_RIGHT_BRAKE_SET", right_raw) or ok
+        return ok
+
+    def _taxi_path(self, state, *, allow_runway: bool = True) -> list:
+        path = []
+        for point in (getattr(self.session, "taxi_path", None) or []):
+            try:
+                path.append((float(point[0]), float(point[1])))
+            except (TypeError, ValueError, IndexError):
+                continue
+        if len(path) >= 2:
+            return path
+        if len(path) == 1:
+            lat = float(getattr(state, "latitude", 0.0) or 0.0)
+            lon = float(getattr(state, "longitude", 0.0) or 0.0)
+            return [(lat, lon), path[0]]
+        if allow_runway:
+            owner_state = getattr(self.owner, "state", None)
+            rlat = getattr(owner_state, "runway_lat", None)
+            rlon = getattr(owner_state, "runway_lon", None)
+            if rlat is not None and rlon is not None:
+                lat = float(getattr(state, "latitude", 0.0) or 0.0)
+                lon = float(getattr(state, "longitude", 0.0) or 0.0)
+                target = (float(rlat), float(rlon))
+                if abs(target[0] - lat) > 1e-7 or abs(target[1] - lon) > 1e-7:
+                    return [(lat, lon), target]
+        return []
+
+    def _taxi_guidance(self, state, path) -> tuple[float | None, float]:
+        if not path:
+            return None, 0.0
+        lat = float(getattr(state, "latitude", 0.0) or 0.0)
+        lon = float(getattr(state, "longitude", 0.0) or 0.0)
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        start = min(int(getattr(self, "_taxi_progress", 0) or 0),
+                    max(0, len(path) - 2))
+        remaining_path = path[start:]
+        lookahead = max(10.0, min(30.0, gs * 1.852 * 6.0 / 3.6))
+        try:
+            steer = auto_nav.path_steering(
+                lat, lon, remaining_path, lookahead_m=lookahead)
+        except Exception:
+            steer = None
+        if steer and steer.get("heading") is not None:
+            self._taxi_progress = start + int(steer.get("nearest", 0) or 0)
+            return (float(steer["heading"]) % 360.0,
+                    float(steer.get("remaining_m", 0.0) or 0.0))
+        try:
+            end = path[-1]
+            heading = bearing_deg(lat, lon, end[0], end[1])
+            remaining = haversine_nm(lat, lon, end[0], end[1]) * 1852.0
+        except Exception:
+            return None, 0.0
+        return heading, remaining
+
+    def _taxi_steer_norm(self, state, desired_hdg: float,
+                         castor: bool = False) -> float:
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        err = _heading_error(desired_hdg, hdg)
+        now = time.monotonic()
+        prev = getattr(self, "_taxi_prev_hdg", None)
+        prev_at = float(getattr(self, "_taxi_prev_at", 0.0) or 0.0)
+        rate = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
+        if not rate and prev is not None and now > prev_at:
+            rate = _clamp(_heading_error(hdg, float(prev))
+                          / max(0.05, now - prev_at), -45.0, 45.0)
+        self._taxi_prev_hdg = hdg
+        self._taxi_prev_at = now
+        want_rate = _clamp(err * 0.8, -10.0, 10.0)
+        norm = _clamp((want_rate - rate) / 26.0
+                      + _clamp(err * 0.012, -0.25, 0.25),
+                      -0.9, 0.9)
+        if castor:
+            # Differential brake steering only begins past the brake
+            # assist threshold; a castoring rollout needs a decisive ask.
+            norm = _clamp(norm * 1.4, -0.9, 0.9)
+        if abs(err) < 1.0 and abs(rate) < 0.5:
+            norm = 0.0
+        prev_out = float(getattr(self, "_taxi_steer_out", 0.0) or 0.0)
+        step = _clamp(norm - prev_out, -0.5, 0.5)
+        self._taxi_steer_out = prev_out + step
+        return _clamp(float(self._taxi_steer_out), -0.9, 0.9)
+
+    def _taxi(self, state) -> None:
+        path = self._taxi_path(state, allow_runway=self._is_wheeled(state))
+        if self._is_wheeled(state):
+            self._taxi_wheeled(state, path)
+        else:
+            self._taxi_skid(state, path)
+
+    def _taxi_stop_and_hold(self, state, *, target_kt: float = 0.0,
+                            hover: bool = False) -> None:
+        if hover:
+            self._fly(state, agl_target=HOVER_TAXI_AGL_FT,
+                      ias_target=target_kt, vs_target=0.0,
+                      throttle=THROTTLE_HOVER)
+            return
+        self._collective(5.0)
+        self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+        self._send(CYCLIC_LAT_SET, 0)
+        self._send_tail_rotor(0, immediate=True)
+        self._write_surface_steering(0.0, state)
+        self._write_surface_brakes(state, 1.0, 1.0)
+
+    def _taxi_wheeled(self, state, path) -> None:
+        """Ground taxi on wheels, with steering / castoring and brakes.
+
+        Skid-equipped machines never enter this branch. Wheeled fixed or
+        retractable helicopter gear is driven at walking pace with the rotor
+        turning and collective well below lift-off; steerable nosewheels use
+        the steering channel, free-castoring nosewheels use differential
+        braking (or the direct steering override on X-Plane), and the
+        parking brake is released only for the taxi.
+        """
+        d = self._surface_director()
+        if not self.state.rotor_brake_released:
+            self.state.rotor_brake_released = True
+            if not self._send(ROTOR_BRAKE_OFF, 0):
+                self._send(ROTOR_BRAKE, 0)
+        if getattr(state, "rotor_clutch_active", None) is False:
+            self._send(ROTOR_CLUTCH_SET, 1)
+        if not bool(getattr(state, "on_ground", True)):
+            # Unexpected lift / wheel off the deck: hover law owns it.
+            self._goto("hover")
+            return
+        rpm = _rotor_rpm(state)
+        ready_rpm = rpm is None or rpm >= ROTOR_MIN_PCT
+        if not _engines_lit(state) or not ready_rpm:
+            self._collective(5.0)
+            self._lift_coll = 5.0
+            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+            self._send(CYCLIC_LAT_SET, 0)
+            self._write_surface_steering(0.0, state)
+            self._write_surface_brakes(state, 1.0, 1.0)
+            self._govern_deck_throttle(state)
+            return
+        self._checklist("taxi")
+        if not self._checklist_ready("taxi"):
+            self._collective(5.0)
+            self._write_surface_steering(0.0, state)
+            self._write_surface_brakes(state, 1.0, 1.0)
+            self._govern_deck_throttle(state)
+            return
+        if not path:
+            self.state.wheel_taxi_done = True
+            self._goto("hover")
+            return
+        # Release the parking brake for the surface roll.
+        self._send(b"PARKING_BRAKE_SET", 0)
+        desired_hdg, remaining = self._taxi_guidance(state, path)
+        if desired_hdg is None:
+            self.state.wheel_taxi_done = True
+            self._goto("hover")
+            return
+        self._taxi_want_hdg = desired_hdg
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        turn = abs(_heading_error(desired_hdg, hdg))
+        if remaining <= SURFACE_STOP_M:
+            self._taxi_stop_and_hold(state)
+            if gs <= 1.0:
+                now = time.monotonic()
+                if not getattr(self, "_taxi_stopped_since", 0.0):
+                    self._taxi_stopped_since = now
+                if now - float(self._taxi_stopped_since) >= 0.5:
+                    self.state.wheel_taxi_done = True
+                    self._goto("hover")
+            else:
+                self._taxi_stopped_since = 0.0
+            return
+        self._taxi_stopped_since = 0.0
+        target_kt = WHEEL_TAXI_KT
+        if turn > 60.0:
+            target_kt = min(target_kt, 3.0)
+        elif turn > 30.0:
+            target_kt = min(target_kt, 4.5)
+        if remaining < 20.0:
+            target_kt = min(target_kt, max(1.5, remaining * 0.12))
+        castor = self._is_castoring_wheel(state)
+        xplane = self._source_xplane(state)
+        steer_norm = self._taxi_steer_norm(state, desired_hdg, castor=castor)
+        base_brake = 0.0
+        if gs > target_kt + 1.0:
+            base_brake = _clamp((gs - target_kt) * 0.15, 0.0, 0.5)
+        if castor and not xplane:
+            # Free-castoring wheel on MSFS/no override: the inside brake is
+            # the steering; the tiller channel is not written.
+            add_left, add_right = tailwheel.brake_assist(steer_norm, gs)
+            left, right = tailwheel.split_brakes(
+                base_brake, add_left, add_right)
+            self._write_surface_steering(0.0, state)
+            self._write_surface_brakes(state, left, right)
+        elif castor:
+            # X-Plane's wheel-steer override reaches the castered strut.
+            self._write_surface_steering(steer_norm, state)
+            if base_brake > 0.0:
+                self._write_surface_brakes(state, base_brake, base_brake)
+        else:
+            self._write_surface_steering(steer_norm * _nws_fade(gs), state)
+            self._write_surface_brakes(state, base_brake, base_brake)
+        # Rotor thrust on the wheels: flat-ish collective, forward cyclic
+        # proportional to the speed deficit, never near lift-off collective.
+        self._collective(8.0)
+        if gs < target_kt:
+            fwd = _clamp(-(target_kt - gs) * 450.0, -2200.0, 0.0)
+        else:
+            fwd = 0.0
+        self._send(CYCLIC_LONG_SET, int(fwd) * _cyclic_dir(self))
+        self._send(CYCLIC_LAT_SET, 0)
+        self._send_tail_rotor(0)
+        self._govern_deck_throttle(state)
+
+    def _taxi_skid(self, state, path) -> None:
+        """Skid-equipped helicopters lift vertically and hover-taxi.
+
+        Skids are never dragged/pivoted on the ground: the rotor spools to
+        flight RPM, the taxi/before-takeoff checks complete, and the machine
+        lifts vertically into a low hover before translating to the assigned
+        takeoff point (or hands straight to the hover/departure stage).
+        """
+        on_ground = bool(getattr(state, "on_ground", True))
+        if not _engines_lit(state):
+            self._collective(5.0)
+            self._lift_coll = 5.0
+            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+            self._send(CYCLIC_LAT_SET, 0)
+            self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
+            return
+        rpm = _rotor_rpm(state)
+        if rpm is not None and rpm < ROTOR_MIN_PCT:
+            self._collective(5.0)
+            self._lift_coll = 5.0
+            self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+            self._send(CYCLIC_LAT_SET, 0)
+            self._hold_deck_heading(state)
+            self._govern_deck_throttle(state)
+            return
+        self._checklist("taxi")
+        self._checklist("before_takeoff")
+        if not self._checklist_ready("taxi") \
+                or not self._checklist_ready("before_takeoff"):
+            if on_ground:
+                self._collective(5.0)
+                self._lift_coll = 5.0
+                self._hold_deck_heading(state)
+                self._govern_deck_throttle(state)
+            return
+        if on_ground:
+            self._send(b"PARKING_BRAKE_SET", 0)
+            if not self.state.rotor_brake_released:
+                self.state.rotor_brake_released = True
+                if not self._send(ROTOR_BRAKE_OFF, 0):
+                    self._send(ROTOR_BRAKE, 0)
+            # Vertical lift only: _hold_hover owns the skid liftoff ramp.
+            self._hold_hover(state)
+            return
+        height = self._height_agl(state)
+        if height < 2.0:
+            self._hold_hover(state)
+            return
+        if not path:
+            self.state.hover_taxi_done = True
+            self._goto("hover")
+            return
+        desired_hdg, remaining = self._taxi_guidance(state, path)
+        if desired_hdg is None:
+            self.state.hover_taxi_done = True
+            self._goto("hover")
+            return
+        self._taxi_want_hdg = desired_hdg
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        turn = abs(_heading_error(desired_hdg, hdg))
+        if remaining <= SURFACE_STOP_M:
+            self._taxi_stop_and_hold(state, hover=True)
+            if gs <= 1.0:
+                now = time.monotonic()
+                if not getattr(self, "_taxi_stopped_since", 0.0):
+                    self._taxi_stopped_since = now
+                if now - float(self._taxi_stopped_since) >= 0.5:
+                    self.state.hover_taxi_done = True
+                    self._goto("hover")
+            else:
+                self._taxi_stopped_since = 0.0
+            return
+        self._taxi_stopped_since = 0.0
+        target_kt = HOVER_TAXI_KT
+        if turn > 45.0:
+            target_kt = min(target_kt, 3.0)
+        if remaining < 20.0:
+            target_kt = min(target_kt, max(1.5, remaining * 0.12))
+        self._fly(state, agl_target=HOVER_TAXI_AGL_FT,
+                  ias_target=target_kt, vs_target=0.0,
+                  throttle=THROTTLE_HOVER)
 
     def _hover(self, state) -> None:
         """Ground spool-up, brake release, wheel/hover taxi check, then departure."""
+        self._hover_control(state)
+        self._apply_envelope_guard(state)
+
+    def _hover_control(self, state) -> None:
         if isinstance(getattr(self.owner, "sim", None), XPlaneSource):
             self._configure_xplane_artstab(self._type_code_now(state))
         self._send(b"PARKING_BRAKE_SET", 0)
@@ -1981,10 +2732,11 @@ class RotorcraftFlight:
                 self._send(ROTOR_BRAKE, 0)
         if getattr(state, "rotor_clutch_active", None) is False:
             self._send(ROTOR_CLUTCH_SET, 1)
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        rpm = _rotor_rpm(state)
         on_ground = bool(getattr(state, "on_ground", True))
         # Flat-pitch spool-up on the deck until Nr stabilizes at flight RPM.
-        if on_ground and (not _engines_lit(state) or (1.0 < rpm < ROTOR_MIN_PCT)):
+        if on_ground and (not _engines_lit(state) or (
+                rpm is not None and 1.0 < rpm < ROTOR_MIN_PCT)):
             self._collective(5.0)
             self._lift_coll = 5.0
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
@@ -2023,14 +2775,17 @@ class RotorcraftFlight:
         nr_min = self._limits.nr_min_pct or ROTOR_MIN_PCT
         nr_max = self._limits.nr_max_pct or 999.0
         now_rotor = time.monotonic()
-        if nr_min <= rpm <= nr_max:
+        if rpm is not None and nr_min <= rpm <= nr_max:
             if not getattr(self, "_rotor_green_since", 0.0):
                 self._rotor_green_since = now_rotor
         else:
             self._rotor_green_since = 0.0
         green_for = (now_rotor - float(getattr(self, "_rotor_green_since", 0.0) or 0.0)
                      if getattr(self, "_rotor_green_since", 0.0) else 0.0)
-        rotor_ok = green_for >= 1.0 or (rpm == 0.0 and self._elapsed() > 30.0)
+        # An unavailable RPM sensor may fall back after the legacy settle
+        # window; a *published* zero is a stopped or braked rotor and must
+        # never open the hover gate by timeout.
+        rotor_ok = green_for >= 1.0 or (rpm is None and self._elapsed() > 30.0)
         ready = rotor_ok and self._elapsed() > 8.0
         # The hover gate is a chain of independent yes/no questions, and a
         # silent no costs a whole validation run: the live R22 sat cleared,
@@ -2041,9 +2796,10 @@ class RotorcraftFlight:
         if now_g - float(getattr(self, "_gate_log_at", 0.0) or 0.0) > 10.0:
             self._gate_log_at = now_g
             log.info(
-                "hover gates: rotor_ok %s (rpm %.0f) ready %s elapsed %.0f "
+                "hover gates: rotor_ok %s (rpm %s) ready %s elapsed %.0f "
                 "checklist %s release %s cleared %s phase %s readback %s",
-                rotor_ok, rpm, ready, self._elapsed(),
+                rotor_ok, "n/a" if rpm is None else f"{rpm:.0f}",
+                ready, self._elapsed(),
                 self._checklist_ready("before_takeoff"),
                 getattr(self, "_departure_release", False),
                 getattr(self.session, "cleared_takeoff", False),
@@ -2097,39 +2853,61 @@ class RotorcraftFlight:
         if now - self._hover_stable_at >= 2.0:
             self._goto("departure")
 
+    def _departure_safe_agl_ft(self) -> float:
+        """Type-safe H-V height to climb to before transition acceleration."""
+        hover = float(getattr(self._profile, "hover_coll_pct", 55.0) or 55.0)
+        return 400.0 if hover >= 60.0 else DEPARTURE_SAFE_AGL_FT
+
     def _departure(self, state) -> None:
-        """Accelerate cleanly past H-V floor, retract wheeled gear if fitted, and climb."""
+        """Climb out of the H-V curve before transition acceleration."""
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
         prof = self._profile
+        top_ceiling = float(getattr(self._limits, "top_max_ias_kt", 0.0)
+                            or 0.0)
         accel_to = min(prof.transition_kt,
-                       self._limits.top_max_ias_kt or prof.transition_kt)
+                       top_ceiling or prof.transition_kt)
         if agl > 150.0 and vs > 50.0:
             self._set_gear(False)
+        safe_agl = self._departure_safe_agl_ft()
         if ias < accel_to - 2.0:
-            # The level acceleration is flown at the height the machine
-            # actually has, not back down at the hover figure: the live
-            # R22's capture zooms crested past a hundred feet, and the
-            # vertical loop given the four-foot target there dove the
-            # accelerating airframe at the ground -- the -1000fpm at
-            # forty knots the flight died in. A pilot who finds himself
-            # high in the transition does not dive at the pad; he holds
-            # what he has while the speed comes in.
             entry = getattr(self, "_departure_agl", None)
             if entry is None or agl < entry - 20.0:
                 entry = agl
                 self._departure_agl = entry
-            accel_agl = max(HOVER_AGL_FT, entry)
-            self._fly(state, agl_target=accel_agl,
-                      ias_target=accel_to,
-                      vs_target=0.0, throttle=THROTTLE_CLIMB)
+            if agl < safe_agl - 20.0:
+                # A power failure at ten feet and twenty knots sits inside
+                # the dead-man's curve: no airspeed to flare and no height
+                # to trade. Climb vertically out of it first, at zero
+                # forward speed, then accelerate once the H-V knee is
+                # reached (300 ft light / 400 ft medium twin).
+                climb_rate = max(300.0, min(prof.climb_vs_fpm, 600.0))
+                self._fly(state, agl_target=safe_agl,
+                          ias_target=0.0,
+                          vs_target=climb_rate, throttle=THROTTLE_CLIMB)
+            else:
+                # Accelerate above the H-V knee while still climbing:
+                # never let the nose drop take back the clearance.
+                accel_agl = max(safe_agl + 50.0, entry, agl)
+                vs_accel = max(150.0, min(prof.climb_vs_fpm * 0.5, 500.0))
+                self._fly(state, agl_target=accel_agl,
+                          ias_target=accel_to,
+                          vs_target=vs_accel, throttle=THROTTLE_CLIMB)
         else:
             climb_agl = max(500.0, min(self.state.cruise_alt_ft, 1000.0))
+            dep_throttle = THROTTLE_CLIMB
+            climb_ias = min(prof.transition_kt, accel_to)
+            if top_ceiling > 0.0 and prof.transition_kt > top_ceiling \
+                    and ias >= top_ceiling - 1.0:
+                # Takeoff power is limited to the manual's IAS ceiling;
+                # above it the climb continues at max-continuous power.
+                dep_throttle = THROTTLE_CRUISE
             self._fly(state, agl_target=climb_agl,
-                      ias_target=prof.transition_kt,
-                      vs_target=prof.climb_vs_fpm, throttle=THROTTLE_CLIMB)
-        if agl > 100.0 and ias >= accel_to - 2.0:
+                      ias_target=climb_ias,
+                      vs_target=prof.climb_vs_fpm, throttle=dep_throttle)
+        if agl > 100.0 and ias >= accel_to - 2.0 \
+                and agl >= safe_agl - 20.0:
             self._checklist("after_takeoff")
             self._goto("climb")
         elif self._elapsed() > 90.0:
@@ -2138,6 +2916,7 @@ class RotorcraftFlight:
     def _climb(self, state) -> None:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        ias_now = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         if agl > 150.0 and vs > 0.0:
             self._set_gear(False)
         alt_t = self._assigned_altitude(self.state.cruise_alt_ft)
@@ -2145,25 +2924,61 @@ class RotorcraftFlight:
         self._sync_afcs(state, alt_ft=alt_t,
                         hdg_true=self._desired_track(state),
                         ias_kt=ias_t)
+        climb_throttle = THROTTLE_CLIMB
+        top_ceiling = float(getattr(self._limits, "top_max_ias_kt", 0.0)
+                            or 0.0)
+        if top_ceiling > 0.0 and ias_t > top_ceiling:
+            if ias_now >= top_ceiling - 1.0:
+                # Max-continuous power, not takeoff power, above the
+                # manual's takeoff-power airspeed ceiling.
+                climb_throttle = THROTTLE_CRUISE
+            else:
+                ias_t = top_ceiling
         self._fly(state, agl_target=None,
                   alt_target=alt_t,
                   ias_target=ias_t,
                   vs_target=self._profile.climb_vs_fpm,
-                  throttle=THROTTLE_CLIMB)
+                  throttle=climb_throttle)
         if (state.altitude_ft or 0.0) >= self.state.cruise_alt_ft - 150.0 \
                 and abs(getattr(state, "vertical_speed_fpm", 0.0) or 0.0) < 200:
             self._goto("cruise")
         elif self._elapsed() > 900.0:
             self._overdue(state, "climb", "cruise")
 
+    def _top_of_descent_distance_nm(self, state,
+                                    target_alt_ft: float | None = None) -> float:
+        """Distance needed to descend to the assigned level at profile rate."""
+        alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        target = float(target_alt_ft if target_alt_ft is not None
+                       else self.state.pattern_alt_ft or PATTERN_AGL_FT)
+        need_ft = alt - target
+        if need_ft <= 0.0:
+            return 0.0
+        descent_fpm = max(200.0, abs(float(self._profile.climb_vs_fpm)
+                                     or CLIMB_VS_FPM))
+        gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+        if gs < 20.0:
+            gs = float(getattr(state, "indicated_airspeed_kt", 0.0)
+                       or 0.0) or self.state.ias_cruise_kt
+        gs = max(gs, 20.0)
+        return need_ft * gs / (60.0 * descent_fpm)
+
     def _cruise(self, state) -> None:
         self._checklist("cruise")
         dist = self._distance_nm(state)
-        if dist is not None and dist < 5.0:
-            self._checklist("descent")
-            self._goto("descent")
-            return
-        alt_t = self.session.assigned_altitude_ft or self.state.cruise_alt_ft
+        alt_t = self._assigned_altitude(self.state.cruise_alt_ft)
+        if dist is not None:
+            target_alt = float(self.state.pattern_alt_ft or PATTERN_AGL_FT)
+            assigned = float(
+                getattr(self.session, "assigned_altitude_ft", 0.0) or 0.0)
+            if 0.0 < assigned < target_alt:
+                target_alt = assigned
+            tod_nm = max(1.5, self._top_of_descent_distance_nm(
+                state, target_alt) + 0.5)
+            if dist < tod_nm:
+                self._checklist("descent")
+                self._goto("descent")
+                return
         ias_t = self.session.assigned_speed_kt or self.state.ias_cruise_kt
         self._sync_afcs(state, alt_ft=alt_t,
                         hdg_true=self._desired_track(state), ias_kt=ias_t)
@@ -2297,22 +3112,67 @@ class RotorcraftFlight:
     def _landing(self, state) -> None:
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if getattr(state, "on_ground", False):
-            # Touchdown: collective down, cyclic and pedals centred, and brakes set.
+            # A single raw on_ground frame is not a touchdown: X-Plane's
+            # gear contact can bounce or flicker for a tick while the
+            # helicopter is still low and descending. Debounce consecutive
+            # grounded ticks before committing to shutdown; if contact is
+            # lost first, fall through and keep flying the landing.
+            now = time.monotonic()
+            if not getattr(self, "_ground_contact_since", 0.0):
+                self._ground_contact_since = now
+            self._ground_contact_ticks = int(
+                getattr(self, "_ground_contact_ticks", 0) or 0) + 1
+            if self._ground_contact_ticks < TOUCHDOWN_SETTLE_TICKS:
+                self._collective(5.0)
+                self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
+                self._send(CYCLIC_LAT_SET, 0)
+                self._send_tail_rotor(0)
+                return
+            # Touchdown confirmed: collective down, cyclic and pedals
+            # centred, parking brake set, then shutdown.
+            self._touchdown_committed = True
             self._collective(5.0)
             self._send(CYCLIC_LONG_SET, CYCLIC_TRIM_HOVER)
             self._send(CYCLIC_LAT_SET, 0)
-            self._send_tail_rotor(0)
+            self._send_tail_rotor(0, immediate=True)
             self._send(STEERING_SET, 0)
             self._send(b"PARKING_BRAKE_SET", 1)
             self._checklist("after_landing")
             self._goto("shutdown")
             return
-        # The heading the landing began on is the one it is finished
-        # on: a bearing to a spot that is under the aircraft swings
-        # through every point of the compass.
+        if getattr(self, "_ground_contact_ticks", 0):
+            # Bounce/flicker before commitment: discard the contact latch
+            # and resume the landing law below.
+            self._ground_contact_ticks = 0
+            self._ground_contact_since = 0.0
+            self._touchdown_committed = False
+        # A helicopter lands into wind where it has the pedal authority to
+        # choose; a bearing to a spot under the aircraft would otherwise
+        # swing through every point of the compass. Calm air keeps the
+        # heading the landing began on. Beyond the type's wind limit the
+        # condition is surfaced once, and the into-wind landing is still
+        # the safest available profile.
         if getattr(self, "_land_hdg", None) is None:
-            self._land_hdg = float(
+            current = float(
                 getattr(state, "heading_true", 0.0) or 0.0) % 360.0
+            wind_speed = float(
+                getattr(state, "ambient_wind_velocity", 0.0) or 0.0)
+            wind_dir = float(
+                getattr(state, "ambient_wind_direction", 0.0) or 0.0) % 360.0
+            if wind_speed >= 3.0:
+                self._land_hdg = wind_dir
+                wind_limit = float(
+                    getattr(self._profile, "max_wind_kt", 35.0) or 35.0)
+                if wind_speed > wind_limit \
+                        and not getattr(self, "_wind_limit_warned", False):
+                    self._wind_limit_warned = True
+                    self._emit(
+                        "warning",
+                        f"Wind {wind_speed:.0f} kt exceeds this rotorcraft's "
+                        f"{wind_limit:.0f} kt limit; landing into wind",
+                        "autonomous.rotorcraft.wind_limit")
+            else:
+                self._land_hdg = current
         # A helicopter is put down from a hover, not flown on at
         # approach speed: the forward speed comes off first, at hover
         # height, and only a helicopter that has stopped is let down.
@@ -2424,31 +3284,90 @@ class RotorcraftFlight:
         """
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         if getattr(state, "on_ground", False):
-            # Down: collective all the way, the rest centred, the leg over.
+            # Down: collective all the way, the rest centred, parking
+            # brake on (every landing path must leave the rotorcraft
+            # secured, not only the powered one), the leg over.
             self._collective(0.0)
             self._send(CYCLIC_LONG_SET, 0)
             self._send(CYCLIC_LAT_SET, 0)
-            self._send_tail_rotor(0)
+            self._send_tail_rotor(0, immediate=True)
+            self._send(STEERING_SET, 0)
+            self._send(b"PARKING_BRAKE_SET", 1)
             self._checklist("after_landing")
             self._goto("shutdown")
             return
-        self._throttle(0)
-        flare_agl = self._profile.auto_flare_ft or FLARE_AGL_FT
-        sink_fps = max(0.0, -float(
-            getattr(state, "vertical_speed_fpm", 0.0) or 0.0)) / 60.0
+        ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        any_lit = _engines_turning(state)
+        # An engine that relights or is still burning: restore flight idle
+        # rather than cutting fuel. With height and speed to fly, leave
+        # the autorotation for a recovery stage; the next tick's stage
+        # law owns the lever again.
+        if any_lit and ((agl >= 100.0 and ias >= 20.0) or agl >= 300.0):
+            self._throttle(self._governed_throttle(
+                state, THROTTLE_FLIGHT_IDLE,
+                float(getattr(self, "_collective_last_pct", 8.0) or 8.0)))
+            stage_from = getattr(self, "_autorotate_from", "") or ""
+            if agl >= 250.0 and ias >= 25.0:
+                target = ("approach"
+                          if stage_from in ("approach", "landing", "hover", "")
+                          else "climb")
+            else:
+                target = "approach"
+            self._autorotate_from = ""
+            self._engine_lost_since = 0.0
+            self._goto(target)
+            return
+        if any_lit:
+            self._throttle(self._governed_throttle(
+                state, THROTTLE_FLIGHT_IDLE,
+                float(getattr(self, "_collective_last_pct", 8.0) or 8.0)))
+        else:
+            self._throttle(0)
+        prof = self._profile
+        hover_coll = float(getattr(prof, "hover_coll_pct", 0.0) or 0.0)
+        if hover_coll <= 0.0:
+            hover_coll = float(getattr(self.state, "coll_trim", COLL_TRIM_PCT)
+                               or COLL_TRIM_PCT)
+        hover_coll = _clamp(hover_coll, 10.0, 85.0)
+        low_coll = 8.0
+        rpm = _rotor_rpm(state)
+        limits = getattr(self, "_limits", None)
+        nr_auto_min = float(getattr(limits, "nr_auto_min_pct", 0.0) or 90.0)
+        nr_auto_max = float(getattr(limits, "nr_auto_max_pct", 0.0) or 110.0)
+        nr_want = _clamp(nr_auto_min + 5.0, 90.0, nr_auto_max)
+        vs_fpm = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        sink_fps = max(0.0, -vs_fpm) / 60.0
+        flare_agl = float(getattr(prof, "auto_flare_ft", 0.0)
+                          or FLARE_AGL_FT)
         flare_agl = max(flare_agl, sink_fps * 2.0)
         pull_agl = max(10.0, sink_fps * 0.5)
+        # Rotor energy gates the flare pull: pulling full hover pitch
+        # into a slow rotor stalls it and drops the aircraft. Low Nr
+        # keeps most of the collective stowed while the cyclic flare and
+        # the rotor's stored energy rebuild speed.
+        if rpm is None:
+            nr_factor = 1.0
+        else:
+            nr_floor = max(0.0, nr_auto_min - 5.0)
+            nr_full = nr_auto_min + 5.0
+            nr_factor = _clamp(
+                (rpm - nr_floor) / max(1.0, nr_full - nr_floor),
+                0.15, 1.0)
+        # A high sink rate needs a taller flare and more pull authority.
+        pull_margin = _clamp(4.0 + sink_fps * 0.08, 4.0, 12.0)
+        pull_target = low_coll + (
+            hover_coll + pull_margin - low_coll) * nr_factor
+        pull_target = _clamp(pull_target, low_coll, 95.0)
         if agl > flare_agl:
-            coll = 10.0
-            if self._use_pids:
-                rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-                if rpm > 0.0:
-                    nr_want = max(90.0,
-                                  (self._limits.nr_auto_min_pct or 90.0)
-                                  + 5.0)
+            coll = low_coll
+            if rpm is not None:
+                if self._use_pids:
                     coll += self._pid("rotor").update(rpm - nr_want)
+                else:
+                    coll += _clamp((rpm - nr_want) * 0.5, -4.0, 10.0)
+            coll = _clamp(coll, 2.0, max(low_coll, min(40.0,
+                                                       hover_coll + 5.0)))
             self._collective(coll)
-            ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
             auto_kt = self._profile.auto_kt or self.state.ias_approach_kt
             err = auto_kt - ias
             if self._use_pids:
@@ -2478,12 +3397,15 @@ class RotorcraftFlight:
                 pedal = demand * _pedal_dir(self)
                 self._send_tail_rotor(pedal)
         elif agl > pull_agl:
-            ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+            progress = _clamp(
+                (flare_agl - agl) / max(1.0, flare_agl - pull_agl),
+                0.0, 1.0)
+            coll = low_coll + (pull_target - low_coll) * progress
             self._send(CYCLIC_LONG_SET, int(_clamp(
                 -CYCLIC_TRIM_AIRBORNE + 40.0 * ias, 0, CYCLIC_MAX)) * _cyclic_dir(self))
-            self._collective(45.0)
+            self._collective(coll)
         else:
-            self._collective(85.0)
+            self._collective(pull_target)
             self._send(CYCLIC_LONG_SET, 0)
             self._send(CYCLIC_LAT_SET, 0)
         if self._elapsed() > 300.0:
@@ -2496,40 +3418,78 @@ class RotorcraftFlight:
         gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
         on_ground = bool(getattr(state, "on_ground", True))
         if not on_ground or gs > 2.0:
-            self._collective(0.0)
-            self._throttle(0)
-            self._send(b"PARKING_BRAKE_SET", 1)
+            if not self.state.shutdown_sent:
+                # Bounce/flicker before the engine was cut: do not chop
+                # collective/throttle and slam the parking brake while
+                # airborne. Return to the landing law and recover/land.
+                self._touchdown_committed = False
+                self._ground_contact_ticks = 0
+                self._ground_contact_since = 0.0
+                self.state.shutdown_at = 0.0
+                self._goto("landing")
+                return
+            # The shutdown event is already out; leave the controls alone
+            # rather than driving a low/airborne helicopter into the ground.
             return
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        rpm = _rotor_rpm(state)
         running = _engines_turning(state)
         if not self.state.shutdown_at:
             self.state.shutdown_at = time.monotonic()
+            try:
+                self.owner.state.shutdown_at = self.state.shutdown_at
+            except Exception:
+                pass
             self._checklist("shutdown")
             self._throttle(0)
+            self._collective(0.0)
+            self._send(b"PARKING_BRAKE_SET", 1)
+            self._engine_stop_retry_at = 0.0
         elapsed = time.monotonic() - self.state.shutdown_at
         if not self.state.rotor_brake_sent \
-                and getattr(state, "rotor_brake_available", False) \
-                and rpm < ROTOR_BRAKE_BELOW_PCT \
+                and _rotor_brake_available(state) \
+                and rpm is not None and 0.0 <= rpm < ROTOR_BRAKE_BELOW_PCT \
                 and (running or rpm > 0.0):
             # ROTOR_BRAKE is a stepper; the explicit ON goes first and the
-            # stepper is the fallback for a model that maps neither.
-            if not self._send(ROTOR_BRAKE_ON, 0):
-                self._send(ROTOR_BRAKE, 1)
-            self.state.rotor_brake_sent = True
+            # stepper is the fallback for a model that maps neither. The
+            # RPM interlock above is the safety gate: never apply a brake
+            # to a rotor turning at flight speed.
+            if self._send(ROTOR_BRAKE_ON, 0) or self._send(ROTOR_BRAKE, 1):
+                self.state.rotor_brake_sent = True
         itt = float(getattr(state, "eng_itt_c", 0.0) or 0.0)
         idle_itt = self._limits.itt_idle_c
-        cooled = (elapsed >= SHUTDOWN_COOLDOWN_S or (rpm and rpm < 30.0)
+        cooled = (elapsed >= SHUTDOWN_COOLDOWN_S
+                  or (rpm is not None and rpm < 30.0)
                   or (idle_itt and 0.0 < itt <= idle_itt))
+        coll_pos = _collective_position(state)
+        low_collective = (coll_pos is None
+                          or coll_pos <= SHUTDOWN_ENGINE_COLLECTIVE_PCT)
         settled_fn = getattr(self.owner, "_checklists_settled", None)
         settled = bool(settled_fn()) if callable(settled_fn) else True
-        if running and cooled and not self.state.shutdown_sent:
-            if not settled and elapsed < 30.0:
-                return
-            self.state.shutdown_sent = True
-            self._send(ENGINE_STOP, 1)
-            self._emit("info", "Engine shutdown requested (best effort)",
-                       "autonomous.rotorcraft.shutdown")
-        rotor_stopped = rpm <= 1.0
+        if running and cooled and low_collective:
+            if not self.state.shutdown_sent:
+                if not settled and elapsed < 30.0:
+                    return
+                self.state.shutdown_sent = True
+                self._engine_stop_retry_at = time.monotonic()
+                self._send(ENGINE_STOP, 1)
+                self._emit("info", "Engine shutdown requested (best effort)",
+                           "autonomous.rotorcraft.shutdown")
+            else:
+                retry_at = float(getattr(self, "_engine_stop_retry_at", 0.0)
+                                 or 0.0)
+                if retry_at <= 0.0:
+                    retry_at = self._engine_stop_retry_at = time.monotonic()
+                elif time.monotonic() - retry_at >= ENGINE_STOP_RETRY_S:
+                    self._engine_stop_retry_at = time.monotonic()
+                    self._send(ENGINE_STOP, 1)
+                    fallback = getattr(self.owner, "_shutdown_engines", None)
+                    if callable(fallback):
+                        try:
+                            fallback()
+                        except Exception:
+                            log.debug("rotorcraft shutdown fallback failed",
+                                      exc_info=True)
+        rotor_stopped = (rpm <= 1.0) if rpm is not None else not running
         if not self.state.shutdown_secured and not running \
                 and rotor_stopped and settled:
             # Electrics go off only after the engines and rotor have stopped
@@ -2539,8 +3499,14 @@ class RotorcraftFlight:
             self.state.shutdown_secured = True
             self._send(b"AVIONICS_MASTER_SET", 0)
             self._send(b"MASTER_BATTERY_SET", 0)
-        if self.state.shutdown_secured or elapsed > 300.0:
+        if self.state.shutdown_secured:
             self._goto("done")
+            return
+        if elapsed > 300.0 and not self.state.shutdown_warned:
+            self.state.shutdown_warned = True
+            self._emit("warning",
+                       "Engine or rotor still active; holding shutdown",
+                       "autonomous.rotorcraft.shutdown_hold")
 
     def _done(self, state) -> None:
         """The leg is over: chain the next or finish, as the owner does."""
@@ -2717,7 +3683,7 @@ class RotorcraftFlight:
             else:
                 coll = self.state.coll_trim + COLL_KP_PER_FT * err \
                     + COLL_KD_PER_FPM * ((vs_target or 0.0) - vs)
-            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+            pos = _collective_position(state)
             # The mean collective IS the hover figure even inside the
             # porpoise: mean vertical acceleration over a cycle is zero,
             # so mean rotor thrust is the weight, and mean lever is the
@@ -2725,9 +3691,11 @@ class RotorcraftFlight:
             # speed was the circular trap exactly backwards -- the
             # oscillation locked the gate, so the trim could never learn
             # because the machine oscillated, and it oscillated because
-            # the trim was wrong.
+            # the trim was wrong. An unpublished lever is not a zero:
+            # only a published position teaches the trim.
             if airborne and abs(err) < 40.0 \
-                    and pos > 5.0 and self.state.stage == "hover":
+                    and pos is not None and pos > 5.0 \
+                    and self.state.stage == "hover":
                 self.state.coll_trim += COLL_ADAPT * (
                     pos - self.state.coll_trim) * 0.25
                 adapt = getattr(self, "_adapt", None)
@@ -2767,10 +3735,10 @@ class RotorcraftFlight:
                 coll = self.state.coll_trim_cruise \
                     + COLL_KP_PER_FT * err / 10.0 \
                     + COLL_KD_PER_FPM * (want_vs - vs) / 10.0
-            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+            pos = _collective_position(state)
             if airborne and abs(vs) < 150.0 and abs(err) < 40.0 \
                     and abs(ias - self.state.ias_cruise_kt) < 10.0 \
-                    and pos > 5.0:
+                    and pos is not None and pos > 5.0:
                 self.state.coll_trim_cruise += COLL_ADAPT * (
                     pos - self.state.coll_trim_cruise) * 0.25
                 adapt = getattr(self, "_adapt", None)
@@ -3154,7 +4122,16 @@ class RotorcraftFlight:
 
         # -- throttle ---------------------------------------------------------
         if throttle is not None:
-            self._throttle(self._governed_throttle(state, throttle, coll))
+            used_throttle = throttle
+            top_ceiling = float(getattr(self._limits, "top_max_ias_kt", 0.0)
+                                or 0.0)
+            if top_ceiling > 0.0 and self.state.stage in (
+                    "hover", "departure", "climb") \
+                    and throttle > THROTTLE_CRUISE and ias >= top_ceiling:
+                # Takeoff power cannot be held past the published IAS
+                # ceiling: fall back to max-continuous metering.
+                used_throttle = THROTTLE_CRUISE
+            self._throttle(self._governed_throttle(state, used_throttle, coll))
 
         # -- envelope -----------------------------------------------------------
         self._protect(state, vs, ias, agl)
@@ -3170,9 +4147,10 @@ class RotorcraftFlight:
         sign or authority, was what spun the airframe. Until the collective
         is loaded, the throttle itself is the governor.
         """
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        rpm = _rotor_rpm(state)
         if not getattr(state, "on_ground", True) \
-                or not (_engines_turning(state) or rpm > 1.0):
+                or not (_engines_turning(state)
+                        or (rpm is not None and rpm > 1.0)):
             return
         collective = float(getattr(self, "_collective_last_pct", 5.0) or 5.0)
         # Scheduled feedforward: power must arrive with blade pitch, not
@@ -3183,12 +4161,15 @@ class RotorcraftFlight:
         base = int(THROTTLE_DECK + (THROTTLE_HOVER - THROTTLE_DECK) * load)
         self._throttle(self._governed_throttle(state, base, collective))
 
-    def _collective(self, pct: float) -> None:
-        pct = _clamp(pct, 0.0, 100.0)
+    def _collective(self, pct: float) -> bool:
+        pct = _clamp(float(pct), 0.0, 100.0)
         self._collective_last_pct = pct
-        # The collective axis is signed like a joystick's: -16383 is the
-        # floor. A bare 0..16384 put zero collective at mid-stick.
-        self._send(COLLECTIVE_SET, int(-16383.0 + pct / 100.0 * 32766.0))
+        state = self._last_state
+        xplane = self._source_xplane(state)
+        sent = send_collective(self._send, pct, xplane=xplane)
+        if not sent:
+            log.debug("collective %.1f%% not accepted by any event", pct)
+        return sent
 
     def _rotor_governor(self):
         """The power-on rotor-speed governor for this type, lazily built."""
@@ -3250,8 +4231,8 @@ class RotorcraftFlight:
             # airframe oscillated through -- the software governor below
             # is what a piston rotor gets instead.
             return AXIS_MAX
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-        if rpm <= 1.0:
+        rpm = _rotor_rpm(state)
+        if rpm is None or rpm <= 1.0:
             return base_axis
         now = time.monotonic()
         previous = getattr(self, "_governor_at", 0.0)
@@ -3315,14 +4296,23 @@ class RotorcraftFlight:
         and never past the torque the engine is rated for, where the
         model reports it."""
         max_vs = self._profile.max_vs_fpm
-        autorotating = self.state.stage == "autorotate"
+        stage = self.state.stage
+        autorotating = stage == "autorotate"
+        on_ground = bool(getattr(state, "on_ground", True))
+        # Ground operations keep their own flat-pitch/ramp schedule; the
+        # flight envelope guards still run on deck where an overspeed,
+        # overtorque or over-temperature is real, but vertical-speed
+        # collective commands do not fight the deck crew.
+        ground_ops = stage in ("preflight", "clearance", "start", "taxi",
+                               "shutdown", "done")
+        in_flight = not on_ground and not ground_ops
         self._fast_protect_coll = None
         self._fast_protect_long = None
         coll_overrode = False
-        if vs > max_vs:
+        if in_flight and vs > max_vs:
             self._protect_collective(max(0.0, self.state.coll_trim - 10.0))
             coll_overrode = True
-        elif vs < -max_vs and not autorotating:
+        elif in_flight and vs < -max_vs and not autorotating:
             # A sink past the envelope is met with collective -- except in
             # the autorotation, where the steep descent is the design and
             # the rotor's stored speed is spent at the flare, not here.
@@ -3331,11 +4321,30 @@ class RotorcraftFlight:
         if ias > self._profile.max_ias_kt and not autorotating:
             # Aft cyclic, nose up: the speed comes off.
             self._protect_longitudinal(CYCLIC_MAX)
+        top_ias = float(getattr(self._limits, "top_max_ias_kt", 0.0) or 0.0)
+        if top_ias > 0.0 and not autorotating and not ground_ops \
+                and stage in ("hover", "departure", "climb") \
+                and ias > top_ias:
+            # Takeoff-power airspeed ceiling: if it is reached at climb
+            # power the speed still comes off (the caller also drops to
+            # max-continuous throttle once the ceiling is passed).
+            self._protect_longitudinal(CYCLIC_MAX)
+        coll_pos = _collective_position(state)
+        lever_guess = max(float(getattr(self, "_collective_last_pct", 0.0) or 0.0),
+                          float(coll_pos) if coll_pos is not None else 0.0)
         torque = float(getattr(state, "eng_torque_pct", 0.0) or 0.0)
         tq_red = self._limits.tq_takeoff_pct or 100.0
-        if tq_red * 0.97 <= torque <= tq_red * 1.80:
+        if not autorotating and stage not in ("shutdown", "done") \
+                and tq_red * 0.97 <= torque <= tq_red * 1.80:
             # At red line the collective comes off, whatever else wants.
-            self._protect_collective(max(0.0, self.state.coll_trim - 8.0))
+            # On deck the target eases from the lever actually raised,
+            # never jumping up to the hover trim from flat pitch.
+            if on_ground and not in_flight:
+                torque_target = max(
+                    0.0, min(self.state.coll_trim, lever_guess) - 8.0)
+            else:
+                torque_target = max(0.0, self.state.coll_trim - 8.0)
+            self._protect_collective(torque_target)
             coll_overrode = True
             if not self._tq_warned:
                 self._tq_warned = True
@@ -3346,10 +4355,16 @@ class RotorcraftFlight:
         elif torque < tq_red * 0.90:
             self._tq_warned = False
 
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
+        rpm = _rotor_rpm(state)
         nr_min = self._limits.nr_min_pct or 90.0
         nr_max = self._limits.nr_max_pct or 104.0
-        if self.state.stage != "autorotate" and 40.0 < rpm < nr_min:
+        if rpm is None:
+            rpm = 0.0
+        # Droop relief is for a loaded rotor. Spooling on the deck below
+        # flat pitch is not a droop to unload from; only once the lever
+        # is off the flat-pitch stop (or the aircraft is airborne).
+        loaded_rotor = (not on_ground) or lever_guess > 15.0
+        if not autorotating and loaded_rotor and 40.0 < rpm < nr_min:
             # Down-collective is the right answer to a bogging rotor, but
             # a fixed twelve-point step for being a fraction below the
             # power-on floor is an envelope oscillation of its own: the
@@ -3368,7 +4383,7 @@ class RotorcraftFlight:
                            f"Rotor droop ({rpm:.0f}% < {nr_min:.0f}%): "
                            "collective down to recover",
                            "autonomous.rotorcraft.droop")
-        elif self.state.stage != "autorotate" and rpm > nr_max:
+        elif not autorotating and rpm > nr_max:
             self._protect_collective(min(100.0, self.state.coll_trim + 10.0))
             coll_overrode = True
             if self._nr_warned != "overspeed":
@@ -3379,7 +4394,7 @@ class RotorcraftFlight:
                            "autonomous.rotorcraft.overspeed")
         elif nr_min <= rpm <= nr_max:
             self._nr_warned = ""
-        if self.state.stage == "landing" and agl < 10.0 and abs(vs) < 40.0:
+        if stage == "landing" and agl < 10.0 and abs(vs) < 40.0:
             now = time.monotonic()
             since = getattr(self, "_settled_at", None)
             if since is None:
@@ -3443,6 +4458,27 @@ class RotorcraftFlight:
                 pid = getattr(self, "_pids", {}).get(ch)
                 if pid is not None:
                     pid.reset()
+        self._protect_serial = getattr(self, "_tick_serial", 0)
+
+    def _apply_envelope_guard(self, state) -> None:
+        """Run the envelope guard from a control path outside ``_fly``.
+
+        Start, deck, ramp and weight-off capture write the lever directly
+        rather than through ``_fly``; the torque, ITT/max-continuous cap,
+        Nr and G limits still govern those phases, so every such path ends
+        with this pass. Ground/idle exclusions live inside ``_protect``.
+        """
+        if state is None:
+            return
+        try:
+            vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+            agl = self._height_agl(state)
+            self._protect(state, vs, ias, agl)
+            self.state.last_agl_ft = agl
+            self.state.last_ias_kt = ias
+        except Exception:
+            log.debug("rotorcraft envelope guard failed", exc_info=True)
 
     def _lateral_trim_axis(self, state=None) -> int:
         """The model's own lateral cyclic trim as an axis value.
@@ -3490,20 +4526,42 @@ class RotorcraftFlight:
 
     # -- navigation ---------------------------------------------------------
 
-    def _distance_nm(self, state) -> float | None:
-        if not getattr(state, "has_position", False) \
-                or not self.state.dest_lat:
+    def _destination_point(self) -> tuple[float, float] | None:
+        """The single destination coordinate used by distance, spot and nose."""
+        lat = getattr(self.state, "dest_lat", None)
+        lon = getattr(self.state, "dest_lon", None)
+        if lat is not None and lon is not None:
+            return float(lat), float(lon)
+        dest = getattr(self.session, "destination", None)
+        if dest is None:
             return None
-        return state.distance_to(self.state.dest_lat, self.state.dest_lon)
+        lat = getattr(dest, "helipad_lat", None)
+        if lat is None:
+            lat = getattr(dest, "lat", None)
+        lon = getattr(dest, "helipad_lon", None)
+        if lon is None:
+            lon = getattr(dest, "lon", None)
+        if lat is None or lon is None:
+            return None
+        return float(lat), float(lon)
+
+    def _distance_nm(self, state) -> float | None:
+        if not getattr(state, "has_position", False):
+            return None
+        point = self._destination_point()
+        if point is None:
+            return None
+        return state.distance_to(point[0], point[1])
 
     def _spot_offset_m(self, state) -> tuple[float, float]:
         """How far the spot is ahead of the nose and to its right, in
         metres; nothing where there is no position to measure from."""
         dist = self._distance_nm(state)
-        if dist is None:
+        point = self._destination_point()
+        if dist is None or point is None:
             return 0.0, 0.0
         rel = math.radians(
-            state.bearing_to(self.state.dest_lat, self.state.dest_lon)
+            state.bearing_to(point[0], point[1])
             - float(getattr(state, "heading_true", 0.0) or 0.0))
         return (dist * 1852.0 * math.cos(rel),
                 dist * 1852.0 * math.sin(rel))
@@ -3620,6 +4678,9 @@ class RotorcraftFlight:
 
     def _desired_track(self, state) -> float:
         """Where to point in degrees true: landing spot, assigned heading, route, or dest."""
+        if self.state.stage == "taxi" \
+                and getattr(self, "_taxi_want_hdg", None) is not None:
+            return float(self._taxi_want_hdg)
         if self.state.stage == "landing" \
                 and getattr(self, "_land_hdg", None) is not None:
             return self._land_hdg
@@ -3665,20 +4726,10 @@ class RotorcraftFlight:
                     self._heli_wp_index = wp_idx
                     return state.bearing_to(wlat_f, wlon_f) % 360.0
                 self._heli_wp_index = wp_idx
-        dest = getattr(self.session, "destination", None)
-        lat = getattr(dest, "helipad_lat", None)
-        if lat is None:
-            lat = getattr(dest, "lat", None)
-        if lat is None:
-            lat = self.state.dest_lat
-        lon = getattr(dest, "helipad_lon", None)
-        if lon is None:
-            lon = getattr(dest, "lon", None)
-        if lon is None:
-            lon = self.state.dest_lon
-        if not getattr(state, "has_position", False) or lat is None or lon is None:
+        point = self._destination_point()
+        if not getattr(state, "has_position", False) or point is None:
             return float(getattr(state, "heading_true", 0.0) or 0.0)
-        return state.bearing_to(float(lat), float(lon)) % 360.0
+        return state.bearing_to(point[0], point[1]) % 360.0
 
     def _engage_xplane_hover_afcs(self) -> bool:
         """Whether to hand the capture to X-Plane's stock hover AFCS.
@@ -3868,7 +4919,11 @@ class RotorcraftFlight:
                 self._capture_pitch_trim = _clamp(
                     float(getattr(self, "_deck_long_axis", 0.0) or 0.0) * 0.5,
                     -6500.0, 1000.0)
-            pos = float(getattr(state, "collective_position", 0.0) or 0.0)
+            pos = _collective_position(state)
+            lever_ref = (float(pos) if pos is not None else float(
+                getattr(self, "_lift_coll", 0.0)
+                or getattr(self, "_collective_last_pct", 0.0)
+                or self.state.coll_trim or COLL_TRIM_PCT))
 
             # The friction share vanishes in this instant: whatever part of
             # the torque reaction the loaded skids were carrying is the
@@ -3880,7 +4935,7 @@ class RotorcraftFlight:
             if abs(learned) > 1.0:
                 bump = min(15.0, abs(learned) * 0.5) \
                     * (1.0 if learned > 0.0 else -1.0) \
-                    * max(0.4, min(1.2, pos / 50.0))
+                    * max(0.4, min(1.2, lever_ref / 50.0))
                 self._yaw_trim_err = _clamp(learned + bump, -50.0, 50.0)
             # The lever at weight-off IS the hover figure -- the skids
             # leave exactly when the rotor thrust equals the weight, and
@@ -3934,19 +4989,27 @@ class RotorcraftFlight:
             # of the failure: a poisoned forty-per-cent inference floored
             # the power band at thirty-four, and the machine climbed for
             # twenty minutes at +400 fpm with the lever frozen on it.
-            proven = learned if 15.0 < learned < pos + 4.0 else pos + 2.0
-            proven = _clamp(proven, 15.0, 55.0)
-            self._liftoff_coll = proven
-            # The poisoned store is corrected, the honest one is not
-            # touched: a learned figure inside the ground-effect band of
-            # the proven lever is real knowledge from prior flight, and
-            # overwriting it re-learns the same lesson every leg. Only a
-            # trim physically inconsistent with the lever the machine has
-            # just flown off the skids is rewritten -- the porpoise-biased
-            # mean the live R22 kept re-importing.
-            learned_trim = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
-            if learned_trim > pos + 10.0 or learned_trim < 18.0:
-                self.state.coll_trim = proven
+            if pos is not None:
+                proven = learned if 15.0 < learned < pos + 4.0 else pos + 2.0
+                proven = _clamp(proven, 15.0, 55.0)
+                self._liftoff_coll = proven
+                # The poisoned store is corrected, the honest one is not
+                # touched: a learned figure inside the ground-effect band of
+                # the proven lever is real knowledge from prior flight, and
+                # overwriting it re-learns the same lesson every leg. Only a
+                # trim physically inconsistent with the lever the machine has
+                # just flown off the skids is rewritten -- the porpoise-biased
+                # mean the live R22 kept re-importing.
+                learned_trim = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+                if learned_trim > pos + 10.0 or learned_trim < 18.0:
+                    self.state.coll_trim = proven
+            else:
+                # No published collective telemetry: do not infer a 15%
+                # hover figure from the AircraftState default zero. Seed
+                # only from our own commanded/learned figure and leave
+                # coll_trim untouched.
+                fallback = learned if learned > 15.0 else lever_ref
+                self._liftoff_coll = _clamp(fallback, 15.0, 55.0)
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
@@ -4022,7 +5085,10 @@ class RotorcraftFlight:
                 lever_at = float(getattr(self, "_lift_coll_at", 0.0) or 0.0)
                 dt_coll = max(0.0, now - lever_at) if lever_at else 0.0
                 if lever <= 0.0:
-                    lever = float(getattr(state, "collective_position", 5.0) or 5.0)
+                    lever_pos = _collective_position(state)
+                    lever = (float(lever_pos) if lever_pos is not None
+                             else float(getattr(self, "_collective_last_pct", 5.0)
+                                        or 5.0))
                 # Commit with handoff, the design the series bracketed:
                 # crash twenty-two showed the slew never releasing (the
                 # zoom sustained), crash twenty-three showed no slew at
@@ -4600,6 +5666,7 @@ class RotorcraftFlight:
                                    long_axis * _cyclic_dir(self))
                         self._send(CYCLIC_LAT_SET, lat_axis)
                 self._govern_deck_throttle(state)
+                self._apply_envelope_guard(state)
                 return
             # A momentary skid touch after weight-off is part of the same
             # hover capture, not a new takeoff. If the deck ramp is allowed
@@ -4648,7 +5715,8 @@ class RotorcraftFlight:
         target = min(85.0, base + extra)
         last_coll = getattr(self, "_lift_coll", None)
         if last_coll is None:
-            last_coll = float(getattr(state, "collective_position", 5.0) or 5.0)
+            lift_pos = _collective_position(state)
+            last_coll = (float(lift_pos) if lift_pos is not None else 5.0)
         last_coll_at = float(getattr(self, "_lift_coll_at", 0.0) or 0.0)
         dt = max(0.0, now - last_coll_at) if last_coll_at else 0.0
         # Blade pitch, like metered fuel, is not a step input: the live
@@ -4688,8 +5756,8 @@ class RotorcraftFlight:
         rate = (18.0 if quiet_for_commit else 0.0)             if last_coll >= commit_coll else 8.0
         opening = min(target, last_coll + rate * dt)
         coll = opening if target > last_coll else target
-        rpm = float(getattr(state, "rotor_rpm_pct", 0.0) or 0.0)
-        if rpm > 1.0:
+        rpm = _rotor_rpm(state)
+        if rpm is not None and rpm > 1.0:
             if rpm < 95.0:
                 # Rotor speed is the lift budget. If the lever outruns the
                 # engines, back the pitch off rather than drilling Nr into
@@ -4886,6 +5954,7 @@ class RotorcraftFlight:
             self._send(CYCLIC_LAT_SET, lat_axis)
             self._hold_deck_heading(state, damp_only=True)
         self._govern_deck_throttle(state)
+        self._apply_envelope_guard(state)
 
 
 __all__ = ["RotorcraftFlight", "HELI_THROTTLE_SET", "STAGES"]
