@@ -146,3 +146,21 @@ def test_due_north_track_is_not_mistaken_for_a_missing_track():
     manual = AircraftState(track_true=0.0, heading_true=35.0,
                            source="manual", unavailable=())
     assert track_or_heading_true(manual) == pytest.approx(35.0)
+
+
+def test_due_north_heading_is_not_mistaken_for_missing(monkeypatch):
+    """The magnetic fallback is only for an unavailable true heading, and it
+    is converted back to true before being used against map geometry."""
+    import meridianatc.navdata.magvar as magvar
+    from meridianatc.sim.state import heading_true_preferred
+
+    monkeypatch.setattr(magvar, "variation", lambda _lat, _lon: 10.0)
+    northbound = AircraftState(latitude=40.0, longitude=-3.0,
+                               heading_true=0.0, heading_magnetic=350.0,
+                               unavailable=())
+    assert heading_true_preferred(northbound) == pytest.approx(0.0)
+
+    untrued = AircraftState(latitude=40.0, longitude=-3.0,
+                            heading_true=0.0, heading_magnetic=350.0,
+                            unavailable=("heading_true",))
+    assert heading_true_preferred(untrued) == pytest.approx(0.0)

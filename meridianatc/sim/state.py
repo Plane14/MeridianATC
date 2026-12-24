@@ -741,6 +741,38 @@ def track_or_heading_true(state, default: float = 0.0) -> float:
     return float(default)
 
 
+def heading_true_preferred(state, default: float = 0.0) -> float:
+    """The aircraft's true heading, rebuilding it from magnetic only if needed.
+
+    Heading 000 is a valid answer, not evidence that the simulator failed to
+    publish one. The magnetic fallback is converted over the position when it
+    is used at all: runway and map geometry are true, so substituting the
+    cockpit's magnetic number directly is wrong by the local variation.
+    """
+    unavailable = getattr(state, "unavailable", ()) or ()
+    heading = getattr(state, "heading_true", None)
+    if heading is not None and "heading_true" not in unavailable:
+        try:
+            heading = float(heading)
+            if math.isfinite(heading):
+                return heading
+        except (TypeError, ValueError, OverflowError):
+            pass
+    magnetic = getattr(state, "heading_magnetic", None)
+    if magnetic is not None and "heading_magnetic" not in unavailable:
+        try:
+            magnetic = float(magnetic)
+        except (TypeError, ValueError, OverflowError):
+            magnetic = math.nan
+        if math.isfinite(magnetic):
+            if getattr(state, "has_position", False):
+                from ..navdata.magvar import to_true, variation
+
+                return to_true(magnetic, variation(state.latitude, state.longitude))
+            return magnetic
+    return float(default)
+
+
 def normalize_angle(value: float, source_is_radians: bool = False) -> float:
     """Return an angle in degrees ``[0, 360)``.
 

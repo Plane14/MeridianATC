@@ -542,8 +542,7 @@ class CirclingMixin:
         bank = abs(getattr(state, "bank_deg", 0.0) or 0.0)
         aligned = True
         if self.state.runway_heading > 0 and state.on_ground is False:
-            path = (state.track_true if abs(getattr(state, "track_true", 0.0)
-                                            or 0.0) > 0.01 else state.heading_true) or 0.0
+            path = track_or_heading_true(state)
             err = abs((self.state.runway_heading
                        - path + 540.0)
                       % 360.0 - 180.0)

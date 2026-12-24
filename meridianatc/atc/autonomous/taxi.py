@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import math
 
+from ...sim.state import heading_true_preferred
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -766,8 +767,7 @@ class TaxiMixin:
             latitude=state.latitude, longitude=state.longitude,
             altitude_ft=float(getattr(state, "altitude_ft", 0.0) or 0.0),
             on_ground=True,
-            heading=float(getattr(state, "heading_true", 0.0)
-                          or getattr(state, "heading_magnetic", 0.0) or 0.0),
+            heading=heading_true_preferred(state),
             ground_speed_kt=0.0)
         return any(
             field is not None and runway
