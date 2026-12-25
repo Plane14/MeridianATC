@@ -955,6 +955,17 @@ class GroundControlMixin:
         # nearest one -- or a middling guess -- corrects it.
         authority = self._yaw_authority_at(gs)
         limit = self._ground_steer_limit(state)
+        if direct_castor_steer and gs < 8.0:
+            # On the direct-steer path the castered wheel is the whole
+            # low-speed steering effector: there is no inside brake
+            # pivoting the turn the way the brake-steered castor has, and
+            # half the tiller's travel is only nine degrees of caster --
+            # the corner the live SR22 could not bring its nose around
+            # on the apron in minutes. Walking pace is where a caster's
+            # angle is cheapest, so most of the wheel's travel is the
+            # turn's own, tapering back to the ordinary limit as the
+            # knots return and scrub starts to cost.
+            limit = max(limit, 0.70 - gs * 0.04)
         # And the ask is capped at what this model's tiller still gives
         # at the limit the ground allows: a rate ordered past that
         # saturates the pedal, and the swing the rate term was meant to
@@ -1028,12 +1039,17 @@ class GroundControlMixin:
                 tracking_cap = min(
                     tracking_cap, max(0.09, 0.24 - (gs - 8.0) * 0.008))
             rudder = max(-tracking_cap, min(tracking_cap, rudder))
-        elif state.on_ground and castor and gs < 8.0:
+        elif state.on_ground and castor and gs < 8.0 \
+                and not direct_castor_steer:
             # Rudder in a powered low-speed turn is a second steering
             # input on top of the inside brake. The Cirrus technique is
             # rudder plus the minimum differential braking, not full
             # pedal against a braked wheel: keep its share small while
-            # the brake does the low-speed turning.
+            # the brake does the low-speed turning. On the direct-steer
+            # path this same demand *is* the caster's tiller write and
+            # there is no inside brake to lean on -- clamping it small
+            # here capped the wheel at nine degrees, which is the
+            # reversal the live SR22 spent minutes not making.
             rudder = max(-0.30, min(0.30, rudder))
         quiet_err = 3.0 if castor and gs < 8.0 else 1.5
         quiet_rate = 1.5 if castor and gs < 8.0 else 1.0

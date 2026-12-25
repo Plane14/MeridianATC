@@ -140,6 +140,47 @@ def test_xplane_castor_uses_steering_override_while_msfs_castor_uses_brakes():
     assert left != right
 
 
+def test_xplane_castor_tiller_not_choked_by_brake_steer_clamp():
+    """The walking-pace +-0.30 clamp was written for brake-steered
+    castors, where rudder rides on top of the inside brake. On the
+    X-Plane direct-steer path the same demand *is* the caster tiller
+    write and there is no inside brake: clamped there, the wheel saw
+    nine degrees of its thirty and the live SR22 could not bring its
+    nose around on the apron in minutes."""
+    flight = _flight()
+    flight.sim = SimpleNamespace(kind="xplane")
+    flight._dir.sim = flight.sim
+    state = AircraftState(
+        on_ground=True, ground_speed_kt=3.0, heading_true=0.0,
+        type_code="SR22", title="Cirrus SR22", source="xplane",
+        surface_type=0)
+    for _ in range(6):
+        flight._steer(state, 160.0, 4.0, brake_turn=True)
+    written = abs(flight.director.steering.call_args.args[0])
+    assert written > 0.30
+
+
+def test_msfs_brake_steered_castor_keeps_small_pedal_share():
+    """The same reversal on MSFS keeps the small pedal share: the
+    caster pivots on the inside brake there, so the clamp is the
+    correct Cirrus technique for the brake-steered path."""
+    flight = _flight()
+    flight.sim = SimpleNamespace(kind="simconnect")
+    flight._dir.sim = flight.sim
+    state = AircraftState(
+        on_ground=True, ground_speed_kt=3.0, heading_true=0.0,
+        type_code="SR22", title="Cirrus SR22", source="simconnect",
+        surface_type=0)
+    for _ in range(6):
+        flight._steer(state, 160.0, 4.0, brake_turn=True)
+    pedal = abs(flight.director.rudder.call_args.args[0])
+    assert pedal <= 0.31
+    assert flight.director.steering.call_count == 0
+    left, right = flight.director.brakes_split.call_args.args
+    assert max(left, right) > 0.0
+    assert left != right
+
+
 # -- 2. split_brakes with nonzero base ------------------------------------
 
 
