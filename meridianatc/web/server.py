@@ -85,6 +85,9 @@ class Broadcaster:
         self.history: deque[dict] = deque(maxlen=history)
         self.loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
+        # One send lock per client, so the greeting (snapshot + backlog) and
+        # live broadcasts never write to the same socket at once.
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
 
     def bind(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
@@ -103,21 +106,65 @@ class Broadcaster:
             loop.call_soon_threadsafe(
                 lambda: asyncio.create_task(self._send(payload)))
 
+    async def greet(self, socket: WebSocket, initial,
+                    *, replay: bool = True) -> None:
+        """Send a new client its first frame and backlog, then subscribe it.
+
+        The client's send lock is held for the whole greeting, so a broadcast
+        published while the snapshot and backlog are going out waits its turn
+        and is never interleaved with them or lost in the gap before the
+        socket was added to the fan-out.
+        """
+        lock = asyncio.Lock()
+        async with lock:
+            with self._lock:
+                backlog = list(self.history) if replay else []
+                self._send_locks[socket] = lock
+                self.clients.add(socket)
+            try:
+                await socket.send_json(
+                    initial() if callable(initial) else initial)
+                for payload in backlog:
+                    await socket.send_json(payload)
+            except Exception:
+                self.forget(socket)
+                raise
+
+    def forget(self, socket: WebSocket) -> None:
+        self.clients.discard(socket)
+        self._send_locks.pop(socket, None)
+
     async def _send(self, payload: dict) -> None:
         dead = []
         for client in list(self.clients):
+            lock = self._send_locks.get(client)
+            if lock is None:
+                continue
             try:
-                await client.send_json(payload)
+                async with lock:
+                    if client in self.clients:
+                        await client.send_json(payload)
             except Exception:
                 dead.append(client)
         for client in dead:
-            self.clients.discard(client)
+            self.forget(client)
 
     def backlog(self) -> list[dict]:
         with self._lock:
             return list(self.history)
 
 
+
+
+def _add_cors(app: FastAPI) -> None:
+    """Let the simulator's own panel pages reach the API."""
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
 
 def create_app(engine: Engine, broadcaster: Broadcaster) -> FastAPI:
@@ -134,13 +181,7 @@ def create_app(engine: Engine, broadcaster: Broadcaster) -> FastAPI:
 
     app = FastAPI(title="meridianatc", docs_url=None, redoc_url=None,
                   lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    _add_cors(app)
     app.add_middleware(_OwnMachineOnly)
     register_routes(app, engine, broadcaster)
     return app
@@ -155,10 +196,7 @@ def create_setup_app(config, broadcaster: Broadcaster) -> FastAPI:
 
     app = FastAPI(title="meridianatc setup", docs_url=None, redoc_url=None,
                   lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware, allow_origins=["*"], allow_credentials=False,
-        allow_methods=["*"], allow_headers=["*"],
-    )
+    _add_cors(app)
     app.add_middleware(_OwnMachineOnly)
 
     installer = Installer(

@@ -1,7 +1,7 @@
 {
   "_comment": "Airbus Helicopters H125 / AS350B3e single-turbine normal flows.",
   "source": "Airbus H125 Flight Manual operating flows",
-  "match": ["h125", "as350", "airbus h125"],
+  "match": ["h125", "as350", "airbus h125", "as50"],
   "checklists": {
     "before_start": {
       "title": { "en": "before start", "fr": "avant démarrage" },
@@ -22,7 +22,8 @@
           { "var": "generator_on", "op": "eq", "value": true },
           { "var": "avionics_master", "op": "eq", "value": true }
         ] },
-        { "challenge": "VEMD FLI and Nr", "response": "in the green", "accept": ["check"] }
+        { "challenge": "VEMD FLI and Nr", "response": "in the green", "accept": ["check"], "check": { "var": "rotor_rpm_pct", "op": "min", "value": 90, "tolerance": 5 } },
+        { "challenge": "Governor", "response": "on, 100 percent", "accept": ["on", "check", "green"], "note": "Governor active at flight rotor RPM.", "check": { "var": "rotor_governor_on", "op": "eq", "value": true } }
       ]
     },
     "before_takeoff": {
@@ -49,10 +50,22 @@
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
-        { "challenge": "Starting selector", "response": "idle 30 seconds, then off", "accept": ["off", "set"] },
-        { "challenge": "Rotor brake", "response": "apply below 170 RPM", "accept": ["on", "check"] },
+        { "challenge": "Idle cool-down", "response": "idle 30 seconds, then off", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Rotor brake", "response": "apply at or below 140 to 170 rpm", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    },
+    "emergency_engine": {
+      "title": "engine failure and autorotation",
+      "items": [
+        { "challenge": "Aircraft control", "response": "maintain" },
+        { "challenge": "Collective", "response": "adjust to maintain rotor RPM" },
+        { "challenge": "Airspeed", "response": "65 knots, or the POH autorotation speed" },
+        { "challenge": "Rotor RPM", "response": "within power-off limits" },
+        { "challenge": "Landing site", "response": "select, maneuver into wind" },
+        { "challenge": "Flare and cushion", "response": "flare, then raise collective to cushion touchdown" },
+        { "challenge": "Land", "response": "controlled autorotation landing" }
       ]
     }
   }

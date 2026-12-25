@@ -278,13 +278,35 @@ def test_flap_index_and_ap_state_require_real_values(xp):
     peer.values[EXTRA["autopilot_mode"]] = 1
     eventually(lambda: source._values.get("flap_detents") == 4)
     assert source.set_variable("FLAPS HANDLE INDEX", 2)
-    eventually(lambda: (FLAPS, pytest.approx(2 / 3)) in peer.writes)
+    eventually(lambda: (FLAPS, pytest.approx(2 / 4)) in peer.writes)
     # servos_on, not the panel's autopilot_on/FD annunciation, is the
     # engagement readback: cockpit2 can show one with the servos still off.
     eventually(lambda: source.read().autopilot)
     peer.values[EXTRA["autopilot_mode"]] = 0
     peer.values[READS["control:ap_on"]] = 1
     eventually(lambda: not source.read().autopilot)
+
+
+def test_two_position_flap_handle_accepts_both_indices(xp):
+    peer, source = xp
+    peer.values[EXTRA["flap_detents"]] = 1
+    eventually(lambda: source._values.get("flap_detents") == 1)
+    assert source.set_variable("FLAPS HANDLE INDEX", 1)
+    assert not source.set_variable("FLAPS HANDLE INDEX", 2)
+    eventually(lambda: (FLAPS, pytest.approx(1.0)) in peer.writes)
+    assert source._send(b"FLAPS_SET", 3000)
+    # A two-position lever snaps anything under half to the up stop,
+    # rather than reaching for a non-existent middle detent.
+    eventually(lambda: (FLAPS, pytest.approx(0.0)) in peer.writes)
+
+
+def test_flap_event_uses_raw_xplane_detent_count(xp):
+    peer, source = xp
+    peer.values[EXTRA["flap_detents"]] = 2
+    eventually(lambda: source._values.get("flap_detents") == 2)
+    assert source._send(b"FLAPS_SET", 8192)
+    # Three-position Baron handle: midpoint stays at the 1-of-2 notch (.5).
+    eventually(lambda: (FLAPS, pytest.approx(0.5)) in peer.writes)
 
 
 def test_main_bus_voltage_uses_a_live_bus_not_index_zero(xp):
@@ -465,10 +487,15 @@ def test_engine_levers_latch_and_release_their_overrides(xp):
     assert source._send(b"SPOILERS_SET", 8192)
     assert source.set_variable("RECIP ENG COWL FLAP POSITION:1", 50)
     latched = ("override_throttles", "override_mixture",
-               "override_prop_pitch", "override_flap_handle",
-               "override_speedbrakes", "override_cowl_flaps")
+               "override_prop_pitch")
+    invented = ("override_flap_handle", "override_speedbrakes",
+                "override_cowl_flaps")
     eventually(lambda: all((override + flag, 1) in peer.writes
                            for flag in latched))
+    # X-Plane 12.4.5 registers no override datarefs for the flap, spoiler
+    # or cowl-flap handles; writing them is discarded by the sim.
+    assert not any(path == override + flag for path, _ in peer.writes
+                   for flag in invented)
     # A centred stick does not hand the quadrant back: a stop or a
     # hold is still the FO's flight, and releasing the levers there is
     # how the parked aeroplane's throttle ended up on the pilot's idle
@@ -684,6 +711,21 @@ def test_starters_and_bank_mode_and_rotor_channels(xp):
     assert writes[act + "throttle_ratio_all"] == pytest.approx(1.0)
     assert writes[act + "governor_on[0]"] == 1
     assert writes["sim/cockpit2/switches/rotor_brake"] == 1
+    # There are no engage_starter_N_begin/_end commands in Commands.txt;
+    # the plain numbered command plus the held ignition key is the crank.
+    assert not any(command.endswith(("_begin", "_end"))
+                   for command in peer.commands)
+
+
+def test_fuel_selector_off_uses_the_registered_none_command(xp):
+    peer, source = xp
+    left = "sim/cockpit2/fuel/fuel_tank_selector_left"
+    server_value = peer.values
+    server_value[left] = 1
+    eventually(lambda: source._values.get("control:fuel_selector_left") == 1)
+    assert source.set_variable("FUEL TANK SELECTOR:1", 0)
+    eventually(lambda: "sim/fuel/fuel_selector_none" in peer.commands)
+    assert "sim/fuel/fuel_selector_off" not in peer.commands
 
 
 def test_engine_and_ice_variables(xp):

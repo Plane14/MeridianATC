@@ -168,6 +168,9 @@ class SecretStore:
             secrets = json.loads(raw.decode("utf-8"))
             if not isinstance(secrets, dict):
                 raise ValueError("secret store root is not a dict")
+            if not all(isinstance(key, str) and isinstance(value, str)
+                       for key, value in secrets.items()):
+                raise ValueError("secret store entries must be strings")
             return secrets
         except FileNotFoundError:
             return {}
@@ -195,6 +198,8 @@ class SecretStore:
                     os.chmod(temp, 0o600)
             with os.fdopen(fd, "wb") as handle:
                 handle.write(raw)
+                handle.flush()
+                os.fsync(handle.fileno())
             os.replace(temp, self.path)
         except Exception:
             with contextlib.suppress(OSError):
@@ -254,22 +259,35 @@ def ai_secret_path(provider: str, host: str = "") -> str:
     return f"ai.api_key.custom.{digest}"
 
 
-def resolve_secret(config, path: str, env: str = "") -> str:
+def resolve_secret(config, path: str, env: str | tuple[str, ...] | list[str]
+                   | dict | None = "", store=None) -> str:
     """The one order every credential resolves in.
 
     A key saved through the Settings screen lives in the DPAPI store and
     wins, because it is the most recent deliberate act; an environment
     variable next, for headless runs; and the ``config.yaml`` value last,
-    kept working for whoever wrote one there by hand.
+    kept working for whoever wrote one there by hand. ``env`` may be one
+    variable name or several names to try in order (a mapping contributes
+    its values).
     """
+    secret_store = default_store() if store is None else store
     try:
-        stored = default_store().get(path)
+        stored = secret_store.get(path)
     except Exception:
         stored = None
     if stored:
         return stored
-    if env:
-        value = os.environ.get(env, "")
+    if isinstance(env, str):
+        names: tuple[str, ...] = (env,) if env else ()
+    elif isinstance(env, dict):
+        names = tuple(name for name in env.values()
+                      if isinstance(name, str) and name)
+    elif env:
+        names = tuple(str(name) for name in env if name)
+    else:
+        names = ()
+    for name in names:
+        value = os.environ.get(name, "")
         if value:
             return value
     from ..config import get_path
@@ -277,4 +295,11 @@ def resolve_secret(config, path: str, env: str = "") -> str:
         value = get_path(config, path)
     except Exception:
         value = ""
+    # Provider keys entered in config.yaml live at ``ai.api_key`` while the
+    # store path is provider-scoped (``ai.api_key.openai``).
+    if not value and path.startswith("ai.api_key."):
+        try:
+            value = get_path(config, "ai.api_key")
+        except Exception:
+            value = ""
     return str(value) if value else ""

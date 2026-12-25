@@ -107,12 +107,17 @@ function clock(seconds) {
 }
 
 async function post(path, body) {
+  if (window.MeridianApi) {
+    const answer = await window.MeridianApi.postJson(path, body);
+    return answer || { ok: false, error: "no answer from the engine" };
+  }
   try {
     const response = await fetch(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body || {}),
     });
+    if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
     return await response.json();
   } catch (error) {
     return { ok: false, error: String(error) };
@@ -120,8 +125,10 @@ async function post(path, body) {
 }
 
 async function get(path) {
+  if (window.MeridianApi) return window.MeridianApi.getJson(path);
   try {
-    const response = await fetch(path);
+    const response = await fetch(path, { cache: "no-store" });
+    if (!response.ok) return null;
     return await response.json();
   } catch (error) {
     return null;
@@ -443,32 +450,24 @@ function paintCpdlc(link) {
     const text = (requestBox && requestBox.value || "").trim();
     if (!text) return;
     requestBox.value = "";
-    const result = await post("/api/cpdlc/request", { text });
+    const result = window.MeridianCpdlc
+      ? await window.MeridianCpdlc.request({ text })
+      : await post("/api/cpdlc/request", { text });
     if (result && result.cpdlc) paintCpdlc(result.cpdlc);
   };
   if (requestSend) requestSend.addEventListener("click", sendRequest);
   if (requestBox) requestBox.addEventListener("keydown", (event) => {
     if (event.key === "Enter") sendRequest();
   });
-}
-
-for (const answer of ["standby"]) {
-  const button = $(`cpdlc-${answer}`);
-  if (button) {
-    button.addEventListener("click", async () => {
-      const result = await post("/api/cpdlc", { answer });
-      if (result && result.cpdlc) paintCpdlc(result.cpdlc);
-    });
-  }
-}
-
-for (const answer of ["wilco", "unable", "roger"]) {
-  const button = $(`cpdlc-${answer}`);
-  if (button) {
-    button.addEventListener("click", async () => {
-      const result = await post("/api/cpdlc", { answer });
-      if (result && result.cpdlc) paintCpdlc(result.cpdlc);
-    });
+  const respond = async (answer) => {
+    const result = window.MeridianCpdlc
+      ? await window.MeridianCpdlc.respond(answer)
+      : await post("/api/cpdlc", { answer });
+    if (result && result.cpdlc) paintCpdlc(result.cpdlc);
+  };
+  for (const answer of ["standby", "wilco", "unable", "roger"]) {
+    const button = $(`cpdlc-${answer}`);
+    if (button) button.addEventListener("click", () => respond(answer));
   }
 }
 
@@ -671,7 +670,7 @@ const PHRASES = {
   enroute: ["request climb", "request descent", "request direct"],
   descent: ["request descent", "request approach", "field in sight"],
   approach: ["request approach", "field in sight", "going around"],
-  landing: ["going around", "request taxi to parking"],
+  landing: ["going around"],
   landed: ["request taxi to parking"],
   taxi_in: ["request taxi to parking"],
 };
@@ -686,7 +685,7 @@ const VFR_CIRCUIT_PHRASES = [
   "leaving the zone",
 ];
 const VFR_PHRASES = {
-  preflight: ["request taxi", "radio check"],
+  preflight: ["request vfr departure", "request taxi", "radio check"],
   cleared: ["request taxi"],
   taxi_out: ["ready for departure", "say again"],
   holding_short: ["ready for departure"],
@@ -708,33 +707,32 @@ function phrasesFor(flight) {
     return window.MeridianPhrases.forFlight(flight);
   }
   const phase = flight.phase || "preflight";
-  if ((flight.rules || "IFR") !== "VFR") {
-    return [phase, PHRASES[phase] || ["say again", "radio check"]];
-  }
   if (flight.pattern_work && AIRBORNE.has(phase)) {
     return ["vfr-circuit", VFR_CIRCUIT_PHRASES];
+  }
+  if ((flight.rules || "IFR") !== "VFR") {
+    return [phase, PHRASES[phase] || ["say again", "radio check"]];
   }
   return [`vfr-${phase}`, VFR_PHRASES[phase] || ["say again", "radio check"]];
 }
 
-function paintPhrases() {
+function paintPhrases(force) {
   const [phase, wanted] = phrasesFor(app.state.flight || {});
   const box = $("phrases");
-  if (box.dataset.phase === phase) return;
+  if (!box || (!force && box.dataset.phase === phase)) return;
   box.dataset.phase = phase;
   box.replaceChildren();
-  wanted.forEach((phrase, index) => {
+  const phrases = wanted.slice();
+  if (!phrases.includes("say again")) phrases.push("say again");
+  phrases.forEach((phrase, index) => {
     const button = document.createElement("button");
+    const label = phrase === "say again"
+      ? t("comms.say_again", "say again") : phrase;
     button.className = index === 0 ? "phrase primary" : "phrase";
-    button.textContent = phrase;
-    button.onclick = () => transmit(phrase);
+    button.textContent = label;
+    button.onclick = () => transmit(label);
     box.appendChild(button);
   });
-  const again = document.createElement("button");
-  again.className = "phrase";
-  again.textContent = "say again";
-  again.onclick = () => transmit(t("comms.say_again", "say again"));
-  box.appendChild(again);
 }
 
 // "{airport}" and friends, replaced by what the engine sent. A "language"
@@ -5052,7 +5050,7 @@ show("comms");
 connect();
 if (window.MeridianPhrases) {
   window.MeridianPhrases.load().then((loaded) => {
-    if (loaded && app.state) paintPhrases();
+    if (loaded && app.state) paintPhrases(true);
   });
 }
 get("/api/state").then((state) => state && apply(state));
@@ -5078,7 +5076,7 @@ wireChecklists();
 }
 
 function renderChecklists(snap) {
-  if (!snap) return;
+  if (!snap || typeof snap !== "object") return;
   app.checklistsSnap = snap;
   const info = $("cl-book-info");
   const head = [snap.type_code, snap.title, snap.aircraft_class, snap.simulator].filter(Boolean).join(" · ");
@@ -5165,6 +5163,10 @@ async function sendChecklistAction(action) {
   const res = await post("/api/checklist/action", { action });
   if (res && res.state) renderChecklists(res.state);
   else await loadChecklists();
+  if (res && res.ok === false) {
+    toast(res.error || t("checklists.action_failed",
+      "Checklist action did not apply"));
+  }
 }
 
 function wireChecklists() {
@@ -5175,6 +5177,10 @@ function wireChecklists() {
     const res = await post("/api/checklist", { name });
     if (res && res.state) renderChecklists(res.state);
     else await loadChecklists();
+    if (res && res.ok === false) {
+      toast(res.error || t("checklists.run_failed",
+        "Could not start that checklist"));
+    }
   });
   on($("cl-confirm-btn"), "click", () => sendChecklistAction("confirm"));
   on($("cl-skip-btn"), "click", () => sendChecklistAction("skip"));

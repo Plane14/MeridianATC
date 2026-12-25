@@ -20,12 +20,29 @@ from ._shared import (
     time,
 )
 from .flight import (
+    _autonomous_view,
     _live_view,
     _profile_view,
     _traffic_strips,
 )
 
 _STANDBY_CACHE: dict[str, Any] = {"key": None, "name": ""}
+
+
+def _checklist_names(engine: Engine) -> list[str]:
+    """The checklist names the loaded book holds, without letting a broken
+    checklist book take the whole state snapshot down with it."""
+    crew = getattr(engine, "crew", None)
+    if crew is None:
+        return []
+    try:
+        titles = crew.checklist_titles()
+    except Exception:
+        log.debug("checklist titles unavailable", exc_info=True)
+        return []
+    if not isinstance(titles, dict):
+        return []
+    return sorted(str(name) for name in titles)
 
 
 def _standby_station(engine: Engine) -> str:
@@ -201,7 +218,7 @@ def snapshot(engine: Engine) -> dict[str, Any]:
         "language": engine.last_language,
         # The checklist names this aeroplane's book holds, for the desktop
         # shell's Checklists screen.
-        "checklists": sorted(engine.crew.checklist_titles().keys()),
+        "checklists": _checklist_names(engine),
         "worked_here": (
             languages_for(station.ident) if station else engine.languages
         ),
@@ -209,7 +226,7 @@ def snapshot(engine: Engine) -> dict[str, Any]:
         "atis_letter": atis_letter,
         "transmitting": engine.microphone.recording,
         "playing": engine.player.busy,
-        "autonomous": engine.autonomous_status(),
+        "autonomous": _autonomous_view(engine),
         "ground": (engine.gsx.state.describe()
                    if getattr(engine, "gsx", None) is not None
                    and engine.gsx.state.available else ""),
@@ -258,11 +275,11 @@ def _landing_view(engine: Engine) -> dict[str, Any] | None:
 def register(app: FastAPI, engine: Engine) -> None:
     """Register live state, frequency, surface, guidance, and ATIS GET endpoints."""
     @app.get("/api/state")
-    async def state() -> dict:
+    def state() -> dict:
         return snapshot(engine)
 
     @app.get("/api/frequencies")
-    async def frequencies(ident: str = "") -> dict:
+    def frequencies(ident: str = "") -> dict:
         """Stations at an airport, or everything within range of the aircraft."""
         db = engine.navdb
         if ident:
@@ -345,7 +362,7 @@ def register(app: FastAPI, engine: Engine) -> None:
 
 
     @app.get("/api/surface")
-    async def surface() -> dict:
+    def surface() -> dict:
         """Where the aeroplane is on the airport's taxi graph.
 
         The simulator's own layout data, interpreted -- never simulated: the
@@ -372,7 +389,7 @@ def register(app: FastAPI, engine: Engine) -> None:
                 "offset_m": pos.offset_m, **route}
 
     @app.get("/api/guidance")
-    async def guidance() -> dict:
+    def guidance() -> dict:
         """The non-authoritative next-call hint (StormATC's advisor, ported).
 
         It only ever describes what the session already knows; it cannot

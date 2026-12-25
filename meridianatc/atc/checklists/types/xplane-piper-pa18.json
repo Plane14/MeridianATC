@@ -49,8 +49,7 @@
             "var": "fuel_selector",
             "op": "in",
             "value": [
-              1,
-              16
+              1
             ]
           }
         },

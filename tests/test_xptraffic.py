@@ -588,3 +588,35 @@ def test_send_dref_parses_trailing_array_index_and_ground_op_direction(monkeypat
     assert sent[-1]["t"] == "ground_op"
     assert sent[-1]["op"] == "pushback_start"
     assert sent[-1]["direction"] == "nose_left"
+
+
+def test_xp_named_id_selects_the_exact_name_not_a_prefix_match():
+    link = XPlaneTraffic(enabled=False)
+    asked = {}
+
+    def fake_json(path, payload=None, timeout=.5):
+        asked["path"] = path
+        return {"data": [
+            {"id": 11, "name": "sim/cockpit2/radios/indicators/fms_cdu1_text_line10"},
+            {"id": 7, "name": "sim/cockpit2/radios/indicators/fms_cdu1_text_line1"},
+        ]}
+
+    link._xp_api_json = fake_json
+    assert link._xp_named_id(
+        "datarefs", "sim/cockpit2/radios/indicators/fms_cdu1_text_line1") == 7
+    assert "limit=100" in asked["path"]
+    assert "fields=id%2Cname" in asked["path"]
+
+
+def test_probe_cruise_does_not_query_the_absent_copilot_fpta_dataref():
+    link = XPlaneTraffic(enabled=False)
+    link.fms = [{"t": 1, "id": "LECO", "lat": 43.3, "lon": -8.3, "alt": 327}]
+    names = []
+    link._xp_named_id = lambda kind, name: names.append(name) or None
+    link._xp_float_dataref = lambda name: names.append(name) or 0.0
+
+    link._probe_cruise()
+
+    assert "sim/cockpit2/radios/indicators/fms_fpta_pilot" in names
+    assert "sim/cockpit2/autopilot/altitude_vnav_ft" in names
+    assert "sim/cockpit2/radios/indicators/fms_fpta_copilot" not in names

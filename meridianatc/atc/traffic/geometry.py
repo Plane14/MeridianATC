@@ -13,6 +13,7 @@ from ._shared import (
     ROLLING_KT,
     RUNWAY_ROLL_S,
     Flight,
+    _parallel_runway_spacing_ft,
     _runway_key,
     _strips_parallel,
     bearing_deg,
@@ -280,6 +281,38 @@ class GeometryMixin:
     # exactly enough time is a departure that goes wrong.
     DEPARTURE_MARGIN_S = 25.0
 
+    def _runway_crossing_hits(self, runway: str, *,
+                              converging: bool = True) -> tuple[list, bool]:
+        """Crossing strips for ``runway``, and whether its strips are known.
+
+        Cached per (field, runway): the runway geometry behind it is a
+        database query per call and this is asked for every conflicting pair
+        every tick. The second answer says whether the field's runways are
+        actually in the navdata -- both strips known and neither crossing
+        means they are independent, while unknown geometry stays conservative.
+        """
+        navdb = getattr(self, "navdb", None)
+        ident = getattr(getattr(self, "field", None), "ident", "")
+        if navdb is None or not ident or not runway:
+            return [], False
+        cache = getattr(self, "_crossing_cache", None)
+        if cache is None:
+            cache = self._crossing_cache = {}
+        key = (ident, runway, converging)
+        if key in cache:
+            return cache[key]
+        try:
+            from ..lahso import converging_crossings, crossings
+
+            hits = list(crossings(navdb, ident, runway))
+            if converging:
+                hits += list(converging_crossings(navdb, ident, runway))
+            known = bool(navdb.runways(ident))
+        except Exception:
+            hits, known = [], False
+        cache[key] = (hits, known)
+        return hits, known
+
     def _conflicts(self, runway: str, other: Flight,
                    fallback: str = "") -> bool:
         """Whether ``other`` is on this runway's stream.
@@ -297,20 +330,12 @@ class GeometryMixin:
             return True
         if _strips_parallel(theirs, strip):
             return False
-        navdb = getattr(self, "navdb", None)
-        ident = getattr(getattr(self, "field", None), "ident", "")
-        if navdb is not None and ident and r1 and r2:
-            try:
-                from ..lahso import converging_crossings, crossings
-
-                hits = crossings(navdb, ident, r1) + converging_crossings(navdb, ident, r1)
-                if any(_runway_key(hit.runway) == theirs for hit in hits):
-                    return True
-                # Both runways exist in navdb and do not intersect or converge.
-                if navdb.runways(ident):
-                    return False
-            except Exception:
-                pass
+        if r1 and r2:
+            hits, known = self._runway_crossing_hits(r1, converging=True)
+            if any(_runway_key(hit.runway) == theirs for hit in hits):
+                return True
+            if known:
+                return False
         return True
 
     #: 7110.65 3-9-7 departure wake separation behind a heavy/super.
@@ -352,32 +377,10 @@ class GeometryMixin:
                     return float(found)
             except Exception:
                 pass
-        try:
-            import math
-
-            def end_row(key: str):
-                end = key.split("/")[0]
-                rows = self.navdb.runways(self.field.ident) or []
-                for row in rows:
-                    for side in ("le", "he"):
-                        if getattr(row, f"{side}_ident", "") == end:
-                            return (float(getattr(row, f"{side}_lat", 0.0)),
-                                    float(getattr(row, f"{side}_lon", 0.0)),
-                                    float(getattr(row, f"{side}_heading", 0.0)
-                                          or 0.0))
-                return None
-
-            first, second = end_row(a), end_row(b)
-            if first is None or second is None:
-                return None
-            lat1, lon1, _h = first
-            lat2, lon2, heading_deg = second
-            heading = math.radians(heading_deg)
-            dy = (lat2 - lat1) * 364000.0
-            dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
-            return abs(dx * math.cos(heading) - dy * math.sin(heading))
-        except Exception:
-            return None
+        return _parallel_runway_spacing_ft(
+            getattr(self, "navdb", None),
+            getattr(getattr(self, "field", None), "ident", ""),
+            a, b)
 
     def _wake_reaches_runway(self, own_runway: str,
                              other_runway: str = "",
@@ -403,29 +406,20 @@ class GeometryMixin:
             return True
         if _strips_parallel(theirs, strip):
             spacing = self._wake_parallel_spacing_ft(strip, theirs)
-            if (spacing is not None
-                    and spacing >= self.WAKE_PARALLEL_CLOSE_FT):
-                return False
-            return True
+            return not (spacing is not None
+                        and spacing >= self.WAKE_PARALLEL_CLOSE_FT)
         other_name = other_runway or (
             theirs.split("/")[0] if theirs else "")
         navdb = getattr(self, "navdb", None)
         ident = getattr(getattr(self, "field", None), "ident", "")
         if navdb is not None and ident and other_name:
-            try:
-                from ..lahso import converging_crossings, crossings
-
-                hits = (crossings(navdb, ident, own)
-                        + converging_crossings(navdb, ident, own))
-                if any(_runway_key(hit.runway) == _runway_key(other_name)
-                       for hit in hits):
-                    return True
-                # Both strips are known and neither crossing nor converging:
-                # they do not share wake on the pavement or climb-out.
-                if navdb.runways(ident):
-                    return False
-            except Exception:
-                pass
+            hits, known = self._runway_crossing_hits(own, converging=True)
+            if any(_runway_key(hit.runway) == theirs for hit in hits):
+                return True
+            # Both strips are known and neither crossing nor converging:
+            # they do not share wake on the pavement or climb-out.
+            if known:
+                return False
         return True
 
     def _wake_departure_wait_s(self, flight: Flight, now: float) -> float:
@@ -561,7 +555,8 @@ class GeometryMixin:
                   + RUNWAY_ROLL_S + self.DEPARTURE_MARGIN_S)
         strip = _runway_key(flight.runway or self.field.departure_runway)
         for other in self._approaching(flight):
-            if getattr(other, "user_stand_in", False)                     and self._user_lahso_protects(
+            if getattr(other, "user_stand_in", False) \
+                    and self._user_lahso_protects(
                         flight.runway or self.field.departure_runway):
                 # The user's readback is the second half of the LAHSO: this
                 # departure may roll while they land and stop short of it.

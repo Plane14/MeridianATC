@@ -453,7 +453,7 @@ def _frequencies(config: Config) -> Check:
 
 def _ai(config: Config) -> Check:
     from .llm.providers import build_provider
-    from .security.secrets import ai_secret_path, default_store, resolve_secret
+    from .security.secrets import ai_secret_path, resolve_secret
 
     _provider_env = {
         "openrouter": ("OPENROUTER_API_KEY",),
@@ -461,12 +461,12 @@ def _ai(config: Config) -> Check:
         "anthropic": ("ANTHROPIC_API_KEY",),
         "groq": ("GROQ_API_KEY",),
         "deepseek": ("DEEPSEEK_API_KEY",),
+        "custom": ("CUSTOM_AI_API_KEY",),
     }
     api_key = resolve_secret(
         config,
-        ai_secret_path(config.ai.provider),
+        ai_secret_path(config.ai.provider, config.ai.host),
         env=_provider_env.get((config.ai.provider or "").lower(), ()),
-        store=default_store(),
     ) or config.ai.api_key
     provider = build_provider(config.ai.provider, model=config.ai.model,
                               host=config.ai.host, api_key=api_key)

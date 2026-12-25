@@ -34,6 +34,8 @@ _AIRSHIP_TYPES = frozenset({"SHIP"})
 _BALLOON_TYPES = frozenset({"BALL"})
 _GYROPLANE_TYPES = frozenset({"M24"})
 _MANUAL_SPECIALTY_TYPES = frozenset({"ORNI"})
+_TILTROTOR_CODES = frozenset({"V22", "A609", "AW69"})
+_STOVL_CODES = frozenset({"HAR", "AV8B"})
 
 
 @dataclass(frozen=True)
@@ -44,7 +46,7 @@ class AircraftProfile:
     aircraft_class: str
     propulsion: str          # piston | turboprop | turboshaft | jet | electric | glider
     gear_kind: str           # tricycle | tailwheel | castoring | skid | wheeled_fixed | wheeled_retract | float | amphib
-    vtol_kind: str           # none | helicopter | tiltrotor | lift_cruise | stovl
+    vtol_kind: str           # none | helicopter | gyrodyne | tiltrotor | lift_cruise | stovl
     flight_mode: str         # fixed_wing | rotorcraft | powered_lift
     retractable_gear: bool = False
     # Free-castoring gear, including a castoring wheeled helicopter.
@@ -66,17 +68,18 @@ def _vtol_kind(code: str, title: str, ac_class: str, state=None) -> str:
         return "none"
     if code == "ROTO" or "rotodyne" in said:
         return "gyrodyne"
-    if code in ("V22", "A609") or "osprey" in said or "tiltrotor" in said or "aw609" in said:
+    if code in _TILTROTOR_CODES or "osprey" in said or "tiltrotor" in said or "aw609" in said:
         return "tiltrotor"
-    if code in ("HAR", "AV8B") or (code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)) or "harrier" in said:
+    if code in _STOVL_CODES or (code == "F35" and ("f35b" in said.replace(" ", "") or "stovl" in said)) or "harrier" in said:
         return "stovl"
     return "lift_cruise"
 
 
-def _propulsion(code: str, ac_class: str, state=None) -> str:
+def _propulsion(code: str, ac_class: str, state=None, title: str = "") -> str:
     if state is not None and bool(getattr(state, "is_electric", False)):
         return "electric"
-    title = (getattr(state, "title", "") or "").lower() if state is not None else ""
+    title = (title or (getattr(state, "title", "") or "") if state is not None
+             else title or "").lower()
     if code in _GLIDER_TYPES or any(
         k in title for k in ("ask 21", "ask21", "sailplane", "dg-1001", "dg1001", "ls8", "stemme", "s12g", "taurus")
     ):
@@ -173,7 +176,7 @@ def _gear_kind(code: str, title: str, ac_class: str, state=None) -> tuple[str, b
         if explicit is True or code in _RETRACT_HELI_TYPES:
             return "wheeled_retract", True
         if code in _WHEELED_HELI_TYPES or any(
-            w in title.lower() for w in ("chinook", "puma", "super puma", "skycrane", "merlin", "aw101", "s-61", "ch-53")
+            w in title_low for w in ("chinook", "puma", "super puma", "skycrane", "merlin", "aw101", "s-61", "ch-53")
         ):
             return "wheeled_fixed", False
         return "skid", False
@@ -204,7 +207,7 @@ def _gear_kind(code: str, title: str, ac_class: str, state=None) -> tuple[str, b
 def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
     """Resolve a complete capability profile from ICAO code, title, and live state."""
     if state is not None:
-        code = (icao or getattr(state, "type_code", "") or "").strip().upper()
+        code = ac.canonical_type(icao or getattr(state, "type_code", "") or "")
         name = title or getattr(state, "title", "") or ""
         raw_en = getattr(state, "engine_type", -1)
         en = -1 if raw_en is None else raw_en
@@ -217,7 +220,7 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
             airline=bool(getattr(state, "airline", "")),
         )
     else:
-        code = (icao or "").strip().upper()
+        code = ac.canonical_type(icao or "")
         name = title or ""
         classified = ac.classify(code, title=name)
 
@@ -243,7 +246,7 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
     else:
         flight_mode = "fixed_wing"
 
-    propulsion = _propulsion(code, ac_class, state)
+    propulsion = _propulsion(code, ac_class, state, name)
     gear_kind, retract = _gear_kind(code, name, ac_class, state)
     castoring = False
     if ac_class == ac.HELICOPTER and gear_kind.startswith("wheeled"):

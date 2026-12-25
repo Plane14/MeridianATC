@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 import requests
 
 from ..navdata.build import bearing_deg, haversine_nm
-from .metar import parse_metar
+from .metar import convective_weather, parse_metar
 
 log = logging.getLogger(__name__)
 
@@ -206,13 +206,14 @@ def metar_convective_cells(raw_reports, now: float | None = None) -> list[Hazard
         lat, lon = row.get("lat"), row.get("lon")
         if lat is None or lon is None:
             continue
+        try:
+            lat, lon = float(lat), float(lon)
+        except (TypeError, ValueError):
+            continue
         weather = parse_metar(raw)
         present = (weather.present or "").upper()
         body = raw.split(" RMK", 1)[0].upper()
-        text = f"{present} {body}"
-        explicit = weather.cb or bool(re.search(
-            r"(?:^|\s)[-+]?(?:VCTS|TS\w*|GR|SQ|FC)(?:\s|$)|\b(?:FEW|SCT|BKN|OVC|VV)\d{3}CB\b", text))
-        if not explicit:
+        if not convective_weather(weather):
             continue
         severe = bool(re.search(
             r"(?:^|\s)(?:\+TS\w*|[-+]?(?:GR|SQ|FC))(?:\s|$)", present or body))
@@ -237,6 +238,13 @@ def metar_convective_cells(raw_reports, now: float | None = None) -> list[Hazard
 
 def _rings_from_geometry(value) -> tuple[tuple[float, float], ...]:
     """Decode GeoJSON or compact AWC coordinate geometry to (lat, lon)."""
+    try:
+        return _decode_geometry(value)
+    except (TypeError, ValueError, KeyError, IndexError):
+        return ()
+
+
+def _decode_geometry(value) -> tuple[tuple[float, float], ...]:
     if isinstance(value, str):
         text = re.sub(r"^\s*SRID\s*=\s*\d+\s*;\s*", "", value.strip(), flags=re.I)
         if not text:
@@ -272,6 +280,33 @@ def _rings_from_geometry(value) -> tuple[tuple[float, float], ...]:
     return ()
 
 
+def _altitude_ft(value) -> float | None:
+    """A SIGMET altitude field in feet, accepting FL###, SFC and FT strings."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip().upper().replace(" ", "")
+        if not text:
+            return None
+        if text in ("SFC", "GND", "SURFACE"):
+            return 0.0
+        try:
+            if text.startswith("FL"):
+                val = float(text[2:]) * 100.0
+            elif text.endswith("FT"):
+                val = float(text[:-2])
+            else:
+                val = float(text)
+        except (TypeError, ValueError):
+            return None
+    else:
+        try:
+            val = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    return val if math.isfinite(val) and val >= 0.0 else None
+
+
 def sigmet_cells(rows, altitude_ft: float = 0.0,
                  now: float | None = None) -> list[HazardCell]:
     """Convective SIGMET polygons, filtered to the aircraft's altitude band."""
@@ -280,39 +315,28 @@ def sigmet_cells(rows, altitude_ft: float = 0.0,
     for row in rows or ():
         hazard = str(row.get("hazard", "")).upper()
         raw = str(row.get("rawAirSigmet") or row.get("rawSigmet") or "").upper()
-        if hazard not in ("CONV", "CONVECTIVE") and "CONVECTIVE" not in raw \
-                and " TS" not in raw:
+        convective = bool(re.search(r"\b(?:VCTS|TS[A-Z]{0,4})\b", raw))
+        if hazard not in ("CONV", "CONVECTIVE", "TS", "TSTM", "THUNDERSTORM") \
+                and "CONVECTIVE" not in raw and not convective:
             continue
         valid_from = row.get("validTimeFrom")
         valid_to = row.get("validTimeTo")
-        try:
-            if valid_from is not None \
-                    and now < float(valid_from) - 300.0:
+        if valid_from not in (None, ""):
+            stamp = _report_timestamp(valid_from)
+            if stamp and now < stamp - 300.0:
                 continue
-            if valid_to is not None \
-                    and now > float(valid_to) + 300.0:
+        if valid_to not in (None, ""):
+            stamp = _report_timestamp(valid_to)
+            if stamp and now > stamp + 300.0:
                 continue
-        except (TypeError, ValueError):
-            # A service timestamp shape Meridian does not know is not a reason
-            # to discard explicit convective geometry.
-            pass
-        def _alt_ft(raw_alt):
-            if raw_alt is None:
-                return None
-            try:
-                val = float(raw_alt)
-                return val if math.isfinite(val) else None
-            except (TypeError, ValueError):
-                return None
-
         raw_base = row.get("altitudeLow1")
         if raw_base is None:
             raw_base = row.get("base")
         raw_top = row.get("altitudeHi1")
         if raw_top is None:
             raw_top = row.get("top")
-        base_f = _alt_ft(raw_base)
-        top_f = _alt_ft(raw_top)
+        base_f = _altitude_ft(raw_base)
+        top_f = _altitude_ft(raw_top)
         if altitude_ft is not None and base_f is not None and top_f is not None \
                 and (altitude_ft < base_f - 3000.0
                      or altitude_ft > top_f + 3000.0):
@@ -344,7 +368,11 @@ def pirep_cells(rows, now: float | None = None) -> list[HazardCell]:
         lat, lon = row.get("lat"), row.get("lon")
         if lat is None or lon is None:
             continue
-        cells.append(HazardCell(float(lat), float(lon), 8.0, 0.8,
+        try:
+            latitude, longitude = float(lat), float(lon)
+        except (TypeError, ValueError):
+            continue
+        cells.append(HazardCell(latitude, longitude, 8.0, 0.8,
                                 "awc-pirep", "severe-weather PIREP", at=now))
     return cells
 
@@ -648,7 +676,11 @@ class EnrouteWeatherProvider:
             self._key = key
         thread = threading.Thread(target=self._fetch, args=(lat, lon, altitude_ft),
                                   name="MeridianATC-enroute-weather", daemon=True)
-        thread.start()
+        try:
+            thread.start()
+        except RuntimeError:
+            with self._lock:
+                self._busy = False
 
     def _get(self, product: str, params: dict):
         response = self.session.get(f"{AWC_BASE}/{product}", params=params,
@@ -667,36 +699,52 @@ class EnrouteWeatherProvider:
         half_lat, half_lon = 1.5, 1.5 / max(0.35, math.cos(math.radians(lat)))
         bbox = (f"{lat - half_lat:.3f},{lon - half_lon:.3f},"
                 f"{lat + half_lat:.3f},{lon + half_lon:.3f}")
-        cells = []
-        answered = False
+        fresh_metar = fresh_sigmet = fresh_pirep = None
         try:
             metars = self._get("metar", {"bbox": bbox, "format": "json", "hours": 2})
-            cells.extend(metar_convective_cells(metars))
-            answered = True
+            fresh_metar = metar_convective_cells(metars)
         except Exception:
             log.debug("enroute METAR fetch failed", exc_info=True)
         try:
             domestic = self._get("airsigmet", {"format": "json", "hazard": "conv"})
-            cells.extend(sigmet_cells(domestic, altitude_ft))
-            answered = True
+            sigmets = sigmet_cells(domestic, altitude_ft)
+            fresh_sigmet = sigmets
         except Exception:
             log.debug("domestic SIGMET fetch failed", exc_info=True)
         try:
             international = self._get("isigmet", {"format": "json"})
-            cells.extend(sigmet_cells(international, altitude_ft))
-            answered = True
+            sigmets = sigmet_cells(international, altitude_ft)
+            fresh_sigmet = (fresh_sigmet or []) + sigmets
         except Exception:
             log.debug("international SIGMET fetch failed", exc_info=True)
         try:
             pireps = self._get("pirep", {"bbox": bbox, "format": "json", "age": 3})
-            cells.extend(pirep_cells(pireps))
-            answered = True
+            fresh_pirep = pirep_cells(pireps)
         except Exception:
             log.debug("PIREP fetch failed", exc_info=True)
+        answered = any(item is not None
+                       for item in (fresh_metar, fresh_sigmet, fresh_pirep))
         with self._lock:
             # A dead service must not erase the last good evidence early;
-            # the normal timestamped expiry does that honestly.
+            # a partial failure likewise keeps the categories that did not
+            # answer instead of replacing them with "no hazards".
             if answered:
+                cells = []
+                for fresh in (fresh_metar, fresh_sigmet, fresh_pirep):
+                    if fresh is not None:
+                        cells.extend(fresh)
+                keep_old = (bool(self._cells)
+                            and time.time() - self._at <= self.EXPIRE_S)
+                if keep_old:
+                    if fresh_metar is None:
+                        cells.extend(c for c in self._cells
+                                     if c.source == "awc-metar")
+                    if fresh_sigmet is None:
+                        cells.extend(c for c in self._cells
+                                     if c.source == "awc-sigmet")
+                    if fresh_pirep is None:
+                        cells.extend(c for c in self._cells
+                                     if c.source == "awc-pirep")
                 self._cells = cells
                 self._at = time.time()
             self._busy = False

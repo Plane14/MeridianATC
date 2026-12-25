@@ -5,19 +5,63 @@ from __future__ import annotations
 import math
 
 
+def _valid_pressure_hpa(value) -> float | None:
+    """A plausible altimeter setting in hPa, or None for sentinel/zero data."""
+    try:
+        pressure = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(pressure) or not 800.0 <= pressure <= 1100.0:
+        return None
+    return pressure
+
+
+def isa_temperature_c(alt_ft: float) -> float:
+    """ISA temperature in Celsius at an altitude in feet (troposphere)."""
+    try:
+        alt = float(alt_ft)
+    except (TypeError, ValueError, OverflowError):
+        alt = 0.0
+    if not math.isfinite(alt):
+        alt = 0.0
+    return 15.0 - 0.0019812 * min(36089.0, max(0.0, alt))
+
+
 def pressure_altitude_ft(state) -> float:
     """Best-effort pressure altitude in feet (works at or below sea level)."""
     if state is None:
         return 0.0
-    pa = getattr(state, "pressure_altitude_ft", None)
-    if pa is not None and float(pa) != 0.0:
-        return float(pa)
-    alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
-    slp = float(getattr(state, "sea_level_pressure_hpa", 0.0) or 0.0)
-    if slp <= 0.0:
-        qnh = float(getattr(state, "kohlsman_hpa", 0.0) or 0.0)
-        slp = qnh if qnh > 800.0 else 1013.25
+    pa_raw = getattr(state, "pressure_altitude_ft", None)
+    try:
+        pa = float(pa_raw) if pa_raw is not None else 0.0
+    except (TypeError, ValueError, OverflowError):
+        pa = 0.0
+    if math.isfinite(pa) and pa != 0.0:
+        return pa
+    try:
+        alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+    except (TypeError, ValueError, OverflowError):
+        alt = 0.0
+    if not math.isfinite(alt):
+        alt = 0.0
+    slp = _valid_pressure_hpa(getattr(state, "sea_level_pressure_hpa", 0.0))
+    if slp is None:
+        slp = _valid_pressure_hpa(getattr(state, "kohlsman_hpa", 0.0))
+    if slp is None:
+        slp = 1013.25
     return alt + (1013.25 - slp) * 27.0
+
+
+def density_altitude_from(elev_ft: float, oat_c: float) -> float | None:
+    """Density altitude in feet from field elevation and outside air temp."""
+    try:
+        elev = float(elev_ft)
+        oat = float(oat_c)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not (math.isfinite(elev) and math.isfinite(oat)):
+        return None
+    return elev + 120.0 * (oat - isa_temperature_c(elev))
 
 
 def density_altitude_ft(state) -> float | None:
@@ -29,9 +73,16 @@ def density_altitude_ft(state) -> float | None:
         oat = getattr(state, "ambient_temp_c", None)
     if oat is None:
         return None
+    try:
+        oat = float(oat)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not math.isfinite(oat):
+        return None
     pa = pressure_altitude_ft(state)
-    isa_c = 15.0 - 0.0019812 * min(36089.0, max(0.0, pa))
-    return pa + 120.0 * (float(oat) - isa_c)
+    if not math.isfinite(pa):
+        return None
+    return pa + 120.0 * (oat - isa_temperature_c(pa))
 
 
 def _isa_temp_k(alt_ft: float, oat_c: float | None = None) -> float:
@@ -154,7 +205,9 @@ def valid_ifr_level(
 
 
 __all__ = [
+    "density_altitude_from",
     "density_altitude_ft",
+    "isa_temperature_c",
     "ias_to_mach",
     "ias_to_tas",
     "mach_crossover_ft",

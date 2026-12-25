@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     Any,
     Instruction,
@@ -108,10 +110,8 @@ class VfrHelpersMixin:
         airspace = p.airspace(self._airspace_class(airport, station))
         zone = getattr(airport, "spoken", "") or ""
         if hasattr(p, "pressure_value") and not getattr(p, "channels", ""):
-            try:
+            with contextlib.suppress(Exception):
                 p.channels = getattr(station, "ident", "") or ""
-            except Exception:
-                pass
         pressure = (p.pressure_value(weather)
                     if hasattr(p, "pressure_value")
                     else (weather.altimeter_inhg if p.region == "faa"

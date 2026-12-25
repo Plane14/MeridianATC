@@ -1,5 +1,5 @@
 {
   "_comment": "Rotorcraft type match only. Hand-written EC135 POH flows live in ec135-poh.json.",
   "source": "StormATC Eurocopter EC135 T1 checklist set",
-  "match": ["ec135", "ec135-t1", "eurocopter"]
+  "match": ["ec135", "ec135-t1", "eurocopter", "ec35"]
 }

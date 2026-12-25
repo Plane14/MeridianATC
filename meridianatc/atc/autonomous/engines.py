@@ -263,11 +263,23 @@ class EnginesMixin:
             return True
         heli = getattr(self, "_heli", None)
         stage = getattr(getattr(heli, "state", None), "stage", "")
-        if heli is not None and stage in ("hover", "departure"):
+        if heli is not None:
             started = float(getattr(self, "_rotor_takeoff_power_at", 0.0)
                             or 0.0)
+            # The takeoff clock starts at liftoff and runs through the
+            # departure and climb; it does not reset when the stage leaves
+            # departure for climb, or the helicopter would silently fall
+            # back to continuous limits inside its five-minute rating.
+            if started and stage in ("hover", "departure", "climb"):
+                if now - started < self._TAKEOFF_RATING_S:
+                    return True
+                self._rotor_takeoff_power_at = 0.0
+                return False
+            if stage not in ("hover", "departure"):
+                self._rotor_takeoff_power_at = 0.0
+                return False
             if started:
-                return now - started < self._TAKEOFF_RATING_S
+                return False
             # A grounded hover waiting for clearance has not used any of the
             # five-minute takeoff rating. The clock starts at weight-off /
             # liftoff, or once the lever is loaded off ground idle with
@@ -286,8 +298,6 @@ class EnginesMixin:
                 self._rotor_takeoff_power_at = now
                 return True
             return False
-        if heli is not None:
-            self._rotor_takeoff_power_at = 0.0
         return False
 
     def _current_engine_limit_cap(self, state) -> float:

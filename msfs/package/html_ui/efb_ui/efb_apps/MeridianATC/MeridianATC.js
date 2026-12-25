@@ -33,6 +33,7 @@
     var lastFeedKey = '';
     var lastPhaseKey = null;
     var stationsFor = '';
+    var stationsFreq = '';
     var stationsAt = 0;
     var lastState = {};
     var holding = false;
@@ -49,6 +50,17 @@
 
     function request(method, path, body, onOk, onFail) {
         var xhr = new XMLHttpRequest();
+        var settled = false;
+        function finishOk(parsed) {
+            if (settled) return;
+            settled = true;
+            if (onOk) onOk(parsed);
+        }
+        function finishFail(status) {
+            if (settled) return;
+            settled = true;
+            if (onFail) onFail(status);
+        }
         try {
             xhr.open(method, BASE + path + (method === 'GET' ? (path.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now() : ''), true);
             xhr.timeout = 3000;
@@ -60,16 +72,16 @@
                 if (xhr.status >= 200 && xhr.status < 300) {
                     var parsed = null;
                     try { parsed = JSON.parse(xhr.responseText); } catch (e) { }
-                    if (onOk) onOk(parsed);
-                } else if (onFail) {
-                    onFail(xhr.status);
+                    finishOk(parsed);
+                } else {
+                    finishFail(xhr.status);
                 }
             };
-            xhr.ontimeout = function () { if (onFail) onFail(0); };
-            xhr.onerror = function () { if (onFail) onFail(0); };
+            xhr.ontimeout = function () { finishFail(0); };
+            xhr.onerror = function () { finishFail(0); };
             xhr.send(method === 'POST' ? JSON.stringify(body || {}) : null);
         } catch (e) {
-            if (onFail) onFail(-1);
+            finishFail(-1);
         }
     }
 
@@ -225,9 +237,12 @@
 
     function refreshStations(ident, activeFreq) {
         var now = Date.now();
-        if (!ident || (ident === stationsFor && now - stationsAt < 10000)) return;
+        var freqKey = activeFreq ? String(activeFreq) : '';
+        if (!ident || (ident === stationsFor && freqKey === stationsFreq
+                && now - stationsAt < 10000)) return;
         stationsAt = now;
         stationsFor = ident;
+        stationsFreq = freqKey;
         request('GET', '/api/frequencies?ident=' + encodeURIComponent(ident), null, function (data) {
             var box = $('efb-stations');
             if (!box || !data || !data.stations) return;
@@ -371,14 +386,17 @@
         var input = $('efb-input');
         var send = $('efb-send');
         if (send && input) {
-            send.addEventListener('mousedown', function (ev) {
-                ev.preventDefault();
+            function sendTyped() {
                 var txt = (input.value || '').replace(/^\s+|\s+$/g, '');
                 if (!txt) return;
                 input.value = '';
                 request('POST', '/api/say', { text: txt }, tick, function () {
                     if (!input.value) input.value = txt;
                 });
+            }
+            send.addEventListener('mousedown', function (ev) {
+                ev.preventDefault();
+                sendTyped();
             });
             input.addEventListener('focus', function () {
                 focused = true;
@@ -389,12 +407,7 @@
                 var key = ev.key || ev.keyCode;
                 if (key === 'Enter' || key === 13) {
                     ev.preventDefault();
-                    var txt = (input.value || '').replace(/^\s+|\s+$/g, '');
-                    if (!txt) return;
-                    input.value = '';
-                    request('POST', '/api/say', { text: txt }, tick, function () {
-                        if (!input.value) input.value = txt;
-                    });
+                    sendTyped();
                 } else if (key === 'Escape' || key === 27) {
                     input.blur();
                 }
@@ -441,6 +454,8 @@
     function destroy() {
         releasePtt();
         releaseFocus();
+        stateInFlight = false;
+        feedInFlight = false;
         if (timer) {
             clearInterval(timer);
             timer = null;
@@ -448,21 +463,142 @@
     }
 
     // Native MSFS 2024 EFB host registration (html_ui/efb_ui/efb_apps/MeridianATC/).
-    if (typeof window !== 'undefined' && window.EFB_API
-            && typeof window.EFB_API.registerApp === 'function') {
-        window.EFB_API.registerApp({
-            id: APP_ID,
-            name: 'MeridianATC',
-            icon: '/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg',
-            mount: wire,
-            unmount: destroy
-        });
-    } else {
-        function boot() {
-            var root = $('efb-root') || document.body;
-            if (root) wire(root);
+    // The EFB container exposes window.EFB_API.use(AppClass) and window.msfssdk;
+    // use() throws until the container bus is ready, so retry with a bound.
+    var STYLE_ID = 'meridianatc-efb-css';
+    var APP_ICON = 'coui://html_ui/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg';
+
+    function getSdk() {
+        if (typeof window === 'undefined') return null;
+        return window.msfssdk || (typeof msfssdk !== 'undefined' ? msfssdk : null);
+    }
+
+    function injectStyle() {
+        if ($(STYLE_ID)) return;
+        var head = document.head || document.getElementsByTagName('head')[0];
+        if (!head) return;
+        var link = document.createElement('link');
+        link.id = STYLE_ID;
+        link.rel = 'stylesheet';
+        link.type = 'text/css';
+        link.href = 'coui://html_ui/efb_ui/efb_apps/MeridianATC/MeridianATC.css';
+        head.appendChild(link);
+    }
+
+    function createView(sdk) {
+        function View(props) {
+            var self = this;
+            if (typeof Reflect !== 'undefined' && Reflect.construct) {
+                try {
+                    self = Reflect.construct(sdk.DisplayComponent, [props || {}], View);
+                } catch (e) { }
+            }
+            if (!(self instanceof View)) self = this;
+            self.props = props || {};
+            self._rootRef = sdk.FSComponent.createRef();
+            return self;
         }
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-        else boot();
+        View.prototype = Object.create(sdk.DisplayComponent.prototype);
+        View.prototype.constructor = View;
+        View.prototype.render = function () {
+            var h = sdk.FSComponent.buildComponent;
+            return h('div', { class: 'efb-root', ref: this._rootRef });
+        };
+        View.prototype.onAfterRender = function () {
+            var root = this._rootRef.instance;
+            if (root) wire(root);
+        };
+        View.prototype.destroy = function () {
+            destroy();
+            if (sdk.DisplayComponent.prototype.destroy) {
+                sdk.DisplayComponent.prototype.destroy.call(this);
+            }
+        };
+        return View;
+    }
+
+    function registerNative() {
+        var sdk = getSdk();
+        if (!sdk || !sdk.Subject || !sdk.FSComponent || !sdk.DisplayComponent) return false;
+        if (typeof window === 'undefined' || !window.EFB_API
+                || typeof window.EFB_API.use !== 'function') return false;
+        var View = createView(sdk);
+        function MeridianEfbApp() {
+            this.available = sdk.Subject.create(true);
+            this.BootMode = 0;
+            this.SuspendMode = 0;
+            this._isReady = false;
+            this._favoriteIndex = -1;
+            this._unitsSettingsManager = undefined;
+            this.bus = null;
+        }
+        MeridianEfbApp.prototype = {
+            constructor: MeridianEfbApp,
+            get name() { return 'MeridianATC'; },
+            get internalName() { return APP_ID; },
+            get icon() { return APP_ICON; },
+            get isReady() { return this._isReady; },
+            get favoriteIndex() { return this._favoriteIndex; },
+            set favoriteIndex(value) { this._favoriteIndex = value; },
+            get compatibleAircraftModels() { return undefined; },
+            get unitsSettingsManager() { return this._unitsSettingsManager; },
+            getIsSearchable: function () { return true; },
+            getIsFavoritable: function () { return true; },
+            getVersion: function () { return '2.1.1'; },
+            install: function () { return Promise.resolve(); },
+            _install: function (props) {
+                this.bus = props && props.bus;
+                this._unitsSettingsManager = props
+                    && (props.unitsSettingManager || props.unitsSettingsManager);
+                this.notificationManager = props && props.notificationManager;
+                this.efbSettingsManager = props && props.efbSettingsManager;
+                this.options = props && props.options;
+                this._isReady = true;
+                try {
+                    if (window.Coherent && typeof window.Coherent.trigger === 'function') {
+                        window.Coherent.trigger('EFB_APP_INSTALLED', 'MeridianATC',
+                            APP_ID, '1.0.3', '2.1.1');
+                    }
+                } catch (e) { }
+                return this.install(props);
+            },
+            render: function () {
+                return sdk.FSComponent.buildComponent(View, { bus: this.bus });
+            },
+            onOpen: function () { },
+            onResume: function () { },
+            onPause: function () { },
+            onClose: function () { },
+            onUpdate: function () { },
+            routeGamepadInteractionEvent: function () { },
+            handlePageKeyAction: function () { },
+            destroy: function () { }
+        };
+        try {
+            injectStyle();
+            window.EFB_API.use(MeridianEfbApp);
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function registerWhenReady(attempt) {
+        if (registerNative()) return;
+        if (attempt < 150 && typeof window !== 'undefined') {
+            window.setTimeout(function () { registerWhenReady(attempt + 1); }, 100);
+        }
+    }
+
+    function bootFallback() {
+        var root = $('efb-root') || document.body;
+        if (root) wire(root);
+    }
+
+    if (typeof window !== 'undefined' && typeof document !== 'undefined' && $('efb-root')) {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootFallback);
+        else bootFallback();
+    } else if (typeof window !== 'undefined') {
+        registerWhenReady(1);
     }
 })();

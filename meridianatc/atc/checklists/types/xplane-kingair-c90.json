@@ -4,7 +4,8 @@
   "simulator": "xplane",
   "match": [
     "king air c90",
-    "c90b"
+    "c90b",
+    "be9l"
   ],
   "checklists": {
     "before_start": {
@@ -127,7 +128,7 @@
             "check"
           ],
           "check": {
-            "var": "condition_pct",
+            "var": "eng2_condition_pct",
             "op": "near",
             "value": 50,
             "tolerance": 15

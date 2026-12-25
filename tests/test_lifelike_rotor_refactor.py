@@ -19,7 +19,6 @@ from meridianatc.atc.autonomous_heli import (
     CYCLIC_LONG_SET,
     DEFAULT_HELI_PROFILE,
     ENGINE_STOP,
-    HELI_THROTTLE_SET,
     PEDAL_SET,
     HeliState,
     RotorcraftFlight,

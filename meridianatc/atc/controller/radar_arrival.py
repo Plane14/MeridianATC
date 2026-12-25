@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from ..approaches import VISUAL, UNABLE, cache_key, visual_allowed
-from ..session import clear_going_around, mark_going_around
+from ..approaches import UNABLE, cache_key
+from ..session import (
+    clear_going_around,
+    clear_landing_clearance,
+    mark_going_around,
+)
 from ._shared import (
     Any,
     Approach,
@@ -283,7 +287,7 @@ class RadarArrivalMixin:
         if session.visual:
             return self._back_into_the_circuit(session, station, weather, p,
                                                airport, told, reason)
-        session.cleared_landing = False
+        clear_landing_clearance(session)
         # A pilot's second report of the same missed approach -- typically
         # once to the controller they were with and again after a frequency
         # change -- is not a new episode. Resetting the climb witnesses and
@@ -299,6 +303,8 @@ class RadarArrivalMixin:
         if fresh_episode:
             session.advisories.difference_update({
                 "arrival:cleared_approach", "handoff:tower", "handoff:missed"})
+            # Any heading vector belonged to the approach just abandoned.
+            session.assigned_heading = None
             if self.realism.go_around_vectors:
                 # Re-vectored into the pattern from where it is (the IFR plan,
                 # Phase 5 (d)): the pattern it flew is over, and its speed with
@@ -355,7 +361,7 @@ class RadarArrivalMixin:
         French -- until the regional phrasebook gives each region its own
         (Phase 3 of the VFR plan).
         """
-        session.cleared_landing = False
+        clear_landing_clearance(session)
         session.cleared_option = False
         # Not the instrument go-around state: that holds the landing
         # clearance back until the aeroplane is re-established on an approach

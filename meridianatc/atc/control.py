@@ -141,6 +141,16 @@ class Pid:
                 or (external_high is not None
                     and not math.isfinite(external_high)):
             return previous
+        if isinstance(effort, bool) or not isinstance(effort, (int, float)) \
+                or not math.isfinite(effort):
+            return previous
+        if not (math.isfinite(t.kp) and math.isfinite(t.ki)
+                and math.isfinite(t.kd) and math.isfinite(t.deadband)
+                and not math.isnan(t.low) and not math.isnan(t.high)
+                and not math.isnan(t.slew)
+                and not math.isnan(t.integral_cap)
+                and (t.wrap is None or math.isfinite(t.wrap))):
+            return previous
         now = self._clock()
         if not math.isfinite(now):
             return previous

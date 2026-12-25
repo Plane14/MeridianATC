@@ -3,6 +3,7 @@ from __future__ import annotations
 from .. import fleet as fleets
 from ._shared import (
     FT_PER_HPA,
+    GLIDE_FT_PER_NM,
     LIFTOFF_AFTER_S,
     LINED_UP_DEG,
     LIVE_AHEAD_DEG,
@@ -22,7 +23,6 @@ from ._shared import (
     PUSHBACK_KT,
     ROLLING_KT,
     RUNWAY_LENGTH_NM,
-    RUNWAY_WIDTH_NM,
     SNAP_GROUND_NM,
     STAND_TURN_DEG_S,
     TAXIING_KT,
@@ -30,6 +30,8 @@ from ._shared import (
     Flight,
     ParkedObserved,
     UserAircraft,
+    _final_offset_nm,
+    _on_pavement,
     _squawk,
     by_icao,
     decision,
@@ -241,24 +243,15 @@ class LiveTrackerMixin:
     def _on_a_taxiway(self, lat: float, lon: float):
         """The nearest point of the nearest taxiway, within
         LIVE_TAXIWAY_M; None away from all of them."""
+        from ..surface import nearest_taxiway_edge
+
         layout = self.ground
         x, z = layout.to_xy(lat, lon)
-        best, found = LIVE_TAXIWAY_M, None
-        for a, others in layout.edges.items():
-            ax, az = layout.xy[a]
-            for b, _length, runway, _label in others:
-                if runway:
-                    continue
-                bx, bz = layout.xy[b]
-                dx, dz = bx - ax, bz - az
-                span = dx * dx + dz * dz
-                u = 0.0 if span <= 0 else max(0.0, min(
-                    1.0, ((x - ax) * dx + (z - az) * dz) / span))
-                px, pz = ax + u * dx, az + u * dz
-                distance = math.hypot(x - px, z - pz)
-                if distance < best:
-                    best, found = distance, (px, pz)
-        return layout.to_latlon(*found) if found is not None else None
+        found = nearest_taxiway_edge(layout, x, z, LIVE_TAXIWAY_M,
+                                     skip_zero_length=False)
+        if found is None:
+            return None
+        return layout.to_latlon(found[5], found[6])
 
     def _roll_in(self, one, now: float):
         """An arrival taxiing in at taxi speed within 150 m of a free stand
@@ -592,9 +585,7 @@ class LiveTrackerMixin:
             # Piston singles/twins and unpowered types are the GA default;
             # transport jets and turboprops are IFR unless a light type is
             # already excluded above.
-            if description[-1:] in ("P", "-"):
-                return False
-            return True
+            return description[-1:] not in ("P", "-")
         if not type_code:
             return bool(origin and destination
                         and origin != destination)
@@ -803,13 +794,12 @@ class LiveTrackerMixin:
             end = self._threshold(name)
             if end is None:
                 continue
-            along, across = offset_from_track(one.latitude, one.longitude,
-                                              end[0], end[1], end[2])
-            to_run = -along
-            if not 0.0 < to_run <= 14.0 or abs(across) > 1.2:
+            found = _final_offset_nm(
+                one.latitude, one.longitude, one.heading, end,
+                limit_nm=14.0, half_width_nm=1.2)
+            if found is None:
                 continue
-            if abs((one.heading - end[2] + 540.0) % 360.0 - 180.0) > 30.0:
-                continue
+            to_run, across = found
             # Lateral alignment alone is not a final. ADS-B transits cross
             # extended centrelines all the time, and at Bitburg several low
             # en-route aeroplanes were otherwise indistinguishable from a
@@ -819,7 +809,7 @@ class LiveTrackerMixin:
             # not sequenced as landing traffic.
             expected_ft = (float(getattr(self.field, "elevation_ft", 0.0)
                                  or 0.0)
-                           + 50.0 + to_run * 318.0)
+                           + 50.0 + to_run * GLIDE_FT_PER_NM)
             tolerance_ft = max(600.0, to_run * 150.0)
             if abs(float(getattr(one, "altitude_ft", 0.0) or 0.0)
                    - expected_ft) > tolerance_ft:
@@ -861,10 +851,7 @@ class LiveTrackerMixin:
             end = self._threshold(name)
             if end is None:
                 continue
-            along, across = offset_from_track(one.latitude, one.longitude,
-                                              end[0], end[1], end[2])
-            if not (abs(across) <= RUNWAY_WIDTH_NM
-                    and -0.15 <= along <= RUNWAY_LENGTH_NM):
+            if not _on_pavement(one.latitude, one.longitude, end):
                 continue
             apart = abs(((float(heading) - end[2]) + 180.0) % 360.0 - 180.0)
             if apart <= LINED_UP_DEG:
@@ -883,10 +870,7 @@ class LiveTrackerMixin:
             end = self._threshold(name)
             if end is None:
                 continue
-            along, across = offset_from_track(one.latitude, one.longitude,
-                                              end[0], end[1], end[2])
-            if (abs(across) <= RUNWAY_WIDTH_NM
-                    and -0.15 <= along <= RUNWAY_LENGTH_NM):
+            if _on_pavement(one.latitude, one.longitude, end):
                 return name
         return ""
 

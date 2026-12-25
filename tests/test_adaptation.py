@@ -232,6 +232,18 @@ def test_same_type_different_titles_learn_apart():
     assert for_aircraft("", "B738").trim("collective") == pytest.approx(0.7)
 
 
+def test_legacy_type_learning_seeds_each_title_without_sharing():
+    legacy = for_aircraft("", "A320")
+    legacy.learn_trim("collective", 0.9)
+    one = for_aircraft("Add-on A320 X", "A320")
+    two = for_aircraft("Add-on A320 Y", "A320")
+    assert one.trim("collective") == pytest.approx(0.9)
+    assert two.trim("collective") == pytest.approx(0.9)
+    one.learn_trim("collective", 0.2)
+    assert two.trim("collective") == pytest.approx(0.9)
+    assert legacy.trim("collective") == pytest.approx(0.9)
+
+
 def test_oscillation_verdict_beats_saturation():
     adapt = Adaptation()
     pid = AdaptivePid("throttle", adapt,

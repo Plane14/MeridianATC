@@ -16,7 +16,7 @@
       "items": [
         {
           "challenge": "Weather Briefing (METAR / TAF)",
-          "response": "forecast.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -32,7 +32,7 @@
         },
         {
           "challenge": "Fuel Required",
-          "response": "reserve.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -40,7 +40,7 @@
         },
         {
           "challenge": "Weight & Balance",
-          "response": "limits.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -48,7 +48,7 @@
         },
         {
           "challenge": "Pitot Tube Cover",
-          "response": "blockage.",
+          "response": "check",
           "accept": [
             "complete",
             "check",
@@ -59,7 +59,7 @@
         },
         {
           "challenge": "Parking Brake",
-          "response": "set.",
+          "response": "set",
           "check": {
             "var": "parking_brake",
             "op": "eq",
@@ -74,7 +74,7 @@
         },
         {
           "challenge": "Control Wheel Lock",
-          "response": "remove.",
+          "response": "check",
           "accept": [
             "complete",
             "check",
@@ -84,7 +84,7 @@
         },
         {
           "challenge": "MAGNETOS Switch",
-          "response": "off.",
+          "response": "off",
           "accept": [
             "set",
             "on",
@@ -99,7 +99,7 @@
         },
         {
           "challenge": "MASTER Switch",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "battery_master",
             "op": "eq",
@@ -114,7 +114,7 @@
         },
         {
           "challenge": "Fuel Quantity",
-          "response": "visually.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -122,7 +122,7 @@
         },
         {
           "challenge": "Control Surfaces",
-          "response": "movement.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -141,7 +141,7 @@
         },
         {
           "challenge": "Oil Level",
-          "response": "secure.",
+          "response": "secure",
           "accept": [
             "check"
           ],
@@ -149,7 +149,7 @@
         },
         {
           "challenge": "Propeller and Spinner",
-          "response": "security.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -157,7 +157,7 @@
         },
         {
           "challenge": "Tires",
-          "response": "condition.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -165,7 +165,7 @@
         },
         {
           "challenge": "Throttle",
-          "response": "inch.",
+          "response": "check",
           "accept": [
             "set",
             "on",
@@ -176,7 +176,7 @@
         },
         {
           "challenge": "Mixture",
-          "response": "rich.",
+          "response": "rich",
           "check": {
             "var": "mixture_pct",
             "op": "min",
@@ -192,14 +192,14 @@
         },
         {
           "challenge": "Propeller Area",
-          "response": "clear.",
+          "response": "clear",
           "accept": [
             "check"
           ]
         },
         {
           "challenge": "BEACON Light",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "beacon_light",
             "op": "eq",

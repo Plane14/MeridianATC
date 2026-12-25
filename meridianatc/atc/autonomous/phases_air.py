@@ -6,7 +6,6 @@ import math
 from ._shared import (
     AutonomousPhase,
     Phase,
-    _nws_fade,
     approach_flight,
     auto_nav,
     capabilities,
@@ -24,6 +23,81 @@ class PhasesAirMixin:
     # an excursion.
     RUNWAY_REJOIN_LOOKAHEAD_M = 35.0
     RUNWAY_REJOIN_KT = 4.0
+    _NO_REVERSER_TYPES = frozenset({
+        "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
+        "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
+        "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
+        "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
+    })
+
+    def _can_reverse_thrust(self, state) -> bool:
+        """Whether the type has thrust reversers and the model can use them."""
+        caps = capabilities(getattr(state, "source", ""))
+        if not caps.flight_axes:
+            return False
+        eng_type = int(getattr(state, "engine_type", -1)
+                       if getattr(state, "engine_type", None) is not None
+                       else -1)
+        tcode = str(getattr(state, "type_code", "") or "").upper()
+        if tcode in self._NO_REVERSER_TYPES:
+            return False
+        env = None
+        if hasattr(self, "_airframe_envelope"):
+            with contextlib.suppress(Exception):
+                env = self._airframe_envelope(state)
+        env_rev = (
+            getattr(env, "has_reversers", None)
+            if (env is not None and (tcode or eng_type >= 0)) else None
+        )
+        return (env_rev is not False
+                and (env_rev is True
+                     or eng_type in (1, 5)
+                     or (eng_type not in (0, 2, 3, 4)
+                         and float(getattr(self.performance, "cruise_kt", 0.0)
+                                   or 0.0) >= 250.0)))
+
+    def _manage_reverse_thrust(self, state, gs: float, caps, *,
+                               allow_adapter: bool = False) -> None:
+        """Deploy, hold and stow reverse thrust through the rollout stop.
+
+        The event is a toggle: the flag only moves when the send is
+        accepted, or a refused one leaves the flag and the buckets a
+        stroke apart for the rest of the roll.
+        """
+        if not self._can_reverse_thrust(state):
+            return
+        d = self.director
+        if allow_adapter:
+            adapter = real_adapter(d)
+            adapter_handled = False
+            if adapter is not None:
+                try:
+                    if gs > 60.0 and not self.state.reversers_out:
+                        res = adapter.on_rollout(state, reverse_on=True)
+                        if res is not None:
+                            self.state.reversers_out = bool(res)
+                            adapter_handled = True
+                    elif gs <= 60.0 and self.state.reversers_out:
+                        res = adapter.on_rollout(state, reverse_on=False)
+                        if res is not None:
+                            self.state.reversers_out = not bool(res)
+                            adapter_handled = True
+                except Exception:
+                    adapter_handled = False
+            if adapter_handled:
+                return
+        if gs > 60.0 and not self.state.reversers_out:
+            self.state.reversers_out = bool(
+                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+        elif gs <= 60.0 and self.state.reversers_out:
+            self.state.reversers_out = not bool(
+                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
+        # MSFS reverse toggle arms the buckets; throttle still needs reverse power.
+        if self.state.reversers_out and caps.reverse_needs_throttle:
+            d.throttle(0.75 if gs > 70.0 else 0.45)
+        elif not self.state.reversers_out and caps.reverse_needs_throttle:
+            d.throttle(0.0)
+            d.throttle_idle()
 
     def _lineup_alignment(self, state, course: float,
                           lookahead_m: float) -> tuple[dict, bool]:
@@ -1382,12 +1456,11 @@ class PhasesAirMixin:
                     target_pitch = min(target_pitch,
                                        5.0 if gs_att < 55.0 else 10.0)
             err_deg = target_pitch - pitch
-            if tail_att and err_deg < 0.0:
+            if tail_att and err_deg < 0.0 and pitch <= target_pitch + 4.0:
                 # Never push the nose down below the ground attitude
                 # during a normal tailwheel rotation; hold the back-stick
                 # until the tail is flying unless clearly over-pitched.
-                if pitch <= target_pitch + 4.0:
-                    err_deg = 0.0
+                err_deg = 0.0
             # Rotation is a rate-damped attitude manoeuvre: the live
             # Baron trace of the first instrumented rotation showed a
             # textbook pilot-induced oscillation -- the nose rising to
@@ -1554,46 +1627,8 @@ class PhasesAirMixin:
                     if steer_cmd is not None:
                         d.steering(steer_cmd)
                 caps = capabilities(getattr(state, "source", ""))
-                eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
-                tcode = str(getattr(state, "type_code", "") or "").upper()
-                no_reverser_types = frozenset({
-                    "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
-                    "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
-                    "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
-                    "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
-                })
-                env = None
-                if hasattr(self, "_airframe_envelope"):
-                    with contextlib.suppress(Exception):
-                        env = self._airframe_envelope(state)
-                env_rev = (
-                    getattr(env, "has_reversers", None)
-                    if (env is not None and (tcode or eng_type >= 0)) else None
-                )
-                can_reverse = (
-                    tcode not in no_reverser_types
-                    and env_rev is not False
-                    and (env_rev is True
-                         or eng_type in (1, 5)
-                         or (eng_type not in (0, 2, 3, 4)
-                             and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
-                )
-                if can_reverse and caps.flight_axes:
-                    # The event is a toggle: the flag only moves when the
-                    # send is accepted, or a refused one leaves the flag
-                    # and the buckets a stroke apart for the rest of the
-                    # roll.
-                    if gs > 60.0 and not self.state.reversers_out:
-                        self.state.reversers_out = bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
-                    elif gs <= 60.0 and self.state.reversers_out:
-                        self.state.reversers_out = not bool(
-                            d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
-                    if self.state.reversers_out and caps.reverse_needs_throttle:
-                        d.throttle(0.75 if gs > 70.0 else 0.45)
-                    elif not self.state.reversers_out and caps.reverse_needs_throttle:
-                        d.throttle(0.0)
-                        d.throttle_idle()
+                if self._can_reverse_thrust(state):
+                    self._manage_reverse_thrust(state, gs, caps)
                 # Maximum braking until the aeroplane is stopped on the
                 # runway; above sixty the reverse does the work, so the
                 # wheels are eased while it is in. "Maximum" is what the
@@ -1794,7 +1829,7 @@ class PhasesAirMixin:
             # Flaps come up no lower than the 400 ft AGL the books give
             # for the first configuration change -- speed alone is not
             # the gate, a low fast aeroplane is not ready either.
-            if state.flaps_index and ias > self._flap_up_kt() \
+            if self._flaps_out(state) and ias > self._flap_up_kt() \
                     and not shear and agl > 400.0:
                 self._set_flaps(state, 0.0)
             # Gear up after a positive rate, where the model has retractable gear.
@@ -1849,7 +1884,7 @@ class PhasesAirMixin:
         shear = (self.state.windshear_since
                  and now - self.state.windshear_since < 15.0)
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-        if state.flaps_index and ias > self._flap_up_kt() and not shear \
+        if self._flaps_out(state) and ias > self._flap_up_kt() and not shear \
                 and agl > 400.0:
             self._set_flaps(state, 0.0)
         adapter = real_adapter(self.director)
@@ -2002,7 +2037,7 @@ class PhasesAirMixin:
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         shear = (self.state.windshear_since
                  and now - self.state.windshear_since < 15.0)
-        if getattr(state, "flaps_index", 0) and ias > self._flap_up_kt() \
+        if self._flaps_out(state) and ias > self._flap_up_kt() \
                 and not shear:
             self._set_flaps(state, 0.0)
         sid = self._sid_nav(state)
@@ -2111,12 +2146,7 @@ class PhasesAirMixin:
             # descent's target is that level, so a controller keeping
             # the flight high only moves where it levels, not whether
             # the phase runs.
-            alt_now = float(getattr(state, "altitude_ft", 0.0) or 0.0)
-            planned_alt = float(getattr(self, "_tod_planned_alt_ft", 0.0) or 0.0)
-            if not self.state.tod_nm or (
-                    self.state.tod_nm > 0.0 and planned_alt > 0.0
-                    and abs(alt_now - planned_alt) > 500.0):
-                self._plan_tod(state)
+            self._ensure_tod(state)
             distance = self._distance_to_destination_nm(state)
             if distance is not None and self.state.tod_nm > 0.0 \
                     and distance <= self.state.tod_nm:
@@ -2175,7 +2205,7 @@ class PhasesAirMixin:
         shear = (self.state.windshear_since
                  and now - self.state.windshear_since < 15.0)
         if self.state.configured == "" \
-                and getattr(state, "flaps_index", 0) \
+                and self._flaps_out(state) \
                 and ias > self._flap_up_kt() and not shear \
                 and not (agl < first_agl
                          or (distance is not None and distance < 12.0)):
@@ -2431,6 +2461,7 @@ class PhasesAirMixin:
         # entering the approach again.
         self._clear_flare_sink()
         if not self.state.sub:
+            self._reset_terrain_tracking()
             self._goto_sub("intercept")
         sub = self.state.sub
 
@@ -2491,6 +2522,7 @@ class PhasesAirMixin:
         # named for the turn-on. The label is operational state, not a
         # display string.
         if self.state.sub == "intercept":
+            self._reset_terrain_tracking()
             self._goto_sub("final")
         if self.state.sub == "final":
             self._run_checklist_for_phase("before_landing")
@@ -2630,6 +2662,7 @@ class PhasesAirMixin:
                     d.aileron(0.0)
                     d.center_controls()
                 self._goto_sub("rollout")
+                self._reset_terrain_tracking()
                 return
             # Height above the runway is the flare's ruler, not height
             # above the scenery: at a field whose terrain falls away
@@ -2985,60 +3018,9 @@ class PhasesAirMixin:
                 # the strip walked down at the book's taxi speed.
                 d.parking_brake(False)
                 caps = capabilities(state.source)
-                eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
-                tcode = str(getattr(state, "type_code", "") or "").upper()
-                no_reverser_types = frozenset({
-                    "F14", "F4", "F18S", "F35", "SF50", "F22", "F104", "F106",
-                    "F15", "F16", "A10", "L39", "SR71", "SR72", "MIRA", "MRF1",
-                    "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
-                    "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
-                })
-                env = None
-                if hasattr(self, "_airframe_envelope"):
-                    with contextlib.suppress(Exception):
-                        env = self._airframe_envelope(state)
-                env_rev = (
-                    getattr(env, "has_reversers", None)
-                    if (env is not None and (tcode or eng_type >= 0)) else None
-                )
-                can_reverse = (
-                    tcode not in no_reverser_types
-                    and env_rev is not False
-                    and (env_rev is True
-                         or eng_type in (1, 5)
-                         or (eng_type not in (0, 2, 3, 4)
-                             and float(getattr(self.performance, "cruise_kt", 0.0) or 0.0) >= 250.0))
-                )
-                if can_reverse and caps.flight_axes:
-                    adapter = real_adapter(d)
-                    adapter_handled = False
-                    if adapter is not None:
-                        try:
-                            if gs > 60.0 and not self.state.reversers_out:
-                                res = adapter.on_rollout(state, reverse_on=True)
-                                if res is not None:
-                                    self.state.reversers_out = bool(res)
-                                    adapter_handled = True
-                            elif gs <= 60.0 and self.state.reversers_out:
-                                res = adapter.on_rollout(state, reverse_on=False)
-                                if res is not None:
-                                    self.state.reversers_out = not bool(res)
-                                    adapter_handled = True
-                        except Exception:
-                            adapter_handled = False
-                    if not adapter_handled:
-                        if gs > 60.0 and not self.state.reversers_out:
-                            self.state.reversers_out = bool(
-                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
-                        elif gs <= 60.0 and self.state.reversers_out:
-                            self.state.reversers_out = not bool(
-                                d.send(b"THROTTLE_REVERSE_THRUST_TOGGLE", 0))
-                        # MSFS reverse toggle arms the buckets; throttle still needs reverse power.
-                        if self.state.reversers_out and caps.reverse_needs_throttle:
-                            d.throttle(0.75 if gs > 70.0 else 0.45)
-                        elif not self.state.reversers_out and caps.reverse_needs_throttle:
-                            d.throttle(0.0)
-                            d.throttle_idle()
+                if self._can_reverse_thrust(state):
+                    self._manage_reverse_thrust(
+                        state, gs, caps, allow_adapter=True)
                 # Reverse does the work above sixty; the wheel brakes
                 # are eased while it is in and do the stopping as it
                 # comes out -- graduated with speed the way the

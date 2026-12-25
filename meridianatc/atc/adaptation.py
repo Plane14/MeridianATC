@@ -60,6 +60,7 @@ tuned defaults, exactly as it did before this existed.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import math
@@ -144,6 +145,15 @@ ERR_REF_BLEND_S = 0.5
 #: The most aircraft models kept: enough for a large fleet, bounded so a
 #: pilot who flies everything does not grow the file without limit.
 MAX_MODELS = 200
+
+#: A control store is a few kilobytes; a file beyond this is corrupt or
+#: foreign and is ignored rather than read into memory. Read one byte past
+#: the limit in ``_load_store`` so an oversized file is never slurped.
+MAX_STORE_BYTES = 2 * 1024 * 1024
+
+#: Cap on each section's entries when parsing a store or an entry, so a
+#: crafted file of millions of keys cannot turn into an unbounded dict.
+MAX_SECTION_ENTRIES = 1024
 
 #: Stored-learning format. Version three followed three measurement fixes:
 #: PID scales used to grow merely for sitting on a clamp even while the
@@ -283,7 +293,11 @@ def _numbers(raw) -> dict[str, float]:
     out: dict[str, float] = {}
     if not isinstance(raw, dict):
         return out
-    for key, value in raw.items():
+    for index, (key, value) in enumerate(raw.items()):
+        if index >= MAX_SECTION_ENTRIES:
+            log.warning("control adaptation section has too many entries; "
+                        "ignoring the rest")
+            break
         number = _number(value)
         if number is None:
             continue
@@ -447,7 +461,11 @@ class Adaptation:
         }
         signs = data.get("signs", {})
         if isinstance(signs, dict):
-            for key, value in signs.items():
+            for index, (key, value) in enumerate(signs.items()):
+                if index >= MAX_SECTION_ENTRIES:
+                    log.warning("control adaptation signs section has too "
+                                "many entries; ignoring the rest")
+                    break
                 votes = _integer(value)
                 if votes is not None:
                     found.signs[str(key)] = max(-5, min(5, votes))
@@ -559,7 +577,10 @@ class AdaptivePid(Pid):
                 or (measurement is not None
                     and not math.isfinite(measurement)) \
                 or (rate is not None and not math.isfinite(rate)) \
-                or (effort is not None and not math.isfinite(effort)) \
+                or (effort is not None
+                    and (isinstance(effort, bool)
+                         or not isinstance(effort, (int, float))
+                         or not math.isfinite(effort))) \
                 or (external_low is not None
                     and not math.isfinite(external_low)) \
                 or (external_high is not None
@@ -874,23 +895,49 @@ def _load_store() -> dict[str, Adaptation]:
         _STORE = {}
         _PRESERVED.clear()
         try:
-            raw = json.loads(_store_path().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            with open(_store_path(), "rb") as handle:
+                raw_bytes = handle.read(MAX_STORE_BYTES + 1)
+        except OSError:
+            return _STORE
+        if len(raw_bytes) > MAX_STORE_BYTES:
+            log.warning("control adaptation store exceeds %d bytes; ignoring it",
+                        MAX_STORE_BYTES)
+            return _STORE
+        try:
+            raw = json.loads(raw_bytes.decode("utf-8"))
+        except (ValueError, RecursionError, MemoryError):
+            log.warning("control adaptation store is unreadable; ignoring it",
+                        exc_info=True)
             return _STORE
         if isinstance(raw, dict):
+            limit = max(1, int(MAX_MODELS))
+            loaded = 0
             for raw_key, data in raw.items():
                 if not isinstance(data, dict):
                     continue
                 key = _normalise_key(raw_key)
                 if not key:
                     continue
+                if loaded >= limit:
+                    log.warning("control adaptation store has more than %d "
+                                "entries; ignoring the rest", limit)
+                    break
                 if _schema_version(data) > STORE_SCHEMA:
+                    try:
+                        json.dumps(data, allow_nan=False)
+                    except (TypeError, ValueError, RecursionError):
+                        log.warning(
+                            "control adaptation entry %r cannot be preserved; "
+                            "ignoring it", key)
+                        continue
                     log.warning(
                         "control adaptation entry %r has a newer schema; "
                         "preserving it without loading", key)
                     _PRESERVED[key] = data
+                    loaded += 1
                     continue
                 _STORE[key] = Adaptation.from_dict(data)
+                loaded += 1
         return _STORE
 
 
@@ -911,8 +958,8 @@ def for_aircraft(title: str, type_code: str,
     Keyed on the simulator title where there is one -- "PMDG 737-800"
     and "Asobo 737 Max" learn separately -- and on the ICAO type where
     there is not, so two liveries of one add-on share what is learned.
-    A legacy type-keyed entry is shared as the fallback for a titled
-    aircraft of the same type so earlier learning is not orphaned.
+    A legacy type-keyed entry seeds the titled aircraft's own entry so
+    earlier learning is inherited without two titled models sharing it.
     """
     if not enabled:
         return Adaptation(enabled=False)
@@ -926,17 +973,22 @@ def for_aircraft(title: str, type_code: str,
         if key in _PRESERVED:
             return Adaptation(enabled=False)
         found = store.get(key)
+        seed = None
         if found is None and title_key and type_key and type_key != key:
             if type_key in _PRESERVED:
                 return Adaptation(enabled=False)
-            found = store.get(type_key)
+            # Seed from the legacy type-keyed learning, but copy it: two
+            # titled models of the same type must learn apart from here on.
+            seed = store.get(type_key)
         if found is None:
             limit = max(1, int(MAX_MODELS))
             while len(store) >= limit:
                 victim = min(store.items(),
                              key=lambda item: item[1]._last_used)
                 store.pop(victim[0], None)
-            found = store[key] = Adaptation()
+            found = store[key] = (
+                Adaptation.from_dict(seed.as_dict())
+                if seed is not None else Adaptation())
         found._last_used = _next_use()
         return found
 
@@ -1013,10 +1065,8 @@ def save(force: bool = False) -> None:
             return
         finally:
             if tmp_name:
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(tmp_name)
-                except OSError:
-                    pass
         for adapt in store.values():
             adapt._touched = False
         _LAST_SAVE = now

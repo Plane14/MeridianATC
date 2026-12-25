@@ -2,7 +2,7 @@
   "_comment": "MSFS Robinson R66 Turbine single-engine helicopter checklists.",
   "source": "Robinson R66 Pilot Operating Handbook operating flows",
   "simulator": "msfs",
-  "match": ["r66", "robinson r66"],
+  "match": ["r66", "robinson r66", "r66 beta"],
   "checklists": {
     "before_start": {
       "title": { "en": "before start", "fr": "avant démarrage" },
@@ -22,16 +22,31 @@
           { "var": "generator_on", "op": "eq", "value": true },
           { "var": "avionics_master", "op": "eq", "value": true }
         ] },
-        { "challenge": "Throttle to 100 percent Nr", "response": "set, governor active", "accept": ["set", "check"], "check": { "var": "engines_running", "op": "eq", "value": true } }
+        { "challenge": "Throttle to 100 percent Nr", "response": "set, governor active", "accept": ["set", "check"], "check": [
+          { "var": "engines_running", "op": "eq", "value": true },
+          { "var": "rotor_governor_on", "op": "eq", "value": true }
+        ] }
       ]
     },
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
-        { "challenge": "Throttle", "response": "idle 2 minutes, cutoff", "accept": ["off", "set"] },
-        { "challenge": "Rotor brake", "response": "apply below 40 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Idle cool-down", "response": "idle 2 minutes, then fuel cutoff", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Rotor brake", "response": "apply after one minute", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    },
+    "emergency_engine": {
+      "title": "engine failure and autorotation",
+      "items": [
+        { "challenge": "Autorotation", "response": "lower collective immediately to maintain rotor RPM" },
+        { "challenge": "Airspeed", "response": "sixty-five knots" },
+        { "challenge": "Rotor RPM", "response": "eighty-eight to one hundred six percent, power off" },
+        { "challenge": "Landing site", "response": "select, maneuver into wind" },
+        { "challenge": "Relight", "response": "attempt as required if time permits" },
+        { "challenge": "Flare", "response": "at about forty feet, reduce rate of descent and speed" },
+        { "challenge": "Touchdown", "response": "level and cushion with collective" }
       ]
     }
   }

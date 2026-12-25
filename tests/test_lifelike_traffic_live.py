@@ -3,16 +3,11 @@ observed/live traffic phases, SimAircraft thread safety and renderer flags."""
 
 from __future__ import annotations
 
-import math
 import random
 import threading
-import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
-
-import pytest
-
 
 # ---------------------------------------------------------------------------
 # helpers

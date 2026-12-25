@@ -74,3 +74,32 @@ def test_structured_traceback_and_nested_fields_are_scrubbed():
     payload = json.loads(logs.JsonlFormatter().format(record))
     assert "synthetic-" not in json.dumps(payload)
     assert payload["fields"]["request"][0]["token_count"] == 12
+
+
+def test_radio_log_rotation_is_bounded(tmp_path):
+    path = tmp_path / "radio.jsonl"
+    radio = logs.RadioLog(path=path, max_bytes=220, backups=2)
+    for index in range(8):
+        radio.write("parse", what=f"message {index} " + "x" * 40)
+    main = path.read_text(encoding="utf-8")
+    first = path.with_name("radio.jsonl.1").read_text(encoding="utf-8")
+    second = path.with_name("radio.jsonl.2").read_text(encoding="utf-8")
+    assert "message 7" in main
+    assert "message 6" in first
+    assert "message 5" in second
+    assert not path.with_name("radio.jsonl.3").exists()
+    assert "message 4" not in main + first + second
+
+
+def test_redacting_filter_scrubs_an_exception_traceback():
+    from meridianatc.security.redact import RedactingFilter
+
+    try:
+        raise RuntimeError("Authorization: raw-exception-secret")
+    except RuntimeError:
+        record = logging.LogRecord(
+            "audit", logging.ERROR, "", 0, "failed", (), sys.exc_info())
+    assert RedactingFilter().filter(record)
+    rendered = logging.Formatter().format(record)
+    assert "raw-exception-secret" not in rendered
+    assert "[REDACTED]" in rendered

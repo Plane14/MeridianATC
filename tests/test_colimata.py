@@ -270,6 +270,29 @@ def test_start_engines_waits_for_twelve_percent_n2_before_hp():
     assert ("Colimata/CON_RP_ENG_sw_hp_eng_1_i", 1.0) not in d.sim.writes
 
 
+def test_start_engines_reads_engine_one_combustion_from_engines_running():
+    class State:
+        engines_running = True
+        eng_n2_pct = 0.0
+        eng2_n2_pct = 0.0
+        eng3_n2_pct = 0.0
+        eng4_n2_pct = 0.0
+        eng2_combustion = False
+        eng3_combustion = False
+        eng4_combustion = False
+
+    d = _Director()
+    assert colimata.start_engines(d, State())
+    writes = set(d.sim.writes)
+    # Engine one is already burning: it is not re-cranked, and its HP cock
+    # is open, while engine two is the next engine in the start order.
+    assert ("Colimata/CON_RP_ENG_sw_hp_eng_1_i", 1.0) in writes
+    assert ("Colimata/CON_EG_LL_sw_eng1_start_valve_i", 0.0) in writes
+    assert ("Colimata/CON_EG_LL_sw_eng1_start_valve_i", 2.0) not in writes
+    assert ("Colimata/CON_EG_LL_sw_eng2_start_valve_i", 2.0) in writes
+    assert ("Colimata/CON_RP_ENG_sw_hp_eng_2_i", 1.0) not in writes
+
+
 def test_start_engines_prefers_the_colimata_n2_percent_alias():
     # The stock fallback is ratio-like on this model (0.08 at 8%). The
     # plugin gauge alias is already a per-cent and is the authoritative
@@ -353,6 +376,34 @@ def test_exterior_lights_drive_the_extend_and_on_switches():
         assert (f"Colimata/CON_RF_LIGHTS_sw_taxi_turn_{n}_i", 1.0) in d.sim.writes
     assert ("Colimata/CON_RP_LIGHT_sw_acf_nav_i", 1.0) in d.sim.writes
     assert not colimata.exterior_light(d, "cabin", True)
+
+
+def test_transponder_mode_follows_the_simulator_enum():
+    d = _Director()
+    assert colimata.transponder(d, mode=5)
+    writes = dict(d.sim.writes)
+    # Ground mode: transponder on, but not asserting Mode C altitude.
+    assert writes["Colimata/CON_CC_TRANS_sw_on_stby_i"] == 1.0
+    assert writes["Colimata/CON_CC_TRANS_sw_alt_on_off_i"] == 0.0
+
+    d = _Director()
+    assert colimata.transponder(d, mode=1)
+    writes = dict(d.sim.writes)
+    assert writes["Colimata/CON_CC_TRANS_sw_on_stby_i"] == 0.0
+    assert writes["Colimata/CON_CC_TRANS_sw_alt_on_off_i"] == 0.0
+
+    d = _Director()
+    assert colimata.transponder(d, mode=4)
+    writes = dict(d.sim.writes)
+    assert writes["Colimata/CON_CC_TRANS_sw_on_stby_i"] == 1.0
+    assert writes["Colimata/CON_CC_TRANS_sw_alt_on_off_i"] == 1.0
+
+
+def test_exterior_light_names_are_case_insensitive():
+    d = _Director()
+    assert colimata.exterior_light(d, " Landing ", True)
+    assert ("Colimata/CON_RF_LIGHTS_sw_main_land_1_on_i", 1.0) in d.sim.writes
+    assert not colimata.exterior_light(d, " Wing ", True)
 
 
 def test_transponder_wipers_and_emergency_controls_are_explicit():

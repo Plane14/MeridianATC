@@ -4,7 +4,8 @@
   "simulator": "xplane",
   "match": [
     "r22",
-    "robinson r22"
+    "robinson r22",
+    "r22 beta"
   ],
   "checklists": {
     "preflight": {
@@ -419,6 +420,39 @@
             "op": "eq",
             "value": false
           }
+        }
+      ]
+    },
+    "emergency_engine": {
+      "title": "engine failure and autorotation",
+      "items": [
+        {
+          "challenge": "Autorotation",
+          "response": "lower collective immediately to maintain rotor RPM"
+        },
+        {
+          "challenge": "Airspeed",
+          "response": "sixty-five knots"
+        },
+        {
+          "challenge": "Rotor RPM",
+          "response": "ninety-seven to one hundred ten percent, green arc"
+        },
+        {
+          "challenge": "Landing site",
+          "response": "select, manoeuvre into wind"
+        },
+        {
+          "challenge": "Relight",
+          "response": "attempt as required if time permits"
+        },
+        {
+          "challenge": "Flare",
+          "response": "at about forty feet, reduce rate of descent and speed"
+        },
+        {
+          "challenge": "Touchdown",
+          "response": "level at about eight feet, cushion with collective"
         }
       ]
     }

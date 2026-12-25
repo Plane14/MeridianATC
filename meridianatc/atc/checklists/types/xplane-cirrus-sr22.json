@@ -61,7 +61,7 @@
             "op": "in",
             "value": [
               2,
-              18
+              3
             ]
           }
         },
@@ -113,7 +113,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_alternator_on",
+            "var": "alternator_on",
             "op": "eq",
             "value": true
           }

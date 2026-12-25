@@ -16,6 +16,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import replace
 
 from ..logs import decision
@@ -158,7 +159,7 @@ class DecisionGateway:
         stale = result.stale or result.state_version != state_version
         # Candidate expiry is deliberately conservative: no result may be
         # trusted forever, even where the caller forgets to version state.
-        if time.monotonic() - result.completed_at > 600.0:
+        if self._clock() - result.completed_at > 600.0:
             stale = True
         return replace(result, stale=stale) if stale != result.stale else result
 
@@ -180,7 +181,7 @@ class DecisionGateway:
                 source="shadow", baseline_id=request.baseline_id,
                 confidence=1.0, valid=True, reason="shadow pending",
                 latency_s=0.0, state_version=request.state_version,
-                cache_key=request.cache_key)
+                cache_key=request.cache_key, completed_at=self._clock())
         with self._lock:
             self._sync_inflight = {
                 running for running in self._sync_inflight if not running.done()}
@@ -199,11 +200,17 @@ class DecisionGateway:
         started = self._clock()
         try:
             return future.result(timeout=request.timeout_s)
-        except Exception:
+        except FutureTimeout:
             future.cancel()
             self._count(request.scope, "overtime")
             return self._fallback(
                 request, "fallback", "timeout",
+                latency=max(0.0, self._clock() - started))
+        except Exception as exc:
+            self._count(request.scope, "failed")
+            log.info("AI decision worker error (%s)", type(exc).__name__)
+            return self._fallback(
+                request, "fallback", "gateway error",
                 latency=max(0.0, self._clock() - started))
 
     # ------------------------------------------------------------------
@@ -286,19 +293,20 @@ class DecisionGateway:
                 source="shadow", baseline_id=request.baseline_id,
                 model_id=model_id, confidence=1.0, valid=True,
                 latency_s=latency, state_version=request.state_version,
-                cache_key=request.cache_key)
+                cache_key=request.cache_key, completed_at=self._clock())
         if model_id == NONE_ID:
             return DecisionResult(
                 scope=request.scope, selected_id=NONE_ID, source="none",
                 baseline_id=request.baseline_id, model_id=model_id,
                 confidence=1.0, valid=True, latency_s=latency,
                 state_version=request.state_version,
-                cache_key=request.cache_key)
+                cache_key=request.cache_key, completed_at=self._clock())
         return DecisionResult(
             scope=request.scope, selected_id=model_id, source="model",
             baseline_id=request.baseline_id, model_id=model_id,
             confidence=1.0, valid=True, latency_s=latency,
-            state_version=request.state_version, cache_key=request.cache_key)
+            state_version=request.state_version, cache_key=request.cache_key,
+            completed_at=self._clock())
 
     def _validate(self, request: DecisionRequest, option_id: str) -> str:
         if option_id == NONE_ID:
@@ -327,7 +335,7 @@ class DecisionGateway:
             source=source, baseline_id=request.baseline_id,
             model_id=model_id, confidence=0.0, valid=valid, reason=reason,
             latency_s=latency, state_version=request.state_version,
-            cache_key=request.cache_key)
+            cache_key=request.cache_key, completed_at=self._clock())
 
     # ------------------------------------------------------------------
     # bookkeeping

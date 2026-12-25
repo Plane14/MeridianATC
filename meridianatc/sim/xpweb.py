@@ -47,6 +47,28 @@ def _rows(payload):
     return payload if isinstance(payload, list) else []
 
 
+def negotiate_web_api(session, base: str, timeout: float) -> str | None:
+    """Return the highest Web API version ``base`` serves, or None.
+
+    v3 is the current shape; v2 adds commands (12.1.4/12.2-era); v1 is
+    12.1.1's original server, which predates the capabilities root and
+    answers 404 there. A non-404 refusal (e.g. 403 when the user selected
+    "Disable Incoming Traffic") makes the API unusable. Network errors
+    propagate so callers can apply their own backoff.
+    """
+    answer = session.get(f"{base}/api/capabilities", timeout=timeout)
+    if answer.status_code == 404:
+        return "v1"
+    if answer.status_code != 200:
+        return None
+    body = answer.json()
+    api_obj = body.get("api", {}) if isinstance(body, dict) else {}
+    versions = api_obj.get("versions", []) if isinstance(api_obj, dict) else []
+    if not isinstance(versions, list) or not versions:
+        return "v1"
+    return next((name for name in ("v3", "v2", "v1") if name in versions), None)
+
+
 @serialized_methods(
     "connect", "weather_radar_points", "read", "read_now", "dref",
     "value", "subscribe", "_dref", "_command", "set_com", "swap_com",
@@ -70,6 +92,10 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         super().__init__(*args, **kwargs)
         self.web_port = int(web_port)
         self._http = requests.Session()
+        self._http.headers.update({
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        })
         self._api = ""
         self._ws_url = ""
         self._api_version = ""
@@ -131,22 +157,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._last_packet = 0.0
         base = f"http://{self.host}:{self.web_port}"
         try:
-            answer = self._http.get(f"{base}/api/capabilities", timeout=self.timeout_s)
-            if answer.status_code == 200:
-                body = answer.json()
-                api_obj = body.get("api", {}) if isinstance(body, dict) else {}
-                versions = api_obj.get("versions", []) if isinstance(api_obj, dict) else []
-            elif answer.status_code == 404:
-                # 12.1.1's original v1 server predates the capabilities root.
-                versions = []
-            else:
-                return False
-            if not isinstance(versions, list):
-                versions = []
-            # v3 is the current shape. v2 is accepted for 12.1.4/12.2-era
-            # installs; v1 has no command resource, so controls degrade there.
-            version = next((name for name in ("v3", "v2", "v1")
-                            if name in versions), "v1" if not versions else None)
+            version = negotiate_web_api(self._http, base, self.timeout_s)
             if version is None:
                 return False
             self._api_version = version

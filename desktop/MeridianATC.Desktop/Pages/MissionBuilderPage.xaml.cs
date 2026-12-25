@@ -19,18 +19,20 @@ public partial class MissionBuilderPage : Page
         Legs.Items.Clear();
         if (s is { } st)
         {
-            Status.Text = st.TryGetProperty("running", out var r)
-                          && r.GetBoolean()
-                ? $"running — {Get(st, "last_route")}"
+            Status.Text = JsonFields.Bool(st, "running")
+                ? $"running — {JsonFields.Text(st, "last_route")}"
                 : "not running";
-            if (st.TryGetProperty("legs", out var legs)
+            if (st.ValueKind == JsonValueKind.Object
+                && st.TryGetProperty("legs", out var legs)
                 && legs.ValueKind == JsonValueKind.Array)
+            {
                 foreach (var leg in legs.EnumerateArray())
                     Legs.Items.Add(
-                        $"Leg {Get(leg, "number")}: "
-                        + $"{Get(leg, "departure")} → "
-                        + $"{Get(leg, "destination")} "
-                        + $"({Get(leg, "distance_nm")} NM)");
+                        $"Leg {JsonFields.Text(leg, "number")}: "
+                        + $"{JsonFields.Text(leg, "departure")} → "
+                        + $"{JsonFields.Text(leg, "destination")} "
+                        + $"({JsonFields.Text(leg, "distance_nm")} NM)");
+            }
         }
     }
 
@@ -46,14 +48,15 @@ public partial class MissionBuilderPage : Page
             reserve_factor = double.TryParse(Reserve.Text, out var rf)
                 ? rf : 1.2,
         });
-        Status.Text = r is { } res
-            && res.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                ? "mission started" : "refused — check the ranges";
+        Status.Text = r is { } res && JsonFields.Bool(res, "ok")
+            ? "mission started"
+            : (r is { } bad && JsonFields.Str(bad, "error") is { Length: > 0 } why
+                ? why : "refused — check the ranges");
     }
 
     private async void Next_Click(object s, RoutedEventArgs e)
     {
-        var r = await App.Engine.PostAsync("/api/mission",
+        await App.Engine.PostAsync("/api/mission",
             new { action = "next" });
         await RefreshAsync();
     }
@@ -63,12 +66,4 @@ public partial class MissionBuilderPage : Page
         await App.Engine.PostAsync("/api/mission", new { action = "stop" });
         await RefreshAsync();
     }
-
-    private static string Get(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) ? v.ValueKind switch
-        {
-            JsonValueKind.String => v.GetString() ?? "",
-            JsonValueKind.Number => v.ToString(),
-            _ => "",
-        } : "";
 }

@@ -240,8 +240,9 @@ Install an XPMP2-compatible package such as **Bluebell**, preserving its
 `xsb_aircraft.txt`, OBJ and texture hierarchy, under `Resources/CSL`. Respect
 the model authors' licences; model packages are not automatically downloaded.
 
-CSL roots are loaded in order: this plugin's `Resources/CSL`, then X-Plane's
-`Resources/plugins/LiveTraffic/Resources/CSL`, then
+CSL roots are loaded in order: this plugin's `Resources/CSL`, X-Plane's
+`Resources/CSL`, `Custom Data/CSL`, `Resources/plugins/Bluebell`,
+`Resources/plugins/LiveTraffic/Resources/CSL`,
 `Resources/plugins/xPilot/Resources/CSL`, then configured paths in INI order.
 Missing roots are skipped and canonical duplicate paths are loaded only once.
 XPMP2 performs matching and fallback; an aircraft with a usable fallback is

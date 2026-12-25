@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from .. import procedure_legs
 from ._shared import (
     Any,
@@ -542,10 +544,8 @@ class ClearanceMixin:
         session.altimeter_issued = weather is not None
 
         if hasattr(p, "pressure_value") and not getattr(p, "channels", ""):
-            try:
+            with contextlib.suppress(Exception):
                 p.channels = getattr(station, "ident", "") or ""
-            except Exception:
-                pass
         pressure = (0.0 if weather is None else
                     p.pressure_value(weather) if hasattr(p, "pressure_value")
                     else (weather.altimeter_inhg if p.region == "faa"

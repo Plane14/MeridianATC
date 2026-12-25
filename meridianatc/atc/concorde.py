@@ -18,12 +18,30 @@ from . import colimata
 
 log = logging.getLogger(__name__)
 
+_COLIMATA_MODEL = "colimata_concorde"
+_DCD_MODEL = "dcd_concorde"
+
+# Reheat envelope: takeoff and the transonic acceleration (Mach 0.9 to 1.7)
+# only; Concorde supercruises above Mach 1.7. The initial climb keeps it on
+# until safe height and 250 kt are behind the aeroplane.
+_REHEAT_CLIMB_BELOW_FT = 2500.0
+_REHEAT_CLIMB_BELOW_KT = 250.0
+_REHEAT_MACH_MIN = 0.9
+_REHEAT_MACH_MAX = 1.7
+_TAKEOFF_RATING_BELOW_FT = 2500.0
+
 
 def _write_lvar(director, name: str, value: float) -> bool:
     try:
         return bool(director.write("L:" + name, float(value)))
     except Exception:
         return False
+
+
+def _phase_name(flight) -> str:
+    """The active flight phase as its string word."""
+    phase = getattr(getattr(flight, "state", None), "phase", None)
+    return getattr(phase, "value", str(phase or ""))
 
 
 class ConcordeSystems:
@@ -43,9 +61,9 @@ class ConcordeSystems:
         if director is None:
             return
         model = getattr(director, "_model", "")
-        if model == "colimata_concorde":
+        if model == _COLIMATA_MODEL:
             self._colimata_reheat(flight, state)
-        elif model == "dcd_concorde":
+        elif model == _DCD_MODEL:
             self._dcd_reheat(flight, state)
             self._dcd_ratings(flight, state)
 
@@ -61,21 +79,21 @@ class ConcordeSystems:
         through Mach 1 and goes off by Mach 1.7; Concorde supercruises
         above that.
         """
-        phase = getattr(getattr(flight, "state", None), "phase", None)
-        name = getattr(phase, "value", str(phase or ""))
+        name = _phase_name(flight)
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         raw_agl = getattr(state, "altitude_agl_ft", None)
         agl = None if raw_agl is None else float(raw_agl)
         mach = float(getattr(state, "airspeed_mach", 0.0) or 0.0)
         if getattr(state, "on_ground", False):
             return name in {"line_up", "takeoff"}
-        transonic = 0.9 <= mach < 1.7
+        transonic = _REHEAT_MACH_MIN <= mach < _REHEAT_MACH_MAX
         if transonic and name in {"climb", "cruise"}:
             return True
         if name == "takeoff":
             return True
         if name == "climb":
-            return (agl is not None and agl < 2500.0) or (0.0 < ias < 250.0)
+            return ((agl is not None and agl < _REHEAT_CLIMB_BELOW_FT)
+                    or (0.0 < ias < _REHEAT_CLIMB_BELOW_KT))
         return False
 
     # -- Colimata ------------------------------------------------------------
@@ -97,7 +115,7 @@ class ConcordeSystems:
         if want == self._reheat_on:
             return
         ok = True
-        for engine in range(1, 5):
+        for engine in (1, 2, 3, 4):
             ok = _write_lvar(flight.director, f"ENG_CTRL{engine}",
                              1.0 if want else 0.0) and ok
         if ok:
@@ -109,17 +127,17 @@ class ConcordeSystems:
         ``ENG_FLIGHT_RATING_MODE`` true is takeoff rating; false is flight
         rating. ``ENG_CRUISE_RATING_SWITCH`` true is cruise, false climb.
         """
-        phase = getattr(getattr(flight, "state", None), "phase", None)
-        name = getattr(phase, "value", str(phase or ""))
+        name = _phase_name(flight)
         agl = getattr(state, "altitude_agl_ft", None)
         takeoff = name in {"line_up", "takeoff"} or (
-            name == "climb" and agl is not None and float(agl) < 2500.0)
+            name == "climb" and agl is not None
+            and float(agl) < _TAKEOFF_RATING_BELOW_FT)
         cruise = name == "cruise"
         want = (takeoff, cruise)
         if want == self._rating_mode:
             return
         ok = True
-        for engine in range(1, 5):
+        for engine in (1, 2, 3, 4):
             ok = _write_lvar(flight.director,
                              f"ENG_FLIGHT_RATING_MODE_{engine}",
                              1.0 if takeoff else 0.0) and ok

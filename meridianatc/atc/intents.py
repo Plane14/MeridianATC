@@ -709,10 +709,8 @@ def _taxiway_from_said(tail: str) -> str:
             number = tokens[1]
     else:
         phonetic = _ALPHABET_REVERSE.get(first)
-        if phonetic and len(phonetic) == 1:
-            letter = phonetic.upper()
-        else:
-            letter = first.upper()
+        letter = (phonetic.upper() if phonetic and len(phonetic) == 1
+                  else first.upper())
         if len(tokens) > 1 and tokens[1].isdigit():
             number = tokens[1]
     if not letter or letter in ("AND", "AT", "HOLD", "HOLDING", "SHORT", "OF"):

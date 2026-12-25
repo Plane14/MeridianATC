@@ -1,12 +1,11 @@
 from __future__ import annotations
 
 from ._shared import (
-    RUNWAY_LENGTH_NM,
     Flight,
+    _on_pavement,
     groundwork,
     log,
     math,
-    offset_from_track,
 )
 
 
@@ -351,14 +350,12 @@ class RunnerMixin:
         end = self._threshold(flight.runway or self.field.arrival_runway)
         if end is None:
             return False
-        along, across = offset_from_track(flight.latitude, flight.longitude,
-                                          end[0], end[1], end[2])
         # The runway surface, not the ninety-metre strip RUNWAY_WIDTH_NM
         # describes: with that, an aeroplane eighty metres off the
         # centreline counted as already on the runway, was let "off" it, and
         # drove across in front of a departure on its takeoff roll.
-        return abs(across) <= self.ON_RUNWAY_NM and \
-            -0.15 <= along <= RUNWAY_LENGTH_NM
+        return _on_pavement(flight.latitude, flight.longitude, end,
+                            half_width_nm=self.ON_RUNWAY_NM)
 
     def _vacate_the_runway(self, flight: Flight, now: float) -> bool:
         """Send ours off the runway the way it came, to a stand.
@@ -559,7 +556,7 @@ class RunnerMixin:
                 continue
             surface = surfaces.get(name)
             length_m = (surface[2] * self._M_PER_NM
-                        if surface else 2000.0)
+                        if surface else self.RUNWAY_LENGTH_M)
             for node in stretch[:4]:
                 try:
                     along, across = layout.runway_frame(

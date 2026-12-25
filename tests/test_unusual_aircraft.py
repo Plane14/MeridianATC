@@ -34,6 +34,13 @@ class TestUnusualTypes:
             speeds = vspeeds.table_speeds(code)
             assert speeds.vr > 0, code
 
+    def test_alias_type_codes_reach_the_canonical_speed_rows(self):
+        assert ac.canonical_type("B58") == "BE58"
+        assert ac.classify("B58").name == ac.PISTON_TWIN
+        assert ac.min_runway_ft("B58") == 2500
+        assert vspeeds.rotate_kt("B58") == 85.0
+        assert vspeeds.table_speeds("G2CA") == vspeeds.table_speeds("CBRI")
+
 
 def _water_runway(length_ft=4000):
     return SimpleNamespace(length_ft=length_ft, surface="WAT",
@@ -125,6 +132,13 @@ class TestPoweredLift:
         # F35 alone is ambiguous: the A and C are conventional aircraft, so
         # the shared ICAO code is not enough to plan a pad without the B title.
         assert not ac.airport_usable(pad, [], "F35")
+        # Any spelling of the STOVL B in the title is the same evidence.
+        assert ac.airport_usable(pad, [], "F35",
+                                 title="Lockheed F-35B Lightning II")
+        assert ac.airport_usable(pad, [], "F35",
+                                 title="Lockheed F_35B Lightning II")
+        assert not ac.airport_usable(pad, [], "F35",
+                                     title="Lockheed F-35A Lightning II")
 
     def test_powered_lift_runway_planning_is_short_but_not_zero(self):
         assert ac.min_runway_ft("V22") <= 1500

@@ -447,6 +447,21 @@ class CirclingMixin:
         self.state.tod_nm = max(0.0, agl / 318.0 + slow)
         self._tod_planned_alt_ft = float(state.altitude_ft or 0.0)
 
+    def _ensure_tod(self, state) -> None:
+        """Plan or refresh the top of descent when it is missing or stale.
+
+        The path is planned from the level the aeroplane is actually at,
+        so a step or a reassignment that moved the flight more than five
+        hundred feet makes the old figure stale; a missing or zero TOD
+        (no destination yet) is planned again on the next tick.
+        """
+        alt_now = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        planned_alt = float(getattr(self, "_tod_planned_alt_ft", 0.0) or 0.0)
+        if not self.state.tod_nm or (
+                self.state.tod_nm > 0.0 and planned_alt > 0.0
+                and abs(alt_now - planned_alt) > 500.0):
+            self._plan_tod(state)
+
     def _descent_floor(self, state) -> float:
         """The lowest level the descent may level at: pattern height."""
         elev = self._field_elevation(state)
@@ -702,6 +717,13 @@ class CirclingMixin:
             return -min(descend, 1000.0)
         return 0.0
 
+    def _reset_terrain_tracking(self) -> None:
+        self.state.terrain_last_ft = 0.0
+        self.state.terrain_last_at = 0.0
+        self.state.terrain_last_lat = 0.0
+        self.state.terrain_last_lon = 0.0
+        self.state.terrain_low_since = 0.0
+
     def _should_go_around(self, state) -> bool:
         """The criteria that send an approach around, conservatively."""
         # Wheels on the runway are the commitment: a go-around is an
@@ -773,7 +795,18 @@ class CirclingMixin:
                 distance = state.distance_to(self.state.runway_lat,
                                              self.state.runway_lon)
             radio = float(getattr(state, "radio_altitude_ft", 0.0) or 0.0)
+            if radio > 0.0 and agl > 0.0 \
+                    and abs(radio - agl) > max(50.0, 0.10 * agl):
+                radio = 0.0
             terrain = radio if radio > 0.0 else agl
+            field_elev = float(self._field_elevation(state) or 0.0)
+            altitude_ft = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+            terrain_above_field = (altitude_ft - terrain - field_elev
+                                   if altitude_ft > 0.0 and terrain > 0.0
+                                   else None)
+            terrain_can_threaten = (terrain_above_field > 50.0
+                                    if terrain_above_field is not None
+                                    else True)
             now = time.monotonic()
             closing = False
             closure_fpm = 0.0
@@ -815,7 +848,7 @@ class CirclingMixin:
                 # Keep one reference long enough for a usable horizontal
                 # gradient. Replacing it every tick measured only timer and
                 # quantisation noise, especially in a slow light aeroplane.
-                if not last_at or travelled_nm > 0.012 or now - last_at >= 5.0:
+                if not last_at or travelled_nm >= 0.08 or now - last_at >= 5.0:
                     self.state.terrain_last_ft = terrain
                     self.state.terrain_last_at = now
                     self.state.terrain_last_lat = state.latitude
@@ -830,7 +863,8 @@ class CirclingMixin:
             closure_fps = closure_fpm / 60.0 if closing else 0.0
             closure_seconds = (terrain / closure_fps
                                if closure_fps > 0.0 else float("inf"))
-            closure_risk = closing and closure_seconds < 25.0
+            closure_risk = closing and terrain_can_threaten \
+                and closure_seconds < 25.0
             risk = aligned and distance > 0.75                 and (hard_low or closure_risk)
             if risk:
                 since = float(getattr(self.state, "terrain_low_since", 0.0)
@@ -1235,6 +1269,7 @@ class CirclingMixin:
         self.state.circle_path = []
         self.state.circle_index = 0
         self.state.go_around_at = time.monotonic()
+        self._reset_terrain_tracking()
         # The flare's clock belongs to the approach being left behind:
         # keeping it would send the next pass around the moment it sank
         # below sixty feet.
@@ -1414,6 +1449,7 @@ class CirclingMixin:
                         "autonomous.go_around_committed")
                     self.state.go_arounds = max(
                         0, self.state.go_arounds - 1)
+                    self._reset_terrain_tracking()
                     self._transition(AutonomousPhase.LANDING)
                     self.state.touchdown_at = now
                     self._goto_sub("rollout")
@@ -1427,6 +1463,10 @@ class CirclingMixin:
                 and (getattr(state, "vertical_speed_fpm", 0.0) or 0.0) > 300.0):
             d.gear(False)
         elapsed = now - self.state.go_around_at
+        if self.state.missed_nav is not None \
+                and not getattr(state, "has_position", False) \
+                and elapsed > 30.0:
+            self.state.missed_nav = None
         # Initial: pitch and power; after positive rate, clean up. The
         # pull eases as the climb establishes, the way a pilot relaxes
         # the back pressure once the VSI agrees.
@@ -1540,6 +1580,13 @@ class CirclingMixin:
         # approach altitude. Only absent such an instruction does the
         # procedure's own altitude own the climb.
         target = assigned or (self.state.missed_alt_ft or 0.0)
+        if target <= 0.0:
+            airport = getattr(self.session, "destination", None) \
+                or getattr(self.session, "departure", None)
+            field_elev = float(getattr(airport, "elev_ft", 0.0) or 0.0) \
+                if airport is not None else 0.0
+            target = max((state.altitude_ft or 0.0) + 500.0,
+                         field_elev + 1000.0)
         # The circling missed's opening turn is toward the landing runway,
         # whatever the coded missed's own first leg asks: only back over
         # the runway environment does the published course take over.
@@ -1594,6 +1641,7 @@ class CirclingMixin:
         if lateral_done and (level or overshot):
             self.state.stabilized = False
             self.state.configured = ""
+            self._reset_terrain_tracking()
             # The missed is flown: the next approach's throttle is its
             # own, not held at climb power under the old missed height.
             self.state.missed_alt_ft = 0.0

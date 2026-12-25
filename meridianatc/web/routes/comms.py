@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     Engine,
     FastAPI,
@@ -12,10 +14,30 @@ from ._shared import (
 )
 
 
+def _radio_number(payload: dict) -> tuple[int | None, str | None]:
+    """The COM radio named in a payload, or the error to answer with."""
+    raw = (payload or {}).get("radio")
+    try:
+        radio = 1 if raw is None else int(raw)
+    except (TypeError, ValueError):
+        return None, "radio must be 1 or 2"
+    if radio not in (1, 2):
+        return None, "radio must be 1 or 2"
+    return radio, None
+
+
+def _refresh_com2(engine: Engine) -> str:
+    """Resolve COM2's station under the text lock the engine also takes."""
+    with engine._text_lock:
+        engine.station2 = engine._resolve_com2(engine.state)
+        engine._last_com2 = engine.state.com2_active or 0.0
+        return engine.station2.callsign if engine.station2 else ""
+
+
 def register(app: FastAPI, engine: Engine) -> None:
     """Register comms, tuning, CPDLC, and transcript endpoints."""
     @app.get("/api/transcript")
-    async def transcript(limit: int = 40) -> dict:
+    def transcript(limit: int = 40) -> dict:
         """What has been said on the radio, newest last.
 
         For the panel inside the simulator, which polls rather than holding a
@@ -32,7 +54,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         return {"transmissions": kept}
 
     @app.get("/api/history")
-    async def history(limit: int = 50, session: int = 0) -> dict:
+    def history(limit: int = 50, session: int = 0) -> dict:
         """Past flights and their transcripts, from the history database.
 
         Without ``session`` this is the session list, newest first; with it,
@@ -69,7 +91,12 @@ def register(app: FastAPI, engine: Engine) -> None:
     @app.post("/api/cpdlc")
     async def cpdlc_answer(payload: dict) -> dict:
         """The pilot's downlink: WILCO, UNABLE or ROGER on the open uplink."""
+        from ...atc.cpdlc import ANSWERS
+
         answer = str((payload or {}).get("answer") or "").strip().lower()
+        if answer not in ANSWERS:
+            return {"ok": False, "error": "answer must be wilco, unable, roger or standby",
+                    "cpdlc": engine.cpdlc_view()}
         ok = await asyncio.to_thread(engine.cpdlc_respond, answer)
         return {"ok": ok, "cpdlc": engine.cpdlc_view()}
 
@@ -115,14 +142,12 @@ def register(app: FastAPI, engine: Engine) -> None:
             mhz = float(payload.get("mhz"))
         except (TypeError, ValueError):
             return {"ok": False, "error": "bad frequency"}
+        if not math.isfinite(mhz):
+            return {"ok": False, "error": "bad frequency"}
         standby = bool(payload.get("standby"))
-        raw_radio = (payload or {}).get("radio")
-        try:
-            radio = 1 if raw_radio is None else int(raw_radio)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "radio must be 1 or 2"}
-        if radio not in (1, 2):
-            return {"ok": False, "error": "radio must be 1 or 2"}
+        radio, error = _radio_number(payload)
+        if radio is None:
+            return {"ok": False, "error": error}
 
         ok, why = await asyncio.to_thread(
             engine.set_radio, mhz, radio=radio, standby=standby)
@@ -141,26 +166,16 @@ def register(app: FastAPI, engine: Engine) -> None:
             # The listen-only radio resolves its station the same way, so the
             # panel can show who is on COM2 without asking. Under the text
             # lock: the engine's own COM2 bookkeeping writes the same pair.
-            def _retune_com2() -> str:
-                with engine._text_lock:
-                    engine.station2 = engine._resolve_com2(engine.state)
-                    engine._last_com2 = engine.state.com2_active or 0.0
-                    return engine.station2.callsign if engine.station2 else ""
-
-            station2 = await asyncio.to_thread(_retune_com2)
+            station2 = await asyncio.to_thread(_refresh_com2, engine)
             return {"ok": True, "station": station2, "in_simulator": in_sim}
         return {"ok": True, "station": "", "in_simulator": in_sim}
 
     @app.post("/api/swap")
     async def swap(payload: dict) -> dict:
         """Swap active and standby, in the aeroplane as well as here."""
-        raw_radio = (payload or {}).get("radio")
-        try:
-            radio = 1 if raw_radio is None else int(raw_radio)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "radio must be 1 or 2"}
-        if radio not in (1, 2):
-            return {"ok": False, "error": "radio must be 1 or 2"}
+        radio, error = _radio_number(payload)
+        if radio is None:
+            return {"ok": False, "error": error}
         ok, why = await asyncio.to_thread(engine.swap_radio, radio)
         if not ok:
             return {"ok": False, "error": why}
@@ -168,27 +183,15 @@ def register(app: FastAPI, engine: Engine) -> None:
             station = await asyncio.to_thread(
                 engine.tune, engine.state.com1_active)
             return {"ok": True, "station": station.callsign if station else ""}
-        if radio == 2:
-            def _refresh_com2() -> str:
-                with engine._text_lock:
-                    engine.station2 = engine._resolve_com2(engine.state)
-                    engine._last_com2 = engine.state.com2_active or 0.0
-                    return engine.station2.callsign if engine.station2 else ""
-
-            station2 = await asyncio.to_thread(_refresh_com2)
-            return {"ok": True, "station": station2}
-        return {"ok": True, "station": ""}
+        station2 = await asyncio.to_thread(_refresh_com2, engine)
+        return {"ok": True, "station": station2}
 
     @app.post("/api/talk_radio")
-    async def talk_radio(payload: dict) -> dict:
+    def talk_radio(payload: dict) -> dict:
         """The radio the next transmission goes out on: COM1 or COM2."""
-        raw_radio = (payload or {}).get("radio")
-        try:
-            radio = 1 if raw_radio is None else int(raw_radio)
-        except (TypeError, ValueError):
-            return {"ok": False, "error": "radio must be 1 or 2"}
-        if radio not in (1, 2):
-            return {"ok": False, "error": "radio must be 1 or 2"}
+        radio, error = _radio_number(payload)
+        if radio is None:
+            return {"ok": False, "error": error}
         engine._radio_talk = radio
         engine.emit("info", f"Transmitting on COM{radio}.",
                     key=f"log.com{radio}_tx")

@@ -1007,8 +1007,15 @@ class ArrivalWatch:
         if vec.too_high(leg, altitude, elevation, slow):
             leg = _height_recovery_vector(
                 final, state.latitude, state.longitude, heading, session, leg)
-            decision("vectors", airport=destination.ident, event="too high",
-                     altitude_ft=round(altitude), track_nm=round(leg.track_nm, 1))
+            # One row per recovery geometry, not one per simulator poll: the
+            # recovery holds the same leg and track for the whole turn and
+            # used to write the same decision every tick.
+            too_high_key = (leg.leg, round(float(leg.track_nm), 1))
+            if getattr(session, "_vectors_too_high_key", None) != too_high_key:
+                session._vectors_too_high_key = too_high_key
+                decision("vectors", airport=destination.ident,
+                         event="too high", altitude_ft=round(altitude),
+                         track_nm=round(leg.track_nm, 1))
             # Height is the problem to solve before the next turn matters.
             # Waiting for the same vector to repeat before stepping down is
             # circular exactly here: the recovery geometry changes the leg
@@ -1021,6 +1028,8 @@ class ArrivalWatch:
                                      leg, choice, weather, p, now)
             if step is not None:
                 return step
+        else:
+            session._vectors_too_high_key = None
 
         # A visual is cleared only with the field in sight: asked once, in
         # time, and the instrument approach carried by the intercept if the
@@ -1184,7 +1193,8 @@ class ArrivalWatch:
                  via=f"vectors, {leg.leg}", heading=heading,
                  field_in_sight=session.field_in_sight or None,
                  altitude_ft=int(hold))
-        values = {"heading": heading, "runway": runway}
+        values = {"heading": heading, "runway": runway,
+                  "approach": "VISUAL" if visual else flown.approach.name}
         required = {"heading", "runway"}
         if not visual and approach_runway and normalize_runway(
                 approach_runway) != normalize_runway(runway):
@@ -1797,7 +1807,7 @@ class ArrivalWatch:
         # to, and the pressure setting when one was given. Only the runway
         # was required, so a clearance carrying an altitude and a QNH could
         # be read back as "four right" and nothing else.
-        values = {"runway": runway}
+        values = {"runway": runway, "approach": approach}
         required = {"runway"}
         if kind == "approach_clearance" and approach_runway and normalize_runway(
                 approach_runway) != normalize_runway(runway):

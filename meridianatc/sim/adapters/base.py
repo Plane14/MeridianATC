@@ -23,6 +23,75 @@ class AircraftAdapter:
         """Reset any per-flight cached adapter toggle state."""
         self._sent.clear()
 
+    # -- source plumbing ---------------------------------------------------
+
+    @property
+    def _sim(self):
+        return getattr(self.director, "sim", None)
+
+    def _state(self):
+        """The simulator's current aircraft state, when it exposes one."""
+        return getattr(self._sim, "_state", None)
+
+    def _command(self, name: str) -> bool:
+        """Send one X-Plane command through the source, if it has one."""
+        sender = getattr(self._sim, "_command", None)
+        if not callable(sender):
+            return False
+        try:
+            return bool(sender(name))
+        except Exception:
+            return False
+
+    def _dref(self, path: str, value: float) -> bool:
+        """Write one X-Plane dataref through the source."""
+        writer = getattr(self._sim, "_dref", None)
+        if not callable(writer):
+            return False
+        try:
+            return bool(writer(path, float(value)))
+        except Exception:
+            return False
+
+    def _send(self, event: bytes, value: int = 0) -> bool:
+        """Send one simulator event through the director or the source."""
+        sender = getattr(self.director, "send", None)
+        if not callable(sender):
+            sender = getattr(self._sim, "_send", None)
+        if not callable(sender):
+            return False
+        try:
+            return bool(sender(event, value))
+        except Exception:
+            return False
+
+    def _write(self, name: str, value: float) -> bool:
+        """Write one simulator variable (L:, H: or stock name)."""
+        writer = getattr(self.director, "write", None)
+        if not callable(writer):
+            return False
+        try:
+            return bool(writer(name, float(value)))
+        except Exception:
+            return False
+
+    def _lvar(self, name: str, value: float) -> bool:
+        """Write one MSFS local variable."""
+        return self._write("L:" + name, value)
+
+    def _alias(self, attr: str):
+        """Read an add-on's subscribed alias from the director or source."""
+        getter = getattr(self.director, "_xp_alias", None)
+        if callable(getter):
+            try:
+                return getter(attr)
+            except Exception:
+                return None
+        values = getattr(self._sim, "_values", None)
+        if isinstance(values, dict):
+            return values.get("alias:" + attr)
+        return None
+
     def write_system(self, variable: str, value: float) -> bool | None:
         return None
 

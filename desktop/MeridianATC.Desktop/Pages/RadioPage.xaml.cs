@@ -27,12 +27,10 @@ public partial class RadioPage : Page
         {
             foreach (var st in list.EnumerateArray())
             {
-                var callsign = st.TryGetProperty("callsign", out var c)
-                    ? c.GetString() : "?";
-                var mhz = st.TryGetProperty("mhz", out var m)
-                    ? m.GetDouble() : 0.0;
-                var dist = st.TryGetProperty("distance_nm", out var dn)
-                    ? dn.GetDouble() : 0.0;
+                var callsign = JsonFields.Text(st, "callsign");
+                if (callsign.Length == 0) callsign = "?";
+                var mhz = JsonFields.Number(st, "mhz");
+                var dist = JsonFields.Number(st, "distance_nm");
                 var label = $"{callsign}  {mhz:0.000}  ({dist:F0} NM)";
                 _stations.Add((label, mhz));
                 Stations.Items.Add(label);
@@ -54,21 +52,41 @@ public partial class RadioPage : Page
         }
         var r = await App.Engine.PostAsync("/api/tune",
             new { mhz, standby });
-        TuneResult.Text = r is { } res
-            && res.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                ? $"tuned {mhz:0.000}" +
-                  (res.TryGetProperty("station", out var st)
-                      && st.GetString() is { Length: > 0 } name
-                      ? $" — {name}" : "")
-                : "tune refused";
+        if (r is not { } res)
+        {
+            TuneResult.Text = "engine unreachable";
+            return;
+        }
+        if (!JsonFields.Bool(res, "ok"))
+        {
+            var why = JsonFields.Str(res, "error");
+            TuneResult.Text = why.Length > 0 ? why : "tune refused";
+            return;
+        }
+        var station = JsonFields.Str(res, "station");
+        TuneResult.Text = $"tuned {mhz:0.000}"
+            + (station.Length > 0 ? $" — {station}" : "");
     }
 
     private async void Swap_Click(object s, RoutedEventArgs e)
-        => await App.Engine.PostAsync("/api/swap", new { radio = 1 });
+    {
+        var r = await App.Engine.PostAsync("/api/swap", new { radio = 1 });
+        TuneResult.Text = r is { } res && JsonFields.Bool(res, "ok")
+            ? "radios swapped"
+            : "swap refused";
+    }
 
     private async void Squawk_Click(object s, RoutedEventArgs e)
-        => await App.Engine.PostAsync("/api/squawk",
-            new { code = SquawkBox.Text.Trim() });
+    {
+        var code = SquawkBox.Text.Trim();
+        var r = await App.Engine.PostAsync("/api/squawk", new { code });
+        if (r is { } res && JsonFields.Bool(res, "ok"))
+            TuneResult.Text = $"squawk {code}";
+        else if (r is { } bad && JsonFields.Str(bad, "error") is { Length: > 0 } why)
+            TuneResult.Text = why;
+        else
+            TuneResult.Text = "squawk refused";
+    }
 
     private async void Stations_DoubleClick(object s, MouseButtonEventArgs e)
     {

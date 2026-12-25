@@ -25,17 +25,15 @@ public partial class DiagnosticsPage : Page
             && checks.ValueKind == JsonValueKind.Array)
             foreach (var c in checks.EnumerateArray())
             {
-                var name = c.TryGetProperty("name", out var n)
-                    ? n.GetString() : "?";
+                var name = JsonFields.Str(c, "name");
+                if (name.Length == 0) name = "?";
                 // The report's verdict is a status word, not a boolean.
-                var status = c.TryGetProperty("status", out var st)
-                    ? st.GetString() : "?";
-                var detail = c.TryGetProperty("detail", out var dt)
-                    ? dt.GetString() : "";
-                var fix = c.TryGetProperty("fix", out var f)
-                    ? f.GetString() : "";
+                var status = JsonFields.Str(c, "status");
+                if (status.Length == 0) status = "?";
+                var detail = JsonFields.Str(c, "detail");
+                var fix = JsonFields.Str(c, "fix");
                 DoctorList.Items.Add(
-                    $"{status?.ToUpperInvariant()}  {name}  {detail}"
+                    $"{status.ToUpperInvariant()}  {name}  {detail}"
                     + (string.IsNullOrEmpty(fix) ? "" : $"  — {fix}"));
             }
         else
@@ -51,7 +49,8 @@ public partial class DiagnosticsPage : Page
             if (data.TryGetProperty("keyterms", out var k)
                 && k.ValueKind == JsonValueKind.Array)
                 foreach (var term in k.EnumerateArray())
-                    TrainerList.Items.Add($"keyterm: {term.GetString()}");
+                    TrainerList.Items.Add(
+                        $"keyterm: {(term.ValueKind == JsonValueKind.String ? term.GetString() : term.ToString())}");
             if (data.TryGetProperty("corrections", out var c)
                 && c.ValueKind == JsonValueKind.Object)
                 foreach (var pair in c.EnumerateObject())

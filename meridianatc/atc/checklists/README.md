@@ -27,7 +27,12 @@ variable the item is checked against it; where it does not -- most
 helicopter systems -- the answer is taken on trust, and the item's
 `note` says so. The rotorcraft variables are listed at the bottom.
 
-`types/` also carries files matched on add-on titles. Some hold a
+The rotorcraft flows also cover shutdown cool-down with the rotor brake at
+low rotor speed, governor and clutch checks, autorotation and a
+`confined_area` procedure.
+
+`types/` also carries files matched on add-on titles and on type codes
+(including their aliases). Some hold a
 type-specific preflight card; some hold `no_check` entries for variables a
 study-level add-on does not publish truthfully. Cards converted from
 StormATC are limited to their pre-start portion: their source flattened
@@ -42,11 +47,12 @@ engines), then from the type's ICAO designator; `logs crew` says which.
 - `C172.json` (the ICAO type designator) for one aeroplane, or
 - `piston_single.json` for every aeroplane of that class.
 
-What wins, from the bottom up: the file here, your class file, your type
-file. A file replaces each checklist it names **as a whole** and leaves the
-others alone, so your `C172.json` can hold just `before_takeoff` and the
-other checklists still come from the class. Set a checklist to `null` to
-remove it.
+What wins, from the bottom up: the class file here, any matching add-on
+type file from `types/`, your class file, your type file. A file replaces
+each checklist it names **as a whole** and leaves the others alone, so your
+`C172.json` can hold just `before_takeoff` and the other checklists still
+come from the class. Set a checklist to `null` to remove it. Type designator
+aliases (B58/BE58, G2CA/CBRI) are matched canonically.
 
 A file is read again as soon as you save it: no restart. A mistake in it is
 reported in `logs crew` (a `checklist_file` line) and never stops the
@@ -101,7 +107,8 @@ program. An item with a bad check keeps its words and loses only the check.
 The checklist names the first officer knows: `preflight`, `before_start`, `after_start`,
 `taxi`, `before_takeoff` (the run-up, for a piston), `after_takeoff`,
 `cruise`, `descent`, `approach`, `before_landing`, `after_landing`,
-`shutdown`. You may add others; you start them by name.
+`shutdown`. The helicopter book also carries `confined_area`. You may add
+others; you start them by name.
 
 ### An item
 
@@ -125,7 +132,7 @@ entry is read in English.
 | `var` | name | A variable the program reads off the simulator (below). |
 | `op` | `eq`, `ne`, `in`, `min`, `max`, `near` | Equal, not equal, one of a list, at least, at most, within `tolerance`. Default `eq`. |
 | `value` | number, text, `true`/`false`, a list, or a reference | What the variable should be. Default `true`. |
-| `tolerance` | number | For `near`. |
+| `tolerance` | number | Margin for `near`, `min` and `max` (`min` allows value − tolerance, `max` allows value + tolerance). |
 
 A `value` can name what the controller gave you, or what you just said:
 `$qnh`, `$squawk`, `$altitude`, `$heading`, `$frequency`, `$runway`, `$said`.
@@ -145,7 +152,7 @@ The variables are the fields of the program's aircraft state
 | `avionics_master`, `battery_master`, `seatbelt_sign`, `engines_running` | on or off |
 | `com1_active`, `com1_standby`, `com2_active`, `com2_standby` | megahertz |
 | `collective_position`, `tail_rotor_pedal_position` | the levers, per cent |
-| `rotor_rpm_pct`, `rotor_gov_target_pct` | main rotor per cent of rated RPM; the governor's target |
+| `rotor_rpm_pct`, `rotor_gov_target_pct`, `rotor_governor_on` | main rotor per cent of rated RPM; the governor's target and whether the governor is active |
 | `num_main_rotors`, `rotor_clutch_active`, `rotor_brake_active`, `rotor_brake_handle_pos`, `rotor_brake_available` | the rotor installation and its brake and clutch |
 | `magneto_pos`, `eng2_magneto_pos`…`eng16_magneto_pos` | the piston ignition key per engine: 0 off, 1 left, 2 right, 3 both, 4 start (the two switch booleans `magneto1_left`…`magneto16_right` are its parts) |
 | `ignition_on`, `eng2_ignition_on`…`eng16_ignition_on`, `starter_active` | the turbine ignition switches; the starter cranking |

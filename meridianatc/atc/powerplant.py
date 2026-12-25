@@ -25,7 +25,7 @@ Sources used (the limit pages of each):
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
@@ -108,6 +108,25 @@ class IceKit:
 # where a type's own manual was not found, the figures are the kin engine's
 # or the light-turbine pattern and marked unverified.
 # ---------------------------------------------------------------------------
+
+_HELI_HEAVY_TWIN = EngineLimits(
+    tq_takeoff_pct=100.0, tq_cont_pct=90.0, ng_max_pct=103.0,
+    itt_takeoff_c=900.0, itt_max_c=850.0,
+    nr_min_pct=95.0, nr_max_pct=104.0,
+    nr_auto_min_pct=80.0, nr_auto_max_pct=110.0, unverified=True)
+
+_HELI_HEAVY_LIFT = EngineLimits(
+    tq_takeoff_pct=100.0, tq_cont_pct=90.0, ng_max_pct=104.0,
+    itt_takeoff_c=850.0, itt_max_c=810.0,
+    nr_min_pct=95.0, nr_max_pct=104.0,
+    nr_auto_min_pct=85.0, nr_auto_max_pct=108.0, unverified=True)
+
+
+def _with_source(template: EngineLimits, source: str,
+                 **overrides) -> EngineLimits:
+    """A type entry sharing a family's limits, named by its own source."""
+    return replace(template, source=source, **overrides)
+
 
 _HELI_LIMITS: dict[str, EngineLimits] = {
     # Robinson R22 Beta II (Lycoming O-320/O-360, carburetted): power-on
@@ -192,7 +211,7 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
     # TOT 820/854/930; rotor power-on 95-104%, off 80/85-106%.
     "EC35": EngineLimits(tq_takeoff_pct=75.0, tq_cont_pct=69.0,
                          ng_max_pct=102.4, itt_takeoff_c=854.0,
-                         itt_max_c=820.0,
+                         itt_max_c=820.0, itt_start_c=930.0,
                          nr_min_pct=95.0, nr_max_pct=104.0,
                          nr_auto_min_pct=80.0, nr_auto_max_pct=106.0,
                          source="EASA TCDS R.009 (EC135 T2)"),
@@ -220,12 +239,7 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
                          nr_auto_min_pct=92.0, nr_auto_max_pct=109.8,
                          source="UK TCDS E.00148 (Arrano) + ANAC H160 report"),
     # AS332 Super Puma (Makila 1A1): not extracted; heavy-twin pattern.
-    "AS32": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=900.0,
-                         itt_max_c=850.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
-                         source="pattern (heavy twin)", unverified=True),
+    "AS32": _with_source(_HELI_HEAVY_TWIN, "pattern (heavy twin)"),
     # Sikorsky S-76 (Arriel 2S2): engine torque 120% takeoff and max
     # continuous on the engine limit; the transmission limit is 100% --
     # the gauge the FO reads is the transmission's. N1 100% TOP/MCP,
@@ -241,7 +255,7 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
     # figures are the closest published kin.
     "A109": EngineLimits(tq_takeoff_pct=75.0, tq_cont_pct=69.0,
                          ng_max_pct=102.4, itt_takeoff_c=854.0,
-                         itt_max_c=820.0,
+                         itt_max_c=820.0, itt_start_c=930.0,
                          nr_min_pct=95.0, nr_max_pct=104.0,
                          nr_auto_min_pct=80.0, nr_auto_max_pct=106.0,
                          source="kin: PW206 limits (EC135 TCDS)",
@@ -287,93 +301,49 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
                          nr_min_pct=95.0, nr_max_pct=104.0,
                          nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
                          source="kin: 250-C20F twin limits (AS355)", unverified=True),
-    "EC25": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=900.0,
-                         itt_max_c=850.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
-                         source="pattern (H225/AS332 heavy twin)", unverified=True),
-    "S64": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                        ng_max_pct=104.0, itt_takeoff_c=850.0,
-                        itt_max_c=810.0,
-                        nr_min_pct=95.0, nr_max_pct=104.0,
-                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
-                        source="pattern (S-64 / JFTD12 heavy twin)", unverified=True),
-    "H47": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                        ng_max_pct=104.0, itt_takeoff_c=860.0,
-                        itt_max_c=820.0,
-                        nr_min_pct=96.0, nr_max_pct=104.0,
-                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
-                        source="pattern (CH-47 tandem twin)", unverified=True),
-    "SCOU": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=88.0,
-                         ng_max_pct=103.0, itt_takeoff_c=820.0,
-                         itt_max_c=760.0,
-                         nr_min_pct=94.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                         source="pattern (Westland Scout/Nimbus)", unverified=True),
-    "WASP": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=88.0,
-                         ng_max_pct=103.0, itt_takeoff_c=820.0,
-                         itt_max_c=760.0,
-                         nr_min_pct=94.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                         source="pattern (Westland Wasp/Nimbus)", unverified=True),
+    "EC25": _with_source(_HELI_HEAVY_TWIN,
+                         "pattern (H225/AS332 heavy twin)"),
+    "S64": _with_source(_HELI_HEAVY_LIFT,
+                        "pattern (S-64 / JFTD12 heavy twin)"),
+    "H47": _with_source(
+        _HELI_HEAVY_LIFT, "pattern (CH-47 tandem twin)",
+        itt_takeoff_c=860.0, itt_max_c=820.0,
+        nr_min_pct=96.0),
+    "SCOU": _with_source(
+        _HELI_HEAVY_TWIN, "pattern (Westland Scout/Nimbus)",
+        tq_cont_pct=88.0, itt_takeoff_c=820.0, itt_max_c=760.0,
+        nr_min_pct=94.0, nr_auto_min_pct=85.0),
+    "WASP": _with_source(
+        _HELI_HEAVY_TWIN, "pattern (Westland Wasp/Nimbus)",
+        tq_cont_pct=88.0, itt_takeoff_c=820.0, itt_max_c=760.0,
+        nr_min_pct=94.0, nr_auto_min_pct=85.0),
     # Every remaining rotorcraft profile key resolves a type-specific row
     # rather than falling through to the generic class pattern. Figures are
     # conservative pattern values from the nearest engine/class family.
-    "B47G": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=810.0,
-                         itt_max_c=760.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
+    # Bell 47G is the carburetted piston model, not a turboshaft: it uses
+    # the Bell 47 / O-540 piston pattern so a missing engine_type cannot
+    # lend it turbine Ng/ITT/torque ceilings it does not have.
+    "B47G": EngineLimits(nr_min_pct=95.0, nr_max_pct=104.0,
                          nr_auto_min_pct=88.0, nr_auto_max_pct=110.0,
+                         rpm_max=3200.0,
                          source="kin: Bell 47 / O-540 pattern", unverified=True),
-    "H225": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=900.0,
-                         itt_max_c=850.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
-                         source="pattern (H225/EC225 heavy twin)", unverified=True),
-    "S61": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                        ng_max_pct=104.0, itt_takeoff_c=850.0,
-                        itt_max_c=810.0,
-                        nr_min_pct=95.0, nr_max_pct=104.0,
-                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
-                        source="pattern (S-61 heavy twin rotorcraft)", unverified=True),
-    "CH53": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=104.0, itt_takeoff_c=850.0,
-                         itt_max_c=810.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                         source="pattern (CH-53 heavy rotorcraft)", unverified=True),
-    "H53": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                        ng_max_pct=104.0, itt_takeoff_c=850.0,
-                        itt_max_c=810.0,
-                        nr_min_pct=95.0, nr_max_pct=104.0,
-                        nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                        source="pattern (H-53 heavy rotorcraft)", unverified=True),
-    "H53S": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=104.0, itt_takeoff_c=850.0,
-                         itt_max_c=810.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                         source="pattern (H-53E heavy rotorcraft)", unverified=True),
-    "EH10": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=900.0,
-                         itt_max_c=850.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
-                         source="pattern (EH101/AW101 heavy trio)", unverified=True),
-    "AW10": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                         ng_max_pct=103.0, itt_takeoff_c=900.0,
-                         itt_max_c=850.0,
-                         nr_min_pct=95.0, nr_max_pct=104.0,
-                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
-                         source="pattern (AW101 heavy trio)", unverified=True),
-    "S97": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
-                        ng_max_pct=104.0, itt_takeoff_c=850.0,
-                        itt_max_c=810.0,
-                        nr_min_pct=95.0, nr_max_pct=104.0,
-                        nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
-                        source="pattern (S-97 light/medium compound)", unverified=True),
+    "H225": _with_source(_HELI_HEAVY_TWIN,
+                         "pattern (H225/EC225 heavy twin)"),
+    "S61": _with_source(_HELI_HEAVY_LIFT,
+                        "pattern (S-61 heavy twin rotorcraft)"),
+    "CH53": _with_source(_HELI_HEAVY_LIFT,
+                         "pattern (CH-53 heavy rotorcraft)"),
+    "H53": _with_source(_HELI_HEAVY_LIFT,
+                        "pattern (H-53 heavy rotorcraft)"),
+    "H53S": _with_source(_HELI_HEAVY_LIFT,
+                         "pattern (H-53E heavy rotorcraft)"),
+    "EH10": _with_source(_HELI_HEAVY_TWIN,
+                         "pattern (EH101/AW101 heavy trio)"),
+    "AW10": _with_source(_HELI_HEAVY_TWIN,
+                         "pattern (AW101 heavy trio)"),
+    "S97": _with_source(_HELI_HEAVY_LIFT,
+                        "pattern (S-97 light/medium compound)",
+                        nr_auto_max_pct=110.0),
 }
 
 
@@ -381,6 +351,14 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
 # The fixed-wing table: entries only where a type's own figures were found.
 # Everything else resolves through the class ladder below.
 # ---------------------------------------------------------------------------
+
+_FW_CFM56 = EngineLimits(
+    ng_max_pct=104.0, itt_takeoff_c=950.0,
+    itt_max_c=925.0, itt_start_c=725.0, unverified=True)
+
+_FW_LEAP = EngineLimits(
+    ng_max_pct=105.0, itt_takeoff_c=1060.0,
+    itt_max_c=1040.0, itt_start_c=750.0, unverified=True)
 
 _FW_LIMITS: dict[str, EngineLimits] = {
     # TBM 850/930 family (PT6A-66D): ITT 850 takeoff, 840 max continuous;
@@ -409,38 +387,14 @@ _FW_LIMITS: dict[str, EngineLimits] = {
                          source="King Air C90B POH / PT6A-21"),
     # CFM56 family (A320, 737NG): EGT 950 C takeoff, ~925 continuous;
     # N1 ceiling ~104%.
-    "A319": EngineLimits(ng_max_pct=104.0, itt_takeoff_c=950.0,
-                         itt_max_c=925.0, itt_start_c=725.0,
-                         source="CFM56-5B figures, widely published",
-                         unverified=True),
-    "A320": EngineLimits(ng_max_pct=104.0, itt_takeoff_c=950.0,
-                         itt_max_c=925.0, itt_start_c=725.0,
-                         source="CFM56-5B figures, widely published",
-                         unverified=True),
-    "A321": EngineLimits(ng_max_pct=104.0, itt_takeoff_c=950.0,
-                         itt_max_c=925.0, itt_start_c=725.0,
-                         source="CFM56-5B figures, widely published",
-                         unverified=True),
-    "B738": EngineLimits(ng_max_pct=104.0, itt_takeoff_c=950.0,
-                         itt_max_c=925.0, itt_start_c=725.0,
-                         source="CFM56-7B figures, widely published",
-                         unverified=True),
-    "B37M": EngineLimits(ng_max_pct=105.0, itt_takeoff_c=1060.0,
-                         itt_max_c=1040.0, itt_start_c=750.0,
-                         source="LEAP-1B figures, widely published",
-                         unverified=True),
-    "B38M": EngineLimits(ng_max_pct=105.0, itt_takeoff_c=1060.0,
-                         itt_max_c=1040.0, itt_start_c=750.0,
-                         source="LEAP-1B figures, widely published",
-                         unverified=True),
-    "A20N": EngineLimits(ng_max_pct=105.0, itt_takeoff_c=1060.0,
-                         itt_max_c=1040.0, itt_start_c=750.0,
-                         source="LEAP-1A figures, widely published",
-                         unverified=True),
-    "A21N": EngineLimits(ng_max_pct=105.0, itt_takeoff_c=1060.0,
-                         itt_max_c=1040.0, itt_start_c=750.0,
-                         source="LEAP-1A figures, widely published",
-                         unverified=True),
+    "A319": _with_source(_FW_CFM56, "CFM56-5B figures, widely published"),
+    "A320": _with_source(_FW_CFM56, "CFM56-5B figures, widely published"),
+    "A321": _with_source(_FW_CFM56, "CFM56-5B figures, widely published"),
+    "B738": _with_source(_FW_CFM56, "CFM56-7B figures, widely published"),
+    "B37M": _with_source(_FW_LEAP, "LEAP-1B figures, widely published"),
+    "B38M": _with_source(_FW_LEAP, "LEAP-1B figures, widely published"),
+    "A20N": _with_source(_FW_LEAP, "LEAP-1A figures, widely published"),
+    "A21N": _with_source(_FW_LEAP, "LEAP-1A figures, widely published"),
     # The Cessna pistons' red lines.
     "C152": EngineLimits(rpm_max=2550.0, source="C152 POH (O-235)",
                          unverified=True),
@@ -588,6 +542,19 @@ _HELI_KITS: dict[str, IceKit] = {
                    source="Bell 412 PTM (particle separators)"),
     "UH1": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
     "CBRI": IceKit(carb_heat=True, source="Cabri G2 FM (O-360-J2A)"),
+    # Remaining catalog rotorcraft: every turbine type gets engine-inlet
+    # anti-ice rather than falling through to the pitot-only rotorcraft
+    # class kit, and the Bell 47G keeps its carburettor heat.
+    "B47G": IceKit(carb_heat=True, source="Bell 47 carburetted piston"),
+    "H225": IceKit(engine_inlet=True, prop_deice=True, windshield=True,
+                   known_ice=True, source="H225/EC225 full icing clearance"),
+    "AW10": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "CH53": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "EH10": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "H53": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "H53S": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "S61": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
+    "S97": IceKit(engine_inlet=True, source="class: turbine rotorcraft"),
 }
 
 _FW_KITS: dict[str, IceKit] = {
@@ -759,6 +726,7 @@ _FW_COOLING: dict[str, CoolingKit] = {
 _HELI_COOLING: dict[str, CoolingKit] = {
     "R22": CoolingKit(cht_max_c=260.0, source="R22 POH (O-320/O-360): 500 F CHT red line"),
     "B47J": CoolingKit(cht_max_c=246.0, source="Bell 47 (VO-435/O-540) CHT limit"),
+    "B47G": CoolingKit(cht_max_c=246.0, source="Bell 47 (VO-435/O-540) CHT limit"),
     "R44": CoolingKit(cht_max_c=260.0, source="R44 POH (O-540): "
                       "500 F CHT red line"),
     "CBRI": CoolingKit(cht_max_c=260.0, source="Cabri G2 FM: "

@@ -20,7 +20,6 @@ from meridianatc.atc.autonomous_heli import (
     COLLECTIVE_SET,
     CYCLIC_LAT_SET,
     CYCLIC_LONG_SET,
-    DEFAULT_HELI_PROFILE,
     HOVER_AGL_FT,
     HOVER_TAXI_AGL_FT,
     PEDAL_SET,
@@ -547,7 +546,7 @@ def _run_hover_taxi_loop(monkeypatch):
         state.bank_deg = bank
         state.yaw_rate_degs = yaw_rate
         heli._taxi_skid(state, path)
-        long_axis = (_values(owner, CYCLIC_LONG_SET) or [0])[-1]
+        (_values(owner, CYCLIC_LONG_SET) or [0])[-1]
         lat_axis = (_values(owner, CYCLIC_LAT_SET) or [0])[-1]
         pedal = (_values(owner, PEDAL_SET) or [0])[-1]
         # Simplified hover-taxi dynamics.
@@ -593,7 +592,7 @@ def test_hover_taxi_closed_loop_tracks_path_with_bounded_attitude_and_yaw(
 
 
 def test_hover_taxi_and_check_hover_share_one_profile_height():
-    assert HOVER_TAXI_AGL_FT == pytest.approx(HOVER_AGL_FT)
+    assert pytest.approx(HOVER_AGL_FT) == HOVER_TAXI_AGL_FT
 
 
 def test_hover_hold_and_hover_taxi_stop_command_same_height():

@@ -554,8 +554,28 @@ class Synthesizer:
                     _profile_key(profile)
                 )
                 seed = _stable_seed(cache_key)
-                raw, sample_rate = self._synthesize(text, assignment, seed,
-                                                   shaped)
+                try:
+                    raw, sample_rate = self._synthesize(text, assignment,
+                                                       seed, shaped)
+                except Exception:
+                    log.exception("CPU voices failed after chatterbox; falling "
+                                  "back to Piper for this session")
+                    self._fell_back = True
+                    self.registry = VoiceRegistry(self.registry.root,
+                                                  seed=self.registry.seed,
+                                                  engine="piper")
+                    self._cache.clear()
+                    self._cache_order.clear()
+                    assignment = self._assign(facility, position, ident,
+                                              language, gender, voice_key,
+                                              accent, avoid)
+                    cache_key = self._cache_key(
+                        text, assignment, round(float(signal_quality), 2),
+                        radio, _profile_key(profile)
+                    )
+                    seed = _stable_seed(cache_key)
+                    raw, sample_rate = self._synthesize(text, assignment,
+                                                       seed, shaped)
                 return self._finish(text, raw, sample_rate, assignment, seed,
                                     signal_quality, profile, radio, shaped,
                                     facility, position, ident, cache_key)

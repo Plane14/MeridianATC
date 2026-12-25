@@ -1,0 +1,36 @@
+{
+ "format": 1,
+ "ident": "LECO",
+ "read_at": 1796746546.3745666,
+ "runways": [
+  {
+   "ident": "LECO",
+   "le_ident": "03",
+   "he_ident": "21",
+   "length_ft": 7658.552279707032,
+   "width_ft": 147.6378,
+   "surface": "ASP",
+   "lighted": true,
+   "closed": false,
+   "le_lat": 43.2917234554729,
+   "le_lon": -8.385656736653004,
+   "le_heading": 30.69999885559082,
+   "he_lat": 43.30977442268261,
+   "he_lon": -8.370929595761027,
+   "he_heading": 210.69999885559082,
+   "le_elev_ft": 331.3845392575073,
+   "he_elev_ft": 331.3845392575073,
+   "source": "sim",
+   "le_ils": "",
+   "he_ils": "",
+   "le_ils_kind": "",
+   "he_ils_kind": "",
+   "le_displaced_ft": 0.0,
+   "he_displaced_ft": 492.126,
+   "le_closed": false,
+   "he_closed": false,
+   "le_vgsi": false,
+   "he_vgsi": false
+  }
+ ]
+}

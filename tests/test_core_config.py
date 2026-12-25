@@ -171,3 +171,18 @@ def test_cli_reports_invalid_config_without_a_traceback(tmp_path, capsys, conten
     assert main(["--config", str(path), "doctor"]) == 1
     output = capsys.readouterr()
     assert output.out and "Traceback" not in output.out + output.err
+
+
+def test_cli_override_and_local_overlay_leave_the_main_file_alone(tmp_path):
+    path = tmp_path / "config.yaml"
+    path.write_text("flight:\n  callsign: ORIG\n", encoding="utf-8")
+    path.with_name(config.LOCAL_NAME).write_text(
+        "flight:\n  callsign: LOCAL\n", encoding="utf-8")
+    settings = config.Config.load(path)
+    assert settings.flight.callsign == "LOCAL"
+    settings.override("flight.callsign", "CLI")
+    settings.sim.xplane_port = 49123
+    settings.save()
+    saved = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert saved["flight"]["callsign"] == "ORIG"
+    assert saved["sim"]["xplane_port"] == 49123

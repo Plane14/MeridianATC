@@ -13,6 +13,15 @@ from ._shared import (
 
 
 class WatchRunnerMixin:
+    def _transmit_watch(self, reply, session: FlightSession, station,
+                        why: str, spoken: str) -> None:
+        """Emit, log, speak and record one unprompted controller reply."""
+        self.emit("atc", reply.text, station.callsign)
+        session.note("atc", as_written(reply.text))
+        self.speak(reply.text, station, language=spoken)
+        self._radio_unprompted(reply.text, station, why, spoken,
+                               reply.instruction)
+
     def _watch_surface(self, previous: AircraftState, state: AircraftState,
                        session: FlightSession) -> None:
         """Let the controller react to what the aircraft actually did."""
@@ -33,11 +42,7 @@ class WatchRunnerMixin:
         # A takeoff is one poll wide. Skipping the look while the speaker is
         # busy would lose the whole event rather than delay it, and the player
         # queues anyway, so this transmits into the queue like any other.
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "surface", spoken,
-                               reply.instruction)
+        self._transmit_watch(reply, session, station, "surface", spoken)
 
     def _watch_crossings(self, previous: AircraftState, state: AircraftState,
                          session: FlightSession) -> None:
@@ -57,11 +62,7 @@ class WatchRunnerMixin:
             return
         if reply is None or not reply.speak:
             return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "crossing", spoken,
-                               reply.instruction)
+        self._transmit_watch(reply, session, station, "crossing", spoken)
 
     def _work_the_departure(self, state: AircraftState,
                             session: FlightSession) -> None:
@@ -86,11 +87,7 @@ class WatchRunnerMixin:
         if reply is None or not reply.speak:
             return
         spoken = self._language_for(station.ident, self.last_language)
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "departure", spoken,
-                               reply.instruction)
+        self._transmit_watch(reply, session, station, "departure", spoken)
 
     def _work_the_climb(self, state: AircraftState,
                         session: FlightSession) -> None:
@@ -157,86 +154,34 @@ class WatchRunnerMixin:
     def _watch_traffic(self, state: AircraftState, session: FlightSession) -> None:
         """Traffic calls for a flight on radar advisories
         (:class:`~meridianatc.atc.trafficinfo.TrafficWatch`)."""
-        station = self.station
-        if station is None or self.stand_down or not self.quiet_enough():
-            return
-        spoken = self._language_for(station.ident, self.last_language)
-        try:
-            reply = self.traffic_watch.look(session, station, state,
-                                            language=spoken)
-        except Exception:
-            log.debug("the traffic watch raised", exc_info=True)
-            return
-        if reply is None or not reply.speak:
-            return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "traffic", spoken,
-                               reply.instruction)
+        self._say_watched(state, session, "traffic",
+                          lambda station, spoken: self.traffic_watch.look(
+                              session, station, state, language=spoken),
+                          staffed=False)
 
     def _watch_points(self, state: AircraftState, session: FlightSession) -> None:
         """A reporting point flown past without a report
         (:class:`~meridianatc.atc.watch.ReportingPointWatch`)."""
-        station = self.station
-        if station is None or self.stand_down or not self.quiet_enough():
-            return
-        spoken = self._language_for(station.ident, self.last_language)
-        try:
-            reply = self.point_watch.look(session, station, state,
-                                          language=spoken)
-        except Exception:
-            log.debug("the reporting-point watch raised", exc_info=True)
-            return
-        if reply is None or not reply.speak:
-            return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "reporting_point", spoken,
-                               reply.instruction)
+        self._say_watched(state, session, "reporting_point",
+                          lambda station, spoken: self.point_watch.look(
+                              session, station, state, language=spoken),
+                          staffed=False)
 
     def _watch_runway(self, state: AircraftState, session: FlightSession) -> None:
         """The runway in use changing with the wind
         (:class:`~meridianatc.atc.watch.RunwayWatch`)."""
-        station = self.station
-        if station is None or self.stand_down or not self.quiet_enough():
-            return
-        spoken = self._language_for(station.ident, self.last_language)
-        try:
-            reply = self.runway_watch.look(session, station, state,
-                                           language=spoken)
-        except Exception:
-            log.debug("the runway watch raised", exc_info=True)
-            return
-        if reply is None or not reply.speak:
-            return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "runway_change", spoken,
-                               reply.instruction)
+        self._say_watched(state, session, "runway_change",
+                          lambda station, spoken: self.runway_watch.look(
+                              session, station, state, language=spoken),
+                          staffed=False)
 
     def _watch_airspace(self, state: AircraftState, session: FlightSession) -> None:
         """A VFR aeroplane about to enter a zone it needs a word for
         (:class:`~meridianatc.atc.watch.AirspaceWatch`)."""
-        station = self.station
-        if station is None or self.stand_down or not self.quiet_enough():
-            return
-        spoken = self._language_for(station.ident, self.last_language)
-        try:
-            reply = self.airspace_watch.look(session, station, state,
-                                             language=spoken)
-        except Exception:
-            log.debug("the airspace watch raised", exc_info=True)
-            return
-        if reply is None or not reply.speak:
-            return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, "airspace", spoken,
-                               reply.instruction)
+        self._say_watched(state, session, "airspace",
+                          lambda station, spoken: self.airspace_watch.look(
+                              session, station, state, language=spoken),
+                          staffed=False)
 
     def _watch_restriction(self, state: AircraftState,
                            session: FlightSession) -> None:
@@ -256,25 +201,22 @@ class WatchRunnerMixin:
                               session, station, state, language=spoken))
 
     def _say_watched(self, state: AircraftState, session: FlightSession,
-                     why: str, look) -> None:
+                     why: str, look, *, staffed: bool = True) -> None:
         station = self.station
         if station is None or self.stand_down or not self.quiet_enough():
             return
-        if not self.brain.staffed(station):
+        if staffed and not self.brain.staffed(station):
             return
         spoken = self._language_for(station.ident, self.last_language)
         try:
             reply = look(station, spoken)
         except Exception:
-            log.debug("the %s watch raised", why, exc_info=True)
+            log.debug("the %s watch raised", why.replace("_", "-"),
+                      exc_info=True)
             return
         if reply is None or not reply.speak:
             return
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, why, spoken,
-                               reply.instruction)
+        self._transmit_watch(reply, session, station, why, spoken)
 
     def _watch_transponder(self, state: AircraftState,
                            session: FlightSession) -> None:
@@ -372,11 +314,7 @@ class WatchRunnerMixin:
             self.brain.note_circuit(
                 session, station, state,
                 reply.instruction.kind if reply.instruction else why)
-        self.emit("atc", reply.text, station.callsign)
-        session.note("atc", as_written(reply.text))
-        self.speak(reply.text, station, language=spoken)
-        self._radio_unprompted(reply.text, station, why, spoken,
-                               reply.instruction)
+        self._transmit_watch(reply, session, station, why, spoken)
 
     def _watch_for_humans(self, state: AircraftState) -> None:
         """Notice a controller logging on or off the frequency in COM1."""

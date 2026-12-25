@@ -39,6 +39,7 @@ and asks again next tick.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 from ..sim.adapters import adapter_for
@@ -50,12 +51,13 @@ log = logging.getLogger(__name__)
 # value here is a pull.
 AXIS_MIN = -16383
 AXIS_MAX = 16384
+_UNSET = object()
 
 
 def _axis(position: float) -> int:
     """A -1..1 control position in the simulator's axis units."""
     raw = int(round(max(-1.0, min(1.0, position)) * AXIS_MAX))
-    return max(AXIS_MIN, min(-AXIS_MIN, raw))
+    return max(AXIS_MIN, min(AXIS_MAX, raw))
 
 
 class FlightDirector:
@@ -80,6 +82,12 @@ class FlightDirector:
         # so the next tick does not undo it. Once the add-on's own state
         # dataref answers, that answer wins again.
         self._colimata_sent: dict[str, bool] = {}
+        # One adapter per aircraft model: adapters carry per-flight state
+        # (toggle debounces, sent events) that was lost when a fresh one
+        # was built on every property access.
+        self._lock = threading.RLock()
+        self._adapter_model: object = _UNSET
+        self._adapter_obj = None
 
     @property
     def _model(self) -> str:
@@ -87,7 +95,12 @@ class FlightDirector:
 
     @property
     def _adapter(self):
-        return adapter_for(self._model, self)
+        model = self._model
+        with self._lock:
+            if self._adapter_model is _UNSET or self._adapter_model != model:
+                self._adapter_obj = adapter_for(model, self)
+                self._adapter_model = model
+            return self._adapter_obj
 
     def _lvar(self, name: str, value: float) -> bool:
         """One MSFS local variable, for the add-on whose FCU is L: driven."""
@@ -120,28 +133,30 @@ class FlightDirector:
     def _slewing(self, axis: bytes, position: float,
                  immediate: bool = False) -> float:
         """The demand walked toward, at most the elapsed time allows."""
-        now = time.monotonic()
-        prev = self._axis_pos.get(axis)
-        if immediate or prev is None:
-            pos = position
-        else:
-            elapsed = max(0.0, now - self._axis_at.get(axis, now))
-            limit = self._AXIS_SLEW_PER_S * elapsed
-            step = max(-limit, min(limit, position - prev))
-            pos = prev + step
-        self._axis_pos[axis] = pos
-        self._axis_at[axis] = now
-        return pos
+        with self._lock:
+            now = time.monotonic()
+            prev = self._axis_pos.get(axis)
+            if immediate or prev is None:
+                pos = position
+            else:
+                elapsed = max(0.0, now - self._axis_at.get(axis, now))
+                limit = self._AXIS_SLEW_PER_S * elapsed
+                step = max(-limit, min(limit, position - prev))
+                pos = prev + step
+            self._axis_pos[axis] = pos
+            self._axis_at[axis] = now
+            return pos
 
     # -- plumbing ---------------------------------------------------------
 
     def reset(self) -> None:
         """A new leg: nothing is assumed engaged until it is asked for."""
-        self._sent.clear()
-        self._axis_pos.clear()
-        self._axis_at.clear()
-        self._colimata_sent.clear()
-        adapter = self._adapter
+        with self._lock:
+            self._sent.clear()
+            self._axis_pos.clear()
+            self._axis_at.clear()
+            self._colimata_sent.clear()
+            adapter = self._adapter
         if adapter is not None:
             adapter.reset()
 
@@ -157,26 +172,29 @@ class FlightDirector:
 
     def _warn_send(self, name, exc) -> None:
         """A failed send is worth one warning a name, not one a tick."""
-        warned = getattr(self, "_send_warned", None)
-        if warned is None:
-            warned = self._send_warned = set()
-        if name not in warned:
+        with self._lock:
+            warned = getattr(self, "_send_warned", None)
+            if warned is None:
+                warned = self._send_warned = set()
+            if name in warned:
+                return
             warned.add(name)
-            log.warning("sim event %s failed: %s", name, exc,
-                        exc_info=True)
+        log.warning("sim event %s failed: %s", name, exc, exc_info=True)
 
     def once(self, key: str, name: bytes, value: int = 0) -> bool:
         """An event sent at most once until ``reset`` or ``forget``."""
-        if key in self._sent:
-            return True
-        if self.send(name, value):
-            self._sent.add(key)
-            return True
-        return False
+        with self._lock:
+            if key in self._sent:
+                return True
+            if self.send(name, value):
+                self._sent.add(key)
+                return True
+            return False
 
     def forget(self, *keys: str) -> None:
-        for key in keys:
-            self._sent.discard(key)
+        with self._lock:
+            for key in keys:
+                self._sent.discard(key)
 
     def write(self, variable: str, value: float,
               unit: str | None = None) -> bool:
@@ -683,9 +701,10 @@ class FlightDirector:
         release goes through the same explicit brake zero path.
         """
         now = time.monotonic()
-        for axis in (b"ELEVATOR", b"AILERON", b"RUDDER", b"STEERING"):
-            self._axis_pos[axis] = 0.0
-            self._axis_at[axis] = now
+        with self._lock:
+            for axis in (b"ELEVATOR", b"AILERON", b"RUDDER", b"STEERING"):
+                self._axis_pos[axis] = 0.0
+                self._axis_at[axis] = now
         controls = getattr(self.sim, "_controls", None)
         xplane_center = getattr(controls, "center_controls", None)
         connected = bool(getattr(self.sim, "connected", False))
@@ -721,13 +740,34 @@ class FlightDirector:
         """
         from .flaps import snap_flap
 
-        detents = 0
+        # The shared convention is the number of lever positions (indices
+        # 0..detents-1), matching MSFS's FLAPS_NUM_HANDLE_POSITIONS. X-Plane's
+        # acf_flap_detents counts the stops above the zeroth (fully retracted)
+        # detent: a C172 publishes 3 for the four positions 0/10/20/30.
+        def _count(value) -> int:
+            try:
+                return max(0, int(value or 0))
+            except (TypeError, ValueError, OverflowError):
+                return 0
+
+        raw = 0
         values = getattr(self.sim, "_values", None)
         if isinstance(values, dict):
-            detents = int(values.get("flap_detents", 0) or 0)
-        if detents <= 1:
+            raw = _count(values.get("flap_detents"))
+        caps = getattr(self.sim, "capabilities", None)
+        xplane = bool(
+            getattr(caps, "xplane_traffic", False)
+            or "x-plane" in str(getattr(caps, "name", "")).lower()
+            or type(self.sim).__name__.lower().startswith("xplane")
+        )
+        detents = 0
+        if raw > 0 and xplane:
+            detents = raw + 1
+        elif raw > 1:
+            detents = raw
+        else:
             sim_state = getattr(self.sim, "_state", None)
-            detents = int(getattr(sim_state, "flaps_detents", 0) or 0)
+            detents = _count(getattr(sim_state, "flaps_detents", 0))
         _idx, snapped = snap_flap(position, detents)
         adapter = self._adapter
         if adapter is not None:

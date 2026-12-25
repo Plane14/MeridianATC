@@ -134,15 +134,21 @@ def _same(var: str, actual, expected, tolerance: float) -> bool:
         return any(_same(var, actual, one, tolerance) for one in expected)
     if var == "transponder_code":
         try:
-            return int(str(actual)) == int(str(expected))
-        except ValueError:
-            return str(actual) == str(expected)
+            return int(float(str(actual))) == int(float(str(expected)))
+        except (TypeError, ValueError):
+            return str(actual).strip() == str(expected).strip()
     if isinstance(expected, bool) or isinstance(actual, bool):
         return bool(actual) == bool(expected)
     if var == "kohlsman_hpa":
-        return abs(_hpa(actual) - _hpa(expected)) <= max(tolerance, 0.5)
+        try:
+            return abs(_hpa(actual) - _hpa(expected)) <= max(tolerance, 0.5)
+        except (TypeError, ValueError):
+            return str(actual).strip().lower() == str(expected).strip().lower()
     if var.startswith("com"):
-        return abs(float(actual) - float(expected)) <= max(tolerance, 0.003)
+        try:
+            return abs(float(actual) - float(expected)) <= max(tolerance, 0.003)
+        except (TypeError, ValueError):
+            return str(actual).strip().lower() == str(expected).strip().lower()
     try:
         return abs(float(actual) - float(expected)) <= max(tolerance, 0.01)
     except (TypeError, ValueError):
@@ -160,6 +166,8 @@ def holds(check: Check, actual, expected) -> bool:
     if op == "ne":
         return not _same(var, actual, expected, tol)
     if op == "in":
+        if not isinstance(expected, (list, tuple, set, frozenset)):
+            return False
         return _same(var, actual, list(expected), tol)
     if op == "near":
         return _same(var, actual, expected, tol)
@@ -947,42 +955,67 @@ class ChecklistRunner:
         challenge = item.challenge_in(self.language).rstrip(".!? ")
         states = CHECKLIST_STATES.get(self.language, CHECKLIST_STATES["en"])
         if var == "flaps_index":
-            if int(actual) == 0:
+            try:
+                flaps = int(round(float(actual)))
+            except (TypeError, ValueError):
+                self._say("show_value", challenge=challenge, value=str(actual))
+                return
+            if flaps == 0:
                 self._say("flaps_up", challenge=challenge)
             else:
                 self._say("flaps_at", challenge=challenge,
-                          value=self._digits(int(actual)))
+                          value=self._digits(flaps))
             return
         if var == "transponder_state":
             names = states.get("transponder_state",
                                CHECKLIST_STATES["en"]["transponder_state"])
-            index = int(actual)
-            spoken = names[index] if 0 <= index < len(names) else str(index)
+            try:
+                index = int(actual)
+            except (TypeError, ValueError):
+                index = -1
+            spoken = names[index] if 0 <= index < len(names) else str(actual)
             self._say("show_value", challenge=challenge, value=spoken)
             return
-        if isinstance(actual, bool) or var == "fuel_selector":
-            truth = bool(actual) if var != "fuel_selector" else actual != 0
+        if var == "fuel_selector":
+            try:
+                on = float(actual) != 0.0
+            except (TypeError, ValueError):
+                on = str(actual).strip().lower() not in ("", "0", "off", "none")
             pair = states.get(var) or states["switch"]
             self._say("show_state", challenge=challenge,
-                      state=pair[0 if truth else 1])
+                      state=pair[0 if on else 1])
+            return
+        if isinstance(actual, bool):
+            pair = states.get(var) or states["switch"]
+            self._say("show_state", challenge=challenge,
+                      state=pair[0 if actual else 1])
             return
         if var == "kohlsman_hpa":
-            inches = isinstance(expected, (int, float)) and (
-                float(expected) < 100.0 or float(expected) > 2000.0)
-            figure = (round(float(actual) / HPA_PER_INHG * 100) if inches
-                      else round(float(actual)))
-            self._say("show_value", challenge=challenge,
-                      value=self._digits(figure))
+            try:
+                inches = isinstance(expected, (int, float)) and (
+                    float(expected) < 100.0 or float(expected) > 2000.0)
+                figure = (round(float(actual) / HPA_PER_INHG * 100) if inches
+                          else round(float(actual)))
+                self._say("show_value", challenge=challenge,
+                          value=self._digits(figure))
+            except (TypeError, ValueError):
+                self._say("show_value", challenge=challenge, value=str(actual))
             return
         if var == "mixture_pct":
-            spoken = self._words()["percent"].format(
-                value=self._digits(int(round(float(actual)))))
+            try:
+                spoken = self._words()["percent"].format(
+                    value=self._digits(int(round(float(actual)))))
+            except (TypeError, ValueError):
+                spoken = str(actual)
             self._say("show_value", challenge=challenge, value=spoken)
             return
         if var.startswith("com"):
-            figure = f"{float(actual):.3f}".rstrip("0").rstrip(".")
-            self._say("show_value", challenge=challenge,
-                      value=self._digits(figure))
+            try:
+                figure = f"{float(actual):.3f}".rstrip("0").rstrip(".")
+                spoken = self._digits(figure)
+            except (TypeError, ValueError):
+                spoken = str(actual)
+            self._say("show_value", challenge=challenge, value=spoken)
             return
         if var == "transponder_code":
             self._say("show_value", challenge=challenge,

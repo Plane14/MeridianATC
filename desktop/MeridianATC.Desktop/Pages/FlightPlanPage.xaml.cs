@@ -16,19 +16,18 @@ public partial class FlightPlanPage : Page
     private async Task RefreshAsync()
     {
         var s = await App.Engine.GetAsync("/api/settings");
-        if (s is { } data &&
-            data.TryGetProperty("config", out var cfg) &&
-            cfg.TryGetProperty("flight", out var f))
+        if (s is { } data && JsonFields.Object(data, "config") is { } cfg)
         {
-            Callsign.Text = Get(f, "callsign");
-            AircraftType.Text = Get(f, "aircraft_type");
-            Departure.Text = Get(f, "departure");
-            Destination.Text = Get(f, "destination");
-            if (f.TryGetProperty("cruise_altitude_ft", out var c)
-                && c.ValueKind == JsonValueKind.Number)
-                Cruise.Text = c.GetInt32().ToString();
-            if (cfg.TryGetProperty("simbrief", out var sb))
-                SimbriefUser.Text = Get(sb, "username");
+            if (JsonFields.Object(cfg, "flight") is { } f)
+            {
+                Callsign.Text = JsonFields.Text(f, "callsign");
+                AircraftType.Text = JsonFields.Text(f, "aircraft_type");
+                Departure.Text = JsonFields.Text(f, "departure");
+                Destination.Text = JsonFields.Text(f, "destination");
+                if (f.TryGetProperty("cruise_altitude_ft", out _))
+                    Cruise.Text = JsonFields.Int(f, "cruise_altitude_ft").ToString();
+            }
+            SimbriefUser.Text = JsonFields.Text(cfg, "simbrief", "username");
         }
     }
 
@@ -44,23 +43,31 @@ public partial class FlightPlanPage : Page
         if (int.TryParse(Cruise.Text, out var cruise))
             body["cruise_altitude_ft"] = cruise;
         var r = await App.Engine.PostAsync("/api/flight", body);
-        Result.Text = r is { } res &&
-            res.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                ? "applied" : "refused";
+        if (r is not { } res)
+        {
+            Result.Text = "engine unreachable";
+            return;
+        }
+        if (JsonFields.Bool(res, "ok"))
+        {
+            Result.Text = "applied";
+            return;
+        }
+        var why = JsonFields.Str(res, "error");
+        Result.Text = why.Length > 0 ? why : "refused";
     }
 
     private async void Simbrief_Click(object s, RoutedEventArgs e)
     {
         var r = await App.Engine.PostAsync("/api/simbrief",
             new { username = SimbriefUser.Text.Trim() });
-        Result.Text = r is { } res &&
-            res.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                ? "SimBrief plan loaded"
-                : "SimBrief import failed";
+        if (r is not { } res)
+            Result.Text = "engine unreachable";
+        else if (JsonFields.Bool(res, "ok"))
+            Result.Text = "SimBrief plan loaded";
+        else
+            Result.Text = JsonFields.Str(res, "error") is { Length: > 0 } why
+                ? why : "SimBrief import failed";
         await RefreshAsync();
     }
-
-    private static string Get(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
-            ? v.GetString() ?? "" : "";
 }

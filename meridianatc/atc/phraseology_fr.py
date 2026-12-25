@@ -38,6 +38,9 @@ from .phraseology import (
     _join,
     _pick,
     _sentence,
+    pressure_from_weather,
+    uses_inches,
+    uses_localizer,
     without_callsign,
 )
 
@@ -187,17 +190,10 @@ class FrenchPhraseology:
 
     @property
     def pressure_in_inches(self) -> bool:
-        if self.region == "faa":
-            return True
-        ident = (getattr(self, "channels", "") or "").upper()
-        if not ident:
-            return False
-        from ..navdata.db import dialect_for
-
-        return dialect_for(ident) == "faa" or ident.startswith("C")
+        return uses_inches(self.region, getattr(self, "channels", ""))
 
     def pressure_value(self, weather: Weather) -> float:
-        return weather.altimeter_inhg if self.pressure_in_inches else weather.qnh_hpa
+        return pressure_from_weather(weather, self.pressure_in_inches)
 
     def pressure(self, value: float) -> str:
         if self.pressure_in_inches:
@@ -311,6 +307,7 @@ class FrenchPhraseology:
         "squawk": "le code transpondeur",
         "frequency": "la fréquence",
         "speed_kt": "la vitesse",
+        "altimeter": "l'altimètre",
     }
 
     def read_back_instruction(self, aircraft: Aircraft,
@@ -619,10 +616,11 @@ class FrenchPhraseology:
         return _join(aircraft.spoken(True), "accélérez", reason) + "."
 
     def cancel_takeoff(self, aircraft: Aircraft, reason: str = "") -> str:
-        """« annulez le décollage » -- le rejet de la tour (DGAC, calqué
-        sur l'OACI : la consigne est répétée). UNVERIFIED: la forme."""
+        """« maintenez position, annulez le décollage » -- le rejet de la
+        tour (OACI Doc 4444 12.3.4.11 e) : la consigne est répétée)."""
         return _join(aircraft.spoken(True),
-                     "annulez le décollage, je répète annulez le décollage",
+                     "maintenez position, annulez le décollage, "
+                     "je répète annulez le décollage",
                      reason) + "."
 
     def cancel_approach_clearance(self, aircraft: Aircraft,
@@ -950,9 +948,7 @@ class FrenchPhraseology:
     @staticmethod
     def _establishment_reference(approach: str, localizer: bool | None = None) -> str:
         if localizer is None:
-            first = ((approach or "").split() or [""])[0].upper()
-            localizer = first in ("ILS", "LOC", "LOCALIZER", "LOCALISER",
-                                  "LDA", "SDF")
+            localizer = uses_localizer(approach)
         return "sur le localizer" if localizer else "sur l'axe d'approche final"
 
     def intercept_clearance(self, aircraft: Aircraft, heading: float,
@@ -1106,7 +1102,9 @@ class FrenchPhraseology:
         if abs(relative_ft) < 100:
             parts.append("même niveau")
         else:
-            parts.append(f"{self.alt(abs(relative_ft))} "
+            # A relative height is always feet, never a flight level above
+            # the transition.
+            parts.append(f"{self.alt(abs(relative_ft), 100000)} "
                          f"{'plus haut' if relative_ft > 0 else 'plus bas'}")
         return _join(*parts) + "."
 
@@ -1665,12 +1663,22 @@ class FrenchPhraseology:
             params["runway"] = self.rwy(params["runway"])
         return self.unable(aircraft, self.UNABLE_REASONS[reason].format(**params))
 
+    def cleared_to_airport_clause(
+        self, airport: str, altitude_ft: float, *,
+        transition_altitude: int = 5000, transition_level: int = 0,
+    ) -> str:
+        # UNVERIFIED: the DGAC wording of a diversion.
+        return _join(f"autorisé vers {airport} direct",
+                     f"maintenez {self.alt(altitude_ft, transition_altitude, transition_level)}")
+
     def cleared_to_airport(self, aircraft: Aircraft, airport: str,
                            altitude_ft: float, *, transition_altitude: int = 5000,
                            transition_level: int = 0) -> str:
-        # UNVERIFIED: the DGAC wording of a diversion.
-        return _join(aircraft.spoken(True), f"autorisé vers {airport} direct",
-                     f"maintenez {self.alt(altitude_ft, transition_altitude, transition_level)}") + "."
+        return _join(aircraft.spoken(True),
+                     self.cleared_to_airport_clause(
+                         airport, altitude_ft,
+                         transition_altitude=transition_altitude,
+                         transition_level=transition_level)) + "."
 
     def unable_unknown_destination(self, aircraft: Aircraft) -> str:
         return self.unable(aircraft, "annoncez votre destination")

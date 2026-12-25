@@ -260,10 +260,7 @@ def taxi_controls(wind_from: float, wind_kt: float, heading: float,
             elevator_wind = base_back * (1.0 - t) - 0.8 * authority * t
         calm = 0.4
     else:
-        if head < 0.0:
-            elevator_wind = -0.8 * authority * (-head)
-        else:
-            elevator_wind = 0.0
+        elevator_wind = -0.8 * authority * (-head) if head < 0.0 else 0.0
         calm = 0.0
     elevator = calm * (1.0 - light) + elevator_wind * light
     aileron = aileron_wind * light

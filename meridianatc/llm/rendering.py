@@ -110,10 +110,12 @@ class PhrasingRenderer:
     @staticmethod
     def _load_prompt(prompt_dir) -> str:
         """StormATC's renderer prompt, shipped in ``prompts/`` at the root."""
+        from pathlib import Path
+
         from ..paths import bundle_root
 
-        path = (prompt_dir or bundle_root() / "prompts").joinpath(
-            "90-phraseology-renderer.md")
+        base = Path(prompt_dir) if prompt_dir is not None else bundle_root() / "prompts"
+        path = base / "90-phraseology-renderer.md"
         try:
             return path.read_text(encoding="utf-8").strip()
         except OSError:
@@ -140,12 +142,10 @@ class PhrasingRenderer:
         except Exception as exc:
             log.debug("phrasing render failed (%s)", type(exc).__name__)
             return approved
-        if self._closed.is_set():
-            return approved
-        if not render or render == approved:
+        if self._closed.is_set() or render == approved:
             return approved
         # Strip the quotes a model sometimes wraps the answer in.
-        render = render.strip('"').strip()
+        render = render.strip('"\'`').strip()
         if not render:
             return approved
         wanted = Counter(_facts(approved))

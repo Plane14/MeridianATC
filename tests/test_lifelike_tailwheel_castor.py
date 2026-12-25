@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import math
 import threading
-import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -19,7 +17,6 @@ from meridianatc.atc.autonomous import (
 from meridianatc.atc.autonomous import taxi as taxi_mod
 from meridianatc.sim import xpcontrols
 from meridianatc.sim.state import AircraftState
-
 
 # -- helpers ---------------------------------------------------------------
 
@@ -320,8 +317,9 @@ def test_blank_sub_phase_transition_resets_steering_memory():
 
 
 def test_tailwheel_detection_positives_and_false_positive_exclusions():
-    tail = lambda code, title: tailwheel.is_tailwheel(
-        SimpleNamespace(type_code=code, title=title))
+    def tail(code, title):
+        return tailwheel.is_tailwheel(
+            SimpleNamespace(type_code=code, title=title))
     # Real conventional gear still matches.
     assert tail("", "North American P-51D Mustang")
     assert tail("", "Piper PA-18-150 Super Cub")
@@ -349,8 +347,9 @@ def test_tailwheel_detection_positives_and_false_positive_exclusions():
 
 
 def test_cirrus_vision_jet_is_castoring_without_a_type_code():
-    cast = lambda code, title, eng: tailwheel.is_castoring(
-        SimpleNamespace(type_code=code, title=title, engine_type=eng))
+    def cast(code, title, eng):
+        return tailwheel.is_castoring(
+            SimpleNamespace(type_code=code, title=title, engine_type=eng))
     assert cast("", "Cirrus Vision Jet", 1)
     assert cast("", "Cirrus SF50 Vision Jet G2", 1)
     assert cast("SF50", "Cirrus Vision Jet", 1)
@@ -494,7 +493,7 @@ def test_taxi_s_turn_is_tailwheel_only_smooth_and_suppressed_on_water(monkeypatc
     assert max(abs(o) for o in offsets) <= tailwheel.S_TURN_DEG + 0.01
     # Continuous from the first tick: no jumping into a 9-degree weave.
     assert abs(offsets[0]) < 0.6
-    assert max(abs(b - a) for a, b in zip(offsets, offsets[1:])) < 1.5
+    assert max(abs(b - a) for a, b in zip(offsets, offsets[1:], strict=False)) < 1.5
 
     _flight_obj, trike_captured = _taxi_capture(monkeypatch, "C172")
     offsets = [((h - 90.0 + 540.0) % 360.0) - 180.0 for h in trike_captured]

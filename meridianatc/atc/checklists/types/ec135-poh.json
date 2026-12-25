@@ -1,7 +1,7 @@
 {
   "_comment": "Airbus/Eurocopter EC135 T1 twin-turbine helicopter IFR-capable normal flows.",
   "source": "Eurocopter EC135 Flight Manual operating flows",
-  "match": ["ec135", "ec135-t1", "h135"],
+  "match": ["ec135", "ec135-t1", "h135", "ec35"],
   "checklists": {
     "before_start": {
       "title": { "en": "before start", "fr": "avant démarrage" },
@@ -19,12 +19,16 @@
     "after_start": {
       "title": { "en": "after start", "fr": "après démarrage" },
       "items": [
-        { "challenge": "Both engines N1 / Nr", "response": "flight mode, normal", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Both engines N1 / Nr", "response": "flight mode, normal", "accept": ["check"], "check": [
+          { "var": "engines_running", "op": "eq", "value": true },
+          { "var": "rotor_rpm_pct", "op": "min", "value": 90, "tolerance": 5 }
+        ] },
         { "challenge": "Generators", "response": "on", "accept": ["on"], "check": [
           { "var": "generator_on", "op": "eq", "value": true },
           { "var": "eng2_generator_on", "op": "eq", "value": true }
         ] },
-        { "challenge": "Avionics and AFCS", "response": "on and checked", "accept": ["on", "check"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+        { "challenge": "Avionics and AFCS", "response": "on and checked", "accept": ["on", "check"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
+        { "challenge": "Governor", "response": "on, 100 percent", "accept": ["on", "check", "green"], "note": "FADEC governor active on both engines.", "check": { "var": "rotor_governor_on", "op": "eq", "value": true } }
       ]
     },
     "before_takeoff": {
@@ -51,10 +55,22 @@
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
-        { "challenge": "Engine main switches", "response": "idle 30 seconds, off", "accept": ["off", "set"] },
-        { "challenge": "Rotor brake", "response": "apply below 50 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Idle cool-down", "response": "idle 30 seconds, then off", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Rotor brake", "response": "apply below 50 percent Nr", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    },
+    "emergency_engine": {
+      "title": "engine failure and autorotation",
+      "items": [
+        { "challenge": "Aircraft control", "response": "maintain" },
+        { "challenge": "Collective", "response": "adjust to maintain rotor RPM" },
+        { "challenge": "Airspeed", "response": "65 knots, or the POH autorotation speed" },
+        { "challenge": "Rotor RPM", "response": "within power-off limits" },
+        { "challenge": "Landing site", "response": "select, maneuver into wind" },
+        { "challenge": "Flare and cushion", "response": "flare, then cushion touchdown" },
+        { "challenge": "Land", "response": "controlled autorotation landing" }
       ]
     }
   }

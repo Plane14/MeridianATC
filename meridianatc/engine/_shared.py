@@ -218,6 +218,32 @@ class NotAFlightPlan(ValueError):
 
 
 
+def adjust_render_counts(engine, radio_delta: int,
+                         traffic_delta: int = 0) -> None:
+    """Move the outstanding-render counters together under their lock."""
+    lock = getattr(engine, "_radio_renders_lock", None)
+    if lock is not None:
+        with lock:
+            engine._radio_renders = max(0, engine._radio_renders + radio_delta)
+            if traffic_delta:
+                engine._traffic_renders = max(
+                    0, getattr(engine, "_traffic_renders", 0) + traffic_delta)
+        return
+    engine._radio_renders = max(0, engine._radio_renders + radio_delta)
+    if traffic_delta:
+        engine._traffic_renders = max(
+            0, getattr(engine, "_traffic_renders", 0) + traffic_delta)
+
+
+def traffic_lock(engine):
+    """The engine's traffic queue lock, created for hand-built test engines."""
+    lock = getattr(engine, "_traffic_lock", None)
+    if lock is None:
+        lock = threading.RLock()
+        engine._traffic_lock = lock
+    return lock
+
+
 __all__ = [
     "log",
     "status_log",
@@ -368,4 +394,6 @@ __all__ = [
     "near_the_field",
     "parse_metar",
     "weather_from_sim",
+    "traffic_lock",
+    "adjust_render_counts",
 ]

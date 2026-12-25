@@ -162,7 +162,8 @@ def test_connect_converts_state_and_strings(xp):
     assert state.engines_running and state.engine_type == 5 and state.engine_count == 2
     assert state.autothrottle_enabled == 1.0
     assert state.eng2_combustion and state.eng3_combustion is None
-    assert state.transponder_code == "0042" and state.flaps_index == 2
+    assert state.transponder_code == "0042" and state.flaps_index == 3
+    assert state.flaps_detents == 6
     assert state.beacon_light and state.seatbelt_sign and state.paused
     assert state.fuel_total_lb == pytest.approx(100 * LB)
     # xp_engine_type 9 is a turboprop; Jet-A is 6.7 lb to the gallon.
@@ -1031,3 +1032,93 @@ def test_a_turbine_helicopter_uses_jet_fuel_weight(xp):
     state = link.read()
     assert state.engine_type == 3
     assert state.fuel_total_gal == pytest.approx(100 * LB / 6.7)
+
+
+def test_float_detection_follows_the_sim_seaplane_metadata(xp):
+    """acf_gear_type is not a float flag: an A320 reports 3 and a float
+    C172 reports a wheel type. 12.4.5 classifies seaplanes explicitly."""
+    server, link = xp
+    assert EXTRA["is_seaplane"] == "sim/aircraft2/metadata/is_seaplane"
+    assert "tail_dragger" not in EXTRA
+    for index in range(10):
+        server.values[EXTRA[f"gear_type{index}"]] = 3
+    server.values[EXTRA["is_seaplane"]] = 0
+    assert link.connect()
+    eventually(lambda: "is_seaplane" in link._values
+               and "gear_type0" in link._values)
+    eventually(lambda: link.read().on_floats is False)
+    assert "on_floats" not in link.read().unavailable
+    server.values[EXTRA["is_seaplane"]] = 1
+    eventually(lambda: link.read().on_floats is True)
+    server.values[EXTRA["is_seaplane"]] = 0
+
+
+def test_pressurization_differential_uses_the_registered_dataref(xp):
+    server, link = xp
+    path = DATAREFS["pressurization_diff_psi"][0]
+    assert path == (
+        "sim/cockpit2/pressurization/indicators/pressure_diffential_psi")
+    assert "rotor_lateral_trim_pct" not in DATAREFS
+    server.values[path] = 7.5
+    assert link.connect()
+    eventually(lambda: "pressurization_diff_psi" in link._values)
+    assert link.read().pressurization_diff_psi == pytest.approx(7.5)
+
+
+class _WebReply:
+    def __init__(self, status_code, body=None):
+        self.status_code = status_code
+        self._body = body if body is not None else {}
+
+    def json(self):
+        return self._body
+
+
+class _WebStubSession:
+    def __init__(self, versions):
+        self.versions = versions
+        self.requests = []
+
+    def get(self, url, params=None, timeout=None):
+        self.requests.append(("GET", url))
+        if url.endswith("/api/capabilities"):
+            return _WebReply(200, {"api": {"versions": self.versions}})
+        if "/api/v2/commands" in url:
+            return _WebReply(200, {"data": [{
+                "id": 41, "name": "sim/ground_ops/pushback_stop"}]})
+        return _WebReply(404, {})
+
+    def post(self, url, json=None, timeout=None):
+        self.requests.append(("POST", url))
+        return _WebReply(200)
+
+
+def test_web_command_fallback_negotiates_the_served_api_version():
+    source = XPlaneSource(discovery_s=0, timeout_s=.2, web_port=8086)
+    source._http.close()
+    source._http = _WebStubSession(["v1", "v2"])
+    try:
+        assert source._web_command("sim/ground_ops/pushback_stop")
+        assert source._web_command("sim/ground_ops/pushback_stop")
+        assert sum(url.endswith("/api/capabilities")
+                   for _, url in source._http.requests) == 1
+        api_calls = [url for _, url in source._http.requests
+                     if "/api/" in url and not url.endswith("/capabilities")]
+        assert api_calls and all("/api/v2/" in url for url in api_calls)
+        assert not any("/api/v3/" in url for _, url in source._http.requests)
+    finally:
+        source._web_api = ""
+
+
+def test_web_api_clients_send_the_documented_json_headers():
+    from meridianatc.sim.xpweb import XPlaneWebSource
+
+    source = XPlaneSource(discovery_s=0)
+    web = XPlaneWebSource(timeout_s=.1)
+    try:
+        for session in (source._http, web._http):
+            assert session.headers["Accept"] == "application/json"
+            assert session.headers["Content-Type"] == "application/json"
+    finally:
+        source._http.close()
+        web._http.close()

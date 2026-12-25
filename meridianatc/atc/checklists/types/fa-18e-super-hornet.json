@@ -15,7 +15,7 @@
       "items": [
         {
           "challenge": "Weather Briefing",
-          "response": "weather.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -31,7 +31,7 @@
         },
         {
           "challenge": "Flight Plan",
-          "response": "verify.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -39,7 +39,7 @@
         },
         {
           "challenge": "Fuel Planning",
-          "response": "reserve.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -47,7 +47,7 @@
         },
         {
           "challenge": "Weight & Balance",
-          "response": "limits.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -55,7 +55,7 @@
         },
         {
           "challenge": "Flight Controls",
-          "response": "movement.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -63,7 +63,7 @@
         },
         {
           "challenge": "Parking Brake",
-          "response": "set.",
+          "response": "set",
           "check": {
             "var": "parking_brake",
             "op": "eq",
@@ -78,7 +78,7 @@
         },
         {
           "challenge": "Canopy",
-          "response": "locked.",
+          "response": "locked",
           "accept": [
             "check"
           ],
@@ -86,7 +86,7 @@
         },
         {
           "challenge": "MASTER Switch",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "battery_master",
             "op": "eq",
@@ -101,7 +101,7 @@
         },
         {
           "challenge": "Fuel Quantity",
-          "response": "visually.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -109,7 +109,7 @@
         },
         {
           "challenge": "Ejection Seat",
-          "response": "armed.",
+          "response": "armed",
           "accept": [
             "set",
             "on",
@@ -119,7 +119,7 @@
         },
         {
           "challenge": "Oxygen",
-          "response": "pressure.",
+          "response": "check",
           "accept": [
             "set",
             "on",
@@ -130,14 +130,14 @@
         },
         {
           "challenge": "Instruments",
-          "response": "check.",
+          "response": "check",
           "accept": [
             "check"
           ]
         },
         {
           "challenge": "Avionics",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "avionics_master",
             "op": "eq",
@@ -152,7 +152,7 @@
         },
         {
           "challenge": "COMM / NAV",
-          "response": "set.",
+          "response": "set",
           "accept": [
             "set",
             "on",
@@ -162,7 +162,7 @@
         },
         {
           "challenge": "Throttle",
-          "response": "idle.",
+          "response": "idle",
           "check": {
             "var": "throttle_pct",
             "op": "max",

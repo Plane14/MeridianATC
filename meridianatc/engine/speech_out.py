@@ -9,6 +9,7 @@ from ._shared import (
     AtisReport,
     Station,
     VoicesMissing,
+    adjust_render_counts,
     as_written,
     interphone,
     log,
@@ -23,12 +24,7 @@ def _render_count(engine, delta: int) -> None:
     drive a bare namespace get the plain arithmetic -- the counter is
     the same, only the locking is optional.
     """
-    lock = getattr(engine, "_radio_renders_lock", None)
-    if lock is None:
-        engine._radio_renders = max(0, engine._radio_renders + delta)
-        return
-    with lock:
-        engine._radio_renders = max(0, engine._radio_renders + delta)
+    adjust_render_counts(engine, delta)
 
 
 class SpeechOutMixin:

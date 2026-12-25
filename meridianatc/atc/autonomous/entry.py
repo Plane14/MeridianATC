@@ -5,7 +5,6 @@ from ._shared import (
     AutonomousState,
     FlightSession,
     Phase,
-    SimConnectSource,
     autofly_limit,
     haversine_nm,
     log,
@@ -569,6 +568,9 @@ class EntryMixin:
         self._flc_refused = False
         self._flc_vs = 0.0
         self._flc_asked_at = 0.0
+        self._speed_bug_kt = 0.0
+        self._throttle_at_stop = False
+        self._climb_target_warned = False
         self._at_distrusted = False
         self._at_bad_since = 0.0
         self._bus_volts_ref = 0.0
@@ -581,7 +583,7 @@ class EntryMixin:
         self._no_oxygen_warned = False
         self._oxygen_on_said = False
         self._oxygen_action_at = 0.0
-        self._flaps_owed = False
+        self._flaps_owed = None
         self._off_ground_since = 0.0
         self._lineup_done = False
         self._lineup_on = None

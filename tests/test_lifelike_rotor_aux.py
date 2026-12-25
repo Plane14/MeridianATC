@@ -9,8 +9,9 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc import aircraft_catalog, aircraft_class as ac
-from meridianatc.atc.autonomous import AutonomousPhase, AutonomousState
+from meridianatc.atc import aircraft_catalog
+from meridianatc.atc import aircraft_class as ac
+from meridianatc.atc.autonomous import AutonomousState
 from meridianatc.atc.autonomous.fuel import FuelMixin
 from meridianatc.atc.autonomous.powered_lift import PoweredLiftFlight
 from meridianatc.atc.powerplant import limits_for
@@ -361,3 +362,75 @@ def test_rotor_brake_and_clutch_are_tri_state():
     assert "rotor_clutch_active" in unavailable
     assert "rotor_brake_active" in unavailable
     assert "rotor_brake_available" in unavailable
+
+
+# -- 8. Powered-lift shutdown/landing edge cases -----------------------------
+
+
+def test_powered_lift_shutdown_holds_when_engine_state_is_unpublished():
+    from meridianatc.atc.autonomous.powered_lift import (
+        SHUTDOWN_SECURE_TIMEOUT_S,
+    )
+    state = AircraftState(
+        connected=True, type_code="V22", title="Bell Boeing V-22 Osprey",
+        is_vtol=True, on_ground=True, engine_count=2,
+        unavailable=("rotor_rpm_pct",),
+    )
+    owner = _pl_owner(state, "V22", "Bell Boeing V-22 Osprey")
+    owner._checklists_settled = lambda: True
+    pl = PoweredLiftFlight(owner)
+    pl.state.stage = "shutdown"
+    pl.state.stage_entered_at = time.monotonic()
+    pl.state.is_electric = False
+
+    # No combustion flag and no rotor rpm: absence is not "engines out".
+    pl._shutdown(state)
+    assert pl.state.stage == "shutdown"
+    assert owner.director.avionics.called is False
+    pl.state.shutdown_at -= 10.0
+    pl._shutdown(state)
+    assert pl.state.stage == "shutdown"
+    assert owner.director.avionics.called is False
+
+    # Only the last-resort timeout lets a completely mute model finish.
+    pl.state.shutdown_at -= SHUTDOWN_SECURE_TIMEOUT_S
+    pl._shutdown(state)
+    assert pl.state.stage == "done"
+    owner.director.avionics.assert_called_with(False)
+
+
+def test_powered_lift_shutdown_trusts_a_published_stationary_rotor():
+    state = AircraftState(
+        connected=True, type_code="V22", title="Bell Boeing V-22 Osprey",
+        is_vtol=True, on_ground=True, engine_count=2,
+        rotor_rpm_pct=0.0,
+    )
+    owner = _pl_owner(state, "V22", "Bell Boeing V-22 Osprey")
+    owner._checklists_settled = lambda: True
+    pl = PoweredLiftFlight(owner)
+    pl.state.stage = "shutdown"
+    pl.state.stage_entered_at = time.monotonic()
+    pl.state.is_electric = False
+    pl._shutdown(state)
+    pl.state.shutdown_at -= 3.0
+    pl._shutdown(state)
+    assert pl.state.stage == "done"
+
+
+def test_powered_lift_collective_landing_returns_throttle_to_idle():
+    state = AircraftState(
+        connected=True, type_code="V22", title="Bell Boeing V-22 Osprey",
+        is_vtol=True, on_ground=True, num_main_rotors=2,
+        collective_position=0.0,
+    )
+    owner = _pl_owner(state, "V22", "Bell Boeing V-22 Osprey")
+    pl = PoweredLiftFlight(owner)
+    pl.state.stage = "landing"
+    pl.state.stage_entered_at = time.monotonic()
+    pl.state.vtol_kind = "tiltrotor"
+    pl.state.is_electric = False
+
+    pl._landing(state)
+
+    owner.director.throttle_idle.assert_called()
+    assert pl.state.stage == "shutdown"

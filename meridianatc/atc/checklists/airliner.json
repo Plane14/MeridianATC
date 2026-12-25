@@ -2,6 +2,59 @@
  "_comment": "The class flows for an airliner, the items in English as every airline's checklist is.",
  "source": "Airbus A320 FCOM normal checklist (PRO-NOR-SOP) and Boeing 737NG FCOM normal checklist: the items both have, worded as they are, the Airbus wording where they differ. The VFR items are this program's: an airline checklist has none.",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents, weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Loadsheet, performance and fuel",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Exterior walk-around",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    },
+    {
+     "challenge": "Flight deck safety inspection",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    },
+    {
+     "challenge": "Doors and slides",
+     "response": "armed as required",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -1289,12 +1342,12 @@
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Fuel balance",
+      "fr": "Équilibrage carburant"
      },
      "response": {
-      "en": "fullest tank",
-      "fr": "réservoir le plus plein"
+      "en": "crossfeed as required",
+      "fr": "transfert si nécessaire"
      }
     },
     {
@@ -1304,7 +1357,7 @@
      },
      "response": {
       "en": "reduce for endurance",
-      "fr": "réduire pour l'autonomie"
+      "fr": "réduire pour l’autonomie"
      }
     },
     {

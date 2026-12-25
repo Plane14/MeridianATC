@@ -11,9 +11,9 @@ import pytest
 
 from meridianatc.atc import adaptation
 from meridianatc.atc.adaptation import (
+    STORE_SCHEMA,
     Adaptation,
     AdaptivePid,
-    STORE_SCHEMA,
     aircraft_key,
     for_aircraft,
 )
@@ -21,11 +21,11 @@ from meridianatc.atc.autonomous import (
     AutonomousFlight,
     AutonomousState,
 )
+from meridianatc.atc.autonomous._shared import SimConnectSource
 from meridianatc.atc.callsigns import parse_callsign
 from meridianatc.atc.control import Pid, PidTerms
 from meridianatc.atc.phraseology import Aircraft
 from meridianatc.atc.session import FlightSession
-from meridianatc.atc.autonomous._shared import SimConnectSource
 from meridianatc.sim.state import AircraftState
 
 
@@ -152,6 +152,7 @@ def test_adaptive_pid_rejects_non_finite_samples_without_corrupting_state():
         dict(error=1.0, dt=0.25, rate=math.inf),
         dict(error=1.0, dt=math.nan),
         dict(error=1.0, dt=math.inf),
+        dict(error=1.0, dt=0.25, effort=math.nan),
     ):
         out = pid.update(**kwargs)
         assert out == previous
@@ -593,3 +594,78 @@ def test_manual_steering_flip_survives_new_leg_on_simconnect(isolated_store):
     flight._seed_control_learning()
     assert flight._pedal_flip is True
     assert new_leg.value("steer.flip") == pytest.approx(1.0)
+
+
+# -- 10. corrupt and oversized adaptation stores ----------------------------
+
+def test_oversized_store_is_ignored_bounded(caplog, isolated_store):
+    isolated_store.write_text("x" * (adaptation.MAX_STORE_BYTES + 1),
+                              encoding="utf-8")
+    adaptation.reset()
+    with caplog.at_level("WARNING"):
+        store = adaptation._load_store()
+    assert store == {}
+    model = for_aircraft("Oversized Plane", "OVR")
+    assert model.enabled
+    assert model.trim("taxi") == 0.0
+    assert any("exceeds" in record.message for record in caplog.records)
+
+
+def test_deeply_nested_corrupt_store_is_ignored(caplog, isolated_store):
+    isolated_store.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    adaptation.reset()
+    with caplog.at_level("WARNING"):
+        store = adaptation._load_store()
+    assert store == {}
+    model = for_aircraft("Nested Plane", "NST")
+    assert model.enabled
+    assert any("unreadable" in record.message for record in caplog.records)
+
+
+def test_store_limits_loaded_models_and_section_entries(monkeypatch,
+                                                        isolated_store):
+    monkeypatch.setattr(adaptation, "MAX_MODELS", 3)
+    models = {
+        f"plane {i}": {
+            "schema": STORE_SCHEMA,
+            "trims": {"taxi": 0.1},
+        }
+        for i in range(10)
+    }
+    models["plane 0"]["trims"].update(
+        {f"k{i}": 0.1 for i in range(adaptation.MAX_SECTION_ENTRIES + 20)}
+    )
+    isolated_store.write_text(json.dumps(models), encoding="utf-8")
+    adaptation.reset()
+    store = adaptation._load_store()
+    assert len(store) == 3
+    trimmed = for_aircraft("Plane 0", "")
+    assert len(trimmed.trims) <= adaptation.MAX_SECTION_ENTRIES
+
+
+def test_corrupt_store_fails_closed_and_save_repairs_it(isolated_store):
+    isolated_store.write_text("{truncated", encoding="utf-8")
+    adaptation.reset()
+    model = for_aircraft("Repair Plane", "RPR")
+    assert model.enabled
+    assert model.trim("taxi") == 0.0
+    model.learn_trim("taxi", 0.35)
+    adaptation.save(force=True)
+    saved = json.loads(isolated_store.read_text(encoding="utf-8"))
+    assert saved["repair plane"]["trims"]["taxi"] == pytest.approx(0.35)
+
+
+def test_unserialisable_future_entry_does_not_block_saves(isolated_store):
+    isolated_store.write_text(json.dumps({
+        "future plane": {"schema": STORE_SCHEMA + 1,
+                         "values": {"x": math.nan}},
+        "c172": {"schema": STORE_SCHEMA, "trims": {"taxi": 0.2}},
+    }), encoding="utf-8")
+    adaptation.reset()
+    current = for_aircraft("", "C172")
+    assert current.trim("taxi") == pytest.approx(0.2)
+    current.learn_trim("taxi", 0.25)
+    adaptation.save(force=True)
+    saved = json.loads(isolated_store.read_text(encoding="utf-8"))
+    assert saved["c172"]["trims"]["taxi"] == pytest.approx(0.205)
+    assert "future plane" not in saved

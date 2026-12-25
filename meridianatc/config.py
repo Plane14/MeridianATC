@@ -2256,7 +2256,10 @@ class Config:
         # command line set stays on the command line.
         held = [(tuple(key.split(".")), value)
                 for key, value in self.__dict__.get("_held", {}).items()]
-        kept = [*getattr(self, "_local_base", []), *held]
+        # A key set by both config.local.yaml and a CLI override must still
+        # write config.yaml's own pre-local value; putting local_base last
+        # keeps the CLI's copy of the local value from clobbering it.
+        kept = [*held, *getattr(self, "_local_base", [])]
         for keys, value in kept:
             where = data
             for key in keys[:-1]:

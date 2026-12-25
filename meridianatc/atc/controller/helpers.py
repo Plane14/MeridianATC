@@ -108,13 +108,13 @@ class HelpersMixin:
         if not departing:
             # The landing runway is the one the tower announces.
             self.runway_changes[airport.ident] = (was, now)
-        elif (airport.ident, False) not in records:
+        elif ((airport.ident, False) not in records
+              and (airport.ident not in self.runway_changes
+                   or self.runway_changes[airport.ident][1] != now)):
             # No landing change recorded: a departure-only change is the
             # only one there is to announce, and later departure changes
             # replace it rather than being swallowed.
-            if airport.ident not in self.runway_changes \
-                    or self.runway_changes[airport.ident][1] != now:
-                self.runway_changes[airport.ident] = (was, now)
+            self.runway_changes[airport.ident] = (was, now)
 
 
     def _ai_runway_choice(self, airport, weather, *, departing: bool,

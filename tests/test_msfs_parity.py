@@ -132,6 +132,29 @@ def test_planned_route_wasm_keeps_its_dispatch_and_2024_import_isolated():
     # import, which is why the route reader is a second module at all.
     assert "fsPlannedRouteGetEfbRoute" not in base_imports
     assert "module_init" in base_exports
+    for exports in (base_exports, route_exports):
+        assert "GetSimConnectVersion" in exports
+        assert "GetExtensionVersion" in exports
+        assert "GetExtensionVersionBuffer" in exports
+
+
+def test_package_manifest_and_layout_match_files_for_msfs_2024():
+    manifest = json.loads((PKG / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["package_version"] == "2.1.1"
+    assert manifest["builder"] == "Microsoft Flight Simulator 2024"
+    assert manifest["export_type"] == "Community"
+    assert manifest["minimum_compatibility_version"]
+    assert manifest["minimum_game_version"].startswith("1.8")
+    layout = json.loads((PKG / "layout.json").read_text(encoding="utf-8"))
+    entries = {e["path"]: e for e in layout["content"]}
+    files = [p for p in PKG.rglob("*") if p.is_file()
+             and p.name not in ("layout.json", "manifest.json")]
+    assert set(entries) == {p.relative_to(PKG).as_posix() for p in files}
+    assert manifest["total_package_size"] == str(sum(p.stat().st_size for p in files))
+    for path in files:
+        entry = entries[path.relative_to(PKG).as_posix()]
+        assert entry["size"] == path.stat().st_size
+        assert entry["date"] == path.stat().st_mtime_ns // 100 + 116_444_736_000_000_000
 
 
 def test_msfs_panel_install_patches_port_and_writes_exact_layout(tmp_path):

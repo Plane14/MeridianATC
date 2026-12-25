@@ -688,7 +688,6 @@ class MobiFlightBridge(Bridge):
 
     def _shut(self) -> None:
         if self._own_connection and self._dll is not None and self._handle:
-            import contextlib
             with contextlib.suppress(Exception):
                 self._dll.SimConnect_Close(self._handle)
         self._handle = None
@@ -803,7 +802,7 @@ class DirectBridge(Bridge):
         except Exception as exc:
             log.info("the direct lvar bridge could not start", exc_info=True)
             self.trouble = f"the channel could not be opened ({exc})"
-            self._shut()
+            self.close()
             self._failed = True
             return False
         self._ready = True
@@ -822,11 +821,11 @@ class DirectBridge(Bridge):
                 handle, _DEF_LVAR_PROBE, b"L:MERIDIANATC_PROBE",
                 b"number", _DATATYPE_FLOAT64, 0.0, 0) != 0:
             return False
+        self._probing = True
         dll.SimConnect_RequestDataOnSimObject(
             handle, _REQ_LVAR_PROBE, _DEF_LVAR_PROBE,
             SIMCONNECT_OBJECT_ID_USER, _PERIOD_SECOND, _REQUEST_DEFAULT,
             0, 0, 0)
-        self._probing = True
         deadline = time.monotonic() + _PROBE_WAIT_S
         while time.monotonic() < deadline and not self._probe_refused:
             time.sleep(self.PUMP_S)
@@ -979,7 +978,6 @@ class DirectBridge(Bridge):
 
     def _shut(self) -> None:
         if self._own_connection and self._dll is not None and self._handle:
-            import contextlib
             with contextlib.suppress(Exception):
                 self._dll.SimConnect_Close(self._handle)
         self._handle = None
@@ -1066,11 +1064,11 @@ class InputEventBridge(Bridge):
                     self.trouble = "SimConnect_Open failed"
                     return False
                 self._handle = handle
-            else:
+            self._dll = dll
+            if not self._own_connection:
                 dll.SimConnect_GetNextDispatch.argtypes = [
                     w.HANDLE, ctypes.POINTER(ctypes.POINTER(_Recv)),
                     ctypes.POINTER(w.DWORD)]
-            self._dll = dll
             self._dll.SimConnect_EnumerateInputEvents.argtypes = [w.HANDLE, w.DWORD]
             self._dll.SimConnect_GetInputEvent.argtypes = [w.HANDLE, w.DWORD, ctypes.c_uint64]
             self._dll.SimConnect_SetInputEvent.argtypes = [
@@ -1083,6 +1081,7 @@ class InputEventBridge(Bridge):
             return True
         except Exception as exc:
             self.trouble = str(exc)
+            self.close()
             self._failed = True
             return False
 
@@ -1639,11 +1638,16 @@ class MeridianWasmBridge(Bridge):
         self._route_ready = False
         self._route_supported = False
         self._stop.set()
-        with self._cv:
-            self._cv.notify_all()
         pump, self._pump = self._pump, None
         if pump is not None and pump.is_alive():
             pump.join(timeout=1.0)
+        with self._cv:
+            self._responses.clear()
+            self._route_packets.clear()
+            self._latest_route_packet = None
+            self._route_request_seq = 0
+            self._last_response = ""
+            self._cv.notify_all()
         if self._own_connection and self._dll is not None and self._handle:
             with contextlib.suppress(Exception):
                 self._dll.SimConnect_Close(self._handle)

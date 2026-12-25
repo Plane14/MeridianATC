@@ -36,7 +36,18 @@ from dataclasses import dataclass, field
 from ..navdata.channels import channel_digits, spoken_channel
 from . import numbers as num
 from . import speech as sp
-from .phraseology import Aircraft, Weather, _join, _pick, _sentence, without_callsign
+from .phraseology import (
+    Aircraft,
+    Weather,
+    _join,
+    _pick,
+    _sentence,
+    fix_name,
+    pressure_from_weather,
+    uses_inches,
+    uses_localizer,
+    without_callsign,
+)
 
 
 @dataclass(frozen=True)
@@ -158,7 +169,10 @@ PHRASE_KEYS: tuple[str, ...] = (
     # insisting on a readback
     "read_back_all", "read_back_item", "read_back_hold_short", "i_say_again",
     "item_hold_short", "item_runway", "item_altitude", "item_heading",
-    "item_squawk", "item_frequency", "item_speed",
+    "item_squawk", "item_frequency", "item_speed", "item_altimeter",
+    # entries the books supply that are not tied to a method name
+    "wind_calm", "wind_variable", "taxi_off_route", "offer_assistance",
+    "visual_approach_word",
     # VFR: the circuit, the airspace, the levels
     "enter_leg", "straight_in", "closed_traffic_approved",
     "make_short_approach", "turn_out_approved", "on_course_approved",
@@ -303,17 +317,10 @@ class LocalisedPhraseology:
 
     @property
     def pressure_in_inches(self) -> bool:
-        if self.region == "faa":
-            return True
-        ident = (getattr(self, "channels", "") or "").upper()
-        if not ident:
-            return False
-        from ..navdata.db import dialect_for
-
-        return dialect_for(ident) == "faa" or ident.startswith("C")
+        return uses_inches(self.region, getattr(self, "channels", ""))
 
     def pressure_value(self, weather: Weather) -> float:
-        return weather.altimeter_inhg if self.pressure_in_inches else weather.qnh_hpa
+        return pressure_from_weather(weather, self.pressure_in_inches)
 
     def pressure(self, value: float) -> str:
         if self.pressure_in_inches:
@@ -373,14 +380,7 @@ class LocalisedPhraseology:
         return _join(who, station) if station else who
 
     def _fix(self, fix: str, spoken: str = "") -> str:
-        if spoken:
-            return spoken
-        ident = (fix or "").strip().upper()
-        if not ident:
-            return ""
-        if len(ident) <= 3 or not ident.isalpha():
-            return sp.letters(ident)
-        return ident.capitalize()
+        return fix_name(fix, spoken)
 
     # ------------------------------------------------------------------
     # clearance delivery
@@ -475,7 +475,7 @@ class LocalisedPhraseology:
         "hold_short": "item_hold_short", "runway": "item_runway",
         "altitude_ft": "item_altitude", "heading": "item_heading",
         "squawk": "item_squawk", "frequency": "item_frequency",
-        "speed_kt": "item_speed",
+        "speed_kt": "item_speed", "altimeter": "item_altimeter",
     }
 
     @property
@@ -1080,9 +1080,7 @@ class LocalisedPhraseology:
 
     def _establish_reference(self, approach: str, localizer: bool | None = None) -> str:
         if localizer is None:
-            first = ((approach or "").split() or [""])[0].upper()
-            localizer = first in ("ILS", "LOC", "LOCALIZER", "LOCALISER",
-                                  "LDA", "SDF")
+            localizer = uses_localizer(approach)
         key = "reference_localizer" if localizer else "reference_final_course"
         return self._(key)
 
@@ -1263,7 +1261,10 @@ class LocalisedPhraseology:
             parts.append(self._("same_level"))
         else:
             key = "feet_above" if relative_ft > 0 else "feet_below"
-            parts.append(self._(key).format(height=self.alt(abs(relative_ft))))
+            # A relative height is always feet, never a flight level above
+            # the transition.
+            parts.append(self._(key).format(
+                height=self.alt(abs(relative_ft), 100000)))
         return _join(*parts) + "."
 
     def caution_wake(self, traffic: str = "") -> str:
@@ -1852,12 +1853,22 @@ class LocalisedPhraseology:
             params["runway"] = self.rwy(params["runway"])
         return self.unable(aircraft, self._(f"unable_{reason}").format(**params))
 
+    def cleared_to_airport_clause(
+        self, airport: str, altitude_ft: float, *,
+        transition_altitude: int = 0, transition_level: int = 0,
+    ) -> str:
+        return self._("cleared_to_airport").format(
+            airport=airport, altitude=self.alt(altitude_ft, transition_altitude,
+                                               transition_level))
+
     def cleared_to_airport(self, aircraft: Aircraft, airport: str,
                            altitude_ft: float, *, transition_altitude: int = 0,
                            transition_level: int = 0) -> str:
-        return _join(aircraft.spoken(True), self._("cleared_to_airport").format(
-            airport=airport, altitude=self.alt(altitude_ft, transition_altitude,
-                                               transition_level))) + "."
+        return _join(aircraft.spoken(True),
+                     self.cleared_to_airport_clause(
+                         airport, altitude_ft,
+                         transition_altitude=transition_altitude,
+                         transition_level=transition_level)) + "."
 
     def unable_unknown_destination(self, aircraft: Aircraft) -> str:
         return self.unable(aircraft, self._("say_your_destination"))

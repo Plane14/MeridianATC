@@ -85,7 +85,7 @@ class GroundServiceMixin:
         arr_rwy = session.arrival_runway or dep_rwy
         if dep_rwy:
             return dep_rwy, arr_rwy
-        weather = self._weather_cache.get(ident)
+        weather = self.cached_weather(ident)
         airport = self.navdb.airport(ident)
         if airport is None or weather is None:
             return "", ""
@@ -115,7 +115,7 @@ class GroundServiceMixin:
             airport.ident,
             departure_runway=dep_rwy,
             arrival_runway=arr_rwy,
-            weather=self._weather_cache.get(airport.ident),
+            weather=self.cached_weather(airport.ident),
         )
         self._follow_ground(airport.ident)
         self.traffic.set_user(UserAircraft(

@@ -9,6 +9,9 @@ from ._shared import (
     JOIN_REACHED_NM,
     LANDING_ROLL_S,
     Flight,
+    _final_distance_nm,
+    _on_pavement,
+    _parallel_runway_spacing_ft,
     _runway_key,
     _said_route,
     _strips_parallel,
@@ -289,9 +292,10 @@ class ArrivalsMixin:
         count = 0
         for other in self._approaching(ignore=flight):
             theirs = _runway_key(other.runway or self.field.arrival_runway)
-            if theirs != strip and _strips_parallel(theirs, strip)                     and not self._dependent_parallel(theirs, strip):
+            if theirs != strip and _strips_parallel(theirs, strip) \
+                    and not self._dependent_parallel(theirs, strip):
                 continue
-            if other.distance_nm <= flight.distance_nm:
+            if other.distance_nm < flight.distance_nm:
                 count += 1
         return count
 
@@ -313,34 +317,10 @@ class ArrivalsMixin:
 
     def _parallel_spacing_ft(self, a: str, b: str) -> float | None:
         """The lateral distance between the two centrelines, in feet."""
-        try:
-            import math
-
-            def end_row(key: str):
-                end = key.split("/")[0]
-                rows = self.navdb.runways(self.field.ident) or []
-                for row in rows:
-                    for side in ("le", "he"):
-                        if getattr(row, f"{side}_ident", "") == end:
-                            return (float(getattr(row, f"{side}_lat", 0.0)),
-                                    float(getattr(row, f"{side}_lon", 0.0)),
-                                    float(getattr(row, f"{side}_heading", 0.0)
-                                          or 0.0))
-                return None
-
-            first, second = end_row(a), end_row(b)
-            if first is None or second is None:
-                return None
-            lat1, lon1, _h = first
-            lat2, lon2, heading_deg = second
-            heading = math.radians(heading_deg)
-            dy = (lat2 - lat1) * 364000.0          # feet per degree latitude
-            dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
-            # The spacing is the across-track part: the vector between the
-            # thresholds, the along-track part projected out of it.
-            return abs(dx * math.cos(heading) - dy * math.sin(heading))
-        except Exception:
-            return None
+        return _parallel_runway_spacing_ft(
+            getattr(self, "navdb", None),
+            getattr(getattr(self, "field", None), "ident", ""),
+            a, b)
 
     def _needs_the_hold(self, flight: Flight) -> bool:
         """Whether the queue is longer than the runway takes.
@@ -489,14 +469,10 @@ class ArrivalsMixin:
         end = self._threshold(runway)
         if end is None:
             return False
-        from ._shared import offset_from_track
-        along, across = offset_from_track(
-            user.latitude, user.longitude, end[0], end[1], end[2])
-        aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
-        on_strip = (user.on_ground and abs(across) <= 0.05
-                    and -0.15 <= along <= 2.2)
-        on_final = (not user.on_ground and aligned and abs(across) <= 1.0
-                    and 0.0 < -along <= 12.0)
+        on_strip = user.on_ground and _on_pavement(
+            user.latitude, user.longitude, end)
+        on_final = not user.on_ground and _final_distance_nm(
+            user.latitude, user.longitude, user.heading, end) is not None
         return on_strip or on_final
 
     def _lahso_intersection_m(self, flight: Flight) -> float | None:

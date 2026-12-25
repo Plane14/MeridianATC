@@ -53,3 +53,29 @@ def test_bank_limit_is_transport_seven_degrees_but_light_thirty():
     light.aircraft_class = "piston_single"
     state.bank_deg = 20.0
     assert not Callouts()._deviations(None, state, light)
+
+
+def test_go_around_rearms_circuit_and_climb_cues():
+    calls = Callouts()
+    previous = _state(140.0)
+    previous.altitude_ft = 6100.0
+    state = _state(140.0)
+    state.altitude_ft = 5900.0
+    state.altitude_agl_ft = 2000.0
+    state.vertical_speed_fpm = 500.0
+    s = Situation(aircraft_class="piston_single", rules="ifr",
+                  speeds=Speeds(vr=140.0, vapp=140.0),
+                  assigned_altitude_ft=5000.0)
+    assert [c.cue for c in calls._climb(previous, state, s)] == [
+        "thousand_to_go"]
+
+    circuit = Situation(aircraft_class="piston_single", rules="vfr",
+                        leg="downwind", stage="late")
+    assert {c.cue for c in calls._circuit(previous, state, circuit)} == {
+        "downwind", "abeam"}
+
+    assert [c.cue for c in calls.go_around()] == ["go_around"]
+    assert [c.cue for c in calls._climb(previous, state, s)] == [
+        "thousand_to_go"]
+    assert {c.cue for c in calls._circuit(previous, state, circuit)} == {
+        "downwind", "abeam"}

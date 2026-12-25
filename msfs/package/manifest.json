@@ -1,15 +1,1 @@
-{
-  "dependencies": [],
-  "content_type": "MISC",
-  "title": "MeridianATC (Panel, EFB & WASM)",
-  "manufacturer": "MeridianATC",
-  "creator": "MeridianATC",
-  "package_version": "2.1.0",
-  "minimum_game_version": "1.32.7",
-  "release_notes": {
-    "neutral": {
-      "LastUpdate": "2.1.0: Dual MSFS 2020/2024 PANEL_WILCOATC, native EFB app, MeridianATC.wasm 0.5.0 COM/RPN bridge, and the MSFS 2024 MeridianATCRoute.wasm live-EFB flight-plan reader.",
-      "OlderHistory": "2.0.0: Modernized panel, EFB app, and MeridianATC.wasm bridge."
-    }
-  }
-}
+{"dependencies":[],"content_type":"MISC","title":"MeridianATC (Panel, EFB & WASM)","manufacturer":"MeridianATC","creator":"MeridianATC","package_version":"2.1.1","minimum_game_version":"1.8.14","minimum_compatibility_version":"8.11.0.236","builder":"Microsoft Flight Simulator 2024","export_type":"Community","package_order_hint":"MISC","total_package_size":"211831","release_notes":{"neutral":{"LastUpdate":"2.1.1: MSFS 2024 package metadata, WASM modules linked with MSFS_WasmVersions (0.5.1 BCD COM fallback fix), official EFB_API.use registration and panel/EFB reliability fixes.","OlderHistory":"2.1.0: Dual MSFS 2020/2024 PANEL_WILCOATC, native EFB app, MeridianATC.wasm 0.5.0 COM/RPN bridge, and the MSFS 2024 MeridianATCRoute.wasm live-EFB flight-plan reader."}}}

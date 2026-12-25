@@ -71,9 +71,7 @@ def castor_direct_steer(owner, state, gs: float | None = None) -> bool:
             pass
     if sim_is_xplane(owner, state):
         return True
-    if sim_is_msfs(owner, state):
-        return False
-    return True
+    return not sim_is_msfs(owner, state)
 
 
 def castor_brake_steered(owner, state, gs: float | None = None) -> bool:
@@ -104,8 +102,8 @@ def castor_rate_cap(owner, state, gs: float) -> float:
     ``ground_control``'s steering/line-up law both call this so the
     planning radius and the controller agree.
     """
-    from ._shared import _yaw_rate_cap
     from .. import tailwheel
+    from ._shared import _yaw_rate_cap
     try:
         gs_f = float(gs or 0.0)
     except (TypeError, ValueError):
@@ -359,7 +357,7 @@ class SharedHelpersMixin:
                 trace = time.monotonic()
                 if trace - getattr(self, "_own_nav_trace", 0.0) > 5.0:
                     self._own_nav_trace = trace
-                    log.warning(
+                    log.info(
                         "own-nav: leg %d to %s %.4f/%.4f aim %s %.4f/%.4f "
                         "next %.2fnm pos %.4f/%.4f",
                         progress.leg, progress.to_fix.ident,
@@ -614,10 +612,6 @@ class SharedHelpersMixin:
         from .. import tailwheel
         return tailwheel.is_tailwheel(self._aircraft_type_probe(state))
 
-    def _is_castoring_aircraft(self, state=None) -> bool:
-        from .. import tailwheel
-        return tailwheel.is_castoring(self._aircraft_type_probe(state))
-
     # Typical tail-down attitude on the ground for a conventional-gear
     # aeroplane; the wing sits at a positive angle of attack on all three
     # wheels.  UNVERIFIED type figures, the same tuning spirit as the
@@ -741,35 +735,7 @@ class SharedHelpersMixin:
         grip = self._surface_friction(state)
         return speed_ms * speed_ms / (6.0 * grip) + 12.0 / grip
 
-    def _sim_is_xplane(self, state) -> bool:
-        """Whether this aircraft's source is X-Plane (sim or state)."""
-        return sim_is_xplane(self, state)
-
-    def _sim_is_msfs(self, state) -> bool:
-        """Whether this aircraft's source is MSFS/SimConnect."""
-        return sim_is_msfs(self, state)
-
-    def _castor_direct_steer(self, state, gs: float | None = None) -> bool:
-        """Whether a castoring gear is flown on the direct steering write."""
-        return castor_direct_steer(self, state, gs)
-
-    def _castor_rate_cap(self, state, gs: float) -> float:
-        """Shared castor turn-rate ceiling (see module helper)."""
-        return castor_rate_cap(self, state, gs)
-
     # -- source-aware ground directional actuation -------------------------
-
-    def _source_is_msfs(self, state) -> bool:
-        return sim_is_msfs(self, state)
-
-    def _castor_override_live(self, state, gs: float | None = None) -> bool:
-        """Whether a castoring nosewheel is being steered by tiller write.
-
-        Delegates to the shared source-aware rule: X-Plane and unknown
-        sources write the steering override; MSFS uses differential
-        braking. Both the sim object and ``state.source`` are consulted.
-        """
-        return castor_direct_steer(self, state, gs)
 
     def _directional_actuation(self, state, demand: float, gs: float, *,
                                steer_demand: float | None = None,
@@ -805,7 +771,7 @@ class SharedHelpersMixin:
             add_right *= grip
             return schedule.nosewheel_steer, add_left, add_right
         if castor:
-            if self._castor_override_live(state, gs):
+            if castor_direct_steer(self, state, gs):
                 return steer_demand * _nws_fade(gs), 0.0, 0.0
             if gs < tailwheel.DIFF_BRAKE_MAX_KT:
                 magnitude = abs(demand)
@@ -964,6 +930,23 @@ class SharedHelpersMixin:
         if climb and gate > climb:
             gate = max((self.state.vr_kt or 0.0) + 5.0, climb - 15.0)
         return gate
+
+    def _flaps_out(self, state) -> bool:
+        """Whether flaps are out by the sim report or the FO's own ask.
+
+        The simulator's flap index is the primary truth, but a commanded
+        stage the telemetry has not caught up with -- or a model whose
+        flap readout disagrees with the lever just written -- must not
+        leave the FO believing the wing is clean while its own bookkeeping
+        still knows a flap was asked for.
+        """
+        try:
+            reported = int(getattr(state, "flaps_index", 0) or 0)
+        except (TypeError, ValueError, OverflowError):
+            reported = 0
+        if reported > 0:
+            return True
+        return float(getattr(self, "_flaps_asked", 0.0) or 0.0) > 0.0
 
     def _speed_target(self, state) -> float:
         target = 0.0
@@ -1140,8 +1123,10 @@ class SharedHelpersMixin:
         if heading >= 0.0:
             d.heading(heading)
             self.state.ap_hdg_mode = True
+        self._speed_bug_kt = 0.0
         if speed_kt:
             speed_kt = self._safe_speed(state, speed_kt, lim)
+            self._speed_bug_kt = float(speed_kt)
             d.speed(speed_kt)
             self.state.ap_speed_mode = True
             self._manage_throttle(state, speed_kt)
@@ -1337,6 +1322,34 @@ class SharedHelpersMixin:
         if vs_fpm <= 0.0 or getattr(state, "on_ground", False):
             return vs_fpm
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+        if ias <= 0.0:
+            return vs_fpm
+        # Where the engine is already at its stop the speed bug cannot be
+        # held by power, so the rate is the only thing left to give: a
+        # VS-mode climb commanded at the book rate flies the aeroplane
+        # below its target speed all the way up (the live Baron holding
+        # 97% lever at 107 kt against a 133 kt bug). Trade rate for speed
+        # until the shortfall is gone, keeping a positive climb so the
+        # director stays in its rate mode, and leave the rate alone while
+        # throttle authority remains.
+        target_kt = float(getattr(self, "_speed_bug_kt", 0.0) or 0.0)
+        if getattr(self, "_throttle_at_stop", False) and target_kt > 0.0:
+            deadband = 3.0
+            deficit = (target_kt - deadband) - ias
+            if deficit > 0.0:
+                span = max(15.0, target_kt * 0.18)
+                scale = max(0.10, 1.0 - deficit / span)
+                vs_fpm = min(vs_fpm, max(100.0, vs_fpm * scale))
+                if deficit > deadband and not getattr(
+                        self, "_climb_target_warned", False):
+                    self._climb_target_warned = True
+                    self._emit(
+                        "info",
+                        f"Climb rate reduced: {ias:.0f} kt is below the "
+                        f"{target_kt:.0f} kt target at full power",
+                        "autonomous.limits.climb_target")
+            else:
+                self._climb_target_warned = False
         # Clean, it is the clean stall that counts; a model that
         # publishes neither is given its approach speed's (1.3 Vs0).
         stall = float(lim.get("stall_kt") or 0.0)
@@ -1369,6 +1382,8 @@ class SharedHelpersMixin:
         is genuinely off target, so a working autothrottle, which keeps
         the speed inside the deadband on its own, is never fought.
         """
+        self._throttle_at_stop = False
+        pid = None
         if not target_kt or state.on_ground or self._all_engines_out(state):
             return
         # The go-around owns the levers. The published missed-approach
@@ -1681,6 +1696,10 @@ class SharedHelpersMixin:
         commanded = self._slew_lever(
             lever, up_per_s=0.12, down_per_s=0.18)
         self.director.throttle(commanded)
+        self._throttle_at_stop = bool(
+            commanded >= 0.95
+            or (external_high is not None
+                and commanded >= external_high - 0.02))
         now = time.monotonic()
         if now - float(getattr(self, "_thr_trace_at", 0.0) or 0.0) >= 5.0:
             self._thr_trace_at = now
@@ -1690,7 +1709,7 @@ class SharedHelpersMixin:
                 getattr(self.state.phase, "name", str(self.state.phase)),
                 self.state.sub or "-", target_kt, ias, lever, commanded,
                 float(getattr(pid, "output", lever) or lever)
-                if self._use_pids and getattr(self, "_pids", None) else -1.0,
+                if pid is not None else -1.0,
                 approach_cap, descent_cap,
                 float(getattr(self, "_flaps_asked", 0.0) or 0.0),
                 getattr(state, "flaps_index", "?"))

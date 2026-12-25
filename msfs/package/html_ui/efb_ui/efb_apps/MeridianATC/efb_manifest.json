@@ -1,8 +1,1 @@
-{
-  "id": "MeridianATC",
-  "name": "MeridianATC",
-  "version": "2.1.0",
-  "entry": "MeridianATC.js",
-  "icon": "/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg",
-  "description": "MeridianATC MSFS 2024 EFB app for ATC communications, CPDLC, ATIS, and flight monitoring."
-}
+{"id":"MeridianATC","name":"MeridianATC","version":"2.1.1","entry":"MeridianATC.js","icon":"/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg","description":"MeridianATC MSFS 2024 EFB app for ATC communications, CPDLC, ATIS, and flight monitoring."}

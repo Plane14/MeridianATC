@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     AircraftState,
     AtisGenerator,
@@ -99,21 +101,26 @@ class WeatherServiceMixin:
                     if self.source is not src:
                         return self.state
                     state = src.read()
+                    self._publish_state(state)
             else:
                 state = src.read()
+                self._publish_state(state)
         except Exception as exc:
             if not getattr(self, "_state_read_failed", False):
                 log.warning("state read failed; flying on the last "
                             "numbers: %s", exc, exc_info=True)
             self._state_read_failed = True
             return self.state
-        if self.source is not src:
-            return self.state
         if getattr(self, "_state_read_failed", False):
             log.info("state reads recovered")
         self._state_read_failed = False
-        self._publish_state(state)
         return state
+
+    def cached_weather(self, airport_ident: str) -> Weather | None:
+        """The cached weather for a field, read under the weather lock."""
+        lock = getattr(self, "_weather_lock", None) or contextlib.nullcontext()
+        with lock:
+            return self._weather_cache.get(airport_ident)
 
     def refresh_state(self) -> AircraftState:
         """The newest telemetry snapshot for the situation lane.
@@ -173,12 +180,9 @@ class WeatherServiceMixin:
         worker and a later look picks it up.
         """
         weather_lock = getattr(self, "_weather_lock", None)
+        lock = weather_lock or contextlib.nullcontext()
         now = time.monotonic()
-        if weather_lock is not None:
-            with weather_lock:
-                cached = self._weather_cache.get(airport_ident)
-                checked = self._weather_checked.get(airport_ident)
-        else:
+        with lock:
             cached = self._weather_cache.get(airport_ident)
             checked = self._weather_checked.get(airport_ident)
         if cached is not None and checked is not None and (now - checked) < 60.0:
@@ -244,24 +248,29 @@ class WeatherServiceMixin:
             "sim": f"sim {station_name}".strip(), "default": "default",
         }.get(sample.source, sample.source)
         if sample.source == "sim":
-            weather.source += (" (sim surface wind)"
-                               if at_the_surface(self.state, airport)
-                               else " (observed wind)")
+            wind_from = weather.wind_from or {}
+            wind_values = [str(wind_from.get(k) or "")
+                           for k in ("direction", "speed", "gust")]
+            sim_wind = bool(wind_values) and all(
+                value == "sim" or value.startswith("sim")
+                for value in wind_values)
+            if sim_wind:
+                weather.source += (" (sim surface wind)"
+                                   if at_the_surface(self.state, airport)
+                                   else " (sim wind)")
+            else:
+                weather.source += " (observed wind)"
         if (airport is not None and station_name
                 and station_name != (airport.icao or airport.ident)
                 and sample.source in ("metar", "cache")):
             weather.source = f"nearest {station_name}"
-        if weather_lock is not None:
-            with weather_lock:
-                self._weather_cache[airport_ident] = weather
-                self._weather_checked[airport_ident] = (
-                    now if sample.source != "default" else now - 50.0)
-        else:
+        with lock:
             self._weather_cache[airport_ident] = weather
             # A miss is looked at again in ten seconds, because the fetch it
             # started will have landed by then; a hit is good for the minute.
             self._weather_checked[airport_ident] = (
-                now if sample.source != "default" else now - 50.0)
+                now if sample.source not in ("default", "cache")
+                else now - 50.0)
         return weather
 
     def _plugin_metar(self, station: str) -> WeatherSample | None:
@@ -275,12 +284,16 @@ class WeatherServiceMixin:
         xp = getattr(self, "simtraffic", None)
         if not isinstance(xp, XPlaneTraffic):
             return None
+        from ..weather.metar import observation_age_s, usable_metar
+
         raw = xp.metar(station)
-        if not raw:
+        if not raw or not usable_metar(raw):
             return None
         weather = parse_metar(raw)
         return WeatherSample(weather, "metar", station,
-                             observed_utc=weather.observed_utc)
+                             observed_utc=weather.observed_utc,
+                             age_s=observation_age_s(weather.observed_utc)
+                             or 0.0)
 
     def atis_for(self, airport_ident: str,
                  language: str | None = None) -> AtisReport | None:

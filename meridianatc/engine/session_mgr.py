@@ -248,7 +248,15 @@ class SessionMixin:
                     lock = self._deferred_begin_lock = threading.Lock()
                 with lock:
                     self._deferred_begin_flight = session
+                    self._deferred_begin_gen = gen
             else:
+                # A direct begin supersedes any FO start deferred from an
+                # outer text-pipeline call that is about to unwind.
+                lock = getattr(self, "_deferred_begin_lock", None)
+                if lock is not None:
+                    with lock:
+                        self._deferred_begin_flight = None
+                        self._deferred_begin_gen = None
                 if gen == getattr(self, "_session_gen", gen):
                     self.autonomous_flight.begin_flight(session)
         return session
@@ -260,9 +268,14 @@ class SessionMixin:
             return
         with lock:
             session = getattr(self, "_deferred_begin_flight", None)
+            gen = getattr(self, "_deferred_begin_gen", None)
             self._deferred_begin_flight = None
-        if session is not None and self.autonomous_flight:
-            self.autonomous_flight.begin_flight(session)
+            self._deferred_begin_gen = None
+        if session is None or not self.autonomous_flight:
+            return
+        if gen is not None and gen != getattr(self, "_session_gen", gen):
+            return
+        self.autonomous_flight.begin_flight(session)
 
     def _begin_session(self) -> FlightSession:
         flight = self.config.flight
@@ -546,19 +559,27 @@ class SessionMixin:
         state_snap = self.state
         reason = autofly_limit(state_snap)
         if reason:
-            return {"available": False, "enabled": False, "phase": "", "sub": "",
+            return {"available": False, "enabled": False,
+                    "disabled_reason": reason, "phase": "", "sub": "",
                     "helicopter": automation_envelope(state_snap).rotorcraft,
-                    "error": reason}
+                    "flight_mode": "", "pushback_direction": "straight",
+                    "pushback_target_heading": -1.0, "error": reason}
         fo = self.autonomous_flight
         if fo is None:
-            return {"available": False, "enabled": False, "phase": "",
-                    "sub": "", "helicopter": False, "error": ""}
+            return {"available": False, "enabled": False,
+                    "disabled_reason": "", "phase": "", "sub": "",
+                    "helicopter": False, "flight_mode": "",
+                    "pushback_direction": "straight",
+                    "pushback_target_heading": -1.0, "error": ""}
         try:
             return fo.status()
         except Exception:
             log.debug("autonomous status raised", exc_info=True)
-            return {"available": False, "enabled": False, "phase": "",
-                    "sub": "", "helicopter": False, "error": ""}
+            return {"available": False, "enabled": False,
+                    "disabled_reason": "", "phase": "", "sub": "",
+                    "helicopter": False, "flight_mode": "",
+                    "pushback_direction": "straight",
+                    "pushback_target_heading": -1.0, "error": ""}
 
     def use_route(self, route) -> None:
         """Take a route as the flight's, and say so in the transcript."""

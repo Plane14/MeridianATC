@@ -494,6 +494,11 @@ class CabinMixin:
     # the flight, watched
     # ------------------------------------------------------------------
 
+    def _has_queued(self) -> bool:
+        """Whether the cabin still has lines waiting to be spoken."""
+        with self._lock:
+            return bool(self.state.queue)
+
     def follow(self, previous, state, session: FlightSession | None) -> None:
         """One pass over the aircraft state. Called from the situation loop."""
         if session is None:

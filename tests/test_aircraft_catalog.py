@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
-from meridianatc.atc import aircraft_catalog
+from meridianatc.atc import aircraft_catalog, aircraft_class
 from meridianatc.sim.adapters import adapter_for
 from meridianatc.sim.adapters.airbus import AirbusAdapter
 from meridianatc.sim.adapters.boeing import BoeingAdapter
@@ -52,11 +53,55 @@ def test_catalog_resolves_fixed_wing_rotorcraft_and_powered_lift():
     assert ask21.ifr_capable is False
 
 
+def test_rotorcraft_titles_classify_without_a_designator():
+    from meridianatc.sim.source import type_from_title
+
+    for title in ("Robinson R22 Beta II", "Sikorsky S-76C", "Airbus H135",
+                  "Bell 206B JetRanger", "Bell UH-1H Huey"):
+        assert aircraft_class.classify(title=title).name \
+            == aircraft_class.HELICOPTER
+    assert aircraft_class.classify(title="Cirrus SR22").name \
+        != aircraft_class.HELICOPTER
+    assert type_from_title("Robinson R22 Beta II") == "R22"
+    assert type_from_title("Robinson R44 Raven II") == "R44"
+    assert type_from_title("Sikorsky S-76C") == "S76"
+    assert type_from_title("Airbus H135") == "EC35"
+    assert type_from_title("Bell 206B JetRanger") == "B06"
+    assert type_from_title("Cirrus SR22") == "SR22"
+
+
 def test_catalog_honors_electric_state_flag():
     evtol = AircraftState(type_code="A250", is_electric=True, is_vtol=True, connected=True)
     prof = aircraft_catalog.profile_for("A250", state=evtol)
     assert prof.propulsion == "electric"
     assert prof.flight_mode == "powered_lift"
+
+
+def test_baron_b58_alias_resolves_to_the_canonical_profile():
+    b58 = aircraft_catalog.profile_for("B58", "Beechcraft Baron 58")
+    be58 = aircraft_catalog.profile_for("BE58", "Beechcraft Baron 58")
+    assert b58 == be58
+    assert b58.icao == "BE58"
+    assert b58.propulsion == "piston"
+    assert b58.gear_kind == "tricycle"
+    assert b58.retractable_gear is True
+
+
+def test_catalog_uses_title_for_propulsion_without_state():
+    alia = aircraft_catalog.profile_for("", "BETA Technologies ALIA-250")
+    assert alia.propulsion == "electric"
+    glider = aircraft_catalog.profile_for("", "Schleicher ASK 21")
+    assert glider.propulsion == "glider"
+
+
+def test_boeing_reset_clears_the_autopilot_debounce():
+    sim = SimpleNamespace(_command=Mock(return_value=True),
+                          _state=SimpleNamespace(autopilot=None))
+    adapter = BoeingAdapter(SimpleNamespace(sim=sim), model="zibo_738")
+    assert adapter.autopilot(True) is True
+    assert adapter._last_ap is not None
+    adapter.reset()
+    assert adapter._last_ap is None
 
 
 def test_adapter_factory_dispatches_all_families():

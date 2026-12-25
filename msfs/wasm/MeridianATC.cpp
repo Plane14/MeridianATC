@@ -19,7 +19,7 @@ constexpr DWORD DEF_RESPONSE = 2;
 constexpr DWORD REQ_COMMAND = 1;
 constexpr size_t MSG_SIZE = 1024;
 constexpr size_t TEXT_SIZE = MSG_SIZE - sizeof(uint32_t);
-constexpr const char* WASM_VERSION = "0.5.0";
+constexpr const char* WASM_VERSION = "0.5.1";
 
 #pragma pack(push, 1)
 struct WireBuffer {
@@ -65,12 +65,15 @@ void HandleComStandby(uint32_t seq, const char* rawHz, int radio) {
     if (!readOk || std::fabs(readback - static_cast<double>(hz)) > 2000.0) {
         // Optional 25 kHz BCD fallback for aircraft that ignore *_SET_HZ.
         if ((hz % 25000L) == 0) {
-            long khz = hz / 1000L;
-            long d1 = (khz / 10000L) % 10L;
-            long d2 = (khz / 1000L) % 10L;
-            long d3 = (khz / 100L) % 10L;
-            long d4 = (khz / 10L) % 10L;
-            long bcd = (d1 << 12) | (d2 << 8) | (d3 << 4) | d4;
+            // COM_STBY_RADIO_SET takes the frequency as a five-digit BCD
+            // value in units of 10 kHz: 118.50 MHz -> 11850 -> 0x11850.
+            long ten_khz = hz / 10000L;
+            long d1 = (ten_khz / 10000L) % 10L;
+            long d2 = (ten_khz / 1000L) % 10L;
+            long d3 = (ten_khz / 100L) % 10L;
+            long d4 = (ten_khz / 10L) % 10L;
+            long d5 = ten_khz % 10L;
+            long bcd = (d1 << 16) | (d2 << 12) | (d3 << 8) | (d4 << 4) | d5;
             const char* bcdEvent = (radio == 1) ? "COM_STBY_RADIO_SET" : "COM2_STBY_RADIO_SET";
             std::snprintf(code, sizeof(code), "%ld (>K:%s)", bcd, bcdEvent);
             execute_calculator_code(code, &fval, nullptr, nullptr);

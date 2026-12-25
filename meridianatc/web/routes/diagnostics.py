@@ -17,7 +17,7 @@ from ._shared import (
 def register(app: FastAPI, engine: Engine) -> None:
     """Register /api/logs, /api/doctor, /api/diagnostics, /api/metrics/reset."""
     @app.get("/api/logs")
-    async def logs(limit: int = 200, level: str = "") -> dict:
+    def logs(limit: int = 200, level: str = "") -> dict:
         """The most recent log records, newest last.
 
         Read from the ring in memory rather than from the file. The browser
@@ -41,7 +41,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         return await asyncio.to_thread(health_report, engine.config)
 
     @app.get("/api/diagnostics")
-    async def diagnostics_view() -> dict:
+    def diagnostics_view() -> dict:
         """What to paste into a bug report.
 
         Deliberately not the configuration: that holds the API key, and a
@@ -50,7 +50,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         return diagnostics()
 
     @app.post("/api/metrics/reset")
-    async def reset_metrics() -> dict:
+    def reset_metrics() -> dict:
         METRICS.reset()
         return {"ok": True}
 

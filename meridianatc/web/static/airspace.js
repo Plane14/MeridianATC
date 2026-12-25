@@ -305,6 +305,10 @@ const Airspace = (() => {
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         world = data;
+        if (!data) {
+          worldPending = null;
+          return null;
+        }
         // The coarse one always, because it is ninety kilobytes and it is
         // what the map falls back to at every scale until a finer one has
         // arrived.
@@ -317,7 +321,8 @@ const Airspace = (() => {
 
   /** Fetch one resolution, once. */
   function loadLevel(name) {
-    if (levels.has(name) || levelPending.has(name)) return levelPending.get(name);
+    if (levels.has(name)) return levels.get(name);
+    if (levelPending.has(name)) return levelPending.get(name);
     const found = world && (world.levels || []).find((l) => l.name === name);
     if (!found) return null;
     if (found.land) {

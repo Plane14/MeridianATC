@@ -9,6 +9,7 @@ report the aeroplane, whoever flies it.
 
 from __future__ import annotations
 
+import threading
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -85,3 +86,22 @@ def test_checklist_offers_survive_a_pilot_at_the_controls():
     session = SimpleNamespace(ifr=False)
     crew._run_checklists(_ground_state(), session)
     assert crew.checklists.offers is True
+
+
+def test_disabled_cabin_with_queued_line_does_not_crash():
+    crew = _crew(autonomous=True)
+    crew.config.immersion.enabled = False
+    crew._lock = threading.Lock()
+    crew._held_at = None
+    crew._resume = Mock()
+    crew._know_the_aeroplane = Mock()
+    crew._fo_flies = Mock(return_value=False)
+    crew.checklists = Mock()
+    crew.checklists.has_work = False
+    crew.music = Mock()
+    crew.player = Mock()
+    crew.state = SimpleNamespace(queue=[], music_on=False, applause_at=0.0,
+                                applause_until=0.0)
+    crew.state.queue = [object()]
+    crew.follow(None, SimpleNamespace(paused=False), SimpleNamespace(ifr=False))
+    assert crew.state.queue == []

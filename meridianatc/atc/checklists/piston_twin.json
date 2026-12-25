@@ -2,6 +2,71 @@
  "_comment": "The class flows for a piston twin. Magnetos for a Baron or a Seneca, the ECU test for a Diamond: a type file of your own says which.",
  "source": "FAA Airplane Flying Handbook (FAA-H-8083-3C) chapter 12 (transition to multiengine airplanes: the checklist, the run-up, the gear); Diamond DA62 and Beechcraft Baron 58 POH normal procedures for the order; chapters 2, 7 and 8 as for the single.",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents and equipment",
+     "response": "on board",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and fuel",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel and oil levels",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Flight controls and surfaces",
+     "response": "free and correct",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Pitot covers, chocks and tie-downs",
+     "response": "removed",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Lights and brakes",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -1462,21 +1527,11 @@
     {
      "challenge": {
       "en": "Aircraft control",
-      "fr": "Contrôle de l'appareil"
+      "fr": "Contrôle de l’appareil"
      },
      "response": {
       "en": "maintain",
       "fr": "maintenir"
-     }
-    },
-    {
-     "challenge": {
-      "en": "Power",
-      "fr": "Puissance"
-     },
-     "response": {
-      "en": "mixture, propellers, throttles forward",
-      "fr": "mélange, hélices, manettes en avant"
      }
     },
     {
@@ -1487,6 +1542,26 @@
      "response": {
       "en": "identify and verify",
       "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine controls",
+      "fr": "Commandes moteur en panne"
+     },
+     "response": {
+      "en": "mixture idle cut-off, propeller feather, throttle idle",
+      "fr": "mélange coupure, hélice en drapeau, gaz ralenti"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Operating engine",
+      "fr": "Moteur en fonctionnement"
+     },
+     "response": {
+      "en": "mixture rich, propeller forward, throttle as required",
+      "fr": "mélange riche, hélice en avant, gaz selon besoin"
      }
     },
     {
@@ -1520,21 +1595,11 @@
     {
      "challenge": {
       "en": "Aircraft control",
-      "fr": "Contrôle de l'appareil"
+      "fr": "Contrôle de l’appareil"
      },
      "response": {
       "en": "maintain",
       "fr": "maintenir"
-     }
-    },
-    {
-     "challenge": {
-      "en": "Power",
-      "fr": "Puissance"
-     },
-     "response": {
-      "en": "mixture, propellers, throttles forward",
-      "fr": "mélange, hélices, manettes en avant"
      }
     },
     {
@@ -1545,6 +1610,26 @@
      "response": {
       "en": "identify and verify",
       "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine controls",
+      "fr": "Commandes moteur en panne"
+     },
+     "response": {
+      "en": "mixture idle cut-off, propeller feather, throttle idle",
+      "fr": "mélange coupure, hélice en drapeau, gaz ralenti"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Operating engine",
+      "fr": "Moteur en fonctionnement"
+     },
+     "response": {
+      "en": "mixture rich, propeller forward, throttle as required",
+      "fr": "mélange riche, hélice en avant, gaz selon besoin"
      }
     },
     {
@@ -1577,28 +1662,48 @@
    "items": [
     {
      "challenge": {
-      "en": "Affected thrust lever",
-      "fr": "Manette du moteur affecté"
+      "en": "Affected engine",
+      "fr": "Moteur affecté"
      },
      "response": {
-      "en": "idle, then cut off",
-      "fr": "ralenti, puis coupée"
+      "en": "identify and verify",
+      "fr": "identifier et vérifier"
      }
     },
     {
      "challenge": {
-      "en": "Affected engine fuel",
-      "fr": "Carburant moteur affecté"
+      "en": "Throttle",
+      "fr": "Manette des gaz"
      },
      "response": {
-      "en": "cut off",
-      "fr": "coupé"
+      "en": "idle",
+      "fr": "ralenti"
      }
     },
     {
      "challenge": {
-      "en": "Fire extinguishing",
-      "fr": "Extinction"
+      "en": "Mixture",
+      "fr": "Mélange"
+     },
+     "response": {
+      "en": "idle cut-off",
+      "fr": "coupure"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Fuel selector",
+      "fr": "Sélecteur carburant"
+     },
+     "response": {
+      "en": "off",
+      "fr": "fermé"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Fire extinguisher",
+      "fr": "Extincteur"
      },
      "response": {
       "en": "discharge as required",

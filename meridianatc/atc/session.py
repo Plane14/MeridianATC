@@ -1029,6 +1029,30 @@ class FlightSession:
         return offered
 
 
+def clear_landing_clearance(session) -> None:
+    """Spend the landing clearance and everything that hangs off it.
+
+    A go-around is the landing clearance not flown: the runway allowance,
+    any LAHSO restriction and any withheld/anticipated landing all belong
+    to the approach that was abandoned. Left behind, ``cleared_runway``
+    still tells the surface watch the aeroplane may use the runway and the
+    tower still thinks it owes a clearance it has already spent.
+    """
+    session.cleared_landing = False
+    if hasattr(session, "landing_withheld"):
+        session.landing_withheld = False
+    if hasattr(session, "landing_anticipated"):
+        session.landing_anticipated = ""
+    clear_lahso = getattr(session, "clear_lahso", None)
+    if callable(clear_lahso):
+        clear_lahso()
+    allow_runway = getattr(session, "allow_runway", None)
+    if callable(allow_runway):
+        allow_runway("")
+    elif hasattr(session, "cleared_runway"):
+        session.cleared_runway = ""
+
+
 def mark_going_around(session, ordered: bool = False) -> None:
     """Record a fresh missed-approach episode on any session-shaped object.
 
@@ -1040,6 +1064,8 @@ def mark_going_around(session, ordered: bool = False) -> None:
     episode also resets the climb witnesses: until the aeroplane has
     demonstrably climbed away, its continued descent on the final is the
     missed approach not yet executed, never evidence of being re-established.
+    The diagnostic latches belong to one episode too: left set, the second
+    go-around never logged why the tower was holding its clearance.
     """
     session.going_around = True
     session.going_around_revision = int(
@@ -1049,6 +1075,8 @@ def mark_going_around(session, ordered: bool = False) -> None:
     session.going_around_reference_altitude_ft = 0.0
     session.going_around_climbed = False
     session.going_around_missed_reached = False
+    session._tower_gate_why = ""
+    session._vectors_too_high_key = None
 
 
 def clear_going_around(session) -> None:
@@ -1058,6 +1086,8 @@ def clear_going_around(session) -> None:
     session.going_around_reference_altitude_ft = 0.0
     session.going_around_climbed = False
     session.going_around_missed_reached = False
+    session._tower_gate_why = ""
+    session._vectors_too_high_key = None
 
 
 def station_key(station: Station | None) -> str:

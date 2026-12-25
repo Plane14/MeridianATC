@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import math
 import sqlite3
 import threading
 import time
@@ -34,7 +33,6 @@ from meridianatc.weather.metar import (
     parse_metar,
     weather_from_sim,
 )
-
 
 # --------------------------------------------------------------------------
 # 1. simulator weather is only used when the simulator really published it

@@ -1372,6 +1372,26 @@ def test_capture_yaw_trim_does_not_chase_a_spin(monkeypatch):
     assert plant.pedal < -6000
 
 
+def test_capture_opening_trim_travel_preserves_learned_pedal(monkeypatch):
+    """Opening the capture's trim travel from the deck's 60% to full
+    pedal must not multiply the learned trim by that same ratio in the
+    instant and spin the airframe right as the skids unload."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 3.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    heli._weightoff_at = clock[0] - 1.0
+    heli._yaw_trim_err = -15.0
+    heli._yaw_trim_travel = 0.60
+    heli._yaw_trim_at = clock[0] - 0.05
+    state = plant.state()
+    state.on_ground = False
+
+    heli._hold_deck_heading(state, damp_only=True)
+
+    assert heli._yaw_trim_travel == pytest.approx(1.0)
+    assert heli._yaw_trim_err == pytest.approx(-9.0)
+    assert plant.pedal < -2500
+
+
 def test_capture_yaw_trim_learns_a_persistent_torque_spin(monkeypatch):
     """The clean R22 liftoff kept the same torque rotation for seconds.
     That is not a transient oscillation: after the persistence gate the
@@ -1465,3 +1485,48 @@ def test_a_brief_capture_yaw_excursion_does_not_unload_the_rotor(monkeypatch):
     clock[0] += 0.7
     heli._hold_hover(state)
     assert heli._spin_unload
+
+
+def test_yaw_trim_saturation_rolls_back_the_exact_charge(monkeypatch):
+    """When the deck pedal is on its stop, the integrator must undo the
+    charge it just made -- not walk further into the rail because the
+    rollback rate differed from the integration rate."""
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, clock = _heli(plant, "hover", monkeypatch)
+    state = plant.state()
+    state.type_code = "R22"
+    state.on_ground = True
+    state.collective_position = 50.0
+    state.ground_speed_kt = 0.0
+    state.heading_true = 90.0
+    state.yaw_rate_degs = -100.0     # persistent left yaw -> positive demand
+    heli._deck_hdg = 90.0
+    heli._yaw_trim_travel = 0.60
+    heli._yaw_trim_err = 48.0
+    heli._yaw_trim_at = clock[0] - 0.2
+    heli._large_yaw_sign = 1
+    heli._large_yaw_since = 1.0
+
+    heli._hold_deck_heading(state)
+
+    # The pedal is pinned at +full stop and the +charge was rolled back
+    # exactly: the old rate-mismatched rollback left the trim at ~46.
+    assert heli._yaw_trim_err == pytest.approx(48.0, abs=1e-6)
+
+
+def test_start_runs_the_envelope_guard_once_per_tick(monkeypatch):
+    plant = HeliPlant(SPOT_LAT, SPOT_LON, 0.0, 90.0)
+    heli, _owner, _clock = _heli(plant, "start", monkeypatch)
+    heli._deck_hdg = 90.0
+    calls = []
+    original = heli._apply_envelope_guard
+
+    def counting(state):
+        calls.append(state)
+        return original(state)
+
+    heli._apply_envelope_guard = counting
+    heli._start(plant.state())
+    # The deck heading loop guards the controls and stamps the tick; the
+    # start path must not guard a second time in the same tick.
+    assert len(calls) == 1

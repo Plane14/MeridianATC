@@ -24,12 +24,16 @@
     "after_start": {
       "title": { "en": "after start", "fr": "après démarrage" },
       "items": [
-        { "challenge": "Engines and Nr", "response": "107 percent flight idle", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } },
+        { "challenge": "Engines and Nr", "response": "107 percent flight idle", "accept": ["check"], "check": [
+          { "var": "engines_running", "op": "eq", "value": true },
+          { "var": "rotor_rpm_pct", "op": "min", "value": 90, "tolerance": 5 }
+        ] },
         { "challenge": "Generators", "response": "on", "accept": ["on"], "check": [
           { "var": "generator_on", "op": "eq", "value": true },
           { "var": "eng2_generator_on", "op": "eq", "value": true }
         ] },
-        { "challenge": "Avionics and EFIS", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } }
+        { "challenge": "Avionics and EFIS", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
+        { "challenge": "Governor", "response": "on, 100 percent", "accept": ["on", "check", "green"], "note": "Governor on; Nr 107 percent at flight idle.", "check": { "var": "rotor_governor_on", "op": "eq", "value": true } }
       ]
     },
     "taxi": {
@@ -67,7 +71,8 @@
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
         { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
-        { "challenge": "Engine levers", "response": "off after 2 minute cool-down", "accept": ["off", "set"] },
+        { "challenge": "Rotor brake", "response": "applied at low rotor speed", "accept": ["set", "on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
+        { "challenge": "Idle cool-down", "response": "off after 2 minute cool-down", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]

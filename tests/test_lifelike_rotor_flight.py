@@ -20,7 +20,6 @@ from meridianatc.atc.autonomous import AutonomousState
 from meridianatc.atc.autonomous_heli import (
     AXIS_MAX,
     COLLECTIVE_SET,
-    CYCLIC_LONG_SET,
     HELI_THROTTLE_SET,
     PEDAL_SET,
     THROTTLE_CLIMB,
@@ -28,12 +27,11 @@ from meridianatc.atc.autonomous_heli import (
     HeliState,
     RotorcraftFlight,
     collective_unipolar_value,
+    heli_profile_for,
 )
-from meridianatc.atc.autonomous_heli import heli_profile_for
 from meridianatc.atc.powerplant import limits_for
-from meridianatc.sim.state import AircraftState
 from meridianatc.sim.source import SimConnectSource
-
+from meridianatc.sim.state import AircraftState
 
 APPROACH_PHASE = None
 
@@ -583,3 +581,27 @@ def test_catalog_exposes_castoring_flag_for_wheeled_rotorcraft():
         state=AircraftState(type_code="R22", castoring_wheel=True))
     assert skid.gear_kind == "skid"
     assert skid.castoring is False
+
+
+def test_rotor_direction_table_matches_the_real_airframe_sense():
+    """Clockwise-from-above Airbuses/Guimbal need right pedal; American,
+    Sikorsky, EC135/EC145, AW109/AW139 and Westland counter-clockwise
+    rotors need left pedal."""
+    expected = {
+        "R22": -1.0, "R44": -1.0, "R66": -1.0, "B407": -1.0,
+        "H125": 1.0, "AS50": 1.0, "EC30": 1.0, "H160": 1.0,
+        "CBRI": 1.0,
+        "EC35": -1.0, "EC45": -1.0, "H145": -1.0,
+        "A109": -1.0, "A139": -1.0,
+        "S76": -1.0, "S61": -1.0, "CH53": -1.0,
+        "AS32": 1.0, "EC25": 1.0, "H225": 1.0,
+    }
+    for code, sign in expected.items():
+        heli, _owner = _heli(type_code=code)
+        state = AircraftState(type_code=code)
+        assert hm._torque_pedal_sign(heli, state) == sign, code
+    # A supplied rotor direction still answers first (existing sim
+    # convention): +1 clockwise flips the Bell 407 from left to right.
+    heli, _owner = _heli(type_code="B407")
+    flipped = AircraftState(type_code="B407", prop_rotation_dirs=(1.0,))
+    assert hm._torque_pedal_sign(heli, flipped) == 1.0

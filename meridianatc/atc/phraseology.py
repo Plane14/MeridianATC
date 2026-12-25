@@ -62,6 +62,54 @@ def _is_letters(name: str) -> bool:
     return 1 <= len(name) <= 3 and name.isalpha() and name.isupper()
 
 
+# Clock positions in words for traffic information.
+_OCLOCK_WORDS = {
+    1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
+    7: "seven", 8: "eight", 9: "niner", 10: "ten", 11: "eleven", 12: "twelve",
+}
+
+
+def _oclock_word(oclock: int, digit) -> str:
+    return _OCLOCK_WORDS.get(oclock, digit(oclock))
+
+
+# Approach types flown on a localizer rather than a plain final approach
+# course. Shared by the English, localized and French phraseologies.
+_LOCALIZER_APPROACHES = frozenset({
+    "ILS", "LOC", "LOCALIZER", "LOCALISER", "LDA", "SDF",
+})
+
+
+def uses_localizer(approach: str) -> bool:
+    """Whether an approach name is flown on a localizer."""
+    first = ((approach or "").split() or [""])[0].upper()
+    return first in _LOCALIZER_APPROACHES
+
+
+def uses_inches(region: str, channels: str = "") -> bool:
+    """Whether a field states its pressure setting in inches of mercury.
+
+    A fact about the field, not the language: English, Spanish or French at a
+    US field all say the altimeter in inches, and Canada does too. The field
+    is carried on ``channels`` (set by
+    :func:`meridianatc.atc.language.phraseology_for`); a pinned region
+    overrides it.
+    """
+    if region == "faa":
+        return True
+    ident = (channels or "").upper()
+    if not ident:
+        return False
+    from ..navdata.db import dialect_for
+
+    return dialect_for(ident) == "faa" or ident.startswith("C")
+
+
+def pressure_from_weather(weather, in_inches: bool) -> float:
+    """The pressure setting from ``weather`` in the phraseology's units."""
+    return weather.altimeter_inhg if in_inches else weather.qnh_hpa
+
+
 def _join_words(*words: str) -> str:
     """Words into one clause, dropping the empty ones."""
     return " ".join(w.strip() for w in words if w and w.strip())
@@ -923,7 +971,9 @@ class Phraseology:
         if self.dialect == "faa":
             words = "cancel takeoff clearance"
         else:
-            words = "cancel takeoff, I say again cancel takeoff"
+            # Doc 4444 12.3.4.11 e): HOLD POSITION, CANCEL TAKE-OFF I SAY
+            # AGAIN CANCEL TAKE-OFF (reasons).
+            words = "hold position, cancel takeoff, I say again cancel takeoff"
         return _join(aircraft.spoken(True), words, reason) + "."
 
     def cancel_approach_clearance(self, aircraft: Aircraft,
@@ -1611,10 +1661,8 @@ class Phraseology:
         form (Doc 4444 chapter 12) leads with the word "avoiding" because it
         is the instruction, not a description of one.
         """
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
-                 6: "six", 7: "seven", 8: "eight", 9: "niner", 10: "ten",
-                 11: "eleven", 12: "twelve"}
-        where = f"{words.get(oclock, self.d(oclock))} o'clock, "                 f"{sp.distance(distance_nm, self.digit_dialect)}"
+        where = (f"{_oclock_word(oclock, self.d)} o'clock, "
+                 f"{sp.distance(distance_nm, self.digit_dialect)}")
         turn = (f"turn {direction} heading {self.hdg(heading)}"
                 if direction else f"fly heading {self.hdg(heading)}")
         if self.dialect == "faa":
@@ -1629,11 +1677,8 @@ class Phraseology:
         *, transition_altitude: int = 0,
     ) -> str:
         """``"traffic, two o'clock, five miles, eastbound, a Boeing 737 at 8,000"``."""
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
-                 7: "seven", 8: "eight", 9: "niner", 10: "ten", 11: "eleven",
-                 12: "twelve"}
         parts = [aircraft.spoken(True), "traffic",
-                 f"{words.get(oclock, self.d(oclock))} o'clock",
+                 f"{_oclock_word(oclock, self.d)} o'clock",
                  sp.distance(distance_nm, self.digit_dialect)]
         if direction:
             parts.append(direction)
@@ -1662,11 +1707,8 @@ class Phraseology:
         thousand five hundred feet below") and the plain ICAO form, which
         follows CAP 413 without "indicating".
         """
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
-                 7: "seven", 8: "eight", 9: "niner", 10: "ten", 11: "eleven",
-                 12: "twelve"}
         parts = [aircraft.spoken(True), "traffic",
-                 f"{words.get(oclock, self.d(oclock))} o'clock",
+                 f"{_oclock_word(oclock, self.d)} o'clock",
                  sp.distance(distance_nm, self.digit_dialect)]
         if self.region == "faa":
             parts.append(self._BOUND[int(((heading % 360.0) + 22.5) // 45.0) % 8])
@@ -1749,9 +1791,7 @@ class Phraseology:
         # What the aircraft establishes on: the localizer where there is
         # one, the final approach course otherwise -- the same selection
         # ``cleared_approach`` makes.
-        first = (approach.split() or [""])[0].upper()
-        established = ("the localizer"
-                       if first in ("ILS", "LOC", "LOCALIZER", "LDA", "SDF")
+        established = ("the localizer" if uses_localizer(approach)
                        else "the final approach course")
         if self.dialect == "faa":
             parts = [
@@ -1809,9 +1849,7 @@ class Phraseology:
             held = self.alt(maintain_ft, transition_altitude, transition_level)
             if self.dialect == "faa":
                 # The approach as said: "ILS Zulu", "localizer back course".
-                first = (approach.split() or [""])[0].upper()
-                course = ("the localizer"
-                          if first in ("ILS", "LOC", "LOCALIZER", "LDA", "SDF")
+                course = ("the localizer" if uses_localizer(approach)
                           else "the final approach course")
                 parts += [f"maintain {held} until established on {course}",
                           clearance]
@@ -1832,13 +1870,10 @@ class Phraseology:
 
     def report_field_in_sight(self, aircraft: Aircraft, airport: str,
                               oclock: int = 0, distance_nm: float = 0) -> str:
-        words = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
-                 7: "seven", 8: "eight", 9: "niner", 10: "ten", 11: "eleven",
-                 12: "twelve"}
         parts = [aircraft.spoken(True)]
         if oclock and distance_nm:
             parts.append(
-                f"{airport} airport {words.get(oclock, self.d(oclock))} o'clock, "
+                f"{airport} airport {_oclock_word(oclock, self.d)} o'clock, "
                 f"{sp.distance(distance_nm, self.digit_dialect)}"
             )
         parts.append("report the field in sight")
@@ -2305,18 +2340,11 @@ class Phraseology:
         :func:`meridianatc.atc.language.phraseology_for`); a pinned region
         overrides it.
         """
-        if self.region == "faa":
-            return True
-        ident = (getattr(self, "channels", "") or "").upper()
-        if not ident:
-            return False
-        from ..navdata.db import dialect_for
-
-        return dialect_for(ident) == "faa" or ident.startswith("C")
+        return uses_inches(self.region, getattr(self, "channels", ""))
 
     def pressure_value(self, weather: Weather) -> float:
         """The pressure setting from ``weather`` in this phraseology's units."""
-        return weather.altimeter_inhg if self.pressure_in_inches else weather.qnh_hpa
+        return pressure_from_weather(weather, self.pressure_in_inches)
 
     def pressure(self, value: float) -> str:
         """Altimeter setting in the units the region uses.
@@ -2751,16 +2779,27 @@ class Phraseology:
             params["runway"] = self.rwy(params["runway"])
         return self.unable(aircraft, self.UNABLE_REASONS[reason].format(**params))
 
+    def cleared_to_airport_clause(
+        self, airport: str, altitude_ft: float, *,
+        transition_altitude: int = 0, transition_level: int = 0,
+    ) -> str:
+        """The diversion or return clearance without its callsign."""
+        via = "via direct" if self.dialect == "faa" else "direct"
+        return _join(
+            f"cleared to {airport} {via}",
+            f"maintain {self.alt(altitude_ft, transition_altitude, transition_level)}")
+
     def cleared_to_airport(self, aircraft: Aircraft, airport: str,
                            altitude_ft: float, *, transition_altitude: int = 0,
                            transition_level: int = 0) -> str:
         """A diversion or a return: FAA JO 7110.65 4-2-5 "cleared to
         (airport) via direct"; UNVERIFIED: the ICAO "cleared to (airport)
         direct"."""
-        via = "via direct" if self.dialect == "faa" else "direct"
-        verb = "maintain"
-        return _join(aircraft.spoken(True), f"cleared to {airport} {via}",
-                     f"{verb} {self.alt(altitude_ft, transition_altitude, transition_level)}") + "."
+        return _join(aircraft.spoken(True),
+                     self.cleared_to_airport_clause(
+                         airport, altitude_ft,
+                         transition_altitude=transition_altitude,
+                         transition_level=transition_level)) + "."
 
     def unable_unknown_destination(self, aircraft: Aircraft) -> str:
         return self.unable(aircraft, "say your destination")

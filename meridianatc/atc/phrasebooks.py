@@ -285,6 +285,7 @@ SPANISH = Phrasebook(
         "item_hold_short": "las instrucciones de punto de espera",
         "item_runway": "la pista",
         "item_altitude": "el nivel",
+        "item_altimeter": "el altímetro",
         "item_heading": "el rumbo",
         "item_squawk": "el código de transpondedor",
         "item_frequency": "la frecuencia",
@@ -377,7 +378,7 @@ SPANISH = Phrasebook(
         "leave_hold": "abandone {point}",
         "expedite": "acelere",
         # UNVERIFIED: la orden cancelando el despegue.
-        "cancel_takeoff": "cancele el despegue, repito cancele el despegue",
+        "cancel_takeoff": "mantenga posición, cancele el despegue, repito cancele el despegue",
         "traffic_on_the_runway": "tráfico en la pista",
         # UNVERIFIED: la orden retirando la aproximación.
         "cancel_approach_clearance": "cancele la aproximación",
@@ -664,6 +665,7 @@ GERMAN = Phrasebook(
         "item_hold_short": "die Rollhalt-Anweisung",
         "item_runway": "die Piste",
         "item_altitude": "die Flughöhe",
+        "item_altimeter": "das Altimeter",
         "item_heading": "den Kurs",
         "item_squawk": "den Transpondercode",
         "item_frequency": "die Frequenz",
@@ -757,7 +759,7 @@ GERMAN = Phrasebook(
         "leave_hold": "verlassen Sie {point}",
         "expedite": "beeilen Sie sich",
         # UNVERIFIED: der Ruf, der den Start abbricht.
-        "cancel_takeoff": "brechen Sie den Start ab, ich wiederhole brechen Sie den Start ab",
+        "cancel_takeoff": "halten Sie Position, brechen Sie den Start ab, ich wiederhole brechen Sie den Start ab",
         "traffic_on_the_runway": "Verkehr auf der Piste",
         # UNVERIFIED: der Ruf, der die Anflugfreigabe zurücknimmt.
         "cancel_approach_clearance": "Anflugfreigabe aufgehoben",
@@ -1041,6 +1043,7 @@ ITALIAN = Phrasebook(
         "item_hold_short": "le istruzioni di attesa prima della pista",
         "item_runway": "la pista",
         "item_altitude": "la quota",
+        "item_altimeter": "l'altimetro",
         "item_heading": "la prua",
         "item_squawk": "il codice transponder",
         "item_frequency": "la frequenza",
@@ -1133,7 +1136,7 @@ ITALIAN = Phrasebook(
         "leave_hold": "lasciate {point}",
         "expedite": "accelerate",
         # UNVERIFIED: il richiamo che annulla il decollo.
-        "cancel_takeoff": "annullate il decollo, ripeto annullate il decollo",
+        "cancel_takeoff": "mantenga la posizione, annullate il decollo, ripeto annullate il decollo",
         "traffic_on_the_runway": "traffico sulla pista",
         # UNVERIFIED: il richiamo che revoca l'avvicinamento.
         "cancel_approach_clearance": "annullato l'avvicinamento",
@@ -1418,6 +1421,7 @@ PORTUGUESE = Phrasebook(
         "item_hold_short": "as instruções de ponto de espera",
         "item_runway": "a pista",
         "item_altitude": "a altitude",
+        "item_altimeter": "o altímetro",
         "item_heading": "a proa",
         "item_squawk": "o código transponder",
         "item_frequency": "a frequência",
@@ -1510,7 +1514,7 @@ PORTUGUESE = Phrasebook(
         "leave_hold": "abandone {point}",
         "expedite": "acelere",
         # UNVERIFIED: a chamada que cancela a descolagem.
-        "cancel_takeoff": "cancele a descolagem, repito cancele a descolagem",
+        "cancel_takeoff": "mantenha posição, cancele a descolagem, repito cancele a descolagem",
         "traffic_on_the_runway": "tráfego na pista",
         # UNVERIFIED: a chamada que cancela a aproximação.
         "cancel_approach_clearance": "cancele a aproximação",

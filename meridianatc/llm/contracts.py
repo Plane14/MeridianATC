@@ -11,6 +11,7 @@ logged and replayed.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,6 +30,18 @@ def _jsonable(value: Any) -> bool:
     except (TypeError, ValueError):
         return False
     return True
+
+
+def _bounded_float(value: Any, low: float, high: float, name: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise ContractError(f"{name} must be a number") from None
+    if isinstance(value, bool) or not math.isfinite(number):
+        raise ContractError(f"{name} must be a finite number")
+    if not low <= number <= high:
+        raise ContractError(f"{name} must be between {low} and {high}")
+    return number
 
 
 def _clean_mapping(value: Any, name: str) -> dict[str, Any]:
@@ -64,13 +77,13 @@ class DecisionOption:
             raise ContractError("option id must be a non-empty string")
         if not isinstance(self.label, str) or not self.label.strip():
             raise ContractError("option label must be a non-empty string")
-        if self.id == NONE_ID:
+        clean_id = self.id.strip()
+        if clean_id == NONE_ID:
             raise ContractError("'none' is reserved")
-        object.__setattr__(self, "id", self.id.strip())
+        object.__setattr__(self, "id", clean_id)
         object.__setattr__(self, "label", self.label.strip())
         object.__setattr__(self, "facts", _clean_mapping(self.facts, "facts"))
-        if not 0.1 <= float(self.expires_s) <= 600.0:
-            raise ContractError("expires_s must be between 0.1 and 600")
+        _bounded_float(self.expires_s, 0.1, 600.0, "expires_s")
 
 
 @dataclass(frozen=True)
@@ -96,8 +109,10 @@ class DecisionRequest:
         object.__setattr__(
             self, "state_digest",
             _clean_mapping(self.state_digest, "state_digest"))
-        if self.state_version < 0:
-            raise ContractError("state_version must be non-negative")
+        if isinstance(self.state_version, bool) \
+                or not isinstance(self.state_version, int) \
+                or self.state_version < 0:
+            raise ContractError("state_version must be a non-negative integer")
         object.__setattr__(self, "options", tuple(self.options or ()))
         if not self.options:
             raise ContractError("at least one option is required")
@@ -106,10 +121,10 @@ class DecisionRequest:
         ids = [o.id for o in self.options]
         if len(ids) != len(set(ids)):
             raise ContractError("option ids must be unique")
-        if self.baseline_id not in ids:
+        if not isinstance(self.baseline_id, str) \
+                or self.baseline_id not in ids:
             raise ContractError("baseline_id must name an option")
-        if not 0.05 <= float(self.timeout_s) <= 30.0:
-            raise ContractError("timeout_s must be between 0.05 and 30")
+        _bounded_float(self.timeout_s, 0.05, 30.0, "timeout_s")
         if not isinstance(self.cache_key, str):
             raise ContractError("cache_key must be a string")
 

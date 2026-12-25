@@ -54,12 +54,14 @@ class RuntimeMixin:
             try:
                 with timed("telemetry.read", warn_over_ms=500):
                     if io_lock is not None:
+                        # Reading and publishing under the IO lock keeps an
+                        # adopted source's first snapshot from being overtaken
+                        # by an older read that was already in flight.
                         with io_lock:
-                            if self.source is not src:
-                                continue
-                            state = src.read()
+                            if self.source is src:
+                                self._publish_state(src.read())
                     else:
-                        state = src.read()
+                        self._publish_state(src.read())
             except Exception as exc:
                 if not failed:
                     log.warning("telemetry read failed; flying on the last "
@@ -69,8 +71,6 @@ class RuntimeMixin:
                 if failed:
                     log.info("telemetry reads recovered")
                 failed = False
-                if self.source is src:
-                    self._publish_state(state)
             interval = self._telemetry_interval()
             elapsed = time.monotonic() - started
             self._stop.wait(max(self.TELEMETRY_MIN_INTERVAL_S,

@@ -27,7 +27,7 @@ def snap_flap(fraction: float, detents: int = 0) -> tuple[int | None, float]:
     clamped = max(0.0, min(1.0, raw))
     try:
         count = int(detents or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         count = 0
     if count <= 1:
         return None, clamped
@@ -42,6 +42,6 @@ def flap_detent_count(state) -> int:
         return 0
     try:
         count = int(getattr(state, "flaps_detents", 0) or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
     return count if count > 1 else 0

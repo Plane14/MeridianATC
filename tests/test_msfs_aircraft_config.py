@@ -1,6 +1,6 @@
 """The MSFS package's own static envelope feeds the shared state."""
 
-from meridianatc.sim.msfsconfig import aircraft_config
+from meridianatc.sim.msfsconfig import aircraft_config, propeller_rotation
 
 
 def _package(tmp_path):
@@ -77,3 +77,21 @@ def test_a_modular_preset_overrides_then_inherits_common_reference_speeds(tmp_pa
     assert cfg.flap_max_kt == 180.0
     assert cfg.gear_max_kt == 195.0
     assert cfg.max_indicated_kt == 240.0
+
+
+def test_msfs_2024_community2024_packages_are_searched(tmp_path):
+    package = (tmp_path / "Packages" / "Community2024" / "test-2024" /
+               "SimObjects" / "Airplanes" / "Test2024")
+    package.mkdir(parents=True)
+    (package / "aircraft.cfg").write_text(
+        "[fltsim.0]\ntitle = Test 2024\nui_certified_ceiling = 16000\n",
+        encoding="utf-8")
+    (package / "engines.cfg").write_text(
+        "[PROPELLER]\nrotation = -1\n", encoding="utf-8")
+
+    cfg = aircraft_config("Test 2024", folders=[tmp_path / "Packages"])
+    rotation = propeller_rotation("Test 2024", 1,
+                                  folders=[tmp_path / "Packages"])
+
+    assert cfg.certified_ceiling_ft == 16000.0
+    assert rotation == (-1.0,)

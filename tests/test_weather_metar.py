@@ -25,6 +25,12 @@ def test_station_ident_is_not_weather():
         assert wx.present == "", ident
 
 
+def test_weather_tokens_without_wind_or_time_skips_the_station_ident():
+    assert weather_tokens("FURA 10SM SCT020") == []
+    assert weather_tokens("KJFK FURA") == ["FURA"]
+    assert weather_tokens("FURA") == []
+
+
 def test_compound_phenomena_not_truncated():
     wx = parse_metar("KJFK 121851Z 18005KT 10SM -RASN SCT020 12/08 A2992")
     assert wx.present == "-RASN"

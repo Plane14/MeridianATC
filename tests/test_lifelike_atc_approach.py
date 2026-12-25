@@ -346,11 +346,16 @@ def test_approach_flight_resolve_passes_weather_and_invalidates_visual():
 def _runway_watch_brain(*, missed=False):
     class _Brain(RadarArrivalMixin):
         realism = SimpleNamespace(runway_change=True, go_around_vectors=True)
-        staffed = lambda self, station: True
-        arrival_runway = lambda self, airport, weather: "21"
-        departure_runway = lambda self, airport, weather: "21"
-        for_station = lambda self, station, language: Phraseology()
-        station_name = lambda self, station, p: "Tower"
+        def staffed(self, station):
+            return True
+        def arrival_runway(self, airport, weather):
+            return "21"
+        def departure_runway(self, airport, weather):
+            return "21"
+        def for_station(self, station, language):
+            return Phraseology()
+        def station_name(self, station, p):
+            return "Tower"
 
         def _transition_altitude(self, airport):
             return 0

@@ -201,6 +201,8 @@ class Understanding:
             return None
         self._failures = 0
         self._retry_at = 0.0
+        if not isinstance(raw, str):
+            return None
         result = parse_response(raw)
         result.provider = getattr(self.provider, "name", "")
         result.latency_s = time.perf_counter() - started
@@ -229,7 +231,11 @@ class Understanding:
             return ""
         started = time.perf_counter()
         try:
-            call = getattr(self.provider, "complete", None) or self.provider.classify
+            call = getattr(self.provider, "complete", None)
+            if not callable(call):
+                call = getattr(self.provider, "classify", None)
+            if not callable(call):
+                raise TypeError("provider has no complete/classify method")
             raw = call(build_prompt(text), self.CHECKLIST_SYSTEM)
         except Exception as exc:
             self.stats.model_failures += 1
@@ -240,7 +246,11 @@ class Understanding:
         finally:
             self.stats.model_calls += 1
             self.stats.model_time_s += time.perf_counter() - started
-        words = (raw or "").strip().lower().split()
+        self._failures = 0
+        self._retry_at = 0.0
+        if not isinstance(raw, str):
+            return ""
+        words = raw.strip().lower().split()
         word = words[0].strip(".,!\"'") if words else ""
         if not self._closed.is_set() and len(words) == 1 and word in ANSWERS and word != "value":
             log.info("AI read %r as the checklist answer %s", text, word)

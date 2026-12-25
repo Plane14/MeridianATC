@@ -949,7 +949,8 @@ class KinematicsMixin:
             phase = snapshot.get("phase", "")
             on_ground = bool(snapshot.get("on_ground"))
             if phase in ("final", "takeoff", "lineup", "landed", "go_around") \
-                    or (not on_ground and phase in ("departed", "circuit")):
+                    or (not on_ground
+                        and (phase == "departed" or phase in _CIRCUIT_PHASES)):
                 rank = 0
             elif not on_ground:
                 rank = 1

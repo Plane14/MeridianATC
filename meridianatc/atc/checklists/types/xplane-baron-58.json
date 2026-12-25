@@ -5,7 +5,9 @@
   "match": [
     "beechcraft baron",
     "baron 58",
-    "baron58"
+    "baron58",
+    "be58",
+    "b58 baron"
   ],
   "checklists": {
     "before_start": {
@@ -151,14 +153,18 @@
             "set",
             "on"
           ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "in",
-            "value": [
-              3,
-              4
-            ]
-          }
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ]
         },
         {
           "challenge": "Left power lever",
@@ -175,11 +181,18 @@
             "check",
             "set"
           ],
-          "check": {
-            "var": "magneto_pos",
-            "op": "eq",
-            "value": 3
-          }
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ]
         },
         {
           "challenge": "Right alternator switch",
@@ -364,11 +377,18 @@
           "accept": [
             "check"
           ],
-          "check": {
-            "var": "eng2_magneto_pos",
-            "op": "eq",
-            "value": 3
-          }
+          "check": [
+            {
+              "var": "magneto1_left",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "magneto1_right",
+              "op": "eq",
+              "value": true
+            }
+          ]
         },
         {
           "challenge": "Right magneto switch, right then left",

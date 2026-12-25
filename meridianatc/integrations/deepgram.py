@@ -29,9 +29,11 @@ import contextlib
 import io
 import json
 import logging
+import math
 import queue
 import threading
 import time
+from urllib.parse import urlencode
 
 import numpy as np
 import requests
@@ -314,6 +316,7 @@ class DeepgramRecognizer:
         self.timeout_s = timeout_s
         self._session = requests.Session()
         self._session.max_redirects = 0
+        self._session.trust_env = False
         self.fallback = fallback
         if fallback is not None:
             fallback.allow_download = False
@@ -410,9 +413,8 @@ class DeepgramRecognizer:
         })
         terms = build_keyterms(self.user_keyterms, self.callsign,
                                self.stations)
-        query = "&".join(
-            [f"{k}={v}" for k, v in params.items()]
-            + [f"keyterm={requests.utils.quote(t)}" for t in terms])
+        query = urlencode(
+            list(params.items()) + [("keyterm", term) for term in terms])
         return f"{self.stream_url}?{query}"
 
     def _listen_params(self, language: str | None) -> dict:
@@ -471,8 +473,7 @@ class DeepgramRecognizer:
                 result = self._transcribe_cloud(audio, sample_rate, prompt=prompt, language=language)
                 self._failures = 0
                 return result
-            except (DeepgramError, ValueError, TypeError, AttributeError,
-                    IndexError, KeyError) as exc:
+            except Exception as exc:
                 self._failures += 1
                 self._retry_at = time.monotonic() + min(60.0, 2.0 ** min(self._failures, 6))
                 log.warning("cloud recognition failed (%s); using the installed offline model during backoff", type(exc).__name__)
@@ -503,9 +504,8 @@ class DeepgramRecognizer:
         params = self._listen_params(language)
         terms = build_keyterms(self.user_keyterms, self.callsign,
                                self.stations)
-        query = "&".join(
-            [f"{k}={v}" for k, v in params.items()]
-            + [f"keyterm={requests.utils.quote(t)}" for t in terms])
+        query = urlencode(
+            list(params.items()) + [("keyterm", term) for term in terms])
         url = f"{self.base_url}/v1/listen?{query}"
 
         t0 = time.perf_counter()
@@ -540,8 +540,15 @@ class DeepgramRecognizer:
                 or not isinstance(alternatives[0], dict)):
             raise DeepgramError("listen response has no alternative")
         alt = alternatives[0]
-        text = (alt.get("transcript") or "").strip()
-        confidence = float(alt.get("confidence") or 0.0)
+        raw_text = alt.get("transcript")
+        text = raw_text.strip() if isinstance(raw_text, str) else ""
+        try:
+            confidence = float(alt.get("confidence") or 0.0)
+        except (TypeError, ValueError) as exc:
+            raise DeepgramError("listen response has invalid confidence") from exc
+        if not math.isfinite(confidence):
+            raise DeepgramError("listen response has invalid confidence")
+        confidence = min(1.0, max(0.0, confidence))
         requested = params.get("language") or "en"
         detected = (channel.get("detected_language") or alt.get("language")
                     or (requested if requested != "multi" else "en"))
@@ -580,6 +587,7 @@ class DeepgramTTS:
         self.timeout_s = timeout_s
         self._session = requests.Session()
         self._session.max_redirects = 0
+        self._session.trust_env = False
 
     def available(self) -> bool:
         return bool(self.api_key) and is_allowed("deepgram", self.url)
@@ -595,9 +603,12 @@ class DeepgramTTS:
             raise DeepgramError(f"endpoint blocked by policy: {self.url!r}")
         voice_id = getattr(voice, "voice_id", "") or getattr(
             voice, "id", "") or self.voice
-        params = (f"model={requests.utils.quote(str(voice_id))}"
-                  "&encoding=linear16&sample_rate="
-                  f"{self.capabilities.sample_rate}&container=none")
+        params = urlencode({
+            "model": str(voice_id),
+            "encoding": "linear16",
+            "sample_rate": str(self.capabilities.sample_rate),
+            "container": "none",
+        })
         try:
             response = self._session.post(
                 f"{self.url}?{params}", json={"text": text},
@@ -612,6 +623,9 @@ class DeepgramTTS:
         pcm = np.frombuffer(response.content, dtype=np.int16)
         audio = (pcm.astype(np.float32) / 32768.0).clip(-1.0, 1.0)
         return audio, self.capabilities.sample_rate
+
+    def close(self) -> None:
+        self._session.close()
 
 
 __all__ = ["AVIATION_KEYTERMS", "BASE_URL", "DEFAULT_STT_MODEL",

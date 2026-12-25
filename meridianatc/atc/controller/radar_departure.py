@@ -411,8 +411,7 @@ class RadarDepartureMixin:
         instruction_text = ""
         values: dict[str, Any] = {}
         if climb_to:
-            verb = "climb and maintain" if p.dialect == "faa" else "climb to"
-            instruction_text = f"{verb} {p.alt(climb_to, transition)}"
+            instruction_text = p.climb_clause(climb_to, transition)
             values["altitude_ft"] = int(climb_to)
 
         if first_contact:
@@ -638,9 +637,8 @@ class RadarDepartureMixin:
             destination.spoken if destination
             else (session.destination_input or p.UNKNOWN_DESTINATION)
         )
-        via = "via direct" if p.dialect == "faa" else "direct"
-        clause = (f"cleared to {dest_name} {via}, "
-                  f"maintain {p.alt(level, transition)}")
+        clause = p.cleared_to_airport_clause(
+            dest_name, level, transition_altitude=transition)
         session.establish(station)
         session.clearance_issued = True
         session.radar_service = station_key(station)

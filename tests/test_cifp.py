@@ -281,3 +281,47 @@ def test_a_region_match_prefers_the_enroute_fix_to_another_fields():
     index.by_ident["DUPEX"] = [("K1", "KOTH", 40.0, -80.0),
                                ("K1", "ENRT", 41.0, -81.0)]
     assert index.resolve("DUPEX", "K1", "TEST") == (41.0, -81.0)
+
+
+def test_prdat_does_not_bleed_into_the_next_approach(tmp_path):
+    cifp = tmp_path / "CIFP"
+    cifp.mkdir()
+    (tmp_path / "earth_fix.dat").write_text(
+        "I\n1200 Version - data cycle 9999\n", encoding="utf-8")
+    (tmp_path / "earth_nav.dat").write_text(
+        "I\n1200 Version - data cycle 9999\n", encoding="utf-8")
+    ils = ("APPCH:010,I,I09L, ,RW09L,K1,P,G,VE  , ,   ,TF, ,ITST,K1,P,I,"
+           "      ,    ,    ,1800,    , ,02000,     ,     , ,   ,    ,   ,"
+           " , , , , , , , , ;\n")
+    rnav = ("APPCH:010,R,R09LY, ,RW09L,K1,P,G,VE  , ,   ,TF, ,ITST,K1,P,I,"
+            "      ,    ,    ,1800,    , ,02000,     ,     , ,   ,    ,   ,"
+            " , , , , , , , , ;\n")
+    prdat = ("PRDAT: ,          ,A, LNAV/VNAV,A,      LNAV, ,   , ,   , ,   ,"
+             " ,   ,J,S;\n")
+    (cifp / "TEST.dat").write_text(ils + prdat + rnav, encoding="utf-8")
+    apps = CifpSource([tmp_path]).approaches("TEST")
+    ils_app = next(a for a in apps.procedures if a.kind == "ILS")
+    rnav_app = next(a for a in apps.procedures if a.kind == "RNAV")
+    assert "LNAV" in ils_app.lines
+    assert not rnav_app.lines
+
+
+def test_navfiles_skip_a_mismatched_earth_pair(tmp_path):
+    custom, default = tmp_path / "Custom Data", tmp_path / "default data"
+    for root in (custom, default):
+        root.mkdir()
+    (custom / "earth_fix.dat").write_text(
+        "I\n1200 Version - data cycle 100\n"
+        + _fix_line("ALPHA", 1.0, 1.0), encoding="utf-8")
+    (custom / "earth_nav.dat").write_text(
+        "I\n1200 Version - data cycle 200\n"
+        + _nav_line("TST", 1.0, 2.0), encoding="utf-8")
+    (default / "earth_fix.dat").write_text(
+        "I\n1200 Version - data cycle 200\n"
+        + _fix_line("ALPHA", 3.0, 3.0), encoding="utf-8")
+    (default / "earth_nav.dat").write_text(
+        "I\n1200 Version - data cycle 200\n"
+        + _nav_line("TST", 4.0, 4.0), encoding="utf-8")
+    fixes, navaids = CifpSource([custom, default])._navfiles()
+    assert fixes.resolve("ALPHA") == (3.0, 3.0)
+    assert navaids.resolve("TST") == (4.0, 4.0)

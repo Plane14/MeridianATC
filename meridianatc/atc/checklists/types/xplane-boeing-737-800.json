@@ -93,7 +93,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_fuel_pump_on",
+            "var": "fuel_pump_on",
             "op": "eq",
             "value": true
           }
@@ -184,7 +184,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_generator_on",
+            "var": "generator_on",
             "op": "eq",
             "value": true
           }
@@ -630,7 +630,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_generator_on",
+            "var": "generator_on",
             "op": "eq",
             "value": false
           }
@@ -682,7 +682,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_fuel_pump_on",
+            "var": "fuel_pump_on",
             "op": "eq",
             "value": false
           }

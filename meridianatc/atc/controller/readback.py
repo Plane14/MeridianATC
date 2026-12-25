@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     _EXIT_WORDS,
     ATTEMPTS_BEFORE_REISSUE,
@@ -135,10 +137,8 @@ class ReadbackMixin:
 
         def clear_runway() -> None:
             if hasattr(session, "allow_runway"):
-                try:
+                with contextlib.suppress(Exception):
                     session.allow_runway("")
-                except Exception:
-                    pass
 
         if kind in ("landing_clearance", "option_clearance",
                     "low_approach_clearance"):
@@ -200,10 +200,8 @@ class ReadbackMixin:
 
         if kind == "cross_runway":
             if hasattr(session, "abort_crossing"):
-                try:
+                with contextlib.suppress(Exception):
                     session.abort_crossing()
-                except Exception:
-                    pass
             decision("crossing_refused", station=station.callsign,
                      runway=values.get("runway"))
             return Reply(p.hold_position(aircraft), station)

@@ -153,6 +153,41 @@ def _strips_parallel(a: str, b: str) -> bool:
                                for key in key.split("/")])
 
 
+def _parallel_runway_spacing_ft(navdb, ident: str, a: str, b: str
+                                ) -> float | None:
+    """The lateral distance between two parallel strips' centrelines, ft.
+
+    ``a`` and ``b`` are strip keys ("09L/27R"). The spacing is the
+    across-track part of the vector between the two thresholds, with the
+    along-track part projected out. None where geometry or navdata is
+    missing, which callers treat as the closer, conservative case.
+    """
+    try:
+        def end_row(key: str):
+            end = key.split("/")[0]
+            rows = navdb.runways(ident) or []
+            for row in rows:
+                for side in ("le", "he"):
+                    if getattr(row, f"{side}_ident", "") == end:
+                        return (float(getattr(row, f"{side}_lat", 0.0)),
+                                float(getattr(row, f"{side}_lon", 0.0)),
+                                float(getattr(row, f"{side}_heading", 0.0)
+                                      or 0.0))
+            return None
+
+        first, second = end_row(a), end_row(b)
+        if first is None or second is None:
+            return None
+        lat1, lon1, _heading1 = first
+        lat2, lon2, heading_deg = second
+        heading = math.radians(heading_deg)
+        dy = (lat2 - lat1) * 364000.0          # feet per degree latitude
+        dx = (lon2 - lon1) * 364000.0 * math.cos(math.radians(lat1))
+        return abs(dx * math.cos(heading) - dy * math.sin(heading))
+    except Exception:
+        return None
+
+
 def circuit_height_agl(flight) -> float:
     """The circuit height this flight is flying, feet above the field.
 
@@ -1146,6 +1181,55 @@ RUNWAY_LENGTH_NM = 2.2
 # uses on the user, and for the same reason.
 LINED_UP_DEG = 35.0
 
+
+def _on_pavement(lat: float, lon: float, end: tuple[float, float, float],
+                 *, half_width_nm: float = RUNWAY_WIDTH_NM,
+                 length_nm: float = RUNWAY_LENGTH_NM,
+                 along_min: float = -0.15,
+                 along_max: float | None = None) -> bool:
+    """Whether a position is inside one runway's pavement box.
+
+    ``end`` is a threshold ``(lat, lon, heading)``. The default box is the
+    generous one the traffic uses for "is on a runway": half a runway's width
+    each side, a little behind the threshold and up to the longest runway's
+    length ahead. Callers that mean the narrower paved surface pass their own
+    half width or length.
+    """
+    along, across = offset_from_track(lat, lon, end[0], end[1], end[2])
+    upper = length_nm if along_max is None else along_max
+    return abs(across) <= half_width_nm and along_min <= along <= upper
+
+
+def _final_offset_nm(lat: float, lon: float, heading: float,
+                     end: tuple[float, float, float],
+                     *, limit_nm: float = 12.0,
+                     half_width_nm: float = 1.0,
+                     angle_deg: float = 30.0) -> tuple[float, float] | None:
+    """``(distance_to_run, across_nm)`` when established on a runway final.
+
+    Lined up with the landing direction within ``angle_deg``, inside the
+    extended centreline's ``half_width_nm`` and between the threshold and
+    ``limit_nm`` out. ``end`` is a threshold ``(lat, lon, heading)``.
+    """
+    along, across = offset_from_track(lat, lon, end[0], end[1], end[2])
+    to_run = -along
+    if not 0.0 < to_run <= limit_nm or abs(across) > half_width_nm:
+        return None
+    if abs((heading - end[2] + 540.0) % 360.0 - 180.0) > angle_deg:
+        return None
+    return to_run, across
+
+
+def _final_distance_nm(lat: float, lon: float, heading: float,
+                       end: tuple[float, float, float],
+                       *, limit_nm: float = 12.0,
+                       half_width_nm: float = 1.0,
+                       angle_deg: float = 30.0) -> float | None:
+    """Distance to run when established on one runway's final, else None."""
+    found = _final_offset_nm(lat, lon, heading, end, limit_nm=limit_nm,
+                             half_width_nm=half_width_nm, angle_deg=angle_deg)
+    return None if found is None else found[0]
+
 #: Positions that belong to the airspace rather than to the aerodrome.
 #:
 #: The distinction only matters when one is standing in for another. A field
@@ -1377,6 +1461,10 @@ __all__ = [
     "RUNWAY_WIDTH_NM",
     "RUNWAY_LENGTH_NM",
     "LINED_UP_DEG",
+    "_parallel_runway_spacing_ft",
+    "_on_pavement",
+    "_final_offset_nm",
+    "_final_distance_nm",
     "_ENROUTE_POSITIONS",
     "_is_enroute_standin",
     "_Field",

@@ -6,13 +6,14 @@ from ._shared import (
     _SUB_RESETS,
     FlightDirector,
     fly,
+    log,
     time,
     vspeeds,
 )
 
 
 class PlumbingMixin:
-    def _ground_brake(self, state, on: bool) -> None:
+    def _ground_brake(self, state, on: bool) -> bool:
         """Set the parking brake -- or, on a trapped-pressure hydraulic
         aeroplane, hold the toe brakes instead. The hydraulic valve is a
         ratchet: once it parks with the accumulator pressurised nothing

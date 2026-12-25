@@ -17,7 +17,7 @@ from dataclasses import fields, is_dataclass
 from enum import Enum
 from typing import Any
 
-from .logs import _CREDENTIAL_NAME
+from .security.redact import is_credential_key
 
 _PRIMITIVES = (str, int, float, bool, type(None))
 # Complex object representations must not contain memory addresses: the
@@ -29,9 +29,15 @@ _MAX_TEXT = 500
 
 def _redacted_key(key: object) -> bool:
     text = str(key)
-    return bool(_CREDENTIAL_NAME.fullmatch(text)) or any(
-        part in text.lower()
-        for part in ("api_key", "apikey", "token", "password", "secret"))
+    lowered = text.lower()
+    if is_credential_key(text):
+        return True
+    if any(part in lowered for part in (
+            "password", "passwd", "credential", "authorization")):
+        return True
+    return any(part in lowered for part in (
+        "api_key", "api-key", "apikey", "access_token", "access-token",
+        "auth_token", "auth-token", "secret", "private_key", "private-key"))
 
 
 def _short(text: str) -> str:

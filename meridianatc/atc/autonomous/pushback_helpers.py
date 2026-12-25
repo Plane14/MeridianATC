@@ -107,7 +107,17 @@ class PushbackHelpersMixin:
             pass
         self.state.phase_reason = reason
         self.state.previous_phase = self.state.phase
+        leaving_pushback = (
+            getattr(self.state.phase, "value", self.state.phase) == "pushback"
+            and getattr(new_phase, "value", new_phase) != "pushback")
         self.state.phase = new_phase
+        if leaving_pushback:
+            self.state.push_direction = "straight"
+            self.state.push_target_heading = -1.0
+            session = getattr(self, "session", None)
+            if session is not None:
+                session.pushback_direction = "straight"
+                session.pushback_target_heading = -1.0
         self.state.phase_entered_at = time.monotonic()
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()

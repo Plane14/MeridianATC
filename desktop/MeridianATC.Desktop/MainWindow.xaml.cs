@@ -55,8 +55,10 @@ public partial class MainWindow : Window
 
     private async Task ConnectAsync()
     {
-        var ok = await App.Engine.ConnectAsync();
-        Dispatcher.Invoke(() =>
+        bool ok;
+        try { ok = await App.Engine.ConnectAsync(); }
+        catch (Exception) { ok = false; }
+        _ = Dispatcher.BeginInvoke(() =>
             ConnectionLine.Text = ok
                 ? $"engine connected on 127.0.0.1:{App.Engine.ActivePort}"
                 : "engine not reachable");

@@ -3,6 +3,7 @@ from __future__ import annotations
 import zlib
 
 from ._shared import (
+    _CIRCUIT_PHASES,
     _SPEED,
     Flight,
     Station,
@@ -33,6 +34,9 @@ class FieldStateMixin:
         no longer on this frequency and are not carried along.
         """
         ident = (ident or "").upper()
+        crossing_cache = getattr(self, "_crossing_cache", None)
+        if crossing_cache is not None:
+            crossing_cache.clear()
         if ident != self.field.ident:
             # Held live aeroplanes are let go before the roster is
             # emptied: the feed outlives a field change, and a hold left
@@ -297,11 +301,11 @@ class FieldStateMixin:
         # rolled, an arrival until it has landed. The shallowest queue
         # takes the new strip, which is how two working runways actually
         # fill -- not round-robin turns but whoever can take them sooner.
-        pending = {"inbound", "waiting", "joining", "circuit", "downwind",
-                   "base", "final", "go_around", "missed_hold"} \
+        pending = ({"inbound", "waiting", "joining", "final", "go_around",
+                    "missed_hold"} | set(_CIRCUIT_PHASES)) \
             if arriving else {
                 "clearance", "pushback", "taxi", "holding", "ready",
-                "waiting", "line_up", "lineup", "takeoff"}
+                "waiting", "lineup", "takeoff"}
         usable = [e for e in ends if self._threshold(e) is not None] \
             or list(ends)
         counts = {end: 0 for end in usable}

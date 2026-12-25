@@ -24,6 +24,7 @@ import ipaddress
 import logging
 import math
 import os
+import threading
 import time
 from urllib.parse import urlsplit
 
@@ -41,10 +42,17 @@ LOCAL_PROVIDER_NAMES = frozenset({"ollama", "local", "openatc"})
 
 
 def _timeout(value) -> float:
-    timeout = float(value)
+    try:
+        timeout = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("AI timeout must be positive and finite") from None
     if not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("AI timeout must be positive and finite")
     return timeout
+
+
+# Ollama is local, so environment proxies and .netrc must not be consulted.
+_LOCAL_REQUEST = {"proxies": {"http": None, "https": None}, "auth": ()}
 
 
 # --------------------------------------------------------------------------
@@ -87,9 +95,14 @@ class OllamaProvider:
             return self._checked
         try:
             response = requests.get(
-                f"{self.host}/api/tags", timeout=2.0, allow_redirects=False)
+                f"{self.host}/api/tags", timeout=2.0, allow_redirects=False,
+                **_LOCAL_REQUEST)
             response.raise_for_status()
-            names = {m.get("name", "") for m in response.json().get("models", [])}
+            payload = response.json()
+            if not isinstance(payload, dict):
+                raise ValueError("non-object /api/tags response")
+            names = {m.get("name", "") for m in payload.get("models", [])
+                     if isinstance(m, dict)}
         except Exception as exc:
             log.info("Ollama not reachable (%s); retrying after backoff", type(exc).__name__)
             self._checked = False
@@ -124,6 +137,17 @@ class OllamaProvider:
             payload["think"] = False
         return payload
 
+    @staticmethod
+    def _content(response) -> str:
+        payload = response.json()
+        if not isinstance(payload, dict):
+            return ""
+        message = payload.get("message")
+        if not isinstance(message, dict):
+            return ""
+        content = message.get("content")
+        return content if isinstance(content, str) else ""
+
     def classify(self, prompt: str, system: str) -> str:
         response = requests.post(
             f"{self.host}/api/chat",
@@ -131,9 +155,10 @@ class OllamaProvider:
                                       fmt=RESPONSE_SCHEMA),
             timeout=self.timeout_s,
             allow_redirects=False,
+            **_LOCAL_REQUEST,
         )
         response.raise_for_status()
-        return response.json().get("message", {}).get("content", "")
+        return self._content(response)
 
     def complete(self, prompt: str, system: str) -> str:
         """A free-form answer -- the phrasing renderer's sentence, which is
@@ -143,9 +168,10 @@ class OllamaProvider:
             json=self._ollama_payload(prompt, system, temperature=0.1),
             timeout=self.timeout_s,
             allow_redirects=False,
+            **_LOCAL_REQUEST,
         )
         response.raise_for_status()
-        return response.json().get("message", {}).get("content", "")
+        return self._content(response)
 
 
 # --------------------------------------------------------------------------
@@ -175,6 +201,7 @@ class AnthropicProvider:
         self.timeout_s = _timeout(timeout_s)
         self.max_tokens = max_tokens
         self._client = None
+        self._client_lock = threading.Lock()
         self._checked: bool | None = None
 
     def available(self) -> bool:
@@ -193,25 +220,31 @@ class AnthropicProvider:
         return True
 
     def _get_client(self):
-        if self._client is None:
-            import anthropic
-            import httpx
+        if self._client is not None:
+            return self._client
+        with self._client_lock:
+            if self._client is None:
+                import anthropic
+                import httpx
 
-            options = {"api_key": self.api_key} if self.api_key else {}
-            http_client = httpx.Client(follow_redirects=False, trust_env=False)
-            try:
-                self._client = anthropic.Anthropic(
-                    **options, base_url="https://api.anthropic.com",
-                    timeout=self.timeout_s, max_retries=0,
-                    http_client=http_client)
-            except Exception:
-                http_client.close()
-                raise
+                options = {"api_key": self.api_key} if self.api_key else {}
+                http_client = httpx.Client(follow_redirects=False,
+                                           trust_env=False)
+                try:
+                    self._client = anthropic.Anthropic(
+                        **options, base_url="https://api.anthropic.com",
+                        timeout=self.timeout_s, max_retries=0,
+                        http_client=http_client)
+                except Exception:
+                    http_client.close()
+                    raise
         return self._client
 
     def close(self) -> None:
-        if self._client is not None:
-            self._client.close()
+        with self._client_lock:
+            client, self._client = self._client, None
+        if client is not None:
+            client.close()
 
     def classify(self, prompt: str, system: str) -> str:
         import anthropic
@@ -323,9 +356,11 @@ class OpenAICompatibleProvider:
                     "query or fragment")
             self.url = f"{base}/chat/completions"
             self._custom_ok = True
-        else:
+        elif self.provider in self.ENDPOINTS:
             self.url = self.ENDPOINTS[self.provider]
             self._custom_ok = False
+        else:
+            raise ValueError(f"Unknown AI provider {self.provider!r}")
         self._pinned_url = self.url
         self.timeout_s = _timeout(timeout_s)
         self._session = requests.Session()
@@ -387,7 +422,7 @@ def build_provider(kind: str, **options):
         return OllamaProvider(
             model=options.get("model") or "qwen3:4b",
             host=options.get("host") or "http://127.0.0.1:11434",
-            timeout_s=float(options.get("timeout_s", 12.0)),
+            timeout_s=options.get("timeout_s", 12.0),
         )
     if kind in ("local", "openatc"):
         host = options.get("host") or ""
@@ -398,13 +433,13 @@ def build_provider(kind: str, **options):
         return LocalOpenAIProvider(
             model=options.get("model") or "",
             host=host,
-            timeout_s=float(options.get("timeout_s", 12.0)),
+            timeout_s=options.get("timeout_s", 12.0),
         )
     if kind in ("anthropic", "claude"):
         return AnthropicProvider(
             model=options.get("model") or "claude-sonnet-4-5",
             api_key=options.get("api_key") or None,
-            timeout_s=float(options.get("timeout_s", 12.0)),
+            timeout_s=options.get("timeout_s", 12.0),
         )
     if kind in OpenAICompatibleProvider.ENDPOINTS or kind == "custom":
         return OpenAICompatibleProvider(
@@ -412,7 +447,7 @@ def build_provider(kind: str, **options):
             api_key=options.get("api_key") or "",
             model=options.get("model") or "",
             host=options.get("host") or "",
-            timeout_s=float(options.get("timeout_s", 12.0)),
+            timeout_s=options.get("timeout_s", 12.0),
         )
     raise ValueError(f"Unknown AI provider {kind!r}")
 

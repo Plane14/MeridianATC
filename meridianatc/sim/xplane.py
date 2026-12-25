@@ -350,7 +350,9 @@ DATAREFS = {
     "aoa_heat_on": ("sim/cockpit2/ice/ice_AOA_heat_on", 1),
     "cabin_altitude_ft": ("sim/cockpit2/pressurization/indicators/cabin_altitude_ft", 1),
     "cabin_altitude_goal_ft": ("sim/cockpit2/pressurization/actuators/cabin_altitude_ft", 1),
-    "pressurization_diff_psi": ("sim/cockpit2/pressurization/indicators/cabin_pressure_differential_psi", 1),
+    # X-Plane's own spelling: "diffential". The correctly spelled name is
+    # not registered on 12.4.5.
+    "pressurization_diff_psi": ("sim/cockpit2/pressurization/indicators/pressure_diffential_psi", 1),
     "minimums_ft": ("sim/cockpit2/gauges/actuators/radio_altimeter_bug_ft_pilot", 1),
     "no_smoking_sign": ("sim/cockpit2/switches/no_smoking", 1),
     "wiper_pos": ("sim/cockpit2/switches/wiper_speed", 1),
@@ -362,7 +364,6 @@ DATAREFS = {
     "hydraulic_pressure": ("sim/cockpit2/hydraulics/indicators/hydraulic_pressure_1", 1),
     "hydraulic_pump_on": ("sim/cockpit2/switches/electric_hydraulic_pump_on", 1),
     "rotor_brake_handle_pos": ("sim/cockpit2/switches/rotor_brake_ratio", 100),
-    "rotor_lateral_trim_pct": ("sim/cockpit2/controls/rotor_trim", 100),
 }
 for _radio in (1, 2):
     for _standby in (False, True):
@@ -374,13 +375,15 @@ for _radio in (1, 2):
 EXTRA = {
     "xp_engine_type": "sim/aircraft/prop/acf_en_type[0]",
     "helicopter": "sim/aircraft2/metadata/is_helicopter",
-    # Conventional gear, for the taxi law: a taildragger taxis and rolls
-    # out differently (meridianatc.atc.tailwheel).
-    "tail_dragger": "sim/aircraft/gear/acf_is_taildragger",
+    # X-Plane's own classification: float-fitted variants (C172 float,
+    # Twin Otter float) carry it while their gear_type stays a wheel type,
+    # and an A320's gear_type is 3 -- so the old gear_type==3 guess flagged
+    # airliners as floatplanes and missed real ones.
+    "is_seaplane": "sim/aircraft2/metadata/is_seaplane",
     "xp_transponder": RADIOS + "transponder_mode",
     "ident": "sim/cockpit2/radios/indicators/transponder_id",
     "squawk": RADIOS + "transponder_code",
-    "flaps": "sim/cockpit2/controls/flap_ratio",
+    "flaps": "sim/cockpit2/controls/flap_handle_request_ratio",
     "flap_detents": "sim/aircraft/controls/acf_flap_detents",
     "speedbrake": "sim/cockpit2/controls/speedbrake_ratio",
     "transmit": RADIOS + "audio_com_selection",
@@ -736,7 +739,12 @@ class XPlaneSource:
         self.web_port = int(web_port or 0)
         self._command_ids: dict[str, int] = {}
         self._web_commands_down_until = 0.0
+        self._web_api = ""
         self._http = requests.Session()
+        self._http.headers.update({
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        })
         self.version = None
         self.timeout_s, self.disconnect_s = timeout_s, disconnect_s
         self.gone_s = max(gone_s, disconnect_s)
@@ -1213,19 +1221,19 @@ class XPlaneSource:
             if raw_dir is not None:
                 prop_dirs.append(1.0 if raw_dir >= 0.0 else -1.0)
         state.prop_rotation_dirs = tuple(prop_dirs)
-        state.tail_dragger = (bool(values["tail_dragger"])
-                              if "tail_dragger" in values else None)
+        # X-Plane has no taildragger flag dataref; tailwheel.is_tailwheel
+        # falls back to the type code and title when this stays None.
+        state.tail_dragger = None
         # acf_nw_steerdeg1 is the deflection the gear steers by; a model
         # that reports ~0 has a free-castoring wheel the brakes steer.
         # Only fall back to it when the .acf gear-castors flag did not answer.
         if state.castoring_wheel is None:
             state.castoring_wheel = (float(values["steer_deg"]) < 0.5
                                      if "steer_deg" in values else None)
-        if any(f"gear_type{i}" in values for i in range(10)):
-            state.on_floats = any(
-                int(values.get(f"gear_type{i}", 0)) == 3 for i in range(10))
+        if "is_seaplane" in values:
+            state.on_floats = bool(values["is_seaplane"])
         else:
-            # The table did not answer; the aircraft's own name is the
+            # The metadata did not answer; the aircraft's own name is the
             # remaining evidence ("Cessna Skyhawk Floats", and the like).
             state.on_floats = floats_said(state.title)
         state.category = "Helicopter" if values.get("helicopter") else "Airplane"
@@ -1336,10 +1344,6 @@ class XPlaneSource:
                 state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
             # Otherwise leave rotor_rpm_pct unavailable rather than
             # inventing a reading from the free-turbine N2 channel.
-            if "rotor_lateral_trim_pct" in values:
-                # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
-                # to MSFS's 0..100 (50 centered) contract.
-                state.rotor_lateral_trim_pct = 50.0 + float(state.rotor_lateral_trim_pct) * 0.5
             controls = getattr(self, "_controls", None)
             if controls is not None and "override_prop_pitch" in getattr(
                 controls, "_latched_overrides", ()
@@ -1373,8 +1377,27 @@ class XPlaneSource:
                 except (TypeError, ValueError, OverflowError):
                     pass
             state.rotor_brake_available = available
-        state.flaps_index = round(values.get("flaps", 0) * max(0, values.get("flap_detents", 1) - 1))
-        state.flaps_detents = int(values.get("flap_detents", 0) or 0)
+        try:
+            raw_detents = max(0, int(values.get("flap_detents", 0) or 0))
+        except (TypeError, ValueError, OverflowError):
+            raw_detents = 0
+        try:
+            flap_ratio = float(values.get("flaps", 0.0) or 0.0)
+        except (TypeError, ValueError, OverflowError):
+            flap_ratio = 0.0
+        if raw_detents > 0 and math.isfinite(flap_ratio):
+            # acf_flap_detents counts the stops above the zeroth detent:
+            # a 3-position Baron lever publishes 2, a 4-position C172 one
+            # publishes 3. State carries the SimConnect convention (total
+            # handle positions) and the notch index is the ratio's notch
+            # across those raw stops, matching X-Plane's own rounding.
+            clamped = max(0.0, min(1.0, flap_ratio))
+            state.flaps_index = max(
+                0, min(raw_detents, int(math.floor(clamped * raw_detents + 0.5))))
+            state.flaps_detents = raw_detents + 1
+        else:
+            state.flaps_index = 0
+            state.flaps_detents = 0
         # X-Plane's knob order is off/standby/on/alt/test/ground. The
         # state's SimConnect-compatible enum has a distinct ground value;
         # flattening it into ALT made the simulator interfaces disagree
@@ -1654,13 +1677,10 @@ class XPlaneSource:
             known.add("fuel_capacity_gal")
         if "fuel_total_lb" in known or "fuel_total_kg" in values:
             known.add("fuel_total_gal")
-        if any(f"gear_type{i}" in values for i in range(10)) \
-                or "title" in known:
-            # gear_type is the table's answer; the floats fallback reads
+        if "is_seaplane" in values or "title" in known:
+            # is_seaplane is the sim's answer; the floats fallback reads
             # the aircraft's own name, as answered as the title is.
             known.add("on_floats")
-        if "tail_dragger" in values:
-            known.add("tail_dragger")
         if "steer_deg" in values:
             known.add("castoring_wheel")
         if any(f"propdir{i}" in values for i in range(16)):
@@ -1741,9 +1761,9 @@ class XPlaneSource:
         if "rain_rate" in values or "rain" in values:
             known.update(("ambient_precip_state", "ambient_precip_rate_mmh",
                           "snow"))
-        if "surface_texture" in values or state.surface_type >= 0:
-            if state.surface_type >= 0:
-                known.add("surface_type")
+        if ("surface_texture" in values or state.surface_type >= 0) \
+                and state.surface_type >= 0:
+            known.add("surface_type")
         if state.is_vtol or self._acf_design.get("is_vtol"):
             known.add("is_vtol")
         if state.ap_max_bank_deg:
@@ -1836,9 +1856,19 @@ class XPlaneSource:
         now = time.monotonic()
         if now < self._web_commands_down_until:
             return False
-        api = f"http://{self.host}:{self.web_port}/api/v3"
         timeout = min(0.45, max(0.1, float(self.timeout_s)))
         try:
+            if not self._web_api:
+                # A 12.1.1-12.3 install has no v3 command resource; ask
+                # the server which version it actually serves.
+                from .xpweb import negotiate_web_api
+                base = f"http://{self.host}:{self.web_port}"
+                version = negotiate_web_api(self._http, base, timeout)
+                if version is None:
+                    self._web_commands_down_until = now + 5.0
+                    return False
+                self._web_api = f"{base}/api/{version}"
+            api = self._web_api
             for _attempt in range(2):
                 ident = self._command_ids.get(command)
                 if ident is None:
@@ -2240,6 +2270,7 @@ class XPlaneSource:
         self._peer = None
         self._sender = None
         self._answered.clear()
+        self._web_api = ""
         self._controls.clear()
         http = getattr(self, "_http", None)
         if http is not None:

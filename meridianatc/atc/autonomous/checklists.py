@@ -31,6 +31,8 @@ def _runner_busy(runner) -> bool:
 
 
 class ChecklistsMixin(GroundControlMixin):
+    _FULL_RANGE_VARS = frozenset({"mixture_pct", "prop_pct"})
+
     # The checklist vars whose control is a toggle rather than a set:
     # asking twice flips the switch back off, so each is asked once.
     _TOGGLED_ONCE = frozenset(
@@ -86,6 +88,14 @@ class ChecklistsMixin(GroundControlMixin):
             self._checklist_sent.clear()
             return
         if run_state == "held":
+            if self._rotor_shutdown_cool_hold(state, item, running or active):
+                self._checklist_item_since = now
+                return
+            if self._rotor_shutdown_cool_item(state, item, running or active):
+                if now - self._checklist_item_since >= 2.0:
+                    runner.fo_answer()
+                    self._checklist_item_since = now
+                return
             if now - self._checklist_item_since > 4.0:
                 runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.CONTINUE))
                 self._checklist_item_since = now
@@ -219,6 +229,8 @@ class ChecklistsMixin(GroundControlMixin):
         num_val = float(raw) if isinstance(raw, (float, int)) else float(want_on)
         if op == 'max' and not (var == 'mixture_pct' and num_val > 10):
             num_val = 0.0
+        if op == 'min' and var in self._FULL_RANGE_VARS:
+            num_val = 100.0
         eng_count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
         on_ground = bool(getattr(state, "on_ground", False))
         gs = getattr(state, "ground_speed_kt", 0.0) or 0.0
@@ -497,12 +509,11 @@ class ChecklistsMixin(GroundControlMixin):
         # A bare SimpleNamespace in a test/real snapshot may carry rotor
         # fields without a type code; recognise those as rotorcraft too.
         d = getattr(state, "__dict__", None)
-        if isinstance(d, dict) and type(state).__name__ != "AircraftState":
-            if any(k in d for k in ("rotor_rpm_pct", "rotor_brake_active",
-                                    "rotor_clutch_active",
-                                    "collective_position")):
-                return True
-        return False
+        return bool(
+            isinstance(d, dict) and type(state).__name__ != "AircraftState"
+            and any(k in d for k in ("rotor_rpm_pct", "rotor_brake_active",
+                                     "rotor_clutch_active",
+                                     "collective_position")))
 
     def _rotor_shutdown_clock(self, state=None) -> float:
         heli = getattr(self, "_heli", None)
@@ -639,19 +650,31 @@ class ChecklistsMixin(GroundControlMixin):
         return bool(d.send(b"ROTOR_BRAKE_ON", 0)
                     or d.send(b"ROTOR_BRAKE", 1))
 
-    def _rotor_shutdown_cool_hold(self, state, item, card_name: str) -> bool:
+    def _rotor_shutdown_cool_item(self, state, item, card_name: str) -> bool:
         if str(card_name or "") != "shutdown" \
                 or not self._is_rotorcraft_state(state):
             return False
-        try:
-            challenge = item.challenge_in("en").lower()
-        except Exception:
-            challenge = str(getattr(item, "challenge", "") or "").lower()
-        if "cool" not in challenge and "idle" not in challenge:
+        parts = []
+        for method, plain in (("challenge_in", "challenge"),
+                              ("response_in", "response")):
+            text = ""
+            read = getattr(item, method, None)
+            if callable(read):
+                try:
+                    text = str(read("en") or "")
+                except Exception:
+                    text = ""
+            if not text:
+                text = str(getattr(item, plain, "") or "")
+            parts.append(text)
+        text = " ".join(parts).lower()
+        if "cool" not in text and "idle" not in text:
             return False
-        if not self._rotor_shutdown_context(state):
-            return False
-        return not self._rotor_shutdown_cooled(state)
+        return self._rotor_shutdown_clock(state) > 0.0
+
+    def _rotor_shutdown_cool_hold(self, state, item, card_name: str) -> bool:
+        return self._rotor_shutdown_cool_item(state, item, card_name) \
+            and not self._rotor_shutdown_cooled(state)
 
     def _engines_for_checklist(self, want_on: bool, state=None) -> bool:
         """The engine-running state a shutdown/start item verifies."""

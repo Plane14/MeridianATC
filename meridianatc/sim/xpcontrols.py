@@ -128,9 +128,12 @@ AXES = {
 STICK_OVERRIDES = ("override_joystick_pitch", "override_joystick_roll",
                    "override_joystick_heading", "override_wheel_steer",
                    "override_toe_brakes", "override_artstab")
+# Only the three levers X-Plane actually gives an override flag to. The
+# flap, speedbrake and cowl-flap handles are plain writable datarefs on
+# 12.4.5: `sim/operation/override/override_flap_handle` and friends are
+# not registered, so their writes were discarded by the sim.
 LEVER_OVERRIDES = ("override_throttles", "override_prop_pitch",
-                   "override_mixture", "override_flap_handle",
-                   "override_speedbrakes", "override_cowl_flaps")
+                   "override_mixture")
 OVERRIDES = STICK_OVERRIDES + LEVER_OVERRIDES
 # The input channels each stick override hands to whoever latched it. The
 # rewrite loops (the plugin's per-frame reapplication, the Web API's sticky
@@ -312,8 +315,6 @@ class XPlaneControls:
 
     def _release_starters(self):
         for index in list(self._starter_until):
-            if index < 8:
-                self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
             self.source._dref(f"{ACT}ignition_key[{index}]", 3)
         self._starter_until.clear()
 
@@ -446,10 +447,7 @@ class XPlaneControls:
         if not self._prop_lever:
             return
         now = self._govern_clock()
-        if self._govern_at is None:
-            dt = self._GOV_DEFAULT_DT
-        else:
-            dt = now - self._govern_at
+        dt = self._GOV_DEFAULT_DT if self._govern_at is None else now - self._govern_at
         self._govern_at = now
         if not math.isfinite(dt) or dt < 0.0:
             dt = 0.0
@@ -509,8 +507,6 @@ class XPlaneControls:
         for index, until in list(self._starter_until.items()):
             running = bool(values.get(f"running{index}", 0))
             if running or now >= until:
-                if index < 8:
-                    self.source._command(f"sim/starters/engage_starter_{index + 1}_end")
                 self.source._dref(f"{ACT}ignition_key[{index}]", 3)
                 self._starter_until.pop(index, None)
             else:
@@ -704,7 +700,7 @@ class XPlaneControls:
                 return self.source._command(prefix + "lft")
             if current == 0:
                 return True
-            return self.source._command(prefix + "none" if prefix != "sim/fuel/fuel_selector_" else "sim/fuel/fuel_selector_off")
+            return self.source._command(prefix + "none")
         if name.startswith("GENERAL ENG THROTTLE LEVER POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1
@@ -734,15 +730,14 @@ class XPlaneControls:
                 f"GENERAL ENG MIXTURE LEVER POSITION:{index + 1}",
                 value * 50.0)
         # The levers that are not the throttle, same 0..100 caller scale.
-        # Each latches its own joystick override the way the axes do: a
-        # quadrant lever left partway would otherwise re-take the
-        # actuator the moment a write is not repeated every frame.
+        # The mixture and prop levers latch their joystick override the way
+        # the axes do; the cowl-flap handle has no override flag in X-Plane.
         lever = {"GENERAL ENG MIXTURE LEVER POSITION:":
                  (ACT + "mixture_ratio", "override_mixture"),
                  "GENERAL ENG PROPELLER LEVER POSITION:":
                  (ACT + "prop_ratio", "override_prop_pitch"),
                  "RECIP ENG COWL FLAP POSITION:":
-                 (ACT + "cowl_flap_ratio", "override_cowl_flaps")}
+                 (ACT + "cowl_flap_ratio", "")}
         for prefix, (path, flag) in lever.items():
             if name.startswith(prefix):
                 try:
@@ -773,11 +768,10 @@ class XPlaneControls:
                 elif path == ACT + "prop_ratio":
                     ok = self._pitch_use(index, value / 100) and ok
                 elif path == ACT + "cowl_flap_ratio":
-                    # The actuator is only the cockpit handle. With the
-                    # cowl override latched the engine cools against
-                    # ENGN_cowl; without this write the lever visibly
-                    # opened while the cylinders kept the airflow they
-                    # already had.
+                    # The actuator is only the cockpit handle; ENGN_cowl
+                    # is what the engine actually cools against. Without
+                    # this write the lever visibly opened while the
+                    # cylinders kept the airflow they already had.
                     ok = self.source._dref(
                         f"{COWL_USE}[{index}]", value / 100) and ok
                 return ok
@@ -843,11 +837,14 @@ class XPlaneControls:
                 "sim/cockpit2/radios/actuators/transponder_mode", mode)
         if name == "FLAPS HANDLE INDEX":
             with self.source._lock:
-                detents = self.source._values.get("flap_detents", 0)
-            if not (detents > 1 and 0 <= value < detents and value == int(value)):
+                detents = int(self.source._values.get("flap_detents", 0) or 0)
+            # X-Plane's acf_flap_detents counts the stops above zero, so
+            # `detents` is also the top handle index and the divisor:
+            # 2 stops above zero means indices 0, 1, 2 and ratios 0, .5, 1.
+            if not (detents >= 1 and 0 <= value <= detents
+                    and value == int(value)):
                 return False
-            self._latch_override("override_flap_handle")
-            return self.source._dref(FLAPS, value / (detents - 1))
+            return self.source._dref(FLAPS, value / detents)
         mapping = VARIABLES.get(name)
         if mapping is None:
             return False
@@ -1133,17 +1130,14 @@ class XPlaneControls:
             if value:
                 # Commands.txt numbers starters one through eight only;
                 # engines nine up start on the spring-loaded key write.
-                # Hold begin + deadline so multi-engine airframes don't
-                # stall on single-frame starter pulses.
+                # The command covers the initial crank and the key held
+                # at 4 (maintained in tick_starters) keeps it engaged.
                 self._starter_until[index] = time.monotonic() + 2.5
                 ok = True
                 if index < 8:
-                    source._command(f"sim/starters/engage_starter_{index + 1}_begin")
                     ok = source._command(f"sim/starters/engage_starter_{index + 1}")
                 return source._dref(f"{ACT}ignition_key[{index}]", 4) and ok
             self._starter_until.pop(index, None)
-            if index < 8:
-                source._command(f"sim/starters/engage_starter_{index + 1}_end")
             return source._dref(f"{ACT}ignition_key[{index}]", 3)
         # -- the rest ----------------------------------------------------------
         if name == "AP_MAX_BANK_ANGLE_SET":
@@ -1191,17 +1185,12 @@ class XPlaneControls:
             if "FLAPS" in name:
                 with source._lock:
                     detents = int(source._values.get("flap_detents", 0) or 0)
-                if detents > 1:
-                    top = detents - 1
+                if detents >= 1:
+                    top = detents
                     idx = max(0, min(top, int(math.floor(ratio * top + 0.5))))
                     ratio = idx / float(top)
-            # A quadrant flap or spoiler axis left at a different detent
-            # fights the write the same way a throttle quadrant does.
-            self._latch_override("override_flap_handle" if "FLAPS" in name
-                                 else "override_speedbrakes")
             return source._dref(FLAPS if "FLAPS" in name else "sim/cockpit2/controls/speedbrake_ratio", ratio)
         if name in ("SPOILERS_ARM_ON", "SPOILERS_ARM_OFF"):
-            self._latch_override("override_speedbrakes")
             return source._dref("sim/cockpit2/controls/speedbrake_ratio", -.5 if name.endswith("_ON") else 0)
         if name == "KOHLSMAN_SET":
             return source.set_variable("KOHLSMAN SETTING MB", value / 16)

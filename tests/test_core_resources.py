@@ -239,3 +239,60 @@ def test_situation_loop_logs_failures_once_then_reports_recovery(caplog):
     assert engine._tick.call_count == 3
     assert caplog.text.count("situation update failed;") == 1
     assert "situation updates recovered" in caplog.text
+
+
+def test_resolve_secret_handles_env_collection_store_injection_and_config(monkeypatch):
+    from meridianatc.security.secrets import resolve_secret
+
+    class Store:
+        def __init__(self, found=""):
+            self.found = found
+
+        def get(self, key):
+            return self.found if key == "ai.api_key.openai" else None
+
+    settings = Config()
+    settings.ai.api_key = "from-config"
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.setenv("CUSTOM_AI_API_KEY", "from-env")
+    assert resolve_secret(
+        settings, "ai.api_key.openai",
+        env=("OPENAI_API_KEY", "CUSTOM_AI_API_KEY"),
+        store=Store()) == "from-env"
+    monkeypatch.delenv("CUSTOM_AI_API_KEY", raising=False)
+    assert resolve_secret(
+        settings, "ai.api_key.openai", env=(), store=Store()) == "from-config"
+    assert resolve_secret(
+        settings, "ai.api_key.openai", env=("OPENAI_API_KEY",),
+        store=Store("from-store")) == "from-store"
+
+
+def test_doctor_ai_check_uses_the_resolved_store_key(monkeypatch):
+    from meridianatc.security import secrets
+
+    settings = Config()
+    settings.ai.provider = "openai"
+    settings.ai.api_key = ""
+    monkeypatch.setattr(secrets, "default_store", lambda: type(
+        "Store", (), {"get": lambda self, key: "stored-key"})())
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    seen = {}
+
+    class Provider:
+        name = "openai"
+        model = "gpt-5.2"
+
+        def available(self):
+            return True
+
+        def close(self):
+            seen["closed"] = True
+
+    def build(kind, **kwargs):
+        seen["key"] = kwargs.get("api_key")
+        return Provider()
+
+    monkeypatch.setattr("meridianatc.llm.providers.build_provider", build)
+    check = health._ai(settings)
+    assert check.status == "ok"
+    assert seen == {"key": "stored-key", "closed": True}

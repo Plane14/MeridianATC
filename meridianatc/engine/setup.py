@@ -628,6 +628,7 @@ class SetupMixin:
 
     def start(self, connect_sim: bool = True) -> None:
         """Connect everything and begin the situation loop."""
+        self._prepare_for_start()
         self.player.start()
         # The simulator's runways kept from earlier sessions, ahead of the
         # database's (navdata/runway_cache.py). Here and not in __init__, so
@@ -657,11 +658,12 @@ class SetupMixin:
 
         self._stop.clear()
         self._start_runtime_threads()
-        self._situation_thread = threading.Thread(
-            target=self._situation_loop,
-            name="MeridianATC-situation", daemon=True
-        )
-        self._situation_thread.start()
+        if self._situation_thread is None or not self._situation_thread.is_alive():
+            self._situation_thread = threading.Thread(
+                target=self._situation_loop,
+                name="MeridianATC-situation", daemon=True
+            )
+            self._situation_thread.start()
 
     def _ptt_controller_lost(self, controller) -> None:
         """The push-to-talk controller was unplugged mid-session. Said, not

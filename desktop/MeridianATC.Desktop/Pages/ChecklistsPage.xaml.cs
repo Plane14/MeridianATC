@@ -32,20 +32,30 @@ public partial class ChecklistsPage : Page
 
     private void RenderSnapshot(JsonElement snap, string? preferredName)
     {
-        var cls = snap.TryGetProperty("aircraft_class", out var pCls) ? pCls.GetString() : "";
-        var code = snap.TryGetProperty("type_code", out var pCode) ? pCode.GetString() : "";
-        var title = snap.TryGetProperty("title", out var pTitle) ? pTitle.GetString() : "";
-        var sim = snap.TryGetProperty("simulator", out var pSim) ? pSim.GetString() : "";
+        var cls = JsonFields.Str(snap, "aircraft_class");
+        var code = JsonFields.Str(snap, "type_code");
+        var title = JsonFields.Str(snap, "title");
+        var sim = JsonFields.Str(snap, "simulator");
         AircraftHeader.Text = string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(code)
             ? $"Class: {cls}"
             : $"{code} — {title} ({cls}, {sim})".Trim();
-
-        if (snap.TryGetProperty("active", out var active) && active.ValueKind == JsonValueKind.Object)
+        if (snap.ValueKind == JsonValueKind.Object
+            && snap.TryGetProperty("problems", out var problems)
+            && problems.ValueKind == JsonValueKind.Array
+            && problems.GetArrayLength() > 0)
         {
-            var aTitle = active.TryGetProperty("title", out var at) ? at.GetString() : "";
-            var chal = active.TryGetProperty("challenge", out var ac) ? ac.GetString() : "";
-            var resp = active.TryGetProperty("response", out var ar) ? ar.GetString() : "";
-            var state = active.TryGetProperty("state", out var st) ? st.GetString() : "";
+            var notes = new List<string>();
+            foreach (var problem in problems.EnumerateArray())
+                notes.Add(problem.ToString());
+            Status.Text = $"Checklist book notes: {string.Join("; ", notes)}";
+        }
+
+        if (JsonFields.Object(snap, "active") is { } active)
+        {
+            var aTitle = JsonFields.Str(active, "title");
+            var chal = JsonFields.Str(active, "challenge");
+            var resp = JsonFields.Str(active, "response");
+            var state = JsonFields.Str(active, "state");
             ActiveSummary.Text = $"Running {aTitle} [{state}]: {chal} -> {resp}";
         }
         else
@@ -57,14 +67,17 @@ public partial class ChecklistsPage : Page
         ChecklistList.Items.Clear();
 
         string? selectedName = preferredName;
-        if (snap.TryGetProperty("checklists", out var cards) && cards.ValueKind == JsonValueKind.Array)
+        if (snap.ValueKind == JsonValueKind.Object
+            && snap.TryGetProperty("checklists", out var cards)
+            && cards.ValueKind == JsonValueKind.Array)
         {
             foreach (var card in cards.EnumerateArray())
             {
-                var name = card.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
-                var cTitle = card.TryGetProperty("title", out var ct) ? ct.GetString() ?? name : name;
-                var done = card.TryGetProperty("done", out var d) && d.ValueKind == JsonValueKind.True;
-                var isAct = card.TryGetProperty("active", out var a) && a.ValueKind == JsonValueKind.True;
+                var name = JsonFields.Str(card, "name");
+                var cTitle = JsonFields.Str(card, "title");
+                if (string.IsNullOrEmpty(cTitle)) cTitle = name;
+                var done = JsonFields.Bool(card, "done");
+                var isAct = JsonFields.Bool(card, "active");
                 var badge = isAct ? " [ACTIVE]" : done ? " [DONE]" : "";
                 var entry = new ChecklistEntry(name, $"{cTitle}{badge}");
                 ChecklistList.Items.Add(entry);
@@ -99,21 +112,25 @@ public partial class ChecklistsPage : Page
         ItemList.Items.Clear();
         if (_lastSnapshot is null || ChecklistList.SelectedItem is not ChecklistEntry selected)
             return;
-        if (!_lastSnapshot.Value.TryGetProperty("checklists", out var cards) || cards.ValueKind != JsonValueKind.Array)
+        if (_lastSnapshot.Value.ValueKind != JsonValueKind.Object
+            || !_lastSnapshot.Value.TryGetProperty("checklists", out var cards)
+            || cards.ValueKind != JsonValueKind.Array)
             return;
         foreach (var card in cards.EnumerateArray())
         {
-            var name = card.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var name = JsonFields.Str(card, "name");
             if (name != selected.Name) continue;
-            SelectedCardHeader.Text = card.TryGetProperty("title", out var ct) ? ct.GetString() ?? name : name;
+            var cTitle = JsonFields.Str(card, "title");
+            SelectedCardHeader.Text = string.IsNullOrEmpty(cTitle) ? name : cTitle;
             if (card.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in items.EnumerateArray())
                 {
-                    var chal = item.TryGetProperty("challenge", out var c) ? c.GetString() : "";
-                    var resp = item.TryGetProperty("response", out var r) ? r.GetString() : "";
+                    var chal = JsonFields.Str(item, "challenge");
+                    var resp = JsonFields.Str(item, "response");
                     string tag = "[MANUAL]";
-                    if (item.TryGetProperty("verified", out var v))
+                    if (item.ValueKind == JsonValueKind.Object
+                        && item.TryGetProperty("verified", out var v))
                     {
                         if (v.ValueKind == JsonValueKind.True) tag = "[OK]";
                         else if (v.ValueKind == JsonValueKind.False) tag = "[OPEN]";
@@ -132,26 +149,34 @@ public partial class ChecklistsPage : Page
     {
         if (ChecklistList.SelectedItem is not ChecklistEntry entry) return;
         var r = await App.Engine.PostAsync("/api/checklist", new { name = entry.Name });
-        if (r is { } res && res.TryGetProperty("state", out var st))
+        if (r is { } res && JsonFields.Object(res, "state") is { } st)
         {
             _lastSnapshot = st;
             RenderSnapshot(st, entry.Name);
         }
-        Status.Text = r is { } okRes && okRes.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-            ? $"Running {entry.Name}" : $"Could not run {entry.Name}";
+        var ok = r is { } okRes && JsonFields.Bool(okRes, "ok");
+        var why = r is { } errRes ? JsonFields.Str(errRes, "error") : "";
+        Status.Text = ok
+            ? $"Running {entry.Name}"
+            : $"Could not run {entry.Name}"
+              + (string.IsNullOrEmpty(why) ? "" : $": {why}");
     }
 
     private async Task SendActionAsync(string action)
     {
         var prev = (ChecklistList.SelectedItem as ChecklistEntry)?.Name;
         var r = await App.Engine.PostAsync("/api/checklist/action", new { action });
-        if (r is { } res && res.TryGetProperty("state", out var st))
+        if (r is { } res && JsonFields.Object(res, "state") is { } st)
         {
             _lastSnapshot = st;
             RenderSnapshot(st, prev);
         }
-        Status.Text = r is { } okRes && okRes.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-            ? $"Checklist action: {action}" : $"Action {action} did not apply";
+        var ok = r is { } okRes && JsonFields.Bool(okRes, "ok");
+        var why = r is { } errRes ? JsonFields.Str(errRes, "error") : "";
+        Status.Text = ok
+            ? $"Checklist action: {action}"
+            : $"Action {action} did not apply"
+              + (string.IsNullOrEmpty(why) ? "" : $": {why}");
     }
 
     private async void Confirm_Click(object s, RoutedEventArgs e) => await SendActionAsync("confirm");

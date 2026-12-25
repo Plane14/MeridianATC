@@ -43,7 +43,7 @@ from pathlib import Path
 
 from ..paths import data_root
 from ..sim.state import AircraftState
-from .aircraft_class import CLASSES
+from .aircraft_class import CLASSES, canonical_type
 
 log = logging.getLogger(__name__)
 
@@ -167,9 +167,12 @@ def _in(words, language: str) -> str:
 
 def _words(value) -> dict:
     if isinstance(value, str):
-        return {"en": value}
+        text = value.strip()
+        return {"en": text} if text else {}
     if isinstance(value, dict):
-        return {k[:2]: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str) and v.strip()}
+        return {k[:2]: v.strip() for k, v in value.items()
+                if isinstance(k, str) and k.strip()
+                and isinstance(v, str) and v.strip()}
     return {}
 
 
@@ -211,8 +214,11 @@ def _check(raw, where: str, problems: list[str]) -> Check | None:
     except (TypeError, ValueError):
         problems.append(f"{where}: the tolerance must be finite and nonnegative; the check is skipped")
         return None
-    if op == "in" and not isinstance(value, list):
-        problems.append(f"{where}: an in check needs a list of values")
+    if op == "in" and (not isinstance(value, list) or not value
+                       or any(isinstance(v, (list, dict)) or v is None
+                              for v in value)):
+        problems.append(
+            f"{where}: an in check needs a nonempty list of simple values")
         return None
     if (op in ("min", "max", "near")
             and not (isinstance(value, str) and value in REFERENCES)
@@ -299,6 +305,13 @@ def _read(path: Path, problems: list[str]) -> dict | None:
     if not isinstance(unchecked, list) or not all(isinstance(v, str) for v in unchecked):
         problems.append(f"{path.name}: no_check must be a list of variable names")
         data["no_check"] = []
+    else:
+        unknown = [v for v in unchecked if v not in VARIABLES]
+        if unknown:
+            problems.append(
+                f"{path.name}: no_check names unknown variables "
+                f"({', '.join(unknown)}); ignored")
+            data["no_check"] = [v for v in unchecked if v in VARIABLES]
     return data
 
 
@@ -324,14 +337,31 @@ _GENERIC_MATCHES = frozenset({
 
 # Vendor names are evidence that a vendor edition is present, never evidence
 # of which aircraft that edition is. Model-family words shared by distinct
-# aircraft are likewise too broad on their own.
-_VENDOR_MATCHES = frozenset({
+# aircraft are likewise too broad on their own. One table feeds both the
+# fragment filter and the stem/vendor detection so a new add-on cannot be
+# classified one way in one place and another way in another.
+_VENDOR_NAMES = (
     "blacksquare", "flightfx", "pmdg", "fenix", "flybywire", "ifly",
     "a2a", "fsreborn", "inibuilds", "toliss", "aerosoft", "nemeth",
     "taog", "justflight", "flightsimstudio", "carenado",
     "synaptic", "devinci", "leonardo",
-})
+)
+_VENDOR_MATCHES = frozenset(_VENDOR_NAMES)
 _FAMILY_MATCHES = frozenset({"citation"})
+
+
+def _canonical_code(type_code: str = "") -> str:
+    code = (type_code or "").strip().upper()
+    return canonical_type(code) if code else ""
+
+
+def _same_type_code(fragment: str, code_key: str) -> bool:
+    if not code_key:
+        return False
+    key = _compact_key(fragment)
+    if key == code_key:
+        return True
+    return _compact_key(canonical_type(fragment.strip().upper())) == code_key
 
 
 def _match_fragment(fragment: str, title_key: str, code_key: str,
@@ -341,9 +371,12 @@ def _match_fragment(fragment: str, title_key: str, code_key: str,
     if not key or key in _GENERIC_MATCHES \
             or key in _VENDOR_MATCHES or key in _FAMILY_MATCHES:
         return False
-    if code_key and key == code_key:
+    if not title_key and _same_type_code(fragment, code_key):
         # The ICAO type is exact evidence even when it is short -- no
         # substring matching, so C172 does not pull in every "172" title.
+        # Aliases (B58/BE58, G2CA/CBRI) are compared canonically. With a
+        # title present, the title itself must name the variant, so a
+        # family code (A320) cannot pull the A320neo card onto an A320-200.
         return True
     # Title fragments need enough of the model name to mean one aircraft:
     # bare numbers such as 172/737/600 and one-letter abbreviations were
@@ -378,11 +411,7 @@ def _vendors_required(matches: list[str]) -> frozenset[str]:
     does for Aerosoft and ToLiss.
     """
     keys = {_compact_key(fragment) for fragment in matches}
-    names = ("blacksquare", "flightfx", "pmdg", "fenix", "flybywire",
-             "ifly", "a2a", "fsreborn", "inibuilds", "toliss",
-             "aerosoft", "nemeth", "taog", "carenado", "synaptic",
-             "devinci", "leonardo")
-    vendors = {vendor for vendor in names
+    vendors = {vendor for vendor in _VENDOR_NAMES
                if any(key == vendor or key.startswith(vendor)
                       for key in keys)}
     if {"just", "flight"} <= keys:
@@ -401,8 +430,7 @@ def _vendor_from_stem(stem: str) -> str:
     on the simulator's stock aircraft.
     """
     key = _compact_key(stem)
-    for vendor in ("nemeth", "taog", "carenado", "synaptic", "devinci",
-                   "leonardo"):
+    for vendor in _VENDOR_NAMES:
         if key.startswith(vendor):
             return vendor
     return ""
@@ -482,8 +510,13 @@ def _addon_catalog() -> list[tuple[Path, bool, list[str] | None, frozenset[str],
         stem_vendor = _vendor_from_stem(path.stem)
         if stem_vendor:
             vendors.add(stem_vendor)
+        # A file documenting a specific variant (A330-900neo, A320neo,
+        # 737 MAX) must not let its family fragment (A330, A320, 737)
+        # swallow another variant's title. Detect both numeric and
+        # alphanumeric variant suffixes.
         strict_variants = any(
             len(re.findall(r"\d+", fragment)) >= 2
+            or re.search(r"\d+[- ]?[a-z]{2,}", fragment.lower())
             for fragment in matches)
         declared_sim = str(data.get("simulator") or "").strip().lower()
         entries.append((
@@ -499,7 +532,7 @@ def _add_ons(title: str, type_code: str = "",
              simulator: str = "") -> list[Path]:
     """The add-on files whose specific fragments name this aircraft, sorted generic -> most specific."""
     title_key = _compact_key(title)
-    code_key = _compact_key(type_code)
+    code_key = _compact_key(_canonical_code(type_code))
     sim_key = _compact_key(simulator)
     xplane = sim_key.startswith(("xplane", "xp"))
     msfs = sim_key.startswith(("msfs", "simconnect"))
@@ -526,7 +559,11 @@ def _add_ons(title: str, type_code: str = "",
                 or (msfs and (decl_key.startswith(("msfs", "simconnect")) or stem_key.startswith("asobo")))
             ) else 0
             vendor_hit = 1 if (vendors and any(vendor in title_key for vendor in vendors)) else 0
-            score = (sim_match, max(matched_lens), vendor_hit, len(matched_lens), path.name)
+            # A dedicated POH card overrides a plain type marker for the
+            # same model when both match at the same specificity.
+            poh = 1 if stem_key.endswith("poh") else 0
+            score = (sim_match, max(matched_lens), vendor_hit,
+                     len(matched_lens), poh, path.name)
             ranked.append((score, path))
     ranked.sort(key=lambda pair: pair[0])
     return bad_files + [path for _score, path in ranked]
@@ -539,7 +576,10 @@ def _files(aircraft_class: str, type_code: str,
     files = [SHIPPED / f"{aircraft_class}.json",
              *_add_ons(title, type_code, simulator),
              own / f"{aircraft_class}.json"]
-    code = (type_code or "").strip().upper()
+    raw = (type_code or "").strip().upper()
+    code = _canonical_code(raw)
+    if raw and raw != code and raw.lower() not in CLASSES:
+        files.append(own / f"{raw}.json")
     if code and code.lower() not in CLASSES:
         files.append(own / f"{code}.json")
     return [p for p in files if p.is_file()]
@@ -547,7 +587,7 @@ def _files(aircraft_class: str, type_code: str,
 
 def _merge(aircraft_class: str, type_code: str, files: list[Path]) -> Book:
     book = Book(aircraft_class=aircraft_class,
-                type_code=(type_code or "").upper())
+                type_code=_canonical_code(type_code))
     unchecked: set[str] = set()
     shipped_done = False
     for path in files:
@@ -625,7 +665,7 @@ def load(aircraft_class: str, type_code: str = "",
         except OSError:
             stamp.append((str(path), None, None))
     stamp = tuple(stamp)
-    key = (aircraft_class, (type_code or "").upper(), str(own),
+    key = (aircraft_class, _canonical_code(type_code), str(own),
            simulator, tuple(str(p) for p in files))
     with _lock:
         cached = _cache.get(key)

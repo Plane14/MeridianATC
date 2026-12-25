@@ -13,6 +13,10 @@ from ._shared import AutonomousPhase
 
 log = logging.getLogger(__name__)
 
+# Last-resort bound on shutting down a combustion powered-lift model that
+# publishes no engine-combustion state at all; matches the rotorcraft.
+SHUTDOWN_SECURE_TIMEOUT_S = 180.0
+
 STAGES = (
     "preflight",
     "clearance",
@@ -255,7 +259,7 @@ class PoweredLiftFlight:
                 return max(0.0, min(1.0, pts[-1][0]))
             if ias_kt <= pts[0][1]:
                 return max(0.0, min(1.0, pts[0][0]))
-            for hi, lo in zip(pts, pts[1:]):
+            for hi, lo in zip(pts, pts[1:], strict=False):
                 r_hi, mn_hi = hi[0], hi[1]
                 r_lo, mn_lo = lo[0], lo[1]
                 if mn_hi <= ias_kt < mn_lo:
@@ -269,7 +273,7 @@ class PoweredLiftFlight:
             return max(0.0, min(1.0, pts[0][0]))
         if ias_kt >= pts[-1][2]:
             return max(0.0, min(1.0, pts[-1][0]))
-        for hi, lo in zip(pts, pts[1:]):
+        for hi, lo in zip(pts, pts[1:], strict=False):
             r_hi, mx_hi = hi[0], hi[2]
             r_lo, mx_lo = lo[0], lo[2]
             if mx_hi < ias_kt <= mx_lo:
@@ -836,6 +840,10 @@ class PoweredLiftFlight:
         d = self._director
         if getattr(state, "on_ground", False):
             self._vertical_thrust(state, 0.0)
+            if self._uses_collective(state):
+                # Flat pitch on the deck is idle throttle, not the full
+                # throttle the hover vertical-thrust path latched.
+                d.throttle_idle()
             d.brakes(1.0)
             d.parking_brake(True)
             d.center_controls()
@@ -871,11 +879,26 @@ class PoweredLiftFlight:
                 d.all_starters(False)
                 self.owner._send_event(b"ENGINE_AUTO_SHUTDOWN", 1)
         # Electrics are removed only after the engines are actually out
-        # and the shutdown checklist has settled. Never on a clock: a
+        # and the shutdown checklist has settled. Never on a short clock: a
         # turbine that has not wound down must hold the stage and be
         # reported, not have its battery and avionics cut out from under it.
-        all_out = True if self.state.is_electric else self._all_engines_out(state)
         elapsed = time.monotonic() - self.state.shutdown_at
+        if self.state.is_electric:
+            all_out = True
+        elif self._engine_flags(state):
+            all_out = self._all_engines_out(state)
+        else:
+            # No combustion flag was published at all: absence is not
+            # evidence the engines stopped. Trust a published stationary
+            # rotor, and only time out a model that reports neither.
+            unavailable = set(getattr(state, "unavailable", ()) or ())
+            rpm = getattr(state, "rotor_rpm_pct", None)
+            rotor_stopped = (
+                rpm is not None and "rotor_rpm_pct" not in unavailable
+                and float(rpm) <= 1.0 and elapsed >= 2.0
+            )
+            all_out = rotor_stopped \
+                or elapsed >= SHUTDOWN_SECURE_TIMEOUT_S
         if all_out and self._checklists_settled():
             d.avionics(False)
             d.battery(False)

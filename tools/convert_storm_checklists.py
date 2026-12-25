@@ -39,13 +39,39 @@ ACCEPTS = {
     "calculation": ("value", "check"),
 }
 
+# Words that can stand as a spoken response when StormATC left ExpectedResponse
+# null. Anything else (a description tail such as "weather." or "(cg%).")
+# falls back to "check", which every item accepts.
+RESPONSE_WORDS = frozenset({
+    "check", "checked", "set", "on", "off", "up", "down", "green",
+    "complete", "completed", "value", "both", "auto", "standby", "alt",
+    "idle", "cutoff", "rich", "lean", "armed", "released", "open",
+    "closed", "clear", "available", "calculated", "nav", "normal", "full",
+    "forward", "retracted", "extended", "secure", "verified", "removed",
+    "locked", "engaged", "disengaged", "zero", "yes", "no", "start",
+    "running", "takeoff", "flight", "test", "high", "low",
+})
+_RESPONSE_ALIASES = {"stby": "standby"}
+
+
+def _clean_response(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().rstrip(".;,")).strip().lower()
+
 
 def _accepts(step_type: str, expected: str | None) -> tuple[str, ...]:
     kinds = ACCEPTS.get((step_type or "").lower(), ("check",))
-    words = set(re.findall(r"[a-z]+", (expected or "").lower()))
-    if "value" in words or any(w.isdigit() for w in words):
+    if re.search(r"\d", expected or ""):
         kinds = kinds + ("value",) if "value" not in kinds else kinds
     return kinds
+
+
+def _response(expected: str | None, description: str) -> str:
+    if expected and _clean_response(expected):
+        return _clean_response(expected)
+    tail = description.rsplit(" ", 1)[-1] if description else ""
+    cleaned = _clean_response(tail)
+    cleaned = _RESPONSE_ALIASES.get(cleaned, cleaned)
+    return cleaned if cleaned in RESPONSE_WORDS else "check"
 
 
 def convert(path: Path) -> dict | None:
@@ -53,21 +79,20 @@ def convert(path: Path) -> dict | None:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+    if not isinstance(raw, dict):
+        return None
     steps = raw.get("Steps") or []
-    if not steps:
+    if not isinstance(steps, list) or not steps:
         return None
     items = []
     for step in steps:
+        if not isinstance(step, dict):
+            continue
         title = str(step.get("Title") or "").strip()
         if not title:
             continue
-        response = str(step.get("ExpectedResponse") or "").strip()
         description = str(step.get("Description") or "").strip()
-        if not response:
-            # The spoken answer is the description's tail where there is
-            # one ("NAV", "ON", "SET"); else a bare "check" suffices.
-            tail = description.rsplit(" ", 1)[-1] if description else ""
-            response = tail.lower() if 0 < len(tail) <= 12 else "check"
+        response = _response(step.get("ExpectedResponse"), description)
         item = {"challenge": title, "response": response,
                 "accept": list(_accepts(step.get("Type"),
                                         step.get("ExpectedResponse")))}
@@ -92,7 +117,7 @@ def convert(path: Path) -> dict | None:
     cut = len(items)
     magnetos_seen = False
     start_words = ("engine master", "starter", "start engine", "engine start",
-                   "ignition start")
+                   "ignition start", "propeller area")
     for index, item in enumerate(items):
         challenge = str(item.get("challenge") or "").lower()
         if any(word in challenge for word in start_words):

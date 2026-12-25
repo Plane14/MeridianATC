@@ -11,6 +11,7 @@ from ._shared import (
     Station,
     UserAircraft,
     XPlaneTraffic,
+    adjust_render_counts,
     as_written,
     decision,
     fittings_for,
@@ -27,19 +28,13 @@ from ._shared import (
     systems_wanted,
     time,
     timed,
+    traffic_lock,
 )
 
 
 def _traffic_render_count(engine, delta: int) -> None:
     """Move a traffic render and the radio render count together."""
-    lock = getattr(engine, "_radio_renders_lock", None)
-    if lock is None:
-        engine._radio_renders = max(0, engine._radio_renders + delta)
-        engine._traffic_renders = max(0, engine._traffic_renders + delta)
-        return
-    with lock:
-        engine._radio_renders = max(0, engine._radio_renders + delta)
-        engine._traffic_renders = max(0, engine._traffic_renders + delta)
+    adjust_render_counts(engine, delta, traffic_delta=delta)
 
 
 
@@ -130,7 +125,7 @@ class TrafficBridgeMixin:
             station.ident,
             departure_runway=dep_rwy,
             arrival_runway=arr_rwy,
-            weather=self._weather_cache.get(station.ident),
+            weather=self.cached_weather(station.ident),
             tuned=station,
         )
 
@@ -146,8 +141,9 @@ class TrafficBridgeMixin:
         # here: the frequency may be busy, and a transmission that cannot be
         # heard has to wait rather than disappear.
         with timed("tick.traffic.poll", warn_over_ms=500):
-            self._traffic_queue.extend(
-                self.traffic.poll(now, station.position, station.mhz))
+            calls = self.traffic.poll(now, station.position, station.mhz)
+            with traffic_lock(self):
+                self._traffic_queue.extend(calls)
         # On a frequency without a controller, crews coordinate among
         # themselves -- which includes asking who the new voice is.
         if self.config.traffic.pilots_talk and self.session is not None:
@@ -199,7 +195,8 @@ class TrafficBridgeMixin:
         except Exception:
             log.debug("the centre's traffic raised", exc_info=True)
             return
-        self._traffic_queue.extend(calls)
+        with traffic_lock(self):
+            self._traffic_queue.extend(calls)
         self._speak_from_the_queue(station, now)
 
 
@@ -269,9 +266,11 @@ class TrafficBridgeMixin:
         # is not said either: a strip finished since the call was made
         # speaks for nobody, drawing or not. And when the simulator is
         # not drawing, nothing of ours is out there to speak for either.
-        self._traffic_queue = [c for c in self._traffic_queue
-                               if not c.flight.done
-                               and (self.simtraffic.drawing or c.flight.observed)]
+        with traffic_lock(self):
+            self._traffic_queue = [c for c in self._traffic_queue
+                                   if not c.flight.done
+                                   and (self.simtraffic.drawing
+                                        or c.flight.observed)]
         for flight in confirmed:
             runway = self._spawned.pop(flight.written, None)
             if runway is None:
@@ -776,12 +775,13 @@ class TrafficBridgeMixin:
         """Remember what was decided about an exchange, and forget old ones."""
         if not mark:
             return
-        self._exchanges[mark] = (heard, now)
-        if len(self._exchanges) > 64:
-            self._exchanges = {
-                key: value for key, value in self._exchanges.items()
-                if now - value[1] < self.EXCHANGE_MEMORY_S
-            }
+        with traffic_lock(self):
+            self._exchanges[mark] = (heard, now)
+            if len(self._exchanges) > 64:
+                self._exchanges = {
+                    key: value for key, value in self._exchanges.items()
+                    if now - value[1] < self.EXCHANGE_MEMORY_S
+                }
 
     # The chance a flight's first call goes unanswered while the frequency
     # is busy with somebody else's exchange -- never when it is not, because
@@ -803,15 +803,16 @@ class TrafficBridgeMixin:
         if parsed.intent in (Intent.EMERGENCY, Intent.URGENCY,
                              Intent.MINIMUM_FUEL):
             return False
-        to_come = list(self._traffic_queue)
-        if self.traffic is not None:
-            to_come += self.traffic.pending
-        for call in to_come:
-            if not self._on_this_channel(call, station):
-                continue
-            decided = self._exchanges.get(call.exchange)
-            if decided is not None and decided[0]:
-                return True
+        with traffic_lock(self):
+            to_come = list(self._traffic_queue)
+            if self.traffic is not None:
+                to_come += self.traffic.pending
+            for call in to_come:
+                if not self._on_this_channel(call, station):
+                    continue
+                decided = self._exchanges.get(call.exchange)
+                if decided is not None and decided[0]:
+                    return True
         return False
 
     def _first_call_missed(self, session: FlightSession, station: Station) -> bool:
@@ -911,8 +912,6 @@ class TrafficBridgeMixin:
         # new from the traffic.
         if self._say_held_reply(now):
             return
-        if not self._traffic_queue:
-            return
 
         # Anything that belongs to a frequency the pilot has since left is
         # dropped, and so is anything that has waited too long -- but by the
@@ -924,53 +923,57 @@ class TrafficBridgeMixin:
         #
         # So: an exchange that has been started is always finished, and one
         # that has gone stale before a word of it was said is dropped whole.
-        is_closed = self.brain.closed(station)
-        keep: list = []
-        for call in self._traffic_queue:
-            # A closed position has no controller for the traffic to talk to
-            # either, so its frequency carries nobody's half of an exchange.
-            if not self._on_this_channel(call, station) or is_closed:
-                continue
-            decided = self._exchanges.get(call.exchange)
-            if decided is not None and not decided[0]:
-                continue                    # its opening was never heard
-            if decided is not None or now - call.at < self.TRAFFIC_STALE_S:
-                keep.append(call)
-                continue
-            # Stale, and nothing of it has been said. The whole exchange goes,
-            # including the halves that have not reached this queue yet.
-            self._exchange_heard(call.exchange, False, now)
-        self._traffic_queue = [
-            call for call in keep
-            if not (call.exchange in self._exchanges
-                    and not self._exchanges[call.exchange][0])
-        ]
-        if not self._traffic_queue:
-            return
+        with traffic_lock(self):
+            if not self._traffic_queue:
+                return
+            is_closed = self.brain.closed(station)
+            keep: list = []
+            for call in self._traffic_queue:
+                # A closed position has no controller for the traffic to talk
+                # to either, so its frequency carries nobody's half of an
+                # exchange.
+                if not self._on_this_channel(call, station) or is_closed:
+                    continue
+                decided = self._exchanges.get(call.exchange)
+                if decided is not None and not decided[0]:
+                    continue                # its opening was never heard
+                if decided is not None or now - call.at < self.TRAFFIC_STALE_S:
+                    keep.append(call)
+                    continue
+                # Stale, and nothing of it has been said. The whole exchange
+                # goes, including the halves not yet in this queue.
+                self._exchange_heard(call.exchange, False, now)
+            self._traffic_queue = [
+                call for call in keep
+                if not (call.exchange in self._exchanges
+                        and not self._exchanges[call.exchange][0])
+            ]
+            if not self._traffic_queue:
+                return
 
-        # A go-around does not queue behind two taxi instructions. It is the
-        # one thing a tower says that the rest of the frequency waits for, and
-        # the aeroplane is already climbing away while it is said.
-        self._traffic_queue.sort(key=lambda call: not call.urgent)
+            # A go-around does not queue behind two taxi instructions. It is
+            # the one thing a tower says that the rest of the frequency waits
+            # for, and the aeroplane is already climbing away while it is said.
+            self._traffic_queue.sort(key=lambda call: not call.urgent)
 
-        # Never on top of the user, the controller answering the user, the
-        # cabin, or queued TTS renders already piling up on CPU. Non-urgent
-        # AI chatter also defers while the pilot owes a readback.
-        if (not self.quiet_enough() or now < self._frequency_clear_at
-                or int(getattr(self, "_traffic_renders", 0) or 0) > 0
-                or int(getattr(self, "_radio_renders", 0) or 0) > 0):
-            return
-        head = self._traffic_queue[0]
-        if (not head.urgent and self.session is not None
-                and self.session.pending is not None
-                and self.session.pending.readback_required
-                and not self.session.pending.read_back):
-            return
+            # Never on top of the user, the controller answering the user, the
+            # cabin, or queued TTS renders piling up on CPU. Non-urgent AI
+            # chatter also defers while the pilot owes a readback.
+            if (not self.quiet_enough() or now < self._frequency_clear_at
+                    or int(getattr(self, "_traffic_renders", 0) or 0) > 0
+                    or int(getattr(self, "_radio_renders", 0) or 0) > 0):
+                return
+            head = self._traffic_queue[0]
+            if (not head.urgent and self.session is not None
+                    and self.session.pending is not None
+                    and self.session.pending.readback_required
+                    and not self.session.pending.read_back):
+                return
 
-        call = self._traffic_queue.pop(0)
-        # From here the rest of this exchange is heard however long the
-        # frequency stays busy: half an exchange is the thing being fixed.
-        self._exchange_heard(call.exchange, True, now)
+            call = self._traffic_queue.pop(0)
+            # From here the rest of this exchange is heard however long the
+            # frequency stays busy: half an exchange is the thing being fixed.
+            self._exchange_heard(call.exchange, True, now)
         self._speak_traffic(call, station)
         # Long enough for the transmission to finish before the next one
         # starts, which the player being busy also enforces.

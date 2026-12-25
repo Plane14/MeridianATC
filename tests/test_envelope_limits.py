@@ -80,3 +80,36 @@ def test_msfs_cruise_alt_is_the_operational_ceiling_under_the_certified_one():
     assert fo._limits(state)["ceiling_ft"] == pytest.approx(37000.0)
     assert fo._safe_altitude(state, 39000.0) == pytest.approx(37000.0)
 
+
+def test_gear_extension_gate_uses_vlo_not_vle():
+    from unittest.mock import Mock
+    fo = _fo("airliner")
+    fo.state = SimpleNamespace(gear_gate_warned=False)
+    fo._emit = Mock()
+    fo._limits = lambda state: {"gear_operate_kt": 200.0,
+                                "gear_max_kt": 270.0}
+
+    # 210 kt is below Vle but above Vlo: the gear may remain down at that
+    # speed, not be lowered into it.
+    assert fo._gear_allowed(_state(indicated_airspeed_kt=210.0)) is False
+    assert fo.state.gear_gate_warned is True
+    assert fo._gear_allowed(_state(indicated_airspeed_kt=190.0)) is True
+
+
+def test_safe_speed_floor_uses_the_airframe_published_minimum():
+    fo = _fo("piston_single")
+    env = SimpleNamespace(min_ias_floor_kt=28.0)
+    fo._limits = lambda state: {
+        "max_ias_kt": 80.0, "stall_kt": 20.0, "flap_max_kt": 70.0,
+        "gear_max_kt": 70.0, "envelope": env,
+    }
+    # The 45-kt class-wide fallback would raise 25 kt to 45; a slow
+    # ultralight/glider's own published floor is the honest minimum.
+    assert fo._safe_speed(_state(), 25.0) == pytest.approx(28.0)
+    # A larger stall margin still wins over the floor.
+    fo._limits = lambda state: {
+        "max_ias_kt": 80.0, "stall_kt": 30.0, "flap_max_kt": 70.0,
+        "gear_max_kt": 70.0, "envelope": env,
+    }
+    assert fo._safe_speed(_state(), 25.0) == pytest.approx(39.0)
+

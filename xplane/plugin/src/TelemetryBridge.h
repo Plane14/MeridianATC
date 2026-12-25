@@ -21,6 +21,7 @@ class TelemetryBridge {
     XPLMDataRef com2ActRef = nullptr, com2StbyRef = nullptr;
     XPLMDataRef xpdrRef = nullptr, xpdrModeRef = nullptr;
     XPLMDataRef baroSetRef = nullptr, baroCurRef = nullptr;
+    bool baroCurIsPascal = true;
     XPLMDataRef acfIcaoRef = nullptr, acfTailRef = nullptr;
 
     void Resolve();

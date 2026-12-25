@@ -8,7 +8,8 @@
     "h135",
     "h145",
     "airbus ec135",
-    "airbus ec145"
+    "airbus ec145",
+    "ec35"
   ],
   "no_check": [
     "collective_position",

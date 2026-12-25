@@ -190,6 +190,8 @@ sim:
   frequencies_from_sim: true
   simconnect_dll: ''
 immersion:
+  autonomous_flight: true
+  autonomous_chained_flights: false
   enabled: true
   copilot: true
   copilot_voice: supertonic-en-M4

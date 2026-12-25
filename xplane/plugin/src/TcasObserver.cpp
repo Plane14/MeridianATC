@@ -17,7 +17,7 @@ void TcasObserver::Resolve() {
     eleRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/ele");
     hdgRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/psi");
     gsRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/V_msc");
-    vsRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/vertical_speed_fpm");
+    vsRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/vertical_speed");
     onGroundRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/position/weight_on_wheels");
     flightIdRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/flight_id");
     icaoTypeRef = XPLMFindDataRef("sim/cockpit2/tcas/targets/icao_type");

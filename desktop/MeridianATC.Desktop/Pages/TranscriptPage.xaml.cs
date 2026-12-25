@@ -21,17 +21,14 @@ public partial class TranscriptPage : Page
     {
         // Transcript lines are the radio's exchange: what the pilot said and
         // what a station answered, in the order they were said.
-        if (!e.TryGetProperty("kind", out var k)
-            || k.GetString() != "event"
-            || !e.TryGetProperty("type", out var t))
+        if (JsonFields.Str(e, "kind") != "event")
             return;
-        var type = t.GetString();
+        var type = JsonFields.Str(e, "type");
         if (type is not ("pilot" or "atc")) return;
-        var who = e.TryGetProperty("speaker", out var sp)
-            ? sp.GetString() : type;
-        var text = e.TryGetProperty("text", out var x)
-            ? x.GetString() : "";
-        Dispatcher.Invoke(() => Lines.Items.Add($"{who}: {text}"));
+        var who = JsonFields.Str(e, "speaker");
+        if (who.Length == 0) who = type;
+        var text = JsonFields.Str(e, "text");
+        _ = Dispatcher.BeginInvoke(() => Lines.Items.Add($"{who}: {text}"));
     }
 
     private async Task RefreshAsync()
@@ -47,14 +44,9 @@ public partial class TranscriptPage : Page
             foreach (var row in t.EnumerateArray())
             {
                 // Pilot rows carry no speaker name; the kind says who.
-                var who = row.TryGetProperty("speaker", out var w)
-                    && w.ValueKind == JsonValueKind.String
-                    && !string.IsNullOrEmpty(w.GetString())
-                    ? w.GetString()
-                    : (row.TryGetProperty("kind", out var kd)
-                        ? kd.GetString() : "");
-                var text = row.TryGetProperty("text", out var x)
-                    ? x.GetString() : "";
+                var who = JsonFields.Str(row, "speaker");
+                if (who.Length == 0) who = JsonFields.Str(row, "kind");
+                var text = JsonFields.Str(row, "text");
                 Lines.Items.Add($"{who}: {text}");
             }
         }
@@ -65,9 +57,9 @@ public partial class TranscriptPage : Page
         {
             foreach (var s in list.EnumerateArray())
             {
-                var label = $"{Get(s, "callsign")}  "
-                            + $"{Get(s, "departure")}→{Get(s, "destination")}";
-                _ids.Add(s.GetProperty("id").GetInt32());
+                var label = $"{JsonFields.Str(s, "callsign")}  "
+                            + $"{JsonFields.Str(s, "departure")}→{JsonFields.Str(s, "destination")}";
+                _ids.Add(JsonFields.Int(s, "id"));
                 Sessions.Items.Add(label);
             }
         }
@@ -84,13 +76,9 @@ public partial class TranscriptPage : Page
             data.TryGetProperty("transcript", out var list)
             && list.ValueKind == JsonValueKind.Array)
             foreach (var row in list.EnumerateArray())
-                Lines.Items.Add($"{Get(row, "who")}: {Get(row, "text")}");
+                Lines.Items.Add($"{JsonFields.Str(row, "who")}: {JsonFields.Str(row, "text")}");
     }
 
     private async void Refresh_Click(object s, RoutedEventArgs e)
         => await RefreshAsync();
-
-    private static string Get(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v)
-        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }

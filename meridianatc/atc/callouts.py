@@ -177,13 +177,16 @@ class Callouts:
         for cue in ("positive_rate", "gear_up", "one_thousand",
                     "five_hundred", "approaching_minimums", "minimums",
                     "localizer_alive", "glideslope_alive", "five_hundred_up",
-                    "final_cleared", "final_not_cleared", "fifty", "thirty",
-                    "ten", "v_two", "airborne"):
+                    "thousand_to_go", "final_cleared", "final_not_cleared",
+                    "fifty", "thirty", "ten", "v_two", "airborne",
+                    "downwind", "abeam", "base"):
             self._said.discard(cue)
         self._rate_armed = True
         self._lowest = 1e9
         self._rate_at = None
+        self._captured = 0.0
         self._leg = ""
+        self._stage = ""
         return [Call("go_around", why="the pilot called it")]
 
     # -- the aeroplane -----------------------------------------------------
@@ -390,8 +393,12 @@ class Callouts:
     def _circuit(self, previous, state, s: Situation) -> list[Call]:
         out: list[Call] = []
         leg, stage = (s.leg or ""), (s.stage or "")
-        if leg in ("upwind", "crosswind") and self._leg not in ("", "upwind",
-                                                                "crosswind"):
+        round_again = (
+            (leg in ("upwind", "crosswind")
+             and self._leg not in ("", "upwind", "crosswind"))
+            or (leg == "downwind" and self._leg in ("base", "final"))
+        )
+        if round_again:
             # Round again: the circuit's calls are due once more.
             for cue in ("downwind", "abeam", "base", "final_cleared",
                         "final_not_cleared", "fifty", "thirty", "ten"):

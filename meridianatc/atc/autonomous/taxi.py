@@ -5,14 +5,12 @@ import math
 from ._shared import (
     AutonomousPhase,
     Phase,
-    _yaw_rate_cap,
     auto_nav,
     haversine_nm,
     log,
     time,
 )
 from .shared_helpers import castor_rate_cap, surface_friction_for
-
 
 # Crossing-hold geometry shared by the taxi follower (where to stop) and
 # the radios (when the crew is "at the crossing" and asks to cross).
@@ -269,6 +267,7 @@ class TaxiMixin:
         for the runway's threshold outbound, and holds once there -- it
         does not invent a taxiway.
         """
+        from .. import tailwheel as _tw
         path = list(getattr(self.session, "taxi_path", None) or [])
         if not getattr(state, "taxi_light", False):
             # The light a moving aeroplane shows, whatever the checklist
@@ -311,7 +310,6 @@ class TaxiMixin:
         # slow aeroplane rejoins instead of cutting every junction the
         # way a fixed airliner lookahead does.
         gs = state.ground_speed_kt or 0.0
-        from .. import tailwheel as _tw
         castoring = _tw.is_castoring(state)
         # Thirty metres of pursuit lead is an airliner apron habit. In a
         # light aeroplane's tie-down rows the legs themselves are barely
@@ -538,7 +536,6 @@ class TaxiMixin:
             # pace. Driven faster the rotation outruns the stale ticks
             # and the aeroplane orbits the point instead of lining up.
             target_kt = min(target_kt, 2.5)
-        from .. import tailwheel as _tw
         if _tw.is_castoring(state):
             # A castered nosewheel has no tiller authority to trade
             # against speed: the inside brake is both steering and drag,
@@ -651,7 +648,6 @@ class TaxiMixin:
                 or (crossing is not None
                     and crossing[0] < crossing_request_m + 60.0)
             )
-            from .. import tailwheel as _tw
             on_water_now = (self._on_water(state)
                             if hasattr(self, "_on_water")
                             else int(getattr(state, "surface_type", -1)

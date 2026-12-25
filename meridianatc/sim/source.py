@@ -447,9 +447,16 @@ TITLE_TO_TYPE: tuple[tuple[str, str], ...] = (
     ("joby s4", "JAS4"), ("joby", "JAS4"),
     ("pitts special s1", "PTS1"), ("pitts special s2", "PTS2"),
     ("bell 407", "B407"), ("robinson r66", "R66"), ("r66", "R66"),
+    ("robinson r22", "R22"), ("robinson r44", "R44"),
     ("s-64", "S64"), ("aircrane", "S64"), ("h225", "EC25"),
+    ("s-76", "S76"), ("s 76", "S76"), ("s76", "S76"),
+    ("ec135", "EC35"), ("ec-135", "EC35"), ("h135", "EC35"),
+    ("as350", "AS50"), ("as-350", "AS50"), ("as 350", "AS50"),
+    ("bell 206", "B06"), ("bell 412", "B412"),
+    ("uh-1", "UH1"), ("uh 1", "UH1"), ("huey", "UH1"),
     ("ch47", "H47"), ("ch-47", "H47"), ("chinook", "H47"),
     ("bell 47j", "B47J"), ("47j ranger", "B47J"),
+    ("bell 47", "B47G"),
     ("westland scout", "SCOU"), ("westland wasp", "WASP"),
     ("f/a-18e", "F18S"), ("fa-18e", "F18S"), ("super hornet", "F18S"),
     ("corvalis", "C400"), ("cessna 400", "C400"),
@@ -587,7 +594,8 @@ _ENGINE_ATTR = re.compile(
     "set_com", "pushback", "pushback_stop", "swap_com", "set_nav",
     "set_adf", "set_squawk", "set_variable", "_send", "loaded_flight_plan",
     "request_flight_plan", "flight_plan_reply", "load_fms_plan",
-    "fuel_tanks", "set_fuel", "close")
+    "fuel_tanks", "set_fuel", "gpu", "set_wasm_bridge",
+    "set_input_event_bridge", "execute_rpn", "close")
 class SimConnectSource:
     """Reads aircraft state from Microsoft Flight Simulator over SimConnect."""
 
@@ -2844,9 +2852,8 @@ class SimConnectSource:
                             f"TURB_ENG_IGNITION_SWITCH:{idx}")
                         current = (live if live is not None
                                    else getattr(state, attr, None))
-                        if current is not None and bool(current) == want:
-                            return True
-                        return False
+                        return bool(current is not None
+                                    and bool(current) == want)
                     return self._toggle_switch(
                         target,
                         "TURB_ENG_IGNITION_SWITCH:1",
@@ -3320,10 +3327,99 @@ def _radio_callsign(registration: str, airline: str, number: str,
 
 
 @serialized_methods(
-    "read", "update", "set_com", "swap_com", "set_nav", "set_adf",
-    "set_squawk", "pushback", "loaded_flight_plan", "request_flight_plan",
-    "flight_plan_reply", "load_fms_plan", "fuel_tanks", "set_fuel", "close")
-class ManualSource:
+    "set_com", "swap_com", "set_nav", "set_adf", "set_squawk", "pushback",
+    "loaded_flight_plan", "request_flight_plan", "flight_plan_reply",
+    "load_fms_plan", "fuel_tanks", "close")
+class _ScriptedSource:
+    """The radio, plan and fuel surface shared by offline state sources.
+
+    A manual or replay source is flown by the same controller and the same
+    first officer as a simulator source, so nothing above a source may have
+    to ask which kind it is holding before it tunes a radio.
+    """
+
+    def set_com(self, mhz: float, radio: int = 1, standby: bool = False) -> bool:
+        try:
+            value = round(float(mhz), 3)
+        except (TypeError, ValueError):
+            return False
+        if not (118.0 <= value <= 136.999):
+            return False
+        field_name = f"com{int(radio)}_{'standby' if standby else 'active'}"
+        if not hasattr(self._state, field_name):
+            return False
+        setattr(self._state, field_name, value)
+        return True
+
+    def swap_com(self, radio: int = 1) -> bool:
+        active = f"com{int(radio)}_active"
+        standby = f"com{int(radio)}_standby"
+        if not hasattr(self._state, active):
+            return False
+        was = getattr(self._state, active)
+        setattr(self._state, active, getattr(self._state, standby))
+        setattr(self._state, standby, was)
+        return True
+
+    def set_nav(self, mhz: float, radio: int = 1) -> bool:
+        """Tune the scripted aeroplane's NAV1, as the simulator would."""
+        try:
+            value = round(float(mhz), 3)
+        except (TypeError, ValueError):
+            return False
+        if int(radio) != 1 or not (108.0 <= value <= 117.95):
+            return False
+        self._state.nav1_freq = value
+        return True
+
+    def set_adf(self, khz: float, radio: int = 1) -> bool:
+        """Tune the scripted aeroplane's ADF1 for an NDB approach."""
+        try:
+            value = round(float(khz), 3)
+        except (TypeError, ValueError):
+            return False
+        if int(radio) != 1 or not (190.0 <= value <= 1750.0):
+            return False
+        self._state.adf1_freq_khz = value
+        return True
+
+    def set_squawk(self, code: str) -> bool:
+        text = "".join(c for c in str(code) if c.isdigit())[:4]
+        if len(text) != 4 or any(c not in "01234567" for c in text):
+            return False
+        self._state.transponder_code = text
+        return True
+
+    def pushback(self) -> bool:
+        """No simulator, so no tug. Answered rather than raised, so that a
+        controller working without one still finishes its sentence."""
+        return False
+
+    def loaded_flight_plan(self) -> str | None:
+        """No simulator, so no plan it could be holding. None, not ""."""
+        return None
+
+    def request_flight_plan(self) -> bool:
+        """Nothing to ask; there is no simulator to hold a plan."""
+        return False
+
+    def flight_plan_reply(self) -> str | None:
+        return None
+
+    def load_fms_plan(self, route) -> bool:
+        """No simulator to load it into."""
+        return False
+
+    def fuel_tanks(self) -> list:
+        return []
+
+    def close(self) -> None:
+        return None
+
+
+@serialized_methods(
+    "connect", "read", "update", "set_fuel")
+class ManualSource(_ScriptedSource):
     """A state the operator sets directly, for use without a simulator.
 
     Everything in the ATC stack -- frequency resolution, phraseology, voices,
@@ -3376,93 +3472,6 @@ class ManualSource:
             setattr(self._state, key, value)
         return self._state
 
-    # The same writing surface the simulator has, so nothing above a source
-    # has to ask which kind it is holding before it tunes a radio.
-
-    def set_com(self, mhz: float, radio: int = 1, standby: bool = False) -> bool:
-        try:
-            value = round(float(mhz), 3)
-        except (TypeError, ValueError):
-            return False
-        if not (118.0 <= value <= 136.999):
-            return False
-        field_name = f"com{int(radio)}_{'standby' if standby else 'active'}"
-        if not hasattr(self._state, field_name):
-            return False
-        setattr(self._state, field_name, value)
-        return True
-
-    def swap_com(self, radio: int = 1) -> bool:
-        active = f"com{int(radio)}_active"
-        standby = f"com{int(radio)}_standby"
-        if not hasattr(self._state, active):
-            return False
-        was = getattr(self._state, active)
-        setattr(self._state, active, getattr(self._state, standby))
-        setattr(self._state, standby, was)
-        return True
-
-    def set_nav(self, mhz: float, radio: int = 1) -> bool:
-        """Tune the scripted aeroplane's NAV1, as the simulator would.
-
-        The no-sim aircraft has no receiver geometry behind the frequency,
-        but the frequency itself is real state: the approach tuner reads it
-        back instead of retrying for ever, and tests can tell a tuning that
-        happened from one that did not.
-        """
-        try:
-            value = round(float(mhz), 3)
-        except (TypeError, ValueError):
-            return False
-        if int(radio) != 1 or not (108.0 <= value <= 117.95):
-            return False
-        self._state.nav1_freq = value
-        return True
-
-    def set_adf(self, khz: float, radio: int = 1) -> bool:
-        """Tune the scripted aeroplane's ADF1 for an NDB approach."""
-        try:
-            value = round(float(khz), 3)
-        except (TypeError, ValueError):
-            return False
-        if int(radio) != 1 or not (190.0 <= value <= 1750.0):
-            return False
-        self._state.adf1_freq_khz = value
-        return True
-
-    def set_squawk(self, code: str) -> bool:
-        text = "".join(c for c in str(code) if c.isdigit())[:4]
-        if len(text) != 4 or any(c not in "01234567" for c in text):
-            return False
-        self._state.transponder_code = text
-        return True
-
-    def pushback(self) -> bool:
-        """No simulator, so no tug. Answered rather than raised, so that a
-        controller working without one still finishes its sentence."""
-        return False
-
-    # The same fuel and plan surface the simulator has, so the autonomous
-    # controller works unchanged on a scripted aeroplane.
-
-    def loaded_flight_plan(self) -> str | None:
-        """No simulator, so no plan it could be holding. None, not ""."""
-        return None
-
-    def request_flight_plan(self) -> bool:
-        """Nothing to ask; there is no simulator to hold a plan."""
-        return False
-
-    def flight_plan_reply(self) -> str | None:
-        return None
-
-    def load_fms_plan(self, route) -> bool:
-        """No simulator to load it into."""
-        return False
-
-    def fuel_tanks(self) -> list:
-        return []
-
     def set_fuel(self, gallons: float) -> bool:
         """Refuel the aeroplane the scripted state is flying."""
         try:
@@ -3475,9 +3484,6 @@ class ManualSource:
         except Exception:
             return False
 
-    def close(self) -> None:
-        return None
-
 
 @dataclass
 class ReplayFrame:
@@ -3485,10 +3491,8 @@ class ReplayFrame:
     fields: dict
 
 
-@serialized_methods(
-    "connect", "read", "loaded_flight_plan", "request_flight_plan",
-    "flight_plan_reply", "load_fms_plan", "fuel_tanks", "set_fuel", "close")
-class ReplaySource:
+@serialized_methods("connect", "read", "set_fuel")
+class ReplaySource(_ScriptedSource):
     """Plays a scripted sequence of state changes against a wall clock."""
 
     def __init__(self, frames: Iterable[ReplayFrame], loop: bool = False,
@@ -3525,27 +3529,8 @@ class ReplaySource:
 
     # The fuel and plan calls a real source answers; a replay is what it
     # is, so these are polite no-ops rather than missing methods.
-    def loaded_flight_plan(self) -> str | None:
-        return None
-
-    def request_flight_plan(self) -> bool:
-        return False
-
-    def flight_plan_reply(self) -> str | None:
-        return None
-
-    def load_fms_plan(self, route) -> bool:
-        """A replay has no FMS to put it in."""
-        return False
-
-    def fuel_tanks(self) -> list:
-        return []
-
     def set_fuel(self, gallons: float) -> bool:
         return False
-
-    def close(self) -> None:
-        return None
 
 
 def open_source(prefer_sim: bool = True, poll_interval: float = 0.25,

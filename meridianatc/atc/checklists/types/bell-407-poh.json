@@ -1,7 +1,7 @@
 {
   "_comment": "Bell 407 turbine single helicopter normal flows.",
   "source": "Bell 407 Rotorcraft Flight Manual operating flows",
-  "match": ["407", "bell 407", "bell-407"],
+  "match": ["407", "bell 407", "bell-407", "b407"],
   "checklists": {
     "preflight": {
       "title": { "en": "preflight", "fr": "prévol" },
@@ -28,7 +28,11 @@
         { "challenge": "Generator", "response": "on", "accept": ["on"], "check": { "var": "generator_on", "op": "eq", "value": true } },
         { "challenge": "Avionics master", "response": "on", "accept": ["on"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
         { "challenge": "Altimeter", "response": "set", "accept": ["set", "value"], "check": { "var": "kohlsman_hpa", "op": "near", "value": "$qnh", "tolerance": 1.0 } },
-        { "challenge": "Rotor and turbine RPM", "response": "100 percent", "accept": ["check"], "check": { "var": "engines_running", "op": "eq", "value": true } }
+        { "challenge": "Rotor and turbine RPM", "response": "100 percent", "accept": ["check"], "check": [
+          { "var": "engines_running", "op": "eq", "value": true },
+          { "var": "rotor_rpm_pct", "op": "min", "value": 90, "tolerance": 5 }
+        ] },
+        { "challenge": "Governor", "response": "on, 100 percent", "accept": ["on", "check", "green"], "note": "FADEC governor active at flight rotor RPM.", "check": { "var": "rotor_governor_on", "op": "eq", "value": true } }
       ]
     },
     "before_takeoff": {
@@ -52,10 +56,22 @@
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
-        { "challenge": "Throttle", "response": "idle for 2 minute cool-down, then cutoff", "accept": ["off", "set"] },
-        { "challenge": "Rotor brake", "response": "applied below 40 percent Nr", "accept": ["on", "check"] },
+        { "challenge": "Idle cool-down, then cutoff", "response": "idle for 2 minute cool-down, then cutoff", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Rotor brake", "response": "applied at or below 40 percent Nr", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
+      ]
+    },
+    "emergency_engine": {
+      "title": "engine failure and autorotation",
+      "items": [
+        { "challenge": "Aircraft control", "response": "maintain heading and attitude" },
+        { "challenge": "Collective", "response": "adjust to control rotor RPM and rate of descent" },
+        { "challenge": "Airspeed", "response": "55 to 80 knots, per the POH" },
+        { "challenge": "Rotor RPM", "response": "maintain 90 to 100 percent" },
+        { "challenge": "Landing site", "response": "select, maneuver into wind" },
+        { "challenge": "Cushion", "response": "raise collective before ground contact" },
+        { "challenge": "Land", "response": "controlled autorotation landing" }
       ]
     }
   }

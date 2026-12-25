@@ -36,6 +36,7 @@ they have no sequence field, so they are matched by file position.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from ..atc.approaches import Approach, FieldApproaches
@@ -249,9 +250,11 @@ class _AirportFile:
         self.legs: dict[str, list[list[str]]] = {"SID": [], "STAR": [],
                                                  "APPCH": []}
         self.runways: dict[str, tuple[float, float]] = {}
-        # PRDAT rows have no sequence number of their own; what records
-        # where they sit is how many APPCH rows came before them.
-        self.prdats: list[tuple[int, list[str]]] = []
+        # PRDAT rows have no sequence number of their own; the last APPCH
+        # procedure named before the row is the final they belong to, even
+        # when the next final starts immediately after them.
+        self.prdats: list[tuple[str, list[str]]] = []
+        self._last_appch = ""
         try:
             with open(path, encoding="utf-8", errors="replace") as fh:
                 for raw in fh:
@@ -260,11 +263,12 @@ class _AirportFile:
                         continue
                     if code in self.legs:
                         self.legs[code].append(fields)
+                        if code == "APPCH" and len(fields) > 2:
+                            self._last_appch = fields[2].strip().upper()
                     elif code == "RWY" and optional:
                         self._runway(fields, optional)
                     elif code == "PRDAT":
-                        self.prdats.append(
-                            (len(self.legs["APPCH"]), fields))
+                        self.prdats.append((self._last_appch, fields))
         except OSError:
             log.debug("could not read %s", self.path, exc_info=True)
 
@@ -622,7 +626,7 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
                        [f for _p, f in rows]))
     finals.sort(key=lambda f: min(f[2]))
     found = FieldApproaches(ident)
-    for rtype, proc_ident, positions, rows in finals:
+    for rtype, proc_ident, _positions, rows in finals:
         kind = _APPROACH_KIND.get(rtype, "RNAV")
         runway = _approach_runway(proc_ident)
         legs = [reader.leg(i, f) for i, f in enumerate(rows)]
@@ -637,17 +641,18 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
              and leg.altitude_constraint),
             0.0)
         # The PRDAT inside (or immediately after) this final carries the
-        # RNAV minima lines.
+        # RNAV minima lines; match by the procedure that precedes it so a
+        # PRDAT at a boundary cannot leak into the next approach.
         lines = set()
-        lo, hi = min(positions), max(positions)
-        for pos, prdat in af.prdats:
-            if lo <= pos <= hi + 1:
-                for value in prdat:
-                    word = value.strip().upper()
-                    if word in _PRDAT_LINES:
-                        lines.add({"LNAV+V": "LNAV/VNAV",
-                                   "CIRCLE": "CIRCLING",
-                                   "RNP": "RNAV"}.get(word, word))
+        for prdat_proc, prdat in af.prdats:
+            if prdat_proc != proc_ident.upper():
+                continue
+            for value in prdat:
+                word = value.strip().upper()
+                if word in _PRDAT_LINES:
+                    lines.add({"LNAV+V": "LNAV/VNAV",
+                               "CIRCLE": "CIRCLING",
+                               "RNP": "RNAV"}.get(word, word))
         transitions = []
         for (feeder_proc, trans_name), trans_rows in sorted(feeders.items()):
             if feeder_proc != proc_ident or not trans_rows:
@@ -697,23 +702,60 @@ class CifpSource:
         self._files[ident] = found
         return found
 
+    @staticmethod
+    def _earth_cycle(path: Path) -> str:
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                for _line_no, line in zip(range(8), fh, strict=False):
+                    found = re.search(r"data\s+cycle\s+([0-9A-Za-z]+)",
+                                      line, re.IGNORECASE)
+                    if found:
+                        return found.group(1)
+        except OSError:
+            return ""
+        return ""
+
     def _navfiles(self) -> tuple[_FixIndex, _FixIndex]:
-        """The fix and navaid indexes, built from the first root that has
-        each file -- the subscription data wins, the default fills gaps."""
+        """The fix and navaid indexes, preferring one coherent earth pair.
+
+        X-Plane replaces the base navigation layer only when Custom Data has
+        a matching earth_fix/earth_nav set; mixing a Custom fix file with
+        the default nav file would build a cycle that never existed. When
+        no root has both files (small test trees, partial installs) the
+        previous per-file gap filling still applies.
+        """
         if self._fixes is not None and self._navaids is not None:
             return self._fixes, self._navaids
         fixes, navaids = _FixIndex(), _FixIndex()
+        chosen: tuple[Path, Path] | None = None
         for root in self._dirs:
-            if not fixes.by_ident:
-                candidate = root / "earth_fix.dat"
-                if candidate.is_file():
-                    _index_fixes(fixes, candidate)
-            if not navaids.by_ident:
-                candidate = root / "earth_nav.dat"
-                if candidate.is_file():
-                    _index_navaids(navaids, candidate)
-            if fixes.by_ident and navaids.by_ident:
-                break
+            fix_path = root / "earth_fix.dat"
+            nav_path = root / "earth_nav.dat"
+            if not (fix_path.is_file() and nav_path.is_file()):
+                continue
+            fix_cycle = self._earth_cycle(fix_path)
+            nav_cycle = self._earth_cycle(nav_path)
+            if fix_cycle and nav_cycle and fix_cycle != nav_cycle:
+                log.warning("%s: ignoring earth files with mismatched cycles "
+                            "(%s vs %s)", root, fix_cycle, nav_cycle)
+                continue
+            chosen = (fix_path, nav_path)
+            break
+        if chosen is not None:
+            _index_fixes(fixes, chosen[0])
+            _index_navaids(navaids, chosen[1])
+        else:
+            for root in self._dirs:
+                if not fixes.by_ident:
+                    candidate = root / "earth_fix.dat"
+                    if candidate.is_file():
+                        _index_fixes(fixes, candidate)
+                if not navaids.by_ident:
+                    candidate = root / "earth_nav.dat"
+                    if candidate.is_file():
+                        _index_navaids(navaids, candidate)
+                if fixes.by_ident and navaids.by_ident:
+                    break
         self._fixes, self._navaids = fixes, navaids
         return fixes, navaids
 

@@ -75,17 +75,16 @@ class RadioComposeMixin:
             if command is not None:
                 self._tell(flight, command[0], now + 1.0, **command[1])
             return
-        if self.uncontrolled:
-            if getattr(flight, "observed", False) \
-                    and not close_to_field_frequency(flight, self.field):
-                # Observed traffic is a strip over a wide radius, not a
-                # circuit full of radios. At an uncontrolled field only a
-                # live aeroplane close and low enough to be on the traffic
-                # frequency may transmit there -- and neither half of a
-                # controller exchange exists at such a field anyway.
-                if command is not None:
-                    self._tell(flight, command[0], now + 1.0, **command[1])
-                return
+        if (self.uncontrolled and getattr(flight, "observed", False)
+                and not close_to_field_frequency(flight, self.field)):
+            # Observed traffic is a strip over a wide radius, not a
+            # circuit full of radios. At an uncontrolled field only a
+            # live aeroplane close and low enough to be on the traffic
+            # frequency may transmit there -- and neither half of a
+            # controller exchange exists at such a field anyway.
+            if command is not None:
+                self._tell(flight, command[0], now + 1.0, **command[1])
+            return
         if self.uncontrolled and self.field.afis is not None:
             self._afis_exchange(flight, now, pilot_first=pilot_first,
                                 announce=announce, command=command)

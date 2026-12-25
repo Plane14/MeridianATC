@@ -293,3 +293,18 @@ def test_repeated_station_metars_are_one_weather_cell_not_inflated_coverage():
         })
     cells = metar_convective_cells(rows)
     assert len(cells) == 1
+
+
+def test_malformed_report_coordinates_and_geometry_are_skipped():
+    from meridianatc.weather.enroute import metar_convective_cells, pirep_cells
+
+    assert metar_convective_cells([
+        {"lat": "north", "lon": 8.0, "rawOb": "LECO 251730Z TSRA SCT035CB"},
+    ]) == []
+    assert pirep_cells([
+        {"lat": None, "lon": 8.0, "rawOb": "SEV TURB"},
+    ]) == []
+    assert sigmet_cells([{
+        "hazard": "CONV", "coords": "POLYGON((bad))",
+        "rawAirSigmet": "CONVECTIVE SIGMET",
+    }]) == []

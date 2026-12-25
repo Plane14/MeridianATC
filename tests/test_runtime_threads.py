@@ -10,7 +10,7 @@ from unittest.mock import Mock
 import pytest
 
 from meridianatc.config import Config
-from meridianatc.sim.source import ManualSource
+from meridianatc.sim.source import ManualSource, ReplayFrame, ReplaySource
 from meridianatc.sim.state import AircraftState
 
 
@@ -204,4 +204,125 @@ def test_direct_session_begin_starts_fo_without_deferring():
     assert engine.begin_session() is session
     engine.autonomous_flight.begin_flight.assert_called_once_with(session)
     assert engine._deferred_begin_flight is None
+
+
+def test_stale_deferred_session_does_not_start_after_a_newer_one():
+    from meridianatc.engine import Engine
+
+    engine = Engine.__new__(Engine)
+    engine._text_lock = threading.RLock()
+    engine._deferred_begin_lock = threading.Lock()
+    engine._deferred_begin_flight = None
+    first, second = object(), object()
+    sessions = iter((first, second))
+    engine._begin_session = lambda: next(sessions)
+    engine.autonomous_flight = Mock()
+
+    with engine._text_lock:
+        assert engine.begin_session() is first
+    assert engine.begin_session() is second
+    engine.autonomous_flight.begin_flight.assert_called_once_with(second)
+    engine._deferred_begin_flight = first
+    engine._deferred_begin_gen = 1
+    engine._start_deferred_autonomous()
+    engine.autonomous_flight.begin_flight.assert_called_once_with(second)
+
+
+def test_telemetry_publishes_under_the_source_io_lock():
+    engine = _runtime_engine()
+    engine._source_io_lock = threading.RLock()
+    engine._telemetry_interval = lambda: 0.01
+    owned = []
+    done = threading.Event()
+    publish = engine._publish_state
+
+    def observing_publish(state):
+        owned.append(engine._source_io_lock._is_owned())
+        publish(state)
+        engine._stop.set()
+        done.set()
+
+    engine._publish_state = observing_publish
+    thread = threading.Thread(target=engine._telemetry_loop, daemon=True)
+    thread.start()
+    thread.join(timeout=2.0)
+    assert done.is_set()
+    assert owned == [True]
+
+
+def test_adopted_simulator_swaps_source_and_first_officer_under_control_lock(
+        monkeypatch):
+    pytest.importorskip("scipy")
+    import meridianatc.engine.sim_link as sim_link_module
+
+    class LockSpy:
+        def __init__(self):
+            self.held = False
+
+        def __enter__(self):
+            self.held = True
+
+        def __exit__(self, *exc):
+            self.held = False
+
+    engine = _runtime_engine()
+    engine._source_io_lock = threading.RLock()
+    engine.config = SimpleNamespace(
+        immersion=SimpleNamespace(autonomous_flight=False))
+    control_lock = LockSpy()
+    auto = SimpleNamespace(_control_lock=control_lock, sim=engine.source)
+    engine.autonomous_flight = auto
+    previous = engine.source
+    closed_under_lock = []
+    previous.close = lambda: closed_under_lock.append(control_lock.held)
+    candidate = SimpleNamespace(
+        read=lambda: AircraftState(connected=True, source="simconnect",
+                                   latitude=12.0),
+        close=Mock())
+    engine._detach_simulator_integrations = Mock()
+    engine.emit = Mock()
+    engine.attach_lvar_bridge = Mock()
+    engine.attach_simulator_traffic = Mock(return_value=False)
+    engine.open_simulator_frequencies = Mock()
+    engine._reset_caches_for_source = Mock()
+    monkeypatch.setattr(sim_link_module.simspace, "attach", Mock())
+
+    assert engine._adopt_simulator(candidate)
+    assert engine.source is candidate
+    assert auto.sim is candidate
+    assert closed_under_lock == [True]
+    assert engine.state.latitude == 12.0
+
+
+def test_stopped_engine_prepares_a_fresh_pool_for_restart():
+    from meridianatc.engine import Engine
+
+    engine = Engine.__new__(Engine)
+    engine._shutdown_lock = threading.Lock()
+    engine._shutdown_done = True
+    old_pool = engine._io_pool = Mock()
+    engine._prepare_for_start()
+    assert engine._shutdown_done is False
+    old_pool.shutdown.assert_called_once_with(wait=False, cancel_futures=True)
+    assert engine._io_pool is not old_pool
+    engine._io_pool.shutdown(wait=False)
+
+
+def test_replay_source_has_the_radio_writing_surface():
+    source = ReplaySource([ReplayFrame(0.0, {"com1_active": 121.5})])
+    assert source.connect()
+    assert source.set_com(118.5, radio=2, standby=True)
+    assert source.swap_com(2)
+    assert source.read().com2_active == 118.5
+    assert source.set_nav(110.5)
+    assert source.set_adf(343.0)
+    assert source.set_squawk("4271")
+    state = source.read()
+    assert state.nav1_freq == 110.5
+    assert state.adf1_freq_khz == 343.0
+    assert state.transponder_code == "4271"
+    assert source.loaded_flight_plan() is None
+    assert source.request_flight_plan() is False
+    assert source.load_fms_plan(None) is False
+    assert source.pushback() is False
 

@@ -63,7 +63,11 @@ def _origin_ok(origin: str, host: str = "") -> bool:
             return ipaddress.ip_address(name).is_loopback
         except ValueError:
             return name in _LOCAL_HOSTS
-    parts = urlsplit(origin)
+    try:
+        parts = urlsplit(origin)
+        port = parts.port
+    except ValueError:
+        return False
     if parts.scheme == "coui":
         return True                # the simulator's panel
     if parts.scheme not in ("http", "https"):
@@ -73,7 +77,7 @@ def _origin_ok(origin: str, host: str = "") -> bool:
         if not (host or "").strip():
             return True
         hp = _host_port(host)
-        return hp is None or parts.port == hp
+        return hp is None or port == hp
     # A page this server itself served comes back with the request's own
     # host -- that is how the panel works over the LAN (--host 0.0.0.0).
     return bool(host) and (parts.netloc.lower() == host.lower())

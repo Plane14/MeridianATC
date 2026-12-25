@@ -150,12 +150,10 @@ def readback(instruction: Instruction, aircraft: Aircraft,
         approach_runway = str(values.get("approach_runway")
                               or values.get("runway", ""))
         if values.get("circle_to"):
-            if values.get("approach_runway"):
-                circle = phraseology.circle_clause(str(values["circle_to"]))
-            else:
+            circle = phraseology.circle_clause(str(values["circle_to"]))
+            if not values.get("approach_runway"):
                 # Circling-only procedure: the cleared phrase has no approach
                 # runway, and the circle clause names the landing runway once.
-                circle = phraseology.circle_clause(str(values["circle_to"]))
                 approach_runway = ""
         if kind in ("approach_clearance", "visual_approach") \
                 and "heading" in values:

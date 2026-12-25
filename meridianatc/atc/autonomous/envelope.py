@@ -211,7 +211,16 @@ class EnvelopeMixin:
         if getattr(state, "gear_down", False) \
                 and getattr(self, "_aircraft_class", "") in RETRACTABLE:
             ceiling = min(ceiling, lim["gear_max_kt"])
-        floor = max(45.0, (lim["stall_kt"] or 0.0) * 1.3)
+        floor_kt = 45.0
+        env = lim.get("envelope")
+        if env is not None:
+            try:
+                published = float(env.min_ias_floor_kt or 0.0)
+            except (TypeError, ValueError, AttributeError):
+                published = 0.0
+            if published > 0.0:
+                floor_kt = published
+        floor = max(floor_kt, (lim["stall_kt"] or 0.0) * 1.3)
         return min(max(value, floor), ceiling)
 
     def _safe_altitude(self, state, ft: float, lim: dict | None = None) -> float:
@@ -318,7 +327,11 @@ class EnvelopeMixin:
             return False
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
         lim = self._limits(state)
-        if ias > lim["gear_max_kt"]:
+        # Vlo is the speed at which the gear may be operated; Vle
+        # (`gear_max_kt`) is the speed at which it may remain extended.
+        # The extension gate belongs on the former.
+        operate_kt = lim.get("gear_operate_kt", lim["gear_max_kt"])
+        if ias > operate_kt:
             if not self.state.gear_gate_warned:
                 self.state.gear_gate_warned = True
                 self._emit("info",

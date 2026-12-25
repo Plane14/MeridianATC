@@ -77,6 +77,17 @@ def test_origin_ok_refuses_strangers():
 
 
 @pytest.mark.parametrize("origin", [
+    "http://[::1", "http://127.0.0.1:notaport",
+    "http://127.0.0.1:99999", "http://localhost:86400",
+])
+def test_malformed_origin_is_refused_not_crashing(origin):
+    assert not server._origin_ok(origin, "127.0.0.1:8787"), origin
+    reached, sent = asyncio.run(_run(_headers(("Origin", origin))))
+    assert not reached
+    assert _status(sent) == 403
+
+
+@pytest.mark.parametrize("origin", [
     "https://evil.example.com",
     "http://127.0.0.1.evil.example.com",
 ])

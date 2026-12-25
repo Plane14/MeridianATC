@@ -47,6 +47,7 @@ class PilotBook:
     hold_short: str               # {runway}
     line_up: str                  # {runway}
     takeoff: str                  # {runway}
+    takeoff_plain: str            # no runway (helicopter)
     land: str                     # {runway}
     go_around: str
     contact: str                  # {station} {frequency}
@@ -180,6 +181,7 @@ ENGLISH = PilotBook(
     hold_short="hold short of runway {runway}",
     line_up="line up and wait runway {runway}",
     takeoff="cleared for takeoff runway {runway}",
+    takeoff_plain="cleared for takeoff",
     land="cleared to land runway {runway}",
     go_around="going around",
     contact="contact {station} {frequency}",
@@ -235,6 +237,7 @@ FRENCH = PilotBook(
     cross_runway="traversée piste {runway}",
     line_up="alignement piste {runway}",
     takeoff="autorisé décollage piste {runway}",
+    takeoff_plain="autorisé décollage",
     land="autorisé atterrissage piste {runway}",
     go_around="remise de gaz",
     stopping="décollage interrompu",
@@ -304,6 +307,7 @@ SPANISH = PilotBook(
     cross_runway="autorizado a cruzar pista {runway}",
     line_up="alineados y esperando pista {runway}",
     takeoff="autorizado a despegar pista {runway}",
+    takeoff_plain="autorizado a despegar",
     land="autorizado a aterrizar pista {runway}",
     go_around="motor y al aire",
     stopping="abortamos el despegue",
@@ -372,6 +376,7 @@ GERMAN = PilotBook(
     cross_runway="Bahnquerung Piste {runway}",
     line_up="einreihen und warten Piste {runway}",
     takeoff="Start frei Piste {runway}",
+    takeoff_plain="Start frei",
     land="Landung frei Piste {runway}",
     go_around="wir starten durch",
     stopping="Startabbruch",
@@ -440,6 +445,7 @@ ITALIAN = PilotBook(
     cross_runway="autorizzati all'attraversamento pista {runway}",
     line_up="allineati e in attesa pista {runway}",
     takeoff="autorizzati al decollo pista {runway}",
+    takeoff_plain="autorizzati al decollo",
     land="autorizzati all'atterraggio pista {runway}",
     go_around="riattacchiamo",
     stopping="decollo interrotto",
@@ -507,6 +513,7 @@ PORTUGUESE = PilotBook(
     cross_runway="autorizados a atravessar pista {runway}",
     line_up="alinhados e a aguardar pista {runway}",
     takeoff="autorizados a descolar pista {runway}",
+    takeoff_plain="autorizados a descolar",
     land="autorizados a aterrar pista {runway}",
     go_around="arremetemos",
     stopping="descolagem abortada",
@@ -990,7 +997,7 @@ class PilotSpeech:
             # A helicopter lifting from where it stands was not cleared
             # to use a runway; repeating the internal runway key invents
             # one in the readback.
-            body = "cleared for takeoff"
+            body = self.book.takeoff_plain
         if intersection:
             body += ", " + self.book.at_intersection.format(
                 taxiway=self._say_taxiway(intersection))

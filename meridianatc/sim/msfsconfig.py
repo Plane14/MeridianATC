@@ -30,6 +30,7 @@ def _aircraft_cfgs(package_root: Path) -> list[Path]:
     found: list[Path] = []
     containers = [
         package_root / "Community",
+        package_root / "Community2024",
         package_root / "Official",
         package_root / "Official" / "OneStore",
         package_root / "Official2024",
@@ -309,8 +310,6 @@ def aircraft_config(title: str,
         section = _title_section(aircraft_text, title_key)
         ceiling = _number(section, "ui_certified_ceiling")
 
-    # Common first and the preset second: a modular aircraft inherits what
-    # it does not override, and its own preset wins where it says otherwise.
     # Preset first, then its inherited Common file: a missing preset
     # figure falls through to the common file it is built on.
     for text in _read_candidates(cfg, "flight_model.cfg"):
@@ -343,17 +342,7 @@ def propeller_rotation(title: str, count: int,
     cfg = _title_index(keys).get(title_key)
     if cfg is None:
         return ()
-    candidates = [cfg.parent / "engines.cfg"]
-    for ancestor in cfg.parents:
-        if ancestor.name.casefold() == "presets":
-            common = ancestor.parent / "Common" / "config" / "engines.cfg"
-            candidates.append(common)
-            break
-    for engines in candidates:
-        try:
-            text = engines.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+    for text in _read_candidates(cfg, "engines.cfg"):
         found = parse_rotation(text, count)
         if found:
             return found

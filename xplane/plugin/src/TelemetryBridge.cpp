@@ -27,7 +27,11 @@ void TelemetryBridge::Resolve() {
     xpdrRef = XPLMFindDataRef("sim/cockpit/radios/transponder_code");
     xpdrModeRef = XPLMFindDataRef("sim/cockpit/radios/transponder_mode");
     baroSetRef = XPLMFindDataRef("sim/cockpit/misc/barometer_setting");
-    baroCurRef = XPLMFindDataRef("sim/weather/aircraft/barometer_current_inhg");
+    // 12.4.5 registers the aircraft barometer in pascals; the hPa/inHg
+    // spellings are deprecated/missing. Fall back to the legacy inHg ref
+    // for older sim builds so qnh_inhg keeps its unit on every version.
+    baroCurRef = XPLMFindDataRef("sim/weather/aircraft/barometer_current_pas");
+    baroCurIsPascal = baroCurRef != nullptr;
     if (!baroCurRef) baroCurRef = XPLMFindDataRef("sim/weather/barometer_current_inhg");
     acfIcaoRef = XPLMFindDataRef("sim/aircraft/view/acf_ICAO");
     acfTailRef = XPLMFindDataRef("sim/aircraft/view/acf_tailnum");
@@ -56,6 +60,9 @@ void TelemetryBridge::Tick(double now, bool connected, Udp& udp, const sockaddr_
     const double altFt = eleRef ? XPLMGetDatad(eleRef) / 0.3048 : 0.0;
     const double aglFt = aglRef ? XPLMGetDataf(aglRef) / 0.3048 : 0.0;
     const double gsKt = gsRef ? XPLMGetDataf(gsRef) * 1.943844 : 0.0;
+    const double qnhInHg = baroCurRef
+        ? XPLMGetDataf(baroCurRef) * (baroCurIsPascal ? 0.00029529983071445 : 1.0)
+        : 29.92;
 
     Json payload = {
         {"v", 2},
@@ -79,7 +86,7 @@ void TelemetryBridge::Tick(double now, bool connected, Udp& udp, const sockaddr_
         {"xpdr", xpdrRef ? XPLMGetDatai(xpdrRef) : 2000},
         {"xpdr_mode", xpdrModeRef ? XPLMGetDatai(xpdrModeRef) : 0},
         {"baro_inhg", baroSetRef ? XPLMGetDataf(baroSetRef) : 29.92f},
-        {"qnh_inhg", baroCurRef ? XPLMGetDataf(baroCurRef) : 29.92f},
+        {"qnh_inhg", qnhInHg},
         {"icao", readBytes(acfIcaoRef, 40)},
         {"tail", readBytes(acfTailRef, 40)}
     };
@@ -161,6 +168,7 @@ void TelemetryBridge::Reset() {
     pitchRef = rollRef = iasRef = gsRef = vsRef = gndRef = nullptr;
     com1ActRef = com1StbyRef = com2ActRef = com2StbyRef = nullptr;
     xpdrRef = xpdrModeRef = baroSetRef = baroCurRef = nullptr;
+    baroCurIsPascal = true;
     acfIcaoRef = acfTailRef = nullptr;
 }
 

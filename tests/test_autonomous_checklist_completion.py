@@ -5,6 +5,8 @@ import time
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 from meridianatc.atc import aircraft_class, checklist_files
 from meridianatc.atc import interphone as ip
 from meridianatc.atc import profile as flight_profile
@@ -279,3 +281,120 @@ def test_lancair_cannot_command_cutoff_after_start(tmp_path):
         after_start = condition_settings("after_start", rules)
         assert ("near", 50) in after_start
         assert ("max", 10) not in after_start
+
+
+def _shutdown_fo(response: str, *, shutdown_at: float, rotor: bool = True,
+                 state=None):
+    item = Item({'en': 'Throttle'}, {'en': response}, accept=('off', 'set'))
+    brake = Item({'en': 'Rotor brake'},
+                 {'en': 'applied below 40 percent Nr'}, accept=('on', 'check'))
+    card = Checklist('shutdown', {'en': 'shutdown'}, (item, brake))
+    runner = ChecklistRunner(Mock())
+    runner.begin(Book('helicopter', 'R66', {'shutdown': card}))
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.state.shutdown_at = shutdown_at
+    fo._is_helicopter = rotor
+    fo.crew = SimpleNamespace(checklists=runner)
+    fo._checklist_item_id = 0
+    fo._checklist_sent = set()
+    fo.director = Mock()
+    if state is None:
+        state = SimpleNamespace(
+            unavailable=(), rotor_rpm_pct=100.0, eng_itt_c=0.0,
+            collective_position=0.0, engines_running=True, on_ground=True,
+            ground_speed_kt=0.0)
+    runner.start('shutdown')
+    runner.tick(state)
+    return fo, runner, state
+
+
+@pytest.mark.parametrize("response", [
+    "idle for 2 minute cool-down, then cutoff",
+    "idle 2 minutes, cutoff",
+])
+def test_a_rotorcraft_cool_down_step_is_held_until_the_turbine_has_cooled(
+        response):
+    fo, runner, state = _shutdown_fo(response, shutdown_at=time.monotonic())
+    for now in (1.0, 2.0, 4.0, 6.0, 8.0):
+        fo._drive_checklist(state, now)
+        runner.tick(state)
+        assert runner.pending()[1] == "waiting"
+    assert runner.running == "shutdown"
+    assert runner.snapshot(state)["active"]["index"] == 0
+
+
+def test_a_held_cool_down_step_is_not_skipped_with_a_continue():
+    fo, runner, state = _shutdown_fo(
+        "idle for 2 minute cool-down, then cutoff",
+        shutdown_at=time.monotonic())
+    fo._drive_checklist(state, 1.0)
+    runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.HOLD))
+    runner.tick(state)
+    for now in (2.0, 4.0, 6.0, 8.0, 10.0):
+        fo._drive_checklist(state, now)
+        runner.tick(state)
+    assert runner.pending()[1] == "held"
+    active = runner.snapshot(state)["active"]
+    assert active["index"] == 0 and active["open"] == []
+
+
+def test_a_held_cool_down_step_is_answered_once_the_turbine_has_cooled():
+    fo, runner, state = _shutdown_fo(
+        "idle 2 minutes, cutoff", shutdown_at=time.monotonic() - 300.0)
+    fo._drive_checklist(state, 1.0)
+    runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.HOLD))
+    runner.tick(state)
+    assert runner.pending()[1] == "held"
+    fo._checklist_item_since = 0.0
+    fo._drive_checklist(state, 3.0)
+    runner.tick(state)
+    active = runner.snapshot(state)["active"]
+    assert active["index"] == 1 and active["open"] == []
+    assert runner.pending()[0].challenge_in("en") == "Rotor brake"
+
+
+def test_a_cool_down_step_without_a_started_clock_is_not_held():
+    fo, runner, state = _shutdown_fo(
+        "idle 2 minutes, cutoff", shutdown_at=0.0)
+    fo._drive_checklist(state, 1.0)
+    fo._drive_checklist(state, 4.0)
+    runner.tick(state)
+    assert runner.snapshot(state)["active"]["index"] == 1
+
+
+def test_a_fixed_wing_cool_down_step_is_not_held_by_the_rotorcraft_gate():
+    state = SimpleNamespace(unavailable=(), on_ground=True,
+                            ground_speed_kt=0.0, engines_running=True)
+    fo, runner, state = _shutdown_fo(
+        "idle 2 minutes, cutoff", shutdown_at=time.monotonic(), rotor=False,
+        state=state)
+    fo._drive_checklist(state, 1.0)
+    fo._drive_checklist(state, 4.0)
+    runner.tick(state)
+    assert runner.snapshot(state)["active"]["index"] == 1
+
+
+def test_a_minimum_on_the_levers_drives_them_to_full_forward():
+    fo, _runner = _live_fo("before_start")
+    fo.director = Mock()
+    state = SimpleNamespace(
+        unavailable=(), on_ground=True, ground_speed_kt=0.0, engine_count=2,
+        engines_running=False, source="xplane", mixture_pct=80.0,
+        prop_pct=80.0)
+    assert fo._move_for_check(state, Check(var="mixture_pct", op="min",
+                                           value=95))
+    fo.director.mixture.assert_called_once_with(1.0)
+    assert fo._move_for_check(state, Check(var="prop_pct", op="min",
+                                           value=90))
+    fo.director.prop.assert_called_once_with(1.0)
+
+
+def test_a_minimum_on_other_controls_keeps_its_own_value():
+    fo, _runner = _live_fo("before_start")
+    fo.director = Mock()
+    state = SimpleNamespace(
+        unavailable=(), on_ground=True, ground_speed_kt=0.0, engine_count=1,
+        engines_running=False, source="xplane")
+    assert fo._switch_for(state, "throttle_pct", 50.0, op="min")
+    fo.director.throttle.assert_called_once_with(0.5)

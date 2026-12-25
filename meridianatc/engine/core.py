@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 
 from ._shared import (
     LOCAL_PROVIDER_NAMES,
@@ -807,6 +807,9 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
         # What the other aeroplanes have said but has not reached the speakers
         # yet, in the order they said it.
         self._traffic_queue: list = []
+        # Serialises the traffic queue and exchange memory between the
+        # situation lane and a frequency change on a web/text lane.
+        self._traffic_lock = threading.RLock()
         # What has been decided about each AI exchange: whether any of it has
         # been put on the air, and when that was decided. Its halves arrive
         # here one at a time, so the decision has to outlive the transmission
@@ -828,6 +831,25 @@ class Engine(RuntimeMixin, SetupMixin, SimLinkMixin, RealTrafficMixin, SessionMi
             if lock is not None:
                 with lock:
                     self._text_active = max(0, getattr(self, "_text_active", 1) - 1)
+
+    def _prepare_for_start(self) -> None:
+        """Make a stopped engine runnable again; a running one is left alone."""
+        lock = getattr(self, "_shutdown_lock", None)
+        if lock is None:
+            return
+        with lock:
+            was_shutdown = bool(getattr(self, "_shutdown_done", False))
+            self._shutdown_done = False
+        if not was_shutdown:
+            return
+        old_pool = getattr(self, "_io_pool", None)
+        if old_pool is not None:
+            with suppress(Exception):
+                old_pool.shutdown(wait=False, cancel_futures=True)
+        self._io_pool = ThreadPoolExecutor(
+            max_workers=6, thread_name_prefix="MeridianATC-io")
+        self._deferred_begin_gen = None
+        self._deferred_begin_flight = None
 
     def _submit_io(self, fn, *args, name: str = "MeridianATC-io") -> None:
         if self._stop.is_set():

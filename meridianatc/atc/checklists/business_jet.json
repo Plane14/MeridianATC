@@ -2,6 +2,59 @@
  "_comment": "The class flows for a business jet, the items in English as the operators' checklists are.",
  "source": "Cessna Citation CJ4 and Embraer Phenom 300 normal checklists for the items; airline SOP conventions (a challenge, its response, one checklist per phase) as in the Airbus A320 and Boeing 737 FCOMs; FAA Airplane Flying Handbook (FAA-H-8083-3C) chapter 15 (transition to jet-powered airplanes).",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents, weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and performance",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel quantity",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Exterior walk-around",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    },
+    {
+     "challenge": "Flight deck preparation",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    },
+    {
+     "challenge": "Doors and passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -1181,12 +1234,12 @@
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Fuel balance",
+      "fr": "Équilibrage carburant"
      },
      "response": {
-      "en": "fullest tank",
-      "fr": "réservoir le plus plein"
+      "en": "crossfeed as required",
+      "fr": "transfert si nécessaire"
      }
     },
     {
@@ -1196,7 +1249,7 @@
      },
      "response": {
       "en": "reduce for endurance",
-      "fr": "réduire pour l'autonomie"
+      "fr": "réduire pour l’autonomie"
      }
     },
     {

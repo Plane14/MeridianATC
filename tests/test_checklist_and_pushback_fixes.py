@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import json
+import tempfile
 import time
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
+
+import pytest
 
 from meridianatc.atc import checklist, checklist_files
 from meridianatc.atc.autonomous import AutonomousPhase, AutonomousState
@@ -253,3 +258,210 @@ def test_com1_standby_respects_source_validation_before_event_fallback():
     fd.send = Mock(return_value=True)
     assert fd.com1_standby(121.5) is True
     fd.send.assert_called_once_with(b"COM_STBY_RADIO_SET_HZ", 121500000)
+
+
+def _words_en(value):
+    return value if isinstance(value, str) else (value or {}).get("en", "")
+
+
+@pytest.mark.parametrize(("title", "code", "simulator"), [
+    ("", "B58", "xplane"),
+    ("", "BE58", "xplane"),
+    ("B58 Baron", "B58", "xplane"),
+    ("Baron 58", "B58", "xplane"),
+])
+def test_be58_b58_aliases_select_the_xplane_baron(title, code, simulator):
+    names = [p.name for p in checklist_files._add_ons(title, code, simulator)]
+    assert "xplane-baron-58.json" in names
+    book = checklist_files.load("piston_twin", code, title=title, simulator=simulator)
+    assert book.type_code == "BE58"
+    assert any("xplane-baron-58.json" in f for f in book.files)
+    after = book.checklists["after_start"]
+    left = [it for it in after.items
+            if _words_en(it.challenge).startswith("Left magneto")]
+    assert left
+    for item in left[:2]:
+        assert [c.var for c in item.checks] == ["magneto1_left", "magneto1_right"]
+
+
+def test_variant_boundaries_and_type_codes_match_without_crossing():
+    a320_200 = [p.name for p in checklist_files._add_ons(
+        "Airbus A320-200", "A320", "msfs")]
+    assert "a320-neo.json" not in a320_200
+    a320_neo = [p.name for p in checklist_files._add_ons(
+        "Airbus A320neo", "A20N", "msfs")]
+    assert "a320-neo.json" in a320_neo
+    assert [p.name for p in checklist_files._add_ons("", "A320", "msfs")] == [
+        "a320-neo.json"]
+    assert "airbus-a310.json" in [p.name for p in checklist_files._add_ons(
+        "Airbus A310-300", "A310", "msfs")]
+    assert "a220.json" in [p.name for p in checklist_files._add_ons(
+        "Synaptic A220-300", "A220", "msfs")]
+    assert "inibuilds-a350.json" in [p.name for p in checklist_files._add_ons(
+        "iniBuilds A350-900", "A359", "msfs")]
+    assert "xplane-cessna-172.json" in [
+        p.name for p in checklist_files._add_ons("", "C172", "xplane")]
+    assert "cabri-g2.json" in [
+        p.name for p in checklist_files._add_ons("", "G2CA", "simconnect")]
+    assert "xplane-kingair-c90.json" in [
+        p.name for p in checklist_files._add_ons("", "BE9L", "xplane")]
+
+
+def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
+    cirrus = checklist_files.load("piston_single", "SR22",
+                                  title="Cirrus SR22", simulator="xplane")
+    after = cirrus.checklists["after_start"].items
+    fuel = next(it for it in after if _words_en(it.challenge) == "Fuel selector")
+    assert fuel.checks[0].value == [2, 3]
+    alternator = next(it for it in after
+                      if "Alternator" in _words_en(it.challenge))
+    assert [c.var for c in alternator.checks] == ["alternator_on"]
+
+    rv10 = checklist_files.load("piston_single", "RV10",
+                                title="Van's RV-10", simulator="xplane")
+    fuel = next(it for it in rv10.checklists["after_start"].items
+                if _words_en(it.challenge) == "Fuel selector")
+    assert fuel.checks[0].value == [2, 3]
+
+    c172 = checklist_files.load("piston_single", "C172",
+                                title="Cessna 172 Skyhawk", simulator="xplane")
+    fuel = next(it for it in c172.checklists["before_takeoff"].items
+                if _words_en(it.challenge) == "Fuel selector valve")
+    assert fuel.checks[0].value == [1]
+
+    baron = checklist_files.load("piston_twin", "B58",
+                                 title="Beechcraft Baron 58", simulator="xplane")
+    runup = baron.checklists["before_takeoff"].items
+    left = next(it for it in runup
+                if _words_en(it.challenge) ==
+                "Left magneto switch, right then left")
+    assert [c.var for c in left.checks] == ["magneto1_left", "magneto1_right"]
+
+    kingair = checklist_files.load("turboprop_twin", "BE9L",
+                                   title="King Air C90B", simulator="xplane")
+    right_cond = next(it for it in kingair.checklists["after_start"].items
+                      if _words_en(it.challenge).startswith(
+                          "At twelve percent turbine RPM, right"))
+    assert [c.var for c in right_cond.checks] == ["eng2_condition_pct"]
+
+
+def test_rotorcraft_and_turbine_emergency_procedures_are_type_correct():
+    heli = checklist_files.load("helicopter", own=Path("__no_such_folder__"))
+    eng_text = " ".join(_words_en(it.challenge) + " " + _words_en(it.response)
+                        for it in heli.checklists["emergency_engine"].items)
+    assert "Autorotation" in eng_text
+    assert "Carburetor" not in eng_text and "Magnetos" not in eng_text
+    fire_text = " ".join(_words_en(it.challenge)
+                         for it in heli.checklists["emergency_fire"].items)
+    assert "extinguisher" in fire_text.lower()
+    assert "mixture" not in fire_text.lower()
+    assert "confined_area" in heli.checklists
+    auto = next(it for it in heli.checklists["after_start"].items
+                if _words_en(it.challenge) == "Governor")
+    assert [c.var for c in auto.checks] == ["rotor_governor_on"]
+    anti_ice = next(it for it in heli.checklists["before_takeoff"].items
+                    if _words_en(it.challenge) == "Anti-ice and pitot heat")
+    assert anti_ice.checks == ()
+
+    lift = checklist_files.load("powered_lift",
+                                own=Path("__no_such_folder__"))
+    lift_text = " ".join(_words_en(it.challenge) + " " + _words_en(it.response)
+                         for it in lift.checklists["emergency_engine"].items)
+    assert "gliding" in lift_text.lower()
+    assert "mixture" not in lift_text.lower()
+    assert "propellers" not in lift_text.lower()
+
+    tprop = checklist_files.load("turboprop_single",
+                                 own=Path("__no_such_folder__"))
+    tp_text = " ".join(_words_en(it.challenge)
+                       for it in tprop.checklists["emergency_engine"].items)
+    assert "Condition lever" in tp_text
+    assert "Carburetor" not in tp_text and "Magnetos" not in tp_text
+
+    twin = checklist_files.load("piston_twin",
+                                own=Path("__no_such_folder__"))
+    twin_fire = " ".join(_words_en(it.challenge)
+                         for it in twin.checklists["emergency_fire"].items)
+    assert "thrust lever" not in twin_fire.lower()
+    assert "Mixture" in twin_fire
+
+
+def test_rotorcraft_poh_cards_have_cooldown_governor_and_autorotation():
+    for name in ("bell-407-poh", "h125-poh", "ec135-poh",
+                 "bell-uh-1h-poh", "robinson-r66"):
+        data = json.loads((checklist_files.TYPES / f"{name}.json")
+                          .read_text(encoding="utf-8"))
+        after = data["checklists"]["after_start"]["items"]
+        checks = []
+        for item in after:
+            raw = item.get("check")
+            checks.extend(raw if isinstance(raw, list) else [raw])
+        assert any(isinstance(c, dict) and c.get("var") == "rotor_governor_on"
+                   for c in checks), name
+        shutdown = data["checklists"]["shutdown"]["items"]
+        cool = [it for it in shutdown
+                if "cool" in str(it.get("challenge")).lower()
+                or "idle" in str(it.get("challenge")).lower()]
+        assert cool, name
+        assert any(isinstance(it.get("check"), dict)
+                   and it["check"].get("var") == "engines_running"
+                   for it in cool), name
+        assert "emergency_engine" in data["checklists"], name
+
+    r22 = json.loads((checklist_files.TYPES / "xplane-robinson-r22.json")
+                     .read_text(encoding="utf-8"))
+    airspeed = next(it for it in r22["checklists"]["emergency_engine"]["items"]
+                    if it["challenge"] == "Airspeed")
+    assert "sixty-five" in airspeed["response"]
+
+
+def test_poh_cards_sort_after_plain_type_markers():
+    bell = [p.name for p in checklist_files._add_ons(
+        "Bell 407", "B407", "msfs")]
+    assert bell.index("bell-407.json") < bell.index("bell-407-poh.json")
+    h125 = [p.name for p in checklist_files._add_ons(
+        "Airbus H125", "AS50", "simconnect")]
+    assert h125.index("h125.json") < h125.index("h125-poh.json")
+    ec135 = [p.name for p in checklist_files._add_ons(
+        "EC135 T1", "EC35", "simconnect")]
+    assert ec135.index("ec135-t1.json") < ec135.index("ec135-poh.json")
+    huey = [p.name for p in checklist_files._add_ons(
+        "Bell UH-1H Huey", "UH1", "simconnect")]
+    assert huey.index("bell-uh-1h-huey.json") < huey.index(
+        "bell-uh-1h-poh.json")
+
+
+def test_validation_rejects_blank_words_and_malformed_in_checks():
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "bad.json"
+        path.write_text(json.dumps({
+            "no_check": ["parking_brake", "not_a_real_variable"],
+            "checklists": {"before_start": {"items": [
+                {"challenge": "   ", "response": "check"},
+                {"challenge": "Bad", "response": "check",
+                 "check": {"var": "parking_brake", "op": "in", "value": []}},
+            ]}},
+        }), encoding="utf-8")
+        book = checklist_files._merge("piston_single", "", [path])
+    assert any("English fallback" in problem for problem in book.problems)
+    assert any("nonempty list" in problem for problem in book.problems)
+    assert any("no_check names unknown variables" in problem
+               for problem in book.problems)
+    items = book.checklists["before_start"].items
+    assert len(items) == 1 and items[0].checks == ()
+
+
+def test_holds_handles_numeric_transponder_codes_and_in_guard():
+    check = checklist.Check(var="transponder_code", op="eq", value="1200")
+    assert checklist.holds(check, 1200.0, "1200")
+    in_check = checklist.Check(var="flaps_index", op="in", value=[1])
+    assert checklist.holds(in_check, 1, 1) is False
+
+
+def test_storm_converter_cleans_responses_and_detects_digits():
+    from tools import convert_storm_checklists as conv
+
+    assert "value" in conv._accepts("verification", "1200")
+    assert conv._response(None, "Check current conditions and forecast.") == "check"
+    assert conv._response(None, "Verify magnetos switch is OFF.") == "off"
+    assert conv._response("NAV", "") == "nav"

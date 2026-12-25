@@ -19,60 +19,54 @@ class B2707Adapter(AircraftAdapter):
     """
 
     def gear(self, down: bool) -> bool | None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if callable(cmd):
-            return True if cmd(
+        if callable(getattr(self._sim, "_command", None)):
+            return True if self._command(
                 "b2707/commands/gear/down" if down else "b2707/commands/gear/up"
             ) else None
         return None
 
     def on_phase(self, phase_name: str, state=None) -> None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if not callable(cmd):
+        if not callable(getattr(self._sim, "_command", None)):
             return
         if phase_name in ("preflight", "takeoff", "approach", "landing", "rollout"):
-            cmd("b2707/commands/visor/extend")
+            self._command("b2707/commands/visor/extend")
         elif phase_name in ("cruise", "climb"):
-            cmd("b2707/commands/visor/retract")
+            self._command("b2707/commands/visor/retract")
 
     def ensure_systems(self, state=None, *, powered: bool = False) -> bool | None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if not callable(cmd):
+        if not callable(getattr(self._sim, "_command", None)):
             return None
-        cmd("b2707/commands/fuel/all_boost_pumps_on")
+        self._command("b2707/commands/fuel/all_boost_pumps_on")
         for idx in range(1, 5):
-            cmd(f"b2707/commands/electrical/gen_{idx}_on")
+            self._command(f"b2707/commands/electrical/gen_{idx}_on")
         return None
 
     def flight_director(self, on: bool) -> bool | None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if callable(cmd):
-            return True if cmd(
+        if callable(getattr(self._sim, "_command", None)):
+            return True if self._command(
                 "b2707/commands/afcs/fd/pilot/on" if on
                 else "b2707/commands/afcs/fd/pilot/off"
             ) else None
         return None
 
     def autopilot(self, on: bool) -> bool | None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if callable(cmd):
-            return True if cmd(
+        if callable(getattr(self._sim, "_command", None)):
+            return True if self._command(
                 "b2707/commands/avionics/ap/2/on" if on
                 else "b2707/commands/avionics/ap/2/off"
             ) else None
         return None
 
     def transponder_mode(self, mode: int) -> bool | None:
-        cmd = getattr(self.director.sim, "_command", None)
-        if not callable(cmd):
+        if not callable(getattr(self._sim, "_command", None)):
             return None
         # SimConnect enum: 1=standby, 3=on (TA), 4=alt (TA/RA)
         if int(mode) <= 1:
-            return True if cmd("b2707/commands/tcas/pilot/standby") else None
+            return True if self._command("b2707/commands/tcas/pilot/standby") else None
         if int(mode) == 3:
-            return True if cmd("b2707/commands/tcas/pilot/ta_only") else None
+            return True if self._command("b2707/commands/tcas/pilot/ta_only") else None
         if int(mode) >= 4:
-            return True if cmd("b2707/commands/tcas/pilot/ta_ra") else None
+            return True if self._command("b2707/commands/tcas/pilot/ta_ra") else None
         return None
 
 

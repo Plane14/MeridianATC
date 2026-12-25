@@ -557,12 +557,22 @@ class XPlaneTraffic:
             return json.loads(reply.read() or b"null")
 
     def _xp_named_id(self, kind, name):
-        query = urllib.parse.urlencode({"filter[name]": name})
+        # Ask for every candidate and pick the exact name: array names like
+        # fms_cdu1_text_line1 are prefixes of line10..line15, and a filter
+        # that is not exact would otherwise take whichever row sorted first.
+        query = urllib.parse.urlencode({
+            "filter[name]": name,
+            "fields": "id,name",
+            "limit": 100,
+        })
         payload = self._xp_api_json(f"/{kind}?{query}")
         rows = payload.get("data") if isinstance(payload, dict) else None
         rows = rows if isinstance(rows, list) else []
-        return (rows[0]["id"] if rows and isinstance(rows[0], dict)
-                and rows[0].get("id") is not None else None)
+        for row in rows:
+            if (isinstance(row, dict) and row.get("name") == name
+                    and row.get("id") is not None):
+                return row["id"]
+        return None
 
     def _xp_float_dataref(self, name):
         ident = self._xp_named_id("datarefs", name)
@@ -609,7 +619,6 @@ class XPlaneTraffic:
                         return
             for name in (
                     "sim/cockpit2/radios/indicators/fms_fpta_pilot",
-                    "sim/cockpit2/radios/indicators/fms_fpta_copilot",
                     "sim/cockpit2/autopilot/altitude_vnav_ft"):
                 value = self._xp_float_dataref(name)
                 if 1000.0 <= value <= 59000.0:

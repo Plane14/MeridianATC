@@ -142,6 +142,17 @@
 
     function request(method, path, body, onOk, onFail) {
         var xhr = new XMLHttpRequest();
+        var settled = false;
+        function finishOk(data) {
+            if (settled) return;
+            settled = true;
+            if (onOk) onOk(data);
+        }
+        function finishFail(status) {
+            if (settled) return;
+            settled = true;
+            if (onFail) onFail(status);
+        }
         try {
             xhr.open(method, BASE + path
                 + (method === 'GET'
@@ -156,15 +167,17 @@
                 if (xhr.status >= 200 && xhr.status < 300) {
                     var data = null;
                     try { data = JSON.parse(xhr.responseText); } catch (e) { }
-                    if (onOk) onOk(data);
-                } else if (onFail) { onFail(xhr.status); }
+                    finishOk(data);
+                } else {
+                    finishFail(xhr.status);
+                }
             };
-            xhr.ontimeout = function () { if (onFail) onFail(0); };
-            xhr.onerror = function () { if (onFail) onFail(0); };
+            xhr.ontimeout = function () { finishFail(0); };
+            xhr.onerror = function () { finishFail(0); };
             // Always a body on a POST: the application's handlers read one.
             xhr.send(method === 'POST' ? JSON.stringify(body || {}) : null);
         } catch (e) {
-            if (onFail) onFail(-1);
+            finishFail(-1);
         }
     }
 

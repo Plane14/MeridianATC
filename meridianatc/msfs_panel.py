@@ -121,9 +121,8 @@ def layout_for(root: Path) -> dict:
             "path": relative,
             "size": stat.st_size,
             # The simulator's own epoch: hundred-nanosecond ticks since 1601.
-            # It only ever compares these, so what matters is that they move
-            # when a file does.
-            "date": int(stat.st_mtime * 10_000_000) + 116_444_736_000_000_000,
+            # Use st_mtime_ns because a float mtime loses the low ticks.
+            "date": stat.st_mtime_ns // 100 + 116_444_736_000_000_000,
         })
     return {"content": content}
 

@@ -5,7 +5,8 @@
   "match": [
     "cessna 172",
     "172s",
-    "skyhawk"
+    "skyhawk",
+    "c172"
   ],
   "checklists": {
     "preflight": {
@@ -150,8 +151,7 @@
             "var": "fuel_selector",
             "op": "in",
             "value": [
-              1,
-              16
+              1
             ]
           }
         },
@@ -484,8 +484,7 @@
             "var": "fuel_selector",
             "op": "in",
             "value": [
-              1,
-              16
+              1
             ]
           }
         },
@@ -706,8 +705,7 @@
             "var": "fuel_selector",
             "op": "in",
             "value": [
-              1,
-              16
+              1
             ]
           }
         },
@@ -748,8 +746,7 @@
             "var": "fuel_selector",
             "op": "in",
             "value": [
-              1,
-              16
+              1
             ]
           }
         },

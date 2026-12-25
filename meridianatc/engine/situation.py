@@ -7,6 +7,7 @@ from ._shared import (
     log,
     time,
     timed,
+    traffic_lock,
 )
 
 
@@ -36,7 +37,7 @@ class SituationMixin:
                 if failed:
                     log.info("situation updates recovered")
                 failed = False
-            self._stop.wait(self.config.sim.poll_interval_s)
+            self._stop.wait(max(0.01, float(self.config.sim.poll_interval_s)))
 
     def _tick(self) -> None:
         with timed("tick", warn_over_ms=1500):
@@ -397,9 +398,15 @@ class SituationMixin:
             self._spawned.clear()
             self.traffic.observed_count = 0
             self.traffic.pending.clear()
-            self._traffic_queue.clear()
-            self._exchanges.clear()
-            self._held_reply = None
+            with traffic_lock(self):
+                self._traffic_queue.clear()
+                self._exchanges.clear()
+            text_lock = getattr(self, "_text_lock", None)
+            if text_lock is not None:
+                with text_lock:
+                    self._held_reply = None
+            else:
+                self._held_reply = None
             if getattr(self, "centre_traffic", None) is not None:
                 self.centre_traffic = None
             self.simtraffic.sync([])

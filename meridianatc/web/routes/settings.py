@@ -17,6 +17,7 @@ from ._shared import (
     asdict,
     asyncio,
     cfg,
+    contextlib,
     health_report,
     log,
     quit_process,
@@ -142,17 +143,16 @@ def _switch_clone_model(engine: Engine) -> None:
                      daemon=True).start()
 
 
-def _apply_settings(engine: Engine, payload: dict) -> set[str]:
-    """Write the named settings onto the live config. Returns what changed.
+def _write_settings(config, accepted: dict[str, Any]) -> set[str]:
+    """Write accepted setting values onto *config*; return the paths changed.
 
-    All or nothing: one value refused and nothing is written, because a
-    section half saved is a screen showing something that is not so.
+    Secrets go to the OS secret store rather than the file, and only real
+    changes are reported, so callers can decide whether to save or reboot
+    anything.
     """
-    accepted = _check_all(payload)
     changed: set[str] = set()
-    effective_ai_provider = str(accepted.get(
-        "ai.provider", engine.config.ai.provider))
-    effective_ai_host = str(accepted.get("ai.host", engine.config.ai.host))
+    effective_ai_provider = str(accepted.get("ai.provider", config.ai.provider))
+    effective_ai_host = str(accepted.get("ai.host", config.ai.host))
     for path, value in accepted.items():
         if path in SECRETS:
             # A credential is written to the DPAPI store, never to
@@ -167,14 +167,25 @@ def _apply_settings(engine: Engine, payload: dict) -> set[str]:
             default_store().set(store_path, str(value))
             changed.add(path)
             continue
-        if cfg.get_path(engine.config, path) == value:
+        if cfg.get_path(config, path) == value:
             continue
-        cfg.set_path(engine.config, path, value)
+        cfg.set_path(config, path, value)
         # Chosen on the screen, so saved, even over a command-line option.
-        release = getattr(engine.config, "release", None)
+        release = getattr(config, "release", None)
         if release is not None:
             release(path)
         changed.add(path)
+    return changed
+
+
+def _apply_settings(engine: Engine, payload: dict) -> set[str]:
+    """Write the named settings onto the live config. Returns what changed.
+
+    All or nothing: one value refused and nothing is written, because a
+    section half saved is a screen showing something that is not so.
+    """
+    accepted = _check_all(payload)
+    changed = _write_settings(engine.config, accepted)
 
     # A few take effect immediately, and it is worth the special case: nobody
     # should have to restart to turn the radio effects off or the volume down.
@@ -509,6 +520,53 @@ def _plan_view(plan) -> dict[str, Any]:
             "cruise_altitude_ft": plan.cruise_altitude_ft}
 
 
+def _start_setup(config, installer, body: dict | None = None) -> dict:
+    """Fetch the missing pieces (or the named ones), after validating them."""
+    body = body or {}
+    if config.network.offline:
+        # Downloads are network use: the offline switch has to mean it.
+        return {"started": False,
+                "error": "offline mode is on -- turn it off to download",
+                "setup": installer.state()}
+    raw_steps = body.get("steps")
+    if raw_steps is None:
+        steps = installer.missing() or list(SETUP_STEPS)
+    elif isinstance(raw_steps, (list, tuple)):
+        steps = list(raw_steps) or installer.missing() or list(SETUP_STEPS)
+    else:
+        return {"started": False,
+                "error": "steps must be a list",
+                "setup": installer.state()}
+    started = installer.start(
+        [str(key) for key in steps],
+        force=bool(body.get("force")),
+        all_voices=bool(body.get("all_voices")),
+        hq=bool(body.get("hq")),
+        vatglasses=bool(body.get("vatglasses")),
+    )
+    return {"started": started, "setup": installer.state()}
+
+
+def _register_setup_routes(app: FastAPI, config, installer) -> None:
+    """The setup state/start/cancel routes both apps expose."""
+    @app.get("/api/setup")
+    def setup_state() -> dict:
+        """What is installed, and what the installer is doing about it."""
+        return installer.state()
+
+    @app.post("/api/setup")
+    def setup_start(body: dict | None = None) -> dict:
+        """Fetch the missing pieces, or the named ones.
+
+        Returns immediately: the work is minutes long and the answer the page
+        wants is "yes, it has begun", after which it watches the socket.
+        """
+        return _start_setup(config, installer, body)
+
+    @app.post("/api/setup/cancel")
+    def setup_cancel() -> dict:
+        installer.cancel()
+        return {"setup": installer.state()}
 
 
 def register(app: FastAPI, engine: Engine, broadcaster) -> None:
@@ -552,48 +610,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
                          daemon=True).start()
 
     installer = Installer(engine.config, on_change=_setup_changed)
-
-    @app.get("/api/setup")
-    async def setup_state() -> dict:
-        """What is installed, and what the installer is doing about it."""
-        return installer.state()
-
-    @app.post("/api/setup")
-    async def setup_start(body: dict | None = None) -> dict:
-        """Fetch the missing pieces, or the named ones.
-
-        Returns immediately: the work is minutes long and the answer the page
-        wants is "yes, it has begun", after which it watches the socket.
-        """
-        body = body or {}
-        if engine.config.network.offline:
-            # Downloads are network use: the offline switch has to mean it.
-            return {"started": False,
-                    "error": "offline mode is on -- turn it off to download",
-                    "setup": installer.state()}
-        raw_steps = body.get("steps")
-        if raw_steps is None:
-            steps = installer.missing() or list(SETUP_STEPS)
-        elif isinstance(raw_steps, (list, tuple)):
-            steps = list(raw_steps) or installer.missing() or list(SETUP_STEPS)
-        else:
-            return {"started": False,
-                    "error": "steps must be a list",
-                    "setup": installer.state()}
-        started = installer.start(
-            [str(key) for key in steps],
-            force=bool(body.get("force")),
-            all_voices=bool(body.get("all_voices")),
-            hq=bool(body.get("hq")),
-            vatglasses=bool(body.get("vatglasses")),
-        )
-        return {"started": started, "setup": installer.state()}
-
-    @app.post("/api/setup/cancel")
-    async def setup_cancel() -> dict:
-        installer.cancel()
-        return {"setup": installer.state()}
-
+    _register_setup_routes(app, engine.config, installer)
 
     @app.post("/api/ptt/learn")
     async def learn_ptt_button() -> dict:
@@ -654,7 +671,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         updater.check_in_background()
 
     @app.get("/api/update")
-    async def update_state() -> dict:
+    def update_state() -> dict:
         return updater.snapshot()
 
     @app.post("/api/update/check")
@@ -667,7 +684,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         return await asyncio.to_thread(updater.check)
 
     @app.post("/api/update/download")
-    async def update_download() -> dict:
+    def update_download() -> dict:
         if engine.config.network.offline:
             return {"started": False,
                     "update": {**updater.snapshot(),
@@ -675,7 +692,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         return {"started": updater.download(), "update": updater.snapshot()}
 
     @app.post("/api/update/cancel")
-    async def update_cancel() -> dict:
+    def update_cancel() -> dict:
         updater.cancel()
         return updater.snapshot()
 
@@ -694,7 +711,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         return {"ok": ok, "update": updater.snapshot()}
 
     @app.post("/api/announcements/rescan")
-    async def rescan_announcements() -> dict:
+    def rescan_announcements() -> dict:
         """Look at the folder again, now.
 
         The library re-reads itself every half minute anyway, which is right
@@ -732,7 +749,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
                 return {"ok": False, "error": f"could not save: {exc}",
                         "config": _settings_view(engine)}
         if "traffic.xplane_plugin_port" in changed:
-            _sync_plugin_ini(engine.config)
+            await asyncio.to_thread(_sync_plugin_ini, engine.config)
         return {
             "ok": True,
             "changed": sorted(changed),
@@ -759,17 +776,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
             return {"ok": False, "error": "no flight yet"}
         # A preview is not a language change: the phraseology wants the
         # voice's language on the aircraft, but the flight keeps its own.
-        lock = getattr(engine, "_text_lock", None)
-        if lock is not None:
-            with lock:
-                had_language = session.aircraft.language
-                session.aircraft.language = \
-                    "fr" if getattr(p, "dialect", "") == "fr" else "en"
-                try:
-                    text = p.radio_check(session.aircraft)
-                finally:
-                    session.aircraft.language = had_language
-        else:
+        with getattr(engine, "_text_lock", None) or contextlib.nullcontext():
             had_language = session.aircraft.language
             session.aircraft.language = \
                 "fr" if getattr(p, "dialect", "") == "fr" else "en"
@@ -838,38 +845,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
 
 def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
     """Register setup-mode endpoints (before navigation database exists)."""
-    @app.get("/api/setup")
-    async def setup_state() -> dict:
-        return installer.state()
-
-    @app.post("/api/setup")
-    async def setup_start(body: dict | None = None) -> dict:
-        body = body or {}
-        if config.network.offline:
-            # Downloads are network use: the offline switch has to mean it.
-            return {"started": False,
-                    "error": "offline mode is on -- turn it off to download",
-                    "setup": installer.state()}
-        raw_steps = body.get("steps")
-        if raw_steps is None:
-            steps = installer.missing() or list(SETUP_STEPS)
-        elif isinstance(raw_steps, (list, tuple)):
-            steps = list(raw_steps) or installer.missing() or list(SETUP_STEPS)
-        else:
-            return {"started": False,
-                    "error": "steps must be a list",
-                    "setup": installer.state()}
-        started = installer.start([str(key) for key in steps],
-                                  force=bool(body.get("force")),
-                                  all_voices=bool(body.get("all_voices")),
-                                  hq=bool(body.get("hq")),
-                                  vatglasses=bool(body.get("vatglasses")))
-        return {"started": started, "setup": installer.state()}
-
-    @app.post("/api/setup/cancel")
-    async def setup_cancel() -> dict:
-        installer.cancel()
-        return {"setup": installer.state()}
+    _register_setup_routes(app, config, installer)
 
     @app.get("/api/doctor")
     async def doctor_view() -> dict:
@@ -941,28 +917,7 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
             return {"ok": False, "errors": refused.errors,
                     "error": first["text"],
                     "config": _settings_view(_ConfigOnly(config))}
-        changed = set()
-        effective_ai_provider = str(accepted.get("ai.provider", config.ai.provider))
-        effective_ai_host = str(accepted.get("ai.host", config.ai.host))
-        for path, value in accepted.items():
-            if path in SECRETS:
-                # As in the running panel: a credential goes to the DPAPI
-                # store, never into config.yaml.
-                from ...security.secrets import default_store
-                store_path = path
-                if path == "ai.api_key":
-                    from ...security.secrets import ai_secret_path
-                    store_path = ai_secret_path(effective_ai_provider,
-                                                effective_ai_host)
-                default_store().set(store_path, str(value))
-                changed.add(path)
-                continue
-            if cfg.get_path(config, path) != value:
-                cfg.set_path(config, path, value)
-                release = getattr(config, "release", None)
-                if release is not None:
-                    release(path)
-                changed.add(path)
+        changed = _write_settings(config, accepted)
         if changed:
             try:
                 config.save()
@@ -1015,7 +970,10 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
         """
         from ...integrations.simbrief import SimBriefError, fetch
 
-        user = (payload.get("username") or "").strip()
+        raw_user = (payload or {}).get("username")
+        if raw_user is not None and not isinstance(raw_user, str):
+            return {"ok": False, "error": "invalid username"}
+        user = (raw_user or "").strip()
         try:
             plan = await asyncio.to_thread(fetch, user
                                            or config.simbrief.username)

@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc.powerplant import ice_kit_for, limits_for
+from meridianatc.atc.powerplant import cooling_for, ice_kit_for, limits_for
 from meridianatc.sim.state import AircraftState
 
 # -- the tables ---------------------------------------------------------------
@@ -68,6 +68,34 @@ def test_ice_kits_match_the_types_systems():
     assert ice_kit_for("B407", "helicopter").engine_inlet
     assert not ice_kit_for("A139", "helicopter").known_ice
     assert ice_kit_for("B738", "airliner").known_ice
+
+
+def test_every_rotorcraft_in_the_fleet_carries_anti_ice_or_carb_heat():
+    """No catalog rotorcraft may silently fall through to the pitot-only
+    class kit: turbines need inlet anti-ice and carburetted pistons heat."""
+    from meridianatc.atc import perftable
+    for code in sorted(perftable.HELI_TYPES):
+        if code == "ROTO":
+            continue  # generic powered-lift token, not a type row
+        kit = ice_kit_for(code, "helicopter")
+        assert kit.engine_inlet or kit.carb_heat, code
+    assert ice_kit_for("B47G", "helicopter").carb_heat
+    assert ice_kit_for("H225", "helicopter").known_ice
+    assert ice_kit_for("CH53", "helicopter").engine_inlet
+    assert cooling_for("B47G", "helicopter").cht_max_c == 246.0
+
+
+def test_ec135_and_aw109_carry_their_published_start_temperature():
+    for code in ("EC35", "A109"):
+        lim = limits_for(code, "helicopter")
+        assert lim.itt_start_c == 930.0
+        assert lim.itt_takeoff_c == 854.0 and lim.itt_max_c == 820.0
+
+
+def test_bell_47g_is_a_piston_not_a_turbine_row():
+    lim = limits_for("B47G", "helicopter")
+    assert lim.tq_takeoff_pct == 0.0 and lim.ng_max_pct == 0.0
+    assert lim.itt_max_c == 0.0 and lim.rpm_max == 3200.0
 
 
 # -- the fixed-wing engine watch ----------------------------------------------
@@ -917,6 +945,21 @@ def test_heli_protects_a_severe_overtorque_that_is_still_a_percent():
                for c in sent)
 
 
+def test_heli_does_not_invent_a_torque_limit_the_type_does_not_publish():
+    """The R22 has no torque gauge or torque red line in its table (and
+    the stock X-Plane .acf leaves red_hi_TRQ at zero). A model that still
+    publishes some percentage must not be protected against an invented
+    100 per cent ceiling."""
+    from meridianatc.atc.autonomous_heli import COLLECTIVE_SET
+    heli = _heli(type_code="R22")
+    assert limits_for("R22", "helicopter").tq_takeoff_pct == 0.0
+    heli._protect(AircraftState(on_ground=False, rotor_rpm_pct=102.0,
+                                eng_torque_pct=150.0),
+                  vs=0.0, ias=70.0, agl=1000.0)
+    assert not any(c.args[0] == COLLECTIVE_SET for c in _sent(heli))
+    assert "autonomous.rotorcraft.torque" not in _emit_keys_heli(heli)
+
+
 def test_rotorcraft_engine_limit_cap_reduces_the_collective_demand():
     heli = _heli(type_code="B407")
     heli.owner._engine_limit_cap = lambda state, takeoff=False: 0.8
@@ -1206,6 +1249,23 @@ def test_rotorcraft_takeoff_rating_expires_after_five_minutes():
 
     assert fo._takeoff_rating_active(warm, 999.0)
     assert not fo._takeoff_rating_active(warm, 1001.0)
+
+
+def test_rotorcraft_takeoff_rating_carries_into_climb_then_resets():
+    """Leaving touchdown/departure for climb does not erase the five-minute
+    takeoff clock, but leaving the takeoff-and-climb phases does."""
+    fo = _fo(_aircraft_class="helicopter", _is_helicopter=True)
+    fo.session.aircraft = SimpleNamespace(type_code="H125", title="")
+    fo._heli = SimpleNamespace(state=SimpleNamespace(stage="climb"))
+    fo._rotor_takeoff_power_at = 700.0
+    air = AircraftState(on_ground=False, engines_running=True)
+
+    assert fo._takeoff_rating_active(air, 999.0)
+    fo._rotor_takeoff_power_at = 700.0
+    assert not fo._takeoff_rating_active(air, 1001.0)
+    fo._rotor_takeoff_power_at = 700.0
+    fo._heli.state.stage = "cruise"
+    assert not fo._takeoff_rating_active(air, 710.0)
 
 
 def test_marginal_rotor_droop_unloads_in_proportion_not_in_one_large_step():

@@ -13,7 +13,7 @@
       "items": [
         {
           "challenge": "Weather Briefing",
-          "response": "weather.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -21,7 +21,7 @@
         },
         {
           "challenge": "NOTAMs",
-          "response": "closures.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -29,7 +29,7 @@
         },
         {
           "challenge": "Flight Plan",
-          "response": "verify.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -37,7 +37,7 @@
         },
         {
           "challenge": "Fuel Planning",
-          "response": "reserves.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -45,7 +45,7 @@
         },
         {
           "challenge": "Weight & Balance / Loadsheet",
-          "response": "limits.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -53,7 +53,7 @@
         },
         {
           "challenge": "Performance - Takeoff Speeds",
-          "response": "calculated.",
+          "response": "calculated",
           "accept": [
             "value",
             "check"
@@ -62,7 +62,7 @@
         },
         {
           "challenge": "Battery",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "battery_master",
             "op": "eq",
@@ -77,7 +77,7 @@
         },
         {
           "challenge": "External Power",
-          "response": "available.",
+          "response": "available",
           "accept": [
             "set",
             "on",
@@ -88,7 +88,7 @@
         },
         {
           "challenge": "APU",
-          "response": "start.",
+          "response": "start",
           "accept": [
             "set",
             "on",
@@ -103,7 +103,7 @@
         },
         {
           "challenge": "APU Bleed",
-          "response": "on.",
+          "response": "on",
           "accept": [
             "set",
             "on",
@@ -118,7 +118,7 @@
         },
         {
           "challenge": "Navigation Lights",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "nav_light",
             "op": "eq",
@@ -133,7 +133,7 @@
         },
         {
           "challenge": "Seat Belts Sign",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "seatbelt_sign",
             "op": "eq",
@@ -148,7 +148,7 @@
         },
         {
           "challenge": "Fuel Pumps",
-          "response": "on.",
+          "response": "on",
           "accept": [
             "set",
             "on",
@@ -163,7 +163,7 @@
         },
         {
           "challenge": "FMC - Route",
-          "response": "verify.",
+          "response": "check",
           "accept": [
             "set",
             "on",
@@ -174,7 +174,7 @@
         },
         {
           "challenge": "FMC - Performance",
-          "response": "speeds.",
+          "response": "check",
           "accept": [
             "set",
             "on",
@@ -185,7 +185,7 @@
         },
         {
           "challenge": "FCU Altitude",
-          "response": "altitude.",
+          "response": "check",
           "check": {
             "var": "ap_altitude_ft",
             "op": "near",
@@ -202,7 +202,7 @@
         },
         {
           "challenge": "Transponder",
-          "response": "stby.",
+          "response": "standby",
           "check": {
             "var": "transponder_state",
             "op": "eq",
@@ -218,7 +218,7 @@
         },
         {
           "challenge": "Parking Brake",
-          "response": "set.",
+          "response": "set",
           "check": {
             "var": "parking_brake",
             "op": "eq",
@@ -233,7 +233,7 @@
         },
         {
           "challenge": "Doors",
-          "response": "closed.",
+          "response": "closed",
           "accept": [
             "check"
           ],
@@ -245,7 +245,7 @@
         },
         {
           "challenge": "Thrust Levers",
-          "response": "idle.",
+          "response": "idle",
           "check": {
             "var": "throttle_pct",
             "op": "max",
@@ -260,7 +260,7 @@
         },
         {
           "challenge": "Packs",
-          "response": "off.",
+          "response": "off",
           "accept": [
             "set",
             "on",

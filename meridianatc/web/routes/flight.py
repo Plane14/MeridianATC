@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import math
+import threading
+
 from ._shared import (
     _MAP_DETAIL,
     PHASE_LABELS,
@@ -16,6 +19,7 @@ from ._shared import (
     asyncio,
     carrier_khz,
     contextlib,
+    log,
     same_channel,
     shown,
 )
@@ -87,15 +91,21 @@ def _traffic_view(engine: Engine) -> list[dict[str, Any]]:
     return traffic
 
 
-def _runway_lines(db, ident: str) -> list[dict[str, Any]]:
-    """Runways at a field, in real coordinates, for the geographic map."""
-    lines = []
+def _open_runways(db, ident: str):
+    """Runways at a field with both surveyed ends, in one place."""
     for runway in db.runways(ident):
         if runway.closed:
             continue
         if (runway.le_lat is None or runway.le_lon is None
                 or runway.he_lat is None or runway.he_lon is None):
             continue
+        yield runway
+
+
+def _runway_lines(db, ident: str) -> list[dict[str, Any]]:
+    """Runways at a field, in real coordinates, for the geographic map."""
+    lines = []
+    for runway in _open_runways(db, ident):
         lines.append({
             "le_ident": runway.le_ident,
             "he_ident": runway.he_ident,
@@ -358,12 +368,7 @@ def _runway_shapes(db, ident: str, offsets) -> list[dict[str, Any]]:
     no runway at all.
     """
     shapes = []
-    for runway in db.runways(ident):
-        if runway.closed:
-            continue
-        if (runway.le_lat is None or runway.le_lon is None
-                or runway.he_lat is None or runway.he_lon is None):
-            continue
+    for runway in _open_runways(db, ident):
         low = offsets(runway.le_lat, runway.le_lon)
         high = offsets(runway.he_lat, runway.he_lon)
         shapes.append({
@@ -434,10 +439,80 @@ def _profile_view(engine: Engine, session) -> dict[str, Any]:
 # frequency does or the aeroplane has gone a few miles.
 
 
+def _state_simulator(engine, state) -> str:
+    """The simulator an aircraft state came from, falling back to config."""
+    sim = getattr(state, "source", "") if state is not None else ""
+    if sim in ("", "none", "manual", "replay"):
+        sim = getattr(
+            getattr(getattr(engine, "config", None), "sim", None),
+            "simulator", "") or ""
+    return sim
+
+
+def _finite_float(value, default: float = -1.0) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+_CHECKLIST_API_LOCK = threading.Lock()
+
+
+def _autonomous_view(engine: Engine) -> dict[str, Any]:
+    """One stable shape for the First Officer status, whatever engine answers.
+
+    Older/limited status branches omit keys; the UI and callers still get
+    every field with a typed default. Push-back planning fields are only
+    meaningful while the pushback phase is active, so stale ones left over
+    from an earlier phase are cleared here instead of being reported as the
+    current push during climb or descent.
+    """
+    try:
+        raw = engine.autonomous_status()
+    except Exception:
+        log.debug("autonomous status unavailable", exc_info=True)
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    helicopter = bool(raw.get("helicopter", False))
+    phase = str(raw.get("phase") or "")
+    status = {
+        "available": bool(raw.get("available", False)),
+        "enabled": bool(raw.get("enabled", False)),
+        "disabled_reason": str(raw.get("disabled_reason") or ""),
+        "helicopter": helicopter,
+        "flight_mode": str(
+            raw.get("flight_mode")
+            or ("rotorcraft" if helicopter else "fixed_wing")),
+        "phase": phase,
+        "sub": str(raw.get("sub") or ""),
+        "pushback_direction": str(raw.get("pushback_direction") or "straight"),
+        "pushback_target_heading": _finite_float(
+            raw.get("pushback_target_heading"), -1.0),
+        "error": str(raw.get("error") or ""),
+    }
+    if phase != "pushback":
+        status["pushback_direction"] = "straight"
+        status["pushback_target_heading"] = -1.0
+    return status
+
+
+def _empty_map(engine: Engine, span_nm: float) -> dict[str, Any]:
+    """The map answer when the requested window is malformed or empty."""
+    return {"span_nm": span_nm, "airports": [], "boundaries": [],
+            "traffic": [], "stations": [], "ownship": _ownship(engine),
+            "route": _route_view(engine),
+            "areas": _areas_view(engine),
+            "final": _final_view(engine),
+            "live": _live_view(engine)}
+
+
 def register(app: FastAPI, engine: Engine) -> None:
     """Register flight, map, airspace, mission, trainer, and FO control endpoints."""
     @app.get("/api/airspace")
-    async def airspace(range_nm: float = 40.0) -> dict:
+    def airspace(range_nm: float = 40.0) -> dict:
         """What is around the aircraft, for the map.
 
         The fields within range, who is on frequency at each, how far their
@@ -563,7 +638,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         }
 
     @app.post("/api/sim_airspace")
-    async def sim_airspace(payload: dict) -> dict:
+    def sim_airspace(payload: dict) -> dict:
         """The boundaries the in-sim panel found, from the simulator itself.
 
         MSFS keeps its airspace inside the sim, where SimConnect cannot see
@@ -577,7 +652,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         return {"ok": True, **simspace.feed_msfs(payload or {})}
 
     @app.get("/api/map")
-    async def geographic_map(
+    def geographic_map(
         north: float = 0.0, south: float = 0.0,
         west: float = 0.0, east: float = 0.0,
         span_nm: float = 0.0,
@@ -601,21 +676,11 @@ def register(app: FastAPI, engine: Engine) -> None:
         if not (math.isfinite(south) and math.isfinite(north)
                 and math.isfinite(west) and math.isfinite(east)
                 and math.isfinite(span_nm)) or span_nm < 0:
-            return {"span_nm": 0.0, "airports": [], "boundaries": [],
-                    "traffic": [], "stations": [], "ownship": _ownship(engine),
-                    "route": _route_view(engine),
-                    "areas": _areas_view(engine),
-                    "final": _final_view(engine),
-                    "live": _live_view(engine)}
+            return _empty_map(engine, 0.0)
         db = engine.navdb
         south, north = min(south, north), max(south, north)
         if north == south:
-            return {"span_nm": span_nm, "airports": [], "boundaries": [],
-                    "traffic": [], "stations": [], "ownship": _ownship(engine),
-                    "route": _route_view(engine),
-                    "areas": _areas_view(engine),
-                    "final": _final_view(engine),
-                    "live": _live_view(engine)}
+            return _empty_map(engine, span_nm)
 
         # How much of the world is on screen, which is what everything below
         # is decided by.
@@ -724,7 +789,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         }
 
     @app.get("/api/live")
-    async def live() -> dict:
+    def live() -> dict:
         """The aeroplanes and you, and nothing else, for the 3D map.
 
         Asked for every second while the 3D view is open, so it carries only
@@ -734,7 +799,7 @@ def register(app: FastAPI, engine: Engine) -> None:
                 "ownship": _ownship(engine)}
 
     @app.get("/api/scene")
-    async def scene(lat: float = 0.0, lon: float = 0.0) -> dict:
+    def scene(lat: float = 0.0, lon: float = 0.0) -> dict:
         """The airport nearest a point, in three dimensions' worth of detail.
 
         Its runways, at their surveyed ends and published width; and, where
@@ -749,10 +814,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         if airport is None:
             return {"ident": ""}
         runways = []
-        for runway in db.runways(airport.ident):
-            if runway.closed or None in (runway.le_lat, runway.le_lon,
-                                         runway.he_lat, runway.he_lon):
-                continue
+        for runway in _open_runways(db, airport.ident):
             runways.append({
                 "le_ident": runway.le_ident, "he_ident": runway.he_ident,
                 "le_lat": runway.le_lat, "le_lon": runway.le_lon,
@@ -805,31 +867,47 @@ def register(app: FastAPI, engine: Engine) -> None:
         crew = getattr(engine, "crew", None)
         if crew is None:
             return
+        runner = getattr(crew, "checklists", None)
         if session is not None and hasattr(crew, "ensure_book"):
             crew.ensure_book(state, session)
             return
-        if crew.checklists.book is None and state is not None:
-            from ...atc import aircraft_class as ac_mod
-            from ...atc import checklist_files
-            code = getattr(state, "type_code", "") or ""
-            title = getattr(state, "title", "") or ""
-            sim = getattr(state, "source", "") or ""
-            if sim in ("", "none", "manual", "replay"):
-                sim = getattr(getattr(getattr(engine, "config", None), "sim", None), "simulator", "") or ""
-            cls = ac_mod.of_state(state) if code or title else ac_mod.classify(code, title=title)
-            if cls.checklists:
-                book = checklist_files.load(cls.name, code, title=title, simulator=sim)
-                crew.checklists.use(book, rules="vfr")
+        if runner is None or state is None:
+            return
+        from ...atc import aircraft_class as ac_mod
+        from ...atc import checklist_files
+        raw_code = getattr(state, "type_code", "") or ""
+        title = getattr(state, "title", "") or ""
+        code = raw_code or (
+            getattr(getattr(getattr(engine, "config", None), "flight", None),
+                    "aircraft_type", "") or ""
+        )
+        cls = (ac_mod.of_state(state) if raw_code or title
+               else ac_mod.classify(code, title=title))
+        if not cls.checklists:
+            return
+        book = getattr(runner, "book", None)
+        stale = (book is None
+                 or getattr(book, "type_code", "") != code
+                 or getattr(book, "aircraft_class", "") != cls.name)
+        if stale:
+            book = checklist_files.load(
+                cls.name, code, title=title,
+                simulator=_state_simulator(engine, state))
+            runner.use(book, rules="vfr")
 
     def _checklist_view() -> dict:
         state = getattr(engine, "state", None)
         crew = getattr(engine, "crew", None)
-        if crew is None or getattr(crew, "checklists", None) is None:
+        runner = getattr(crew, "checklists", None)
+        if crew is None or runner is None:
             return {"checklists": [], "active": None, "done": []}
-        snap = crew.checklists.snapshot(state)
-        sim = getattr(state, "source", "") if state is not None else ""
-        if sim in ("", "none", "manual", "replay"):
-            sim = getattr(getattr(getattr(engine, "config", None), "sim", None), "simulator", "") or ""
+        snap = runner.snapshot(state)
+        if not isinstance(snap, dict):
+            snap = {"checklists": [], "active": None, "done": []}
+        sim = _state_simulator(engine, state)
+        book = getattr(runner, "book", None)
+        snap.setdefault(
+            "problems", list(getattr(book, "problems", ()) or ()))
         snap.update({
             "aircraft_class": snap.get("book_class") or (
                 getattr(crew._class, "name", "") if getattr(crew, "_class", None) else ""
@@ -841,36 +919,64 @@ def register(app: FastAPI, engine: Engine) -> None:
         })
         return snap
 
+    def _checklist_read() -> dict:
+        """Refresh the aircraft's book and serialize it on one worker thread."""
+        try:
+            with _CHECKLIST_API_LOCK:
+                _ensure_checklists_loaded()
+                return _checklist_view()
+        except Exception:
+            log.warning("checklist state unavailable", exc_info=True)
+            return {"checklists": [], "active": None, "done": [],
+                    "error": "checklist state unavailable"}
+
     @app.get("/api/checklists")
     async def get_checklists() -> dict:
         """Return loaded checklist book, active checklist run, and live check verification."""
-        await asyncio.to_thread(_ensure_checklists_loaded)
-        return _checklist_view()
+        return await asyncio.to_thread(_checklist_read)
 
     @app.post("/api/checklist")
     async def checklist(payload: dict) -> dict:
         """Start a named checklist with the first officer."""
-        name = str((payload or {}).get("name") or "").strip()
+        raw_name = (payload or {}).get("name")
+        if raw_name is None:
+            return {"ok": False, "error": "name is required"}
+        if not isinstance(raw_name, str):
+            return {"ok": False, "error": "name must be a string"}
+        name = raw_name.strip()
         if not name:
-            return {"ok": False}
-        await asyncio.to_thread(_ensure_checklists_loaded)
-        titles = engine.crew.checklist_titles()
-        if name not in titles:
-            return {"ok": False,
-                    "error": f"no checklist called {name!r}"}
+            return {"ok": False, "error": "name is required"}
 
         def _start_and_tick() -> dict:
-            engine.crew.checklists.start(name, manual=True)
-            engine.crew.checklists.tick(engine.state, session=getattr(engine, "session", None))
-            return _checklist_view()
+            with _CHECKLIST_API_LOCK:
+                _ensure_checklists_loaded()
+                crew = getattr(engine, "crew", None)
+                runner = getattr(crew, "checklists", None)
+                if crew is None or runner is None:
+                    return {"ok": False, "error": "checklists unavailable"}
+                titles = crew.checklist_titles()
+                if not isinstance(titles, dict):
+                    titles = {}
+                if name not in titles:
+                    return {"ok": False,
+                            "error": f"no checklist called {name!r}"}
+                runner.start(name, manual=True)
+                runner.tick(engine.state, session=getattr(engine, "session", None))
+                return {"ok": True, "checklist": name, "state": _checklist_view()}
 
-        snap = await asyncio.to_thread(_start_and_tick)
-        return {"ok": True, "checklist": name, "state": snap}
+        try:
+            return await asyncio.to_thread(_start_and_tick)
+        except Exception as exc:
+            log.warning("checklist start failed: %s", exc, exc_info=True)
+            return {"ok": False, "error": str(exc)}
 
     @app.post("/api/checklist/action")
     async def checklist_action(payload: dict) -> dict:
         """Control an active checklist run (confirm, skip, stop, reset)."""
-        action = str((payload or {}).get("action") or "").strip().lower()
+        raw_action = (payload or {}).get("action")
+        if raw_action is not None and not isinstance(raw_action, str):
+            return {"ok": False, "error": "action must be a string"}
+        action = (raw_action or "").strip().lower()
         runner = getattr(getattr(engine, "crew", None), "checklists", None)
         if runner is None:
             return {"ok": False, "error": "checklists unavailable"}
@@ -878,25 +984,31 @@ def register(app: FastAPI, engine: Engine) -> None:
             return {"ok": False, "error": f"unknown action {action!r}"}
 
         def _do() -> tuple[bool, dict]:
-            ok = False
-            if action == "confirm":
-                ok = runner.confirm()
-            elif action == "skip":
-                ok = runner.skip()
-            elif action == "stop":
-                ok = runner.cancel()
-            elif action == "reset":
-                runner.reset()
-                ok = True
-            runner.tick(engine.state, session=getattr(engine, "session", None))
-            return ok, _checklist_view()
+            with _CHECKLIST_API_LOCK:
+                ok = False
+                if action == "confirm":
+                    ok = runner.confirm()
+                elif action == "skip":
+                    ok = runner.skip()
+                elif action == "stop":
+                    ok = runner.cancel()
+                elif action == "reset":
+                    runner.reset()
+                    ok = True
+                runner.tick(engine.state, session=getattr(engine, "session", None))
+                return ok, _checklist_view()
 
-        ok, snap = await asyncio.to_thread(_do)
+        try:
+            ok, snap = await asyncio.to_thread(_do)
+        except Exception as exc:
+            log.warning("checklist action failed: %s", exc, exc_info=True)
+            return {"ok": False, "action": action, "error": str(exc),
+                    "state": _checklist_read()}
         return {"ok": ok, "action": action, "state": snap}
 
 
     @app.post("/api/mission")
-    async def mission(payload: dict) -> dict:
+    def mission(payload: dict) -> dict:
         """Start, stop, or plan the next leg of a continuous mission."""
         from ...atc.continuous import MissionRequest
 
@@ -904,7 +1016,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         action = str(body.get("action") or "start").lower()
         if action == "stop":
             engine.continuous.stop()
-            return {"running": False}
+            return {"ok": True, "running": False}
         if action == "start":
             try:
                 min_nm = float(30 if body.get("min_nm") is None else body["min_nm"])
@@ -957,7 +1069,7 @@ def register(app: FastAPI, engine: Engine) -> None:
         return {"ok": False, "error": f"unknown action {action!r}"}
 
     @app.get("/api/mission")
-    async def mission_state() -> dict:
+    def mission_state() -> dict:
         return {"running": engine.continuous.running,
                 "last_route": engine.continuous.last_route,
                 "legs": [{"number": l.number, "departure": l.departure,
@@ -966,13 +1078,13 @@ def register(app: FastAPI, engine: Engine) -> None:
                          for l in engine.continuous.legs]}
 
     @app.get("/api/trainer")
-    async def trainer() -> dict:
+    def trainer() -> dict:
         t = getattr(engine, "trainer", None)
         return {"keyterms": t.keyterms if t else [],
                 "corrections": t.corrections if t else {}}
 
     @app.post("/api/trainer")
-    async def trainer_update(payload: dict) -> dict:
+    def trainer_update(payload: dict) -> dict:
         t = getattr(engine, "trainer", None)
         if t is None:
             return {"ok": False}
@@ -988,19 +1100,19 @@ def register(app: FastAPI, engine: Engine) -> None:
 
 
     @app.post("/api/traffic/spawn")
-    async def spawn_traffic() -> dict:
+    def spawn_traffic() -> dict:
         """Line an AI departure up on the runway in use."""
         ok, callsign, why = engine.spawn_on_runway()
         return {"ok": ok, "callsign": callsign, "error": why}
 
     @app.post("/api/debug/board_nearest")
-    async def debug_board_nearest() -> dict:
+    def debug_board_nearest() -> dict:
         """Testing (traffic.debug.triggers): board the nearest parked one."""
         ok, callsign, why = engine.debug_board_nearest()
         return {"ok": ok, "callsign": callsign, "error": why}
 
     @app.post("/api/debug/arrival_nearest")
-    async def debug_arrival_nearest() -> dict:
+    def debug_arrival_nearest() -> dict:
         """Testing (traffic.debug.triggers): an arrival to the nearest stand."""
         ok, callsign, why = engine.debug_arrival_nearest()
         return {"ok": ok, "callsign": callsign, "error": why}
@@ -1047,7 +1159,7 @@ def register(app: FastAPI, engine: Engine) -> None:
 
 
     @app.get("/api/flightplan")
-    async def flightplan() -> dict:
+    def flightplan() -> dict:
         """The filed route as editable text for the flight dialog."""
         from ...atc.route import editable_string
 
@@ -1058,7 +1170,7 @@ def register(app: FastAPI, engine: Engine) -> None:
                 "notes": list(route.notes) if route else []}
 
     @app.post("/api/autonomous")
-    async def autonomous(payload: dict) -> dict:
+    def autonomous(payload: dict) -> dict:
         """Engage or stop the First Officer, live.
 
         The button's on/off is not the settings screen's ``autonomous
@@ -1066,13 +1178,25 @@ def register(app: FastAPI, engine: Engine) -> None:
         says what happens now. They do stay in step, so what the button
         did last is what the switch shows.
         """
-        enabled = bool((payload or {}).get("enabled"))
-        if enabled:
-            ok, why = engine.engage_autonomous()
+        body = payload or {}
+        raw_enabled = body.get("enabled", False)
+        if isinstance(raw_enabled, bool):
+            enabled = raw_enabled
+        elif isinstance(raw_enabled, int) and raw_enabled in (0, 1):
+            enabled = bool(raw_enabled)
         else:
-            ok, why = engine.disengage_autonomous()
+            return {"ok": False, "error": "enabled must be true or false",
+                    "autonomous": _autonomous_view(engine)}
+        try:
+            if enabled:
+                ok, why = engine.engage_autonomous()
+            else:
+                ok, why = engine.disengage_autonomous()
+        except Exception as exc:
+            log.warning("autonomous toggle failed: %s", exc, exc_info=True)
+            ok, why = False, str(exc)
         return {"ok": ok, "error": "" if ok else why,
-                "autonomous": engine.autonomous_status()}
+                "autonomous": _autonomous_view(engine)}
 
     @app.post("/api/flight")
     async def flight(payload: dict) -> dict:
@@ -1128,6 +1252,6 @@ def register(app: FastAPI, engine: Engine) -> None:
                 setattr(engine.config.flight, key, value)
             await asyncio.to_thread(engine.begin_session)
         from .state import snapshot
-        return {"ok": True, "state": snapshot(engine), "plan": plan,
-                "notes": notes}
+        return {"ok": True, "state": await asyncio.to_thread(snapshot, engine),
+                "plan": plan, "notes": notes}
 

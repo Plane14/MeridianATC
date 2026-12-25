@@ -6,9 +6,9 @@ from meridianatc.atc.ground import GroundLayout
 
 
 def test_shared_observed_type_accepts_extended_designators():
+    from meridianatc.atc.live import observed_type as live_type
     from meridianatc.atc.traffic import observed_type
     from meridianatc.atc.traffic._shared import observed_type as shared_type
-    from meridianatc.atc.live import observed_type as live_type
 
     for raw, expected in (
         ("CUB", "CUB"),

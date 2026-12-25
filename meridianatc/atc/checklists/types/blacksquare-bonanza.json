@@ -18,7 +18,7 @@
       "items": [
         {
           "challenge": "Weather Briefing (METAR / TAF)",
-          "response": "forecast.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -34,7 +34,7 @@
         },
         {
           "challenge": "Fuel Required",
-          "response": "reserve.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -42,7 +42,7 @@
         },
         {
           "challenge": "Weight & Balance",
-          "response": "limits.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -50,7 +50,7 @@
         },
         {
           "challenge": "Pitot Tube Cover",
-          "response": "blockage.",
+          "response": "check",
           "accept": [
             "complete",
             "check",
@@ -61,7 +61,7 @@
         },
         {
           "challenge": "Parking Brake",
-          "response": "set.",
+          "response": "set",
           "check": {
             "var": "parking_brake",
             "op": "eq",
@@ -76,7 +76,7 @@
         },
         {
           "challenge": "Control Wheel Lock",
-          "response": "remove.",
+          "response": "check",
           "accept": [
             "complete",
             "check",
@@ -86,7 +86,7 @@
         },
         {
           "challenge": "MAGNETOS Switch",
-          "response": "off.",
+          "response": "off",
           "accept": [
             "set",
             "on",
@@ -101,7 +101,7 @@
         },
         {
           "challenge": "MASTER Switch",
-          "response": "on.",
+          "response": "on",
           "check": {
             "var": "battery_master",
             "op": "eq",
@@ -116,7 +116,7 @@
         },
         {
           "challenge": "Fuel Quantity",
-          "response": "visually.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -124,7 +124,7 @@
         },
         {
           "challenge": "Control Surfaces",
-          "response": "movement.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -143,7 +143,7 @@
         },
         {
           "challenge": "Oil Level",
-          "response": "secure.",
+          "response": "secure",
           "accept": [
             "check"
           ],
@@ -151,7 +151,7 @@
         },
         {
           "challenge": "Propeller and Spinner",
-          "response": "security.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -159,7 +159,7 @@
         },
         {
           "challenge": "Tires",
-          "response": "condition.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -167,14 +167,14 @@
         },
         {
           "challenge": "Preflight Inspection",
-          "response": "complete.",
+          "response": "complete",
           "accept": [
             "check"
           ]
         },
         {
           "challenge": "Seats and Seat Belts",
-          "response": "lock.",
+          "response": "check",
           "accept": [
             "set",
             "on",
@@ -185,7 +185,7 @@
         },
         {
           "challenge": "Brakes",
-          "response": "set.",
+          "response": "set",
           "check": {
             "var": "parking_brake",
             "op": "eq",
@@ -201,7 +201,7 @@
         },
         {
           "challenge": "Circuit Breakers",
-          "response": "in.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -209,7 +209,7 @@
         },
         {
           "challenge": "Electrical Equipment",
-          "response": "off.",
+          "response": "off",
           "check": {
             "var": "battery_master",
             "op": "eq",
@@ -224,109 +224,11 @@
         },
         {
           "challenge": "AVIONICS Switch",
-          "response": "off.",
+          "response": "off",
           "check": {
             "var": "avionics_master",
             "op": "eq",
             "value": false
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "FUEL SELECTOR",
-          "response": "both.",
-          "check": {
-            "var": "fuel_selector",
-            "op": "in",
-            "value": [
-              1,
-              16
-            ]
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Mixture",
-          "response": "cutoff.",
-          "check": {
-            "var": "mixture_pct",
-            "op": "max",
-            "value": 5
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "IDLE CUTOFF."
-        },
-        {
-          "challenge": "Throttle",
-          "response": "inch.",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "OPEN 1/4 INCH."
-        },
-        {
-          "challenge": "Mixture",
-          "response": "rich.",
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 90
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "IDLE CUTOFF then FULL RICH."
-        },
-        {
-          "challenge": "Propeller Area",
-          "response": "clear.",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "MASTER Switch",
-          "response": "on.",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "BEACON Light",
-          "response": "on.",
-          "check": {
-            "var": "beacon_light",
-            "op": "eq",
-            "value": true
           },
           "accept": [
             "set",

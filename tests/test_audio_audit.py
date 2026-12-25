@@ -356,3 +356,53 @@ def test_missing_cloud_key_uses_offline_model_without_network():
     recognizer = DeepgramRecognizer("", fallback=fallback)
     assert recognizer.transcribe(np.zeros(16000)).text == "offline"
     recognizer.close()
+
+
+def test_chatterbox_cpu_retry_failure_still_falls_back_to_piper(monkeypatch):
+    pytest.importorskip("scipy")
+    from meridianatc.audio import tts
+
+    engines = []
+    registry_calls = []
+
+    def fake_registry(root, seed=None, engine="auto", **kwargs):
+        registry_calls.append(engine)
+        return SimpleNamespace(root=root, seed=seed, engine=engine)
+
+    monkeypatch.setattr(tts, "VoiceRegistry", fake_registry)
+    monkeypatch.setattr(tts, "_stable_seed", lambda key: 1)
+    monkeypatch.setattr(tts, "_profile_key", lambda profile: "profile")
+
+    synth = tts.Synthesizer.__new__(tts.Synthesizer)
+    synth.registry = SimpleNamespace(root="voices", seed="s", engine="chatterbox")
+    synth.backends = SimpleNamespace(backends=[], mark_broken=lambda backend: None)
+    synth._cache = {}
+    synth._cache_order = []
+    synth._fell_back = False
+    synth._cache_key = lambda *args: "key"
+    assignment_specs = ["chatterbox", "supertonic", "piper"]
+
+    def assign(*args, **kwargs):
+        engine = assignment_specs.pop(0)
+        return SimpleNamespace(spec=SimpleNamespace(engine=engine), key=engine)
+
+    def synthesize(text, assignment, seed=0, shaped=True):
+        engine = assignment.spec.engine
+        engines.append(engine)
+        if engine != "piper":
+            raise RuntimeError(f"{engine} failed")
+        return np.zeros(16, dtype=np.float32), 16000
+
+    synth._assign = assign
+    synth._synthesize = synthesize
+    synth._finish = lambda text, raw, sr, assignment, *rest: assignment.spec.engine
+
+    result = synth.speak(
+        "climb five thousand", "Tower", "TOWER", "TEST",
+        language="en", signal_quality=0.5, radio=False, shaped=False,
+    )
+    assert result == "piper"
+    assert engines == ["chatterbox", "supertonic", "piper"]
+    assert registry_calls == ["auto", "piper"]
+    assert synth.registry.engine == "piper"
+    assert synth._fell_back

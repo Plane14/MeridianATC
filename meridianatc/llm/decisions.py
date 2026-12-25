@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import threading
 import time
@@ -42,9 +43,8 @@ from .rendering import _ACTIONS, _facts
 
 log = logging.getLogger(__name__)
 
-# The JSON object a small model wraps its pick in, wherever it puts it.
-_OBJECT = re.compile(r"\{.*\}", re.DOTALL)
-
+# The JSON object a small model wraps its pick in; decoded by scanning for
+# object starts so prose or braces around it do not hide or corrupt the pick.
 _WORDS = re.compile(r"[\w'’]+")
 
 # The operational words a draft is not allowed to change. The renderer's own
@@ -79,22 +79,26 @@ _SCOPE_KEYS = ("asked", "proposed", "declined", "rejected", "failed",
 
 def _parse_choice(raw: str):
     """The pick out of the model's reply: an option number, "none", or None."""
-    found = _OBJECT.search(raw or "")
-    if not found:
+    if not isinstance(raw, str) or not raw.strip():
         return None
-    try:
-        value = json.loads(found.group(0)).get("choice")
-    except (ValueError, AttributeError):
+    for match in re.finditer(r"\{", raw):
+        try:
+            payload, _end = json.JSONDecoder().raw_decode(raw, match.start())
+        except ValueError:
+            continue
+        if not isinstance(payload, dict) or "choice" not in payload:
+            continue
+        value = payload.get("choice")
+        if isinstance(value, str):
+            value = value.strip().lower()
+            if value == "none":
+                return "none"
+            if value.isascii() and value.isdigit():
+                return int(value)
+            return None
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
         return None
-    if isinstance(value, str):
-        value = value.strip().lower()
-        if value == "none":
-            return "none"
-        if value.isascii() and value.isdigit():
-            return int(value)
-        return None
-    if isinstance(value, int) and not isinstance(value, bool):
-        return value
     return None
 
 
@@ -247,6 +251,13 @@ class Decisions:
     def _ask_bounded(self, prompt: str, system: str, scope: str,
                      wait_s: float) -> str | None:
         """``_ask`` on a bounded executor, waited out for ``wait_s`` seconds."""
+        try:
+            timeout = float(wait_s)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(timeout):
+            return None
+        timeout = max(0.0, timeout)
         with self._pool_lock:
             if self._closed.is_set():
                 return None
@@ -254,22 +265,29 @@ class Decisions:
                 self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ai-advisor")
             future = self._pool.submit(self._ask, prompt, system, scope)
         try:
-            return future.result(timeout=wait_s)
+            return future.result(timeout=timeout)
         except FutureTimeout:
             self._count(scope, "overtime")
             log.info("AI advisor answer over %.1fs; deterministic answer",
-                     wait_s)
+                     timeout)
+            return None
+        except Exception as exc:
+            log.debug("AI advisor bounded call cancelled (%s)",
+                      type(exc).__name__)
             return None
 
     def _ask(self, prompt: str, system: str, scope: str) -> str | None:
         """One free-form model call, with the same backoff the understanding
         layer uses: a failed provider is retried after a pause, not on every
         line of a flight."""
-        call = getattr(self.provider, "complete", None) \
-            or self.provider.classify
         self._count(scope, "asked")
         started = time.perf_counter()
         try:
+            call = getattr(self.provider, "complete", None)
+            if not callable(call):
+                call = getattr(self.provider, "classify", None)
+            if not callable(call):
+                raise TypeError("provider has no complete/classify method")
             raw = call(prompt, system)
         except Exception as exc:
             self.stats.failures += 1
@@ -287,6 +305,8 @@ class Decisions:
             return None
         self._failures = 0
         self._retry_at = 0.0
+        if not isinstance(raw, str):
+            return None
         return raw
 
     def _took(self, scope: str, **fields) -> None:

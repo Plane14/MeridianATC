@@ -304,6 +304,53 @@ def test_a_climb_under_the_transport_gate_still_comes_clean():
     assert plant.flaps == 0
 
 
+def test_a_climb_retracts_a_stale_flap_ask_even_when_telemetry_says_clean():
+    """The live Baron climb logged ``flaps 1.00/0`` all the way to 10,000
+    ft: the takeoff ask was still recorded while the telemetry read the
+    handle at zero, so the climb's retract condition never fired. The
+    FO's own bookkeeping is enough to send the retract once, safely above
+    four hundred feet and the flap-up speed.
+    """
+    from dataclasses import replace
+
+    from meridianatc.atc.autonomous import AutonomousPhase
+    plant = _start(5.0, 3000.0)
+    fo = _fo(plant)
+    fo.state.vr_kt, fo.state.v2_kt = 55.0, 0.0
+    fo._perf = replace(fo._perf, climb_kt=74.0)
+    fo.brain = SimpleNamespace(route=None, terminal_procedures={},
+                               route_progress=None, fms_idents=())
+    fo._run_checklist_for_phase = lambda *a, **k: None
+    fo.state.phase = AutonomousPhase.CLIMB
+    plant.flaps, plant.ias = 0, 90.0
+    fo._flaps_asked = 1.0
+    fo._phase_climb(plant.state(), 1000.0)
+    assert plant.flaps == 0
+    assert fo._flaps_asked == 0.0
+
+
+def test_climb_trades_rate_for_target_speed_when_power_is_at_the_stop():
+    # The live Baron held 97% lever at 107 kt against a 133 kt bug: the
+    # rate bug ignored the speed target whenever full power still could
+    # not pay for the book climb rate.
+    plant = _start(5.0, 3000.0)
+    fo = _fo(plant)
+    lim = {"stall_kt": 50.0}
+    state = plant.state()
+    fo._flaps_asked = 0.0
+    fo._speed_bug_kt = 133.0
+    fo._throttle_at_stop = True
+    state.indicated_airspeed_kt = 107.0
+    reduced = fo._climb_within_speed(state, 1700.0, lim)
+    assert 100.0 <= reduced < 1700.0
+    state.indicated_airspeed_kt = 131.5
+    assert fo._climb_within_speed(state, 1700.0, lim) == 1700.0
+    # While the throttle still has authority the throttle owns speed.
+    state.indicated_airspeed_kt = 107.0
+    fo._throttle_at_stop = False
+    assert fo._climb_within_speed(state, 1700.0, lim) == 1700.0
+
+
 def test_a_flap_stage_refused_for_speed_is_selected_once_slow_enough():
     from meridianatc.atc.autonomous import AutonomousPhase
     plant = _start(5.0, 3000.0)

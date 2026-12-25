@@ -19,6 +19,8 @@ from ._shared import (
     RUNWAY_WIDTH_NM,
     TAXIING_KT,
     Flight,
+    _final_distance_nm,
+    _on_pavement,
     _runway_key,
     _said_route,
     _spell_route,
@@ -498,12 +500,10 @@ class LiveSafetyMixin:
             end = self._threshold(name)
             if end is None:
                 continue
-            along, across = offset_from_track(user.latitude, user.longitude,
-                                              end[0], end[1], end[2])
             # The pavement, not the safety strip: ninety metres off the
             # centreline counted the pilot holding short as on the runway.
-            if (abs(across) <= self.ON_RUNWAY_NM
-                    and -0.15 <= along <= RUNWAY_LENGTH_NM):
+            if _on_pavement(user.latitude, user.longitude, end,
+                            half_width_nm=self.ON_RUNWAY_NM):
                 return True
         return False
 
@@ -524,14 +524,10 @@ class LiveSafetyMixin:
             end = self._threshold(name)
             if end is None:
                 continue
-            along, across = offset_from_track(user.latitude, user.longitude,
-                                              end[0], end[1], end[2])
-            to_run = -along
-            if not 0.0 < to_run <= 12.0 or abs(across) > 1.0:
-                continue
-            if abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) > 30.0:
-                continue
-            best = to_run if best is None else min(best, to_run)
+            to_run = _final_distance_nm(
+                user.latitude, user.longitude, user.heading, end)
+            if to_run is not None:
+                best = to_run if best is None else min(best, to_run)
         return best
 
     @staticmethod
@@ -552,13 +548,8 @@ class LiveSafetyMixin:
         end = self._threshold(runway)
         if end is None:
             return None
-        along, across = offset_from_track(user.latitude, user.longitude,
-                                          end[0], end[1], end[2])
-        to_run = -along
-        aligned = abs((user.heading - end[2] + 540.0) % 360.0 - 180.0) <= 30.0
-        if aligned and abs(across) <= 1.0 and 0.0 < to_run <= 12.0:
-            return to_run
-        return None
+        return _final_distance_nm(
+            user.latitude, user.longitude, user.heading, end)
 
     def _user_crossing_final(self, runway: str):
         """``(crossing runway, distance)`` when the user is established on a
@@ -598,7 +589,8 @@ class LiveSafetyMixin:
         on the pavement rather than guessed from a name.
         """
         user = self.user
-        if user is None or not user.on_ground or not user.has_position                 or not runway:
+        if user is None or not user.on_ground or not user.has_position \
+                or not runway:
             return False
         try:
             from ..circuit import runway_length_nm
@@ -616,7 +608,8 @@ class LiveSafetyMixin:
             along, across = offset_from_track(
                 user.latitude, user.longitude, final.lat, final.lon,
                 final.course)
-            if abs(across) > self.ON_RUNWAY_NM                     or not -0.15 <= along <= length + 0.15:
+            if abs(across) > self.ON_RUNWAY_NM \
+                    or not -0.15 <= along <= length + 0.15:
                 continue
             end_err = abs((user.heading - final.course + 540.0) % 360.0 - 180.0)
             reciprocal = (final.course + 180.0) % 360.0
@@ -672,13 +665,11 @@ class LiveSafetyMixin:
             if other.phase in ("lineup",) and other.taxi is None:
                 continue          # counted as lined up, not as in the way
             for end in ends:
-                along, across = offset_from_track(
-                    other.latitude, other.longitude, end[0], end[1], end[2])
                 # The runway itself, not the strip around it: an aeroplane
                 # at the holding point is forty-five metres off the
                 # centreline and counting it sent every arrival round.
-                if abs(across) <= self.ON_RUNWAY_NM and \
-                        -0.15 <= along <= RUNWAY_LENGTH_NM:
+                if _on_pavement(other.latitude, other.longitude, end,
+                                half_width_nm=self.ON_RUNWAY_NM):
                     return True
         return False
 

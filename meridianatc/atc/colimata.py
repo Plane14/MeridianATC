@@ -29,7 +29,44 @@ from .colimata_surface import CONTROL_KINDS, SCALAR_TYPES, resolve
 
 log = logging.getLogger(__name__)
 
-_PREFIX = "Colimata/Concorde_FXP"
+COMMAND_PREFIX = "Colimata/Concorde_FXP"
+_PREFIX = COMMAND_PREFIX
+
+_ENGINES = (1, 2, 3, 4)
+_START_ORDER = (2, 3, 1, 4)
+_HYD_PUMPS_BY_ENGINE = {
+    1: ("pump_1_green",),
+    2: ("pump_2_green", "pump_2_yellow"),
+    3: ("pump_3_blue",),
+    4: ("pump_4_yellow", "pump_4_blue"),
+}
+_HYD_PUMPS_ALL = (
+    "pump_1_green", "pump_2_green", "pump_2_yellow",
+    "pump_4_yellow", "pump_3_blue", "pump_4_blue",
+)
+
+# Vendor start thresholds: the HP fuel cock opens once the engine is above
+# 12% N2, and 55% N2 is self-sustaining even without a combustion answer.
+_N2_HP_COCK_MIN_PCT = 12.0
+_N2_RUNNING_PCT = 55.0
+_N2_RATIO_MAX = 1.5
+
+
+def _alias(director, attr: str):
+    """Read a subscribed model alias, tolerating a director without one."""
+    getter = getattr(director, "_xp_alias", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter(attr)
+    except Exception:
+        return None
+
+
+def _sent(director) -> dict:
+    """The director's remembered model state, when it keeps one."""
+    sent = getattr(director, "_colimata_sent", None)
+    return sent if isinstance(sent, dict) else {}
 
 # -- VFE commands -----------------------------------------------------------
 
@@ -118,9 +155,9 @@ def trim_for_phase(director, phase: str) -> bool:
     mode = _TRIM_BY_PHASE.get(phase, "").strip()
     if not mode:
         return False
-    sent = getattr(director, "_colimata_sent", None)
-    trimming = getattr(director, "_xp_alias", lambda attr: None)("con_trim_active")
-    if isinstance(sent, dict) and sent.get("trim_mode") == mode:
+    sent = _sent(director)
+    trimming = _alias(director, "con_trim_active")
+    if sent.get("trim_mode") == mode:
         return True
     if trimming:
         return True
@@ -152,7 +189,7 @@ def _write_value(director, attr: str, path: str, value: float) -> bool:
     a write every control tick; once it answers, an externally moved switch
     is corrected instead of trusted blindly.
     """
-    current = getattr(director, "_xp_alias", lambda name: None)(attr)
+    current = _alias(director, attr)
     wanted = float(value)
     if current is not None:
         try:
@@ -161,7 +198,7 @@ def _write_value(director, attr: str, path: str, value: float) -> bool:
         except (TypeError, ValueError):
             pass
     key = f"write:{path}"
-    sent = getattr(director, "_colimata_sent", {})
+    sent = _sent(director)
     if current is None and sent.get(key) == wanted:
         return True
     if _write(director, path, wanted):
@@ -184,8 +221,7 @@ def align_ins(director) -> bool:
     ok = True
     changed = False
     for unit in (1, 2, 3):
-        mode = getattr(director, "_xp_alias", lambda name: None)(
-            f"con_ins{unit}_mode")
+        mode = _alias(director, f"con_ins{unit}_mode")
         try:
             mode_value = int(mode) if mode is not None else None
         except (TypeError, ValueError):
@@ -219,7 +255,7 @@ def nose_for_flap_position(director, position: float) -> bool:
     """
     target = _nose_target(position)
     current = None
-    value = getattr(director, "_xp_alias", lambda attr: None)("con_nose_deg")
+    value = _alias(director, "con_nose_deg")
     if value is not None:
         try:
             current = float(value)
@@ -258,9 +294,8 @@ def reheat(director, on: bool) -> bool:
     the autopilot toggles already use.
     """
     wanted = bool(on)
-    sent = getattr(director, "_colimata_sent", {})
-    alias = getattr(director, "_xp_alias", lambda attr: None)
-    lamps = [v for i in range(1, 5) if (v := alias(f"con_reheat{i}")) is not None]
+    sent = _sent(director)
+    lamps = [v for i in _ENGINES if (v := _alias(director, f"con_reheat{i}")) is not None]
     current = any(bool(v) for v in lamps) if lamps else None
     if current is not None and bool(current) == wanted:
         sent["reheat"] = wanted
@@ -334,7 +369,7 @@ def throttles(director, position: float) -> bool:
     position = max(0.0, min(1.0, float(position)))
     pct = position * 100.0
     ok = True
-    for engine in (1, 2, 3, 4):
+    for engine in _ENGINES:
         ok = _write_value(
             director, f"con_throttle{engine}",
             f"Colimata/CON_CC_THRO_position_eng{engine}_pct_f", pct) and ok
@@ -356,8 +391,7 @@ def start_engines(director, state=None) -> bool:
     ok = True
 
     def n2_and_combustion(n: int):
-        alias = getattr(director, "_xp_alias", lambda name: None)(
-            f"con_n2_{n}")
+        alias = _alias(director, f"con_n2_{n}")
         if alias is not None:
             n2 = alias
         elif state is None:
@@ -366,33 +400,35 @@ def start_engines(director, state=None) -> bool:
             n2 = getattr(state, "eng_n2_pct", None)
         else:
             n2 = getattr(state, f"eng{n}_n2_pct", None)
-        if state is None or n == 1:
-            # state.engines_running is the any-engine aggregate in the
-            # X-Plane reader, not engine one's combustion flag. Engine
-            # one's own N2 gauge is the reliable self-sustaining test.
+        if state is None:
             combustion = None
+        elif n == 1:
+            # Under the cross-sim state contract engines_running is engine
+            # one's own combustion flag (GENERAL ENG COMBUSTION:1), not an
+            # any-engine summary.
+            combustion = getattr(state, "engines_running", None)
         else:
             combustion = getattr(state, f"eng{n}_combustion", None)
         try:
             n2_value = float(n2) if n2 is not None else None
         except (TypeError, ValueError):
             n2_value = None
-        if alias is None and n2_value is not None and 0.0 < n2_value <= 1.5:
+        if alias is None and n2_value is not None and 0.0 < n2_value <= _N2_RATIO_MAX:
             # Some X-Plane turbine arrays answer 0..1 while the checklist
             # speaks in per-cent. Only scale the stock fallback -- the
             # plugin's con_n2_* alias is already in percent, so 0.6% during
             # light-off must not be promoted to 60% ("running").
             n2_value *= 100.0
-        running = bool(combustion) or (n2_value is not None and n2_value >= 55.0)
+        running = bool(combustion) or (
+            n2_value is not None and n2_value >= _N2_RUNNING_PCT)
         return n2_value, running
 
-    status = {n: n2_and_combustion(n) for n in (1, 2, 3, 4)}
+    status = {n: n2_and_combustion(n) for n in _ENGINES}
     all_running = all(running for _n2, running in status.values())
-    order = (2, 3, 1, 4)
-    starting = next((n for n in order if not status[n][1]), None)
+    starting = next((n for n in _START_ORDER if not status[n][1]), None)
 
-    # Concorde has no APU. Until two engines are running, the ground power
-    # unit is both the electrical source and the high-pressure bleed-air
+    # Concorde has no APU. Until the engines are self-sustaining the ground
+    # power unit is both the electrical source and the high-pressure bleed-air
     # source; without it the start valve can be open for ever and N2 will
     # never rise. Once all four are self-sustaining the same unit is
     # disconnected and deselected: leaving external power connected for
@@ -403,9 +439,9 @@ def start_engines(director, state=None) -> bool:
                       "Colimata/CON_VEH_sw_load_gpu_i", gpu) and ok
     ok = _write_value(director, "con_ground_power",
                       "Colimata/CON_EG_ELEC_sw_ground_power_i", gpu) and ok
-    for n in order:
+    crossbleed = 0.0 if all_running else 1.0
+    for n in _START_ORDER:
         n2_value, running = status[n]
-        crossbleed = 0.0 if all_running else 1.0
         steps = (
             (f"con_feed_pump{n}a", f"Colimata/CON_EG_TANK_sw_eng{n}_pump_1_i", 0.0),
             (f"con_feed_pump{n}b", f"Colimata/CON_EG_TANK_sw_eng{n}_pump_2_i", 0.0),
@@ -423,24 +459,14 @@ def start_engines(director, state=None) -> bool:
             ok = _write_value(director, f"con_start_valve{n}", start_path, 0.0) and ok
             # Once the engine is self-sustaining it also takes over its
             # normal aircraft-system duties: bleed to the cabin, hydraulic
-            # pressure, AC generation and DC conversion. The positions are
-            # the normal powered-up positions observed on the installed
-            # aircraft (0 for generator/TRU and hydraulic pump switches,
-            # 1 for the conditioning valve, 1 for the generator selector,
-            # and 2 for the hydraulic pump selectors).
+            # pressure, AC generation and DC conversion.
             ok = _write_value(director, f"con_generator{n}",
                               f"Colimata/CON_EG_ELEC_sw_gen_sel_{n}_i", 1.0) and ok
             ok = _write_value(director, f"con_tru{n}",
                               f"Colimata/CON_EG_ELEC2_sw_tru_{n}_i", 0.0) and ok
             ok = _write_value(director, f"con_cond_valve{n}",
                               f"Colimata/CON_EG_BLEED_sw_cond_valve_{n}_i", 1.0) and ok
-            hyd_paths = {
-                1: ("pump_1_green",),
-                2: ("pump_2_green", "pump_2_yellow"),
-                3: ("pump_3_blue",),
-                4: ("pump_4_yellow", "pump_4_blue"),
-            }[n]
-            for hyd in hyd_paths:
+            for hyd in _HYD_PUMPS_BY_ENGINE[n]:
                 ok = _write_value(director, f"con_hyd_{hyd}",
                                   f"Colimata/CON_EG_HYD_sw_{hyd}_i", 2.0) and ok
             continue
@@ -454,7 +480,7 @@ def start_engines(director, state=None) -> bool:
             continue
 
         ok = _write_value(director, f"con_start_valve{n}", start_path, 2.0) and ok
-        if n2_value is None or n2_value >= 12.0:
+        if n2_value is None or n2_value >= _N2_HP_COCK_MIN_PCT:
             ok = _write_value(director, f"con_hp{n}", hp_path, 1.0) and ok
     return ok
 
@@ -532,7 +558,7 @@ def generators(director, on: bool) -> bool:
     generator_position = 1.0 if on else 0.0
     tru_position = 0.0 if on else 1.0
     writes = []
-    for n in (1, 2, 3, 4):
+    for n in _ENGINES:
         writes.extend((
             (f"con_generator{n}", f"Colimata/CON_EG_ELEC_sw_gen_sel_{n}_i", generator_position),
             (f"con_tru{n}", f"Colimata/CON_EG_ELEC2_sw_tru_{n}_i", tru_position),
@@ -547,13 +573,9 @@ def hydraulic_pumps(director, on: bool) -> bool:
     normal engaged position; 0 is the shutdown/off position.
     """
     position = 2.0 if on else 0.0
-    paths = (
-        "pump_1_green", "pump_2_green", "pump_2_yellow",
-        "pump_4_yellow", "pump_3_blue", "pump_4_blue",
-    )
     return _write_many(director, tuple(
         (f"con_hyd_{name}", f"Colimata/CON_EG_HYD_sw_{name}_i", position)
-        for name in paths
+        for name in _HYD_PUMPS_ALL
     ))
 
 
@@ -562,7 +584,7 @@ def engine_anti_ice(director, on: bool) -> bool:
     position = 1.0 if on else 0.0
     return _write_many(director, tuple(
         (f"con_eng{n}_anti_ice", f"Colimata/CON_RP_ICE_sw_eng{n}_IGV_i", position)
-        for n in (1, 2, 3, 4)
+        for n in _ENGINES
     ))
 
 
@@ -608,6 +630,7 @@ def exterior_light(director, light: str, on: bool) -> bool:
     ``storm``, ``landing``, ``taxi`` or ``turn``. Landing and taxi lights
     have separate extend and on switches, so both are set together.
     """
+    light = (light or "").strip().lower()
     position = 1.0 if on else 0.0
     simple = {
         "nav": ("con_nav_light", "Colimata/CON_RP_LIGHT_sw_acf_nav_i"),
@@ -648,7 +671,8 @@ def wipers(director, mode: int, side: str = "both") -> bool:
         return False
     if mode not in (0, 1, 2):
         return False
-    sides = {"left": ("L",), "right": ("R",), "both": ("L", "R")}.get(side)
+    sides = {"left": ("L",), "right": ("R",), "both": ("L", "R")}.get(
+        (side or "").strip().lower())
     if sides is None:
         return False
     return _write_many(director, tuple(
@@ -660,10 +684,11 @@ def wipers(director, mode: int, side: str = "both") -> bool:
 def transponder(director, mode: int | None = None, code: str | None = None) -> bool:
     """Operate the center-console transponder.
 
-    ``mode`` follows the simulator-facing enum: 1 standby, 3 on and 4 mode C
-    (other values select standby). The physical panel has separate ON/STBY
-    and ALT switches. ``code`` is a four-digit octal squawk written to the
-    four thumbwheel-position datarefs.
+    ``mode`` follows the simulator-facing enum: 0 off, 1 standby, 2 test,
+    3 on, 4 altitude and 5 ground. The physical panel has separate ON/STBY
+    and ALT switches; altitude mode selects ALT, while ground mode turns the
+    transponder on without asserting altitude reporting. ``code`` is a
+    four-digit octal squawk written to the four thumbwheel-position datarefs.
     """
     ok = True
     if mode is not None:
@@ -672,7 +697,7 @@ def transponder(director, mode: int | None = None, code: str | None = None) -> b
         except (TypeError, ValueError):
             return False
         airborne = 1.0 if mode in (2, 3, 4, 5) else 0.0
-        altitude = 1.0 if mode in (4, 5) else 0.0
+        altitude = 1.0 if mode == 4 else 0.0
         ok = _write_many(director, (
             ("con_transponder_on", "Colimata/CON_CC_TRANS_sw_on_stby_i", airborne),
             ("con_transponder_alt", "Colimata/CON_CC_TRANS_sw_alt_on_off_i", altitude),
@@ -748,7 +773,7 @@ def air_conditioning(director, on: bool) -> bool:
     valve_position = 1.0 if on else 0.0
     writes = [
         (f"con_cond_valve{n}", f"Colimata/CON_EG_BLEED_sw_cond_valve_{n}_i", valve_position)
-        for n in (1, 2, 3, 4)
+        for n in _ENGINES
     ]
     writes.extend((
         ("con_ecs_mode", "Colimata/CON_EG_CPR_sw_ecs_rot_i", 1.0 if on else 0.0),
@@ -761,7 +786,7 @@ def engine_controls(director, on: bool) -> bool:
     """Normal engine auto-ignition and digital-throttle master channels."""
     position = 1.0 if on else 0.0
     writes = []
-    for n in (1, 2, 3, 4):
+    for n in _ENGINES:
         writes.extend((
             (f"con_autoign{n}", f"Colimata/CON_RP_ENG_sw_autoign_eng_{n}_i", position),
             (f"con_thr_master{n}", f"Colimata/CON_RP_ENG_sw_thr_master_{n}_i", position),
@@ -775,7 +800,7 @@ def fire_handle(director, engine: int, pulled: bool) -> bool:
         engine = int(engine)
     except (TypeError, ValueError):
         return False
-    if engine not in (1, 2, 3, 4):
+    if engine not in _ENGINES:
         return False
     return _write_value(director, f"con_fire_handle{engine}",
                         f"Colimata/CON_RF_FIRE_handle_{engine}_i",
@@ -789,7 +814,7 @@ def fire_extinguisher(director, engine: int, shot: int, discharge: bool = True) 
         shot = int(shot)
     except (TypeError, ValueError):
         return False
-    if engine not in (1, 2, 3, 4) or shot not in (1, 2):
+    if engine not in _ENGINES or shot not in (1, 2):
         return False
     return _write_value(director, f"con_fire_shot{engine}_{shot}",
                         f"Colimata/CON_RF_FIRE_handle_{engine}_shot_{shot}_i",
@@ -803,7 +828,7 @@ def ground_service(director, service: str, loaded: bool) -> bool:
         "catering": "catering", "fueltruck": "fueltruck", "van": "van",
         "conveyors": "conveyors", "fridge": "fridge", "aircon": "aircon",
     }
-    name = services.get(service)
+    name = services.get((service or "").strip().lower())
     if name is None:
         return False
     return _write_value(director, f"con_service_{name}",

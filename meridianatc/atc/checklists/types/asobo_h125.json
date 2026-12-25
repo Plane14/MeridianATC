@@ -6,7 +6,8 @@
     "h125",
     "h130",
     "airbus h125",
-    "airbus h130"
+    "airbus h130",
+    "as50"
   ],
   "no_check": [
     "collective_position",

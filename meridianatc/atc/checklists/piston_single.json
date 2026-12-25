@@ -2,6 +2,71 @@
  "_comment": "The class flows for a single piston aeroplane. A type that differs (a retractable, a carburettor) is a file of your own: see README.md.",
  "source": "Cessna 172S Information Manual, section 4 (normal procedures) checklists; FAA Airplane Flying Handbook (FAA-H-8083-3C) chapters 2 (ground operations, the before-takeoff check), 7 (traffic patterns) and 8 (approaches and landings).",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents and equipment",
+     "response": "on board",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and fuel",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel and oil levels",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Flight controls and surfaces",
+     "response": "free and correct",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Pitot cover, chocks and tie-downs",
+     "response": "removed",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Lights and brakes",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",

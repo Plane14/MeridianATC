@@ -23,7 +23,6 @@ that are present in it.
 
 from __future__ import annotations
 
-import calendar
 import json
 import logging
 import math
@@ -31,6 +30,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
@@ -44,6 +44,12 @@ AWC_URL = "https://aviationweather.gov/api/data/metar"
 CACHE_PATH = data_dir() / "metar_cache.json"
 
 HPA_PER_INHG = 33.8638866667
+
+# Current weather for a decision: a METAR is issued at least hourly, so a
+# report older than a cycle and a half is no longer trusted by the gates.
+CURRENT_OBS_AGE_S = 75 * 60.0
+# Cached observations survive a short network outage, but not a day.
+CACHE_MAX_AGE_S = 3 * 3600.0
 
 # A station that failed to answer is left alone for this long. Without it a
 # field with no reporting station was asked on every look: one session in the
@@ -75,11 +81,18 @@ def hpa_from_inhg(inhg: float) -> float:
 
 _RE_WIND = re.compile(r"\b(\d{3}|VRB)(\d{2,3})(?:GP?(\d{2,3}))?(KT|MPS|KMH)\b")
 _RE_WIND_VAR = re.compile(r"\b\d{3}V\d{3}\b")
-_RE_VIS_SM = re.compile(r"\bM?(\d{1,2})?\s?(\d/\d)?SM\b")
+_RE_VIS_SM = re.compile(r"\b([MP]?)(\d{1,2})?\s?(\d/\d)?SM\b")
 _RE_TEMP = re.compile(r"\b(M?\d{2})/(M?\d{2})\b")
 _RE_ALTIM_IN = re.compile(r"\bA(\d{4})\b")
 _RE_ALTIM_HPA = re.compile(r"\bQ(\d{4})\b")
 _RE_CLOUD = re.compile(r"\b(FEW|SCT|BKN|OVC|VV)(\d{3})(CB|TCU)?\b")
+_RE_VV_UNKNOWN = re.compile(r"\bVV///\b")
+_RE_WS = re.compile(r"\b(?:WS|WSH)\b")
+_RE_LLWS = re.compile(r"\bLLWS\b")
+_RE_CONVECTIVE = re.compile(
+    r"(?:^|\s)[-+]?(?:VCTS|TS\w*|GR|SQ|FC)(?=\s|$)"
+    r"|\b(?:FEW|SCT|BKN|OVC|VV)\d{3}CB\b"
+)
 _RE_TIME = re.compile(r"\b(\d{2})(\d{2})(\d{2})Z\b")
 
 
@@ -94,18 +107,36 @@ def _obs_epoch(raw: str, now: float) -> float | None:
     if not m:
         return None
     day, hour, minute = (int(group) for group in m.groups())
-    parts = time.gmtime(now)
+    if not (1 <= day <= 31 and 0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    try:
+        parts = time.gmtime(now)
+    except (OverflowError, OSError, ValueError):
+        return None
     for month_back in (0, -1):
         month = parts.tm_mon + month_back
         year = parts.tm_year + (month - 1) // 12
         month = (month - 1) % 12 + 1
         try:
-            stamp = calendar.timegm((year, month, day, hour, minute, 0))
+            stamp = datetime(year, month, day, hour, minute,
+                             tzinfo=UTC).timestamp()
         except (OverflowError, ValueError):
             continue
         if stamp <= now + 3600.0:
             return stamp
     return None
+
+
+def observation_age_s(observed_utc: str, now: float | None = None) -> float | None:
+    """Age in seconds of a DDHHMMZ observation stamp, or None if unreadable."""
+    text = str(observed_utc or "").strip().upper()
+    if not re.fullmatch(r"\d{6}Z", text):
+        return None
+    now = time.time() if now is None else float(now)
+    stamp = _obs_epoch(text, now)
+    if stamp is None:
+        return None
+    return max(0.0, now - stamp)
 # A METAR present-weather group is one whitespace token: an intensity mark
 # and/or a descriptor (MI PR BC DR BL SH TS FZ), then the phenomena (DZ RA
 # SN SG IC PL GR GS UP BR FG FU VA DU SA HZ PO SQ FC SS DS). "-RASN" is
@@ -135,7 +166,13 @@ def weather_tokens(body: str) -> list[str]:
     rain, DURA as dust and rain.
     """
     m = _RE_WIND.search(body) or _RE_TIME.search(body)
-    tail = body[m.end():] if m else body
+    if m:
+        tail = body[m.end():]
+    else:
+        # No wind or time to anchor on: the first token is the station
+        # ident, never a weather group, even when it spells one.
+        parts = body.split(None, 1)
+        tail = parts[1] if len(parts) > 1 else ""
     return [token for token in tail.split() if _RE_WX.fullmatch(token)]
 
 CLOUD_WORDS = {
@@ -191,6 +228,9 @@ def parse_metar(raw: str) -> Weather:
         # "200V290": swinging between those two directions, which is a
         # variable wind however strong the mean.
         wx.variable = True
+    if _RE_WS.search(body) or _RE_LLWS.search(text):
+        # A WS/WSH group (e.g. "WS ALL RWY") or a low-level windshear remark.
+        wx.remarks = (wx.remarks + " windshear").strip()
 
     if re.search(r"\bCAVOK\b", body):
         wx.visibility_sm = 10.0
@@ -220,6 +260,9 @@ def parse_metar(raw: str) -> Weather:
         clouds.append((cover, int(height) * 100))
         if kind == "CB":
             wx.cb = True
+    if _RE_VV_UNKNOWN.search(body):
+        # Indefinite ceiling, vertical visibility not measurable.
+        clouds.append(("VV", 0))
     if re.search(r"\b(?:CLR|SKC|NCD|NSC)\b", body):
         clouds = []
     wx.clouds = sorted(clouds, key=lambda c: c[1])
@@ -229,18 +272,35 @@ def parse_metar(raw: str) -> Weather:
     return wx
 
 
+def usable_metar(raw: str) -> bool:
+    """Whether raw text carries an observation time and wind worth trusting."""
+    text = (raw or "").upper()
+    return bool(_RE_TIME.search(text) and _RE_WIND.search(text))
+
+
+def convective_weather(weather: Weather | None) -> bool:
+    """Explicit thunderstorm, hail, squall, funnel or CB evidence in a report."""
+    if weather is None:
+        return False
+    if getattr(weather, "cb", False):
+        return True
+    present = (getattr(weather, "present", "") or "").upper()
+    body = (getattr(weather, "raw", "") or "").upper().split(" RMK", 1)[0]
+    return bool(_RE_CONVECTIVE.search(f"{present} {body}"))
+
+
 def _parse_visibility(body: str) -> float | None:
     """Visibility in statute miles, from either US or metric encoding."""
     # 9999 is the metric "ten kilometres or better" marker, but only as a
     # token of its own -- inside an RVR group (R36/9999N) it says nothing
     # about how far the pilot can see.
-    if any(token == "9999" for token in body.split()):
+    if any(token in ("9999", "9999NDV") for token in body.split()):
         return 10.0
     m = _RE_VIS_SM.search(body)
-    if m and (m.group(1) or m.group(2)):
-        whole = float(m.group(1)) if m.group(1) else 0.0
-        if m.group(2):
-            num, _, den = m.group(2).partition("/")
+    if m and (m.group(2) or m.group(3)):
+        whole = float(m.group(2)) if m.group(2) else 0.0
+        if m.group(3):
+            num, _, den = m.group(3).partition("/")
             den_f = float(den)
             if den_f == 0.0:
                 return None
@@ -322,17 +382,19 @@ class WeatherProvider:
             fetched = entry.get("fetched", 0.0)
             if not isinstance(raw, str) or isinstance(fetched, bool):
                 continue
+            if not usable_metar(raw):
+                continue
             try:
                 fetched_f = float(fetched or 0.0)
             except (TypeError, ValueError, OverflowError):
                 continue
-            if now - fetched_f > 3 * 3600.0:
+            if now - fetched_f > CACHE_MAX_AGE_S:
                 continue
             obs = _obs_epoch(raw, now)
-            if obs is not None and now - obs > 3 * 3600.0:
+            if obs is None or now - obs > CACHE_MAX_AGE_S:
                 continue
             wx = parse_metar(raw)
-            self._memory[station] = (fetched_f, wx, raw)
+            self._memory[str(station).strip().upper()] = (fetched_f, wx, raw)
 
     def _save_cache(self) -> None:
         try:
@@ -344,7 +406,7 @@ class WeatherProvider:
             payload = {
                 station: {"fetched": fetched, "raw": raw}
                 for station, (fetched, _wx, raw) in items
-                if raw
+                if raw and usable_metar(raw)
             }
             tmp = self.cache_path.with_name(
                 f".{self.cache_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
@@ -381,7 +443,7 @@ class WeatherProvider:
                    if cached else float("inf"))
         fetch_age = now - cached[0] if cached else float("inf")
         if cached and not force and fetch_age < self.refresh_s \
-                and obs_age < 75 * 60:
+                and obs_age < CURRENT_OBS_AGE_S:
             return WeatherSample(cached[1], "metar", station,
                                  observed_utc=cached[1].observed_utc,
                                  age_s=obs_age)
@@ -402,14 +464,16 @@ class WeatherProvider:
         return self._known(station, now)
 
     def _known(self, station: str, now: float) -> WeatherSample:
-        """Whatever is already in hand for a station, however old."""
+        """Whatever is already in hand, while it is still recent enough."""
         with self._lock:
             cached = self._memory.get(station)
         if cached:
             served = min(cached[0], _obs_epoch(cached[2], now) or cached[0])
-            return WeatherSample(cached[1], "cache", station,
-                                 observed_utc=cached[1].observed_utc,
-                                 age_s=now - served)
+            age = now - served
+            if 0.0 <= age <= CACHE_MAX_AGE_S:
+                return WeatherSample(cached[1], "cache", station,
+                                     observed_utc=cached[1].observed_utc,
+                                     age_s=age)
         return WeatherSample(Weather(), "default", station)
 
     def _fetch_and_store(self, station: str) -> Weather | None:
@@ -439,7 +503,12 @@ class WeatherProvider:
                 with self._lock:
                     self._inflight.discard(station)
 
-        threading.Thread(target=run, name=f"metar-{station}", daemon=True).start()
+        try:
+            threading.Thread(target=run, name=f"metar-{station}",
+                             daemon=True).start()
+        except RuntimeError:
+            with self._lock:
+                self._inflight.discard(station)
 
     def _get(self, station: str):
         return requests.get(
@@ -472,23 +541,30 @@ class WeatherProvider:
         row = rows[0]
         if not isinstance(row, dict):
             return None
-        raw = row.get("rawOb") or ""
+        raw = str(row.get("rawOb") or "")
+        if not usable_metar(raw):
+            log.info("METAR for %s is missing or malformed; ignored", station)
+            return None
         wx = parse_metar(raw)
 
-        # The API carries a few fields more reliably than the raw text.
+        # The API carries a few fields more reliably than the raw text, but
+        # the raw altimeter -- either Q or A -- is authoritative when present.
+        raw_upper = raw.upper()
         try:
-            if row.get("altim") is not None and not _RE_ALTIM_IN.search(raw.upper()):
+            if (row.get("altim") is not None
+                    and not (_RE_ALTIM_IN.search(raw_upper)
+                             or _RE_ALTIM_HPA.search(raw_upper))):
                 altim = float(row["altim"])
-                if math.isfinite(altim) and 800.0 < altim < 1100.0:
+                if math.isfinite(altim) and 800.0 <= altim <= 1100.0:
                     wx.qnh_hpa = altim
                     wx.altimeter_inhg = inhg_from_hpa(wx.qnh_hpa)
             if row.get("temp") is not None:
                 temp = float(row["temp"])
-                if math.isfinite(temp):
+                if math.isfinite(temp) and -90.0 <= temp <= 60.0:
                     wx.temperature_c = temp
             if row.get("dewp") is not None:
                 dewp = float(row["dewp"])
-                if math.isfinite(dewp):
+                if math.isfinite(dewp) and -90.0 <= dewp <= 60.0:
                     wx.dewpoint_c = dewp
         except (TypeError, ValueError, OverflowError):
             pass
@@ -560,23 +636,41 @@ def weather_from_sim(state) -> Weather | None:
     """
     if state is None or not _sim_weather_published(state):
         return None
-    pressure = getattr(state, "sea_level_pressure_hpa", 0.0) or 0.0
-    if not (math.isfinite(pressure) and 800 < pressure < 1100):
+    try:
+        pressure = float(getattr(state, "sea_level_pressure_hpa", 0.0) or 0.0)
+        direction = float(getattr(state, "ambient_wind_direction", 0.0) or 0.0)
+        speed = float(getattr(state, "ambient_wind_velocity", 0.0) or 0.0)
+        temperature_raw = getattr(state, "ambient_temperature_c", None)
+        temperature = 15.0 if temperature_raw is None else float(temperature_raw)
+        humidity_raw = getattr(state, "ambient_humidity_pct", None)
+        humidity = 60.0 if humidity_raw is None else float(humidity_raw)
+        visibility_raw = getattr(state, "ambient_visibility_m", None)
+        visibility_m = None if visibility_raw is None else float(visibility_raw)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not (math.isfinite(pressure) and 800.0 <= pressure <= 1100.0):
+        return None
+    if not (math.isfinite(direction) and math.isfinite(speed)
+            and 0.0 <= speed <= 250.0):
+        return None
+    if not (math.isfinite(temperature) and -90.0 <= temperature <= 60.0):
+        return None
+    if not math.isfinite(humidity):
+        humidity = 60.0
+    humidity = max(0.0, min(100.0, humidity))
+    if visibility_m is not None and (
+            not math.isfinite(visibility_m) or visibility_m < 0.0):
         return None
 
     wx = Weather()
-    wx.wind_dir = float(getattr(state, "ambient_wind_direction", 0.0) or 0.0)
-    wx.wind_kt = float(getattr(state, "ambient_wind_velocity", 0.0) or 0.0)
+    wx.wind_dir = direction % 360.0
+    wx.wind_kt = speed
     wx.qnh_hpa = pressure
     wx.altimeter_inhg = inhg_from_hpa(pressure)
-    temperature = getattr(state, "ambient_temperature_c", None)
-    humidity = getattr(state, "ambient_humidity_pct", None)
-    wx.temperature_c = 15.0 if temperature is None else float(temperature)
-    wx.dewpoint_c = wx.temperature_c - max(
-        0.0, (100.0 - (60.0 if humidity is None else float(humidity))) / 5.0
-    )
-    visibility_m = getattr(state, "ambient_visibility_m", None)
-    wx.visibility_sm = 10.0 if visibility_m is None else max(0.0, min(10.0, float(visibility_m) / 1609.34))
+    wx.temperature_c = temperature
+    wx.dewpoint_c = wx.temperature_c - max(0.0, (100.0 - humidity) / 5.0)
+    wx.visibility_sm = 10.0 if visibility_m is None else max(
+        0.0, min(10.0, visibility_m / 1609.34))
     wx.raw = ""
     return wx
 
@@ -592,17 +686,20 @@ NEAR_FIELD_AGL_FT = 2500.0
 SURFACE_WIND_AGL_FT = 500.0
 
 
+def _above_airport_ft(state, airport) -> float:
+    """Height above the field, preferring the simulator's AGL report."""
+    raw_agl = getattr(state, "altitude_agl_ft", None)
+    if raw_agl is not None:
+        return float(raw_agl)
+    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+    return max(0.0, float(state.altitude_ft or 0.0) - elevation)
+
+
 def at_the_surface(state, airport) -> bool:
     """On the ground, or low enough that the wind here is the windsock's."""
     if not near_the_field(state, airport):
         return False
-    if state.on_ground:
-        return True
-    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    raw_agl = getattr(state, "altitude_agl_ft", None)
-    above = (float(raw_agl) if raw_agl is not None
-             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
-    return above <= SURFACE_WIND_AGL_FT
+    return bool(state.on_ground) or _above_airport_ft(state, airport) <= SURFACE_WIND_AGL_FT
 
 
 # The circuit: where a field with no report of its own takes the
@@ -618,13 +715,7 @@ def in_the_circuit(state, airport) -> bool:
         return False
     if state.distance_to(airport.lat, airport.lon) > CIRCUIT_NM:
         return False
-    if state.on_ground:
-        return True
-    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    raw_agl = getattr(state, "altitude_agl_ft", None)
-    above = (float(raw_agl) if raw_agl is not None
-             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
-    return above <= CIRCUIT_AGL_FT
+    return bool(state.on_ground) or _above_airport_ft(state, airport) <= CIRCUIT_AGL_FT
 
 
 def near_the_field(state, airport) -> bool:
@@ -633,13 +724,7 @@ def near_the_field(state, airport) -> bool:
         return False
     if state.distance_to(airport.lat, airport.lon) > NEAR_FIELD_NM:
         return False
-    if state.on_ground:
-        return True
-    elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
-    raw_agl = getattr(state, "altitude_agl_ft", None)
-    above = (float(raw_agl) if raw_agl is not None
-             else max(0.0, float(state.altitude_ft or 0.0) - elevation))
-    return above <= NEAR_FIELD_AGL_FT
+    return bool(state.on_ground) or _above_airport_ft(state, airport) <= NEAR_FIELD_AGL_FT
 
 
 def merge_weather(sim: Weather | None, real: WeatherSample,
@@ -694,7 +779,8 @@ def merge_weather(sim: Weather | None, real: WeatherSample,
                                 "sim" if use_sim_wind else observed),
         observed_utc=observed_utc,
     )
-    return WeatherSample(merged, "sim", real.station, observed_utc)
+    return WeatherSample(merged, "sim", real.station, observed_utc,
+                         age_s=real.age_s)
 
 
 def flight_category(wx: Weather) -> str:

@@ -106,4 +106,6 @@ def test_panel_and_efb_api_contracts_match_server():
     assert "/api/frequencies?ident=" in efb_js
     assert "data.stations" in efb_js
     assert "standby: true, radio: 1" in efb_js
-    assert "window.EFB_API.registerApp" in efb_js
+    assert "window.EFB_API.use(" in efb_js
+    assert "EFB_API.registerApp" not in efb_js
+    assert "coui://html_ui/icons/toolbar/ICON_TOOLBAR_MERIDIANATC.svg" in efb_js

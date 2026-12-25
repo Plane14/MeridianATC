@@ -943,8 +943,8 @@ class PhasesGroundMixin:
                 self._emit("warning", "Engine out during taxi-in; restarting",
                            "autonomous.taxi_in.engine_restart")
                 self._start_engines(state)
-        else:
-            self._taxi_engine_restart_at = 0.0
+            return
+        self._taxi_engine_restart_at = None
         if self.session.phase == Phase.LANDED and not getattr(
                 self, "_arrival_taxi_reset", False):
             # A path left from the departure is not a taxi-in route. Clear
@@ -994,7 +994,7 @@ class PhasesGroundMixin:
         if sub == "taxi":
             # The after-landing flow a pilot runs on the taxi: flaps
             # back up once the rollout is done with them.
-            if state.flaps_index:
+            if self._flaps_out(state):
                 self._set_flaps(state, 0.0)
             self._taxi_along_path(state, outbound=False)
         elif sub == "park":

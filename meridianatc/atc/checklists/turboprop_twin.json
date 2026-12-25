@@ -2,6 +2,71 @@
  "_comment": "The class flows for a twin turboprop, worded for a King Air; an ATR flies its own SOP, which a type file can hold. The items in English, as the operators' checklists are.",
  "source": "Beechcraft King Air 350 POH and ATR 72-600 FCOM, normal checklists; FAA Airplane Flying Handbook (FAA-H-8083-3C) chapters 12 and 14.",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents and equipment",
+     "response": "on board",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and fuel",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel and oil levels",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Propellers and intakes",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Flight controls and surfaces",
+     "response": "free and correct",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Pitot covers, chocks and tie-downs",
+     "response": "removed",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -1012,21 +1077,11 @@
     {
      "challenge": {
       "en": "Aircraft control",
-      "fr": "Contrôle de l'appareil"
+      "fr": "Contrôle de l’appareil"
      },
      "response": {
       "en": "maintain",
       "fr": "maintenir"
-     }
-    },
-    {
-     "challenge": {
-      "en": "Power",
-      "fr": "Puissance"
-     },
-     "response": {
-      "en": "mixture, propellers, throttles forward",
-      "fr": "mélange, hélices, manettes en avant"
      }
     },
     {
@@ -1037,6 +1092,26 @@
      "response": {
       "en": "identify and verify",
       "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine controls",
+      "fr": "Commandes moteur en panne"
+     },
+     "response": {
+      "en": "condition lever cut off, propeller feather, power lever idle",
+      "fr": "manette de condition étouffoir, hélice en drapeau, manette de puissance ralenti"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Operating engine",
+      "fr": "Moteur en fonctionnement"
+     },
+     "response": {
+      "en": "condition lever high idle, propeller forward, power as required",
+      "fr": "manette de condition plein ralenti, hélice en avant, puissance selon besoin"
      }
     },
     {
@@ -1070,21 +1145,11 @@
     {
      "challenge": {
       "en": "Aircraft control",
-      "fr": "Contrôle de l'appareil"
+      "fr": "Contrôle de l’appareil"
      },
      "response": {
       "en": "maintain",
       "fr": "maintenir"
-     }
-    },
-    {
-     "challenge": {
-      "en": "Power",
-      "fr": "Puissance"
-     },
-     "response": {
-      "en": "mixture, propellers, throttles forward",
-      "fr": "mélange, hélices, manettes en avant"
      }
     },
     {
@@ -1095,6 +1160,26 @@
      "response": {
       "en": "identify and verify",
       "fr": "identifier et vérifier"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Failed engine controls",
+      "fr": "Commandes moteur en panne"
+     },
+     "response": {
+      "en": "condition lever cut off, propeller feather, power lever idle",
+      "fr": "manette de condition étouffoir, hélice en drapeau, manette de puissance ralenti"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Operating engine",
+      "fr": "Moteur en fonctionnement"
+     },
+     "response": {
+      "en": "condition lever high idle, propeller forward, power as required",
+      "fr": "manette de condition plein ralenti, hélice en avant, puissance selon besoin"
      }
     },
     {
@@ -1127,23 +1212,27 @@
    "items": [
     {
      "challenge": {
-      "en": "Affected thrust lever",
-      "fr": "Manette du moteur affecté"
+      "en": "Affected power lever",
+      "fr": "Manette de puissance affectée"
      },
      "response": {
-      "en": "idle, then cut off",
-      "fr": "ralenti, puis coupée"
+      "en": "idle",
+      "fr": "ralenti"
      }
     },
     {
      "challenge": {
-      "en": "Affected engine fuel",
-      "fr": "Carburant moteur affecté"
+      "en": "Affected condition lever",
+      "fr": "Manette de condition affectée"
      },
      "response": {
       "en": "cut off",
-      "fr": "coupé"
-     }
+      "fr": "étouffoir"
+     },
+     "accept": [
+      "off",
+      "check"
+     ]
     },
     {
      "challenge": {
@@ -1233,12 +1322,12 @@
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Fuel balance",
+      "fr": "Équilibrage carburant"
      },
      "response": {
-      "en": "fullest tank",
-      "fr": "réservoir le plus plein"
+      "en": "crossfeed as required",
+      "fr": "transfert si nécessaire"
      }
     },
     {
@@ -1248,7 +1337,7 @@
      },
      "response": {
       "en": "reduce for endurance",
-      "fr": "réduire pour l'autonomie"
+      "fr": "réduire pour l’autonomie"
      }
     },
     {

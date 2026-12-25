@@ -15,10 +15,6 @@ from test_xplane import DATAREFS, EXTRA, FakeXPlane, eventually
 from meridianatc.atc.ap import FlightDirector
 from meridianatc.atc.autonomous.shared_helpers import SharedHelpersMixin
 from meridianatc.sim.state import AircraftState
-from meridianatc.sim.xplane import (
-    XPlaneSource,
-    acf_design_values,
-)
 from meridianatc.sim.xpcontrols import (
     BRAKES,
     DIRECT_HEADING,
@@ -26,6 +22,10 @@ from meridianatc.sim.xpcontrols import (
     OVR,
     READS,
     XPlaneControls,
+)
+from meridianatc.sim.xplane import (
+    XPlaneSource,
+    acf_design_values,
 )
 
 
@@ -364,3 +364,90 @@ def test_xplane_aircraft_change_resets_artstab_policy(xp_link):
     eventually(lambda: (OVR + "override_artstab", 1)
                in peer.writes[mark:])
     assert "override_artstab" in controls._latched_overrides
+
+
+# -- 6. director adapter caching and axis/flap scaling ---------------------
+
+def test_director_caches_adapter_state_and_switches_on_model_change():
+    from types import SimpleNamespace
+
+    from meridianatc.sim.adapters import BoeingAdapter
+
+    commands = []
+
+    class Sim:
+        connected = True
+        _model = "zibo_738"
+        _state = SimpleNamespace(autopilot=None)
+
+        def _command(self, name):
+            commands.append(name)
+            return True
+
+    sim = Sim()
+    director = FlightDirector(sim)
+    adapter = director._adapter
+    assert isinstance(adapter, BoeingAdapter)
+    assert director._adapter is adapter
+
+    # The Zibo AP is toggle-driven with no state feedback: the debounce
+    # must survive across calls through the director, not reset each time.
+    assert director.autopilot(True) is True
+    assert director.autopilot(True) is True
+    assert commands == ["laminar/B738/autopilot/cmd_a_press"]
+
+    # A leg reset forgets the debounce and the same cached adapter is used.
+    director.reset()
+    assert director._adapter is adapter
+    assert adapter._last_ap is None
+    assert director.autopilot(True) is True
+    assert commands.count("laminar/B738/autopilot/cmd_a_press") == 2
+
+    sim._model = "fenix"
+    switched = director._adapter
+    assert switched is not adapter
+
+
+def test_director_flap_detent_snapping_and_axis_limits():
+    sent = []
+
+    class Sim:
+        connected = True
+        _values = {"flap_detents": 5}
+
+        def _send(self, name, value=0):
+            sent.append((name, value))
+            return True
+
+    sim = Sim()
+    director = FlightDirector(sim)
+    assert director.flaps(0.5)
+    assert sent[-1] == (b"FLAPS_SET", 8192)
+    assert director.flaps(0.6)       # 2.4 -> snaps to detent 2 (0.5)
+    assert sent[-1] == (b"FLAPS_SET", 8192)
+    assert director.flaps(0.7)       # 2.8 -> snaps to detent 3 (0.75)
+    assert sent[-1] == (b"FLAPS_SET", 12287)
+
+    # Corrupt detent metadata falls back to the clamped fraction.
+    sim._values = {"flap_detents": "not-a-number"}
+    assert director.flaps(0.25)
+    assert sent[-1] == (b"FLAPS_SET", 4096)
+    sim._values = {"flap_detents": float("inf")}
+    assert director.flaps(0.25)
+    assert sent[-1] == (b"FLAPS_SET", 4096)
+
+    sent.clear()
+    assert director.elevator(1.0, immediate=True)
+    assert sent[-1] == (b"ELEVATOR_SET", 16384)
+    assert director.elevator(-2.0, immediate=True)
+    assert sent[-1] == (b"ELEVATOR_SET", -16383)
+
+    # X-Plane's acf_flap_detents counts the stops above zero: the Baron's
+    # 2 means the three positions 0/approach/full, not two positions.
+    from types import SimpleNamespace
+    sim.capabilities = SimpleNamespace(name="X-Plane 12",
+                                       xplane_traffic=True)
+    sim._values = {"flap_detents": 2}
+    sent.clear()
+    assert director.flaps(0.5)
+    assert sent[-1] == (b"FLAPS_SET", 8192)

@@ -123,9 +123,7 @@ class FuelMixin:
         if self._is_helicopter_state(state, code):
             if code in _PISTON_HELI_TYPES:
                 return False
-            if code in _TURBINE_HELI_TYPES:
-                return True
-            return False
+            return code in _TURBINE_HELI_TYPES
         name = getattr(self, "_aircraft_class", "")
         if not name:
             name = ac.classify(code).name

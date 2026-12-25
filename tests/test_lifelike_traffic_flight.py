@@ -14,7 +14,14 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc.flying import Command, ias_to_tas, step as fly_step
+from meridianatc.atc.flying import Command, ias_to_tas
+from meridianatc.atc.flying import step as fly_step
+from meridianatc.atc.ground import (
+    PATH_PARKING,
+    PATH_RUNWAY,
+    PATH_TAXI,
+    GroundLayout,
+)
 from meridianatc.atc.perftable import traffic_performance
 from meridianatc.atc.traffic import TrafficInjector
 from meridianatc.atc.traffic._shared import (
@@ -22,15 +29,8 @@ from meridianatc.atc.traffic._shared import (
     approach_speed,
     tas_to_ias,
 )
-from meridianatc.atc.traffic.attitude import step as attitude_step
 from meridianatc.atc.traffic.tower_watch import TowerWatchMixin
-from meridianatc.atc.ground import (
-    PATH_PARKING,
-    PATH_RUNWAY,
-    PATH_TAXI,
-    GroundLayout,
-)
-from meridianatc.navdata.build import project, haversine_nm
+from meridianatc.navdata.build import haversine_nm, project
 from meridianatc.navdata.db import Runway
 
 
@@ -61,7 +61,7 @@ def _flight(type_code="B738", arriving=False, written="TST1"):
     aircraft.wake = ""
     aircraft.for_language.return_value = SimpleNamespace(
         spoken_short="Test one", spoken_full="Test one", kept_short=False)
-    flight = Flight(
+    return Flight(
         written=written,
         type_code=type_code,
         aircraft=aircraft,
@@ -70,7 +70,6 @@ def _flight(type_code="B738", arriving=False, written="TST1"):
         arriving=arriving,
         performance=traffic_performance(type_code),
     )
-    return flight
 
 
 # ---------------------------------------------------------------- finding 1

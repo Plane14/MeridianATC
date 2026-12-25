@@ -65,10 +65,7 @@ def send_collective(send, position_pct: float, *, xplane: bool = False) -> bool:
     else:
         if send(COLLECTIVE_AXIS, raw):
             return True
-    for name in COLLECTIVE_NAMED:
-        if send(name, raw):
-            return True
-    return False
+    return any(send(name, raw) for name in COLLECTIVE_NAMED)
 
 
 class RotorcraftAdapter(AircraftAdapter):
@@ -85,11 +82,11 @@ class RotorcraftAdapter(AircraftAdapter):
 
     def thrust_vector(self, ratio: float) -> bool | None:
         ratio = max(0.0, min(1.0, float(ratio)))
-        if self.director.write("THRUST VECTOR RATIO", ratio):
+        if self._write("THRUST VECTOR RATIO", ratio):
             return True
-        if self.director.send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0))):
+        if self._send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0))):
             return True
-        return self.director.send(b"NACELLE_TILT_SET", int(round(ratio * 100.0)))
+        return self._send(b"NACELLE_TILT_SET", int(round(ratio * 100.0)))
 
 
 __all__ = [

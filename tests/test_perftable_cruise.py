@@ -22,6 +22,17 @@ def test_concorde_and_2707_file_supersonic_levels():
     assert sst.cruise_ft > conc.cruise_ft
 
 
+def test_alias_rows_share_one_dataset_and_canonical_lookup():
+    from meridianatc.atc import perftable
+    table = perftable.TABLE
+    assert table["PA28"] == table["P28A"]
+    assert table["BE58"] == table["B58"]
+    assert table["B273"] == table["B2707"]
+    assert perftable.type_perf("B58") == perftable.type_perf("BE58")
+    assert perftable.traffic_performance("G2CA").approach_kt == \
+        perftable.traffic_performance("CBRI").approach_kt
+
+
 def test_traffic_performance_carries_the_typical_level():
     from meridianatc.atc.perftable import traffic_performance
     assert traffic_performance("CONC").cruise_ft == 51000.0

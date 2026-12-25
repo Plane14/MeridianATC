@@ -14,7 +14,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc import adaptation
 from meridianatc.atc import autonomous_heli as hm
 from meridianatc.atc import powerplant
 from meridianatc.atc.adaptation import Adaptation, AdaptivePid
@@ -26,7 +25,6 @@ from meridianatc.atc.autonomous_heli import (
     AXIS_MAX,
     COLLECTIVE_SET,
     CYCLIC_LONG_SET,
-    CYCLIC_MAX,
     ENGINE_STOP,
     HELI_THROTTLE_SET,
     PEDAL_SET,

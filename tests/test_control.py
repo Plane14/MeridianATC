@@ -211,3 +211,16 @@ def test_handling_profile_ignores_unknown_and_missing(monkeypatch):
     assert autofly.handling("A320", "a320 test", base) is base
     # A profile for another aeroplane leaves the bundle alone too.
     assert autofly.handling("C172", "cessna", base) is base
+
+
+def test_non_finite_effort_and_terms_do_not_poison_the_loop():
+    pid = Pid(PidTerms(kp=0.5, ki=0.2, low=-10.0, high=10.0), clock=Clock())
+    first = pid.update(1.0, dt=0.25)
+    state = (pid._i, pid._prev_error, pid._prev_t, pid._out)
+    for effort in (math.nan, math.inf, -math.inf, None, True, "1"):
+        assert pid.update(2.0, dt=0.25, effort=effort) == first
+        assert (pid._i, pid._prev_error, pid._prev_t, pid._out) == state
+
+    bad = Pid(PidTerms(kp=math.nan), clock=Clock())
+    assert bad.update(1.0, dt=0.25) == 0.0
+    assert bad.output is None

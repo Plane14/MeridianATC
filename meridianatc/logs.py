@@ -62,7 +62,7 @@ from pathlib import Path
 from typing import Any
 
 from .paths import log_dir, resolve
-from .security.redact import redact
+from .security.redact import is_credential_key, redact
 
 #: Identifies one run of the program. Stamped on every record so a log file
 #: holding several sessions can be split back into them.
@@ -90,9 +90,6 @@ _SECRET = re.compile(
     r"\s*[:=]?\s*['\"]?([A-Za-z0-9._\-+/=]{6,})"
 )
 _KEY_SHAPED = re.compile(r"\b(sk-[A-Za-z0-9._\-]{8,}|gsk-[A-Za-z0-9._\-]{8,}|xoxb-[A-Za-z0-9._\-]{8,})\b")
-_CREDENTIAL_NAME = re.compile(
-    r"api[_-]?key|(?:access|refresh|id)[_-]?token|token|password|secret|"
-    r"client[_-]?secret|authorization", re.IGNORECASE)
 
 
 def scrub(text: str) -> str:
@@ -172,7 +169,7 @@ def _plain(value: Any) -> Any:
     if isinstance(value, (str, int, float, bool)) or value is None:
         return scrub(value) if isinstance(value, str) else value
     if isinstance(value, dict):
-        return {str(k): "<redacted>" if _CREDENTIAL_NAME.fullmatch(str(k)) else _plain(v)
+        return {str(k): "<redacted>" if is_credential_key(k) else _plain(v)
                 for k, v in value.items()}
     if isinstance(value, (list, tuple, set)):
         return [_plain(v) for v in value]
@@ -248,7 +245,24 @@ class RadioLog:
 
     path: Path | None = None
     enabled: bool = True
+    max_bytes: int = 0
+    backups: int = 0
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    def _rotate_if_needed(self, incoming: int) -> None:
+        if (self.path is None or self.max_bytes <= 0 or self.backups <= 0):
+            return
+        try:
+            if self.path.stat().st_size + incoming <= self.max_bytes:
+                return
+            for index in range(self.backups - 1, 0, -1):
+                older = self.path.with_name(f"{self.path.name}.{index + 1}")
+                newer = self.path.with_name(f"{self.path.name}.{index}")
+                if newer.exists():
+                    os.replace(newer, older)
+            os.replace(self.path, self.path.with_name(f"{self.path.name}.1"))
+        except OSError:
+            log.debug("could not rotate %s", self.path, exc_info=True)
 
     def write(self, kind: str, **fields: Any) -> None:
         """Record one line of the transcript.
@@ -260,16 +274,18 @@ class RadioLog:
         if not self.enabled or self.path is None:
             return
         entry = {
+            **_plain(fields),
             "at": round(time.time(), 3),
             "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
             "session": SESSION_ID,
             "kind": kind,
-            **_plain(fields),
         }
         line = json.dumps(entry, ensure_ascii=False, default=str)
         try:
-            with self._lock, open(self.path, "a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+            with self._lock:
+                self._rotate_if_needed(len(line.encode("utf-8")) + 1)
+                with open(self.path, "a", encoding="utf-8") as handle:
+                    handle.write(line + "\n")
         except OSError:
             # A transcript that cannot be written is not worth stopping a
             # flight for. It is noted once, by the handler that can still work.
@@ -443,8 +459,11 @@ def configure(config=None, *, force: bool = False) -> Path:
             handler.close()
     root.setLevel(min(level, console_level))
 
-    max_bytes = int(getattr(settings, "max_bytes", 4_000_000) or 4_000_000)
-    backups = int(getattr(settings, "backups", 5) or 5)
+    raw_max_bytes = getattr(settings, "max_bytes", 4_000_000)
+    max_bytes = (4_000_000 if raw_max_bytes is None
+                 else max(0, int(raw_max_bytes)))
+    raw_backups = getattr(settings, "backups", 5)
+    backups = 5 if raw_backups is None else max(0, int(raw_backups))
 
     plain = logging.handlers.RotatingFileHandler(
         folder / "meridianatc.log", maxBytes=max_bytes,
@@ -475,14 +494,19 @@ def configure(config=None, *, force: bool = False) -> Path:
     root.addHandler(console)
 
     RING.setLevel(level)
-    RING.addFilter(_SESSION_FILTER)
+    if _SESSION_FILTER not in RING.filters:
+        RING.addFilter(_SESSION_FILTER)
     root.addHandler(RING)
 
     RADIO.path = folder / "radio.jsonl"
     RADIO.enabled = bool(getattr(settings, "radio", True))
+    RADIO.max_bytes = max_bytes
+    RADIO.backups = backups
 
     CREW.path = folder / "crew.jsonl"
     CREW.enabled = bool(getattr(settings, "crew", True))
+    CREW.max_bytes = max_bytes
+    CREW.backups = backups
 
     # The apron's own loggers: every door and every model swap at INFO is
     # the record somebody debugging a turnaround wants and nobody else

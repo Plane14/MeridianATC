@@ -38,6 +38,7 @@ from .aircraft_class import (
     POWERED_LIFT,
     TURBOPROP_SINGLE,
     TURBOPROP_TWIN,
+    canonical_type,
 )
 
 
@@ -114,17 +115,16 @@ TABLE: dict[str, Speeds] = {
     # The X-Plane 12 native fleet, from its own manuals (x-plane.com/support/
     # manuals/). The jets' speeds are by weight; where the manual prints an
     # example set at a stated weight the entry is unverified, as the 738's.
-    # The ICAO type designator is B58, not BE58: keyed wrong the lookup
-    # missed entirely and the class fallback rotated the Baron at 140
-    # knots -- the 08:45 roll that held the centreline beautifully to
-    # 89 and never rotated, because it never could.
+    # ICAO Doc 8643 / FAA JO 7360.1 assign BE58 to the Baron 58; B58 is a
+    # connector/model spelling kept as an alias so either key finds the row.
     "B58": Speeds(
         vr=85, vapp=95,
         source="X-Plane 12 Beechcraft Baron 58 manual: rotate at 85 KIAS; "
                "normal approach ~95 KIAS, Vso 74"),
     "BE58": Speeds(
         vr=85, vapp=95,
-        source="Alias of B58 for connectors that report the long form"),
+        source="X-Plane 12 Beechcraft Baron 58 manual (ICAO designator BE58): "
+               "rotate at 85 KIAS; normal approach ~95 KIAS, Vso 74"),
     "PA18": Speeds(
         vr=40, vapp=50,
         source="X-Plane 12 Piper PA-18 Super Cub manual: rotate at 40 KIAS; "
@@ -282,7 +282,7 @@ CLASS_FIGURES: dict[str, Speeds] = {
 
 def table_speeds(type_code: str, aircraft_class: str = AIRLINER) -> Speeds:
     """The table's entry, or the class's figure."""
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     if code in TABLE:
         return TABLE[code]
     return CLASS_FIGURES.get(aircraft_class, CLASS_FIGURES[AIRLINER])
@@ -344,7 +344,7 @@ TRAFFIC_VR: dict[str, float] = {
 def rotate_kt(type_code: str) -> float | None:
     """The traffic's rotation speed, or None for a type the table does
     not have."""
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     if code in TRAFFIC_VR:
         return TRAFFIC_VR[code]
     entry = TABLE.get(code)

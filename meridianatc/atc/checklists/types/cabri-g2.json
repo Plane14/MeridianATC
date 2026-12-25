@@ -27,7 +27,7 @@
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
         { "challenge": "Mixture", "response": "idle cutoff", "accept": ["off", "set"], "check": { "var": "mixture_pct", "op": "max", "value": 5 } },
-        { "challenge": "Rotor brake", "response": "apply below 180 RPM", "accept": ["on", "check"] },
+        { "challenge": "Rotor brake", "response": "apply below 180 RPM", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Master switch", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]
     }

@@ -66,33 +66,38 @@ class SimLinkMixin:
             return False
 
         io_lock = getattr(self, "_source_io_lock", None)
-        if io_lock is not None:
-            with io_lock:
+        io_guard = io_lock if io_lock is not None else contextlib.nullcontext()
+        auto = getattr(self, "autonomous_flight", None)
+        control_lock = (getattr(auto, "_control_lock", None)
+                        if auto is not None else None)
+        control_guard = (control_lock
+                         if hasattr(control_lock, "__enter__")
+                         else contextlib.nullcontext())
+
+        def swap_source() -> None:
+            # The FO's source, the engine's source and the close of the old
+            # link move together under the control lock, so a control tick
+            # cannot write through a source that is being closed. Lock order
+            # is control -> source IO, the same as _drop_simulator_to_manual.
+            with control_guard, io_guard:
                 previous = self.source
                 self.source = sim
                 self._sim_source = sim
                 self._sim_was_connected = True
+                if auto is not None and hasattr(auto, "sim"):
+                    auto.sim = sim
                 if previous is not sim:
                     try:
                         previous.close()
                     except Exception:
                         log.debug("could not close the previous state source",
                                   exc_info=True)
-        else:
-            previous = self.source
-            self.source = sim
-            self._sim_source = sim
-            self._sim_was_connected = True
-            if previous is not sim:
-                try:
-                    previous.close()
-                except Exception:
-                    log.debug("could not close the previous state source",
-                              exc_info=True)
-        # Read once before anything is told the sim is here, so the first
-        # thing that asks gets the aeroplane's real position rather than the
-        # placeholder the manual source was holding.
-        self._publish_state(state)
+                # Read once before anything is told the sim is here, and
+                # publish while the IO lock still orders this snapshot ahead
+                # of any older telemetry read.
+                self._publish_state(state)
+
+        swap_source()
         if not capabilities(self.state.source).lvars:
             self._detach_simulator_integrations()
             self.emit("info", "X-Plane connected. Airport data uses apt.dat/CIFP; "
@@ -100,17 +105,10 @@ class SimLinkMixin:
                       key="log.xplane_limits")
 
         # Update autonomous flight with the new sim source
-        if self.autonomous_flight and hasattr(self.autonomous_flight, 'sim'):
-            # Do not let a control tick finish a write through the source
-            # being replaced. The FO's own lock makes the handoff atomic.
-            control_lock = getattr(self.autonomous_flight, "_control_lock", None)
-            if hasattr(control_lock, "__enter__"):
-                with control_lock:
-                    self.autonomous_flight.sim = sim
-            else:
-                self.autonomous_flight.sim = sim
-            if self.config.immersion.autonomous_flight and not autofly_limit(self.state):
-                self.autonomous_flight.enable()
+        if (auto is not None and hasattr(auto, "sim")
+                and self.config.immersion.autonomous_flight
+                and not autofly_limit(self.state)):
+            auto.enable()
 
         simulator = capabilities(self.state.source).name
         self.emit("info", f"Connected to {simulator}.",
@@ -248,32 +246,24 @@ class SimLinkMixin:
         """Close ``link``, switch FO and engine back to a manual source."""
         auto = getattr(self, "autonomous_flight", None)
         control_lock = getattr(auto, "_control_lock", None) if auto is not None else None
+        control_guard = (control_lock
+                         if hasattr(control_lock, "__enter__")
+                         else contextlib.nullcontext())
+        io_lock = getattr(self, "_source_io_lock", None)
+        io_guard = io_lock if io_lock is not None else contextlib.nullcontext()
         manual = ManualSource(held)
 
         def _swap():
-            io_lock = getattr(self, "_source_io_lock", None)
-            if io_lock is not None:
-                with io_lock:
-                    try:
-                        link.close()
-                    except Exception:
-                        log.debug("could not close the simulator source", exc_info=True)
-                    self.source = manual
-                    self._sim_source = None
-            else:
-                try:
-                    link.close()
-                except Exception:
-                    log.debug("could not close the simulator source", exc_info=True)
-                self.source = manual
-                self._sim_source = None
+            try:
+                link.close()
+            except Exception:
+                log.debug("could not close the simulator source", exc_info=True)
+            self.source = manual
+            self._sim_source = None
             if auto is not None:
                 auto.sim = manual
 
-        if control_lock is not None:
-            with control_lock:
-                _swap()
-        else:
+        with control_guard, io_guard:
             _swap()
         self.refresh_state()
 

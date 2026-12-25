@@ -3,18 +3,27 @@
   "use strict";
 
   async function getJson(path) {
-    const response = await fetch(path, { cache: "no-store" });
-    if (!response.ok) return null;
-    return response.json();
+    try {
+      const response = await fetch(path, { cache: "no-store" });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (_error) {
+      return null;
+    }
   }
 
   async function postJson(path, body) {
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body || {}),
-    });
-    return response.json();
+    try {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body || {}),
+      });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch (_error) {
+      return null;
+    }
   }
 
   function wsUrl(path) {

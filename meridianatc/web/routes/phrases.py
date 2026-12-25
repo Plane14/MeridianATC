@@ -66,7 +66,7 @@ def register(app: FastAPI, engine=None) -> None:
     """Expose GET /api/phrases on both main and setup apps."""
 
     @app.get("/api/phrases")
-    async def phrases() -> dict:
+    def phrases() -> dict:
         session = getattr(engine, "session", None) if engine is not None else None
         phase = getattr(getattr(session, "phase", None), "value", None) or "preflight"
         if session is not None and hasattr(session, "ifr"):

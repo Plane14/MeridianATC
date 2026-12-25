@@ -18,6 +18,7 @@ from ._shared import (
     station_key,
     status_log,
     time,
+    traffic_lock,
 )
 
 
@@ -425,7 +426,8 @@ class DebugToolsMixin:
         if previous is None or station_key(previous) != station_key(station):
             # A new frequency is a new conversation. Whatever was queued was
             # said on the old one and nobody here would have heard it.
-            self._traffic_queue.clear()
+            with traffic_lock(self):
+                self._traffic_queue.clear()
         return station
 
     def _resolve_com2(self, state) -> Station | None:

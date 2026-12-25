@@ -8,17 +8,16 @@ from unittest.mock import Mock
 
 import pytest
 
+from meridianatc.atc import vspeeds
 from meridianatc.atc.autonomous import (
     AutonomousFlight,
     AutonomousPhase,
     AutonomousState,
 )
-from meridianatc.atc import vspeeds
 from meridianatc.atc.control import Pid, PidTerms
 from meridianatc.atc.crew import CrewDirector
 from meridianatc.atc.crew.callouts import _crew_runway
 from meridianatc.atc.session import Phase
-
 
 # -- 1. distinct same-severity emergencies ---------------------------------
 
@@ -185,6 +184,28 @@ def _go_around_state(altitude_ft=3000.0):
         ground_speed_kt=120.0, vertical_speed_fpm=0.0,
         pitch_deg=5.0, gear_down=False, flaps_index=0,
         autopilot=False, has_position=False)
+
+
+def test_the_own_nav_trace_is_information_not_a_warning(caplog):
+    import logging
+
+    fo = AutonomousFlight.__new__(AutonomousFlight)
+    fo.state = AutonomousState()
+    fix = SimpleNamespace(ident="FIX", lat=1.0, lon=2.0)
+    progress = SimpleNamespace(leg=1, to_fix=fix, to_next_nm=5.0)
+    fo.brain = SimpleNamespace(route=SimpleNamespace(
+        progress=lambda *a, **k: progress))
+    fo.session = SimpleNamespace(destination=None, route_direct_index=-1)
+    fo._magnetic = lambda want, state: want
+    state = SimpleNamespace(
+        has_position=True, latitude=0.0, longitude=0.0,
+        ground_speed_kt=120.0,
+        bearing_to=lambda lat, lon: 90.0)
+    with caplog.at_level(logging.INFO):
+        assert fo._own_nav_heading(state) == 90.0
+    own_nav = [r for r in caplog.records if "own-nav:" in r.getMessage()]
+    assert own_nav
+    assert all(r.levelno == logging.INFO for r in own_nav)
 
 
 def test_a_vfr_go_around_from_above_pattern_height_never_descends():

@@ -36,7 +36,7 @@ def test_checklist_derived_reads_and_unknown_values(link):
                         xplane.EXTRA["squawk"]: 2000, xplane.EXTRA["xp_transponder"]: 3,
                         xplane.DATAREFS["fuel_selector"][0]: 4})
     assert source.connect()
-    eventually(lambda: source.read_now("flaps_index") == 1)
+    eventually(lambda: source.read_now("flaps_index") == 2)
     eventually(lambda: source.read_now("transponder_code") == "2000")
     assert source.read_now("transponder_state") == 4
     # X-Plane's "4" is all; the state carries the SimConnect enum ("1").

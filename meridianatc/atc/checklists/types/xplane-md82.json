@@ -78,7 +78,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_generator_on",
+            "var": "generator_on",
             "op": "eq",
             "value": true
           }
@@ -744,7 +744,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_generator_on",
+            "var": "generator_on",
             "op": "eq",
             "value": false
           }

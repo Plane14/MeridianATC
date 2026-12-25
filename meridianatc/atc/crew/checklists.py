@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from ._shared import *
-from .callouts import _crew_runway
 from ._shared import (
     _airline_code,
     _airline_from,
@@ -15,6 +14,7 @@ from ._shared import (
     _say,
     _service,
 )
+from .callouts import _crew_runway
 
 
 class ChecklistsMixin:

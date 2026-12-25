@@ -2,6 +2,71 @@
  "_comment": "The class flows for a single turboprop (TBM, PC-12, Caravan, Kodiak). The lever names differ by type; a type file says which.",
  "source": "Daher TBM 930 Pilot's Information Manual and Pilatus PC-12 POH, normal procedures; FAA Airplane Flying Handbook (FAA-H-8083-3C) chapter 14 (transition to turbopropeller-powered airplanes).",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents and equipment",
+     "response": "on board",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and fuel",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel and oil levels",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Propeller and intake",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Flight controls and surfaces",
+     "response": "free and correct",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Pitot covers, chocks and tie-downs",
+     "response": "removed",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -1271,32 +1336,36 @@
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
+      "en": "Condition lever",
+      "fr": "Manette de condition"
      },
      "response": {
-      "en": "rich",
-      "fr": "riche"
-     }
+      "en": "cut off",
+      "fr": "étouffoir"
+     },
+     "accept": [
+      "off",
+      "check"
+     ]
     },
     {
      "challenge": {
-      "en": "Carburetor heat",
-      "fr": "Réchauffage carburateur"
+      "en": "Ignition",
+      "fr": "Allumage"
      },
      "response": {
       "en": "on",
-      "fr": "ouvert"
+      "fr": "en marche"
      }
     },
     {
      "challenge": {
-      "en": "Magnetos",
-      "fr": "Magnétos"
+      "en": "Engine",
+      "fr": "Moteur"
      },
      "response": {
-      "en": "both",
-      "fr": "les deux"
+      "en": "attempt relight as required",
+      "fr": "tenter le rallumage si nécessaire"
      }
     },
     {
@@ -1339,32 +1408,36 @@
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
+      "en": "Condition lever",
+      "fr": "Manette de condition"
      },
      "response": {
-      "en": "rich",
-      "fr": "riche"
-     }
+      "en": "cut off",
+      "fr": "étouffoir"
+     },
+     "accept": [
+      "off",
+      "check"
+     ]
     },
     {
      "challenge": {
-      "en": "Carburetor heat",
-      "fr": "Réchauffage carburateur"
+      "en": "Ignition",
+      "fr": "Allumage"
      },
      "response": {
       "en": "on",
-      "fr": "ouvert"
+      "fr": "en marche"
      }
     },
     {
      "challenge": {
-      "en": "Magnetos",
-      "fr": "Magnétos"
+      "en": "Engine",
+      "fr": "Moteur"
      },
      "response": {
-      "en": "both",
-      "fr": "les deux"
+      "en": "attempt relight as required",
+      "fr": "tenter le rallumage si nécessaire"
      }
     },
     {
@@ -1391,19 +1464,23 @@
       "fr": "Manette des gaz"
      },
      "response": {
-      "en": "closed",
-      "fr": "fermée"
+      "en": "idle",
+      "fr": "ralenti"
      }
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
+      "en": "Condition lever",
+      "fr": "Manette de condition"
      },
      "response": {
-      "en": "idle cut-off",
-      "fr": "coupure"
-     }
+      "en": "cut off",
+      "fr": "étouffoir"
+     },
+     "accept": [
+      "off",
+      "check"
+     ]
     },
     {
      "challenge": {
@@ -1417,12 +1494,12 @@
     },
     {
      "challenge": {
-      "en": "Master switch",
-      "fr": "Interrupteur général"
+      "en": "Fire extinguisher",
+      "fr": "Extincteur"
      },
      "response": {
-      "en": "off",
-      "fr": "coupé"
+      "en": "discharge as required",
+      "fr": "décharger si nécessaire"
      }
     },
     {
@@ -1518,7 +1595,7 @@
      },
      "response": {
       "en": "reduce for endurance",
-      "fr": "réduire pour l'autonomie"
+      "fr": "réduire pour l’autonomie"
      }
     },
     {

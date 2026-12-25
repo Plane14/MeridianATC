@@ -364,7 +364,7 @@ class WeatherOpsMixin:
         """Density altitude in feet (including sea-level and below-sea-level fields)."""
         if state is None:
             return None
-        from ..atmosphere import density_altitude_ft
+        from ..atmosphere import density_altitude_from, density_altitude_ft
         da = density_altitude_ft(state)
         if da is not None:
             return da
@@ -372,8 +372,7 @@ class WeatherOpsMixin:
                 else self._field_elevation(state))
         oat_raw = getattr(state, "ambient_temperature_c", None)
         oat = 15.0 if oat_raw is None else float(oat_raw)
-        isa = 15.0 - 2.0 * (elev / 1000.0)
-        return elev + 120.0 * (oat - isa)
+        return density_altitude_from(elev, oat)
 
     def _watch_icing(self, state, now: float) -> None:
         """Ice protection on in visible moisture near freezing -- the
@@ -482,9 +481,16 @@ class WeatherOpsMixin:
         """
         if state.on_ground:
             return
-        vertical = float(getattr(state, "ambient_wind_y_kt", 0.0) or 0.0) \
-            if "ambient_wind_y_kt" not in getattr(state, "unavailable", ()) \
-            else float(getattr(state, "aircraft_wind_y_kt", 0.0) or 0.0)
+        try:
+            vertical = (float(getattr(state, "ambient_wind_y_kt", 0.0) or 0.0)
+                        if "ambient_wind_y_kt" not in
+                        getattr(state, "unavailable", ())
+                        else float(getattr(state, "aircraft_wind_y_kt", 0.0)
+                                   or 0.0))
+        except (TypeError, ValueError, OverflowError):
+            vertical = 0.0
+        if not math.isfinite(vertical):
+            vertical = 0.0
         updraft = abs(vertical)
         if updraft >= 12.0:
             self.state.turbulence_until = now + 30.0
@@ -502,29 +508,62 @@ class WeatherOpsMixin:
         # -- max power, the climb attitude, and the configuration held.
         if self._heli is not None:
             return
-        agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
-        if not 0.0 < agl < 1500.0:
-            self._wind_z_hist.clear()
+        try:
+            agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+        except (TypeError, ValueError, OverflowError):
+            agl = 0.0
+        hist = getattr(self, "_wind_z_hist", None)
+        if hist is None:
+            hist = self._wind_z_hist = []
+        phase = self.state.phase
+        sub = getattr(self.state, "sub", "") or ""
+        approaching = (phase == AutonomousPhase.APPROACH
+                       and sub in ("intercept", "final"))
+        departing = phase in (AutonomousPhase.TAKEOFF,
+                              AutonomousPhase.CLIMB)
+        if not (math.isfinite(agl) and 0.0 < agl < 1500.0
+                and (approaching or departing)):
+            # A missed approach or a pause in telemetry must not leave old
+            # final-approach samples to combine with the next approach.
+            hist.clear()
+            self._wind_z_hist_at = None
+            self._wind_z_hist_phase = None
             return
+        mode = "approach" if approaching else "departure"
+        last_at = getattr(self, "_wind_z_hist_at", None)
+        if (getattr(self, "_wind_z_hist_phase", None) != mode
+                or last_at is None or now < last_at or now - last_at > 2.5):
+            hist.clear()
+        self._wind_z_hist_phase = mode
+        self._wind_z_hist_at = now
         # The headwind, kept for a few polls: fifteen knots appearing or
         # vanishing across it is the textbook shear figure.
-        longitudinal = float(getattr(state, "aircraft_wind_z_kt", 0.0) or 0.0)
-        hist = self._wind_z_hist
+        try:
+            longitudinal = float(getattr(state, "aircraft_wind_z_kt", 0.0)
+                                 or 0.0)
+        except (TypeError, ValueError, OverflowError):
+            return
+        if not math.isfinite(longitudinal):
+            return
         hist.append(longitudinal)
         del hist[:len(hist) - 8]
         swing = (max(hist) - min(hist)) if len(hist) >= 4 else 0.0
+        since = float(getattr(self.state, "windshear_since", 0.0) or 0.0)
         if not (swing >= 15.0 or (updraft >= 10.0 and agl < 500.0)) \
-                or now - self.state.windshear_since <= 20.0:
+                or (since > 0.0 and now - since <= 20.0):
             return
-        if self.state.phase == AutonomousPhase.APPROACH \
-                and self.state.sub in ("intercept", "final"):
+        if mode == "approach":
+            if getattr(self.state, "weather_ga_active", False):
+                return
             self.state.windshear_since = now
             self.state.weather_gas += 1
+            self.state.weather_ga_active = True
+            hist.clear()
+            self._wind_z_hist_at = None
             self._emit("info", "Windshear: going around",
                        "autonomous.weather.windshear")
             self._start_go_around(state)
-        elif self.state.phase in (AutonomousPhase.TAKEOFF,
-                                  AutonomousPhase.CLIMB):
+        else:
             # The departure escape: the flag that makes the FO urgent
             # and holds the configuration, full power, and the climb
             # the phase is already flying -- the book says not to change
@@ -793,17 +832,76 @@ class WeatherOpsMixin:
         squall or funnel in the present weather, or a CB in the clouds.
         The raw body is scanned as well as the parsed group -- a storm
         in the vicinity still counts."""
+        from ...weather.metar import convective_weather
+        return convective_weather(weather)
+
+    def _weather_gate_usable(self, weather, *, report: bool = False,
+                             airport=None, now: float | None = None) -> bool:
+        """Whether weather is this field's current observation or sim wind.
+
+        Nearest-field borrowings, default calm and stale or malformed cache
+        entries are advisory only: they must never trigger a landing gate.
+        Simulator wind below the circuit is current even when the observation
+        merged alongside it is old, but cloud/visibility gates still need a
+        current own-field report.
+        """
         if weather is None:
             return False
-        if getattr(weather, "cb", False):
+        source = str(getattr(weather, "source", "") or "").strip()
+        if source == "default" or source.startswith("nearest "):
+            return False
+        raw = getattr(weather, "raw", "") or ""
+        if report and not raw:
+            return False
+        wind_from = getattr(weather, "wind_from", None) or {}
+        wind_values = [str(wind_from.get(key) or "")
+                       for key in ("direction", "speed", "gust")]
+        sim_wind = bool(wind_values) and all(
+            value == "sim" or value.startswith("sim")
+            for value in wind_values)
+        if not report and sim_wind:
             return True
-        text = ((getattr(weather, "raw", "") or "")
-                .split(" RMK", 1)[0].upper())
-        present = getattr(weather, "present", "") or ""
-        if present:
-            text += " " + present.upper()
-        return bool(re.search(r"(?:^|\s)[-+]?(?:VCTS|TS\w*|GR|SQ|FC)",
-                              text))
+        target = airport
+        if target is None:
+            target = getattr(getattr(self, "session", None),
+                             "destination", None)
+        idents = {str(getattr(target, key, "") or "").upper()
+                  for key in ("icao", "ident")} - {""}
+        override = str(getattr(getattr(getattr(self, "config", None),
+                                       "weather", None),
+                               "station_override", "") or "").upper()
+        if override:
+            idents.add(override)
+        tokens = source.split()
+        station = ""
+        if (len(tokens) > 1
+                and tokens[0] in ("metar", "cached", "sim", "nearest")
+                and not tokens[1].startswith("(")):
+            station = tokens[1].upper()
+        if station and idents and station not in idents:
+            return False
+        if wind_values and not sim_wind:
+            for value in wind_values:
+                parts = value.split()
+                if (len(parts) > 1
+                        and parts[0] in ("metar", "cache", "cached", "sim")
+                        and idents and parts[1].upper() not in idents):
+                    return False
+        observed = str(getattr(weather, "observed_utc", "") or "")
+        if observed:
+            from ...weather.metar import (CACHE_MAX_AGE_S,
+                                          CURRENT_OBS_AGE_S,
+                                          observation_age_s)
+            age = observation_age_s(observed, now)
+            if age is None:
+                return not source or source in ("metar", "cache", "cached",
+                                                "sim")
+            limit = CURRENT_OBS_AGE_S if source else CACHE_MAX_AGE_S
+            if age > limit:
+                return False
+        elif station:
+            return False
+        return True
 
     def _wind_limits(self) -> tuple[float, float]:
         """(crosswind, tailwind) in knots this class/type is demonstrated to.
@@ -855,12 +953,20 @@ class WeatherOpsMixin:
         """
         if weather is None or getattr(weather, "variable", False):
             return 0.0, 0.0, 0.0
-        wind = max(float(getattr(weather, "wind_kt", 0.0) or 0.0),
-                   float(getattr(weather, "gust_kt", 0.0) or 0.0))
-        if wind < 0.5 or heading <= 0.0:
+        try:
+            wind_kt = float(getattr(weather, "wind_kt", 0.0) or 0.0)
+            gust_kt = float(getattr(weather, "gust_kt", 0.0) or 0.0)
+            wind_dir = float(getattr(weather, "wind_dir", 0.0) or 0.0)
+            heading_deg = float(heading)
+        except (TypeError, ValueError, OverflowError):
             return 0.0, 0.0, 0.0
-        off = math.radians((float(getattr(weather, "wind_dir", 0.0) or 0.0)
-                            - float(heading)) % 360.0)
+        if not all(math.isfinite(value) for value in
+                   (wind_kt, gust_kt, wind_dir, heading_deg)):
+            return 0.0, 0.0, 0.0
+        wind = max(wind_kt, gust_kt, 0.0)
+        if wind < 0.5 or heading_deg <= 0.0:
+            return 0.0, 0.0, 0.0
+        off = math.radians((wind_dir - heading_deg) % 360.0)
         head = wind * math.cos(off)
         return max(0.0, head), abs(wind * math.sin(off)), max(0.0, -head)
 
@@ -1032,6 +1138,8 @@ class WeatherOpsMixin:
         """
         weather = self._field_weather(
             self.session.departure or self._get_current_airport())
+        if str(getattr(weather, "source", "") or "").startswith("nearest "):
+            weather = None
         if weather is None:
             self.state.convective_hold_said = False
             self.state.wind_hold_said = False
@@ -1149,9 +1257,15 @@ class WeatherOpsMixin:
         """Whether the wind on the landing runway is past the limits."""
         if not self.state.runway_heading:
             return False
-        weather = self._field_weather(self.session.destination)
+        destination = getattr(self.session, "destination", None)
+        weather = self._field_weather(destination)
+        if not self._weather_gate_usable(weather, report=False,
+                                         airport=destination):
+            return False
         _head, cross, tail = self._runway_wind(
             weather, self.state.runway_heading)
+        if not (math.isfinite(cross) and math.isfinite(tail)):
+            return False
         xlim, tlim = self._wind_limits()
         return cross > xlim or tail > tlim
 
@@ -1159,13 +1273,31 @@ class WeatherOpsMixin:
         """Whether the field's own report puts the approach out: the
         ceiling under the minima, or the visibility under what the
         approach can be flown to. A field that does not report is not a
-        field below minima -- only a report can say that."""
-        weather = self._field_weather(self.session.destination)
+        field below minima -- only a current own-field report can say that."""
+        destination = getattr(self.session, "destination", None)
+        weather = self._field_weather(destination)
         if weather is None or not getattr(weather, "raw", ""):
             return False
-        ceiling = min((h for cover, h in getattr(weather, "clouds", [])
-                       if cover in ("BKN", "OVC", "VV")), default=None)
-        minima = float(self.state.minima_ft or 200.0)
+        if not self._weather_gate_usable(weather, report=True,
+                                         airport=destination):
+            return False
+        heights = []
+        for cover, height in getattr(weather, "clouds", None) or []:
+            if cover not in ("BKN", "OVC", "VV"):
+                continue
+            try:
+                value = float(height)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if math.isfinite(value) and value >= 0.0:
+                heights.append(value)
+        ceiling = min(heights, default=None)
+        try:
+            minima = float(self.state.minima_ft or 200.0)
+        except (TypeError, ValueError, OverflowError):
+            minima = 200.0
+        if not math.isfinite(minima):
+            minima = 200.0
         if ceiling is not None and ceiling + 50.0 < minima:
             return True
         recipe = self.state.approach_recipe
@@ -1173,8 +1305,17 @@ class WeatherOpsMixin:
             0.75 if getattr(recipe, "family", "") in ("ils", "rnav")
             else 1.0)
         visibility = getattr(weather, "visibility_sm", None)
+        if visibility is None:
+            visibility_sm = 10.0
+        else:
+            try:
+                visibility_sm = float(visibility)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            if not math.isfinite(visibility_sm) or visibility_sm < 0.0:
+                return False
         # Zero visibility is a report, not a missing one.
-        return (10.0 if visibility is None else float(visibility)) < floor_sm
+        return visibility_sm < floor_sm
 
     def _vmc_for_vfr(self, state) -> bool:
         """Whether a VFR leg could actually be released here: the weather
@@ -1203,6 +1344,13 @@ class WeatherOpsMixin:
                 # explicitly-VFR EBSH-EBSP chain IFR and then forced its
                 # visual circuit to the instrument stabilization gate.
                 continue
+            observed = getattr(weather, "observed_utc", "") or ""
+            if observed:
+                from ...weather.metar import (CURRENT_OBS_AGE_S,
+                                              observation_age_s)
+                age = observation_age_s(observed)
+                if age is not None and age > CURRENT_OBS_AGE_S:
+                    continue
             try:
                 from ..svfr import _VMC, _VMC_DEFAULT, visibility_m
                 region = (region_for(airport.ident)
@@ -1295,6 +1443,13 @@ class WeatherOpsMixin:
         dest = self._pick_alternate(state)
         if dest is None:
             self.state.weather_gas = 0
+            self.state.weather_ga_active = False
+            hist = getattr(self, "_wind_z_hist", None)
+            if hist is not None:
+                hist.clear()
+            self._wind_z_hist_at = None
+            self._wind_z_hist_phase = None
+            self.state.windshear_since = 0.0
             self._emit("error",
                        "Destination weather below limits and no alternate "
                        "in reach; trying the approach again",
@@ -1309,5 +1464,6 @@ class WeatherOpsMixin:
                     f"diverting to {dest.ident}, weather below minima")
         self.session.destination = dest
         self.state.weather_gas = 0
+        self.state.weather_ga_active = False
         self._route_diversion(state)
 

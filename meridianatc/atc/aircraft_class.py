@@ -31,6 +31,7 @@ UNVERIFIED: that default is a guess about who flies, not a measurement.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -171,6 +172,9 @@ DOC_8643: dict[str, str] = {
 #: lookup sees one key.
 TYPE_ALIASES: dict[str, str] = {
     "G2CA": "CBRI",       # Guimbal Cabri G2
+    # ICAO Doc 8643 / FAA JO 7360.1 assign BE58 to the Baron 58; some
+    # connectors and model titles spell it B58.
+    "B58": "BE58",
 }
 
 
@@ -257,10 +261,22 @@ _POWERED_LIFT_TITLE_FRAGMENTS = (
 )
 
 
+_HELI_WORDS = (
+    "helicopter", "rotorcraft", "cabri", "guimbal", "robinson", "sikorsky",
+    "huey", "alouette", "agusta", "chinook",
+)
+_HELI_MODEL_RE = re.compile(
+    r"\b(?:r\s?22|r\s?44|r\s?66|s\s?61|s\s?64|s\s?76|h\s?125|h\s?135|"
+    r"h\s?145|h\s?160|h\s?225|as\s?350|ec\s?135|ec\s?145|uh\s?1h?|"
+    r"bell\s?(?:47\w*|206\w*|407\w*|412\w*)|ch\s?47|ch\s?53|ah\s?64|ka\s?32|"
+    r"mi\s?(?:8|17)|aw\s?109|aw\s?139)\b")
+
+
 def _helicopter_said(title: str) -> bool:
     """Whether the model title itself names a rotorcraft."""
     said = (title or "").lower().replace("-", " ").replace("_", " ")
-    return any(word in said for word in ("helicopter", "cabri", "guimbal"))
+    return any(word in said for word in _HELI_WORDS) \
+        or bool(_HELI_MODEL_RE.search(said))
 
 
 def powered_lift_type(type_code: str = "", title: str = "") -> bool:
@@ -476,7 +492,7 @@ def amphibious(type_code: str, on_floats: bool = False) -> bool:
     floats -- a landplane's float variant still reports the landplane's
     code, so a C172 on floats needs the flag where a US-2 does not."""
     return bool(on_floats) or \
-        DOC_8643.get((type_code or "").strip().upper(), "L")[0] in "AS"
+        DOC_8643.get(canonical_type(type_code), "L")[0] in "AS"
 
 
 def runway_usable(runway, type_code: str = "",
@@ -517,16 +533,11 @@ def airport_usable(airport, runways, type_code: str = "",
     if helicopter or classified.name == HELICOPTER:
         return kind in ("heliport", "small_airport", "medium_airport",
                         "large_airport")
-    if classified.name == POWERED_LIFT and \
-            (type_code or "").strip().upper() != "F35":
+    if classified.name == POWERED_LIFT:
         # A powered-lift aircraft may use a runway conventionally or a pad
-        # vertically. The F-35 exception is deliberate: the shared F35 code
-        # includes CTOL/CV variants, so the code alone is not evidence of
-        # STOVL capability unless title identifies F-35B/STOVL.
-        return kind in ("heliport", "small_airport", "medium_airport",
-                        "large_airport")
-    if classified.name == POWERED_LIFT and \
-            "f35b" in (title or "").lower().replace("-", "").replace("_", " "):
+        # vertically. The F-35 is only classified POWERED_LIFT when the
+        # title identifies the STOVL B variant (``powered_lift_type``), so
+        # the shared CTOL/CV F35 code alone never opens a heliport.
         return kind in ("heliport", "small_airport", "medium_airport",
                         "large_airport")
     allowed = ["large_airport", "medium_airport", "small_airport"]
@@ -540,7 +551,7 @@ def airport_usable(airport, runways, type_code: str = "",
         return False
     heavies = ("A388", "B744", "B748", "B77W", "B77L", "B77X", "A35K",
                "CONC", "B2707")
-    return not ((type_code or "").strip().upper() in heavies
+    return not (canonical_type(type_code) in heavies
                 and len(usable) < 2
                 and not any((rw.length_ft or 0.0) >= 10000
                             for rw in usable))

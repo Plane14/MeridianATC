@@ -34,9 +34,10 @@ the fields a row actually states.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 from . import flying as fly
+from .aircraft_class import canonical_type
 from .flying import Performance
 
 
@@ -112,7 +113,6 @@ TABLE: dict[str, TypePerf] = {
     "C152": TypePerf(db="C152", v2_kt=60, takeoff_m=220, climb_ias_kt=85, climb_roc_fpm=500, climb150_ias_kt=0, cruise_tas_kt=100, cruise_ft=4500, ceiling_ft=14700, range_nm=315, descent_rod_fpm=500, approach_ias_kt=80, vat_kt=55, wtc="L", recat="Light"),
     "C182": TypePerf(db="C182", v2_kt=65, takeoff_m=200, climb_ias_kt=80, climb_roc_fpm=500, climb150_ias_kt=85, cruise_tas_kt=140, cruise_ft=8000, ceiling_ft=18000, range_nm=550, descent_rod_fpm=500, approach_ias_kt=110, vat_kt=65, wtc="L", recat="Light"),
     "P28A": TypePerf(db="P28A", v2_kt=65, takeoff_m=300, climb_ias_kt=80, climb_roc_fpm=700, climb150_ias_kt=0, cruise_tas_kt=110, cruise_ft=6000, ceiling_ft=12000, range_nm=500, descent_rod_fpm=500, approach_ias_kt=110, vat_kt=65, wtc="L", recat="Light"),
-    "PA28": TypePerf(db="P28A", v2_kt=65, takeoff_m=300, climb_ias_kt=80, climb_roc_fpm=700, climb150_ias_kt=0, cruise_tas_kt=110, cruise_ft=6000, ceiling_ft=12000, range_nm=500, descent_rod_fpm=500, approach_ias_kt=110, vat_kt=65, wtc="L", recat="Light"),
     "DA40": TypePerf(db="DA40", v2_kt=73, takeoff_m=305, climb_ias_kt=75, climb_roc_fpm=700, climb150_ias_kt=90, cruise_tas_kt=130, cruise_ft=8000, ceiling_ft=16000, range_nm=830, descent_rod_fpm=800, approach_ias_kt=120, vat_kt=70, wtc="L", recat="Light"),
     "SR22": TypePerf(db="SR22", v2_kt=0, takeoff_m=462, climb_ias_kt=75, climb_roc_fpm=1260, climb150_ias_kt=110, cruise_tas_kt=180, cruise_ft=10000, ceiling_ft=17500, range_nm=1049, descent_rod_fpm=1000, approach_ias_kt=120, vat_kt=80, wtc="L", recat="Light"),
     "BE36": TypePerf(db="BE36", v2_kt=75, takeoff_m=350, climb_ias_kt=95, climb_roc_fpm=500, climb150_ias_kt=95, cruise_tas_kt=160, cruise_ft=8000, ceiling_ft=18000, range_nm=850, descent_rod_fpm=500, approach_ias_kt=120, vat_kt=70, wtc="L", recat="Light"),
@@ -121,13 +121,11 @@ TABLE: dict[str, TypePerf] = {
     "DA42": TypePerf(db="DA42", v2_kt=85, takeoff_m=733, climb_ias_kt=140, climb_roc_fpm=1700, climb150_ias_kt=160, cruise_tas_kt=180, cruise_ft=10000, ceiling_ft=18000, range_nm=1061, descent_rod_fpm=1500, approach_ias_kt=120, vat_kt=75, wtc="L", recat="Light"),
     "PA34": TypePerf(db="PA34", v2_kt=80, takeoff_m=300, climb_ias_kt=110, climb_roc_fpm=1300, climb150_ias_kt=140, cruise_tas_kt=160, cruise_ft=9000, ceiling_ft=19000, range_nm=980, descent_rod_fpm=800, approach_ias_kt=140, vat_kt=80, wtc="L", recat="Light"),
     "B58": TypePerf(db="BE58", v2_kt=100, takeoff_m=700, climb_ias_kt=130, climb_roc_fpm=1500, climb150_ias_kt=130, cruise_tas_kt=175, cruise_ft=9000, ceiling_ft=20000, range_nm=1000, descent_rod_fpm=800, approach_ias_kt=140, vat_kt=95, wtc="L", recat="Light"),
-    "BE58": TypePerf(db="BE58", v2_kt=100, takeoff_m=700, climb_ias_kt=130, climb_roc_fpm=1500, climb150_ias_kt=130, cruise_tas_kt=175, cruise_ft=9000, ceiling_ft=20000, range_nm=1000, descent_rod_fpm=800, approach_ias_kt=140, vat_kt=95, wtc="L", recat="Light"),
     "C25A": TypePerf(db="C25A", v2_kt=120, takeoff_m=1024, climb_ias_kt=145, climb_roc_fpm=3500, climb150_ias_kt=230, cruise_tas_kt=418, cruise_ft=37000, ceiling_ft=41000, range_nm=1781, descent_rod_fpm=2000, approach_ias_kt=220, vat_kt=110, wtc="L", recat="Light"),
     "C56X": TypePerf(db="C56X", v2_kt=115, takeoff_m=1055, climb_ias_kt=145, climb_roc_fpm=2500, climb150_ias_kt=270, cruise_tas_kt=430, cruise_ft=41000, ceiling_ft=45000, range_nm=2000, descent_rod_fpm=3000, approach_ias_kt=210, vat_kt=117, wtc="M", recat="Light"),
     "PC12": TypePerf(db="PC12", v2_kt=110, takeoff_m=600, climb_ias_kt=130, climb_roc_fpm=1700, climb150_ias_kt=130, cruise_tas_kt=270, cruise_ft=26000, ceiling_ft=30000, range_nm=2000, descent_rod_fpm=1500, approach_ias_kt=180, vat_kt=85, wtc="L", recat="Light"),
     "CONC": TypePerf(db="CONC", v2_kt=215, takeoff_m=2900, climb_ias_kt=400, climb_roc_fpm=5000, climb150_ias_kt=400, cruise_tas_kt=1170, cruise_ft=51000, ceiling_ft=60000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=162, wtc="H", recat="Upper Heavy"),
     "B2707": TypePerf(db="B2707", v2_kt=210, takeoff_m=3000, climb_ias_kt=420, climb_roc_fpm=4500, climb150_ias_kt=420, cruise_tas_kt=1560, cruise_ft=64000, ceiling_ft=73000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=170, wtc="H", recat="Upper Heavy"),
-    "B273": TypePerf(db="B2707", v2_kt=210, takeoff_m=3000, climb_ias_kt=420, climb_roc_fpm=4500, climb150_ias_kt=420, cruise_tas_kt=1560, cruise_ft=64000, ceiling_ft=73000, range_nm=3900, descent_rod_fpm=4000, approach_ias_kt=190, vat_kt=170, wtc="H", recat="Upper Heavy"),
     "TBM9": TypePerf(db="TBM8", v2_kt=110, takeoff_m=870, climb_ias_kt=160, climb_roc_fpm=2400, climb150_ias_kt=180, cruise_tas_kt=300, cruise_ft=28000, ceiling_ft=31000, range_nm=1520, descent_rod_fpm=1500, approach_ias_kt=160, vat_kt=85, wtc="L", recat="Light"),
     "BE9L": TypePerf(db="BE9L", v2_kt=101, takeoff_m=785, climb_ias_kt=140, climb_roc_fpm=1950, climb150_ias_kt=160, cruise_tas_kt=246, cruise_ft=24000, ceiling_ft=30000, range_nm=1000, descent_rod_fpm=1500, approach_ias_kt=150, vat_kt=100, wtc="L", recat="Light"),
     "B350": TypePerf(db="B350", v2_kt=112, takeoff_m=1005, climb_ias_kt=160, climb_roc_fpm=2700, climb150_ias_kt=170, cruise_tas_kt=312, cruise_ft=28000, ceiling_ft=35000, range_nm=1800, descent_rod_fpm=1500, approach_ias_kt=160, vat_kt=104, wtc="L", recat="Light"),
@@ -186,12 +184,19 @@ TABLE: dict[str, TypePerf] = {
     "ROTO": TypePerf(db="EC35", v2_kt=0, takeoff_m=0, climb_ias_kt=90, climb_roc_fpm=1400, climb150_ias_kt=110, cruise_tas_kt=160, cruise_ft=6000, ceiling_ft=13000, range_nm=390, descent_rod_fpm=1200, approach_ias_kt=75, vat_kt=15, wtc="M", recat="Lower Medium"),
 }
 
+# Alternative type spellings the fleets and connectors use for the same
+# airframe: one source row, one data set, no drifting copies.
+TABLE["PA28"] = replace(TABLE["P28A"])
+TABLE["BE58"] = replace(TABLE["B58"])
+TABLE["B273"] = replace(TABLE["B2707"])
+
 # The takeoff roll's acceleration is worked out from V2 and the takeoff
 # distance rather than taken from the class: v^2 / 2d is the average the roll
 # actually makes, and it is why an A320 needs half again the roll of the
 # class figure. Outside this band the estimate is a database quirk, not a
 # roll, and the class figure stands.
 _TAKEOFF_ACCEL_MIN, _TAKEOFF_ACCEL_MAX = 0.5, 8.0
+_KNOTS_TO_MS = 0.514444
 
 
 def _takeoff_accel_kt_s(perf: TypePerf) -> float:
@@ -202,9 +207,9 @@ def _takeoff_accel_kt_s(perf: TypePerf) -> float:
     # 35 ft includes the rotation and the airborne segment; the ground
     # roll is roughly the first seventy percent of it, ending at about
     # V2 minus five (rotation speed).
-    v_ms = (perf.v2_kt - 5.0) * 0.514444
+    v_ms = (perf.v2_kt - 5.0) * _KNOTS_TO_MS
     a_ms2 = v_ms * v_ms / (2.0 * 0.7 * perf.takeoff_m)
-    return a_ms2 / 0.514444
+    return a_ms2 / _KNOTS_TO_MS
 
 
 @dataclass(frozen=True)
@@ -232,7 +237,7 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
     know is exactly what it was before.
     """
     base = fly.performance_for(type_code, light=light)
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     perf = TABLE.get(code)
     if perf is None:
         return base
@@ -257,8 +262,7 @@ def traffic_performance(type_code: str, light: bool = False) -> Performance:
         more["descend_fpm"] = perf.descent_rod_fpm
     # Final-approach speed: the landing Vat for a fixed-wing, the approach
     # IAS for a rotorcraft whose Vat is a near-zero figure.
-    approach = perf.approach_ias_kt if perf.db and \
-        rotors else perf.vat_kt
+    approach = perf.approach_ias_kt if rotors else perf.vat_kt
     if approach <= 0:
         approach = perf.approach_ias_kt
     if approach > 0:
@@ -301,7 +305,7 @@ def range_for(type_code: str, light: bool = False) -> float:
     perf = type_perf(type_code)
     if perf is not None and perf.range_nm > 0:
         return perf.range_nm
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     if code in HELI_TYPES:
         # A rotorcraft the table does not know still does not fly an
         # airliner's leg -- checked before the light single's figure,
@@ -316,12 +320,12 @@ def range_for(type_code: str, light: bool = False) -> float:
 
 def type_perf(type_code: str) -> TypePerf | None:
     """The row for a type, for anything else that wants the raw figures."""
-    return TABLE.get((type_code or "").strip().upper())
+    return TABLE.get(canonical_type(type_code))
 
 
 def ceiling_for(type_code: str = "", profile=None, wake: str = "") -> float:
     """Service ceiling in feet for an aircraft type or class."""
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     perf = TABLE.get(code)
     if perf is not None and perf.ceiling_ft > 0:
         return float(perf.ceiling_ft)
@@ -342,7 +346,7 @@ def clamp_cruise_altitude(requested_ft: float, type_code: str = "",
                           profile=None, route_nm: float = 0.0,
                           wake: str = "") -> float:
     """Clamp requested or defaulted cruise altitude to aircraft ceiling and route length."""
-    code = (type_code or "").strip().upper()
+    code = canonical_type(type_code)
     perf = TABLE.get(code)
     ceiling = ceiling_for(code, profile=profile, wake=wake)
     if requested_ft and requested_ft > 0:

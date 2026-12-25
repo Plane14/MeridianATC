@@ -6,7 +6,8 @@
     "c172",
     "c172-preflight",
     "cessna",
-    "preflight"
+    "preflight",
+    "cessna 172"
   ],
   "checklists": {
     "preflight": {
@@ -16,7 +17,7 @@
       "items": [
         {
           "challenge": "Cabin",
-          "response": "in.",
+          "response": "check",
           "accept": [
             "complete",
             "check",
@@ -27,7 +28,7 @@
         },
         {
           "challenge": "Fuel",
-          "response": "caps.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -35,7 +36,7 @@
         },
         {
           "challenge": "Empennage",
-          "response": "removed.",
+          "response": "removed",
           "accept": [
             "check"
           ],
@@ -43,7 +44,7 @@
         },
         {
           "challenge": "Right Wing",
-          "response": "sump.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -51,7 +52,7 @@
         },
         {
           "challenge": "Nose",
-          "response": "tire.",
+          "response": "check",
           "accept": [
             "check"
           ],
@@ -59,7 +60,7 @@
         },
         {
           "challenge": "Left Wing",
-          "response": "aileron.",
+          "response": "check",
           "accept": [
             "check"
           ],

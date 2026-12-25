@@ -627,12 +627,33 @@ def test_ground_control_tailwheel_controls_change_continuously_at_break_free():
     assert max(abs(r) for r in rudders) > 0.0
     assert max(max(b) for b in brakes) > 0.0
     # No teleporting step between adjacent ticks in either channel.
-    assert max(abs(b - a) for a, b in zip(rudders, rudders[1:])) < 0.25
+    assert max(abs(b - a) for a, b in zip(rudders, rudders[1:], strict=False)) < 0.25
     assert max(abs(b[0] - a[0]) + abs(b[1] - a[1])
-               for a, b in zip(brakes, brakes[1:])) < 0.5
+               for a, b in zip(brakes, brakes[1:], strict=False)) < 0.5
 
 
 # -- 11. crossing stop/request geometry ------------------------------------
+
+
+def test_taxi_in_restart_holds_the_aeroplane_while_the_engine_is_out():
+    flight = _flight()
+    flight.state.phase = AutonomousPhase.TAXI_IN
+    flight.state.sub = "taxi"
+    flight.session.phase = Phase.TAXI_IN
+    flight._engines_out = Mock(return_value=(1, 1))
+    flight._start_engines = Mock()
+    flight._taxi_along_path = Mock()
+    flight._manage_radio = False
+    state = _state(type_code="BE58", title="Beechcraft Baron 58",
+                   ground_speed_kt=6.0, flaps_index=0)
+
+    flight._phase_taxi_in(state, 10.0)
+
+    flight._start_engines.assert_called_once_with(state)
+    flight._taxi_along_path.assert_not_called()
+    assert any(call.args[:2] == (
+        "warning", "Engine out during taxi-in; restarting")
+        for call in flight._emit.call_args_list)
 
 
 def test_crossing_stop_threshold_is_inside_request_band_and_radios_ask():
@@ -870,8 +891,9 @@ def test_source_classification_consistent_across_taxi_lineup_directional():
 
 
 def test_tailwheel_title_fallback_common_blank_code_types():
-    tail = lambda title: tailwheel.is_tailwheel(
-        SimpleNamespace(type_code="", title=title))
+    def tail(title):
+        return tailwheel.is_tailwheel(
+            SimpleNamespace(type_code="", title=title))
     for title in (
         "Cessna 120", "Cessna 140", "Cessna 170B",
         "Cessna 180 Skywagon", "Cessna 185 Skywagon",

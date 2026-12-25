@@ -193,33 +193,13 @@ def _as_flight(one: LiveSeen):
 def observed_type(raw: str) -> str:
     """A type designator from whatever a feed or model string calls it.
 
-    The shared parser in ``atc.traffic`` knows numeric designators; this
-    wrapper adds the letter-only and five-character ones the simulator and
-    ADS-B feeds also use (``CUB``, ``GLID``, ``BALL``, ``ASK21``). Anything
-    that is still not a plausible designator comes back empty.
+    Kept as the module's entry point; the parser itself lives in
+    ``atc.traffic._shared`` and already handles the simulator's localisation
+    keys, ADS-B letter-only/five-character designators and plain model names.
     """
     from .traffic import _shared as shared
 
-    found = shared.observed_type(raw)
-    if found:
-        return found
-    text = (raw or "").strip().upper()
-    if not text:
-        return ""
-    if "AC_MODEL" in text:
-        text = text.split("AC_MODEL", 1)[1]
-    text = text.strip("_. ").split(".", 1)[0].strip("_ ")
-    head = text.replace("-", " ").split()
-    token = "".join(c for c in (head[0] if head else "") if c.isalnum())
-    token = shared._MODEL_NAMES.get(token, token)
-    if not (2 <= len(token) <= 5 and token.isalnum()
-            and any(c.isalpha() for c in token)):
-        return ""
-    if any(c.isdigit() for c in token):
-        return token
-    from . import aircraft_class
-    words = {k for k in aircraft_class.DOC_8643 if k.isalpha()}
-    return token if token in words else ""
+    return shared.observed_type(raw)
 
 
 def type_kind(type_code: str = "", adsb_category: str = "",

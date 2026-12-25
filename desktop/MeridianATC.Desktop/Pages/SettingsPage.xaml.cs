@@ -17,27 +17,24 @@ public partial class SettingsPage : Page
     {
         var s = await App.Engine.GetAsync("/api/settings");
         if (s is not { } data) return;
-        if (data.TryGetProperty("config", out var cfg))
+        if (JsonFields.Object(data, "config") is { } cfg)
         {
-            if (cfg.TryGetProperty("ai", out var ai))
+            if (JsonFields.Object(cfg, "ai") is { } ai)
             {
-                Select(Provider, Get(ai, "provider"));
-                Model.Text = Get(ai, "model");
-                Host.Text = Get(ai, "host");
-                Phrasing.IsChecked = ai.TryGetProperty("phrasing", out var p)
-                    && p.ValueKind == JsonValueKind.True;
+                Select(Provider, JsonFields.Str(ai, "provider"));
+                Model.Text = JsonFields.Str(ai, "model");
+                Host.Text = JsonFields.Str(ai, "host");
+                Phrasing.IsChecked = JsonFields.Bool(ai, "phrasing");
             }
-            if (cfg.TryGetProperty("speech", out var sp))
+            if (JsonFields.Object(cfg, "speech") is { } sp)
             {
-                Select(SttEngine, Get(sp, "stt_engine"));
-                DeepgramModel.Text = Get(sp, "deepgram_model");
+                Select(SttEngine, JsonFields.Str(sp, "stt_engine"));
+                DeepgramModel.Text = JsonFields.Str(sp, "deepgram_model");
             }
-            if (cfg.TryGetProperty("network", out var net))
+            if (JsonFields.Object(cfg, "network") is { } net)
             {
-                Offline.IsChecked = net.TryGetProperty("offline", out var o)
-                    && o.ValueKind == JsonValueKind.True;
-                Consent.IsChecked = net.TryGetProperty("cloud_consent",
-                    out var c) && c.ValueKind == JsonValueKind.True;
+                Offline.IsChecked = JsonFields.Bool(net, "offline");
+                Consent.IsChecked = JsonFields.Bool(net, "cloud_consent");
             }
         }
     }
@@ -63,9 +60,18 @@ public partial class SettingsPage : Page
         if (DeepgramKey.Password.Length > 0)
             changes["speech.deepgram_key"] = DeepgramKey.Password;
         var r = await App.Engine.PostAsync("/api/settings", changes);
-        Result.Text = r is { } res &&
-            res.TryGetProperty("ok", out var ok) && ok.GetBoolean()
-                ? "saved" : "refused";
+        if (r is not { } res)
+        {
+            Result.Text = "engine unreachable";
+            return;
+        }
+        if (JsonFields.Bool(res, "ok"))
+        {
+            Result.Text = "saved";
+            return;
+        }
+        var why = JsonFields.Str(res, "error");
+        Result.Text = why.Length > 0 ? why : "refused";
     }
 
     private static void Select(ComboBox box, string value)
@@ -75,8 +81,4 @@ public partial class SettingsPage : Page
                 c.Content?.ToString() == value)
             { box.SelectedItem = item; return; }
     }
-
-    private static string Get(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v)
-        && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 }

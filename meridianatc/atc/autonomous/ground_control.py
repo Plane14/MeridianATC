@@ -21,7 +21,6 @@ from ..aircraft_class import (
 from ._shared import (
     _gs_band,
     _nws_fade,
-    _yaw_rate_cap,
     log,
     real_adapter,
     time,
@@ -32,7 +31,6 @@ from .shared_helpers import (
     castor_direct_steer,
     castor_rate_cap,
     sim_is_msfs,
-    surface_friction_for,
 )
 
 
@@ -154,16 +152,6 @@ class GroundControlMixin:
         if previous is not None and key != previous:
             self._reset_steer_memory()
         self._steer_regime_key = key
-
-    def _steer_override_live(self, state, gs: float | None = None) -> bool:
-        """Whether the steering write reaches a castering gear directly.
-
-        Shared source-aware rule: X-Plane (or an unidentified source)
-        uses the wheel-steer override, MSFS uses the inside brake.
-        Both the sim object and ``state.source`` are consulted so the
-        taxi and line-up laws make the same decision.
-        """
-        return castor_direct_steer(self, state, gs)
 
     def _steer_lead(self, err: float, rate: float) -> float:
         """The error a steering write will still be answering to when it

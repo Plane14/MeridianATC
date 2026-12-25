@@ -1,5 +1,5 @@
 {
   "_comment": "Rotorcraft type match only. Hand-written UH-1H POH flows live in bell-uh-1h-poh.json.",
   "source": "StormATC Bell UH-1H Huey checklist set",
-  "match": ["uh-1h", "uh1h", "uh-1", "bell-uh-1h-huey", "huey"]
+  "match": ["uh-1h", "uh1h", "uh-1", "bell-uh-1h-huey", "huey", "uh1"]
 }

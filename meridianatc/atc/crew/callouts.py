@@ -5,7 +5,6 @@ from ._shared import (
     _Pending,
 )
 
-
 _OUTBOUND_PHASES = frozenset({
     "preflight", "cleared", "pushback", "taxi_out", "holding_short",
     "lined_up", "takeoff", "departure",

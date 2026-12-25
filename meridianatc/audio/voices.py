@@ -1620,6 +1620,34 @@ def spec_assignment(assignment: VoiceAssignment,
 # --------------------------------------------------------------------------
 
 
+def _install_staging(staging: Path, base: Path) -> None:
+    """Replace ``base`` with ``staging`` without destroying a good install.
+
+    A failed ``rmtree(base)`` used to leave the old directory in place, so
+    ``move(staging, base)`` nested the new model inside the old one on
+    Windows when a file was still open. Rename the old directory aside
+    first and restore it if the move fails.
+    """
+    import shutil
+
+    base.parent.mkdir(parents=True, exist_ok=True)
+    backup = base.parent / f".{base.name}.old"
+    if backup.exists():
+        shutil.rmtree(backup)
+    moved_old = False
+    if base.exists():
+        base.replace(backup)
+        moved_old = True
+    try:
+        staging.replace(base)
+    except Exception:
+        if moved_old and backup.exists() and not base.exists():
+            backup.replace(base)
+        raise
+    if moved_old and backup.exists():
+        shutil.rmtree(backup, ignore_errors=True)
+
+
 def download_kokoro(root: Path = VOICE_DIR, force: bool = False,
                     on_progress: Progress = None) -> list[Path]:
     """Fetch the one Kokoro model and the file holding all of its speakers.
@@ -1689,18 +1717,19 @@ def download_supertonic(root: Path = VOICE_DIR, force: bool = False,
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True, exist_ok=True)
 
-    for index, name in enumerate(wanted, start=1):
-        hf_hub_download(SUPERTONIC_REPO, name, revision=revision,
-                        local_dir=str(staging))
-        if on_progress is not None:
-            on_progress(name, index, len(wanted))
-        else:
-            print(f"\r  {name:46} {index}/{len(wanted)}", end="")
+    try:
+        for index, name in enumerate(wanted, start=1):
+            hf_hub_download(SUPERTONIC_REPO, name, revision=revision,
+                            local_dir=str(staging))
+            if on_progress is not None:
+                on_progress(name, index, len(wanted))
+            else:
+                print(f"\r  {name:46} {index}/{len(wanted)}", end="")
 
-    if base.exists():
-        shutil.rmtree(base, ignore_errors=True)
-    base.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(staging), str(base))
+        _install_staging(staging, base)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     if on_progress is None:
         print(f"\r  {SUPERTONIC_MODEL:46} done  {len(wanted)} files")
     return [base / name for name in wanted]
@@ -1742,17 +1771,18 @@ def download_chatterbox(root: Path = VOICE_DIR, variant: str = "standard",
     staging.mkdir(parents=True, exist_ok=True)
 
     wanted = list(spec["files"])
-    for index, name in enumerate(wanted, start=1):
-        hf_hub_download(spec["repo"], name, local_dir=str(staging))
-        if on_progress is not None:
-            on_progress(name, index, len(wanted))
-        else:
-            print(f"\r  {name:46} {index}/{len(wanted)}", end="")
+    try:
+        for index, name in enumerate(wanted, start=1):
+            hf_hub_download(spec["repo"], name, local_dir=str(staging))
+            if on_progress is not None:
+                on_progress(name, index, len(wanted))
+            else:
+                print(f"\r  {name:46} {index}/{len(wanted)}", end="")
 
-    if base.exists():
-        shutil.rmtree(base, ignore_errors=True)
-    base.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(staging), str(base))
+        _install_staging(staging, base)
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     (root / CHATTERBOX_DIR / "prompts").mkdir(parents=True, exist_ok=True)
     if on_progress is None:
         print(f"\r  chatterbox {variant:35} done  {len(wanted)} files")

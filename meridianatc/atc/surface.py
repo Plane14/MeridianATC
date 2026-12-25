@@ -37,6 +37,52 @@ def _from_latlon(layout, lat: float, lon: float) -> tuple[float, float]:
     return x, z
 
 
+def nearest_taxiway_edge(layout, x: float, z: float, limit_m: float,
+                         *, skip_zero_length: bool = True
+                         ) -> tuple | None:
+    """Nearest non-runway edge to ``(x, z)`` within ``limit_m``.
+
+    Returns ``(a, b, fraction, offset_m, name, px, pz)`` or None. A segment's
+    bounding box is tested first so the projection arithmetic is skipped for
+    the many edges nowhere near the point; the box is a superset of the
+    segment, so skipping on it never changes which edge wins.
+    """
+    best_edge = None
+    best_frac = 0.0
+    best_off = limit_m
+    best_name = None
+    px = pz = 0.0
+    for a, links in getattr(layout, "edges", {}).items():
+        ax, az = layout.xy[a]
+        for b, _length, is_runway, name in links:
+            if is_runway:
+                continue
+            bx, bz = layout.xy[b]
+            if skip_zero_length and bx == ax and bz == az:
+                continue
+            min_x, max_x = (ax, bx) if ax <= bx else (bx, ax)
+            min_z, max_z = (az, bz) if az <= bz else (bz, az)
+            # Nearest point of the segment's bounding box: its square is a
+            # lower bound on the segment distance, so anything at or beyond
+            # the current best can be dropped without a projection.
+            cx = min(max(x, min_x), max_x)
+            cz = min(max(z, min_z), max_z)
+            if (x - cx) ** 2 + (z - cz) ** 2 >= best_off ** 2:
+                continue
+            dx, dz = bx - ax, bz - az
+            length2 = dx * dx + dz * dz
+            t = (max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz) / length2))
+                 if length2 > 0 else 0.0)
+            edge_x, edge_z = ax + t * dx, az + t * dz
+            off = math.hypot(edge_x - x, edge_z - z)
+            if off < best_off:
+                best_edge, best_frac, best_off = (a, b), t, off
+                best_name, px, pz = name, edge_x, edge_z
+    if best_edge is None:
+        return None
+    return best_edge[0], best_edge[1], best_frac, best_off, best_name, px, pz
+
+
 def locate(layout, lat: float, lon: float) -> SurfacePosition:
     """The aeroplane's position on ``layout``: a stand, or an edge, or not."""
     if layout is None:
@@ -57,32 +103,13 @@ def locate(layout, lat: float, lon: float) -> SurfacePosition:
                                offset_m=round(best_d, 1))
 
     # Else the nearest edge: the taxiway the aeroplane is on.
-    best_edge = None
-    best_frac = 0.0
-    best_off = ON_ROUTE_M
-    edges = getattr(layout, "edges", {})
-    for a, links in edges.items():
-        for b, _length, is_runway, name in links:
-            if is_runway:
-                continue
-            ax, az = layout.xy[a]
-            bx, bz = layout.xy[b]
-            dx, dz = bx - ax, bz - az
-            length2 = dx * dx + dz * dz
-            if length2 <= 0:
-                continue
-            t = max(0.0, min(1.0,
-                             ((x - ax) * dx + (z - az) * dz) / length2))
-            px, pz = ax + t * dx, az + t * dz
-            off = math.hypot(px - x, pz - z)
-            if off < best_off:
-                best_edge, best_frac, best_off = (a, b), t, off
-                best_name = name
-    if best_edge is not None:
-        return SurfacePosition(found=True, edge=best_edge,
-                               taxiway=best_name or "",
-                               along=round(best_frac, 2),
-                               offset_m=round(best_off, 1))
+    found = nearest_taxiway_edge(layout, x, z, ON_ROUTE_M)
+    if found is not None:
+        a, b, t, off, name, _px, _pz = found
+        return SurfacePosition(found=True, edge=(a, b),
+                               taxiway=name or "",
+                               along=round(t, 2),
+                               offset_m=round(off, 1))
     return SurfacePosition()
 
 

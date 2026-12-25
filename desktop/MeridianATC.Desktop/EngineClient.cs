@@ -73,6 +73,7 @@ public sealed class EngineClient : IDisposable
     private Process? _engine;
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _listen;
+    private readonly SemaphoreSlim _connectGate = new(1, 1);
     private bool _disposed;
 
     /// <summary>Raised for every event the engine publishes on the socket.</summary>
@@ -84,28 +85,36 @@ public sealed class EngineClient : IDisposable
     /// <summary>Start or attach to the engine, then begin the event stream.</summary>
     public async Task<bool> ConnectAsync(CancellationToken ct = default)
     {
-        // A second call while connected must not start a second ListenAsync:
-        // two loops would fight over _socket and Connected.
-        if (Connected) return true;
-        if (await PingAsync(ct))
+        await _connectGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            Connected = true;
-            // OnlyOnFaulted: a faulted fire-and-forget task is observed here
-            // rather than surfacing on UnobservedTaskException.
-            _ = ListenAsync().ContinueWith(t => _ = t.Exception,
-                TaskContinuationOptions.OnlyOnFaulted);
-            return true;
+            // A second call while connected must not start a second ListenAsync:
+            // two loops would fight over _socket and Connected.
+            if (Connected) return true;
+            if (await PingAsync(ct))
+            {
+                Connected = true;
+                // OnlyOnFaulted: a faulted fire-and-forget task is observed here
+                // rather than surfacing on UnobservedTaskException.
+                _ = ListenAsync().ContinueWith(t => _ = t.Exception,
+                    TaskContinuationOptions.OnlyOnFaulted);
+                return true;
+            }
+            if (await TryLaunchAsync(ct) && await PingAsync(ct, retries: 40,
+                    delay: TimeSpan.FromMilliseconds(500)))
+            {
+                Connected = true;
+                _ = ListenAsync().ContinueWith(t => _ = t.Exception,
+                    TaskContinuationOptions.OnlyOnFaulted);
+                return true;
+            }
+            Connected = false;
+            return false;
         }
-        if (await TryLaunchAsync(ct) && await PingAsync(ct, retries: 40,
-                delay: TimeSpan.FromMilliseconds(500)))
+        finally
         {
-            Connected = true;
-            _ = ListenAsync().ContinueWith(t => _ = t.Exception,
-                TaskContinuationOptions.OnlyOnFaulted);
-            return true;
+            _connectGate.Release();
         }
-        Connected = false;
-        return false;
     }
 
     private async Task<bool> PingAsync(CancellationToken ct, int retries = 1,
@@ -120,13 +129,18 @@ public sealed class EngineClient : IDisposable
             }
             catch (HttpRequestException) { }
             catch (TaskCanceledException) { }
-            if (delay is { } d) await Task.Delay(d, ct);
+            if (delay is { } d && i + 1 < retries)
+            {
+                try { await Task.Delay(d, ct); }
+                catch (OperationCanceledException) { return false; }
+            }
         }
         return false;
     }
 
     private async Task<bool> TryLaunchAsync(CancellationToken ct)
     {
+        if (ct.IsCancellationRequested) return false;
         // The bundled engine beside the shell, then the development tree.
         var path = FindEngine(AppContext.BaseDirectory, Environment.ProcessPath);
         if (path is null) return false;
@@ -160,21 +174,23 @@ public sealed class EngineClient : IDisposable
 
     public static string SimulatorName(JsonElement state)
     {
-        var source = state.TryGetProperty("source", out var s) ? s.GetString() : "";
+        var source = JsonFields.Str(state, "source");
         var name = source switch
         {
             "xplane" => "X-Plane 12",
             "simconnect" => "Microsoft Flight Simulator",
             _ => "Manual / replay",
         };
-        return state.TryGetProperty("connected", out var c) && c.ValueKind == JsonValueKind.True
+        return JsonFields.Bool(state, "connected")
             ? name : name + " (disconnected)";
     }
 
     public static JsonElement? StateFromEvent(JsonElement envelope)
     {
-        return envelope.TryGetProperty("kind", out var kind) && kind.GetString() == "state"
-            && envelope.TryGetProperty("state", out var state) ? state.Clone() : null;
+        return JsonFields.Str(envelope, "kind") == "state"
+            && envelope.ValueKind == JsonValueKind.Object
+            && envelope.TryGetProperty("state", out var state)
+            ? state.Clone() : null;
     }
 
     /// <summary>GET an endpoint and read its JSON body.</summary>
@@ -185,8 +201,9 @@ public sealed class EngineClient : IDisposable
         {
             using var r = await Http.GetAsync(path, ct);
             if (!r.IsSuccessStatusCode) return null;
-            return JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct))
-                .RootElement.Clone();
+            var text = await r.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
         }
         catch (Exception) { return null; }
     }
@@ -199,8 +216,9 @@ public sealed class EngineClient : IDisposable
         {
             using var r = await Http.PostAsJsonAsync(path, body, ct);
             if (!r.IsSuccessStatusCode) return null;
-            return JsonDocument.Parse(await r.Content.ReadAsStringAsync(ct))
-                .RootElement.Clone();
+            var text = await r.Content.ReadAsStringAsync(ct);
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
         }
         catch (Exception) { return null; }
     }
@@ -223,7 +241,7 @@ public sealed class EngineClient : IDisposable
                 while (_socket.State == WebSocketState.Open &&
                        !token.IsCancellationRequested)
                 {
-                    var message = new MemoryStream();
+                    using var message = new MemoryStream();
                     WebSocketReceiveResult chunk;
                     do
                     {
@@ -258,8 +276,10 @@ public sealed class EngineClient : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Connected = false;
         _listen?.Cancel();
-        _socket?.Dispose();
+        try { _socket?.Dispose(); }
+        catch (Exception) { }
         Http.Dispose();
         // The engine belongs to the user: started by us, it may outlive the
         // window the way a co-pilot outlives the briefing. The Process handle

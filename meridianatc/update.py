@@ -507,7 +507,11 @@ class Updater:
             part.replace(archive)
 
             staged = folder / "staged"
-            shutil.rmtree(staged, ignore_errors=True)
+            if staged.exists():
+                # If a previous staging folder cannot be cleared (a file is
+                # still open), fail instead of unpacking over stale files and
+                # finding an old executable the release did not contain.
+                shutil.rmtree(staged)
             self._set(progress=-1.0)                # unpacking: a sweep, not a bar
             with zipfile.ZipFile(archive) as zf:
                 _safe_extract(zf, staged)

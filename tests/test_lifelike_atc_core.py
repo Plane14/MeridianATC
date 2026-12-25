@@ -17,10 +17,13 @@ import pytest
 from meridianatc.atc.controller import ControllerBrain
 from meridianatc.atc.controller import circuit_ctl as circuit_mod
 from meridianatc.atc.controller import takeoff_landing as takeoff_mod
-from meridianatc.atc.intents import Intent, IntentParser, ParsedIntent, extract_hold_short
+from meridianatc.atc.intents import (
+    Intent,
+    IntentParser,
+    ParsedIntent,
+    extract_hold_short,
+)
 from meridianatc.atc.language import phraseology_for
-from meridianatc.atc.phrasebook import LocalisedPhraseology
-from meridianatc.atc.phrasebooks import BOOKS
 from meridianatc.atc.phraseology import Aircraft, Phraseology, Weather
 from meridianatc.atc.phraseology_fr import FrenchPhraseology
 from meridianatc.atc.pilot import PilotSpeech
@@ -845,7 +848,7 @@ def test_taxiway_lahso_readback_checks_the_taxiway_and_corrects_its_wording():
 
     station = Station("KTEST", "TWR", 118.1, "Tower")
     brain = _brain()
-    p = brain.for_station(station, "en")
+    brain.for_station(station, "en")
     session = FlightSession(_aircraft())
     values = {"runway": "27", "lahso_runway": "taxiway B13",
               "hold_short": "B13", "lahso_lat": 40.0, "lahso_lon": -74.0,

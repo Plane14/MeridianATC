@@ -20,7 +20,6 @@ from meridianatc.atc.autonomous_heli import (
     ENGINE_STOP,
     HELI_THROTTLE_SET,
     PEDAL_SET,
-    STEERING_SET,
     HeliState,
     RotorcraftFlight,
     _collective_position,
@@ -431,7 +430,8 @@ def test_checklist_holds_cool_down_electrical_and_cutoff_interlocks():
         on_ground=True, ground_speed_kt=0.0, engines_running=True,
         engine_count=1, rotor_rpm_pct=60.0, collective_position=0.0)
     item = SimpleNamespace(
-        challenge_in=lambda _lang: "Idle cool-down", checks=())
+        challenge_in=lambda _lang: "Idle cool-down",
+        response_in=lambda _lang: "", checks=())
     assert flight._rotor_shutdown_cool_hold(state, item, "shutdown")
     assert not flight._checklist_electrical_allowed(state, False)
     assert not flight._switch_for(state, "mixture_pct", 0)

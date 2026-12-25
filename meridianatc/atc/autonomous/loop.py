@@ -130,7 +130,7 @@ class LoopMixin:
         last_beat = getattr(self, "_state_beat_at", 0.0)
         if now - last_beat >= 60.0:
             self._state_beat_at = now
-            log.warning(
+            log.info(
                 "chain: phase=%s sub=%s gs=%.1fkt lat=%.5f lon=%.5f "
                 "parkbrake=%s trap=%s thr=%.2f",
                 getattr(self.state, "phase", None),
@@ -701,12 +701,7 @@ class LoopMixin:
             if target and abs((state.altitude_ft or 0.0) - target) < 200:
                 self._transition(AutonomousPhase.CRUISE)
         elif self.state.phase == AutonomousPhase.CRUISE:
-            alt_now = float(getattr(state, "altitude_ft", 0.0) or 0.0)
-            planned_alt = float(getattr(self, "_tod_planned_alt_ft", 0.0) or 0.0)
-            if not self.state.tod_nm or (
-                    self.state.tod_nm > 0.0 and planned_alt > 0.0
-                    and abs(alt_now - planned_alt) > 500.0):
-                self._plan_tod(state)
+            self._ensure_tod(state)
             distance = self._distance_to_destination_nm(state)
             if distance is not None and self.state.tod_nm > 0.0 \
                     and distance <= self.state.tod_nm:

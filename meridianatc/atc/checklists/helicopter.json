@@ -2,6 +2,78 @@
  "_comment": "The class flows for a helicopter. A type that differs (a twin, a run-up, a specific start sequence) is a file of your own or one of types/: see README.md.",
  "source": "The rotary profiles of flightchecklist.app/msfs (Airbus H125 / CowanSim, Bell 407 / Nemeth Designs, Eurocopter EC135 T1 / Asobo, Bell UH-1H / Taog's Hangar), which follow each model's flight manual: the items all four have, worded as they are. Where a sim variable exists the item is checked; where it does not the answer is taken on trust.",
  "checklists": {
+  "preflight": {
+   "title": {
+    "en": "preflight",
+    "fr": "prévol"
+   },
+   "items": [
+    {
+     "challenge": "Documents, weather and NOTAMs",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Weight, balance and hover performance",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Rotor blades, tie-downs and mast",
+     "response": "free and secure",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Tail rotor and drive shaft",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Flight controls, collective and pedals",
+     "response": "free and correct",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Fuel, oil and transmission",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Lights, pitot and static ports",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Rotor brake",
+     "response": "checked",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Doors and passenger brief",
+     "response": "complete",
+     "accept": [
+      "check",
+      "complete"
+     ]
+    }
+   ]
+  },
   "before_start": {
    "title": {
     "en": "before start",
@@ -164,6 +236,22 @@
     },
     {
      "challenge": {
+      "en": "Rotor clutch",
+      "fr": "Embrayage rotor"
+     },
+     "response": {
+      "en": "engaged as required",
+      "fr": "embrayé si nécessaire"
+     },
+     "accept": [
+      "check",
+      "set",
+      "on"
+     ],
+     "note": "Piston helicopters: engage the clutch smoothly as the rotor spools up; turbines have no clutch."
+    },
+    {
+     "challenge": {
       "en": "Main rotor",
       "fr": "Rotor principal"
      },
@@ -183,6 +271,27 @@
       "tolerance": 5
      },
      "note": "UNVERIFIED: ROTOR RPM PCT is percent of rated RPM; 90 with tolerance 5 stands in for 'in the green'. A model that does not publish it is unchecked."
+    },
+    {
+     "challenge": {
+      "en": "Governor",
+      "fr": "Gouverneur"
+     },
+     "response": {
+      "en": "on, 100 percent",
+      "fr": "en marche, 100 pour cent"
+     },
+     "accept": [
+      "on",
+      "check",
+      "green"
+     ],
+     "check": {
+      "var": "rotor_governor_on",
+      "op": "eq",
+      "value": true
+     },
+     "note": "Governor switch on for piston helicopters; the turbine governor/FADEC holds Nr automatically."
     },
     {
      "challenge": {
@@ -474,12 +583,7 @@
       "on",
       "off"
      ],
-     "check": {
-      "var": "pitot_heat",
-      "op": "eq",
-      "value": true
-     },
-     "note": "UNVERIFIED per model: the check only bites where the model drives PITOT HEAT."
+     "note": "As required for conditions; a verified check would object when heat is correctly off in warm air."
     },
     {
      "challenge": {
@@ -987,8 +1091,8 @@
     },
     {
      "challenge": {
-      "en": "Approach and landing lights",
-      "fr": "Feux d'approche et d'atterrissage"
+      "en": "Approach lights",
+      "fr": "Feux d’approche"
      },
      "response": {
       "en": "as required",
@@ -1193,136 +1297,156 @@
   },
   "emergency_engine": {
    "title": {
-    "en": "engine failure",
-    "fr": "panne moteur"
+    "en": "engine failure and autorotation",
+    "fr": "panne moteur et autorotation"
    },
    "items": [
+    {
+     "challenge": {
+      "en": "Autorotation",
+      "fr": "Autorotation"
+     },
+     "response": {
+      "en": "establish: collective as required, cyclic aft, pedals",
+      "fr": "établir : collectif selon besoin, cyclique arrière, palonniers"
+     }
+    },
     {
      "challenge": {
       "en": "Airspeed",
       "fr": "Vitesse"
      },
      "response": {
-      "en": "best glide",
-      "fr": "finesse maximale"
+      "en": "65 knots, or the POH autorotation speed",
+      "fr": "65 nœuds, ou la vitesse d’autorotation du manuel"
      }
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Rotor RPM",
+      "fr": "Régime rotor"
      },
      "response": {
-      "en": "on, fullest tank",
-      "fr": "ouvert, réservoir le plus plein"
+      "en": "maintain within limits",
+      "fr": "maintenir dans les limites"
      }
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
+      "en": "Engine and throttle",
+      "fr": "Moteur et manette"
      },
      "response": {
-      "en": "rich",
-      "fr": "riche"
+      "en": "check; attempt relight as required",
+      "fr": "vérifier ; tenter le rallumage si nécessaire"
      }
     },
     {
      "challenge": {
-      "en": "Carburetor heat",
-      "fr": "Réchauffage carburateur"
+      "en": "Landing area",
+      "fr": "Aire d’atterrissage"
      },
      "response": {
-      "en": "on",
-      "fr": "ouvert"
+      "en": "select, manoeuvre into wind",
+      "fr": "choisir, manœuvrer face au vent"
      }
     },
     {
      "challenge": {
-      "en": "Magnetos",
-      "fr": "Magnétos"
+      "en": "Flare",
+      "fr": "Arrondi"
      },
      "response": {
-      "en": "both",
-      "fr": "les deux"
+      "en": "at 40 to 50 feet; level and cushion at about 8 feet",
+      "fr": "à 40-50 pieds ; niveaux et amortir vers 8 pieds"
      }
     },
     {
      "challenge": {
-      "en": "Land",
-      "fr": "Atterrissage"
+      "en": "Passengers",
+      "fr": "Passagers"
      },
      "response": {
-      "en": "as soon as possible",
-      "fr": "dès que possible"
+      "en": "brief and brace",
+      "fr": "briefer et caler"
      }
     }
    ]
   },
   "emergency_engine_out": {
    "title": {
-    "en": "engine failure",
-    "fr": "panne moteur"
+    "en": "engine failure and autorotation",
+    "fr": "panne moteur et autorotation"
    },
    "items": [
+    {
+     "challenge": {
+      "en": "Autorotation",
+      "fr": "Autorotation"
+     },
+     "response": {
+      "en": "establish: collective as required, cyclic aft, pedals",
+      "fr": "établir : collectif selon besoin, cyclique arrière, palonniers"
+     }
+    },
     {
      "challenge": {
       "en": "Airspeed",
       "fr": "Vitesse"
      },
      "response": {
-      "en": "best glide",
-      "fr": "finesse maximale"
+      "en": "65 knots, or the POH autorotation speed",
+      "fr": "65 nœuds, ou la vitesse d’autorotation du manuel"
      }
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Rotor RPM",
+      "fr": "Régime rotor"
      },
      "response": {
-      "en": "on, fullest tank",
-      "fr": "ouvert, réservoir le plus plein"
+      "en": "maintain within limits",
+      "fr": "maintenir dans les limites"
      }
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
+      "en": "Engine and throttle",
+      "fr": "Moteur et manette"
      },
      "response": {
-      "en": "rich",
-      "fr": "riche"
+      "en": "check; attempt relight as required",
+      "fr": "vérifier ; tenter le rallumage si nécessaire"
      }
     },
     {
      "challenge": {
-      "en": "Carburetor heat",
-      "fr": "Réchauffage carburateur"
+      "en": "Landing area",
+      "fr": "Aire d’atterrissage"
      },
      "response": {
-      "en": "on",
-      "fr": "ouvert"
+      "en": "select, manoeuvre into wind",
+      "fr": "choisir, manœuvrer face au vent"
      }
     },
     {
      "challenge": {
-      "en": "Magnetos",
-      "fr": "Magnétos"
+      "en": "Flare",
+      "fr": "Arrondi"
      },
      "response": {
-      "en": "both",
-      "fr": "les deux"
+      "en": "at 40 to 50 feet; level and cushion at about 8 feet",
+      "fr": "à 40-50 pieds ; niveaux et amortir vers 8 pieds"
      }
     },
     {
      "challenge": {
-      "en": "Land",
-      "fr": "Atterrissage"
+      "en": "Passengers",
+      "fr": "Passagers"
      },
      "response": {
-      "en": "as soon as possible",
-      "fr": "dès que possible"
+      "en": "brief and brace",
+      "fr": "briefer et caler"
      }
     }
    ]
@@ -1335,28 +1459,28 @@
    "items": [
     {
      "challenge": {
+      "en": "Aircraft control",
+      "fr": "Contrôle de l’appareil"
+     },
+     "response": {
+      "en": "maintain; autorotate if power is lost",
+      "fr": "maintenir ; autoroter si perte de puissance"
+     }
+    },
+    {
+     "challenge": {
       "en": "Throttle",
       "fr": "Manette des gaz"
      },
      "response": {
-      "en": "closed",
-      "fr": "fermée"
+      "en": "idle, then off",
+      "fr": "ralenti, puis coupée"
      }
     },
     {
      "challenge": {
-      "en": "Mixture",
-      "fr": "Mélange"
-     },
-     "response": {
-      "en": "idle cut-off",
-      "fr": "coupure"
-     }
-    },
-    {
-     "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Fuel valve",
+      "fr": "Robinet carburant"
      },
      "response": {
       "en": "off",
@@ -1365,12 +1489,12 @@
     },
     {
      "challenge": {
-      "en": "Master switch",
-      "fr": "Interrupteur général"
+      "en": "Fire extinguisher",
+      "fr": "Extincteur"
      },
      "response": {
-      "en": "off",
-      "fr": "coupé"
+      "en": "discharge as required",
+      "fr": "décharger si nécessaire"
      }
     },
     {
@@ -1379,8 +1503,18 @@
       "fr": "Atterrissage"
      },
      "response": {
-      "en": "immediately",
-      "fr": "immédiatement"
+      "en": "immediately, into wind",
+      "fr": "immédiatement, face au vent"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Passengers",
+      "fr": "Passagers"
+     },
+     "response": {
+      "en": "brief and brace",
+      "fr": "briefer et caler"
      }
     }
    ]
@@ -1441,22 +1575,26 @@
    "items": [
     {
      "challenge": {
-      "en": "Fuel pumps",
-      "fr": "Pompes carburant"
+      "en": "Fuel quantity",
+      "fr": "Quantité carburant"
      },
      "response": {
-      "en": "on",
-      "fr": "en marche"
-     }
+      "en": "checked; landing site selected",
+      "fr": "vérifiée ; aire d’atterrissage choisie"
+     },
+     "accept": [
+      "check",
+      "value"
+     ]
     },
     {
      "challenge": {
-      "en": "Fuel selector",
-      "fr": "Sélecteur carburant"
+      "en": "Fuel valve and pumps",
+      "fr": "Robinet et pompes carburant"
      },
      "response": {
-      "en": "fullest tank",
-      "fr": "réservoir le plus plein"
+      "en": "on, as required",
+      "fr": "ouverts, si nécessaire"
      }
     },
     {
@@ -1466,7 +1604,7 @@
      },
      "response": {
       "en": "reduce for endurance",
-      "fr": "réduire pour l'autonomie"
+      "fr": "réduire pour l’autonomie"
      }
     },
     {
@@ -1478,6 +1616,83 @@
       "en": "as soon as possible",
       "fr": "dès que possible"
      }
+    },
+    {
+     "challenge": {
+      "en": "Passengers",
+      "fr": "Passagers"
+     },
+     "response": {
+      "en": "brief",
+      "fr": "briefer"
+     }
+    }
+   ]
+  },
+  "confined_area": {
+   "title": {
+    "en": "confined area",
+    "fr": "zone confinée"
+   },
+   "items": [
+    {
+     "challenge": {
+      "en": "Landing site",
+      "fr": "Aire d’atterrissage"
+     },
+     "response": {
+      "en": "assessed: size, surface, slope, obstacles, wind",
+      "fr": "évaluée : taille, surface, pente, obstacles, vent"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Approach and escape path",
+      "fr": "Approche et échappatoire"
+     },
+     "response": {
+      "en": "selected, into wind, escape route clear",
+      "fr": "choisies, face au vent, dégagement assuré"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Hover performance",
+      "fr": "Performances en vol stationnaire"
+     },
+     "response": {
+      "en": "checked, within limits",
+      "fr": "vérifiées, dans les limites"
+     },
+     "accept": [
+      "check",
+      "green",
+      "value"
+     ]
+    },
+    {
+     "challenge": {
+      "en": "Touchdown point",
+      "fr": "Point de poser"
+     },
+     "response": {
+      "en": "identified, clear of obstacles",
+      "fr": "identifié, dégagé des obstacles"
+     }
+    },
+    {
+     "challenge": {
+      "en": "Abort or go-around",
+      "fr": "Interruption ou remise des gaz"
+     },
+     "response": {
+      "en": "briefed",
+      "fr": "briefée"
+     },
+     "accept": [
+      "check",
+      "complete"
+     ]
     }
    ]
   }
