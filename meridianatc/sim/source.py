@@ -1789,8 +1789,12 @@ class SimConnectSource:
         # Trim the slow tier to the roster once the count is in. An
         # unanswered count keeps the old table's reach -- two through
         # four -- which is the reach it had when the table was written.
-        engines = int(self._values.get("engine_count") or 0) or 4
-        engines = max(1, min(16, engines))
+        engine_count_raw = self._values.get("engine_count")
+        if engine_count_raw is None or engine_count_raw == "":
+            engines = 4  # unanswered count → default
+        else:
+            engines = int(engine_count_raw)  # published value; 0 = glider/unpowered
+        engines = max(0, min(16, engines))
         if engines != self._engines_polled:
             self._slow = tuple(
                 (n, a, k) for n, a, k in self._slow_all

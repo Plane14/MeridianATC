@@ -16,10 +16,13 @@ aircraft class, refinable per add-on through the autofly profiles.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,7 @@ def _effective_bounds(terms: PidTerms, external_low: float | None,
     if external_high is not None:
         high = min(high, external_high)
     if low > high:
+        log.info("external bounds conflict: low=%s high=%s; upper wins", low, high)
         low = high
     return low, high
 
