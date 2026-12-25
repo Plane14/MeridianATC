@@ -342,13 +342,17 @@ def test_taxi_controls_wind_components_are_smooth_and_semantic():
     assert tailwheel.taxi_controls(135.0, 10.0, 0.0, False)[1] < 0.0
     assert tailwheel.taxi_controls(-135.0, 10.0, 0.0, False)[1] > 0.0
 
-    # Pure crosswind: neutral aileron, no discontinuity through +/-90.
-    for rel in (90.0, -90.0):
+    # Pure crosswind: the into-wind aileron is strongest at 90 degrees,
+    # not neutral, and continuous through the head/tail boundary.
+    for rel, sign in ((90.0, 1.0), (-90.0, -1.0)):
         tri = tailwheel.taxi_controls(rel, 10.0, 0.0, False)
         tw = tailwheel.taxi_controls(rel, 10.0, 0.0, True)
-        assert abs(tri[1]) < 1e-9
+        assert tri[1] * sign > 0.5
+        assert tw[1] * sign > 0.5
         assert tri[0] == pytest.approx(0.0, abs=1e-9)
         assert tw[0] > 0.0
+        near = tailwheel.taxi_controls(rel - 0.5, 10.0, 0.0, False)
+        assert abs(near[1] - tri[1]) < 0.05
     for rel in (45.0, 135.0, 180.0):
         below = tailwheel.taxi_controls(rel - 1.0, 10.0, 0.0, True)
         above = tailwheel.taxi_controls(rel + 1.0, 10.0, 0.0, True)

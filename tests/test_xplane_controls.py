@@ -388,7 +388,7 @@ def test_director_trims_drive_the_trim_actuators(xp):
     assert not any("override_joystick" in path for path, _v in peer.writes)
 
 
-def test_center_controls_releases_every_override(xp):
+def test_center_controls_releases_flight_controls_but_not_toe_brakes(xp):
     peer, source = xp
     for event in ("AILERON_SET", "ELEVATOR_SET", "AXIS_RUDDER_SET",
                   "STEERING_SET", "AXIS_LEFT_BRAKE_SET"):
@@ -399,8 +399,22 @@ def test_center_controls_releases_every_override(xp):
         prefix = "override_joystick_" if flag in ("pitch", "roll", "heading") else "override_"
         return (f"sim/operation/override/{prefix}{flag}", 0) in peer.writes
 
-    for flag in ("pitch", "roll", "heading", "wheel_steer", "toe_brakes"):
+    for flag in ("pitch", "roll", "heading", "wheel_steer"):
         eventually(lambda f=flag: released(f))
+    # Centring the yoke/rudder is not a brake release: the toe-brake
+    # override stays latched and the brake ratios are not zeroed.
+    assert "override_toe_brakes" in source._controls._latched_overrides
+    assert not released("toe_brakes")
+    assert not any(path in ("sim/cockpit2/controls/left_brake_ratio",
+                            "sim/cockpit2/controls/right_brake_ratio")
+                   and value == 0.0 for path, value in peer.writes)
+    # An explicit brake release still hands the pedals back and zeros them.
+    assert source._controls.center_controls(release_brakes=True)
+    eventually(lambda: released("toe_brakes"))
+    assert "override_toe_brakes" not in source._controls._latched_overrides
+    for path in ("sim/cockpit2/controls/left_brake_ratio",
+                 "sim/cockpit2/controls/right_brake_ratio"):
+        eventually(lambda p=path: (p, 0.0) in peer.writes)
 
 
 def test_center_controls_centres_the_direct_rudder_before_release(xp):
@@ -576,10 +590,18 @@ def test_the_software_governor_holds_the_levers_rpm(xp):
     eventually(lambda: any(p == eng + "POINT_pitch_deg_use[0]"
                            for p, _v in peer.writes))
     seed = source._controls._prop_deg[0]
+    # The governor advances strictly by elapsed time: drive it with an
+    # injected clock instead of a wall-clock tight loop.
+    clock = [100.0]
+    source._controls._clock = lambda: clock[0]
+
+    def tick(count):
+        for _ in range(count):
+            clock[0] += 0.25
+            source._controls.govern_props()
     # 800 RPM against a 2700 ask: the angle fines up, the only way a
     # governor adds RPM.
-    for _ in range(40):
-        source._controls.govern_props()
+    tick(40)
     assert source._controls._prop_deg[0] < seed
     assert source._controls._prop_deg[0] == pytest.approx(8.0)
     # 3000 on the clock -- the overspeed the fixed angle drew -- and
@@ -587,15 +609,13 @@ def test_the_software_governor_holds_the_levers_rpm(xp):
     peer.values[
         "sim/cockpit2/engine/indicators/prop_speed_rpm[0]"] = 3000.0
     eventually(lambda: source._values.get("prop_rpm0") == 3000.0)
-    for _ in range(60):
-        source._controls.govern_props()
+    tick(60)
     assert source._controls._prop_deg[0] > seed
     # Lever back is the feather ask: the angle winds the whole way to
     # the coarse stop and stays there.
     assert source.set_variable(
         "GENERAL ENG PROPELLER LEVER POSITION:1", 0)
-    for _ in range(120):
-        source._controls.govern_props()
+    tick(120)
     assert source._controls._prop_deg[0] == pytest.approx(45.0)
     # The handoff's release stands the governor down with the override.
     source._send(b"RELEASE_OVERRIDES", 0)

@@ -806,15 +806,37 @@ class WeatherOpsMixin:
                               text))
 
     def _wind_limits(self) -> tuple[float, float]:
-        """(crosswind, tailwind) in knots this class is demonstrated to.
+        """(crosswind, tailwind) in knots this class/type is demonstrated to.
 
-        Nobody publishes the model's own figures, so they are the class's
-        -- a transport's thirty off the side and fifteen up the tail, a
-        turboprop's twenty-five and ten, a light aircraft's fifteen and
-        ten. A helicopter has no runway wind that matters this way.
+        Fixed-wing classes use the conservative class figures; a rotorcraft
+        uses its HeliProfile's per-type crosswind/tailwind limits, so the
+        shared wind watch actually warns for helicopters instead of an
+        unbounded (99, 99) pass-through.
         """
         if self._is_helicopter:
-            return 99.0, 99.0
+            from ..autonomous_heli import heli_profile_for
+            code = ""
+            ident = getattr(self, "_aircraft_identity", None)
+            if callable(ident):
+                try:
+                    code = str(ident()[1] or "")
+                except Exception:
+                    code = ""
+            if not code:
+                session = getattr(self, "session", None)
+                aircraft = getattr(session, "aircraft", None)
+                raw = getattr(aircraft, "type_code", "") or ""
+                if isinstance(raw, str):
+                    code = raw
+            if not code:
+                state = getattr(self, "_last_state", None)
+                raw = getattr(state, "type_code", "") if state is not None else ""
+                if isinstance(raw, str):
+                    code = raw
+            profile = heli_profile_for(code)
+            cross = float(getattr(profile, "max_crosswind_kt", 16.0) or 16.0)
+            tail = float(getattr(profile, "max_tailwind_kt", 9.0) or 9.0)
+            return cross, tail
         cruise = float(getattr(self.performance, "cruise_kt", 0.0) or 0.0)
         if cruise >= 230.0:
             return 30.0, 15.0

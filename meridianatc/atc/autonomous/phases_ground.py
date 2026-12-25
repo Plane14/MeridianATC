@@ -748,6 +748,12 @@ class PhasesGroundMixin:
         if (state.ground_speed_kt or 0.0) > 1.0:
             self._stop(state)
             return
+        # Stopped at the bars with the engines running is still a hold:
+        # assert the holding brake every tick, including the toe-brake
+        # substitute on trapped-pressure aircraft, until released by a
+        # line-up/takeoff clearance or a crossing grant.
+        if hasattr(self, "_maintain_hold_brake"):
+            self._maintain_hold_brake(state)
         if not self._departure_engines_ready(state, now):
             return
         # A runway quick-start skips the taxi phase, but not the taxi
@@ -1096,6 +1102,13 @@ class PhasesGroundMixin:
             d.nav_lights(False)
             d.pitot_heat(False)
             d.center_controls()
+            # Center first, then reassert the holding brake: an X-Plane
+            # CENTER_AILER_RUDDER zeroes the toe-brake datarefs and drops
+            # its override, which would otherwise release a trapped-
+            # pressure aeroplane's only holding brake at shutdown.
+            if state is not None and getattr(state, "on_ground", True) \
+                    and hasattr(self, "_maintain_hold_brake"):
+                self._maintain_hold_brake(state)
             self.state.shutdown_at = now
             self._goto_sub("cooldown")
 

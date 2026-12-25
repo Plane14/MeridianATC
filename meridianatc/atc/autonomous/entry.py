@@ -342,6 +342,10 @@ class EntryMixin:
         before a pushback call can strand a runway quick-start waiting for a
         tug that was never needed.
         """
+        # Re-resolve the learned store before the tick's controllers run:
+        # live identification can settle after the session was built, and
+        # the adaptive switches can change mid-flight.
+        self._sync_adaptation(state)
         if getattr(self, "_spawn_reconciled", False):
             return
         session = getattr(self, "session", None)
@@ -620,6 +624,10 @@ class EntryMixin:
         self._stall_last_hdg = None
         self._stall_last_hdg_at = 0.0
         self._last_hdg = None
+        # The flare's learned sink telemetry belongs to the flare that
+        # measured it: a new leg starts with none, not the previous leg's.
+        self._flare_sink = 0.0
+        self._flare_sink_at = 0.0
         # Additional per-leg state that must not leak across chained legs
         # or aircraft switches.
         self._first_tick_mono = None
@@ -660,29 +668,15 @@ class EntryMixin:
         """
         adapt = getattr(self, "_adapt", None)
         if adapt is not None and getattr(adapt, "enabled", False):
-            self._pedal_flip = adapt.value("steer.flip", 0.0) > 0.5
-            # A flip learned on SimConnect before the axis values were
-            # turned round at the wire is the wire's mistake, not the
-            # model's: carried into a corrected session it steers the
-            # nose backwards. The transport is honest now, so a stored
-            # flip only counts where it could still be true.
-            if self._pedal_flip and isinstance(
-                    getattr(self, "sim", None), SimConnectSource):
-                self._pedal_flip = False
-            # Nor on X-Plane, where the convention is the sim's own and
-            # universal: positive on the heading axis is right rudder
-            # for every airframe ever loaded, and the steering override
-            # is correct by construction. What the voter actually reads
-            # is a smoothed, lagged turn rate, so a reversal in progress
-            # scores as the axis answering backwards -- the live C172
-            # logged two flips six seconds apart, a noise-driven random
-            # walk persisted into the next session, each run's rudder
-            # polarity a coin toss. A coin toss is not a control law.
-            if self._pedal_flip and "xplane" in str(
-                    getattr(getattr(self, "sim", None), "kind",
-                            type(getattr(self, "sim", None)))).lower():
-                self._pedal_flip = False
-            self._pedal_votes = int(adapt.signs.get("steer", 0))
+            # The stored polarity and the vote tally are two views of the
+            # same measurement: an explicit manual steer.flip is honoured
+            # on every transport (the ground tracker persists flips there
+            # now), and a negative steer tally is itself evidence of a
+            # reversed axis. Neither is erased by the source's name.
+            votes = int(adapt.signs.get("steer", 0))
+            self._pedal_flip = bool(
+                adapt.value("steer.flip", 0.0) > 0.5 or votes < 0)
+            self._pedal_votes = votes
             self._yaw_authority = adapt.value("steer.authority", 0.0)
             # The authority measured at each speed is its own figure:
             # bands a previous flight filled are preloaded, and a store
@@ -726,7 +720,13 @@ class EntryMixin:
         # the rotorcraft controller are seeded from it.
         from .. import adaptation
         self._adapt = adaptation.for_session(
-            session, enabled=self._adaptive)
+            session, enabled=self._adaptive, state=aircraft)
+        title, type_code = self._aircraft_identity(aircraft)
+        self._adapt_signature = (
+            adaptation.aircraft_key(title, type_code), bool(self._adaptive))
+        self._adapt_managed = True
+        self._aircraft_identity_seen = (title, type_code)
+        self._pid_policy = bool(self._use_pids)
         self.state.phase, sub = self._entry_phase(session)
         self.state.phase_entered_at = time.monotonic()
         self._goto_sub(sub)

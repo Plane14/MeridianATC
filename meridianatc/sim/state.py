@@ -139,7 +139,8 @@ class AircraftState(_ExtraEngines):
     # it through aircraft_class.amphibious(type, on_floats).
     on_floats: bool = False
     # SimConnect's SURFACE TYPE under the aircraft (0 concrete, 1 grass,
-    # 2 water, ...); -1 when unpublished (X-Plane does not fill it).
+    # 2 water, ...), mapped from X-Plane's ground/surface_texture_type
+    # where that dataref answers; -1 when unpublished.
     surface_type: int = -1
     water_rudder_down: bool | None = None
     flaps_index: int = 0
@@ -580,8 +581,12 @@ class AircraftState(_ExtraEngines):
     # TEMPERATURE is warmer than ambient at speed, which is exactly the
     # figure an icing call wants.
     ambient_in_cloud: bool = False
-    ambient_precip_state: int = 0      # AMBIENT PRECIP STATE bitmask
+    # 0 none, 2 frozen precipitation, 4 rain (bit 2 snow / bit 4 rain);
+    # sources that use their own mask keep that mask and also publish
+    # ``snow`` where they can tell us.
+    ambient_precip_state: int = 0
     ambient_precip_rate_mmh: float = 0.0
+    snow: bool | None = None
     structural_ice_pct: float = 0.0    # STRUCTURAL ICE PCT
     total_air_temperature_c: float = 15.0
     # Point evidence where the simulator publishes it: hail on the airframe,

@@ -225,7 +225,12 @@ class XPlaneControls:
         # is latched.
         self._prop_lever = {}
         self._prop_deg = {}
-        self._govern_at: float = 0.0
+        self._govern_at: float | None = None
+        # Optional test clock; None means the monotonic wall clock.
+        self._clock = None
+        # True only while a bare-airframe rotorcraft's Meridian-written
+        # artstab gains are the inner loop and must not be overridden.
+        self._xplane_artstab_flies = False
         self._latched_overrides: set[str] = set()
         self._last_collective_ratio: float | None = None
         # Active sustained starter holds keyed by 0-based engine index -> release deadline.
@@ -287,6 +292,24 @@ class XPlaneControls:
         self._xplane_artstab_flies = True
         self._latched_overrides.discard("override_artstab")
         self.source._dref(OVR + "override_artstab", 0)
+
+    def reset_artstab_policy(self) -> None:
+        """Forget the previous airframe's artstab latch policy.
+
+        The bare-airframe override exemption belongs to that airframe's
+        flight, not to the controller object: a subsequent equipped
+        model (or a new leg after release) must latch ``override_artstab``
+        again when its cyclic is written.
+        """
+        self._xplane_artstab_flies = False
+
+    # Explicit aliases for callers (and older integration code) that hand
+    # back an equipped airframe after a bare one.
+    def disable_xplane_artstab(self) -> None:
+        self.reset_artstab_policy()
+
+    clear_xplane_artstab = reset_artstab_policy
+
     def _release_starters(self):
         for index in list(self._starter_until):
             if index < 8:
@@ -302,18 +325,48 @@ class XPlaneControls:
         self._last_collective_ratio = None
         self._prop_lever.clear()
         self._prop_deg.clear()
+        self._govern_at = None
+        self.reset_artstab_policy()
 
-    def _release_stick_overrides(self):
-        """Hand back the yoke, pedals, tiller and toe brakes only.
+    def _release_stick_overrides(self, release_brakes: bool = True):
+        """Hand back the yoke, pedals, tiller and (optionally) toe brakes.
 
         The engine levers are not the stick's business: a stop centres
         the yoke without the quadrant leaving the FO's hands, so the
         levers' latches stay down until ``_release_overrides`` at the
-        handoff.
+        handoff.  Centring the yoke/rudder/tiller must not release the
+        wheel brakes either -- a trapped-pressure aeroplane holding
+        itself on the toe brakes would roll free the frame the controls
+        are centred -- so callers that centre controls pass
+        ``release_brakes=False``.
         """
         for flag in STICK_OVERRIDES:
+            if flag == "override_toe_brakes" and not release_brakes:
+                continue
             self.source._dref(OVR + flag, 0)
             self._latched_overrides.discard(flag)
+
+    def center_controls(self, release_brakes: bool = False) -> bool:
+        """Centre the stick, pedals and tiller, leaving brakes untouched.
+
+        X-Plane's CENTER_AILER_RUDDER releases the manual flight-control
+        overrides.  The wheel brakes are not flight controls: zeroing
+        the brake ratios or releasing ``override_toe_brakes`` here erased
+        a holding brake applied immediately before centring (the ground
+        stop and trapped-pressure shutdown paths both do that).  Only
+        an explicit ``release_brakes=True`` hands the brakes back too.
+        """
+        source = self.source
+        for axis in {axis for axis, _flag in AXES.values()}:
+            source._dref(JSTICK + axis, 0.0)
+        source._dref(DIRECT_HEADING, 0.0)
+        for path in STEER_DREFS:
+            source._dref(path, 0.0)
+        if release_brakes:
+            for path in BRAKES.values():
+                source._dref(path, 0.0)
+        self._release_stick_overrides(release_brakes=release_brakes)
+        return True
 
     def _throttle_use(self, ratio, index=None):
         """The engine's throttle under its override: every engine where
@@ -364,11 +417,18 @@ class XPlaneControls:
     # The governor's slew limits: fast enough to take a lever from
     # flight-idle to takeoff inside a couple of seconds, slow enough
     # that one tick's RPM readback does not ring through the next.
-    _GOV_GAIN = 0.004          # degrees of pitch per RPM of error per step
-    _GOV_STEP = 0.6            # degrees per step at most
+    _GOV_GAIN = 0.004          # degrees of pitch per RPM error per nominal step
+    _GOV_STEP = 0.6            # degrees per nominal step at most
     _GOV_DEADBAND = 25.0       # RPM close enough to commanded
     _GOV_MIN_RPM = 200.0       # below this the engine is not turning yet
     _GOV_RATED_RPM = 2700.0    # prop design point when acf does not publish one
+    _GOV_NOMINAL_DT = 0.25     # the control-loop step the gains are sized for
+    _GOV_DEFAULT_DT = 0.05     # first tick: no elapsed time is known yet
+    _GOV_MAX_DT = 0.5          # cap a long pause so the governor cannot jump
+
+    def _govern_clock(self) -> float:
+        clock = getattr(self, "_clock", None)
+        return clock() if callable(clock) else time.monotonic()
 
     def govern_props(self):
         """One step of the prop governor the override replaced.
@@ -385,10 +445,16 @@ class XPlaneControls:
         """
         if not self._prop_lever:
             return
-        now = time.monotonic()
-        dt_raw = now - self._govern_at if self._govern_at else 0.25
+        now = self._govern_clock()
+        if self._govern_at is None:
+            dt = self._GOV_DEFAULT_DT
+        else:
+            dt = now - self._govern_at
         self._govern_at = now
-        scale_dt = 1.0 if dt_raw < 0.01 else max(0.02, min(0.5, dt_raw)) / 0.25
+        if not math.isfinite(dt) or dt < 0.0:
+            dt = 0.0
+        dt = min(self._GOV_MAX_DT, dt)
+        scale_dt = dt / self._GOV_NOMINAL_DT
         with self.source._lock:
             values = dict(self.source._values)
         for index, ratio in list(self._prop_lever.items()):
@@ -927,18 +993,11 @@ class XPlaneControls:
             return ok
         if name == "CENTER_AILER_RUDDER":
             # Centre the stick, then hand just those axes back: the
-            # engine levers stay the FO's until the handoff itself, so
-            # a stop or a hold does not return the quadrant to wherever
-            # the pilot's hardware happens to be sitting.
-            for axis in {axis for axis, _flag in AXES.values()}:
-                source._dref(JSTICK + axis, 0.0)
-            source._dref(DIRECT_HEADING, 0.0)
-            for path in STEER_DREFS:
-                source._dref(path, 0.0)
-            for path in BRAKES.values():
-                source._dref(path, 0.0)
-            self._release_stick_overrides()
-            return True
+            # engine levers and the wheel brakes stay the FO's until the
+            # handoff itself -- a stop or hold centres the yoke without
+            # returning the quadrant or releasing a trapped-pressure
+            # aeroplane's toe-brake hold.
+            return self.center_controls()
         if name == "RELEASE_OVERRIDES":
             # The handoff's release: every latched channel back to the
             # pilot's hardware, engine levers included -- a quadrant the

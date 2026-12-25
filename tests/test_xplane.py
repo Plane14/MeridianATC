@@ -581,17 +581,29 @@ def test_freezing_precipitation_reports_snow_without_a_snow_dataref():
     assert not any("snow_percent" in path for path in EXTRA.values())
 
 
-def test_snow_reports_precipitation(xp):
+def test_snow_and_rain_report_precipitation_intensity(xp):
     server, link = xp
     server.values[EXTRA["rain_rate"]] = .7
     server.values[DATAREFS["ambient_temperature_c"][0]] = -2.0
     assert link.connect()
     eventually(lambda: link.read().ambient_precip_state == 2)
+    snow = link.read()
+    assert snow.snow is True
+    assert snow.ambient_precip_rate_mmh == pytest.approx(.7 * 20.0)
+    assert "ambient_precip_rate_mmh" not in snow.unavailable
     server.values[DATAREFS["ambient_temperature_c"][0]] = 8.0
     eventually(lambda: link.read().ambient_precip_state == 4)
+    rain = link.read()
+    assert rain.snow is False
+    assert rain.ambient_precip_rate_mmh == pytest.approx(.7 * 20.0)
     server.values[EXTRA["rain_rate"]] = 0.0
     server.values[EXTRA["rain"]] = .5
-    eventually(lambda: link.read().ambient_precip_state == 4)
+    eventually(lambda: link.read().ambient_precip_rate_mmh
+               == pytest.approx(.5 * 20.0))
+    fallback = link.read()
+    assert fallback.ambient_precip_state == 4
+    assert fallback.snow is False
+    assert fallback.ambient_precip_rate_mmh == pytest.approx(.5 * 20.0)
 
 
 def test_position_jump_marks_relocated(xp):

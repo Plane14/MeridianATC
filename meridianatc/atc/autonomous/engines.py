@@ -266,10 +266,26 @@ class EnginesMixin:
         if heli is not None and stage in ("hover", "departure"):
             started = float(getattr(self, "_rotor_takeoff_power_at", 0.0)
                             or 0.0)
-            if not started:
-                started = now
+            if started:
+                return now - started < self._TAKEOFF_RATING_S
+            # A grounded hover waiting for clearance has not used any of the
+            # five-minute takeoff rating. The clock starts at weight-off /
+            # liftoff, or once the lever is loaded off ground idle with
+            # airborne evidence -- never while sitting on the deck.
+            try:
+                on_ground = bool(getattr(state, "on_ground", True))
+                agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
+                vs = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+                coll = float(getattr(state, "collective_position", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                on_ground, agl, vs, coll = True, 0.0, 0.0, 0.0
+            airborne_evidence = (not on_ground) or agl > 1.0 or vs > 50.0
+            weight_off = airborne_evidence
+            loaded = coll > 20.0
+            if weight_off or (loaded and airborne_evidence):
                 self._rotor_takeoff_power_at = now
-            return now - started < self._TAKEOFF_RATING_S
+                return True
+            return False
         if heli is not None:
             self._rotor_takeoff_power_at = 0.0
         return False

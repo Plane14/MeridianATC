@@ -613,6 +613,11 @@ def test_wheeled_heli_taxis_on_wheels_with_steering_and_low_collective():
 
 def test_skid_heli_does_not_roll_and_uses_vertical_lift_hover_taxi():
     heli, state, director = _taxi_setup("skid", source="simconnect")
+    # The liftoff gate now requires the type's green Nr band sustained and
+    # the hover readiness clock, not the generic spool floor.
+    state.rotor_rpm_pct = 102.0
+    heli.state.stage_entered_at = time.monotonic() - 20.0
+    heli._rotor_green_since = time.monotonic() - 2.0
     called = []
     heli._hold_hover = lambda st: called.append(st)
     heli._taxi(state)

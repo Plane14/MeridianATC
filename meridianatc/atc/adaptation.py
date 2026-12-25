@@ -63,12 +63,15 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
+import tempfile
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
 
 from ..paths import data_dir
-from .control import Pid, PidTerms
+from .control import Pid, PidTerms, _effective_bounds
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +88,15 @@ SAT_S = 2.5
 #: found quickly on the first flight, and the bounds below are what keep
 #: a fast verdict from overshooting into the next one.
 SCALE_UP, SCALE_DOWN = 1.25, 0.78
+
+#: How long a bounded integrating loop must hold cleanly -- off its
+#: output clamps, inside its deadband, not saturated -- before a shrunken
+#: scale recovers one slow step toward neutral. Integrating channels are
+#: not grown by saturation (a lever on its physical stop has no more
+#: authority to give), so without this path an oscillation verdict would
+#: ratchet them down to SCALE_LO and leave them there forever.
+SCALE_RECOVER_S = 20.0
+SCALE_RECOVER_STEP = 1.15
 
 #: Error sign flips inside this window while the lever is past half
 #: travel mean the loop is chasing itself; the gains come down a step.
@@ -133,19 +145,154 @@ ERR_REF_BLEND_S = 0.5
 #: pilot who flies everything does not grow the file without limit.
 MAX_MODELS = 200
 
-#: Stored-learning format. Version three follows three measurement fixes:
+#: Stored-learning format. Version three followed three measurement fixes:
 #: PID scales used to grow merely for sitting on a clamp even while the
 #: error was closing, steering authority counted alternating sides of a
 #: weave as valid samples, and trims were written while an oscillating
-#: lever crossed its deadband. Values written by those measurements are
-#: not a safe starting point, so an older store keeps its polarities and
-#: unrelated scalars but relearns trims, scales and steering authority
-#: from clean evidence.
-STORE_SCHEMA = 3
+#: lever crossed its deadband. Version four follows the adaptive-control
+#: hardening pass -- finite-sample rejection, derivative deadband/rate
+#: filtering, external-clamp anti-windup, integrating-scale recovery and
+#: bounded named values -- and drops the rotor AdaptivePid trim channels
+#: written through the double-trim path. Values written by older
+#: measurements are not a safe starting point, so an older store keeps
+#: what is still safe (polarities, unrelated scalars) and relearns the
+#: tainted evidence cleanly.
+STORE_SCHEMA = 4
+
+#: Known named values are clamped to physically plausible bounds when a
+#: store is loaded (and when written, so a poisoned calculation cannot
+#: persist). Unknown names are kept as finite numbers only.
+VALUE_BOUNDS: dict[str, tuple[float, float]] = {
+    "cyclic.trim": (-4800.0, 4800.0),
+    "coll_trim": (0.0, 100.0),
+    "coll.trim.cruise": (0.0, 100.0),
+    "pedals.anti_torque": (-50.0, 50.0),
+    "steer.flip": (0.0, 1.0),
+    "pedals.flip": (0.0, 1.0),
+    "cyclic.flip": (0.0, 1.0),
+    "taxi.breakaway": (0.15, 0.50),
+    "rotate.pitch": (0.0, 25.0),
+    "flare.bias": (-50.0, 150.0),
+}
+VALUE_PREFIX_BOUNDS: tuple[tuple[str, tuple[float, float]], ...] = (
+    ("steer.authority", (0.0, 120.0)),
+    ("brake.authority", (0.0, 300.0)),
+    ("pedals.authority", (0.0, 400.0)),
+)
+
+#: Learned channel trims stay inside their actuator's plausible range.
+TRIM_BOUNDS: dict[str, tuple[float, float]] = {
+    "taxi": (0.0, 1.0),
+    "steer": (-1.0, 1.0),
+    "rotation": (-1.0, 1.0),
+    "flare": (-1.0, 1.0),
+    "collective": (-100.0, 100.0),
+    "collective_cruise": (-100.0, 100.0),
+    "cyclic": (-4800.0, 4800.0),
+    "pedals": (-5000.0, 5000.0),
+    "rotor": (-100.0, 100.0),
+}
+
+#: Rotorcraft channels whose AdaptivePid trims were written through the
+#: old double-trim path (the store preloaded the integrator while the
+#: rotor controller also carried its own state trim).
+ROTOR_TRIM_CHANNELS = frozenset({
+    "collective", "collective_cruise", "cyclic", "pedals", "rotor",
+})
+
+#: One process-wide lock serialises store mutation, loading and disk writes.
+_STORE_LOCK = threading.RLock()
 
 
 def _store_path() -> Path:
     return data_dir() / "control_adaptations.json"
+
+
+def _number(value) -> float | None:
+    """A finite JSON number, rejecting booleans and numeric strings."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _integer(value) -> int | None:
+    """A finite integral JSON number, rejecting booleans and strings."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if isinstance(value, float):
+        if not math.isfinite(value) or not value.is_integer():
+            return None
+        return int(value)
+    return int(value)
+
+
+def _schema_version(data: dict) -> int:
+    """The entry schema as an integer; malformed values read as legacy."""
+    raw = data.get("schema", 1)
+    if raw is None:
+        return 1
+    if isinstance(raw, bool):
+        log.warning("control adaptation schema is a boolean; treating as legacy")
+        return 1
+    if isinstance(raw, int):
+        version = raw
+    elif isinstance(raw, float) and math.isfinite(raw) and raw.is_integer():
+        version = int(raw)
+    else:
+        log.warning("control adaptation schema %r is not numeric; treating as legacy",
+                    raw)
+        return 1
+    if version < 1:
+        log.warning("control adaptation schema %r is invalid; treating as legacy",
+                    raw)
+        return 1
+    return version
+
+
+def _value_bounds(name: str) -> tuple[float, float] | None:
+    if name in VALUE_BOUNDS:
+        return VALUE_BOUNDS[name]
+    for prefix, bounds in VALUE_PREFIX_BOUNDS:
+        if name == prefix or name.startswith(prefix + "."):
+            return bounds
+    return None
+
+
+def _bounded_value(name: str, value: float) -> float:
+    bounds = _value_bounds(name)
+    if bounds is None:
+        return value
+    low, high = bounds
+    return max(low, min(high, value))
+
+
+def _bounded_trim(channel: str, value: float) -> float:
+    bounds = TRIM_BOUNDS.get(channel)
+    if bounds is None:
+        return value
+    low, high = bounds
+    return max(low, min(high, value))
+
+
+def _numbers(raw) -> dict[str, float]:
+    """Finite numeric entries of a store section, rejecting strings/bools."""
+    out: dict[str, float] = {}
+    if not isinstance(raw, dict):
+        return out
+    for key, value in raw.items():
+        number = _number(value)
+        if number is None:
+            continue
+        out[str(key)] = number
+    return out
+
+
+def _normalise_key(text: str) -> str:
+    return " ".join(str(text or "").split()).casefold()
 
 
 class Adaptation:
@@ -156,7 +303,8 @@ class Adaptation:
     writes are dropped, so the loops behave exactly as they did before.
     """
 
-    __slots__ = ("enabled", "trims", "scales", "signs", "values", "_touched")
+    __slots__ = ("enabled", "trims", "scales", "signs", "values", "_touched",
+                 "_last_used")
 
     def __init__(self, enabled: bool = True) -> None:
         self.enabled = enabled
@@ -165,6 +313,7 @@ class Adaptation:
         self.signs: dict[str, int] = {}
         self.values: dict[str, float] = {}
         self._touched = False
+        self._last_used = 0
 
     # -- trims ------------------------------------------------------------
 
@@ -177,12 +326,14 @@ class Adaptation:
         """Blend an observed resting output into the channel's trim."""
         if not self.enabled or not math.isfinite(output):
             return
-        old = self.trims.get(channel)
-        if old is None:
-            self.trims[channel] = output
-        else:
-            self.trims[channel] = old + (output - old) * blend
-        self._touched = True
+        with _STORE_LOCK:
+            output = _bounded_trim(channel, output)
+            old = self.trims.get(channel)
+            if old is None:
+                self.trims[channel] = output
+            else:
+                self.trims[channel] = old + (output - old) * blend
+            self._touched = True
 
     # -- scales -----------------------------------------------------------
 
@@ -196,9 +347,10 @@ class Adaptation:
         if not self.enabled or not math.isfinite(scale):
             return
         scale = max(SCALE_LO, min(SCALE_HI, scale))
-        if scale != self.scales.get(channel):
-            self.scales[channel] = scale
-            self._touched = True
+        with _STORE_LOCK:
+            if scale != self.scales.get(channel):
+                self.scales[channel] = scale
+                self._touched = True
 
     # -- signs ------------------------------------------------------------
 
@@ -218,20 +370,22 @@ class Adaptation:
         """
         if not self.enabled:
             return 0
-        votes = max(-5, min(5, self.signs.get(channel, 0) + direction))
-        if votes != self.signs.get(channel, 0):
-            self.signs[channel] = votes
-            self._touched = True
-        return votes
+        with _STORE_LOCK:
+            votes = max(-5, min(5, self.signs.get(channel, 0) + direction))
+            if votes != self.signs.get(channel, 0):
+                self.signs[channel] = votes
+                self._touched = True
+            return votes
 
     def learn_votes(self, channel: str, votes: int) -> None:
         """Write a vote tally back -- the flip code re-seeds the count."""
         if not self.enabled:
             return
         votes = max(-5, min(5, int(votes)))
-        if votes != self.signs.get(channel, 0):
-            self.signs[channel] = votes
-            self._touched = True
+        with _STORE_LOCK:
+            if votes != self.signs.get(channel, 0):
+                self.signs[channel] = votes
+                self._touched = True
 
     # -- named scalars ----------------------------------------------------
 
@@ -241,21 +395,26 @@ class Adaptation:
 
     def set(self, name: str, value: float) -> None:
         """Write a named figure outright -- a learned polarity, a trim."""
-        if self.enabled and math.isfinite(value) \
-                and self.values.get(name) != value:
-            self.values[name] = value
-            self._touched = True
+        if not self.enabled or not math.isfinite(value):
+            return
+        value = _bounded_value(name, value)
+        with _STORE_LOCK:
+            if self.values.get(name) != value:
+                self.values[name] = value
+                self._touched = True
 
     def learn(self, name: str, sample: float,
               blend: float = VALUE_BLEND) -> None:
         if not self.enabled or not math.isfinite(sample):
             return
-        old = self.values.get(name)
-        if old is None:
-            self.values[name] = sample
-        else:
-            self.values[name] = old + (sample - old) * blend
-        self._touched = True
+        sample = _bounded_value(name, sample)
+        with _STORE_LOCK:
+            old = self.values.get(name)
+            if old is None:
+                self.values[name] = sample
+            else:
+                self.values[name] = old + (sample - old) * blend
+            self._touched = True
 
     # -- serialisation ----------------------------------------------------
 
@@ -269,53 +428,60 @@ class Adaptation:
     @classmethod
     def from_dict(cls, data: dict) -> Adaptation:
         found = cls()
-        try:
-            def numbers(section):
-                out = {}
-                raw = data.get(section, {})
-                if not isinstance(raw, dict):
-                    return out
-                for key, value in raw.items():
-                    try:
-                        number = float(value)
-                    except (TypeError, ValueError):
-                        continue
-                    if math.isfinite(number):
-                        out[str(key)] = number
-                return out
-
-            found.trims = numbers("trims")
-            found.scales = {k: max(SCALE_LO, min(SCALE_HI, v))
-                            for k, v in numbers("scales").items()}
-            signs = data.get("signs", {})
-            if isinstance(signs, dict):
-                for key, value in signs.items():
-                    try:
-                        found.signs[str(key)] = max(-5, min(5, int(value)))
-                    except (TypeError, ValueError):
-                        continue
-            found.values = numbers("values")
-            # A vertical-path correction has no resting value at zero
-            # error, and an airborne throttle has no single resting value
-            # across speed/height/configuration. Stores written while either
-            # was treated as a lever trim are not merely stale, they are the
-            # wrong physical quantity.
-            for channel in TRIMLESS_CHANNELS:
+        if not isinstance(data, dict):
+            return found
+        schema = _schema_version(data)
+        if schema > STORE_SCHEMA:
+            log.warning(
+                "control adaptation entry schema %s is newer than this "
+                "build supports (%s); ignoring rather than downgrading it",
+                schema, STORE_SCHEMA)
+            return found
+        found.trims = {
+            channel: _bounded_trim(channel, value)
+            for channel, value in _numbers(data.get("trims")).items()
+        }
+        found.scales = {
+            key: max(SCALE_LO, min(SCALE_HI, value))
+            for key, value in _numbers(data.get("scales")).items()
+        }
+        signs = data.get("signs", {})
+        if isinstance(signs, dict):
+            for key, value in signs.items():
+                votes = _integer(value)
+                if votes is not None:
+                    found.signs[str(key)] = max(-5, min(5, votes))
+        found.values = {
+            name: _bounded_value(name, value)
+            for name, value in _numbers(data.get("values")).items()
+        }
+        # A vertical-path correction has no resting value at zero
+        # error, and an airborne throttle has no single resting value
+        # across speed/height/configuration. Stores written while either
+        # was treated as a lever trim are not merely stale, they are the
+        # wrong physical quantity.
+        for channel in TRIMLESS_CHANNELS:
+            found.trims.pop(channel, None)
+        if schema < 3:
+            # Schema three is the trim/scale measurement fix. Values
+            # written before it include exactly the poison seen live:
+            # throttle and taxi gains at their upper stop, and lever
+            # positions captured while a porpoise crossed its speed
+            # deadband. Neither is safe seed memory.
+            found.trims = {}
+            found.scales = {}
+            found.values = {
+                k: v for k, v in found.values.items()
+                if not k.startswith("steer.authority")
+                and k != "rotate.pitch"}
+        elif schema < 4:
+            # Schema four: rotor AdaptivePid trims came from a double-trim
+            # path (the integrator preload and the rotor's own state trim
+            # both carried the same figure), and the cyclic named trim was
+            # poison from that winding. Drop them for a clean relearn.
+            for channel in ROTOR_TRIM_CHANNELS:
                 found.trims.pop(channel, None)
-            if int(data.get("schema", 1) or 1) < STORE_SCHEMA:
-                # Schema three is the trim/scale measurement fix. Values
-                # written before it include exactly the poison seen live:
-                # throttle and taxi gains at their upper stop, and lever
-                # positions captured while a porpoise crossed its speed
-                # deadband. Neither is safe seed memory.
-                found.trims = {}
-                found.scales = {}
-                found.values = {
-                    k: v for k, v in found.values.items()
-                    if not k.startswith("steer.authority")
-                    and k != "rotate.pitch"}
-        except (TypeError, ValueError):
-            return cls()
+            found.values.pop("cyclic.trim", None)
         return found
 
 
@@ -367,6 +533,7 @@ class AdaptivePid(Pid):
         self._osc_samples: list[tuple[float, float]] = []
         self._learns_trim = channel not in TRIMLESS_CHANNELS
         self._settled_t = 0.0
+        self._clean_t = 0.0
         if terms.ki:
             self.reset()
 
@@ -381,22 +548,49 @@ class AdaptivePid(Pid):
                measurement: float | None = None,
                rate: float | None = None,
                effort: float | None = None,
-               learn: bool = True) -> float:
+               learn: bool = True,
+               external_low: float | None = None,
+               external_high: float | None = None) -> float:
+        previous = self._out if self._out is not None else 0.0
+        # Reject a bad sample before the assist, timers, timestamps or
+        # learning see it. The parent PID has the same finite guard, but
+        # this wrapper touches its own adaptive memory before delegating.
+        if not math.isfinite(error) \
+                or (measurement is not None
+                    and not math.isfinite(measurement)) \
+                or (rate is not None and not math.isfinite(rate)) \
+                or (effort is not None and not math.isfinite(effort)) \
+                or (external_low is not None
+                    and not math.isfinite(external_low)) \
+                or (external_high is not None
+                    and not math.isfinite(external_high)):
+            return previous
         explicit_dt = dt is not None
         if explicit_dt:
-            dt = float(dt)
+            try:
+                dt = float(dt)
+            except (TypeError, ValueError):
+                return previous
+            if not math.isfinite(dt):
+                return previous
             if 0.0 < dt <= self.DT_MAX:
                 self._vtime += dt
             now = self._vtime
         else:
             now = self._clock()
+            if not math.isfinite(now):
+                return previous
             dt = 0.0 if self._prev_t is None else now - self._prev_t
+            if not math.isfinite(dt):
+                return previous
         if effort is None:
             effort = (self._assist_for(error, dt)
                       if learn and self._adapt.enabled and 0.0 < dt <= self.DT_MAX
                       else 1.0)
         out = super().update(error, dt=dt, measurement=measurement,
-                             rate=rate, effort=effort)
+                             rate=rate, effort=effort,
+                             external_low=external_low,
+                             external_high=external_high)
         # Keep PID timestamp consistent with single clock source when explicit dt used.
         self._prev_t = now if not explicit_dt else self._prev_t
         # A deliberately non-learning pass -- the helicopter's cascade
@@ -407,7 +601,11 @@ class AdaptivePid(Pid):
         if not self._adapt.enabled or not (0.0 < dt <= self.DT_MAX):
             return out
         if learn:
-            self._learn(error, out, dt, now)
+            if math.isfinite(out) and math.isfinite(error) \
+                    and math.isfinite(dt) and math.isfinite(now):
+                self._learn(error, out, dt, now,
+                            external_low=external_low,
+                            external_high=external_high)
         else:
             self._sat_t = max(0.0, self._sat_t - 2.0 * dt)
         return out
@@ -426,6 +624,8 @@ class AdaptivePid(Pid):
         recent size is met softly, the braking a weave needs before
         the crossing and not the correction it chases after it.
         """
+        if not math.isfinite(error) or not math.isfinite(dt) or dt <= 0.0:
+            return self._assist
         t = self.terms
         err = 0.0 if abs(error) < t.deadband else error
         size = abs(err)
@@ -468,14 +668,22 @@ class AdaptivePid(Pid):
         self._assist_reversal_s = max(0.0, self._assist_reversal_s - dt)
         return self._assist
 
-    def _learn(self, error: float, out: float, dt: float, now: float) -> None:
+    def _learn(self, error: float, out: float, dt: float, now: float,
+               external_low: float | None = None,
+               external_high: float | None = None) -> None:
+        if not (math.isfinite(error) and math.isfinite(out)
+                and math.isfinite(dt) and math.isfinite(now)) or dt <= 0.0:
+            return
         t = self.terms
         err = 0.0 if abs(error) < t.deadband else error
+        eff_low, eff_high = _effective_bounds(t, external_low, external_high)
 
         # Inside the deadband the output that is holding is the trim --
-        # holding, not crossing. Clamp positions are disqualified too:
-        # trim is where the control rests, never where the travel stops.
-        clamped = (t.high < math.inf and out >= t.high - 1e-9)             or (t.low > -math.inf and out <= t.low + 1e-9)
+        # holding, not crossing. Clamp positions (including an external
+        # effective clamp) are disqualified too: trim is where the control
+        # rests, never where the travel stops.
+        clamped = (eff_high < math.inf and out >= eff_high - 1e-9) \
+            or (eff_low > -math.inf and out <= eff_low + 1e-9)
         if self._learns_trim and t.ki and not err and not clamped:
             self._settled_t += dt
             if self._settled_t >= TRIM_SETTLE_S:
@@ -484,12 +692,37 @@ class AdaptivePid(Pid):
         else:
             self._settled_t = 0.0
 
+        # Clean flight is the integrating loop's recovery evidence: off
+        # its stops, inside the deadband, not saturated. Recovery is slow
+        # and only returns toward neutral, never past it.
+        if self._base_terms.ki:
+            clean = not err and not clamped and not self._saturated
+            if clean:
+                self._clean_t += dt
+                if self._clean_t >= SCALE_RECOVER_S:
+                    self._clean_t = 0.0
+                    if abs(self._scale - 1.0) > 1e-9:
+                        if self._scale < 1.0:
+                            target = min(1.0, self._scale * SCALE_RECOVER_STEP)
+                        else:
+                            target = max(1.0, self._scale / SCALE_RECOVER_STEP)
+                        self._bump(target / self._scale, now)
+            else:
+                self._clean_t = 0.0
+        else:
+            self._clean_t = 0.0
+
         bounded = t.high < math.inf and t.low > -math.inf
         if not bounded:
             return
 
-        pushing = (out >= t.high - 1e-9 and err > t.deadband) \
-            or (out <= t.low + 1e-9 and err < -t.deadband)
+        # Saturation evidence is only against the controller's own rails;
+        # an external cap is the caller's operating limit, not proof the
+        # model is under-gained.
+        pushing = (t.high < math.inf and out >= t.high - 1e-9
+                   and err > t.deadband) \
+            or (t.low > -math.inf and out <= t.low + 1e-9
+                and err < -t.deadband)
         # Saturation alone is not under-gain: a clamped lever cannot
         # become more clamped, and a loop whose error is already coming
         # in needs time rather than a hotter hand. Only an error that
@@ -549,6 +782,8 @@ class AdaptivePid(Pid):
             self._sat_t = 0.0
 
     def _bump(self, factor: float, now: float) -> bool:
+        if not math.isfinite(factor) or factor <= 0.0:
+            return False
         if now - self._bump_t < BUMP_GAP_S:
             return False
         scale = max(SCALE_LO, min(SCALE_HI, self._scale * factor))
@@ -597,6 +832,7 @@ class AdaptivePid(Pid):
         self._learn_err = None
         self._last_err = None
         self._settled_t = 0.0
+        self._clean_t = 0.0
         # The learned trim preloads the integrator only: ``_out`` stays
         # cleared so a caller's bumpless transfer still wins, and the
         # loop's first real update opens near the trim the model wants
@@ -614,26 +850,58 @@ class AdaptivePid(Pid):
 # -- the fleet's stores -----------------------------------------------------
 
 _STORE: dict[str, Adaptation] | None = None
+#: Entries written by a newer schema are kept byte-for-byte and never
+#: downgraded by this build's writer.
+_PRESERVED: dict[str, dict] = {}
 _LAST_SAVE = 0.0
+_USE_COUNTER = 0
 #: The store is written at most this often between saves; the end of a leg
 #: forces one regardless.
 SAVE_GAP_S = 60.0
 
 
+def _next_use() -> int:
+    global _USE_COUNTER
+    _USE_COUNTER += 1
+    return _USE_COUNTER
+
+
 def _load_store() -> dict[str, Adaptation]:
     global _STORE
-    if _STORE is not None:
+    with _STORE_LOCK:
+        if _STORE is not None:
+            return _STORE
+        _STORE = {}
+        _PRESERVED.clear()
+        try:
+            raw = json.loads(_store_path().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return _STORE
+        if isinstance(raw, dict):
+            for raw_key, data in raw.items():
+                if not isinstance(data, dict):
+                    continue
+                key = _normalise_key(raw_key)
+                if not key:
+                    continue
+                if _schema_version(data) > STORE_SCHEMA:
+                    log.warning(
+                        "control adaptation entry %r has a newer schema; "
+                        "preserving it without loading", key)
+                    _PRESERVED[key] = data
+                    continue
+                _STORE[key] = Adaptation.from_dict(data)
         return _STORE
-    _STORE = {}
-    try:
-        raw = json.loads(_store_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return _STORE
-    if isinstance(raw, dict):
-        for key, data in raw.items():
-            if isinstance(data, dict):
-                _STORE[str(key)] = Adaptation.from_dict(data)
-    return _STORE
+
+
+def aircraft_key(title: str = "", type_code: str = "") -> str:
+    """The normalised store key for an aircraft identity.
+
+    Title wins where known; the ICAO type is the fallback when no title
+    exists. Case and runs of whitespace are folded so a simulator title
+    that changes capitalisation between sessions still finds its entry.
+    """
+    return _normalise_key(title) or _normalise_key(type_code)
 
 
 def for_aircraft(title: str, type_code: str,
@@ -643,64 +911,126 @@ def for_aircraft(title: str, type_code: str,
     Keyed on the simulator title where there is one -- "PMDG 737-800"
     and "Asobo 737 Max" learn separately -- and on the ICAO type where
     there is not, so two liveries of one add-on share what is learned.
+    A legacy type-keyed entry is shared as the fallback for a titled
+    aircraft of the same type so earlier learning is not orphaned.
     """
     if not enabled:
         return Adaptation(enabled=False)
-    key = (title or "").strip() or (type_code or "").upper()
+    title_key = _normalise_key(title)
+    type_key = _normalise_key(type_code)
+    key = title_key or type_key
     if not key:
         return Adaptation(enabled=False)
-    store = _load_store()
-    found = store.get(key)
-    if found is None:
-        if len(store) >= MAX_MODELS:
+    with _STORE_LOCK:
+        store = _load_store()
+        if key in _PRESERVED:
             return Adaptation(enabled=False)
-        found = store[key] = Adaptation()
-    return found
+        found = store.get(key)
+        if found is None and title_key and type_key and type_key != key:
+            if type_key in _PRESERVED:
+                return Adaptation(enabled=False)
+            found = store.get(type_key)
+        if found is None:
+            limit = max(1, int(MAX_MODELS))
+            while len(store) >= limit:
+                victim = min(store.items(),
+                             key=lambda item: item[1]._last_used)
+                store.pop(victim[0], None)
+            found = store[key] = Adaptation()
+        found._last_used = _next_use()
+        return found
 
 
-def for_session(session, enabled: bool = True) -> Adaptation:
-    """The store for the session's aircraft; a disabled one if unknown."""
+def for_session(session, enabled: bool = True, state=None,
+                title: str | None = None,
+                type_code: str | None = None) -> Adaptation:
+    """The store for the session's aircraft; a disabled one if unknown.
+
+    Live identification wins over the session's filed aircraft where it
+    is present: the session ``Aircraft`` carries no simulator title, and
+    its type can be empty at creation until the first live state arrives.
+    """
     aircraft = getattr(session, "aircraft", None)
-    return for_aircraft(getattr(aircraft, "title", "") or "",
-                        getattr(aircraft, "type_code", "") or "",
-                        enabled=enabled)
+    aircraft_title = getattr(aircraft, "title", "") or ""
+    aircraft_type = getattr(aircraft, "type_code", "") or ""
+    if state is not None:
+        live_title = getattr(state, "title", "") or ""
+        live_type = getattr(state, "type_code", "") or ""
+        if isinstance(live_title, str) and live_title.strip():
+            aircraft_title = live_title
+        if isinstance(live_type, str) and live_type.strip():
+            aircraft_type = live_type
+    if title is None:
+        title = aircraft_title
+    if type_code is None:
+        type_code = aircraft_type
+    return for_aircraft(title, type_code, enabled=enabled)
 
 
 def save(force: bool = False) -> None:
     """Write the learned values that changed since the last write.
 
-    Called once a minute while flying and on every handoff; a store
-    that cannot be written is dropped on the floor, because a flight
-    that is being handed back has no use for a file error.
+    Serialisation and the write happen under the store lock with a
+    unique temporary file, fsync and atomic replace. Touched flags and
+    the save clock move only after the replace succeeds, so a failed
+    write or serialisation leaves every change dirty for the retry.
     """
     global _LAST_SAVE
-    if _STORE is None:
-        return
-    now = time.monotonic()
-    if not force and now - _LAST_SAVE < SAVE_GAP_S:
-        return
-    if not any(a._touched for a in _STORE.values()):
-        return
-    _LAST_SAVE = now
-    for a in _STORE.values():
-        a._touched = False
-    try:
+    with _STORE_LOCK:
+        store = _STORE
+        if store is None:
+            return
+        now = time.monotonic()
+        if not force and now - _LAST_SAVE < SAVE_GAP_S:
+            return
+        dirty = [a for a in store.values() if a._touched]
+        if not dirty:
+            return
+        try:
+            payload: dict[str, dict] = dict(_PRESERVED)
+            for key, adapt in store.items():
+                payload[key] = adapt.as_dict()
+            text = json.dumps(payload, indent=1, allow_nan=False)
+        except Exception:
+            log.warning("control adaptation store serialisation failed",
+                        exc_info=True)
+            return
         path = _store_path()
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(
-            {k: a.as_dict() for k, a in _STORE.items()}, indent=1),
-            encoding="utf-8")
-        tmp.replace(path)
-    except OSError:
-        pass
+        tmp_name = ""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=f".{path.name}.", suffix=".tmp",
+                dir=str(path.parent))
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp_name, path)
+            tmp_name = ""
+        except OSError:
+            log.warning("control adaptation store write failed", exc_info=True)
+            return
+        finally:
+            if tmp_name:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+        for adapt in store.values():
+            adapt._touched = False
+        _LAST_SAVE = now
 
 
 def reset() -> None:
     """Forget everything learned; for tests."""
-    global _STORE, _LAST_SAVE
-    _STORE = None
-    _LAST_SAVE = 0.0
+    global _STORE, _LAST_SAVE, _USE_COUNTER
+    with _STORE_LOCK:
+        _STORE = None
+        _PRESERVED.clear()
+        _LAST_SAVE = 0.0
+        _USE_COUNTER = 0
 
 
-__all__ = ["Adaptation", "AdaptivePid", "for_aircraft", "for_session",
-           "save", "reset"]
+__all__ = ["Adaptation", "AdaptivePid", "aircraft_key", "for_aircraft",
+           "for_session", "save", "reset"]

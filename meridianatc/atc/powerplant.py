@@ -317,6 +317,63 @@ _HELI_LIMITS: dict[str, EngineLimits] = {
                          nr_min_pct=94.0, nr_max_pct=104.0,
                          nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
                          source="pattern (Westland Wasp/Nimbus)", unverified=True),
+    # Every remaining rotorcraft profile key resolves a type-specific row
+    # rather than falling through to the generic class pattern. Figures are
+    # conservative pattern values from the nearest engine/class family.
+    "B47G": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=103.0, itt_takeoff_c=810.0,
+                         itt_max_c=760.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=88.0, nr_auto_max_pct=110.0,
+                         source="kin: Bell 47 / O-540 pattern", unverified=True),
+    "H225": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=103.0, itt_takeoff_c=900.0,
+                         itt_max_c=850.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
+                         source="pattern (H225/EC225 heavy twin)", unverified=True),
+    "S61": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                        ng_max_pct=104.0, itt_takeoff_c=850.0,
+                        itt_max_c=810.0,
+                        nr_min_pct=95.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=85.0, nr_auto_max_pct=108.0,
+                        source="pattern (S-61 heavy twin rotorcraft)", unverified=True),
+    "CH53": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=104.0, itt_takeoff_c=850.0,
+                         itt_max_c=810.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                         source="pattern (CH-53 heavy rotorcraft)", unverified=True),
+    "H53": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                        ng_max_pct=104.0, itt_takeoff_c=850.0,
+                        itt_max_c=810.0,
+                        nr_min_pct=95.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                        source="pattern (H-53 heavy rotorcraft)", unverified=True),
+    "H53S": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=104.0, itt_takeoff_c=850.0,
+                         itt_max_c=810.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                         source="pattern (H-53E heavy rotorcraft)", unverified=True),
+    "EH10": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=103.0, itt_takeoff_c=900.0,
+                         itt_max_c=850.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
+                         source="pattern (EH101/AW101 heavy trio)", unverified=True),
+    "AW10": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                         ng_max_pct=103.0, itt_takeoff_c=900.0,
+                         itt_max_c=850.0,
+                         nr_min_pct=95.0, nr_max_pct=104.0,
+                         nr_auto_min_pct=80.0, nr_auto_max_pct=110.0,
+                         source="pattern (AW101 heavy trio)", unverified=True),
+    "S97": EngineLimits(tq_takeoff_pct=100.0, tq_cont_pct=90.0,
+                        ng_max_pct=104.0, itt_takeoff_c=850.0,
+                        itt_max_c=810.0,
+                        nr_min_pct=95.0, nr_max_pct=104.0,
+                        nr_auto_min_pct=85.0, nr_auto_max_pct=110.0,
+                        source="pattern (S-97 light/medium compound)", unverified=True),
 }
 
 
@@ -468,12 +525,25 @@ _CLASS_LIMITS: dict[str, EngineLimits] = {
 
 
 def limits_for(type_code: str, aircraft_class: str = "") -> EngineLimits:
-    """The published limits for this type, or the class's pattern figures."""
+    """The published limits for this type, or the class's pattern figures.
+
+    The lookup is class-qualified: a rotorcraft code never borrows a
+    fixed-wing row (and vice versa), and a powered-lift type uses its own
+    class ladder rather than a helicopter table entry.
+    """
     code = (type_code or "").strip().upper()
-    found = _HELI_LIMITS.get(code) or _FW_LIMITS.get(code)
+    cls = (aircraft_class or "").strip().lower()
+    if cls == "helicopter":
+        found = _HELI_LIMITS.get(code)
+    elif cls == "powered_lift":
+        found = None
+    elif cls:
+        found = _FW_LIMITS.get(code)
+    else:
+        found = _HELI_LIMITS.get(code) or _FW_LIMITS.get(code)
     if found is not None:
         return found
-    return _CLASS_LIMITS.get(aircraft_class or "", _CLASS_LIMITS[""])
+    return _CLASS_LIMITS.get(cls, _CLASS_LIMITS[""])
 
 
 # ---------------------------------------------------------------------------

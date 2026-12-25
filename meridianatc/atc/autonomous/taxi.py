@@ -11,6 +11,39 @@ from ._shared import (
     log,
     time,
 )
+from .shared_helpers import castor_rate_cap, surface_friction_for
+
+
+# Crossing-hold geometry shared by the taxi follower (where to stop) and
+# the radios (when the crew is "at the crossing" and asks to cross).
+CROSSING_NOSE_MARGIN_M = 22.3
+CROSSING_BARS_MARGIN_M = 10.0
+CROSSING_REQUEST_HYSTERESIS_M = 15.0
+
+
+def crossing_hold_geometry(half_width_m: float, bars_stop_m: float,
+                           gs_kt: float = 0.0,
+                           grip: float = 1.0) -> tuple[float, float, float]:
+    """Return ``(hold_m, stop_point_m, request_m)`` for a runway crossing.
+
+    ``hold_m`` is the datum distance from the runway centreline at which
+    the nose stands short of the bars. ``stop_point_m`` adds the
+    speed-dependent stopping distance so the taxi follower brakes before
+    the hold; wet/ice/low-grip surfaces stretch it. ``request_m`` is the
+    outer band within which the stopped aircraft asks for its crossing,
+    always wider than the stop point so the crew cannot stop short and
+    fall silent (with hysteresis between stop and request).
+    """
+    half = max(0.0, float(half_width_m or 0.0))
+    bars = max(0.0, float(bars_stop_m or 0.0))
+    hold_m = max(half + CROSSING_NOSE_MARGIN_M,
+                 half + bars + CROSSING_BARS_MARGIN_M)
+    speed_ms = max(0.0, float(gs_kt or 0.0)) * 0.514444
+    grip = max(0.2, min(1.0, float(grip or 1.0)))
+    stop_m = (speed_ms * speed_ms
+              + (2.0 if speed_ms < 0.6 else 10.0)) / grip
+    stop_point_m = hold_m + stop_m
+    return hold_m, stop_point_m, stop_point_m + CROSSING_REQUEST_HYSTERESIS_M
 
 
 def _pursuit_leg(heading: float, path: list, seg: int) -> float:
@@ -129,6 +162,21 @@ class TaxiMixin:
             from .. import tailwheel as _tw
             tracker = self._s_turn = _tw.STurnState()
         return tracker
+
+    def _crossing_hold_geometry(self, state, half_width_m: float,
+                                gs_kt: float | None = None):
+        """Shared crossing stop/request thresholds for this aeroplane."""
+        bars = self._bars_stop_m() if hasattr(self, "_bars_stop_m") else 0.0
+        gs = (float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
+              if gs_kt is None else float(gs_kt))
+        grip = surface_friction_for(self, state)
+        return crossing_hold_geometry(half_width_m, bars, gs, grip)
+
+    def _reset_route_steering(self) -> None:
+        """Clear stale taxi steering memory when the route is replaced."""
+        reset = getattr(self, "_reset_steer_memory", None)
+        if callable(reset):
+            reset()
 
     def _runway_crossing_ahead(self) -> bool:
         """Whether a runway crossing still stands between the aeroplane
@@ -249,6 +297,7 @@ class TaxiMixin:
             self._off_path_since = 0.0
             self._taxi_reask = False
             self._stand_overshot = False
+            self._reset_route_steering()
 
         # The walk only moves forward: the nearest segment of what is
         # left, never of what is behind. A whole-path search re-picks a
@@ -289,9 +338,7 @@ class TaxiMixin:
             # new leg only looks like a short cut -- taking it is what
             # started the swing -- while one held nearer the vertex is
             # answered so late the nose swings wide of the far leg.
-            rate_dps = _yaw_rate_cap(gs)
-            if castoring and gs < 10.0:
-                rate_dps = min(rate_dps, 5.0)
+            rate_dps = castor_rate_cap(self, state, gs)
             radius_m = ((gs * 1.852 / 3.6)
                         / max(0.05, math.radians(rate_dps))
                         if gs > 1.5 else 6.0)
@@ -433,7 +480,20 @@ class TaxiMixin:
                     state.latitude, state.longitude, ahead[0], ahead[1])
                 err = ((steer["heading"] - leg_out + 540.0) % 360.0) \
                     - 180.0
-            if corner_deg > 0.0:
+            if auto_nav.turn_is_ambiguous(corner_deg):
+                # A 180-degree reversal's side is ambiguous from its angle
+                # alone: use the committed turn if there is one, else a
+                # symmetric bound -- never a one-sided clamp that biases
+                # one hairpin direction over the other.
+                commit_side = getattr(self, "_turn_commit", 0)
+                if commit_side > 0:
+                    err = min(err, self.CORNER_OVER_DEG)
+                elif commit_side < 0:
+                    err = max(err, -self.CORNER_OVER_DEG)
+                else:
+                    err = max(-self.CORNER_OVER_DEG,
+                              min(self.CORNER_OVER_DEG, err))
+            elif corner_deg > 0.0:
                 err = min(err, self.CORNER_OVER_DEG)
             else:
                 err = max(err, -self.CORNER_OVER_DEG)
@@ -514,6 +574,7 @@ class TaxiMixin:
             target_kt = min(target_kt, corner_cap)
         crossing = None
         crossing_hold_m = 0.0
+        crossing_request_m = 0.0
         stand_reached_m = self._stand_reached_m()
         stand_overshoot_m = self._stand_overshoot_m(stand_reached_m)
         if outbound:
@@ -521,16 +582,12 @@ class TaxiMixin:
             crossing = self._pending_crossing_distance(state)
             if crossing is not None:
                 crossing_m, half_width_m = crossing
-                crossing_hold_m = max(
-                    half_width_m + 22.3,
-                    half_width_m + self._bars_stop_m() + 10.0,
-                )
-                speed_ms = (state.ground_speed_kt or 0.0) * 0.514444
-                stop_m = (speed_ms * speed_ms * 1.0
-                          + (2.0 if speed_ms < 0.6 else 10.0))
-                if crossing_m <= crossing_hold_m + stop_m:
+                (crossing_hold_m, crossing_stop_m,
+                 crossing_request_m) = self._crossing_hold_geometry(
+                    state, half_width_m)
+                if crossing_m <= crossing_stop_m:
                     target_kt = 0.0
-                elif crossing_m < crossing_hold_m + 120.0:
+                elif crossing_m < crossing_request_m + 120.0:
                     target_kt = min(target_kt, 4.0)
             # Creep the last metres to the bars instead of stopping a
             # taxiway short of them.
@@ -592,7 +649,7 @@ class TaxiMixin:
             near_hold = (
                 end_m < 60.0 or remaining < 60.0 or near_split
                 or (crossing is not None
-                    and crossing[0] < crossing_hold_m + 60.0)
+                    and crossing[0] < crossing_request_m + 60.0)
             )
             from .. import tailwheel as _tw
             on_water_now = (self._on_water(state)
@@ -900,17 +957,13 @@ class TaxiMixin:
                 crossing = self._pending_crossing_distance(state)
                 if crossing is not None:
                     crossing_m, half_width_m = crossing
-                    hold_m = max(
-                        half_width_m + 22.3,
-                        half_width_m + self._bars_stop_m() + 10.0,
-                    )
-                    speed_ms = (state.ground_speed_kt or 0.0) * 0.514444
-                    stop_m = (speed_ms * speed_ms * 1.0
-                              + (2.0 if speed_ms < 0.6 else 10.0))
-                    if crossing_m <= hold_m + stop_m:
+                    (_hold_m, stop_point_m,
+                     request_m) = self._crossing_hold_geometry(
+                        state, half_width_m)
+                    if crossing_m <= stop_point_m:
                         self._stop(state)
                         return
-                    if crossing_m < hold_m + 120.0:
+                    if crossing_m < request_m + 120.0:
                         target_kt = min(target_kt, 4.0)
                 self._steer(state, hdg, target_kt)
             else:
@@ -1023,6 +1076,7 @@ class TaxiMixin:
         self.session.taxi_crossings = list(plan.crossings)
         self.session.crossing_index = 0
         self.session.crossing_granted = ""
+        self._reset_route_steering()
         log.info("%s: taxiing on the airport's own taxiways "
                  "(no route issued)", airport.ident)
         return True
@@ -1091,6 +1145,7 @@ class TaxiMixin:
         self.session.taxi_stand = getattr(plan.stand, "number", None)
         self.session.crossing_index = 0
         self.session.crossing_granted = ""
+        self._reset_route_steering()
         log.info("%s: vacating on the airport's own taxiways "
                  "(no usable route issued)", airport.ident)
         return True

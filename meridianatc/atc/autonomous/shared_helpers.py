@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -18,6 +20,178 @@ _VS_SLEW_FPM_S = {"smooth": 400.0, "gentle": 200.0, "urgent": 1500.0}
 # for the thirty the autopilot offers at most. The aeroplane's own
 # figure, where a profile declares one, bounds the ask below these.
 _BANK_CAP_DEG = {"smooth": 20.0, "gentle": 15.0, "urgent": 30.0}
+
+
+# -- shared ground/source classification -----------------------------------
+#
+# The source of truth for "what simulator is this" is both the director's
+# source object (``owner.sim``) and the live state's own ``source`` field:
+# a replay or a manual state may set only one of them. These helpers are
+# module-level so every mixin -- including small test fixtures that do not
+# compose :class:`SharedHelpersMixin` -- can call the same rule.
+
+def sim_is_xplane(owner, state) -> bool:
+    """Whether the active source/state is X-Plane."""
+    sim = getattr(owner, "sim", None)
+    sim_kind = str(getattr(sim, "kind", type(sim))).lower()
+    source = str(getattr(state, "source", "") or "").lower()
+    return ("xplane" in sim_kind or "x-plane" in sim_kind
+            or "xplane" in source or "x-plane" in source
+            or source == "xp")
+
+
+def sim_is_msfs(owner, state) -> bool:
+    """Whether the active source/state is MSFS/SimConnect."""
+    if sim_is_xplane(owner, state):
+        return False
+    sim = getattr(owner, "sim", None)
+    sim_kind = str(getattr(sim, "kind", type(sim))).lower()
+    source = str(getattr(state, "source", "") or "").lower()
+    return ("simconnect" in sim_kind or "msfs" in sim_kind
+            or "simconnect" in source or "msfs" in source)
+
+
+def castor_direct_steer(owner, state, gs: float | None = None) -> bool:
+    """Whether a castoring nosewheel flies on the direct steering write.
+
+    X-Plane's wheel-steer override reaches a castered strut; MSFS's same
+    event is unproven on free-castering gear, so the conservative answer
+    there is differential braking. An unidentified source keeps the old
+    direct-write behaviour unless plainly MSFS. Both ``owner.sim`` and
+    ``state.source`` are consulted so taxi, line-up and the air-phase
+    directional law agree for the same aeroplane.
+    """
+    if getattr(state, "on_ground", True) is False:
+        return False
+    if gs is not None:
+        try:
+            if float(gs) >= 25.0:
+                return False
+        except (TypeError, ValueError):
+            pass
+    if sim_is_xplane(owner, state):
+        return True
+    if sim_is_msfs(owner, state):
+        return False
+    return True
+
+
+def castor_brake_steered(owner, state, gs: float | None = None) -> bool:
+    """Whether a free-castoring nosewheel is being turned on the brakes."""
+    from .. import tailwheel
+    if getattr(state, "on_ground", True) is False:
+        return False
+    if not tailwheel.is_castoring(state):
+        return False
+    if gs is not None:
+        try:
+            if float(gs) >= 25.0:
+                return False
+        except (TypeError, ValueError):
+            pass
+    return not castor_direct_steer(owner, state, gs)
+
+
+def castor_rate_cap(owner, state, gs: float) -> float:
+    """Shared castor turn-rate ceiling for geometry and control.
+
+    Brake-steered castering (MSFS, and any source without a direct tiller)
+    is capped at 3 deg/s at walking pace: dragging an inside brake cannot
+    answer a brisk ramp figure and becomes a pivot/donut. A direct-steer
+    castor keeps the full low-speed yaw-rate cap on X-Plane, while an
+    unidentified/manual source uses the conservative 5 deg/s the taxi
+    geometry assumes. ``taxi.py``'s corner geometry and
+    ``ground_control``'s steering/line-up law both call this so the
+    planning radius and the controller agree.
+    """
+    from ._shared import _yaw_rate_cap
+    from .. import tailwheel
+    try:
+        gs_f = float(gs or 0.0)
+    except (TypeError, ValueError):
+        gs_f = 0.0
+    cap = _yaw_rate_cap(gs_f)
+    if gs_f < 10.0 and tailwheel.is_castoring(state):
+        if castor_brake_steered(owner, state, gs_f):
+            return min(cap, 3.0)
+        if sim_is_xplane(owner, state):
+            return cap
+        return min(cap, 5.0)
+    return cap
+
+
+def surface_kind(owner, state) -> str:
+    """Classify the surface under the wheels from both surface_type and
+    the owner's on-water fallback."""
+    try:
+        surface = int(getattr(state, "surface_type", -1))
+    except (TypeError, ValueError):
+        surface = -1
+    on_water = False
+    fn = getattr(owner, "_on_water", None)
+    if callable(fn):
+        try:
+            on_water = bool(fn(state))
+        except Exception:
+            on_water = False
+    if surface == 2 or on_water:
+        return "water"
+    if surface == 1:
+        return "grass"
+    if surface in (3, 9, 13):
+        return "dirt"
+    if surface in (5, 15):
+        return "snow"
+    if surface == 6:
+        return "ice"
+    return "paved"
+
+
+def surface_friction_for(owner, state) -> float:
+    """Tyre-to-surface grip factor for braking and stopping figures."""
+    from .. import tailwheel
+    try:
+        rate = float(getattr(state, "ambient_precip_rate_mmh", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        rate = 0.0
+    try:
+        precip_state = int(getattr(state, "ambient_precip_state", 0) or 0)
+    except (TypeError, ValueError):
+        precip_state = 0
+    temp_raw = getattr(state, "ambient_temperature_c", 15.0)
+    try:
+        temp = 15.0 if temp_raw is None else float(temp_raw)
+    except (TypeError, ValueError):
+        temp = 15.0
+    try:
+        ice_pct = float(getattr(state, "structural_ice_pct", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        ice_pct = 0.0
+    # Snow is precip-state bit 2 (2 or 6); bit 4 alone is ordinary rain.
+    snow = bool(getattr(state, "snow", False)) or bool(precip_state & 2) \
+        or ice_pct >= 20.0
+    factor = tailwheel.surface_friction(
+        precip_rate_mmh=rate, precip_state=precip_state,
+        temperature_c=temp, snow=snow)
+    kind = surface_kind(owner, state)
+    if kind == "grass":
+        factor = min(factor, 0.85)
+    elif kind == "dirt":
+        factor = min(factor, 0.80)
+    elif kind == "water":
+        factor = min(factor, 0.70)
+    elif kind == "snow":
+        factor = min(factor, 0.55)
+    elif kind == "ice":
+        factor = min(factor, 0.35)
+    if ice_pct >= 20.0:
+        factor = min(factor, 0.45)
+    return max(0.2, min(1.0, factor))
+
+
+def brake_grip_scale_for(owner, state) -> float:
+    """Brake-command scale: 1.0 dry, lower on wet/icy pavement."""
+    return 0.5 + 0.5 * surface_friction_for(owner, state)
 
 
 class SharedHelpersMixin:
@@ -473,17 +647,15 @@ class SharedHelpersMixin:
             return 11.0
         return 11.5
 
-    def _tailwheel_rollout_controls(self, state, gs_kt: float) -> tuple[float, float]:
-        """Tail-down back-stick and wind-corrected aileron for the rollout.
+    def _tailwheel_ground_controls(self, state, gs_kt: float,
+                                   takeoff: bool = False) -> tuple[float, float]:
+        """Back-stick and wind-corrected aileron for a tailwheel on the ground.
 
-        A conventional-gear aeroplane is held on the tail from the moment
-        the wheels touch: the stick comes back and stays back through the
-        rollout, eased only slightly with speed so a fast Cessna 180
-        landing at fifty-five knots still has the elevator pinning the
-        tailwheel instead of waiting for forty knots to arrive.  The wind
-        components come from ``tailwheel.taxi_controls`` so a quartering
-        wind is answered the reversed taildragger way; in calm air the
-        crosswind aileron falls back to the rollout roll law.
+        Shared by the rollout and the takeoff roll: both hold the tail
+        down with back-stick and turn the yoke into the wind, with the
+        roll law's crosswind fallback where the ambient wind components
+        are absent. The takeoff roll uses the same law so a pure
+        crosswind departure is not left with a neutral yoke.
         """
         from .. import tailwheel
         wind_from = float(getattr(state, "ambient_wind_direction", 0.0) or 0.0)
@@ -494,12 +666,20 @@ class SharedHelpersMixin:
         speed_scale = max(0.45, min(1.0, 1.0 - max(0.0, gs - 30.0) * 0.006))
         elev *= speed_scale
         if elev >= 0.0:
-            # A calm or headwind rollout always carries back-stick.
-            elev = max(0.18, elev)
+            # A calm or headwind ground roll always carries back-stick.
+            elev = max(0.18 if not takeoff else 0.12, elev)
         if abs(ail) < 1e-6 and hasattr(self, "_roll_aileron"):
-            ail = self._roll_aileron(state, gs, takeoff=False)
+            ail = self._roll_aileron(state, gs, takeoff=takeoff)
         return (max(-1.0, min(1.0, elev)),
                 max(-0.35, min(0.35, ail)))
+
+    def _tailwheel_rollout_controls(self, state, gs_kt: float) -> tuple[float, float]:
+        """Tail-down back-stick and wind-corrected aileron for the rollout."""
+        return self._tailwheel_ground_controls(state, gs_kt, takeoff=False)
+
+    def _tailwheel_takeoff_controls(self, state, gs_kt: float) -> tuple[float, float]:
+        """Tail-down back-stick and wind-corrected aileron for the takeoff roll."""
+        return self._tailwheel_ground_controls(state, gs_kt, takeoff=True)
 
     def _pitch_target_deg(self, state=None) -> float:
         """The nose-up attitude the rotation and the go-around aim at.
@@ -539,44 +719,16 @@ class SharedHelpersMixin:
     def _surface_friction(self, state) -> float:
         """Tyre-to-surface grip factor for braking and stopping figures.
 
-        Dry is exactly 1.0, so every existing dry schedule is untouched.
-        Precipitation, freezing temperature, snow/structural ice and a
-        soft surface scale it down through ``tailwheel.surface_friction``
-        with a conservative ceiling for an airframe carrying ice.
+        Dry paved is exactly 1.0, so every existing dry schedule is
+        untouched. Precipitation, freezing temperature, snow/structural
+        ice and the shared surface classifier's grass/water/soft terms
+        scale it down through ``tailwheel.surface_friction``.
         """
-        from .. import tailwheel
-        rate = float(getattr(state, "ambient_precip_rate_mmh", 0.0) or 0.0)
-        try:
-            precip_state = int(getattr(state, "ambient_precip_state", 0) or 0)
-        except (TypeError, ValueError):
-            precip_state = 0
-        temp_raw = getattr(state, "ambient_temperature_c", 15.0)
-        try:
-            temp = 15.0 if temp_raw is None else float(temp_raw)
-        except (TypeError, ValueError):
-            temp = 15.0
-        try:
-            ice_pct = float(getattr(state, "structural_ice_pct", 0.0) or 0.0)
-        except (TypeError, ValueError):
-            ice_pct = 0.0
-        snow = bool(getattr(state, "snow", False)) or precip_state in (2, 4, 6) \
-            or ice_pct >= 20.0
-        factor = tailwheel.surface_friction(
-            precip_rate_mmh=rate, precip_state=precip_state,
-            temperature_c=temp, snow=snow)
-        try:
-            surface = int(getattr(state, "surface_type", -1))
-        except (TypeError, ValueError):
-            surface = -1
-        if surface == 1:
-            factor = min(factor, 0.85)
-        if ice_pct >= 20.0:
-            factor = min(factor, 0.45)
-        return max(0.2, min(1.0, factor))
+        return surface_friction_for(self, state)
 
     def _brake_grip_scale(self, state) -> float:
         """Brake-command scale: 1.0 dry, lower on wet/icy pavement."""
-        return 0.5 + 0.5 * self._surface_friction(state)
+        return brake_grip_scale_for(self, state)
 
     def _stopping_distance_m(self, state, gs_kt: float) -> float:
         """Conservative ground-stop distance for the rollout and LAHSO gates.
@@ -589,41 +741,35 @@ class SharedHelpersMixin:
         grip = self._surface_friction(state)
         return speed_ms * speed_ms / (6.0 * grip) + 12.0 / grip
 
+    def _sim_is_xplane(self, state) -> bool:
+        """Whether this aircraft's source is X-Plane (sim or state)."""
+        return sim_is_xplane(self, state)
+
+    def _sim_is_msfs(self, state) -> bool:
+        """Whether this aircraft's source is MSFS/SimConnect."""
+        return sim_is_msfs(self, state)
+
+    def _castor_direct_steer(self, state, gs: float | None = None) -> bool:
+        """Whether a castoring gear is flown on the direct steering write."""
+        return castor_direct_steer(self, state, gs)
+
+    def _castor_rate_cap(self, state, gs: float) -> float:
+        """Shared castor turn-rate ceiling (see module helper)."""
+        return castor_rate_cap(self, state, gs)
+
     # -- source-aware ground directional actuation -------------------------
 
     def _source_is_msfs(self, state) -> bool:
-        sim = getattr(self, "sim", None)
-        sim_kind = str(getattr(sim, "kind", type(sim))).lower()
-        source_kind = str(getattr(state, "source", "") or "").lower()
-        if "xplane" in sim_kind or "xplane" in source_kind \
-                or source_kind in ("xp", "x-plane"):
-            return False
-        return ("simconnect" in sim_kind or "msfs" in sim_kind
-                or source_kind in ("simconnect", "msfs"))
+        return sim_is_msfs(self, state)
 
     def _castor_override_live(self, state, gs: float | None = None) -> bool:
         """Whether a castoring nosewheel is being steered by tiller write.
 
-        X-Plane's wheel-steer override reaches the castered strut; MSFS's
-        same event is unproven on free-castering gear, so the conservative
-        answer there is differential braking.  An unidentified source
-        keeps the old direct-write behaviour unless it is plainly MSFS.
+        Delegates to the shared source-aware rule: X-Plane and unknown
+        sources write the steering override; MSFS uses differential
+        braking. Both the sim object and ``state.source`` are consulted.
         """
-        if getattr(state, "on_ground", True) is False:
-            return False
-        if gs is not None and gs >= 25.0:
-            return False
-        sim = getattr(self, "sim", None)
-        sim_kind = str(getattr(sim, "kind", type(sim))).lower()
-        source_kind = str(getattr(state, "source", "") or "").lower()
-        if "xplane" in sim_kind or "xplane" in source_kind \
-                or source_kind in ("xp", "x-plane"):
-            return True
-        if self._source_is_msfs(state):
-            return False
-        # Unknown sim/source: existing ground_control behaviour writes the
-        # steering override rather than assuming MSFS.
-        return True
+        return castor_direct_steer(self, state, gs)
 
     def _directional_actuation(self, state, demand: float, gs: float, *,
                                steer_demand: float | None = None,
@@ -644,11 +790,7 @@ class SharedHelpersMixin:
         steer_demand = demand if steer_demand is None else float(steer_demand or 0.0)
         tail = tailwheel.is_tailwheel(state)
         castor = tailwheel.is_castoring(state)
-        try:
-            surface = int(getattr(state, "surface_type", -1))
-        except (TypeError, ValueError):
-            surface = -1
-        if surface == 2:
+        if surface_kind(self, state) == "water":
             # Water rudder owns the directional control; no wheel brakes.
             return (None if tail or castor else steer_demand * _nws_fade(gs)), 0.0, 0.0
         grip = self._brake_grip_scale(state)
@@ -1438,6 +1580,24 @@ class SharedHelpersMixin:
         overspeed = (barber > 0.0 and ias >= barber * 0.97) \
             or (max_mach > 0.0 and mach >= max_mach - 0.005)
         limit_cap = self._current_engine_limit_cap(state)
+        # Effective external stops for the lever: the engine/takeoff/
+        # climb/descent/approach ceilings and the climb floor, expressed
+        # once for both the PID's anti-windup rails and the final hard
+        # clamp after the energy correction. Zero on the conditional caps
+        # means "this phase's cap did not fire", so skip it; limit_cap is
+        # always the engine ceiling, 1.0 when no gauge is over its limit.
+        # Where a floor and a ceiling conflict the upper stop wins,
+        # matching the engine-limit ceiling running after climb_floor and
+        # the PID's own effective-bounds intersection.
+        external_low = climb_floor if climb_floor > 0.0 else None
+        ceiling_caps = [
+            cap for cap in (limit_cap, climb_power_cap, descent_cap,
+                            approach_cap)
+            if cap is not None and math.isfinite(cap) and cap > 0.0]
+        external_high = min(ceiling_caps) if ceiling_caps else None
+        if external_low is not None and external_high is not None \
+                and external_low > external_high:
+            external_low = external_high
         if overspeed:
             # At the red line -- knots low down, mach high up -- the lever
             # comes down, whatever the target.
@@ -1447,21 +1607,29 @@ class SharedHelpersMixin:
                     pid.reset()
             lever = min(lever - 0.10, 0.40)
         elif self._use_pids:
-            # The closed loop owns the lever: disable adaptation while an external
-            # descent/climb/engine cap overrides the commanded throttle so saturation
-            # doesn't inflate gain scale toward 2.5.
-            ext_clamp = bool(
-                limit_cap < 0.99 or climb_power_cap or descent_cap
-                or approach_cap or climb_floor
-            )
+            # The closed loop owns the lever. External stops are passed
+            # into the PID so its integrator back-checks against the same
+            # rail it is actually clamped to and cannot wind up then step
+            # when a cap lifts. Learning stays enabled: AdaptivePid
+            # distinguishes the caller's external clamp from the
+            # controller's own saturation for scale-up and trim. The
+            # fallbacks keep older/plain Pid doubles that do not take the
+            # learning or external-bound keywords working.
             pid = self._pid("throttle")
             if pid.output is None:
                 pid.reset(output=lever)
             try:
-                lever = pid.update(target_kt - ias, measurement=ias,
-                                   learn=not ext_clamp)
+                lever = pid.update(
+                    target_kt - ias, measurement=ias, learn=True,
+                    external_low=external_low, external_high=external_high)
             except TypeError:
-                lever = pid.update(target_kt - ias, measurement=ias)
+                try:
+                    lever = pid.update(
+                        target_kt - ias, measurement=ias,
+                        external_low=external_low,
+                        external_high=external_high)
+                except TypeError:
+                    lever = pid.update(target_kt - ias, measurement=ias)
         else:
             err = ias - target_kt
             if err > 8.0:
@@ -1486,6 +1654,12 @@ class SharedHelpersMixin:
             target_alt = float(self._altitude_target(state) or 0.0)
         except (TypeError, ValueError, AttributeError):
             target_alt = 0.0
+        # The PID has already been clamped to the external stops inside
+        # its own update. This energy/speed/height lever nudge is a
+        # deliberate open-loop disturbance outside that loop, so it may
+        # push the lever off the stop; re-apply the resolved stop after
+        # it, before the unchanged final slew, so a disturbance cannot
+        # park the lever past a cap or below a floor.
         if target_alt and not overspeed and self.state.phase not in (
                 AutonomousPhase.APPROACH, AutonomousPhase.LANDING):
             from ..trajectory import energy_speed_height
@@ -1497,17 +1671,13 @@ class SharedHelpersMixin:
             if energy.priority == "speed":
                 lever += 0.05
             lever = max(0.05, min(0.97, lever))
-        if climb_power_cap:
-            lever = min(lever, climb_power_cap)
-        if descent_cap:
-            lever = min(lever, descent_cap)
-        if approach_cap:
-            lever = min(lever, approach_cap)
-        if not overspeed:
-            lever = max(lever, climb_floor)
-        # Engine-limit ceiling MUST run after climb_floor so an over-temp/over-torque
-        # reduction during climb is never pinned back up to 0.85/0.90.
-        lever = min(lever, limit_cap)
+        # Effective external stops, upper bound winning a conflict: an
+        # over-temp/over-torque reduction during climb is never pinned
+        # back up to the climb floor.
+        if external_high is not None:
+            lever = min(lever, external_high)
+        if external_low is not None and not overspeed:
+            lever = max(lever, external_low)
         commanded = self._slew_lever(
             lever, up_per_s=0.12, down_per_s=0.18)
         self.director.throttle(commanded)

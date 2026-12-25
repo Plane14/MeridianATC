@@ -41,6 +41,47 @@ RADIOS = "sim/cockpit2/radios/actuators/"
 
 log = logging.getLogger(__name__)
 
+# X-Plane's weather/region/rain_percent is a 0..1 ratio (older builds or
+# wrappers occasionally answer percent 0..100): both normalize onto the
+# same fraction.  A full-scale X-Plane rain event is a heavy rain; 20 mm/h
+# is a sensible upper-middle conversion for the friction model.
+XP_RAIN_SCALE_MMH = 20.0
+
+# X-Plane's ground/surface_texture_type enum onto MSFS's SURFACE TYPE enum
+# (0 Concrete, 1 Grass, 2 Water, 4 Asphalt, 8 Snow, 12 Dirt, 14 Gravel).
+# 0 None and 12 Object have no surface meaning and stay unpublished (-1).
+XP_SURFACE_TO_TYPE = {
+    1: 2, 7: 2,             # Water, Lake -> Water
+    2: 0, 10: 0,            # Concrete, Blastpad -> Concrete
+    3: 4, 9: 4,             # Asphalt, Shoulder -> Asphalt
+    4: 1,                   # grass -> Grass
+    5: 12,                  # Dirt -> Dirt
+    6: 14,                  # Gravel -> Gravel
+    8: 8,                   # Snow -> Snow
+    11: 12,                 # Ground -> Dirt
+}
+
+# AMBIENT PRECIP STATE mask semantics used across the sources: 0 none,
+# 2 frozen precipitation (snow), 4 ordinary rain.  Frozen precipitation
+# also publishes the explicit ``snow`` flag so a consumer cannot confuse
+# the two on a summary value.
+XP_PRECIP_NONE = 0
+XP_PRECIP_RAIN = 4
+XP_PRECIP_SNOW = 2
+
+
+def _xp_precip_fraction(raw) -> float:
+    """Normalize X-Plane's 0..1 rain ratio (or legacy percent) to 0..1."""
+    try:
+        value = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(value) or value <= 0.0:
+        return 0.0
+    if value > 1.0:
+        value /= 100.0
+    return max(0.0, min(1.0, value))
+
 
 def acf_design_values(acf_path: str, roots=None) -> dict:
     """The loaded .acf's airframe-life-support and ATC design values.
@@ -58,7 +99,8 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
              "is_vtol": False,
              "gear_type": 0,
              "retractable_gear": None,
-             "has_apu": False}
+             "has_apu": False,
+             "has_rotor_brake": None}
     if not rel or ".." in Path(rel).parts:
         return empty
     if roots is None:
@@ -78,6 +120,7 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
     found = dict(empty)
     raw_press_diff = 0.0
     raw_castoring = None
+    raw_rotor_brake = None
     for root in roots or ():
         candidate = Path(root) / rel
         try:
@@ -89,12 +132,22 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
                     if len(parts) < 3 or parts[0] != "P":
                         continue
                     key = " ".join(parts[:2])
-                    name = keys.get(key)
-                    if name is None:
-                        continue
                     try:
                         value = float(parts[2])
                     except ValueError:
+                        continue
+                    if ("rotor" in key.lower()
+                            and "brake" in key.lower()):
+                        # Plane Maker has carried the rotor-brake flag under
+                        # more than one key spelling across versions: any
+                        # positive configured rotor/brake scalar is evidence.
+                        if value > 0.5 and raw_rotor_brake is not True:
+                            raw_rotor_brake = True
+                        elif raw_rotor_brake is None:
+                            raw_rotor_brake = False
+                        continue
+                    name = keys.get(key)
+                    if name is None:
                         continue
                     if name == "service_ceiling_ft":
                         found[name] = value if 0.0 < value <= 100000.0 else 0.0
@@ -114,6 +167,7 @@ def acf_design_values(acf_path: str, roots=None) -> dict:
                         raw_press_diff = max(0.0, value)
             found["pressurization_capable"] = raw_press_diff > 0.0
             found["castoring_wheel"] = raw_castoring
+            found["has_rotor_brake"] = raw_rotor_brake
             return found
         except OSError:
             continue
@@ -344,6 +398,14 @@ EXTRA = {
     "rain": "sim/weather/aircraft/precipitation_on_aircraft_ratio",
     "rain_rate": "sim/weather/region/rain_percent",
     "hail": "sim/weather/aircraft/hail_on_aircraft_ratio",
+    # X-Plane's ground-material enum (0=None, 1=Water, 2=Concrete,
+    # 3=Asphalt, 4=grass, 5=Dirt, 6=Gravel, 7=Lake, 8=Snow, 9=Shoulder,
+    # 10=Blastpad, 11=Ground, 12=Object).  Mapped to SimConnect's
+    # SURFACE TYPE values in read().
+    "surface_texture": "sim/flightmodel/ground/surface_texture_type",
+    # Grass contact is a second opinion for the grass surface check when
+    # the ground-texture enum is not populated on a model.
+    "on_grass0": "sim/flightmodel2/gear/on_grass[0]",
     # The nosewheel's own authority in degrees -- what a -1..1 steering
     # write scales by; 0 or absent leaves the controls' default.
     "steer_deg": "sim/aircraft/gear/acf_nw_steerdeg1",
@@ -733,6 +795,7 @@ class XPlaneSource:
         self._alias_index: dict[str, int] = {}
         self._ceiling_acf = ""
         self._acf_design = {}
+        self._aircraft_identity = None
         self._subscriptions = [(key, path) for key, (path, _) in DATAREFS.items()]
         self._subscriptions += list(EXTRA.items())
         self._subscriptions += [(f"{key}:{i}", f"{path}[{i}]")
@@ -784,6 +847,8 @@ class XPlaneSource:
         self._values.clear()
         self._answered.clear()
         self._stop.clear()
+        self._aircraft_identity = None
+        self._controls.reset_artstab_policy()
         found = None
         with contextlib.suppress(OSError):
             found = self._discover()
@@ -1097,6 +1162,13 @@ class XPlaneSource:
         if model != self._model:
             self._model = model
             self._subscribe_model_aliases()
+        identity = (state.acf_path, state.type_code, state.title)
+        previous_identity = self._aircraft_identity
+        if previous_identity is not None and identity != previous_identity:
+            # A bare-airframe rotorcraft's artstab policy must not leak
+            # into the next aircraft loaded in the same X-Plane session.
+            self._controls.reset_artstab_policy()
+        self._aircraft_identity = identity
 
         def alias_read(attr):
             """The add-on's own value for a field, or None to fall
@@ -1255,7 +1327,6 @@ class XPlaneSource:
             rotor_index = (self.main_rotor_indices() or [0])[0]
             prop_rpm = values.get(f"prop_rpm{rotor_index}")
             des_rpm = values.get(f"acf_des_rpm{rotor_index}")
-            n2 = values.get("n2_0", values.get("eng_n2_pct"))
             if prop_rpm is not None and des_rpm is not None and des_rpm > 1.0:
                 # Do not substitute N2 for Nr: the free turbine surges and
                 # droops with fuel metering while the rotor's inertia keeps
@@ -1263,8 +1334,8 @@ class XPlaneSource:
                 # (313/313 = 100% in a healthy governed deck); the tail
                 # rotor's thousand-RPM shaft is explicitly excluded above.
                 state.rotor_rpm_pct = (prop_rpm / des_rpm) * 100.0
-            elif n2 is not None:
-                state.rotor_rpm_pct = n2
+            # Otherwise leave rotor_rpm_pct unavailable rather than
+            # inventing a reading from the free-turbine N2 channel.
             if "rotor_lateral_trim_pct" in values:
                 # X-Plane rotor_trim is -1..+1 (*100 = -100..+100); normalize
                 # to MSFS's 0..100 (50 centered) contract.
@@ -1285,6 +1356,23 @@ class XPlaneSource:
                     100.0 if values["gov_0"] else 0.0
             if "pedal_yaw" in values:
                 state.tail_rotor_pedal_position = values["pedal_yaw"] * 100.0
+            # Rotor brake availability: Plane Maker's configuration is
+            # authoritative where present; otherwise a live brake or a
+            # non-zero handle ratio proves the channel is fitted.  A zero
+            # switch with no configuration evidence stays None, never a
+            # fabricated False/True that would let shutdown guess.
+            configured = self._acf_design.get("has_rotor_brake")
+            available = None if configured is None else bool(configured)
+            if "rotor_brake_active" in values and bool(
+                    values["rotor_brake_active"]):
+                available = True
+            if "rotor_brake_handle_pos" in values:
+                try:
+                    if float(values["rotor_brake_handle_pos"]) > 0.5:
+                        available = True
+                except (TypeError, ValueError, OverflowError):
+                    pass
+            state.rotor_brake_available = available
         state.flaps_index = round(values.get("flaps", 0) * max(0, values.get("flap_detents", 1) - 1))
         state.flaps_detents = int(values.get("flap_detents", 0) or 0)
         # X-Plane's knob order is off/standby/on/alt/test/ground. The
@@ -1331,13 +1419,37 @@ class XPlaneSource:
         # dataref). At freezing temperatures that precipitation is snow;
         # the windshield ratio remains a rain-only fallback on builds or
         # aircraft that do not answer the regional rate.
-        rain_rate = float(values.get("rain_rate", 0.0) or 0.0)
-        if rain_rate > 0.0:
+        rain_rate = _xp_precip_fraction(values.get("rain_rate", 0.0))
+        local_rain = _xp_precip_fraction(values.get("rain", 0.0))
+        intensity = max(rain_rate, local_rain)
+        if intensity > 0.0:
             freezing = float(values.get("ambient_temperature_c", 15.0)
                              or 0.0) <= 0.0
-            state.ambient_precip_state = 2 if freezing else 4
+            state.ambient_precip_state = (XP_PRECIP_SNOW if freezing
+                                          else XP_PRECIP_RAIN)
+            state.ambient_precip_rate_mmh = intensity * XP_RAIN_SCALE_MMH
+            state.snow = freezing
         else:
-            state.ambient_precip_state = 4 if values.get("rain", 0) > 0 else 0
+            state.ambient_precip_state = XP_PRECIP_NONE
+            state.ambient_precip_rate_mmh = 0.0
+            state.snow = False if ("rain_rate" in values
+                                   or "rain" in values) else None
+        # Ground material under the aircraft, mapped onto the SimConnect
+        # enum the rest of the app expects (grass=1, water=2, ...).  The
+        # texture enum is authoritative; a gear on-grass contact is a
+        # fallback where it did not answer a usable material.
+        surface_type = -1
+        if "surface_texture" in values:
+            try:
+                raw_type = int(round(float(values["surface_texture"])))
+            except (TypeError, ValueError, OverflowError):
+                raw_type = -1
+            surface_type = XP_SURFACE_TO_TYPE.get(raw_type, -1)
+        if surface_type < 0 and "on_grass0" in values and bool(
+                values["on_grass0"]):
+            surface_type = 1
+        if surface_type >= 0:
+            state.surface_type = surface_type
         state.hail_ratio = values.get("hail", 0.0)
         state.cloud_type_max = max((values.get(f"cloud_type{i}", 0.0)
                                     for i in range(3)), default=0.0)
@@ -1612,15 +1724,26 @@ class XPlaneSource:
         if "wing_boot" in values or "wing_heat" in values:
             known.add("wing_deice_on")
         if state.category == "Helicopter":
-            has_prop_rpm = ("prop_rpm0" in values and "acf_des_rpm0" in values
-                            and (values.get("acf_des_rpm0") or 0.0) > 1.0)
-            if has_prop_rpm or "n2_0" in values:
+            rotor_index = (self.main_rotor_indices() or [0])[0]
+            has_prop_rpm = (
+                f"prop_rpm{rotor_index}" in values
+                and f"acf_des_rpm{rotor_index}" in values
+                and (values.get(f"acf_des_rpm{rotor_index}") or 0.0) > 1.0)
+            if has_prop_rpm:
                 known.add("rotor_rpm_pct")
+            if state.rotor_brake_available is not None:
+                known.add("rotor_brake_available")
             for attr, src in (("rotor_governor_on", "gov_0"),
                               ("rotor_gov_target_pct", "gov_0"),
                               ("tail_rotor_pedal_position", "pedal_yaw")):
                 if src in values:
                     known.add(attr)
+        if "rain_rate" in values or "rain" in values:
+            known.update(("ambient_precip_state", "ambient_precip_rate_mmh",
+                          "snow"))
+        if "surface_texture" in values or state.surface_type >= 0:
+            if state.surface_type >= 0:
+                known.add("surface_type")
         if state.is_vtol or self._acf_design.get("is_vtol"):
             known.add("is_vtol")
         if state.ap_max_bank_deg:
@@ -1966,6 +2089,10 @@ class XPlaneSource:
     def release_overrides(self) -> None:
         """Release all latched joystick/lever overrides back to the user's hardware."""
         self._controls.clear()
+
+    def center_controls(self, release_brakes: bool = False) -> bool:
+        """Centre flight controls, preserving wheel brakes by default."""
+        return self._controls.center_controls(release_brakes=release_brakes)
 
     def loaded_flight_plan(self):
         # There is no plan file on this link; the engine's _poll_sim_plan

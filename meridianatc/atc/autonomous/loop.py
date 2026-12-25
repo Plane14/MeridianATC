@@ -86,6 +86,10 @@ class LoopMixin:
                 heli._taxi_prev_hdg = None
                 heli._taxi_prev_at = 0.0
                 heli._taxi_want_hdg = None
+                heli._taxi_route_ref = None
+                heli._off_path_since = 0.0
+                heli._taxi_reask = False
+                heli._hover_taxi_cross_track_m = 0.0
             if getattr(self, "_powered_lift", None) is not None:
                 self._powered_lift._vector_at = 0.0
                 self._powered_lift._hover_hdg = None

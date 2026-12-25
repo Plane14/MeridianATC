@@ -55,6 +55,27 @@ def _wrap_delta(delta: float, span: float | None) -> float:
     return (delta + half) % span - half
 
 
+def _effective_bounds(terms: PidTerms, external_low: float | None,
+                      external_high: float | None) -> tuple[float, float]:
+    """Intersect the controller's own rails with an external clamp.
+
+    External bounds are the caller's effective stops -- an engine limit, an
+    approach power ceiling, a climb floor -- which the loop's own output
+    must respect before its integrator decides whether it is saturated.
+    If the intersection is empty the upper stop wins, matching the way a
+    hard ceiling is applied after a floor by the lever management code.
+    """
+    low = terms.low
+    high = terms.high
+    if external_low is not None:
+        low = max(low, external_low)
+    if external_high is not None:
+        high = min(high, external_high)
+    if low > high:
+        low = high
+    return low, high
+
+
 class Pid:
     """One axis of closed-loop control.
 
@@ -92,7 +113,19 @@ class Pid:
     def update(self, error: float, dt: float | None = None,
                measurement: float | None = None,
                rate: float | None = None,
-               effort: float = 1.0) -> float:
+               effort: float = 1.0,
+               external_low: float | None = None,
+               external_high: float | None = None) -> float:
+        """Advance one control tick.
+
+        ``external_low``/``external_high`` are optional effective output
+        limits imposed by the caller after PID (engine limits, approach
+        power ceilings, climb floors). They are intersected with the
+        controller's own rails before anti-windup and output clamping so a
+        capped loop does not integrate against a stop it cannot cross and
+        then step when the cap lifts. Non-finite inputs or limits reject
+        the tick without changing any state.
+        """
         t = self.terms
         previous = self._out if self._out is not None else 0.0
         # Non-finite inputs are a bad sample, not a control demand: reject
@@ -102,7 +135,11 @@ class Pid:
                 or (measurement is not None
                     and not math.isfinite(measurement)) \
                 or (rate is not None and not math.isfinite(rate)) \
-                or (dt is not None and not math.isfinite(dt)):
+                or (dt is not None and not math.isfinite(dt)) \
+                or (external_low is not None
+                    and not math.isfinite(external_low)) \
+                or (external_high is not None
+                    and not math.isfinite(external_high)):
             return previous
         now = self._clock()
         if not math.isfinite(now):
@@ -125,15 +162,26 @@ class Pid:
         # must not inflate the figure a quiet one measured.
         effort = max(0.25, min(2.5, effort)) if effort != 1.0 else effort
 
+        # Effective rails for this pass: the controller's own clamp,
+        # narrowed by any external limit the caller is enforcing.
+        eff_low, eff_high = _effective_bounds(t, external_low, external_high)
+
         # Proportional, deadbanded.
-        err = 0.0 if abs(error) < t.deadband else error
+        in_deadband = abs(error) < t.deadband
+        err = 0.0 if in_deadband else error
         p_term = t.kp * err * effort
 
         # Derivative computed BEFORE anti-windup so full P+I+D (and slew
         # clamping) guards integrator windup accurately. High-rate finite
-        # differences are 1st-order low-pass filtered to curb sensor noise.
+        # differences and an explicit rate signal are 1st-order low-pass
+        # filtered with the same dt time constant to curb sensor noise. A
+        # deadbanded error is a stationary demand: its derivative is zero,
+        # so measurement or rate noise inside the deadband cannot move the
+        # output. ``rate`` is an already-differentiated signal (same sign
+        # convention as d(error)/dt) and must be finite; non-finite ticks
+        # are rejected above before any history changes.
         d_term = 0.0
-        if t.kd and fresh:
+        if t.kd and fresh and not in_deadband:
             dt_d = max(self.DT_MIN, dt)
             if rate is not None:
                 d_raw = rate
@@ -143,14 +191,17 @@ class Pid:
                 d_raw = _wrap_delta(error - self._prev_error, t.wrap) / dt_d
             else:
                 d_raw = 0.0
-            if rate is not None or dt >= 0.5 or self._d_filt is None:
+            if dt >= 0.5 or self._d_filt is None:
                 d = d_raw
             else:
                 alpha = dt / (self.DERIV_TAU + dt)
                 d = self._d_filt + alpha * (d_raw - self._d_filt)
-            if rate is None:
-                self._d_filt = d
+            self._d_filt = d
             d_term = t.kd * d * effort
+        elif in_deadband and t.kd:
+            # The next error outside the deadband starts a fresh derivative
+            # rather than inheriting noise filtered while it was ignored.
+            self._d_filt = None
 
         # Integral with back-checking against full P+I+D rails and slew bounds.
         if t.ki > 0.0 and fresh:
@@ -158,12 +209,14 @@ class Pid:
             cap = t.integral_cap / t.ki
             trial = max(-cap, min(cap, trial))
             would = p_term + t.ki * trial + d_term
-            hi = t.high
-            lo = t.low
+            hi = eff_high
+            lo = eff_low
             if self._out is not None and t.slew < math.inf:
                 step = t.slew * min(dt, self.DT_MAX)
                 hi = min(hi, self._out + step)
                 lo = max(lo, self._out - step)
+                if lo > hi:
+                    lo = hi
             saturating_up = hi < math.inf and would >= hi
             saturating_dn = lo > -math.inf and would <= lo
             pushing = (saturating_up and err > 0.0) or (saturating_dn and err < 0.0)
@@ -174,18 +227,19 @@ class Pid:
         if measurement is not None:
             self._prev_measure = measurement
 
-        # Output clamp, then the slew limit: keep slew active even on resume.
-        raw_clamped = max(t.low, min(t.high, out))
+        # Output clamp (including the external effective limits), then the
+        # slew limit: keep slew active even on resume.
+        raw_clamped = max(eff_low, min(eff_high, out))
         out = raw_clamped
         slew_clamped = False
         if self._out is not None and t.slew < math.inf and dt >= 0.0:
             step = t.slew * min(dt, self.DT_MAX)
             slewed = max(self._out - step, min(self._out + step, out))
             slew_clamped = slewed != out
-            out = max(t.low, min(t.high, slewed))
+            out = max(eff_low, min(eff_high, slewed))
         self._saturated = (
-            (t.high < math.inf and out >= t.high - 1e-9)
-            or (t.low > -math.inf and out <= t.low + 1e-9)
+            (eff_high < math.inf and out >= eff_high - 1e-9)
+            or (eff_low > -math.inf and out <= eff_low + 1e-9)
             or slew_clamped
         )
         self._out = out

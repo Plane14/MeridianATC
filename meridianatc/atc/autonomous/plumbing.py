@@ -54,18 +54,50 @@ class PlumbingMixin:
 
     # -- plumbing ---------------------------------------------------------
 
-    def _type_code_now(self) -> str:
-        """The ICAO type the session currently believes the model is.
+    def _aircraft_identity(self, state=None) -> tuple[str, str]:
+        """The title and ICAO type currently identifying this aeroplane.
+
+        Read live where the simulator has answered: the session's
+        ``Aircraft`` carries no simulator title, and its type can be
+        empty at session creation until the first live state settles the
+        identification. The session values are the fallback for a no-sim
+        or pre-connection placeholder.
+        """
+        if state is None:
+            try:
+                state = self.get_state()
+            except Exception:
+                state = None
+        aircraft = getattr(getattr(self, "session", None), "aircraft", None)
+        title = ""
+        type_code = ""
+        if state is not None:
+            raw_title = getattr(state, "title", "")
+            raw_type = getattr(state, "type_code", "")
+            if isinstance(raw_title, str):
+                title = raw_title.strip()
+            if isinstance(raw_type, str):
+                type_code = raw_type.strip()
+        if not title:
+            raw_title = getattr(aircraft, "title", "")
+            title = raw_title.strip() if isinstance(raw_title, str) else ""
+        if not type_code:
+            raw_type = getattr(aircraft, "type_code", "")
+            type_code = raw_type.strip() if isinstance(raw_type, str) else ""
+        return title, type_code
+
+    def _type_code_now(self, state=None) -> str:
+        """The ICAO type the aircraft currently is.
 
         Read live: the identification settles a read or two after the
         first state arrives -- a BE58 answer corrected to the C172 the
-        ramp actually holds is a normal session start. Caches stamped
-        with the early guess are dropped when the code changes, so the
-        figures a takeoff is flown with belong to the aeroplane's own
-        name, not the first guess's.
+        ramp actually holds is a normal session start -- and the filed
+        session type is only the fallback when the state carries none.
+        Caches stamped with an early guess are dropped when the code
+        changes, so the figures a takeoff is flown with belong to the
+        aeroplane's own name, not the first guess's.
         """
-        return getattr(getattr(getattr(self, "session", None),
-                               "aircraft", None), "type_code", "") or ""
+        return self._aircraft_identity(state)[1]
 
     @property
     def director(self) -> FlightDirector:
@@ -105,6 +137,9 @@ class PlumbingMixin:
             except Exception:
                 state = None
             if state is not None:
+                live_title = getattr(state, "title", "") or ""
+                if isinstance(live_title, str) and live_title.strip():
+                    title = live_title.strip()
                 # A negative answer is the sim's "not set", not a speed:
                 # it must not stand in front of the takeoff fallback.
                 min_rot = float(getattr(state, "min_rotation_kt", 0.0)
@@ -164,6 +199,75 @@ class PlumbingMixin:
             getattr(self, "config", None), "immersion", None)
             and getattr(self.config.immersion, "autonomous_adaptive", True))
 
+    def _sync_adaptation(self, state=None) -> bool:
+        """Resolve the learned store for the live aircraft and switches.
+
+        Runs each control tick (and may be called explicitly after a
+        state change). It re-resolves ``_adapt`` when the effective
+        title/type key settles or changes, when ``autonomous_adaptive``
+        is toggled, and rebuilds the PID dictionary on identity,
+        adaptation or ``autonomous_pid`` transitions so gains, trims and
+        controller state belong to the current aeroplane and mode.
+        Returns True when anything was rebuilt.
+        """
+        from .. import adaptation
+
+        if state is None:
+            try:
+                state = self.get_state()
+            except Exception:
+                state = None
+        title, type_code = self._aircraft_identity(state)
+        current_identity = (title, type_code)
+        key = adaptation.aircraft_key(title, type_code)
+        enabled = bool(self._adaptive)
+        pids_on = bool(self._use_pids)
+        signature = (key, enabled)
+        previous = getattr(self, "_adapt_signature", None)
+        previous_key = previous[0] if isinstance(previous, tuple) else None
+        previous_identity = getattr(self, "_aircraft_identity_seen", None)
+        identity_changed = (previous_identity is not None
+                            and previous_identity != current_identity)
+        old_adapt = getattr(self, "_adapt", None)
+        managed = bool(getattr(self, "_adapt_managed", False))
+        changed = False
+        if previous is None and old_adapt is not None and not managed:
+            # A test/caller seeded the store directly; keep it and just
+            # record the signature it represents.
+            self._adapt_signature = signature
+            self._pid_policy = pids_on
+            self._adapt_managed = True
+        elif previous != signature or old_adapt is None or identity_changed:
+            new_adapt = adaptation.for_session(
+                getattr(self, "session", None), enabled=enabled,
+                state=state, title=title, type_code=type_code)
+            if identity_changed or (previous_key is not None
+                                    and previous_key != key):
+                # A different aeroplane (or a settled title/type): drop
+                # cached profile and gains along with the controllers
+                # built from them.
+                self._gains = None
+                self._perf = None
+            self._adapt = new_adapt
+            self._adapt_signature = signature
+            self._adapt_managed = True
+            self._pids = {}
+            seeder = getattr(self, "_seed_control_learning", None)
+            if callable(seeder):
+                try:
+                    seeder()
+                except Exception:
+                    log.debug("adaptation seed refresh raised", exc_info=True)
+            changed = True
+        self._aircraft_identity_seen = current_identity
+        if getattr(self, "_pid_policy", None) != pids_on:
+            # autonomous_pid off/on starts the closed loops from clean
+            # memory rather than the last engagement's wound integrators.
+            self._pids = {}
+            self._pid_policy = pids_on
+            changed = True
+        return changed
+
     @property
     def gains(self):
         """The closed-loop gains for what is being flown.
@@ -172,23 +276,24 @@ class PlumbingMixin:
         refined channel by channel where an autofly profile's handling
         block matches this add-on's title.
         """
-        code = self._type_code_now()
+        title, code = self._aircraft_identity()
         gains_stale = getattr(self, "_gains_computed", False) \
-            and getattr(self, "_gains_code", None) != code
+            and (getattr(self, "_gains_code", None) != code
+                 or getattr(self, "_gains_title", None) != title)
         if getattr(self, "_gains", None) is None or gains_stale:
             from ..autofly import handling
             from ..control_gains import fixed_wing_gains
-            title = getattr(getattr(self.session, "aircraft", None),
-                            "title", "") or ""
             self._gains = handling(
                 code, title, fixed_wing_gains(self.performance),
                 aircraft_class=getattr(self, "_aircraft_class", "") or "")
             self._gains_computed = True
         self._gains_code = code
+        self._gains_title = title
         return self._gains
 
     def _pid(self, channel: str):
         """The loop on one hand-flown axis, made on first use."""
+        self._sync_adaptation()
         pids = getattr(self, "_pids", None)
         if pids is None:
             pids = self._pids = {}
@@ -323,6 +428,12 @@ class PlumbingMixin:
             pid = getattr(self, "_pids", {}).get(channel)
             if pid is not None:
                 pid.reset()
+        # The pre-contact flare sink belongs to one flare only: a
+        # go-around or a fresh approach/flare sub-step must not carry the
+        # previous descent rate into the next touchdown's bias learning.
+        if sub in ("go_around", "intercept", "final", "flare"):
+            self._flare_sink = 0.0
+            self._flare_sink_at = 0.0
         # A roll starts with the foot it is given, not the one the last
         # roll ended on: the rejected roll's saturated demand walked
         # back in as the next roll's opening ask if the memory carried.

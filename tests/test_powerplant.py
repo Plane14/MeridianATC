@@ -888,9 +888,11 @@ def test_heli_torque_window_is_per_type_not_a_flat_95():
     sent = _sent(heli)
     assert any(c.args[0] == COLLECTIVE_SET and c.args[1] < 8192
                for c in sent)
-    # ...but inside the Bell 412's window (red line 100%).
+    # ...but inside the Bell 412's 81% continuous ceiling (the cruise
+    # rating legally in force is the continuous one, not the 100%
+    # takeoff figure).
     heli2 = _heli(type_code="B412")
-    heli2._protect(AircraftState(on_ground=False, eng_torque_pct=90.0),
+    heli2._protect(AircraftState(on_ground=False, eng_torque_pct=75.0),
                    vs=0.0, ias=80.0, agl=1000.0)
     sent2 = _sent(heli2)
     assert not any(c.args[0] == COLLECTIVE_SET for c in sent2)

@@ -247,10 +247,24 @@ def profile_for(icao: str = "", title: str = "", state=None) -> AircraftProfile:
     gear_kind, retract = _gear_kind(code, name, ac_class, state)
     castoring = False
     if ac_class == ac.HELICOPTER and gear_kind.startswith("wheeled"):
+        # X-Plane publishes the gear-castors flag and X-Plane's zero tiller
+        # travel is a fallback there. SimConnect publishes no castoring flag,
+        # so besides the explicit flag keep conservative config aliases and
+        # the title-fragment rule (tailwheel.is_castoring). No helicopter
+        # type is assumed castoring from its ICAO code alone: a false
+        # classification would replace a real steerable nosewheel's tiller
+        # with differential braking.
+        flag = getattr(state, "castoring_wheel", None) \
+            if state is not None else None
+        if flag is None and state is not None:
+            for attr in ("nosewheel_castoring", "castoring_nosewheel",
+                         "free_castoring"):
+                seen = getattr(state, attr, None)
+                if seen is not None:
+                    flag = bool(seen)
+                    break
         probe = SimpleNamespace(
-            type_code=code, title=name,
-            castoring_wheel=(getattr(state, "castoring_wheel", None)
-                             if state is not None else None))
+            type_code=code, title=name, castoring_wheel=flag)
         castoring = bool(is_castoring(probe))
     if ac_class == ac.HELICOPTER:
         ifr_capable = code in _IFR_HELI_TYPES or (

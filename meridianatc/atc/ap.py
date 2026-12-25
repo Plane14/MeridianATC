@@ -669,12 +669,35 @@ class FlightDirector:
         return (self.send(b"STEERING_SET", value)
                 or self.send(b"AXIS_STEERING_SET", _axis(position)))
 
-    def center_controls(self) -> bool:
+    def center_controls(self, release_brakes: bool = False) -> bool:
+        """Centre stick, pedals and tiller without disturbing the brakes.
+
+        Centring is a flight-control handback, not a brake release: the
+        ground stop and the trapped-pressure shutdown path both set a
+        holding brake and then centre the controls.  On X-Plane the
+        translated CENTER_AILER_RUDDER now preserves the brake ratios and
+        ``override_toe_brakes``; an explicit ``release_brakes=True`` hands
+        the pedals back as well (zeroing the brake axes and releasing
+        their override), for callers that genuinely want a full release.
+        MSFS's CENTER_AILER_RUDDER is ailerons/rudder only, so its brake
+        release goes through the same explicit brake zero path.
+        """
         now = time.monotonic()
         for axis in (b"ELEVATOR", b"AILERON", b"RUDDER", b"STEERING"):
             self._axis_pos[axis] = 0.0
             self._axis_at[axis] = now
-        ok = self.send(b"CENTER_AILER_RUDDER", 0)
+        controls = getattr(self.sim, "_controls", None)
+        xplane_center = getattr(controls, "center_controls", None)
+        connected = bool(getattr(self.sim, "connected", False))
+        if release_brakes and callable(xplane_center) and connected:
+            ok = bool(xplane_center(release_brakes=True))
+        else:
+            ok = self.send(b"CENTER_AILER_RUDDER", 0)
+            if release_brakes:
+                if callable(xplane_center) and connected:
+                    xplane_center(release_brakes=True)
+                else:
+                    self.brakes(0.0)
         centres_pitch = bool(getattr(
             self.sim, "center_event_centres_elevator", False))
         if not ok or not centres_pitch:

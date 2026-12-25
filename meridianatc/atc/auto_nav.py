@@ -285,6 +285,57 @@ def path_steering(lat: float, lon: float, path: list[tuple[float, float]],
             "done": done}
 
 
+TURN_AMBIGUOUS_DEG = 179.5
+
+
+def turn_is_ambiguous(deg: float) -> bool:
+    """Whether a turns_ahead corner is a near-exact reversal whose side
+    cannot be told from the angle alone."""
+    return abs(abs(float(deg or 0.0)) - 180.0) <= 180.0 - TURN_AMBIGUOUS_DEG
+
+
+def _cross_track_vec(a, b, c) -> float:
+    """Sign of the turn a->b->c in local east/north metres (+ = left)."""
+    lat0 = float(b[0])
+    coslat = math.cos(math.radians(lat0))
+    v1x = ((float(b[1]) - float(a[1]) + 180.0) % 360.0 - 180.0) * coslat
+    v1z = float(b[0]) - float(a[0])
+    v2x = ((float(c[1]) - float(b[1]) + 180.0) % 360.0 - 180.0) * coslat
+    v2z = float(c[0]) - float(b[0])
+    return v1x * v2z - v1z * v2x
+
+
+def _path_winding(path) -> float:
+    """Coarse signed winding of a whole path (+ = left/anticlockwise)."""
+    total = 0.0
+    for j in range(1, len(path) - 1):
+        total += _cross_track_vec(path[j - 1], path[j], path[j + 1])
+    return total
+
+
+def _signed_turn_deg(path, j: int, leg_in: float, leg_out: float,
+                     raw: float) -> float:
+    """Signed turn at vertex ``j``, resolving near-180 corners by geometry.
+
+    The shortest-angle modulo folds an exact 180-degree reversal onto
+    -180 regardless of which way the hairpin actually turns. Where the
+    vertex geometry (or the route's own winding) carries a side, use it
+    so right- and left-hand reversals are not one-sided; a perfectly
+    straight out-and-back remains ambiguous and is reported at -180.
+    """
+    if abs(raw) < TURN_AMBIGUOUS_DEG:
+        return raw
+    if 1 <= j < len(path) - 1:
+        cross = _cross_track_vec(path[j - 1], path[j], path[j + 1])
+        if abs(cross) > 1e-15:
+            # Right turn (positive degrees) is clockwise: negative cross.
+            return 180.0 if cross < 0.0 else -180.0
+    winding = _path_winding(path)
+    if abs(winding) > 1e-15:
+        return 180.0 if winding < 0.0 else -180.0
+    return raw
+
+
 def turns_ahead(lat: float, lon: float, path: list[tuple[float, float]],
                 window_m: float,
                 skip_penalty_m: float = 0.0) -> list[tuple[float, float]]:
@@ -296,7 +347,9 @@ def turns_ahead(lat: float, lon: float, path: list[tuple[float, float]],
     built of two right angles is arrived at slowed for the first, so
     the second needs no bigger ask. The projection the distances are
     measured from is the same pick ``path_steering`` makes, hysteresis
-    included.
+    included. A near-exact 180-degree corner preserves its side from
+    the local cross-product or route winding; only a perfectly straight
+    reversal stays ambiguous (see :func:`turn_is_ambiguous`).
     """
     if len(path) < 3:
         return []
@@ -317,7 +370,8 @@ def turns_ahead(lat: float, lon: float, path: list[tuple[float, float]],
         if seg_m >= 0.5:
             leg_out = bearing_deg(path[j][0], path[j][1],
                                   path[j + 1][0], path[j + 1][1])
-        deg = (leg_out - leg_in + 540.0) % 360.0 - 180.0
+        raw = (leg_out - leg_in + 540.0) % 360.0 - 180.0
+        deg = _signed_turn_deg(path, j, leg_in, leg_out, raw)
         if abs(deg) >= 1.0:
             out.append((ahead_m, deg))
         ahead_m += seg_m
@@ -514,6 +568,7 @@ def align(lat: float, lon: float, threshold_lat: float, threshold_lon: float,
             "correction_deg": (correction + 540.0) % 360.0 - 180.0}
 
 
-__all__ = ["path_steering", "turns_ahead", "traffic_ahead", "runway_end",
+__all__ = ["path_steering", "turns_ahead", "turn_is_ambiguous",
+           "TURN_AMBIGUOUS_DEG", "traffic_ahead", "runway_end",
            "glide", "align",
            "TAXI_LOOKAHEAD_M", "PATH_REACHED_M", "STOPPED_KT"]

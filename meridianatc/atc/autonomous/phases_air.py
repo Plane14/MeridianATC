@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import math
 
 from ._shared import (
     AutonomousPhase,
@@ -1153,10 +1154,11 @@ class PhasesAirMixin:
                         step_elev = max(-0.15, -0.04 * (pitch_now - 7.0))
                     d.elevator(step_elev)
             elif tail:
-                tw_elev, tw_ail = tailwheel.taxi_controls(
-                    getattr(state, "ambient_wind_direction", 0.0) or 0.0,
-                    getattr(state, "ambient_wind_velocity", 0.0) or 0.0,
-                    state.heading_true or 0.0, True)
+                # Same shared ground-control law as the rollout: back-stick
+                # and into-wind aileron, with the roll-aileron crosswind
+                # fallback where the ambient wind fields are absent/zero so
+                # a pure crosswind departure does not lose its yoke.
+                tw_elev, tw_ail = self._tailwheel_takeoff_controls(state, gs)
                 d.elevator(tw_elev)
                 d.aileron(tw_ail)
             else:
@@ -2384,9 +2386,50 @@ class PhasesAirMixin:
             "descent", now - self.state.phase_entered_at, self.DESAT_TIMEOUT,
             "The descent is taking a while; still descending")
 
+    def _clear_flare_sink(self) -> None:
+        """Discard the flare's cached pre-contact sink.
+
+        The cached sink belongs to one flare only: a go-around, an
+        aborted approach or a reset must not let the next landing learn
+        from the previous one's descent rate.
+        """
+        self._flare_sink = 0.0
+        self._flare_sink_at = 0.0
+
+    def _learn_flare_bias(self, state, now: float) -> None:
+        """Learn the flare floor bias from the actual contact sink.
+
+        Contact-state vertical speed is the primary measurement; a fresh
+        filtered pre-contact reading is the fallback for a model whose
+        touchdown frame zeros the channel. Learning is only meaningful
+        where the PID flare reads the bias, so non-PID flights leave the
+        store untouched.
+        """
+        vs_contact = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+        contact_sink = -vs_contact if math.isfinite(vs_contact) else 0.0
+        sink_td = contact_sink if contact_sink > 0.0 else 0.0
+        if sink_td <= 0.0:
+            cached = float(getattr(self, "_flare_sink", 0.0) or 0.0)
+            cached_at = float(getattr(self, "_flare_sink_at", 0.0) or 0.0)
+            if math.isfinite(cached) and cached > 0.0 and cached_at > 0.0 \
+                    and math.isfinite(now) \
+                    and 0.0 <= now - cached_at <= 2.5:
+                sink_td = cached
+        adapt = getattr(self, "_adapt", None)
+        if (getattr(self, "_use_pids", False)
+                and adapt is not None
+                and getattr(adapt, "enabled", True)
+                and sink_td > 0.0):
+            needed = max(-50.0, min(150.0, 100.0 - sink_td))
+            adapt.learn("flare.bias", needed, blend=0.4)
+        self._clear_flare_sink()
+
     def _phase_approach(self, state, now: float) -> None:
         """The approach: intercept, stabilize, land or go around."""
         self._refresh_speeds(state)
+        # Any cached pre-contact sink from a previous flare is stale on
+        # entering the approach again.
+        self._clear_flare_sink()
         if not self.state.sub:
             self._goto_sub("intercept")
         sub = self.state.sub
@@ -2483,6 +2526,7 @@ class PhasesAirMixin:
         # speed outside limits low down, or no landing clearance when the
         # field is airborne-only.
         if self._should_go_around(state):
+            self._clear_flare_sink()
             self._start_go_around(state)
             return
 
@@ -2539,6 +2583,7 @@ class PhasesAirMixin:
         # the phase machine happened to be in.
         if not getattr(state, "on_ground", False) \
                 and self._controller_go_around():
+            self._clear_flare_sink()
             self._start_go_around(state)
             return
 
@@ -2559,13 +2604,11 @@ class PhasesAirMixin:
             if state.on_ground:
                 self.state.touchdown_at = now
                 # Target ~100 fpm at touchdown to align with the 100 + bias
-                # flare floor rather than pulling bias toward 250 fpm.
-                adapt = getattr(self, "_adapt", None)
-                sink_td = getattr(self, "_flare_sink", 0.0)
-                if adapt is not None and sink_td > 0.0:
-                    needed = max(-50.0, min(150.0, 100.0 - sink_td))
-                    adapt.learn("flare.bias", needed, blend=0.4)
-                self._flare_sink = 0.0
+                # flare floor rather than pulling bias toward 250 fpm. The
+                # contact-state sink is authoritative; a fresh filtered
+                # pre-contact reading is the fallback. Only the PID flare
+                # reads this bias, so only that mode may learn it.
+                self._learn_flare_bias(state, now)
                 self.state.flare_at = 0.0
                 self._flare_lever = None
                 d.throttle_idle()
@@ -2620,6 +2663,7 @@ class PhasesAirMixin:
                 if not self.state.flare_at:
                     self.state.flare_at = now
                     self._flare_lever = None
+                    self._clear_flare_sink()
                     if now - getattr(self, "_short_final_ap_at", 0.0) >= 2.0:
                         self._short_final_ap_at = now
                         d.approach(False)
@@ -2672,8 +2716,20 @@ class PhasesAirMixin:
                 vs_now = float(state.vertical_speed_fpm or 0.0)
                 # Signed sink: positive when descending, negative when ballooning!
                 sink = -vs_now
-                if sink > 0.0:
-                    self._flare_sink = sink
+                if self._use_pids and math.isfinite(sink):
+                    # Filter the positive sink for the immediate
+                    # pre-contact fallback. A balloon (negative sink)
+                    # drives it toward zero rather than leaving an older
+                    # deeper reading cached.
+                    raw_sink = max(0.0, sink)
+                    previous_sink = float(
+                        getattr(self, "_flare_sink", 0.0) or 0.0)
+                    if previous_sink <= 0.0:
+                        self._flare_sink = raw_sink
+                    else:
+                        self._flare_sink = previous_sink \
+                            + 0.35 * (raw_sink - previous_sink)
+                    self._flare_sink_at = now
                 if self._use_pids:
                     adapt = getattr(self, "_adapt", None)
                     bias = adapt.value("flare.bias", 0.0) \
@@ -2811,6 +2867,7 @@ class PhasesAirMixin:
                 d.aileron(max(-0.15, min(0.15, bias)))
                 # Touchdown must come; a flare that floats is a go-around.
                 if now - self.state.flare_at > 15.0 and agl > 10.0:
+                    self._clear_flare_sink()
                     self._start_go_around(state)
                     return
             else:
@@ -2832,6 +2889,7 @@ class PhasesAirMixin:
                 # forced go-around at two hundred feet.
                 self._check_stabilized(state)
                 if self._should_go_around(state):
+                    self._clear_flare_sink()
                     self._start_go_around(state)
                     return
             return

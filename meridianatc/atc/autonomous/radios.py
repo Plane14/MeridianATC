@@ -723,8 +723,18 @@ class RadiosMixin:
             if (crossing is not None and not reask
                     and (state.ground_speed_kt or 0.0) <= 1.0):
                 crossing_m, half_width_m = crossing
-                at_crossing = (crossing_m
-                               <= half_width_m + self._bars_stop_m() + 8.0)
+                geom = getattr(self, "_crossing_hold_geometry", None)
+                if callable(geom):
+                    _hold_m, _stop_m, request_m = geom(
+                        state, half_width_m)
+                else:
+                    from .taxi import crossing_hold_geometry
+                    bars = self._bars_stop_m() if hasattr(
+                        self, "_bars_stop_m") else 0.0
+                    _hold_m, _stop_m, request_m = crossing_hold_geometry(
+                        half_width_m, bars,
+                        float(getattr(state, "ground_speed_kt", 0.0) or 0.0))
+                at_crossing = crossing_m <= request_m
             if at_crossing:
                 kind = "cross_runway"
             else:
