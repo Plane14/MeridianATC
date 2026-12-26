@@ -772,6 +772,15 @@ class PoweredLiftFlight:
             return False
         if err > 200.0:
             return False
+        adapter = getattr(self._director, "_adapter", None)
+        capture = getattr(adapter, "altitude_capture_done", None)
+        if callable(capture):
+            try:
+                done = capture(state, target)
+            except Exception:
+                done = None
+            if done is not None:
+                return bool(done)
         read = getattr(self.sim, "value", None)
         if callable(read):
             try:

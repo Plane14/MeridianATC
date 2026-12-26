@@ -211,3 +211,37 @@ def test_b2707_vertical_modes_use_custom_afcs_detents():
     sim._values["alias:b2707_vertical_selector_position"] = 2.0
     assert adapter.vs_hold(True) is True
     assert sim.commands == []
+
+
+def test_custom_capture_readback_is_authoritative():
+    fo = _shared_fo()
+    adapter = Mock()
+    adapter.altitude_capture_done.return_value = False
+    fo.director = SimpleNamespace(
+        _adapter=adapter,
+        sim=SimpleNamespace(value=lambda key: 2.0))
+    state = SimpleNamespace(altitude_ft=20990.0, vertical_speed_fpm=20.0)
+
+    assert not fo._level_capture_done(state, 21000.0)
+    adapter.altitude_capture_done.return_value = True
+    assert fo._level_capture_done(state, 21000.0)
+
+
+def test_zibo_capture_readback_uses_alt_hold_status():
+    from meridianatc.sim.adapters.boeing import BoeingAdapter
+
+    sim = SimpleNamespace(_values={"alias:zibo_alt_hld_status": 1.0})
+    adapter = BoeingAdapter(SimpleNamespace(sim=sim), model="zibo_738")
+    assert adapter.altitude_capture_done(SimpleNamespace(), 5000.0) is True
+    sim._values["alias:zibo_alt_hld_status"] = 0.0
+    assert adapter.altitude_capture_done(SimpleNamespace(), 5000.0) is False
+
+
+def test_b2707_capture_readback_uses_alt_hold_detent():
+    from meridianatc.sim.adapters.b2707 import B2707Adapter
+
+    sim = SimpleNamespace(_values={"alias:b2707_altitude_switch_position": 2.0})
+    adapter = B2707Adapter(SimpleNamespace(sim=sim))
+    assert adapter.altitude_capture_done(SimpleNamespace(), 5000.0) is True
+    sim._values["alias:b2707_altitude_switch_position"] = 0.0
+    assert adapter.altitude_capture_done(SimpleNamespace(), 5000.0) is False

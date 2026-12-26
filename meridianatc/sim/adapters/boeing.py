@@ -45,6 +45,11 @@ class BoeingAdapter(AircraftAdapter):
         self._zibo_mode_at[key] = now
         return True if self._command(command) else None
 
+    def altitude_capture_done(self, state, target: float) -> bool | None:
+        if self.model != "zibo_738":
+            return None
+        return self._zibo_mode("zibo_alt_hld_status")
+
     def altitude_arm(self) -> bool | None:
         if self.model == "zibo_738":
             # Boeing's MCP captures the selected altitude implicitly in VS

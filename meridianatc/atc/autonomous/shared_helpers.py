@@ -970,7 +970,17 @@ class SharedHelpersMixin:
             return False
         if err > 200.0:
             return False
-        sim = getattr(getattr(self, "director", None), "sim", None)
+        director = getattr(self, "director", None)
+        adapter = getattr(director, "_adapter", None)
+        capture = getattr(adapter, "altitude_capture_done", None)
+        if callable(capture):
+            try:
+                done = capture(state, target)
+            except Exception:
+                done = None
+            if done is not None:
+                return bool(done)
+        sim = getattr(director, "sim", None)
         read = getattr(sim, "value", None)
         if callable(read):
             try:

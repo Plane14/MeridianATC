@@ -137,6 +137,14 @@ class AircraftAdapter:
     def altitude_arm(self) -> bool | None:
         return None
 
+    def altitude_capture_done(self, state, target: float) -> bool | None:
+        """Explicit captured/holding readback for a custom vertical mode.
+
+        ``None`` means the adapter has no authoritative answer yet and the
+        caller should fall back to the simulator mode or physical gate.
+        """
+        return None
+
     def alt_hold(self, on: bool) -> bool | None:
         return None
 

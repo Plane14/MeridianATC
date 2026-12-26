@@ -233,6 +233,12 @@ class ColimataConcordeAdapter(ConcordeAdapter):
             self._toggle("con_ap_alt_acq", self._cmd("AP/AP_ALT_ACQ_TOGGLE"), False)
             self._toggle("con_ap_alt", self._cmd("AP/AP_ALT_hold_TOGGLE"), False)
 
+    def altitude_capture_done(self, state, target: float) -> bool | None:
+        captured = self._xp_alias("con_ap_alt")
+        if captured is None:
+            return None
+        return bool(captured)
+
     def altitude_arm(self) -> bool | None:
         # Colimata's AFCS is custom: X-Plane's stock altitude-arm button does
         # not drive it. ALT ACQ is the capture mode that must remain armed

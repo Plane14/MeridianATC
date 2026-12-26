@@ -58,6 +58,12 @@ class B2707Adapter(AircraftAdapter):
             return True if self._dref("b2707/afcs/selected_vertical_speed_fpm", fpm) else None
         return None
 
+    def altitude_capture_done(self, state, target: float) -> bool | None:
+        position = self._position("b2707_altitude_switch_position")
+        if position is None:
+            return None
+        return position == 2
+
     def altitude_arm(self) -> bool | None:
         # ALT SEL is the capture arm; unlike X-Plane's stock arm it is a
         # positive detent command, so it cannot toggle back off.
