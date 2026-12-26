@@ -1994,6 +1994,58 @@ def test_a_final_already_being_flown_is_not_silently_repositioned():
     fo._hold_level.assert_not_called()
 
 
+def test_an_established_short_final_is_not_repositioned_after_a_prior_miss():
+    """LECO live: one weather go-around earlier left ``go_arounds`` at one.
+    On the next approach the aeroplane was 0.64 NM out, exactly on the ILS
+    final course and two metres off the centreline, yet the missed-approach
+    re-entry guard threw it back onto the positioning circuit and climbed it
+    away. That guard ends when final guidance legitimately owns the retry."""
+    fo, state = _fo_for_join(assigned=None, out_nm=0.64, course=210.9,
+                             track=210.7, side_nm=-0.001,
+                             threshold=(43.308594444, -8.371891667))
+    fo.state.sub = "final"
+    fo.state.go_arounds = 1
+
+    assert fo._join_final(state, None) is False
+    assert fo._rejoin_path is None
+    fo._hold_level.assert_not_called()
+
+
+def test_a_positive_short_final_rejoined_after_a_miss_is_not_an_overrun():
+    """The overrun guard is geography as well as history: a flyable final
+    inside seven tenths of a mile is still short final even when the join
+    itself is happening there after a missed approach."""
+    fo, state = _fo_for_join(assigned=None, out_nm=0.64, course=210.9,
+                             track=210.9, side_nm=0.0,
+                             threshold=(43.308594444, -8.371891667))
+    fo.state.sub = "intercept"
+    fo.state.go_arounds = 1
+    state.altitude_ft = 543.0
+    state.indicated_altitude_ft = 543.0
+    state.altitude_agl_ft = 216.0
+
+    assert fo._join_final(state, None) is False
+    assert fo._rejoin_path is None
+
+
+def test_the_missed_reentry_guard_still_applies_before_final_is_joined():
+    """The original over-the-runway case remains positioning while the
+    missed approach is still being re-entered; only the established retry
+    is exempt."""
+    fo, state = _fo_for_join(assigned=None, out_nm=-0.2, course=210.9,
+                             track=210.9, side_nm=0.0,
+                             threshold=(43.308594444, -8.371891667))
+    fo.state.sub = "intercept"
+    fo.state.go_arounds = 1
+    state.altitude_ft = 900.0
+    state.indicated_altitude_ft = 900.0
+    state.altitude_agl_ft = 570.0
+    fo._into_wind = lambda state, heading: heading
+    fo._magnetic = lambda heading, state: heading
+
+    assert fo._join_final(state, None) is True
+
+
 def test_a_collapsed_rejoin_is_not_a_final():
     """Sequencing away every circuit point must not declare positioning
     complete for one tick and hand a still-high aeroplane over the threshold

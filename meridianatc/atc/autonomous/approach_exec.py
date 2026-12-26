@@ -1051,8 +1051,16 @@ class ApproachExecMixin:
         # Out on the approach side inside the cone -- or already down the
         # last of it and over the runway itself, where the final's own
         # gates (and the go-around) own what happens next.
-        after_missed = int(getattr(self.state, "go_arounds", 0) or 0) > 0
-        if on_final and (out >= 0.7 or (not after_missed
+        # The over-the-runway repositioning guard belongs only to the
+        # missed approach's re-entry, before final guidance has been
+        # joined again. A positive short final on the retry is a landing --
+        # or, when its own numbers say otherwise, a go-around -- never a
+        # silent circuit reposition merely because an earlier approach
+        # went around.
+        missed_reentry = int(getattr(self.state, "go_arounds", 0) or 0) > 0 \
+            and self.state.sub != "final"
+        repositioning_overrun = missed_reentry and out < 0.0
+        if on_final and (out >= 0.7 or (not repositioning_overrun
                                         and out > -max(length_nm, 0.5)
                                         and off_course <= 45.0
                                         and abs(side) <= 0.3)):
