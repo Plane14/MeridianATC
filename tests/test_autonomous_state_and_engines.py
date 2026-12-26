@@ -10,7 +10,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from meridianatc.atc.autonomous import AutonomousFlight, AutonomousPhase, AutonomousState
+from meridianatc.atc.autonomous import (
+    AutonomousFlight,
+    AutonomousPhase,
+    AutonomousState,
+)
 from meridianatc.atc.autonomous.checklists import ChecklistsMixin
 from meridianatc.atc.autonomous.ground_control import GroundControlMixin
 from meridianatc.sim.state import AircraftState

@@ -179,9 +179,10 @@ def is_spiral_dive(sample: UpsetSample, cfg: UpsetConfig) -> bool:
     if bool(sample.stall_warning):
         return False
     aoa = sample.aoa_deg
-    if aoa is not None and cfg.stall_aoa_deg > 0.0 and float(aoa) >= cfg.stall_aoa_deg - 2.0:
-        return False
-    return True
+    return not (
+        aoa is not None and cfg.stall_aoa_deg > 0.0
+        and float(aoa) >= cfg.stall_aoa_deg - 2.0
+    )
 
 
 def _detect_attitude_upset(cfg: UpsetConfig, sample: UpsetSample) -> tuple[UpsetKind, bool]:
@@ -229,9 +230,7 @@ def _is_stabilized(cfg: UpsetConfig, sample: UpsetSample, p: float, q: float) ->
         return False
     if cfg.vmo_kt > 0.0 and sample.ias_kt > 0.92 * cfg.vmo_kt:
         return False
-    if abs(p) > 5.0 or abs(q) > 5.0:
-        return False
-    return True
+    return not (abs(p) > 5.0 or abs(q) > 5.0)
 
 
 def monitor_upset(cfg: UpsetConfig, sample: UpsetSample, state: UpsetState) -> UpsetKind:
@@ -479,14 +478,13 @@ def compute_upset_command(
 
     # 4. Bounded AP re-engagement retry signalling during AP_DROPOUT.
     retry_ap = False
-    if kind == UpsetKind.AP_DROPOUT and not sample.autopilot and sample.ap_expected:
-        if state.ap_retries < cfg.max_ap_retries and (
-            state.last_ap_retry_at is None
-            or (sample.now - state.last_ap_retry_at) >= cfg.ap_retry_cooldown_s
-        ):
-            retry_ap = True
-            state.ap_retries += 1
-            state.last_ap_retry_at = sample.now
+    if (kind == UpsetKind.AP_DROPOUT and not sample.autopilot
+            and sample.ap_expected and state.ap_retries < cfg.max_ap_retries
+            and (state.last_ap_retry_at is None
+                 or (sample.now - state.last_ap_retry_at) >= cfg.ap_retry_cooldown_s)):
+        retry_ap = True
+        state.ap_retries += 1
+        state.last_ap_retry_at = sample.now
 
     return UpsetCommand(
         kind=kind,

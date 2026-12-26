@@ -196,6 +196,7 @@ def test_icao_code_alias_indexed_without_overriding_header(tmp_path, monkeypatch
 
 def test_stale_index_cache_without_format_is_rescanned(tmp_path, monkeypatch):
     import json
+
     from meridianatc.integrations import xpground as xpmod
 
     monkeypatch.setattr(xpmod, "data_root", lambda: tmp_path / "data")

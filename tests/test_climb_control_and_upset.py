@@ -211,8 +211,8 @@ def test_be9l_closed_loop_initial_climb_no_phugoid_and_handover():
     assert trim < -0.05
 
     # No sustained phugoid in the established climb window.
-    tail_pitches = [pt for t, pt in zip(times, pitches) if t >= 8.0]
-    tail_vss = [v for t, v in zip(times, vss) if t >= 10.0]
+    tail_pitches = [pt for t, pt in zip(times, pitches, strict=True) if t >= 8.0]
+    tail_vss = [v for t, v in zip(times, vss, strict=True) if t >= 10.0]
     if tail_pitches:
         assert max(tail_pitches) - min(tail_pitches) < 3.5
     if tail_vss:

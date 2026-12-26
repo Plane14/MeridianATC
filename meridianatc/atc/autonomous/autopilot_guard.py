@@ -113,9 +113,7 @@ class AutopilotGuardMixin:
         mode = str(getattr(self, "_flight_mode", "fixed_wing") or "fixed_wing").lower()
         if mode in _SKIP_FLIGHT_MODES:
             return True
-        if bool(getattr(self, "_delegated", False)):
-            return True
-        return False
+        return bool(getattr(self, "_delegated", False))
 
     def _ap_expected(self, state) -> bool:
         source = str(getattr(state, "source", "") or "")
@@ -131,9 +129,7 @@ class AutopilotGuardMixin:
             return False
         if bool(getattr(st, "stall_recovering", False)):
             return False
-        if bool(getattr(self, "_delegated", False)):
-            return False
-        return True
+        return not bool(getattr(self, "_delegated", False))
 
     def _build_upset_config(self, state) -> UpsetConfig:
         cls = str(getattr(self, "_aircraft_class", "") or "").upper()

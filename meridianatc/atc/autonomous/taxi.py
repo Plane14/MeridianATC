@@ -10,16 +10,12 @@ from ._shared import (
     log,
     time,
 )
-from .shared_helpers import castor_rate_cap, surface_friction_for
-
 from .ground_math import (
-    CROSSING_BARS_MARGIN_M,
-    CROSSING_NOSE_MARGIN_M,
-    CROSSING_REQUEST_HYSTERESIS_M,
     _bounded_intercept,
     _pursuit_leg,
     crossing_hold_geometry,
 )
+from .shared_helpers import castor_rate_cap, surface_friction_for
 
 
 class TaxiMixin:

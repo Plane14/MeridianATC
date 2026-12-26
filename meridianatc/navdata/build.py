@@ -18,6 +18,7 @@ Three things happen here that matter for realism:
 
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import math
@@ -598,10 +599,8 @@ def build(data_dir: Path = DATA_DIR, db_path: Path = DB_PATH) -> Path:
         os.replace(tmp, target)
     except BaseException:
         if conn is not None:
-            try:
+            with contextlib.suppress(Exception):
                 conn.close()
-            except Exception:
-                pass
         tmp.unlink(missing_ok=True)
         raise
     size = target.stat().st_size / 1e6

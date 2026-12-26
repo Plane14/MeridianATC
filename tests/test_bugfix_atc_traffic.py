@@ -17,8 +17,6 @@ from meridianatc.atc.occupancy import OnRunway
 from meridianatc.atc.phraseology import Aircraft, Weather
 from meridianatc.atc.session import (
     FlightSession,
-    Instruction,
-    Phase,
     clear_landing_clearance,
 )
 from meridianatc.atc.traffic import Flight, TrafficInjector, UserAircraft
@@ -693,7 +691,9 @@ def test_give_hold_uses_weather_for_transition_level():
     brain.arrivals = watch
 
     low_wx = Weather(qnh_hpa=980.0, altimeter_inhg=28.94)
-    weather_for = lambda ident: low_wx
+    def weather_for(ident):
+        return low_wx
+
     brain.weather_for = weather_for
 
     seen_qnh = []

@@ -236,9 +236,9 @@ class EnginesMixin:
             if now - since.setdefault(key, now) >= self._OVER_PERSIST_S:
                 held.append(name)
         for key in tuple(since):
-            if isinstance(key, tuple) and len(key) == 2 and key[1] == rating:
-                if key not in active:
-                    del since[key]
+            if (isinstance(key, tuple) and len(key) == 2
+                    and key[1] == rating and key not in active):
+                del since[key]
         return held
 
     def _cht_limit(self, state) -> float:

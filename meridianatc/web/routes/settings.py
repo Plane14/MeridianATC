@@ -839,7 +839,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
 
             def job():
                 if cancelled.is_set():
-                    return None
+                    return
                 try:
                     outcome["result"] = _first_officer_preview(
                         engine.synth, engine.config, voice)
@@ -847,7 +847,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
                     outcome["error"] = exc
                 finally:
                     done.set()
-                return None
+                return
 
             def on_done(_res, err):
                 if err is not None:

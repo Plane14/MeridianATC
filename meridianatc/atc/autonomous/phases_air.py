@@ -4,6 +4,7 @@ import contextlib
 import math
 import time
 
+from ..adaptive_axis import slew_toward
 from ._shared import (
     AutonomousPhase,
     Phase,
@@ -14,8 +15,6 @@ from ._shared import (
     log,
     real_adapter,
 )
-
-from ..adaptive_axis import slew_toward
 from .climb_control import (
     ClimbSample,
     ClimbState,

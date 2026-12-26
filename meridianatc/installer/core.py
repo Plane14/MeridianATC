@@ -21,6 +21,7 @@ write to is refused with the reason, rather than half-working.
 from __future__ import annotations
 
 import base64
+import contextlib
 import ctypes
 import logging
 import os
@@ -411,10 +412,8 @@ def _remove_path(path: Path) -> None:
     if os.path.isdir(long_path) and not os.path.islink(long_path):
         shutil.rmtree(long_path, ignore_errors=True)
     else:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(long_path)
-        except OSError:
-            pass
 
 
 def _atomic_write_text(path: Path, text: str) -> None:
@@ -426,10 +425,8 @@ def _atomic_write_text(path: Path, text: str) -> None:
             os.fsync(handle.fileno())
         os.replace(_long(tmp), _long(path))
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(_long(tmp))
-        except OSError:
-            pass
         raise
 
 
@@ -743,10 +740,8 @@ def write_settings(target: Path, check: bool, language: str = "") -> None:
             os.fsync(handle.fileno())
         os.replace(_long(tmp), _long(config))
     except (YAMLError, OSError) as exc:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(_long(tmp))
-        except OSError:
-            pass
         log.warning("could not update %s; leaving it untouched: %s", config, exc)
 
 

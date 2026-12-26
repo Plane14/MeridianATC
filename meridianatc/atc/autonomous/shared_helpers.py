@@ -9,8 +9,14 @@ from ._shared import (
     log,
     time,
 )
-
-from ..adaptive_axis import slew_toward
+from .ground_math import brake_grip_scale_for as brake_grip_scale_for
+from .ground_math import castor_brake_steered as castor_brake_steered
+from .ground_math import castor_direct_steer as castor_direct_steer
+from .ground_math import castor_rate_cap as castor_rate_cap
+from .ground_math import sim_is_msfs as sim_is_msfs
+from .ground_math import sim_is_xplane as sim_is_xplane
+from .ground_math import surface_friction_for as surface_friction_for
+from .ground_math import surface_kind as surface_kind
 
 # How fast the VS bug may move toward a new demand, feet per minute per
 # second: a step on the bug is what makes the autopilot pitch abruptly,
@@ -28,18 +34,6 @@ _HDG_SLEW_DEG_S = {"smooth": 25.0, "gentle": 15.0, "urgent": 60.0}
 # for the thirty the autopilot offers at most. The aeroplane's own
 # figure, where a profile declares one, bounds the ask below these.
 _BANK_CAP_DEG = {"smooth": 20.0, "gentle": 15.0, "urgent": 30.0}
-
-
-from .ground_math import (
-    brake_grip_scale_for,
-    castor_brake_steered,
-    castor_direct_steer,
-    castor_rate_cap,
-    sim_is_msfs,
-    sim_is_xplane,
-    surface_friction_for,
-    surface_kind,
-)
 
 
 class SharedHelpersMixin:
@@ -583,9 +577,7 @@ class SharedHelpersMixin:
                 target = 10.0
             elif eng_t in (3, 5):
                 target = 12.0
-            elif eng_t == 1:
-                target = 15.0
-            elif cruise >= 230.0:
+            elif eng_t == 1 or cruise >= 230.0:
                 target = 15.0
             elif cruise >= 140.0:
                 target = 12.0

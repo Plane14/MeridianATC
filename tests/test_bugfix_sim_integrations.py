@@ -26,8 +26,8 @@ from meridianatc.sim.adapters.rotorcraft import (
 from meridianatc.sim.source import (
     SimConnectSource,
     _BatchHeader,
-    _ExcHeader,
     _exception_id,
+    _ExcHeader,
     _objectdata_ids,
     encode_bcd32,
 )

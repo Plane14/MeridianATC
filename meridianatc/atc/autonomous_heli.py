@@ -905,10 +905,10 @@ class RotorcraftFlight:
             return True
         if s_code and c_code and s_code != c_code:
             return True
-        if (not (s_model and c_model) and not (s_code and c_code)
-                and s_title and c_title and s_title != c_title):
-            return True
-        return False
+        return bool(
+            not (s_model and c_model) and not (s_code and c_code)
+            and s_title and c_title and s_title != c_title
+        )
 
     def _restore_xplane_artstab(self, *, state=None, icao: str = "") -> None:
         """Restore any artstab datarefs overwritten for this exact airframe."""

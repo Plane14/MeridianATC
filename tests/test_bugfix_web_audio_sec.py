@@ -24,7 +24,6 @@ from meridianatc.security.secrets import (
 )
 from meridianatc.weather import enroute
 
-
 # ---------------------------------------------------------------------------
 # 1. logs.scrub()
 # ---------------------------------------------------------------------------
