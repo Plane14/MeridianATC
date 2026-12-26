@@ -763,6 +763,29 @@ class PoweredLiftFlight:
                        f"Outbound conversion still holding at vector {ratio:.2f} ({ias:.0f} kt)",
                        "autonomous.powered_lift.corridor")
 
+    def _wingborne_capture_done(self, state, target: float) -> bool:
+        """Whether wingborne vertical capture has completed."""
+        try:
+            err = abs(float(target) - float(getattr(state, "altitude_ft", 0.0) or 0.0))
+            rate = abs(float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            return False
+        if err > 200.0:
+            return False
+        read = getattr(self.sim, "value", None)
+        if callable(read):
+            try:
+                status = read("control:altitude_hold_status")
+            except Exception:
+                status = None
+            try:
+                mode = float(status) if status is not None else None
+            except (TypeError, ValueError):
+                mode = None
+            if mode is not None and mode >= 1.0:
+                return mode >= 2.0
+        return err <= 50.0 and rate <= 100.0
+
     def _engage_wingborne_ap(self, state, alt_ft: float, speed_kt: float, vs_fpm: float) -> None:
         d = self._director
         if not self.state.ap_engaged:
@@ -772,14 +795,27 @@ class PoweredLiftFlight:
             self._last_ap_cmd = None
         hdg_mag = self._desired_hdg_mag(state)
         now = time.monotonic()
-        cmd = (round(alt_ft, -1), round(hdg_mag, 0), round(speed_kt, 0), round(vs_fpm, -1))
+        captured = self._wingborne_capture_done(state, alt_ft)
+        cmd = (round(alt_ft, -1), round(hdg_mag, 0), round(speed_kt, 0),
+               round(vs_fpm, -1), captured)
         if getattr(self, "_last_ap_cmd", None) != cmd or now - getattr(self, "_last_ap_at", 0.0) >= 2.0:
             self._last_ap_cmd = cmd
             self._last_ap_at = now
             d.altitude(alt_ft)
             d.heading(hdg_mag)
-            d.vertical_speed(vs_fpm)
-            d.vs_hold(True)
+            if captured:
+                # VS and altitude hold share X-Plane's vertical axis. Do
+                # not reassert a zero-rate VS leg every two seconds once
+                # capture owns the level; that re-engagement cancels it.
+                d.vs_hold(False)
+                d.alt_hold(True)
+            else:
+                d.vertical_speed(vs_fpm)
+                d.vs_hold(True)
+                # Powered-lift conversion uses the same rate-mode capture
+                # path as fixed-wing X-Plane aircraft: without the separate
+                # arm it reaches the selected level and keeps going.
+                d.altitude_arm()
             d.speed(speed_kt)
             d.airspeed_hold(True)
         self._set_vector(0.0, rate_per_s=0.25, state=state)
@@ -795,7 +831,15 @@ class PoweredLiftFlight:
         self._checklist("cruise")
         target = float(getattr(self.session, "assigned_altitude_ft", 0.0) or self.state.cruise_alt_ft)
         speed = float(getattr(self.session, "assigned_speed_kt", 0.0) or self.state.cruise_kt)
-        self._engage_wingborne_ap(state, target, speed, 0.0)
+        alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        vs = 0.0
+        if target and not self._wingborne_capture_done(state, target):
+            err = target - alt
+            if abs(err) > 25.0:
+                # The climb hands over a little early; zero rate here is not
+                # level capture, only stopping short of the cleared level.
+                vs = max(-400.0, min(400.0, err * 3.0))
+        self._engage_wingborne_ap(state, target, speed, vs)
         dist = self._dist_nm(state)
         alt = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         tod_nm = max(6.0, max(0.0, (alt - (self.state.dest_elev_ft + 500.0)) / 1000.0) * 3.0)

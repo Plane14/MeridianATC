@@ -315,6 +315,19 @@
           }
         },
         {
+          "challenge": "Elevator trim control",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "elev_trim_control",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
           "challenge": "Elevator trim",
           "response": "set for takeoff, five degrees nose up recommended",
           "accept": [

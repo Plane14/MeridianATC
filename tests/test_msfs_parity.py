@@ -154,7 +154,10 @@ def test_package_manifest_and_layout_match_files_for_msfs_2024():
     for path in files:
         entry = entries[path.relative_to(PKG).as_posix()]
         assert entry["size"] == path.stat().st_size
-        assert entry["date"] == path.stat().st_mtime_ns // 100 + 116_444_736_000_000_000
+        # The checked-in package is a source tree, not a copied install:
+        # git does not preserve file mtimes, so exact layout timestamps are
+        # only meaningful for the installed copy asserted below.
+        assert isinstance(entry["date"], int) and entry["date"] > 0
 
 
 def test_msfs_panel_install_patches_port_and_writes_exact_layout(tmp_path):
@@ -166,7 +169,9 @@ def test_msfs_panel_install_patches_port_and_writes_exact_layout(tmp_path):
     assert "var PORT = 9898;" in efb
     layout = json.loads((installed / "layout.json").read_text(encoding="utf-8"))
     for entry in layout["content"]:
-        assert (installed / entry["path"]).stat().st_size == entry["size"]
+        installed_file = installed / entry["path"]
+        assert installed_file.stat().st_size == entry["size"]
+        assert entry["date"] == installed_file.stat().st_mtime_ns // 100 + 116_444_736_000_000_000
 
 
 def test_meridian_wasm_bridge_command_formatting_and_standby_fallback():

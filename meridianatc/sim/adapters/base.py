@@ -134,6 +134,9 @@ class AircraftAdapter:
     def altitude(self, feet: float) -> bool | None:
         return None
 
+    def altitude_arm(self) -> bool | None:
+        return None
+
     def alt_hold(self, on: bool) -> bool | None:
         return None
 

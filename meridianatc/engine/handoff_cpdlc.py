@@ -223,7 +223,14 @@ class HandoffCpdlcMixin:
                     self._pass_to_station(session, station, None)
                 return
             if session.advise_once("handoff:departure"):
-                self._pass_to(session, station, "DEP", "APP")
+                # A controlled departure is not released merely because its
+                # own field publishes no Departure/Approach row. The next
+                # useful owner is the enroute sector (or a terminal position
+                # already in reach); only where none exists is the frequency
+                # genuinely released.
+                self._pass_to(
+                    session, station, "DEP", "APP",
+                    fallback=self._departure_fallback(state, session, station))
             return
 
         # Slow, and off the runway: below 35 knots on the rollout is still on
@@ -291,6 +298,38 @@ class HandoffCpdlcMixin:
         except Exception:
             log.debug("runway lookup failed at %s", ident, exc_info=True)
             return False
+
+    def _departure_fallback(self, state: AircraftState,
+                            session: FlightSession,
+                            current: Station) -> Station | None:
+        """A nearby terminal radar position for a departure whose own field has none.
+
+        Small controlled fields often sit inside a neighbouring field's terminal
+        operation rather than publishing Departure/Approach rows of their own.
+        In the initial climb that terminal position is the next owner; the
+        centre is the fallback once no reachable terminal position exists.
+        """
+        if state.has_position:
+            best = None
+            try:
+                nearby = self.navdb.nearest_airports(
+                    state.latitude, state.longitude, limit=12, max_nm=80.0)
+            except Exception:
+                nearby = ()
+            for airport, distance in nearby:
+                for position in ("DEP", "APP"):
+                    found = self.brain.controller_at(airport.ident, position)
+                    if found is None or not getattr(found, "mhz", 0.0):
+                        continue
+                    if station_key(found) == station_key(current):
+                        continue
+                    if not self._within_reach(found, state):
+                        continue
+                    if best is None or distance < best[0]:
+                        best = (distance, found)
+            if best is not None:
+                return best[1]
+        return self._next_station(state, session, current)
 
     # Where each radar position stops being the one working the flight. These
     # are the ordinary shape of a sector rather than anything published: a
@@ -1152,7 +1191,8 @@ class HandoffCpdlcMixin:
 
     def _pass_to(self, session: FlightSession, station: Station,
                  *positions: str, at: str = "", welcome: str = "",
-                 runway: str = "", when_able: bool = False) -> None:
+                 runway: str = "", when_able: bool = False,
+                 fallback: Station | None = None) -> None:
         """Say who to call next, or release the frequency if nobody is next.
 
         ``at`` is the field whose positions to look through, which is the one
@@ -1171,6 +1211,9 @@ class HandoffCpdlcMixin:
             if found is not None and station_key(found) != station_key(station):
                 nxt = found
                 break
+        if nxt is None and fallback is not None \
+                and station_key(fallback) != station_key(station):
+            nxt = fallback
         self._pass_to_station(session, station, nxt, welcome=welcome,
                               when_able=when_able)
 

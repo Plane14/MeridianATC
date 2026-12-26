@@ -14,10 +14,55 @@ class BoeingAdapter(AircraftAdapter):
         super().__init__(director)
         self.model = model
         self._last_ap: tuple[bool, float] | None = None
+        self._zibo_mode_at: dict[str, float] = {}
 
     def reset(self) -> None:
         super().reset()
         self._last_ap = None
+        self._zibo_mode_at.clear()
+
+    def _zibo_mode(self, attr: str) -> bool | None:
+        raw = self._alias(attr)
+        if raw is None:
+            return None
+        try:
+            return float(raw) != 0.0
+        except (TypeError, ValueError):
+            return None
+
+    def _zibo_vertical_mode(self, attr: str, command: str, on: bool) -> bool | None:
+        if self.model != "zibo_738":
+            return None
+        current = self._zibo_mode(attr)
+        if current is None:
+            return False
+        if current == bool(on):
+            return True
+        now = time.monotonic()
+        key = f"{attr}:{bool(on)}"
+        if now - self._zibo_mode_at.get(key, float("-inf")) < 1.0:
+            return True
+        self._zibo_mode_at[key] = now
+        return True if self._command(command) else None
+
+    def altitude_arm(self) -> bool | None:
+        if self.model == "zibo_738":
+            # Boeing's MCP captures the selected altitude implicitly in VS
+            # or LVL CHG; there is no separate arm button to press.
+            return True
+        return None
+
+    def alt_hold(self, on: bool) -> bool | None:
+        return self._zibo_vertical_mode(
+            "zibo_alt_hld_status", "laminar/B738/autopilot/alt_hld_press", on)
+
+    def vs_hold(self, on: bool) -> bool | None:
+        return self._zibo_vertical_mode(
+            "zibo_vs_status", "laminar/B738/autopilot/vs_press", on)
+
+    def level_change(self, on: bool) -> bool | None:
+        return self._zibo_vertical_mode(
+            "zibo_lvl_chg_status", "laminar/B738/autopilot/lvl_chg_press", on)
 
     def autopilot(self, on: bool) -> bool | None:
         if self.model == "zibo_738":

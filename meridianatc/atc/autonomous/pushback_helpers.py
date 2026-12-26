@@ -758,6 +758,12 @@ class PushbackHelpersMixin:
                 vs_cmd = float(self.state.vs_bug_cmd or climb_fpm)
                 d.vertical_speed(vs_cmd)
                 self.state.ap_vs_mode = bool(d.vs_hold(True))
+                if target:
+                    # The takeoff engagement path bypasses the shared
+                    # vertical-mode writer; capture still has to be armed
+                    # while VS owns the pitch or the first clearance level
+                    # is flown straight through.
+                    d.altitude_arm()
             else:
                 d.level_change(True)
             self._manage_throttle(state, speed)
@@ -785,6 +791,10 @@ class PushbackHelpersMixin:
         # aeroplane out of it (the mode is for the level *change*; the
         # cruise belongs to ALT + SPD).
         self.director.level_change(False)
+        # Release the rate mode before asserting the level hold. X-Plane's
+        # vertical modes share one axis: the reverse order can cancel the
+        # capture the same tick it was won.
+        self.director.vs_hold(False)
         self.director.alt_hold(True)
         session = getattr(self, "session", None)
         assigned = getattr(session, "assigned_heading", None)
@@ -808,7 +818,6 @@ class PushbackHelpersMixin:
             self.director.airspeed_hold(True)
             if not getattr(state, "autothrottle", False):
                 self.director.autothrottle_arm()
-        self.director.vs_hold(False)
         self.state.ap_alt_mode = True
         self.state.ap_vs_mode = False
         self.state.ap_speed_mode = at_on

@@ -61,6 +61,7 @@ VARIABLES = {
     # servos refuse to engage from that state. Zero/one/two is the
     # cockpit switch's own enum (off / FD / FD plus servos).
     "AUTOPILOT FLIGHT DIRECTOR ACTIVE": (AP + "flight_director_mode", 0, 2, 1),
+    "AUTOPILOT ELECTRIC TRIM": (AP + "electric_trim_on", 0, 1, 1),
 }
 BUGS = {
     "AP_HEADING_BUG_SET_EX1": ("AUTOPILOT HEADING LOCK DIR", 360 / 16384),
@@ -966,6 +967,17 @@ class XPlaneControls:
             wrote = source._dref("sim/cockpit2/controls/gear_handle_down",
                                  want)
             return source._command(COMMANDS[name]) or bool(wrote)
+        if name == "AP_ALT_HOLD_ARM":
+            # Altitude arm is a panel button on X-Plane, not an idempotent
+            # setter. Press it only while the vertical status says nothing
+            # is armed or captured; 1 is armed and 2 already holds the level.
+            with source._lock:
+                status = source._values.get("control:altitude_hold_status")
+            if status is None:
+                return False
+            return self._guarded_button(
+                "altitude_armed", bool(status), True,
+                "sim/autopilot/altitude_arm")
         if name in COMMANDS:
             return source._command(COMMANDS[name])
         # -- the hand-flown channels ----------------------------------------

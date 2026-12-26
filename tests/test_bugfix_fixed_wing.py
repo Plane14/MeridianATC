@@ -13,6 +13,7 @@ from meridianatc.atc.autonomous.emergencies import AutonomousEmergenciesMixin
 from meridianatc.atc.autonomous.fuel import FuelMixin
 from meridianatc.atc.autonomous.ground_control import GroundControlMixin
 from meridianatc.atc.autonomous.phases_air import PhasesAirMixin
+from meridianatc.atc.autonomous.shared_helpers import SharedHelpersMixin
 
 
 class _FakeDirector:
@@ -659,7 +660,7 @@ def test_collective_routes_through_send_collective_for_msfs_and_xplane():
 # ---------------------------------------------------------------------------
 
 
-class _CruiseHost(PhasesAirMixin):
+class _CruiseHost(PhasesAirMixin, SharedHelpersMixin):
     def __init__(self, alt_ft: float, target_ft: float):
         self.director = _FakeDirector()
         self.state = SimpleNamespace(

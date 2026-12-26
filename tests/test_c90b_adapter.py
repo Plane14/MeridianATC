@@ -84,8 +84,15 @@ def test_xp_model_key_matches_laminar_c90b_with_windows_and_posix_paths():
         "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
         "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
         "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
+        "elev_trim_control": ("laminar/c90/fltctrl/switch_pos/elev_trim_control", 1),
     }
     assert "laminar_c90b" not in models.XP_WRITE_ALIASES
+
+
+def test_xp_model_key_matches_b1900d_c90_xlua_derivative():
+    assert models.xp_model_key(
+        "Aircraft/Extra Aircraft/B1900d/B1900d.acf", "Beechcraft 1900D"
+    ) == "laminar_c90b"
 
 
 def test_adapter_for_registers_laminar_c90b():
@@ -105,6 +112,7 @@ def test_c90b_alias_subscription_is_read_only():
     assert subscribed["alias:c90_inverter_pos"] == "laminar/c90/electrical/switch/inverter_pos"
     assert subscribed["alias:c90_inverter_0"] == "sim/cockpit2/electrical/inverter_on[0]"
     assert subscribed["alias:c90_inverter_1"] == "sim/cockpit2/electrical/inverter_on[1]"
+    assert subscribed["alias:elev_trim_control"] == "laminar/c90/fltctrl/switch_pos/elev_trim_control"
 
 
 def test_c90b_inverter_activation_on_fd_avionics_and_phases(monkeypatch):
@@ -169,6 +177,56 @@ def test_c90b_inverter_activation_on_fd_avionics_and_phases(monkeypatch):
     assert sim.commands == []
     adapter.on_phase("TAXI_OUT", state=SimpleNamespace(battery_master=True, avionics_master=False))
     assert sim.commands == ["laminar/c90/electrical/switch/inverter_selector_up"]
+
+
+def test_c90b_elevator_trim_control_is_ensured_and_checklist_writable(monkeypatch):
+    clock = [400.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    sim = _FakeXPlaneSim()
+    sim._values = {
+        "alias:elev_trim_control": 0.0,
+        "alias:c90_fd_switch": 1.0,
+        "fd_mode": 1.0,
+        "autopilot_mode": 0.0,
+    }
+    director = FlightDirector(sim)
+
+    assert director.write("AUTOPILOT ELECTRIC TRIM", 1.0) is True
+    assert sim.commands == ["laminar/c90/fltctrl/switch/elev_trim_control_up"]
+
+    # The command is debounced until the custom switch readback moves.
+    clock[0] = 400.4
+    assert director.write("AUTOPILOT ELECTRIC TRIM", 1.0) is True
+    assert sim.commands == ["laminar/c90/fltctrl/switch/elev_trim_control_up"]
+
+    # Once on, autopilot engagement does not press it again.
+    sim._values["alias:elev_trim_control"] = 1.0
+    sim.commands.clear()
+    clock[0] = 401.2
+    assert director.autopilot(True) is True
+    assert "laminar/c90/fltctrl/switch/elev_trim_control_up" not in sim.commands
+
+
+def test_xplane_altitude_arm_is_guarded_by_vertical_status():
+    sim = _FakeXPlaneSim(model="")
+    controls = sim._controls
+
+    # No status yet: never press a potentially toggling panel button blind.
+    assert controls.send("AP_ALT_HOLD_ARM", 0) is False
+    assert sim.commands == []
+
+    sim._values["control:altitude_hold_status"] = 0.0
+    assert controls.send("AP_ALT_HOLD_ARM", 0) is True
+    assert sim.commands == ["sim/autopilot/altitude_arm"]
+
+    # Armed or captured states are already the wanted end state.
+    sim._controls.pending.clear()
+    sim._values["control:altitude_hold_status"] = 1.0
+    assert controls.send("AP_ALT_HOLD_ARM", 0) is True
+    sim._values["control:altitude_hold_status"] = 2.0
+    assert controls.send("AP_ALT_HOLD_ARM", 0) is True
+    assert sim.commands == ["sim/autopilot/altitude_arm"]
 
 
 def test_c90b_autopilot_waits_for_fd_switch_and_mode_with_debounce(monkeypatch):

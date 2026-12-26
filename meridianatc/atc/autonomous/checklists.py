@@ -288,6 +288,8 @@ class ChecklistsMixin(GroundControlMixin):
             # Phase-guard autopilot/autothrottle writes so ground checklists do not
             # accidentally engage airborne servos while taxiing/parked.
             "autopilot": lambda: (airborne or not want_on) and d.autopilot(want_on),
+            "elev_trim_control": lambda: d.write(
+                "AUTOPILOT ELECTRIC TRIM", 1.0 if want_on else 0.0),
             "autothrottle": lambda: ((d.autothrottle_arm()
                                       if (airborne and (int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1) == 1
                                                         or bool(getattr(state, "autothrottle", False))))

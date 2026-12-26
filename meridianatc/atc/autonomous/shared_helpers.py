@@ -954,6 +954,39 @@ class SharedHelpersMixin:
         # re-open the clearance rather than hover exactly on its edge.
         return alt - agl + self.TERRAIN_CLEARANCE_FT + 100.0
 
+    def _level_capture_done(self, state, target: float) -> bool:
+        """Whether the aeroplane is close enough to treat the level as captured.
+
+        X-Plane reports its capture explicitly (``altitude_hold_status`` 2).
+        Elsewhere the physical answer is the only honest one: very close and
+        no longer carrying a climb or descent rate. The older two-hundred-foot,
+        two-hundred-fpm gate declared cruise while the capture still had the
+        momentum that carried the C90B through its assigned level.
+        """
+        try:
+            err = abs(float(target) - float(self._flown_altitude_ft(state)))
+            rate = abs(float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0))
+        except (TypeError, ValueError):
+            return False
+        if err > 200.0:
+            return False
+        sim = getattr(getattr(self, "director", None), "sim", None)
+        read = getattr(sim, "value", None)
+        if callable(read):
+            try:
+                status = read("control:altitude_hold_status")
+            except Exception:
+                status = None
+            try:
+                mode = float(status) if status is not None else None
+            except (TypeError, ValueError):
+                mode = None
+            if mode is not None and mode >= 1.0:
+                # Armed means the capture itself is imminent; wait for it
+                # rather than cutting the rate mode out from underneath it.
+                return mode >= 2.0
+        return err <= 50.0 and rate <= 100.0
+
     def _apply_flight_director(self, state, altitude: float = 0.0,
                              vs_fpm: float = 0.0, heading: float = -1.0,
                              speed_kt: float = 0.0,
@@ -1089,6 +1122,12 @@ class SharedHelpersMixin:
             vs_want = flc is False
             vs_ok = d.vs_hold(vs_want)
             self.state.ap_vs_mode = bool(vs_want and vs_ok is not False)
+            if altitude:
+                # A rate/level-change leg climbs through the selected level
+                # forever unless capture is armed while that vertical mode owns
+                # the pitch. MSFS panels generally arm it implicitly; X-Plane's
+                # separate arm is guarded by its status readback.
+                d.altitude_arm()
         else:
             self.state.vs_bug_cmd = 0.0
             self.state.vs_bug_at = now

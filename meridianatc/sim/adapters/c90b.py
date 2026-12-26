@@ -12,6 +12,8 @@ _FD_SWITCH_DN = "laminar/c90/avionics/switch/fd_dn"
 _FDIR_ON = "sim/autopilot/fdir_on"
 _SERVOS_FDIR_OFF = "sim/autopilot/servos_fdir_off"
 _INVERTER_UP = "laminar/c90/electrical/switch/inverter_selector_up"
+_TRIM_UP = "laminar/c90/fltctrl/switch/elev_trim_control_up"
+_TRIM_DN = "laminar/c90/fltctrl/switch/elev_trim_control_dn"
 _DEBOUNCE_S = 1.0
 _INVERTER_PHASES = frozenset((
     "TAXI_OUT", "LINE_UP", "TAKEOFF", "CLIMB", "CRUISE", "DESCENT", "APPROACH",
@@ -46,12 +48,14 @@ class KingAirC90BAdapter(AircraftAdapter):
         self._last_fd_cmd: float = float("-inf")
         self._last_ap_cmd: float = float("-inf")
         self._last_inv_cmd: float = float("-inf")
+        self._last_trim_cmd: float = float("-inf")
 
     def reset(self) -> None:
         super().reset()
         self._last_fd_cmd = float("-inf")
         self._last_ap_cmd = float("-inf")
         self._last_inv_cmd = float("-inf")
+        self._last_trim_cmd = float("-inf")
 
     def _read_value(self, key: str):
         sim = self._sim
@@ -101,9 +105,41 @@ class KingAirC90BAdapter(AircraftAdapter):
             self._command(_INVERTER_UP)
         return True
 
+    def _trim_control_pos(self) -> int | None:
+        # The stock electric-trim dataref is not this interlock: XLua never
+        # writes it, so it can read ON while the C90B trim failure is active.
+        return _int_pos(self._read_alias_or_value("elev_trim_control"))
+
+    def _ensure_trim_control(self, on: bool = True) -> bool:
+        """Move the pedestal electric-trim interlock when it is confirmed wrong.
+
+        XLua wires that switch to ``sim/operation/failures/rel_trim_elv``:
+        off means the autopilot's pitch mode can be engaged yet cannot trim
+        the aeroplane onto the commanded rate. The up/down commands are
+        one-way detents rather than toggles, so repeating them is safe.
+        """
+        pos = self._trim_control_pos()
+        wanted = 1 if on else 0
+        if pos is None or pos == wanted:
+            return False
+        now = time.monotonic()
+        if now - self._last_trim_cmd >= _DEBOUNCE_S:
+            self._last_trim_cmd = now
+            self._command(_TRIM_UP if on else _TRIM_DN)
+        return True
+
+    def write_system(self, variable: str, value: float) -> bool | None:
+        if variable == "AUTOPILOT ELECTRIC TRIM":
+            if value not in (0, 1):
+                return False
+            self._ensure_trim_control(bool(value))
+            return True
+        return None
+
     def avionics(self, on: bool) -> bool | None:
         if on:
             self._ensure_inverter()
+            self._ensure_trim_control(True)
         return None
 
     def on_phase(self, phase_name: str, state=None) -> None:
@@ -115,6 +151,7 @@ class KingAirC90BAdapter(AircraftAdapter):
         ):
             return
         self._ensure_inverter()
+        self._ensure_trim_control(True)
 
     def _fd_state(self) -> tuple[int | None, int | None]:
         fd_sw = self._read_alias_or_value("c90_fd_switch")
@@ -132,6 +169,7 @@ class KingAirC90BAdapter(AircraftAdapter):
                 if callable(clear):
                     clear()
             return True
+        self._ensure_trim_control(True)
         if self._ensure_inverter():
             return True
         fd_sw, fd_mode = self._fd_state()

@@ -348,6 +348,22 @@ class FlightDirector:
                 return bool(res)
         return self.send(b"AP_ALT_VAR_SET_ENGLISH", int(round(feet)))
 
+    def altitude_arm(self) -> bool:
+        """Arm capture of the selected altitude where the sim has a separate arm.
+
+        MSFS panels generally arm altitude capture implicitly with the
+        selected altitude and vertical mode, so this event is a safe no-op
+        there. X-Plane exposes the panel's separate altitude-arm button.
+        """
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.altitude_arm()
+            if res is not None:
+                return bool(res)
+        if not self._is_xplane():
+            return True
+        return self.send(b"AP_ALT_HOLD_ARM", 0)
+
     def alt_hold(self, on: bool = True) -> bool:
         adapter = self._adapter
         if adapter is not None:

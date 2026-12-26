@@ -206,6 +206,11 @@ class AircraftState(_ExtraEngines):
     eng_itt_limit_c: float = 0.0
     eng_itt_takeoff_c: float = 0.0
     autopilot: bool = False
+    # Whether electric pitch trim is enabled: X-Plane's stock trim power,
+    # replaced by a model's own trim-control switch where it publishes one
+    # (the C90B's interlock clears the trim failure its autopilot needs).
+    # None where the simulator does not publish the system.
+    elev_trim_control: bool | None = None
     gps_drives_nav1: bool = False
     pitot_heat: bool = False
     fuel_total_gal: float = 0.0

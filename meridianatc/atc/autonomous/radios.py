@@ -300,6 +300,11 @@ class RadiosMixin:
             self._dial_com1(state, float(controlled.mhz), now, 6.0,
                             getattr(controlled, "callsign", ""))
             return self._on_channel(state, controlled.mhz)
+        released = self._frequency_change_claim(state, session)
+        if released is not None:
+            self._dial_com1(state, float(released.mhz), now, 6.0,
+                            getattr(released, "callsign", ""))
+            return self._on_channel(state, released.mhz)
         # In the air with nobody sending the flight anywhere, COM1 is
         # where the last handoff left it -- there is nothing to settle.
         return True
@@ -461,6 +466,94 @@ class RadiosMixin:
             self._emit("info",
                        f"Uncontrolled arrival: runway {picked} selected",
                        "autonomous.arrival.broadcast_runway")
+
+    def _frequency_change_claim(self, state, session):
+        """The useful frequency a bare "frequency change approved" releases to.
+
+        That transmission carries no target, so ``handoff_pending`` is rightly
+        empty; it is a release, not a handoff. It still cannot mean "stay on
+        the frequency you were just released from". Pick the station a crew
+        would call next: nearby terminal radar first, then the enroute sector,
+        then the nearest usable information/traffic channel.
+        """
+        last = getattr(session, "last_instruction", None)
+        if getattr(last, "kind", "") != "frequency_change":
+            return None
+        return self._released_frequency_target(state)
+
+    def _released_frequency_target(self, state):
+        try:
+            active = float(getattr(state, "com1_active", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            active = 0.0
+
+        def usable(station) -> bool:
+            try:
+                mhz = float(getattr(station, "mhz", 0.0) or 0.0)
+            except (TypeError, ValueError):
+                return False
+            return bool(mhz) and not (active and same_channel(active, mhz))
+
+        staffed = getattr(getattr(self, "brain", None), "staffed", None)
+
+        def open_station(station) -> bool:
+            if staffed is None:
+                return True
+            try:
+                return bool(staffed(station))
+            except Exception:
+                return False
+
+        try:
+            lat = float(getattr(state, "latitude", 0.0) or 0.0)
+            lon = float(getattr(state, "longitude", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            return None
+        if not lat and not lon:
+            return None
+        try:
+            nearby = list(self.navdb.nearest_airports(
+                lat, lon, limit=12, max_nm=80.0) or ())
+        except Exception:
+            nearby = []
+
+        def station_rows(ident):
+            try:
+                return list(self.navdb.stations(ident) or ())
+            except Exception:
+                return []
+
+        # Terminal radar is the next owner of a departure/low arrival when a
+        # nearby field publishes one. A centre is correct enroute, but calling
+        # it straight off the tower frequency skips the departure position a
+        # crew would be given in the terminal area.
+        terminal = None
+        for airport, distance in nearby:
+            for station in station_rows(getattr(airport, "ident", "")):
+                if getattr(station, "position", "") not in ("APP", "DEP") \
+                        or not usable(station) or not open_station(station):
+                    continue
+                if terminal is None or distance < terminal[0]:
+                    terminal = (distance, station)
+        if terminal is not None:
+            return terminal[1]
+        try:
+            altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            altitude = 0.0
+        try:
+            centre = self.navdb.center_station(lat, lon, altitude)
+        except Exception:
+            centre = None
+        if centre is not None and usable(centre):
+            return centre
+        for position in ("INFO", "AFIS", "CTAF", "UNICOM", "RDO"):
+            for airport, _distance in nearby:
+                for station in station_rows(getattr(airport, "ident", "")):
+                    if getattr(station, "position", "") == position \
+                            and usable(station):
+                        return station
+        return None
 
     def _handoff_claim(self, session, handed):
         """The station the last handoff sends the flight to.

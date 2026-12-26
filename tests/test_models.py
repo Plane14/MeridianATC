@@ -70,6 +70,18 @@ def test_the_xplane_alias_subscribes_the_addon_datarefs():
     assert subscribed["alias:apu_on"] == "laminar/B738/switches/apu_start"
     assert (subscribed["alias:parking_brake"]
             == "laminar/B738/parking_brake_pos")
+    assert (subscribed["alias:zibo_vs_status"]
+            == "laminar/B738/autopilot/vs_status")
+
+    link = XPlaneSource()
+    link._subscribe = lambda index, path, frequency: None
+    link._model = "devinci_b2707"
+    link._subscribe_model_aliases()
+    subscribed = dict(link._subscriptions)
+    assert (subscribed["alias:b2707_vertical_selector_position"]
+            == "b2707/afcs/vertical_selector_position")
+    assert (subscribed["alias:b2707_altitude_switch_position"]
+            == "b2707/afcs/altitude_switch_position")
 
 
 def test_the_xplane_read_prefers_the_alias_answer():

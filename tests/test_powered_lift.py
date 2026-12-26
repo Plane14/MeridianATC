@@ -169,3 +169,33 @@ def test_powered_lift_midair_engage_tiltrotor():
     assert pl.state.vtol_kind == "tiltrotor"
     assert pl.state.stage == "cruise"
     assert owner.state.phase == AutonomousPhase.CRUISE
+
+
+def test_powered_lift_wingborne_climb_arms_and_respects_capture():
+    state = AircraftState(
+        connected=True, type_code="V22", title="Bell Boeing V-22 Osprey",
+        is_vtol=True, on_ground=False, altitude_ft=4300.0,
+        vertical_speed_fpm=800.0, heading_magnetic=90.0)
+    owner = _make_owner(state, "V22", "Bell Boeing V-22 Osprey")
+    status = {"control:altitude_hold_status": 1.0}
+    owner.sim.value = lambda key: status.get(key)
+    pl = PoweredLiftFlight(owner)
+    pl.session = owner.session
+    pl._set_vector = lambda *args, **kwargs: 0.0
+
+    pl._engage_wingborne_ap(state, 5000.0, 180.0, 800.0)
+
+    owner.director.altitude_arm.assert_called_with()
+    owner.director.vs_hold.assert_called_with(True)
+
+    status["control:altitude_hold_status"] = 2.0
+    state.altitude_ft = 4995.0
+    state.vertical_speed_fpm = 10.0
+    owner.director.reset_mock()
+    pl._engage_wingborne_ap(state, 5000.0, 180.0, 0.0)
+
+    names = [call[0] for call in owner.director.method_calls]
+    assert names.index("vs_hold") < names.index("alt_hold")
+    owner.director.vs_hold.assert_called_with(False)
+    owner.director.alt_hold.assert_called_with(True)
+    owner.director.vertical_speed.assert_not_called()

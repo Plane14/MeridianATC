@@ -69,6 +69,9 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
     ("laminar research/beechcraft king air c90b", "laminar_c90b"),
+    # The B1900D package carries a derivative of the same C90 XLua system,
+    # down to the laminar/c90 trim-control, inverter and FD dataref names.
+    ("b1900d", "laminar_c90b"),
 )
 
 
@@ -245,6 +248,11 @@ _ZIBO_READ: dict[str, tuple[str, float]] = {
     "autothrottle": ("laminar/B738/autopilot/autothrottle_status", 1),
     "ap_heading_deg": ("laminar/B738/autopilot/mcp_hdg_dial", 1),
     "ap_altitude_ft": ("laminar/B738/autopilot/mcp_alt_dial", 1),
+    # Zibo's MCP vertical modes are custom; the stock X-Plane mode buttons
+    # do not drive them. The status lamps make the momentary presses safe.
+    "zibo_lvl_chg_status": ("laminar/B738/autopilot/lvl_chg_status", 1),
+    "zibo_alt_hld_status": ("laminar/B738/autopilot/alt_hld_status", 1),
+    "zibo_vs_status": ("laminar/B738/autopilot/vs_status", 1),
     "kohlsman_hpa": ("laminar/B738/EFIS/baro_sel_in_hg_pilot", 33.8639),
     "minimums_ft": ("laminar/B738/pfd/dh_pilot", 1),
     # Deliberately not aliased: the starter-detent, generator, sign and
@@ -273,6 +281,14 @@ _B2707_READ: dict[str, tuple[str, float]] = {
     "parking_brake": ("b2707/brakes/parking_brake_engaged", 1),
     "hydraulic_pressure": ("b2707/brakes/accumulator_pressure_psi", 1),
     "hydraulic_pump_on": ("b2707/hydraulic/all_circuits_pressurised", 1),
+    # The AFCS is fully custom. Its panel positions are derived from the
+    # active guidance, so they are the safe readback for the non-toggle
+    # selector commands the stock X-Plane vertical modes never reach.
+    "ap_altitude_ft": ("b2707/afcs/selected_altitude_ft", 1),
+    "b2707_altitude_capture_state": ("b2707/afcs/altitude_capture_state", 1),
+    "b2707_altitude_switch_position": ("b2707/afcs/altitude_switch_position", 1),
+    "b2707_selected_vertical_speed_fpm": ("b2707/afcs/selected_vertical_speed_fpm", 1),
+    "b2707_vertical_selector_position": ("b2707/afcs/vertical_selector_position", 1),
     # Concorde feeds its four engines from nineteen boost pumps; the
     # forward four are the ones a "pumps on" call would light up first.
     "fuel_pump_on": ("b2707/fuel/panel/boost_pump_1", 1),
@@ -592,6 +608,10 @@ _LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
     "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
     "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
     "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
+    # The pedestal electric-trim interlock. Cold-start XLua leaves this
+    # down and drives the elevator-trim failure the autopilot cannot trim
+    # through; the stock electric_trim_on dataref does not describe it.
+    "elev_trim_control": ("laminar/c90/fltctrl/switch_pos/elev_trim_control", 1),
 }
 
 XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {

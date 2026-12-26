@@ -80,6 +80,14 @@ def test_colimata_modes_use_the_plugin_toggle_commands(xp):
                    for path, _ in peer.writes)
 
 
+def test_colimata_altitude_arm_uses_custom_altitude_acquire(xp):
+    peer, source = xp
+    director = _director(source)
+    assert director.altitude_arm()
+    eventually(lambda: "Colimata/Concorde_FXP/AP/AP_ALT_ACQ_TOGGLE" in peer.commands)
+    assert "sim/autopilot/altitude_arm" not in peer.commands
+
+
 def test_colimata_ground_controls_use_explicit_commands(xp):
     peer, source = xp
     director = _director(source)

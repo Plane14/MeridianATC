@@ -2115,8 +2115,7 @@ class PhasesAirMixin:
             return
 
         # Level off at the top of the climb.
-        if target and abs(alt - target) < 200 \
-                and abs(state.vertical_speed_fpm or 0.0) < 200:
+        if target and self._level_capture_done(state, target):
             self.state.top_of_climb = True
             # The capture moment is where a short level-off is read back:
             # the level it grabbed against the clearance's own, and the
@@ -2132,8 +2131,6 @@ class PhasesAirMixin:
                 read("control:altitude_hold_status") if read else None,
                 bool(getattr(self.state, "ap_alt_mode", False)),
                 bool(getattr(self.state, "ap_vs_mode", False)))
-            self.director.alt_hold(True)
-            self.director.vs_hold(False)
             self._level_off_at_cruise(state)
             self._transition(AutonomousPhase.CRUISE)
             return
@@ -2201,7 +2198,7 @@ class PhasesAirMixin:
                 elif filed > target + 500.0:
                     self.session.cruise_altitude_ft = int(filed)
                     target = self._under_vfr_ceiling(filed, state)
-            if target and abs(alt - target) > 200.0:
+            if target and not self._level_capture_done(state, target):
                 # A step clearance answered level is not answered at
                 # all: the bug moves and the aeroplane climbs or
                 # descends to it, FLCH where the model has one. The band

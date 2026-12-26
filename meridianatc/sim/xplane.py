@@ -277,6 +277,7 @@ DATAREFS = {
     "ap_airspeed_kt": ("sim/cockpit2/autopilot/airspeed_dial_kts", 1),
     "ap_altitude_ft": ("sim/cockpit2/autopilot/altitude_dial_ft", 1),
     "ap_heading_deg": ("sim/cockpit2/autopilot/heading_dial_deg_mag_pilot", 1),
+    "elev_trim_control": ("sim/cockpit2/autopilot/electric_trim_on", 1),
     "throttle_pct": ("sim/flightmodel/engine/ENGN_thro_use[0]", 100),
     # The trim actuators, ratio of their travel to per cent -- the
     # figures a trim write reads back as (xpcontrols.TRIMS writes the
@@ -1466,6 +1467,12 @@ class XPlaneSource:
                 int(values.get("fuel_selector", -1)), -1)
         else:
             state.fuel_selector = int(alias)
+        if "elev_trim_control" in self._alias_factors \
+                and "alias:elev_trim_control" not in values:
+            # On the C90B the stock electric-trim dataref is a different
+            # system; until the custom interlock answers, the honest state
+            # is unknown rather than a misleading ON.
+            state.elev_trim_control = None
         state.gps_drives_nav1 = values.get("hsi_source", 0) in (2, 3)
         state.nav1_has_localizer = bool(int(values.get("nav_type", 0)) & (8 | 16))
         # XP12 publishes the falling precipitation as one rain ratio, not
