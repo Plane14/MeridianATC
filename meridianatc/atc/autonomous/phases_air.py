@@ -19,6 +19,7 @@ from ..adaptive_axis import slew_toward
 from .climb_control import (
     ClimbSample,
     ClimbState,
+    RateEstimator,
     climb_config_for,
     compute_climb_command,
     evaluate_handover,
@@ -1535,18 +1536,24 @@ class PhasesAirMixin:
             # telemetry pitch-rate dataref's sign convention is not the
             # same everywhere, and anti-damping is worse than no
             # damping at all.
-            last_pitch = getattr(self.state, "_rot_last_pitch", None)
             last_at = getattr(self.state, "_rot_last_at", None)
-            if last_pitch is not None and last_at and now > last_at:
-                pitch_rate = (pitch - last_pitch) / (now - last_at)
-            else:
-                pitch_rate = 0.0
+            rot_est = getattr(self, "_rot_pitch_rate_est", None)
+            if rot_est is None or elapsed < 0.05 or (last_at is not None and now < last_at):
+                rot_est = RateEstimator(min_dt_s=0.15, eps=1e-3, max_abs_rate=60.0)
+                self._rot_pitch_rate_est = rot_est
+                self._last_rotate_elev = 0.0
+            rot_dt = max(0.0, min(0.5, now - last_at)) if last_at and now > last_at else 0.0
+            pitch_rate = rot_est.update(pitch, now)
             self.state._rot_last_pitch = pitch
             self.state._rot_last_at = now
             if err_deg >= 0.0:
-                pull = (0.06 * err_deg - 0.09 * max(0.0, pitch_rate)) \
+                pull = (0.045 * err_deg - 0.060 * max(0.0, pitch_rate)) \
                     * pull_scale
-                pull = max(0.10 * pull_scale, min(0.55, pull))
+                # Taper the tricycle positive floor smoothly to zero as err_deg
+                # closes so crossing err_deg == 0 never jumps from +0.10 to 0.0;
+                # tailwheel keeps gentle back-stick at the three-point mark.
+                floor_min = (0.08 if tail_att else min(0.08, 0.04 * err_deg)) * pull_scale
+                pull = max(floor_min, min(0.45, pull))
             else:
                 # The pitch pop at liftoff is the kill: the wheels leave,
                 # the ground drag vanishes, the nose jumps six degrees in
@@ -1554,42 +1561,25 @@ class PhasesAirMixin:
                 # arrives after the stall. While the nose is high AND
                 # still rising the rate itself is the emergency -- damp
                 # the rise, not only the fall.
-                pull = (0.045 * err_deg - 0.09 * min(0.0, pitch_rate)
-                        - 0.06 * max(0.0, pitch_rate)) \
+                pull = (0.040 * err_deg - 0.060 * min(0.0, pitch_rate)
+                        - 0.050 * max(0.0, pitch_rate)) \
                     * pull_scale
-                pull = max(-0.30 if (state.indicated_airspeed_kt or 0.0)
+                pull = max(-0.22 if (state.indicated_airspeed_kt or 0.0)
                           < (self.state.rotate_speed_kt or 999.0)
-                          else -0.18, min(0.0, pull))
+                          else -0.14, min(0.0, pull))
             # The load watch's ceiling: a rotation that would pull past
             # the limit pulls to it instead.
             ias = state.indicated_airspeed_kt or 0.0
             v1 = self.state.v1_kt or (self.state.rotate_speed_kt - 10.0)
             if int(getattr(state, "engine_count", 0) or 0) == 1:
                 v1 = 9999.0
-            if elapsed < 3.0 and err_deg > 3.0:
-                # The rotation itself is a definite motion, not a gentle
-                # lean: the live traces show a proportional pull
-                # trickling in while the speed builds simply holds the
-                # nose down in ground effect -- ground effect pins the
-                # pitch at speed, and once the aeroplane is fast and
-                # flat no pull rotationally available moves it. A pilot
-                # rotates by pulling firmly the moment the speed comes
-                # and easing off as the nose answers; the firmness is
-                # what the first seconds owe, and it ends where the
-                # attitude arrives. The open-loop experiment's instant
-                # half-travel pull at fifty-nine knots pitched the
-                # Baron eleven degrees in seven-tenths of a second.
-                # The early rotation is not a rotation at all: started
-                # below flying speed it is the soft-field nosewheel
-                # unload, a finger's pressure -- started as a rotation
-                # it wheelies, because at fifty knots there is no
-                # liftoff to arrest the pitch and even a third of
-                # travel pins the nose past fifteen degrees inside the
-                # first second (both endings measured live). The wings
-                # fly the aeroplane off when they are ready; the stick's
-                # only job early is to keep the nose light.
-                floor = (0.14 if pitch_rate < 2.0 else
-                         max(0.0, 0.14 * (4.0 - pitch_rate) / 2.0))
+            if elapsed < 3.0 and err_deg > 2.0:
+                # Smoothly fade the initial nose-up breakaway pressure as the
+                # attitude error closes or pitch rate builds, avoiding a sharp
+                # drop-out step at elapsed == 3.0 or pitch_rate == 4.0.
+                err_fade = min(1.0, (err_deg - 2.0) / 3.0)
+                rate_fade = max(0.0, min(1.0, (3.5 - pitch_rate) / 2.0))
+                floor = 0.14 * err_fade * rate_fade
                 pull = max(pull, floor)
             # A pilot stops pulling as the aeroplane comes unstuck --
             # but the vertical speed reads alive in ground effect long
@@ -1621,16 +1611,13 @@ class PhasesAirMixin:
                 pull = max(pull, min(0.65, 0.35 + 0.03 * (elapsed - 8.0)))
             self._roll_note(state, ias,
                             self.state.rotate_speed_kt or 0.0, "rotate")
-            # The rotation write arrives unslewed: the graduated live
-            # experiment measured the same aeroplane rotating cleanly on
-            # a step of merely 0.3 -- the nose moving within half a
-            # second and the rotation completing itself -- where the
-            # slewed ramp of twice that never moved it at all. The
-            # longitudinal stability answers every small deflection in
-            # kind, so a pull that trickles in is met in equilibrium at
-            # every step; the rotation a pilot makes is a definite one,
-            # and the control law above already shapes what follows it.
-            d.elevator(self._g_pull_cap(state, pull), immediate=True)
+            prev_rot_elev = float(getattr(self, "_last_rotate_elev", 0.0) or 0.0)
+            if rot_dt > 0.0:
+                max_step = 0.65 * rot_dt
+                pull = prev_rot_elev + max(-max_step, min(max_step, pull - prev_rot_elev))
+            pull = self._g_pull_cap(state, pull)
+            self._last_rotate_elev = pull
+            d.elevator(pull, immediate=True)
             d.takeoff_power()
             if late and ias < v1:
                 # Rotated and still on the ground below V1 with the
@@ -1867,7 +1854,12 @@ class PhasesAirMixin:
                 windshear=shear,
                 flap_ratio=flap_ratio,
             )
-            cmd = compute_climb_command(cfg, sample, ctrl_state)
+            cmd = compute_climb_command(
+                cfg,
+                sample,
+                ctrl_state,
+                seed_elev=float(getattr(self, "_last_rotate_elev", 0.0) or 0.0),
+            )
             if cmd.throttle >= 0.99:
                 self._set_takeoff_power(state)
             else:
@@ -1886,7 +1878,10 @@ class PhasesAirMixin:
                     thr_cmd = thr_want
                 d.throttle(thr_cmd)
             d.aileron(cmd.aileron)
-            d.elevator(self._g_pull_cap(state, cmd.elevator))
+            # Single slew limiter: compute_climb_command already slews
+            # elevator, so bypass FlightDirector's stacked _AXIS_SLEW_PER_S
+            # to avoid adding inner-loop phase lag at 4 Hz.
+            d.elevator(self._g_pull_cap(state, cmd.elevator), immediate=True)
             if abs(cmd.trim_delta) > 1e-4 and hasattr(d, "trim_elevator"):
                 cur_trim = getattr(self, "_climb_trim", None)
                 if cur_trim is None:
@@ -1956,6 +1951,8 @@ class PhasesAirMixin:
                     self.release_limit_cap_on_climb_reduction()
                 self._climb_ctrl_state = None
                 self._climb_trim = None
+                self._last_rotate_elev = 0.0
+                self._rot_pitch_rate_est = None
                 self._run_checklist_for_phase("after_takeoff")
                 self._engage_climb(state)
                 self._transition(AutonomousPhase.CLIMB)

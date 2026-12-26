@@ -81,6 +81,9 @@ def test_xp_model_key_matches_laminar_c90b_with_windows_and_posix_paths():
     ) == ""
     assert models.XP_READ_ALIASES["laminar_c90b"] == {
         "c90_fd_switch": ("laminar/c90/avionics/EFIS/switch_pos/fd", 1),
+        "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
+        "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
+        "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
     }
     assert "laminar_c90b" not in models.XP_WRITE_ALIASES
 
@@ -99,6 +102,73 @@ def test_c90b_alias_subscription_is_read_only():
     link._subscribe_model_aliases()
     subscribed = dict(link._subscriptions)
     assert subscribed["alias:c90_fd_switch"] == "laminar/c90/avionics/EFIS/switch_pos/fd"
+    assert subscribed["alias:c90_inverter_pos"] == "laminar/c90/electrical/switch/inverter_pos"
+    assert subscribed["alias:c90_inverter_0"] == "sim/cockpit2/electrical/inverter_on[0]"
+    assert subscribed["alias:c90_inverter_1"] == "sim/cockpit2/electrical/inverter_on[1]"
+
+
+def test_c90b_inverter_activation_on_fd_avionics_and_phases(monkeypatch):
+    from types import SimpleNamespace
+
+    clock = [300.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    sim = _FakeXPlaneSim()
+    sim._values = {
+        "alias:c90_fd_switch": 1.0,
+        "alias:c90_inverter_pos": 0.0,
+        "alias:c90_inverter_0": 0.0,
+        "alias:c90_inverter_1": 0.0,
+        "fd_mode": 0.0,
+        "autopilot_mode": 0.0,
+    }
+    director = FlightDirector(sim)
+    adapter = director._adapter
+
+    # With inverters off, flight_director(True) turns inverter 1 on first (debounced).
+    assert director.flight_director(True) is True
+    assert sim.commands == ["laminar/c90/electrical/switch/inverter_selector_up"]
+    clock[0] = 300.4
+    assert director.flight_director(True) is True
+    assert sim.commands == ["laminar/c90/electrical/switch/inverter_selector_up"]
+
+    # Once inverter 1 is on and fd_sw == 1 with fd_mode == 0, sends fdir_on directly.
+    sim._values["alias:c90_inverter_pos"] = 1.0
+    sim._values["alias:c90_inverter_0"] = 1.0
+    clock[0] = 301.2
+    assert director.flight_director(True) is True
+    assert sim.commands == [
+        "laminar/c90/electrical/switch/inverter_selector_up",
+        "sim/autopilot/fdir_on",
+    ]
+
+    # Inverter 2 selected (-1) must not be touched.
+    sim.commands.clear()
+    sim._values["alias:c90_inverter_pos"] = -1.0
+    sim._values["alias:c90_inverter_0"] = 0.0
+    sim._values["alias:c90_inverter_1"] = 1.0
+    assert adapter.avionics(True) is None
+    assert sim.commands == []
+
+    # Checklist avionics(True) supplements with inverter activation while still
+    # executing the stock AVIONICS_MASTER_SET event.
+    sim._values["alias:c90_inverter_pos"] = 0.0
+    sim._values["alias:c90_inverter_0"] = 0.0
+    sim._values["alias:c90_inverter_1"] = 0.0
+    clock[0] = 303.0
+    director.avionics(True)
+    assert sim.commands == ["laminar/c90/electrical/switch/inverter_selector_up"]
+    assert sim.events == [(b"AVIONICS_MASTER_SET", 1)]
+
+    # on_phase activates only during powered flight phases, not PARKED.
+    sim.commands.clear()
+    clock[0] = 305.0
+    adapter.on_phase("PARKED", state=SimpleNamespace(battery_master=True, avionics_master=True))
+    assert sim.commands == []
+    adapter.on_phase("TAXI_OUT", state=SimpleNamespace(battery_master=False, avionics_master=False))
+    assert sim.commands == []
+    adapter.on_phase("TAXI_OUT", state=SimpleNamespace(battery_master=True, avionics_master=False))
+    assert sim.commands == ["laminar/c90/electrical/switch/inverter_selector_up"]
 
 
 def test_c90b_autopilot_waits_for_fd_switch_and_mode_with_debounce(monkeypatch):

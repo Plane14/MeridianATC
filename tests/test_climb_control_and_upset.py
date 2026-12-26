@@ -565,3 +565,93 @@ def test_ground_math_smoke():
     # Bounded intercept caps at 45 deg on-line and 65 deg when rejoining.
     assert abs(_bounded_intercept(120.0, 0.0, rejoining=False) - 45.0) < 1e-6
     assert abs(_bounded_intercept(120.0, 0.0, rejoining=True) - 65.0) < 1e-6
+
+
+def test_initial_climb_bumpless_seed_filtered_rate_and_settled_trim():
+    cfg = _be9l_climb_cfg()
+    state = ClimbState()
+
+    # First tick seeds last_elev from rotation pull instead of dropping to 0.
+    s0 = ClimbSample(
+        now=0.0, agl_ft=15.0, ias_kt=96.0, pitch_deg=6.8,
+        bank_deg=0.5, vs_fpm=150.0, pitch_rate_degs=0.5, roll_rate_degs=0.0,
+    )
+    compute_climb_command(cfg, s0, state, seed_elev=0.22)
+    assert abs(state.last_elev - 0.22) < 1e-6
+
+    # A sudden -11.2 deg/s spike on tick 2 is low-pass filtered and slewed so
+    # elevator cannot slam violently, and trim offload waits for settled q.
+    s1 = ClimbSample(
+        now=0.25, agl_ft=30.0, ias_kt=100.0, pitch_deg=9.5,
+        bank_deg=0.5, vs_fpm=500.0, pitch_rate_degs=-11.2, roll_rate_degs=0.0,
+    )
+    cmd1 = compute_climb_command(cfg, s1, state)
+    assert state.filt_pitch_rate_degs > -11.2
+    assert abs(cmd1.elevator - 0.22) <= cfg.elev_slew_per_s * 0.25 + 1e-6
+    assert cmd1.trim_delta == 0.0
+
+    # Sustained high |q| keeps trim offload frozen (no chasing oscillations).
+    for i in range(2, 8):
+        si = ClimbSample(
+            now=i * 0.25, agl_ft=50.0 + i * 10.0, ias_kt=105.0, pitch_deg=9.0,
+            bank_deg=0.0, vs_fpm=800.0, pitch_rate_degs=-5.0, roll_rate_degs=0.0,
+        )
+        ci = compute_climb_command(cfg, si, state)
+        assert ci.trim_delta == 0.0
+
+    # Once settled with sustained elevator pressure, trim offloads gently.
+    state_settled = ClimbState()
+    trim_seen = []
+    for i in range(10):
+        si = ClimbSample(
+            now=i * 0.25, agl_ft=300.0 + i * 15.0, ias_kt=110.0, pitch_deg=4.0,
+            bank_deg=0.0, vs_fpm=1000.0, pitch_rate_degs=0.2, roll_rate_degs=0.0,
+        )
+        ci = compute_climb_command(cfg, si, state_settled, seed_elev=0.25)
+        trim_seen.append(ci.trim_delta)
+    assert trim_seen[0] == 0.0
+    assert trim_seen[1] == 0.0
+    assert any(d > 0.0 for d in trim_seen)
+    assert max(abs(d) for d in trim_seen) <= cfg.trim_delta_max
+
+
+def test_be9l_closed_loop_4hz_with_delay_remains_smooth():
+    cfg = _be9l_climb_cfg()
+    state = ClimbState()
+    dt_sim = 0.01
+    dt_ctrl = 0.25
+    delay_s = 0.20
+    pitch, q, ias, vs, agl, trim = 6.8, 0.0, 96.4, 150.0, 15.0, 0.0
+    elev_app = 0.15
+    queue: list[tuple[float, float]] = []
+    next_ctrl = 0.0
+    qs: list[float] = []
+    pitches: list[float] = []
+    for step in range(3000):
+        t = step * dt_sim
+        if t >= next_ctrl:
+            next_ctrl = t + dt_ctrl
+            sample = ClimbSample(
+                now=t, agl_ft=agl, ias_kt=ias, pitch_deg=pitch,
+                bank_deg=0.5, vs_fpm=vs, heading_deg=270.0,
+                runway_heading_deg=270.0, pitch_rate_degs=q, roll_rate_degs=0.0,
+            )
+            cmd = compute_climb_command(cfg, sample, state, seed_elev=0.15)
+            trim = max(-0.5, min(0.5, trim + cmd.trim_delta))
+            queue.append((t + delay_s, cmd.elevator))
+        while queue and queue[0][0] <= t:
+            elev_app = queue.pop(0)[1]
+        q_dot = 26.0 * (elev_app + trim) - 2.0 - 2.2 * q
+        q += q_dot * dt_sim
+        pitch += q * dt_sim
+        aoa = max(2.5, 4.7 - 0.03 * max(0.0, ias - 96.4))
+        g = math.radians(pitch - aoa)
+        vs += (ias * 101.2686 * math.sin(g) - vs) * (dt_sim / 0.6)
+        ias += (7.0 * 0.85 - 0.022 * ias - 19.063 * math.sin(g)) * dt_sim
+        agl += (vs / 60.0) * dt_sim
+        qs.append(abs(q))
+        pitches.append(pitch)
+
+    assert max(qs) < 4.0
+    assert min(pitches) >= 3.0
+    assert max(pitches) <= 15.5

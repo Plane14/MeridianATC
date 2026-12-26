@@ -132,16 +132,18 @@ class ClimbConfig:
     elev_min: float = -0.45
     elev_max: float = 0.45
     zoom_elev_min: float = -0.55
-    elev_slew_per_s: float = 1.2
-    pitch_tgt_slew_dps: float = 2.0
-    kp_pitch: float = 0.045
-    kd_pitch: float = 0.030
-    ki_pitch: float = 0.008
+    elev_slew_per_s: float = 0.65
+    pitch_tgt_slew_dps: float = 1.5
+    kp_pitch: float = 0.038
+    kd_pitch: float = 0.026
+    ki_pitch: float = 0.006
     pitch_int_limit: float = 0.12
-    trim_offload_gain: float = 0.15
-    trim_deadband_elev: float = 0.06
-    trim_sustain_s: float = 0.4
-    trim_delta_max: float = 0.04
+    rate_filter_tau_s: float = 0.22
+    trim_offload_gain: float = 0.07
+    trim_deadband_elev: float = 0.08
+    trim_sustain_s: float = 0.8
+    trim_delta_max: float = 0.02
+    trim_max_pitch_rate_dps: float = 2.5
     bank_kp: float = 0.8
     bank_max_deg: float = 12.0
     min_handover_agl_ft: float = 400.0
@@ -298,6 +300,9 @@ class ClimbState:
     )
     last_pitch_rate_degs: float = 0.0
     last_roll_rate_degs: float = 0.0
+    filt_pitch_rate_degs: float = 0.0
+    filt_roll_rate_degs: float = 0.0
+    rates_filtered: bool = False
 
     def reset(self) -> None:
         self.initialized = False
@@ -313,6 +318,9 @@ class ClimbState:
         self.roll_rate_est.reset()
         self.last_pitch_rate_degs = 0.0
         self.last_roll_rate_degs = 0.0
+        self.filt_pitch_rate_degs = 0.0
+        self.filt_roll_rate_degs = 0.0
+        self.rates_filtered = False
 
 
 @dataclass(frozen=True)
@@ -338,14 +346,30 @@ class HandoverDecision:
     held_s: float = 0.0
 
 
-def _refresh_rates(sample: ClimbSample, state: ClimbState) -> tuple[float, float]:
+def _refresh_rates(
+    sample: ClimbSample,
+    state: ClimbState,
+    tau_s: float = 0.0,
+) -> tuple[float, float]:
     if state.rate_time != sample.now:
-        state.last_pitch_rate_degs = state.pitch_rate_est.update(
+        prev_time = state.rate_time
+        raw_q = state.pitch_rate_est.update(
             sample.pitch_deg, sample.now, sample.pitch_rate_degs
         )
-        state.last_roll_rate_degs = state.roll_rate_est.update(
+        raw_p = state.roll_rate_est.update(
             sample.bank_deg, sample.now, sample.roll_rate_degs
         )
+        state.last_pitch_rate_degs = raw_q
+        state.last_roll_rate_degs = raw_p
+        if tau_s > 0.0 and state.rates_filtered and prev_time is not None and sample.now > prev_time:
+            dt = _clamp(sample.now - prev_time, 0.0, 0.5)
+            alpha = _clamp(dt / (tau_s + dt), 0.15, 0.75)
+            state.filt_pitch_rate_degs += alpha * (raw_q - state.filt_pitch_rate_degs)
+            state.filt_roll_rate_degs += alpha * (raw_p - state.filt_roll_rate_degs)
+        else:
+            state.filt_pitch_rate_degs = raw_q
+            state.filt_roll_rate_degs = raw_p
+            state.rates_filtered = True
         state.rate_time = sample.now
     return state.last_pitch_rate_degs, state.last_roll_rate_degs
 
@@ -354,17 +378,23 @@ def compute_climb_command(
     cfg: ClimbConfig,
     sample: ClimbSample,
     state: ClimbState,
+    *,
+    seed_elev: float = 0.0,
 ) -> ClimbCommand:
     """Compute one tick of initial-climb pitch, roll, throttle, and trim commands."""
     dt = 0.0 if state.last_time is None else _clamp(sample.now - state.last_time, 0.0, 0.5)
     state.last_time = sample.now
 
-    q, p = _refresh_rates(sample, state)
+    q, p = _refresh_rates(sample, state, tau_s=cfg.rate_filter_tau_s)
+    q_filt = state.filt_pitch_rate_degs if state.rates_filtered else q
+    p_filt = state.filt_roll_rate_degs if state.rates_filtered else p
 
-    if not state.initialized:
+    just_initialized = not state.initialized
+    if just_initialized:
         state.pitch_tgt_deg = _clamp(sample.pitch_deg, cfg.min_pitch_deg, cfg.max_pitch_deg)
         state.pitch_int = 0.0
-        state.last_elev = 0.0
+        seed_f = float(seed_elev) if math.isfinite(float(seed_elev or 0.0)) else 0.0
+        state.last_elev = _clamp(seed_f, cfg.elev_min, cfg.elev_max)
         state.last_throttle = 1.0
         state.trim_hold_s = 0.0
         state.initialized = True
@@ -407,7 +437,7 @@ def compute_climb_command(
     elev_max = cfg.elev_max
 
     p_term = cfg.kp_pitch * err
-    d_term = -cfg.kd_pitch * q
+    d_term = -cfg.kd_pitch * q_filt
     if dt > 0.0:
         cand_int = _clamp(
             state.pitch_int + err * dt * cfg.ki_pitch,
@@ -419,13 +449,20 @@ def compute_climb_command(
             state.pitch_int = cand_int
 
     elev_raw = _clamp(p_term + d_term + state.pitch_int, elev_min, elev_max)
-    elev = _slew(state.last_elev, elev_raw, cfg.elev_slew_per_s, dt) if dt > 0.0 else elev_raw
-    elev = _clamp(elev, elev_min, elev_max)
+    if just_initialized and abs(state.last_elev) > 1e-4:
+        # Hold a non-zero bumpless rotation seed on the entry tick instead of
+        # dropping the stick to 0.0 when dt == 0.0; when no seed is provided
+        # (direct entry or low-speed recovery), command elev_raw immediately.
+        elev = _clamp(state.last_elev, elev_min, elev_max)
+    else:
+        elev = _slew(state.last_elev, elev_raw, cfg.elev_slew_per_s, dt) if dt > 0.0 else elev_raw
+        elev = _clamp(elev, elev_min, elev_max)
     state.last_elev = elev
 
-    # Trim offload: let trim carry steady pitch pressure before AP handover.
+    # Trim offload: let trim carry steady pitch pressure once pitch rate has
+    # settled, so trim never chases a dynamic pitch oscillation.
     trim_delta = 0.0
-    if abs(elev) > cfg.trim_deadband_elev:
+    if abs(elev) > cfg.trim_deadband_elev and abs(q_filt) <= cfg.trim_max_pitch_rate_dps:
         state.trim_hold_s += dt
     else:
         state.trim_hold_s = max(0.0, state.trim_hold_s - 2.0 * dt)
@@ -444,7 +481,7 @@ def compute_climb_command(
         hdg_err = 0.0
     bank_want = _clamp(0.3 * hdg_err, -cfg.bank_max_deg, cfg.bank_max_deg)
     roll_rate_want = _clamp((bank_want - sample.bank_deg) * cfg.bank_kp, -12.0, 12.0)
-    aileron = _clamp((roll_rate_want - p) / 30.0, -0.7, 0.7)
+    aileron = _clamp((roll_rate_want - p_filt) / 30.0, -0.7, 0.7)
 
     # Throttle: takeoff power below handover/flap-up gate or in windshear,
     # ramped smoothly to climb_power_ratio above accel_alt or near target_ias.

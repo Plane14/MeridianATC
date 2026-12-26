@@ -197,6 +197,9 @@ class AircraftAdapter:
     def batteries(self, on: bool) -> bool | None:
         return None
 
+    def avionics(self, on: bool) -> bool | None:
+        return None
+
     def pitot_heat(self, on: bool) -> bool | None:
         return None
 

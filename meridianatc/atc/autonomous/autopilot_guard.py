@@ -268,6 +268,10 @@ class AutopilotGuardMixin:
             return
         last_kind = str(getattr(self, "_upset_warn_kind", "") or "")
         last_at = float(getattr(self, "_upset_warn_at", 0.0) or 0.0)
+        if kind == UpsetKind.AP_DROPOUT and kind.value == last_kind:
+            # Warn once per AP-dropout episode instead of spamming every 15 s
+            # until the autopilot reconnects.
+            return
         if kind.value == last_kind and (now - last_at) < _UPSET_WARN_INTERVAL_S:
             return
         if kind == UpsetKind.AP_DROPOUT:
@@ -437,6 +441,17 @@ class AutopilotGuardMixin:
 
         ap_expected = self._ap_expected(state)
         cfg = self._build_upset_config(state)
+        if us.active == UpsetKind.AP_DROPOUT and _phase_name(self.state) == "climb":
+            target_fn = getattr(self, "_altitude_target", None)
+            alt_fn = getattr(self, "_flown_altitude_ft", None)
+            if callable(target_fn) and callable(alt_fn):
+                try:
+                    target_ft = _opt_float(target_fn(state), 0.0)
+                    alt_ft = _opt_float(alt_fn(state), 0.0)
+                    if target_ft > 0.0 and alt_ft >= target_ft - 200.0:
+                        cfg = replace(cfg, climb_pitch_deg=2.0)
+                except Exception:
+                    pass
         sample = self._build_upset_sample(state, now, ap_expected=ap_expected)
         cmd = compute_upset_command(cfg, sample, us)
         if cmd.kind == UpsetKind.NONE:

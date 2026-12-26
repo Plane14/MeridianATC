@@ -1010,6 +1010,11 @@ class FlightDirector:
         return self.send(b"BATTERY1_SET", 1 if on else 0) or ok
 
     def avionics(self, on: bool = True) -> bool:
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.avionics(on)
+            if res is not None:
+                return res
         return self.send(b"AVIONICS_MASTER_SET", 1 if on else 0)
 
     def pitot_heat(self, on: bool = True) -> bool:

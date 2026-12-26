@@ -587,8 +587,11 @@ _COLIMATA_WRITE: dict[str, str] = {
 }
 
 _LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
-    # Read-only custom dataref (no DRhandler in C90_sys.lua); do not add to XP_WRITE_ALIASES.
+    # Read-only custom datarefs (no DRhandler in C90_sys.lua); do not add to XP_WRITE_ALIASES.
     "c90_fd_switch": ("laminar/c90/avionics/EFIS/switch_pos/fd", 1),
+    "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
+    "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
+    "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
 }
 
 XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
