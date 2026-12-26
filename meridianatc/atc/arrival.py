@@ -456,7 +456,9 @@ class ArrivalWatch:
         if self.brain.realism.holds and session.ifr:
             held = self._holding(session, station, state, destination,
                                  to_run, weather_for, p)
-            if held is not None or session.hold is not None:
+            if held is not None or (
+                    session.hold is not None
+                    and CLEARED_APPROACH_KEY not in session.advisories):
                 # Holding: nothing else is said meanwhile -- no descent below
                 # the hold's level, no vector, no clearance.
                 return held
@@ -1413,7 +1415,8 @@ class ArrivalWatch:
             if not reason:
                 return None
             return self._give_hold(session, station, state, destination,
-                                   reason, ahead, p, now)
+                                   reason, ahead, p, now,
+                                   weather_for=weather_for)
         if not hold.entered and state.distance_to(hold.lat, hold.lon) \
                 <= hold_rules.ENTERED_NM:
             hold.entered = True
@@ -1507,7 +1510,7 @@ class ArrivalWatch:
         return None
 
     def _give_hold(self, session, station, state, destination, reason, ahead,
-                   p, now) -> Reply | None:
+                   p, now, weather_for=None) -> Reply | None:
         route = self._route(destination)
         published_leg = self._published_hold_leg(session, destination)
         if published_leg is not None:
@@ -1560,7 +1563,7 @@ class ArrivalWatch:
                  legs_min=legs, efc=hold.efc_hhmm, ahead=ahead,
                  published=published_leg is not None)
         magnetic = int(round(self._magnetic(inbound, state))) or 360
-        weather = self._weather(None, destination)
+        weather = self._weather(weather_for, destination)
         text = p.hold_clearance(
             session.aircraft, fix.ident, hold.side, magnetic, altitude, legs,
             hold.efc_hhmm, station=self._name(session, station, p),
@@ -2132,9 +2135,37 @@ class ArrivalWatch:
         if not session.arrival_runway:
             session.arrival_runway = runway
         occupants = self.brain.runway_occupants(field, runway)
+        land_after = getattr(session, "land_after_behind", "") or ""
+        taxiway_behind = getattr(session, "lahso_taxiway_behind", "") or ""
+        excluded = {name for name in (land_after, taxiway_behind) if name}
+        if excluded:
+            occupants = [o for o in occupants
+                         if getattr(o, "written", "") not in excluded]
         crossing = self.brain.intersecting_runway_blocked(field, runway)
         if not isinstance(crossing, tuple):
             crossing = None
+        if crossing is not None and len(crossing) >= 3:
+            hit, other, status = crossing[0], crossing[1], crossing[2]
+            lahso_rwy = getattr(session, "lahso_runway", "") or ""
+            if not lahso_rwy:
+                pending = getattr(session, "pending", None)
+                values = getattr(pending, "values", None)
+                if (pending is not None
+                        and getattr(pending, "kind", "") == "landing_clearance"
+                        and isinstance(values, dict)):
+                    pending_rwy = normalize_runway(
+                        str(values.get("runway", "") or ""))
+                    if not pending_rwy or pending_rwy == normalize_runway(runway):
+                        lahso_rwy = str(values.get("lahso_runway", "") or "")
+            if lahso_rwy and not lahso_rwy.lower().startswith("taxiway "):
+                from .traffic._shared import _reciprocal_of
+                norm_lahso = normalize_runway(lahso_rwy)
+                allowed = {norm_lahso, _reciprocal_of(norm_lahso)}
+                hit_rwy = normalize_runway(getattr(hit, "runway", "") or "")
+                contact = getattr(other, "contact", other)
+                speed = float(getattr(contact, "ground_speed_kt", 0.0) or 0.0)
+                if status == "occupied" and hit_rwy in allowed and speed <= 2.0:
+                    crossing = None
         if not occupants and crossing is None:
             return None
         return self.brain.order_go_around(
@@ -2189,12 +2220,18 @@ class ArrivalWatch:
         when it is not free in time (``ControllerBrain.GO_AROUND_NM`` from
         the threshold, or two hundred feet above the field)."""
         runway = session.arrival_runway
-        occupants = self.brain.runway_occupants(field, runway)
-        if session.landing_anticipated:
-            occupants = [o for o in occupants
-                         if o.written == session.landing_anticipated]
-        occupants = [o for o in occupants
+        occupants = [o for o in self.brain.runway_occupants(field, runway)
                      if not self._separated_rollout(session, field, runway, o, p)]
+        if session.landing_anticipated:
+            anticipated = [o for o in occupants
+                           if o.written == session.landing_anticipated]
+            others = [o for o in occupants
+                      if o.written != session.landing_anticipated]
+            if others:
+                return self.brain.order_go_around(
+                    session, station, self._weather(weather_for, field), p,
+                    field, why="runway_incursion")
+            occupants = anticipated
         crossing = self.brain.intersecting_runway_blocked(field, runway)
         if occupants or crossing is not None:
             final = final_for(self.navdb, field.ident, runway)

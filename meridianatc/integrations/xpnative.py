@@ -447,7 +447,7 @@ class XPNativeTraffic(XPlaneTraffic):
         exclusive = bool(self.exclusive)
         if (roster == self._roster and exclusive == self._exclusive_sent
                 and now - self._roster_at < self.HELLO_EVERY_S):
-            return
+            return True
         packet = {"v": 1, "t": "native",
                   "ac": [{"id": ident, "slot": slot, "type": tcode,
                           "op": op,
@@ -461,6 +461,8 @@ class XPNativeTraffic(XPlaneTraffic):
             self._roster = roster
             self._roster_at = now
             self._exclusive_sent = exclusive
+            return True
+        return False
 
     def sync(self, positions, now=None):
         if positions is not None and time.monotonic() - getattr(self, "_sync_logged_at", 0.0) > 30.0:
@@ -477,7 +479,10 @@ class XPNativeTraffic(XPlaneTraffic):
 
             # Keep the slots already flying somebody, then fill the rest
             # in the order the injector offered -- nearest first.
-            taken = {slot for slot, _ident, _tc, _op, _pos in self._roster}
+            taken = ({slot for slot, _ident, _tc, _op, _pos in self._roster}
+                     | set(self._slots.values()))
+            new_assignments = {}
+            new_positions = {}
             wanted = {}
             roster = []
             for position in positions:
@@ -515,6 +520,8 @@ class XPNativeTraffic(XPlaneTraffic):
                                 if s not in taken)
                     self._slots[ident] = slot
                     self._assigned_at[ident] = now
+                    new_assignments[ident] = slot
+                    new_positions[ident] = position
                     # The source serialises its own lock; taking it while
                     # this lock is held deadlocks against the control
                     # writes that hold the source lock and ring this one.
@@ -557,7 +564,16 @@ class XPNativeTraffic(XPlaneTraffic):
                              "parking_brake"):
                     to_write.append((f"{_CONTROLS}/{chan}[{slot}]", 0.0))
 
-            self._send_roster(tuple(roster), now)
+            if not self._send_roster(tuple(roster), now) and new_assignments:
+                failed_ids = set(new_assignments)
+                failed_slots = set(new_assignments.values())
+                for ident in failed_ids:
+                    self._slots.pop(ident, None)
+                    self._assigned_at.pop(ident, None)
+                for pos_dict in new_positions.values():
+                    pos_dict.pop("_slot", None)
+                to_subscribe = [s for s in to_subscribe if s not in failed_slots]
+                roster = [r for r in roster if r[1] not in failed_ids]
 
             # Pilot each assigned slot. First-in-wins on the lookup: the
             # feed can carry the same callsign twice (a ground frame and

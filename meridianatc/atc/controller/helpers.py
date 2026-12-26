@@ -628,7 +628,7 @@ class HelpersMixin:
             reply = self.arrivals._give_hold(
                 session, station, state, destination, "requested",
                 self.arrivals._arrivals_queued(state, destination), p,
-                sim_epoch())
+                sim_epoch(), weather_for=getattr(self, "weather_for", None))
         if reply is None:
             session.hold_requested = False
             decision("request", asked="hold", answer="unable",

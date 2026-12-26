@@ -158,9 +158,10 @@ def resolve_port(host="127.0.0.1", configured=DEFAULT_PORT, timeout=.4) -> int:
     and no INI anywhere is the compiled default.
     """
     try:
-        ini = [port for port in plugin_ports() if port != configured]
+        all_ini = list(plugin_ports())
     except Exception:
-        ini = []
+        all_ini = []
+    ini = [port for port in all_ini if port != configured]
     candidates = []
     for port in (configured, *ini, DEFAULT_PORT):
         if port not in candidates:
@@ -171,11 +172,11 @@ def resolve_port(host="127.0.0.1", configured=DEFAULT_PORT, timeout=.4) -> int:
                 return candidate
         except Exception:
             pass
-    if len(ini) == 1:
-        return ini[0]
-    if not ini:
-        return DEFAULT_PORT
-    return configured
+    if configured in all_ini or len(all_ini) > 1:
+        return configured
+    if len(all_ini) == 1:
+        return all_ini[0]
+    return DEFAULT_PORT
 
 
 def sync_ini_port(port: int, path=None) -> int:

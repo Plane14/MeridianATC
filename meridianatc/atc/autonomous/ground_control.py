@@ -1414,7 +1414,9 @@ class GroundControlMixin:
 
 
     def _lineup_steer(self, state, correction_deg: float,
-                      geom_ready: bool = False) -> None:
+                      geom_ready: bool = False,
+                      offset_m: float | None = None,
+                      offset_tol_m: float = 4.0) -> None:
         """Confined-area line-up controller for steerable-gear aircraft.
 
         The general taxi servo cannot close this capture: its pursuit
@@ -1457,10 +1459,13 @@ class GroundControlMixin:
             # the centreline correction is secondary and its large asks are
             # scrub, not steering.
             corr = max(-15.0, min(15.0, corr))
+        offset_out = (abs(offset_m) >= offset_tol_m
+                      if offset_m is not None
+                      else abs(corr) >= offset_tol_m * 1.5)
         settle = geom_ready or getattr(self, "_lineup_settling", False)
         if geom_ready and not getattr(self, "_lineup_settling", False):
             self._lineup_settling = True
-        elif abs(err_rwy) > 4.0 or abs(corr) > 6.0:
+        elif abs(err_rwy) >= 4.0 or offset_out:
             # The release cannot sit looser than the completion gate
             # itself: any band between them is a parked aeroplane the
             # gate never accepts and the nosewheel cannot correct

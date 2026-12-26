@@ -525,7 +525,7 @@ class CirclingMixin:
         # Half a percent of the distance to the threshold, never less
         # than a runway half-width-scale margin, and never looser than
         # a kilometre on a very long final.
-        line_limit = min(1000.0, max(30.0, along * 0.05))
+        line_limit = min(1000.0, max(30.0, abs(along) * 0.05))
         return offset <= line_limit
 
     def _configure_final(self, state) -> None:

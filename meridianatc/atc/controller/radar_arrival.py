@@ -284,6 +284,8 @@ class RadarArrivalMixin:
         around exactly as if it had asked.
         """
         aircraft = session.aircraft
+        session.hold = None
+        session.hold_requested = False
         if session.visual:
             return self._back_into_the_circuit(session, station, weather, p,
                                                airport, told, reason)

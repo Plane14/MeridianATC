@@ -485,6 +485,9 @@ class FlightSession:
     # Cleared to land with a departure still on the runway (the FAA's
     # anticipated separation), by the departure's callsign.
     landing_anticipated: str = ""
+    # Cleared to land under UK CAP 413 "land after" behind this preceding
+    # landing aircraft's callsign.
+    land_after_behind: str = ""
     # Held for an arrival on final: lined up behind it, or (in the US) held
     # short of the runway until it has landed, by its callsign.
     held_for_landing: str = ""
@@ -579,6 +582,8 @@ class FlightSession:
     lahso_lat: float = 0.0
     lahso_lon: float = 0.0
     lahso_distance_nm: float = 0.0
+    # For FAA taxiway LAHSO, the authorized crossing contact's callsign.
+    lahso_taxiway_behind: str = ""
     # The autonomous first officer's own preference for an intersection
     # departure: rolled once a flight, the way a crew's habit is, and
     # only ever an ask -- the taxi planner still decides whether the
@@ -897,6 +902,8 @@ class FlightSession:
         self.lahso_lat = float(lat or 0.0)
         self.lahso_lon = float(lon or 0.0)
         self.lahso_distance_nm = float(distance_nm or 0.0)
+        if not self.lahso_runway.lower().startswith("taxiway "):
+            self.lahso_taxiway_behind = ""
 
     def clear_lahso(self) -> None:
         """Spend or abandon the LAHSO restriction."""
@@ -905,6 +912,7 @@ class FlightSession:
         self.lahso_lat = 0.0
         self.lahso_lon = 0.0
         self.lahso_distance_nm = 0.0
+        self.lahso_taxiway_behind = ""
 
     def allow_runway(self, runway: str) -> None:
         """Record that the aircraft may now occupy a runway.
@@ -1043,6 +1051,10 @@ def clear_landing_clearance(session) -> None:
         session.landing_withheld = False
     if hasattr(session, "landing_anticipated"):
         session.landing_anticipated = ""
+    if hasattr(session, "land_after_behind"):
+        session.land_after_behind = ""
+    if hasattr(session, "lahso_taxiway_behind"):
+        session.lahso_taxiway_behind = ""
     clear_lahso = getattr(session, "clear_lahso", None)
     if callable(clear_lahso):
         clear_lahso()

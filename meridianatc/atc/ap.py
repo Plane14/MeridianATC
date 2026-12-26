@@ -652,18 +652,16 @@ class FlightDirector:
     def trim_elevator(self, position: float) -> bool:
         """-1 full nose-down .. +1 full nose-up.
 
-        ``AXIS_ELEV_TRIM_SET`` is the bipolar form both SDK eras
-        document; the named ``ELEVATOR_TRIM_SET`` is the legacy
-        unipolar 0..16383 event, kept as the fallback. A positive value
-        trims the nose up -- the convention the sims' indicators and
-        this app's yoke demand share, so unlike a yoke write the value
-        is not turned round at the wire.
+        Both ``AXIS_ELEV_TRIM_SET`` and the ``ELEVATOR_TRIM_SET`` fallback
+        take bipolar -16383..16383 values. A positive value trims the nose
+        up -- the convention the sims' indicators and this app's yoke
+        demand share, so unlike a yoke write the value is not turned round
+        at the wire.
         """
         position = max(-1.0, min(1.0, position))
-        return (self.send(b"AXIS_ELEV_TRIM_SET",
-                          int(round(position * 16383.0)))
-                or self.send(b"ELEVATOR_TRIM_SET",
-                             int(round((position + 1.0) * 8191.5))))
+        value = max(AXIS_MIN, min(AXIS_MAX, int(round(position * 16383.0))))
+        return (self.send(b"AXIS_ELEV_TRIM_SET", value)
+                or self.send(b"ELEVATOR_TRIM_SET", value))
 
     def trim_aileron(self, position: float) -> bool:
         """-1 full left .. +1 full right.
@@ -833,17 +831,16 @@ class FlightDirector:
                 ok = True
         return ok
 
-    def collective(self, position_pct: float) -> bool:
+    def collective(self, position_pct: float, state=None) -> bool:
         """Rotorcraft collective, 0..100%."""
         adapter = self._adapter
         if adapter is not None:
             res = adapter.collective(position_pct)
             if res is not None:
                 return bool(res)
-        pct = max(0.0, min(100.0, float(position_pct)))
-        signed = int(round((pct / 50.0 - 1.0) * 16383.0))
-        return (self.send(b"AXIS_COLLECTIVE_SET", signed)
-                or self.send(b"HELICOPTER_COLLECTIVE_SET", int(round(pct * 163.83))))
+        from ..sim.adapters.rotorcraft import send_collective, source_is_xplane
+        return send_collective(
+            self.send, position_pct, xplane=source_is_xplane(self, state))
 
     def thrust_vector(self, ratio: float) -> bool:
         """Powered-lift nacelle tilt / thrust vector, 0.0 (cruise) .. 1.0 (vertical)."""

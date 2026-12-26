@@ -9,13 +9,13 @@ NEXRAD display, and ordinary cloud or rain is never by itself a thunderstorm.
 
 from __future__ import annotations
 
-import gzip
 import json
 import logging
 import math
 import re
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -42,6 +42,21 @@ RADR_STRONG_PRECIP = 0.70
 RADR_TALL_TOP_FT = 20000.0
 RADR_CLUSTER_DEG = 0.06
 RADR_POINT_AGE_S = 90.0
+MAX_DECOMPRESSED_BYTES = 16 * 1024 * 1024
+
+
+def _valid_coord(lat, lon) -> tuple[float, float] | None:
+    if lat is None or lon is None or isinstance(lat, bool) or isinstance(lon, bool):
+        return None
+    try:
+        latitude, longitude = float(lat), float(lon)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    if not (math.isfinite(latitude) and math.isfinite(longitude)):
+        return None
+    if not (-90.0 <= latitude <= 90.0 and -180.0 <= longitude <= 180.0):
+        return None
+    return latitude, longitude
 
 
 @dataclass(frozen=True)
@@ -203,13 +218,10 @@ def metar_convective_cells(raw_reports, now: float | None = None) -> list[Hazard
     by_station = {}
     for row in raw_reports or ():
         raw = row.get("rawOb") or row.get("raw") or ""
-        lat, lon = row.get("lat"), row.get("lon")
-        if lat is None or lon is None:
+        coords = _valid_coord(row.get("lat"), row.get("lon"))
+        if coords is None:
             continue
-        try:
-            lat, lon = float(lat), float(lon)
-        except (TypeError, ValueError):
-            continue
+        lat, lon = coords
         weather = parse_metar(raw)
         present = (weather.present or "").upper()
         body = raw.split(" RMK", 1)[0].upper()
@@ -365,13 +377,10 @@ def pirep_cells(rows, now: float | None = None) -> list[HazardCell]:
                         ("rawOb", "raw", "turbulence", "icing", "wxString")).upper()
         if not re.search(r"\b(?:SEV|SEVERE|EXTREME|TS|CB|TSTM|HAIL)\b", text):
             continue
-        lat, lon = row.get("lat"), row.get("lon")
-        if lat is None or lon is None:
+        coords = _valid_coord(row.get("lat"), row.get("lon"))
+        if coords is None:
             continue
-        try:
-            latitude, longitude = float(lat), float(lon)
-        except (TypeError, ValueError):
-            continue
+        latitude, longitude = coords
         cells.append(HazardCell(latitude, longitude, 8.0, 0.8,
                                 "awc-pirep", "severe-weather PIREP", at=now))
     return cells
@@ -653,6 +662,12 @@ class EnrouteWeatherProvider:
             "User-Agent", "MeridianATC enroute weather avoidance")
         self._lock = threading.Lock()
         self._cells: list[HazardCell] = []
+        self._by_category: dict[str, list[HazardCell]] = {
+            "metar": [],
+            "domestic_sigmet": [],
+            "intl_sigmet": [],
+            "pirep": [],
+        }
         self._at = 0.0
         self._asked_at = 0.0
         self._key = None
@@ -666,6 +681,10 @@ class EnrouteWeatherProvider:
         """Start a route-area refresh when the aircraft has moved enough."""
         if not self.enabled:
             return
+        coords = _valid_coord(lat, lon)
+        if coords is None:
+            return
+        lat, lon = coords
         now = time.monotonic()
         key = self._key_for(lat, lon)
         with self._lock:
@@ -690,7 +709,16 @@ class EnrouteWeatherProvider:
         if not data or response.status_code == 204:
             return []
         if data[:2] == b"\x1f\x8b":
-            data = gzip.decompress(data)
+            decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            data = decomp.decompress(data, MAX_DECOMPRESSED_BYTES)
+            if decomp.unconsumed_tail:
+                raise ValueError("AWC response exceeds maximum decompressed size")
+            tail = decomp.flush()
+            if len(data) + len(tail) > MAX_DECOMPRESSED_BYTES:
+                raise ValueError("AWC response exceeds maximum decompressed size")
+            data += tail
+            if not decomp.eof:
+                raise ValueError("AWC gzip response is truncated")
         return json.loads(data.decode("utf-8")) if data else []
 
     def _fetch(self, lat: float, lon: float, altitude_ft: float) -> None:
@@ -699,58 +727,63 @@ class EnrouteWeatherProvider:
         half_lat, half_lon = 1.5, 1.5 / max(0.35, math.cos(math.radians(lat)))
         bbox = (f"{lat - half_lat:.3f},{lon - half_lon:.3f},"
                 f"{lat + half_lat:.3f},{lon + half_lon:.3f}")
-        fresh_metar = fresh_sigmet = fresh_pirep = None
+        now = time.time()
+        fresh_metar = fresh_domestic = fresh_intl = fresh_pirep = None
         try:
             metars = self._get("metar", {"bbox": bbox, "format": "json", "hours": 2})
-            fresh_metar = metar_convective_cells(metars)
+            fresh_metar = metar_convective_cells(metars, now=now)
         except Exception:
             log.debug("enroute METAR fetch failed", exc_info=True)
         try:
             domestic = self._get("airsigmet", {"format": "json", "hazard": "conv"})
-            sigmets = sigmet_cells(domestic, altitude_ft)
-            fresh_sigmet = sigmets
+            fresh_domestic = sigmet_cells(domestic, altitude_ft, now=now)
         except Exception:
             log.debug("domestic SIGMET fetch failed", exc_info=True)
         try:
             international = self._get("isigmet", {"format": "json"})
-            sigmets = sigmet_cells(international, altitude_ft)
-            fresh_sigmet = (fresh_sigmet or []) + sigmets
+            fresh_intl = sigmet_cells(international, altitude_ft, now=now)
         except Exception:
             log.debug("international SIGMET fetch failed", exc_info=True)
         try:
             pireps = self._get("pirep", {"bbox": bbox, "format": "json", "age": 3})
-            fresh_pirep = pirep_cells(pireps)
+            fresh_pirep = pirep_cells(pireps, now=now)
         except Exception:
             log.debug("PIREP fetch failed", exc_info=True)
-        answered = any(item is not None
-                       for item in (fresh_metar, fresh_sigmet, fresh_pirep))
+        updates = {
+            "metar": fresh_metar,
+            "domestic_sigmet": fresh_domestic,
+            "intl_sigmet": fresh_intl,
+            "pirep": fresh_pirep,
+        }
         with self._lock:
-            # A dead service must not erase the last good evidence early;
-            # a partial failure likewise keeps the categories that did not
-            # answer instead of replacing them with "no hazards".
-            if answered:
-                cells = []
-                for fresh in (fresh_metar, fresh_sigmet, fresh_pirep):
-                    if fresh is not None:
-                        cells.extend(fresh)
-                keep_old = (bool(self._cells)
-                            and time.time() - self._at <= self.EXPIRE_S)
-                if keep_old:
-                    if fresh_metar is None:
-                        cells.extend(c for c in self._cells
-                                     if c.source == "awc-metar")
-                    if fresh_sigmet is None:
-                        cells.extend(c for c in self._cells
-                                     if c.source == "awc-sigmet")
-                    if fresh_pirep is None:
-                        cells.extend(c for c in self._cells
-                                     if c.source == "awc-pirep")
-                self._cells = cells
+            # Expire each category by its own cell timestamps so one healthy
+            # feed cannot keep another failed feed's stale cells alive, and
+            # track domestic/international SIGMETs separately so one outage
+            # does not erase the other.
+            cutoff = time.time() - self.EXPIRE_S
+            for category, fresh in updates.items():
+                if fresh is not None:
+                    self._by_category[category] = list(fresh)
+                else:
+                    self._by_category[category] = [
+                        c for c in self._by_category[category] if c.at >= cutoff
+                    ]
+            self._cells = [
+                c for bucket in self._by_category.values() for c in bucket
+            ]
+            if any(item is not None for item in updates.values()):
                 self._at = time.time()
             self._busy = False
 
     def cells(self) -> list[HazardCell]:
+        now = time.time()
         with self._lock:
-            if not self._cells or time.time() - self._at > self.EXPIRE_S:
-                return []
-            return list(self._cells)
+            fresh = [c for c in self._cells if now - c.at <= self.EXPIRE_S]
+            if len(fresh) != len(self._cells):
+                for category in self._by_category:
+                    self._by_category[category] = [
+                        c for c in self._by_category[category]
+                        if now - c.at <= self.EXPIRE_S
+                    ]
+                self._cells = fresh
+            return list(fresh)

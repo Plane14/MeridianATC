@@ -113,9 +113,10 @@ class AutonomousEmergenciesMixin:
                     director.taxi_light(False)
             self._emit("warning", "Low electrical bus voltage; nonessential load shed",
                        "autonomous.electrical.low_volts")
-        if collapsed and not state.on_ground                 and now - self._electrical_since                 >= self.ELECTRICAL_PERSIST_S:
+        if collapsed and not state.on_ground \
+                and now - self._electrical_since \
+                >= self.ELECTRICAL_PERSIST_S:
             self._declare_emergency("electrical", state, mayday=True)
-            return
 
         # Engines: combustion per engine where the model reports it.
         # "All out" is against everything the sim knows about -- the
@@ -133,9 +134,8 @@ class AutonomousEmergenciesMixin:
             if engines_out and now - self._engines_since >= self.ENGINES_PERSIST_S:
                 if engines_out >= max(count, engines_seen):
                     self._declare_emergency("engine", state, mayday=True)
-                    return
-                self._declare_emergency("engine-out", state, mayday=False)
-                return
+                else:
+                    self._declare_emergency("engine-out", state, mayday=False)
 
         # Fuel: nothing left, or so little the destination cannot be
         # reached. A sim that never reports fuel reads zero forever, so

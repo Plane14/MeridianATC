@@ -446,8 +446,11 @@ class FuelMixin:
             # controller answers this transmission synchronously, and an
             # arrival runway kept from the old destination is not a runway
             # at the field the crew just said it is diverting to.
+            prev_ident = (getattr(prev_dest, "ident", "") or "").upper()
+            dest_ident = (getattr(dest, "ident", "") or "").upper()
             self.session.destination = dest
-            self.session.arrival_runway = ""
+            if not prev_ident or dest_ident != prev_ident:
+                self.session.arrival_runway = ""
         prefix = "Mayday mayday mayday" if mayday else "Pan pan pan pan"
         text = (f"{prefix}, {callsign} "
                 f"{kind} emergency, diverting to {dest_name}")

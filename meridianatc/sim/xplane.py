@@ -17,6 +17,7 @@ import socket
 import struct
 import threading
 import time
+import typing
 from dataclasses import fields
 from pathlib import Path
 
@@ -201,6 +202,25 @@ def _engine_type(raw):
                 7: 1, 8: 5, 9: 5, 10: 5}.get(int(raw), -1)
     except (TypeError, ValueError, OverflowError):
         return -1
+
+def _state_field_kinds() -> tuple[frozenset[str], frozenset[str]]:
+    """Return ``(bool_fields, int_fields)`` declared on ``AircraftState``."""
+    bool_fields: set[str] = set()
+    int_fields: set[str] = set()
+    hints = typing.get_type_hints(AircraftState)
+    for f in fields(AircraftState):
+        hint = hints.get(f.name, f.type)
+        args = [a for a in typing.get_args(hint) if a is not type(None)]
+        base = args[0] if len(args) == 1 else hint
+        if base is bool:
+            bool_fields.add(f.name)
+        elif base is int:
+            int_fields.add(f.name)
+    return frozenset(bool_fields), frozenset(int_fields)
+
+
+_STATE_BOOL_FIELDS, _STATE_INT_FIELDS = _state_field_kinds()
+
 
 # attribute: (dataref, multiplier); booleans retain their dataclass type.
 DATAREFS = {
@@ -541,6 +561,18 @@ for _door in range(10):
 EXTRA["n2_0"] = "sim/cockpit2/engine/indicators/N2_percent[0]"
 EXTRA["gov_0"] = "sim/cockpit2/engine/actuators/governor_on[0]"
 EXTRA["acf_has_clutch"] = "sim/aircraft/artstability/acf_has_clutch"
+# Native artificial-stability gains and switch (read-only subscription so
+# autonomous rotorcraft can inspect real values before deciding to write or
+# save/restore them).
+EXTRA["acf_ASp_lo_rate"] = "sim/aircraft/artstability/acf_ASp_lo_rate"
+EXTRA["acf_ASr_lo_rate"] = "sim/aircraft/artstability/acf_ASr_lo_rate"
+EXTRA["acf_ASh_lo_rate"] = "sim/aircraft/artstability/acf_ASh_lo_rate"
+EXTRA["acf_ASmaxp_lo"] = "sim/aircraft/artstability/acf_ASmaxp_lo"
+EXTRA["acf_ASmaxr_lo"] = "sim/aircraft/artstability/acf_ASmaxr_lo"
+EXTRA["acf_ASmaxh_lo"] = "sim/aircraft/artstability/acf_ASmaxh_lo"
+EXTRA["acf_ASloV"] = "sim/aircraft/artstability/acf_ASloV"
+EXTRA["acf_AShiV"] = "sim/aircraft/artstability/acf_AShiV"
+EXTRA["art_stab_on"] = "sim/cockpit/switches/art_stab_on"
 # The legacy ``failures/onground_any`` flag can remain set through a
 # helicopter's first feet of flight. Weight on wheels is physical, not a
 # failure flag: any wheel contact is ground, no wheel contact is not.
@@ -639,10 +671,11 @@ WRITABLE = {
     "LIGHT STROBE": ("strobe_light", 1),
     "KOHLSMAN SETTING MB": ("kohlsman_hpa", 1 / 33.86389),
     # The checklist systems' switches, under the SimConnect names the
-    # FO's switch table asks for on both sims. The first four slots
+    # FO's switch table asks for on both sims. The ratio-backed slots
     # write a percent over the dataref's ratio; the rest are booleans
-    # and enumerations at their own scale.
-    "GENERAL ENG ANTI ICE POSITION:1": ("carb_heat_pct", 0.01),
+    # and enumerations at their own scale. GENERAL ENG ANTI ICE POSITION:*
+    # is owned exclusively by XPlaneControls.set_variable so percent vs
+    # bool/position units and range checks stay consistent.
     "BRAKE LEFT POSITION": ("brake_left_pct", 0.01),
     "BRAKE RIGHT POSITION": ("brake_right_pct", 0.01),
     "SPOILERS HANDLE POSITION": ("speedbrake", 0.01),
@@ -1050,12 +1083,14 @@ class XPlaneSource:
                 # not an engine (two's oil gauge on a single). engine_
                 # count is read above every per-engine key in the table.
                 continue
-            default = getattr(state, key)
-            setattr(state, key,
-                    (xp_read_bool(self._model, key, raw) if aliased
-                     else bool(raw))
-                    if isinstance(default, bool)
-                    else int(raw) if isinstance(default, int) else raw)
+            if key in _STATE_BOOL_FIELDS:
+                coerced = (xp_read_bool(self._model, key, raw) if aliased
+                           else bool(raw))
+            elif key in _STATE_INT_FIELDS:
+                coerced = int(round(raw))
+            else:
+                coerced = raw
+            setattr(state, key, coerced)
         bus_volts = [values.get(f"bus_volts{index}") for index in range(6)]
         live_buses = [float(volts) for volts in bus_volts
                       if volts is not None and float(volts) > 1.0]

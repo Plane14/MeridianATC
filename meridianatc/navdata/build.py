@@ -414,134 +414,196 @@ def put_in_place(db_path: Path = DB_PATH) -> bool:
     return True
 
 
+def unwrap_ring(ring, lon_idx: int = 0):
+    """Unwrap a polygon ring's longitudes across the +/-180 antimeridian.
+
+    Returns the ring unchanged when consecutive vertices never jump more than
+    180 degrees, or when unwrapping would break closure (a polar ring wrapping
+    360 degrees around the globe). Shifts the unwrapped ring so its longitude
+    midpoint sits in ``(-180, 180]``.
+    """
+    if len(ring) < 3:
+        return ring
+    shifted = [list(ring[0])]
+    prev = float(ring[0][lon_idx])
+    wrapped = False
+    for pt in ring[1:]:
+        lon = float(pt[lon_idx])
+        while lon - prev > 180.0:
+            lon -= 360.0
+            wrapped = True
+        while lon - prev < -180.0:
+            lon += 360.0
+            wrapped = True
+        prev = lon
+        out = list(pt)
+        out[lon_idx] = lon
+        shifted.append(out)
+    if not wrapped or abs(shifted[-1][lon_idx] - shifted[0][lon_idx]) >= 180.0:
+        return ring
+    lons = [p[lon_idx] for p in shifted]
+    center = (min(lons) + max(lons)) / 2.0
+    offset = 0.0
+    while center + offset <= -180.0:
+        offset += 360.0
+    while center + offset > 180.0:
+        offset -= 360.0
+    if offset:
+        for p in shifted:
+            p[lon_idx] += offset
+    converted = [tuple(p) if isinstance(ring[0], tuple) else p for p in shifted]
+    return tuple(converted) if isinstance(ring, tuple) else converted
+
+
+def shifted_lons(west: float, east: float, lon: float) -> tuple[float, ...]:
+    """Longitudes equivalent to ``lon`` (mod 360) that fall in ``[west, east]``."""
+    if west <= lon <= east and west >= -180.0 and east <= 180.0:
+        return (lon,)
+    if east - west >= 360.0:
+        return (lon, lon + 360.0, lon - 360.0)
+    return tuple(c for c in (lon, lon + 360.0, lon - 360.0) if west <= c <= east)
+
+
 def build(data_dir: Path = DATA_DIR, db_path: Path = DB_PATH) -> Path:
     db_path = Path(db_path)
     target = pending_path(db_path)
-    if target.exists():
-        target.unlink()
-    conn = sqlite3.connect(target)
-    conn.executescript(SCHEMA)
+    tmp = target.with_name(target.name + ".tmp")
+    if tmp.exists():
+        tmp.unlink()
+    conn = sqlite3.connect(tmp)
+    try:
+        conn.executescript(SCHEMA)
 
-    # ---------------- airports ----------------
-    airport_names: dict[str, tuple[str, str]] = {}
-    batch = []
-    for r in _rows(data_dir / "airports.csv"):
-        if r["type"] in ("closed",):
-            continue
-        lat, lon = _f(r["latitude_deg"]), _f(r["longitude_deg"])
-        if lat is None or lon is None:
-            continue
-        ident = r["ident"].strip().upper()
-        name = r["name"].strip()
-        muni = r["municipality"].strip()
-        spoken = spoken_airport_name(name, muni)
-        airport_names[ident] = (name, spoken)
-        icao = (r.get("icao_code") or "").strip().upper() or (
-            ident if len(ident) == 4 and ident.isalpha() else ""
-        )
-        batch.append(
-            (
-                ident, icao, (r.get("iata_code") or "").strip().upper(), name, spoken,
-                r["type"], lat, lon, _f(r["elevation_ft"]),
-                r["iso_country"].strip().upper(), r["iso_region"].strip().upper(),
-                muni, 1 if r["scheduled_service"] == "yes" else 0,
-                _SIZE_RANK.get(r["type"], 0),
+        # ---------------- airports ----------------
+        airport_names: dict[str, tuple[str, str]] = {}
+        batch = []
+        for r in _rows(data_dir / "airports.csv"):
+            if r["type"] in ("closed",):
+                continue
+            lat, lon = _f(r["latitude_deg"]), _f(r["longitude_deg"])
+            if lat is None or lon is None:
+                continue
+            ident = r["ident"].strip().upper()
+            name = r["name"].strip()
+            muni = r["municipality"].strip()
+            spoken = spoken_airport_name(name, muni)
+            airport_names[ident] = (name, spoken)
+            icao = (r.get("icao_code") or "").strip().upper() or (
+                ident if len(ident) == 4 and ident.isalpha() else ""
             )
-        )
-    conn.executemany(
-        "INSERT OR REPLACE INTO airports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
-    )
-    print(f"  airports      {len(batch):>7}")
-
-    # ---------------- frequencies ----------------
-    batch, dropped_band, dropped_type, snapped = [], 0, 0, 0
-    for r in _rows(data_dir / "airport-frequencies.csv"):
-        mhz = _f(r["frequency_mhz"])
-        if mhz is None:
-            continue
-        raw_type = r["type"].strip().upper()
-        position = TYPE_MAP.get(raw_type)
-        if position is None:
-            dropped_type += 1
-            continue
-        if not (VHF_MIN <= mhz <= VHF_MAX):
-            # VOR-collocated ATIS and military UHF cannot be tuned in COM1.
-            dropped_band += 1
-            continue
-        ident = r["airport_ident"].strip().upper()
-        _, spoken = airport_names.get(ident, ("", ident))
-        desc = (r["description"] or "").strip()
-        facility = _clean_facility(desc, spoken, position)
-        # An "initial contact"/primary frequency should be handed out before an
-        # alternate or secondary one.
-        low = desc.lower()
-        priority = 0
-        if re.search(r"\b(alt|alternate|secondary|backup|standby|2)\b", low):
-            priority = 2
-        elif re.search(r"\b(initial|primary|main)\b", low):
-            priority = -1
-        # A figure written to two decimals loses its last digit, so 123.075
-        # arrives as 123.07 -- not a channel any radio can select, and so a row
-        # that could never be matched. Put it back on the grid.
-        tuned = channels.snap(mhz)
-        if channels.to_khz(tuned) != channels.to_khz(mhz):
-            snapped += 1
-        batch.append((ident, position, round(tuned, 3), facility, desc, priority))
-    conn.executemany("INSERT INTO frequencies VALUES (?,?,?,?,?,?)", batch)
-    print(f"  frequencies   {len(batch):>7}   "
-          f"(dropped {dropped_band} out-of-band, {dropped_type} non-ATC"
-          + (f", {snapped} snapped to a selectable channel)" if snapped else ")"))
-
-    _apply_overrides(conn, data_dir, airport_names)
-    _backfill_spoken_names(conn)
-
-    # ---------------- runways ----------------
-    batch = []
-    for r in _rows(data_dir / "runways.csv"):
-        batch.append(
-            (
-                r["airport_ident"].strip().upper(),
-                r["le_ident"].strip().upper(), r["he_ident"].strip().upper(),
-                _f(r["length_ft"]), _f(r["width_ft"]), r["surface"].strip(),
-                1 if r["lighted"] == "1" else 0, 1 if r["closed"] == "1" else 0,
-                _f(r["le_latitude_deg"]), _f(r["le_longitude_deg"]),
-                _f(r["le_elevation_ft"]), _f(r["le_heading_degT"]),
-                _f(r["le_displaced_threshold_ft"]),
-                _f(r["he_latitude_deg"]), _f(r["he_longitude_deg"]),
-                _f(r["he_elevation_ft"]), _f(r["he_heading_degT"]),
-                _f(r["he_displaced_threshold_ft"]),
+            batch.append(
+                (
+                    ident, icao, (r.get("iata_code") or "").strip().upper(), name, spoken,
+                    r["type"], lat, lon, _f(r["elevation_ft"]),
+                    r["iso_country"].strip().upper(), r["iso_region"].strip().upper(),
+                    muni, 1 if r["scheduled_service"] == "yes" else 0,
+                    _SIZE_RANK.get(r["type"], 0),
+                )
             )
+        conn.executemany(
+            "INSERT OR REPLACE INTO airports VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
         )
-    conn.executemany(
-        "INSERT INTO runways VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
-    )
-    print(f"  runways       {len(batch):>7}")
+        print(f"  airports      {len(batch):>7}")
 
-    # ---------------- navaids ----------------
-    batch = []
-    for r in _rows(data_dir / "navaids.csv"):
-        lat, lon = _f(r["latitude_deg"]), _f(r["longitude_deg"])
-        if lat is None or lon is None:
-            continue
-        batch.append(
-            (
-                r["ident"].strip().upper(), r["name"].strip(), r["type"].strip(),
-                _f(r["frequency_khz"]), lat, lon, _f(r["elevation_ft"]),
-                r["iso_country"].strip().upper(),
-                (r.get("associated_airport") or "").strip().upper(),
+        # ---------------- frequencies ----------------
+        batch, dropped_band, dropped_type, snapped = [], 0, 0, 0
+        for r in _rows(data_dir / "airport-frequencies.csv"):
+            mhz = _f(r["frequency_mhz"])
+            if mhz is None:
+                continue
+            raw_type = r["type"].strip().upper()
+            position = TYPE_MAP.get(raw_type)
+            if position is None:
+                dropped_type += 1
+                continue
+            if not (VHF_MIN <= mhz <= VHF_MAX):
+                # VOR-collocated ATIS and military UHF cannot be tuned in COM1.
+                dropped_band += 1
+                continue
+            ident = r["airport_ident"].strip().upper()
+            _, spoken = airport_names.get(ident, ("", ident))
+            desc = (r["description"] or "").strip()
+            facility = _clean_facility(desc, spoken, position)
+            # An "initial contact"/primary frequency should be handed out before an
+            # alternate or secondary one.
+            low = desc.lower()
+            priority = 0
+            if re.search(r"\b(alt|alternate|secondary|backup|standby|2)\b", low):
+                priority = 2
+            elif re.search(r"\b(initial|primary|main)\b", low):
+                priority = -1
+            # A figure written to two decimals loses its last digit, so 123.075
+            # arrives as 123.07 -- not a channel any radio can select, and so a row
+            # that could never be matched. Put it back on the grid.
+            tuned = channels.snap(mhz)
+            if channels.to_khz(tuned) != channels.to_khz(mhz):
+                snapped += 1
+            batch.append((ident, position, round(tuned, 3), facility, desc, priority))
+        conn.executemany("INSERT INTO frequencies VALUES (?,?,?,?,?,?)", batch)
+        print(f"  frequencies   {len(batch):>7}   "
+              f"(dropped {dropped_band} out-of-band, {dropped_type} non-ATC"
+              + (f", {snapped} snapped to a selectable channel)" if snapped else ")"))
+
+        _apply_overrides(conn, data_dir, airport_names)
+        _backfill_spoken_names(conn)
+
+        # ---------------- runways ----------------
+        batch = []
+        for r in _rows(data_dir / "runways.csv"):
+            batch.append(
+                (
+                    r["airport_ident"].strip().upper(),
+                    r["le_ident"].strip().upper(), r["he_ident"].strip().upper(),
+                    _f(r["length_ft"]), _f(r["width_ft"]), r["surface"].strip(),
+                    1 if r["lighted"] == "1" else 0, 1 if r["closed"] == "1" else 0,
+                    _f(r["le_latitude_deg"]), _f(r["le_longitude_deg"]),
+                    _f(r["le_elevation_ft"]), _f(r["le_heading_degT"]),
+                    _f(r["le_displaced_threshold_ft"]),
+                    _f(r["he_latitude_deg"]), _f(r["he_longitude_deg"]),
+                    _f(r["he_elevation_ft"]), _f(r["he_heading_degT"]),
+                    _f(r["he_displaced_threshold_ft"]),
+                )
             )
+        conn.executemany(
+            "INSERT INTO runways VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", batch
         )
-    conn.executemany("INSERT INTO navaids VALUES (?,?,?,?,?,?,?,?,?)", batch)
-    print(f"  navaids       {len(batch):>7}")
+        print(f"  runways       {len(batch):>7}")
 
-    # ---------------- FIR / ARTCC boundaries ----------------
-    _load_boundaries(conn, data_dir)
-    _load_sectors(conn, data_dir)
+        # ---------------- navaids ----------------
+        batch = []
+        for r in _rows(data_dir / "navaids.csv"):
+            lat, lon = _f(r["latitude_deg"]), _f(r["longitude_deg"])
+            if lat is None or lon is None:
+                continue
+            batch.append(
+                (
+                    r["ident"].strip().upper(), r["name"].strip(), r["type"].strip(),
+                    _f(r["frequency_khz"]), lat, lon, _f(r["elevation_ft"]),
+                    r["iso_country"].strip().upper(),
+                    (r.get("associated_airport") or "").strip().upper(),
+                )
+            )
+        conn.executemany("INSERT INTO navaids VALUES (?,?,?,?,?,?,?,?,?)", batch)
+        print(f"  navaids       {len(batch):>7}")
 
-    conn.execute("INSERT INTO meta VALUES ('built_from', 'ourairports+vatspy')")
-    conn.commit()
-    conn.execute("VACUUM")
-    conn.close()
+        # ---------------- FIR / ARTCC boundaries ----------------
+        _load_boundaries(conn, data_dir)
+        _load_sectors(conn, data_dir)
+
+        conn.execute("INSERT INTO meta VALUES ('built_from', 'ourairports+vatspy')")
+        conn.commit()
+        conn.execute("VACUUM")
+        conn.close()
+        conn = None
+        os.replace(tmp, target)
+    except BaseException:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        tmp.unlink(missing_ok=True)
+        raise
     size = target.stat().st_size / 1e6
     if put_in_place(db_path):
         print(f"  -> {db_path}  ({size:.1f} MB)")
@@ -685,6 +747,7 @@ def _load_boundaries(conn: sqlite3.Connection, data_dir: Path) -> None:
         pieces.setdefault((fid, oceanic), []).extend(rings)
     batch = []
     for (fid, oceanic), rings in pieces.items():
+        rings = [unwrap_ring(ring, lon_idx=0) for ring in rings]
         lats = [p[1] for ring in rings for p in ring]
         lons = [p[0] for ring in rings for p in ring]
         batch.append(

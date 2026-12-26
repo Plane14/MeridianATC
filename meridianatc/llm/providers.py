@@ -51,6 +51,26 @@ def _timeout(value) -> float:
     return timeout
 
 
+def _openai_content(response) -> str:
+    try:
+        payload = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(payload, dict):
+        return ""
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return ""
+    first = choices[0]
+    if not isinstance(first, dict):
+        return ""
+    message = first.get("message")
+    if not isinstance(message, dict):
+        return ""
+    content = message.get("content")
+    return content.strip() if isinstance(content, str) else ""
+
+
 # Ollama is local, so environment proxies and .netrc must not be consulted.
 _LOCAL_REQUEST = {"proxies": {"http": None, "https": None}, "auth": ()}
 
@@ -396,8 +416,7 @@ class OpenAICompatibleProvider:
         response.raise_for_status()
         if 300 <= response.status_code < 400:
             raise ValueError("AI endpoint redirect refused")
-        return (response.json()["choices"][0]["message"]["content"]
-                or "").strip()
+        return _openai_content(response)
 
     def close(self) -> None:
         self._session.close()
@@ -572,7 +591,7 @@ class LocalOpenAIProvider:
             del body["response_format"]
             response = self._post(body)
         response.raise_for_status()
-        return (response.json()["choices"][0]["message"]["content"] or "").strip()
+        return _openai_content(response)
 
     def classify(self, prompt: str, system: str) -> str:
         return self._chat(

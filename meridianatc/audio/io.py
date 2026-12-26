@@ -559,6 +559,8 @@ class RadioPlayer:
         self.on_trouble = on_trouble
         self._queue: queue.Queue[PlaybackItem | None] = queue.Queue(maxsize=32)
         self._start_lock = threading.Lock()
+        self._stream_lock = threading.Lock()
+        self._stream = None
         self._stopping = False
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -701,12 +703,19 @@ class RadioPlayer:
             sd.stop()
         except Exception:
             pass
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=2.0)
+        still_alive = False
+        if thread is not None:
+            if thread is not threading.current_thread():
+                thread.join(timeout=2.0)
             if thread.is_alive():
-                self._thread = thread
+                still_alive = True
                 log.warning("audio output is still stopping; reconnect the output device")
-        self._stopping = False
+        with self._start_lock:
+            if still_alive:
+                self._thread = thread
+                self._stopping = True
+            else:
+                self._stopping = False
 
 
 class CabinPlayer:
@@ -810,6 +819,8 @@ class CabinPlayer:
         self.on_trouble = on_trouble
         self._queue: queue.Queue[PlaybackItem | None] = queue.Queue(maxsize=32)
         self._start_lock = threading.Lock()
+        self._stream_lock = threading.Lock()
+        self._stream = None
         self._stopping = False
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -958,21 +969,26 @@ class CabinPlayer:
         # step would click, and the ramp is short enough that the first word
         # of a transmission is already in the clear.
         step = self.BLOCK / max(1.0, self.DUCK_RAMP_S * rate)
-        try:
-            with sd.OutputStream(samplerate=sample_rate,
-                                 channels=audio.shape[1],
-                                 device=self.device,
-                                 dtype="float32",
-                                 blocksize=self.BLOCK) as stream:
+        with sd.OutputStream(samplerate=sample_rate,
+                             channels=audio.shape[1],
+                             device=self.device,
+                             dtype="float32",
+                             blocksize=self.BLOCK) as stream:
+            with self._stream_lock:
+                if self._stop.is_set() or self._skip.is_set():
+                    return
                 self._stream = stream
+            try:
                 for start in range(0, len(audio), self.BLOCK):
                     if self._stop.is_set() or self._skip.is_set():
                         break
                     block = audio[start:start + self.BLOCK]
                     stream.write(self._shaped(block, step))
                     self._wrote += len(block)
-        finally:
-            self._stream = None
+            finally:
+                with self._stream_lock:
+                    if self._stream is stream:
+                        self._stream = None
 
     # ------------------------------------------------------------------
     # the bed
@@ -1023,7 +1039,10 @@ class CabinPlayer:
             with sd.OutputStream(samplerate=rate, channels=bed.shape[1],
                                  device=self.device, dtype="float32",
                                  blocksize=self.BLOCK) as stream:
-                self._stream = stream
+                with self._stream_lock:
+                    if self._stop.is_set() or self._bed is not original:
+                        return
+                    self._stream = stream
                 try:
                     while (self._bed is original and not self._stop.is_set()
                            and self._queue.empty()):
@@ -1035,7 +1054,9 @@ class CabinPlayer:
                         if self.ducked and self._gain <= self.DUCKED:
                             break
                 finally:
-                    self._stream = None
+                    with self._stream_lock:
+                        if self._stream is stream:
+                            self._stream = None
             self._reported = False
         except Exception as exc:
             # The music is the least important thing this program does, so a
@@ -1101,20 +1122,28 @@ class CabinPlayer:
         self._skip.set()
         self.bed(None)
         self.clear()
-        stream = getattr(self, "_stream", None)
-        if stream is not None:
-            try:
-                stream.abort()
-            except Exception:
-                log.debug("cabin stream did not abort", exc_info=True)
+        with self._stream_lock:
+            stream = self._stream
+            self._stream = None
+            if stream is not None:
+                try:
+                    stream.abort()
+                except Exception:
+                    log.debug("cabin stream did not abort", exc_info=True)
         thread = self._thread
+        still_alive = False
         if thread is not None:
             if thread is not threading.current_thread():
                 thread.join(timeout=2.0)
             if thread.is_alive():
-                self._thread = thread
+                still_alive = True
                 log.warning("cabin output is still stopping; reconnect the output device")
-        self._stopping = False
+        with self._start_lock:
+            if still_alive:
+                self._thread = thread
+                self._stopping = True
+            else:
+                self._stopping = False
 
 
 # --------------------------------------------------------------------------

@@ -1060,6 +1060,7 @@ def test_autorotation_flies_the_types_auto_speed_and_flare():
     heli = _heli(stage="autorotate", type_code="R44")
     heli._autorotate(AircraftState(on_ground=False, altitude_agl_ft=500.0,
                                    indicated_airspeed_kt=65.0,
+                                   engines_running=False,
                                    rotor_rpm_pct=0.0))
     sent = _sent(heli)
     # Throttle chopped, collective near the bottom (~10%) on the unipolar

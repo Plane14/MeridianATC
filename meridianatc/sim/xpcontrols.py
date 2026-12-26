@@ -193,15 +193,15 @@ def steering_limit_deg(raw_limit) -> float:
 # tabs, not the yoke's override inputs, so no override flag applies and
 # a write holds until the pilot's own trim hardware next moves. Each
 # event carries its own documented range, which is not the axes' 16K
-# one: AXIS_ELEV_TRIM_SET is bipolar, the named ELEVATOR_TRIM_SET is
-# the unipolar 0..16383 legacy form, and the aileron and rudder trims
+# one: both AXIS_ELEV_TRIM_SET and ELEVATOR_TRIM_SET are bipolar
+# (-16383..16383, matching the MSFS SDK), and the aileron and rudder trims
 # are percent. name: (dataref, lo, hi); lo..hi maps onto the dataref's
 # -1..1, nose up or right positive.
 TRIMS = {
     "AXIS_ELEV_TRIM_SET": ("sim/cockpit2/controls/elevator_trim",
                            -16383.0, 16383.0),
     "ELEVATOR_TRIM_SET": ("sim/cockpit2/controls/elevator_trim",
-                          0.0, 16383.0),
+                          -16383.0, 16383.0),
     "AILERON_TRIM_SET": ("sim/cockpit2/controls/aileron_trim",
                          -100.0, 100.0),
     "RUDDER_TRIM_SET": ("sim/cockpit2/controls/rudder_trim",
@@ -818,15 +818,30 @@ class XPlaneControls:
                 index = int(name.rsplit(":", 1)[1]) - 1
             except ValueError:
                 return False
-            if not (0 <= index < 16 and 0 <= value <= 1):
+            if not (0 <= index < 16):
+                return False
+            unit_norm = str(unit or "").strip().lower()
+            if unit_norm == "percent":
+                if not 0.0 <= value <= 100.0:
+                    return False
+                ratio = value / 100.0
+            elif unit_norm in ("bool", "boolean", "position", "ratio"):
+                if not 0.0 <= value <= 1.0:
+                    return False
+                ratio = value
+            elif 0.0 <= value <= 1.0:
+                ratio = value
+            elif 1.0 < value <= 100.0:
+                ratio = value / 100.0
+            else:
                 return False
             # The SimConnect variable serves carburettor heat on a piston
             # and inlet/cowl anti-ice on a turbine; the writes a model
             # does not carry are ignored, so all three go out and the
             # one that is wired answers.
-            on = int(bool(value))
+            on = int(bool(ratio))
             return all([
-                self.source._dref(f"{ACT}carb_heat_ratio[{index}]", value),
+                self.source._dref(f"{ACT}carb_heat_ratio[{index}]", ratio),
                 self.source._dref(f"{ICE}ice_inlet_heat_on_per_engine[{index}]", on),
                 self.source._dref(f"{ICE}cowling_thermal_anti_ice_per_engine[{index}]", on)])
         if name.startswith("PROP DEICE SWITCH:"):

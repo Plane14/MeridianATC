@@ -28,7 +28,7 @@ import re
 import threading
 from pathlib import Path
 
-from .build import bearing_deg, haversine_nm, project
+from .build import bearing_deg, haversine_nm, project, unwrap_ring
 from .vfrdata import Volume
 
 log = logging.getLogger(__name__)
@@ -117,7 +117,7 @@ _OPENAIR_CLASSES = {"CTR": "D", "RMZ": "C", "TMZ": "C"}
 
 _DMS = re.compile(
     r"(\d+):(\d+)(?::([\d.]+))?\s*([NS])\s+(\d+):(\d+)(?::([\d.]+))?\s*([EW])")
-_LIMIT = re.compile(r"([\d.]+)\s*(?:(FT|M)\b)?\s*(AGL|AMSL|MSL|SFC)?")
+_LIMIT = re.compile(r"([\d.]+)\s*(?:(FT|M)\b)?\s*(AGL|AMSL|MSL|SFC|GND)?")
 
 
 def _openair_class(text: str) -> str | None:
@@ -159,7 +159,9 @@ def _limit(text: str, upper: bool) -> tuple[int, str]:
     datum = m.group(3) or ""
     if unit == "M":
         value *= METERS_TO_FT
-    is_agl = datum == "AGL" or "AGL" in t[m.end():]
+    tail = t[m.end():]
+    is_agl = datum in ("AGL", "GND", "SFC") or bool(
+        re.search(r"\b(?:AGL|GND|SFC)\b", tail))
     return (int(round(value)), "AGL" if is_agl else "MSL")
 
 
@@ -217,6 +219,7 @@ def parse_openair(text: str, source: str, first_id: int = 0) -> list[Volume]:
                         bbox=(clat - dlat, clon - dlon,
                               clat + dlat, clon + dlon), **common))
             elif len(ring) >= 3:
+                ring = unwrap_ring(ring, lon_idx=1)
                 lats = [p[0] for p in ring]
                 lons = [p[1] for p in ring]
                 found.append(Volume(shape="polygon", ring=tuple(ring),
@@ -455,6 +458,7 @@ def boundary_volumes(raw: dict) -> list[Volume]:
     for ring in rings:
         if len(ring) < 3:
             continue
+        ring = unwrap_ring(ring, lon_idx=1)
         lats = [p[0] for p in ring]
         lons = [p[1] for p in ring]
         found.append(Volume(

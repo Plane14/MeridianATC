@@ -20,7 +20,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..paths import command_hint
-from .build import DB_PATH, bearing_deg, haversine_nm, put_in_place
+from .build import (
+    DB_PATH,
+    bearing_deg,
+    haversine_nm,
+    put_in_place,
+    shifted_lons,
+    unwrap_ring,
+)
 from .channels import carrier, same_channel
 
 # How far from the transmitter each kind of station is still plausible, in
@@ -909,7 +916,7 @@ class NavDB:
         """
         conn = getattr(self._local, "conn", None)
         if conn is None:
-            conn = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True,
+            conn = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True,
                                    check_same_thread=False)
             conn.row_factory = sqlite3.Row
             self._local.conn = conn
@@ -1641,11 +1648,9 @@ class NavDB:
                     surface=r["surface"] or "", lighted=bool(r["lighted"]),
                     closed=bool(r["closed"]),
                     le_lat=r["le_lat"], le_lon=r["le_lon"],
-                    le_heading=r["le_heading"] if r["le_heading"] is not None
-                    else _heading_from_ident(r["le_ident"]),
+                    le_heading=r["le_heading"],
                     he_lat=r["he_lat"], he_lon=r["he_lon"],
-                    he_heading=r["he_heading"] if r["he_heading"] is not None
-                    else _heading_from_ident(r["he_ident"]),
+                    he_heading=r["he_heading"],
                     le_elev_ft=r["le_elev"], he_elev_ft=r["he_elev"],
                     le_displaced_ft=r["le_displaced"] or 0.0,
                     he_displaced_ft=r["he_displaced"] or 0.0,
@@ -2414,9 +2419,15 @@ class NavDB:
             return
         self._boundaries = []
         for r in self._conn.execute("SELECT * FROM boundaries"):
+            rings = [unwrap_ring(ring, lon_idx=0)
+                     for ring in json.loads(r["polygon"])]
+            if not rings:
+                continue
+            lats = [p[1] for ring in rings for p in ring]
+            lons = [p[0] for ring in rings for p in ring]
             self._boundaries.append(
-                (r["id"], r["min_lat"], r["max_lat"], r["min_lon"], r["max_lon"],
-                 json.loads(r["polygon"]), bool(r["oceanic"]))
+                (r["id"], min(lats), max(lats), min(lons), max(lons),
+                 rings, bool(r["oceanic"]))
             )
 
     def fir_at(self, lat: float, lon: float) -> dict | None:
@@ -2424,9 +2435,13 @@ class NavDB:
         self._load_boundaries()
         for fid, min_lat, max_lat, min_lon, max_lon, rings, oceanic \
                 in self._boundaries:
-            if not (min_lat <= lat <= max_lat and min_lon <= lon <= max_lon):
+            if not (min_lat <= lat <= max_lat):
                 continue
-            if any(_point_in_ring(lon, lat, ring) for ring in rings):
+            candidates = shifted_lons(min_lon, max_lon, lon)
+            if not candidates:
+                continue
+            if any(_point_in_ring(cand, lat, ring)
+                   for ring in rings for cand in candidates):
                 details = self._fir_details(fid)
                 details["oceanic"] = oceanic
                 details["box"] = (min_lat, max_lat, min_lon, max_lon)

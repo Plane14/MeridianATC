@@ -127,7 +127,7 @@ class _BatchHeader(ctypes.Structure):
 
 
 class _ExcHeader(ctypes.Structure):
-    """The header of a SIMCONNECT_RECV_EXCEPTION, to ``dwSendID``."""
+    """The 24-byte header of ``SIMCONNECT_RECV_EXCEPTION``."""
 
     _pack_ = 1
     _fields_ = [
@@ -136,9 +136,7 @@ class _ExcHeader(ctypes.Structure):
         ("dwID", ctypes.c_uint32),
         ("dwException", ctypes.c_uint32),
         ("UNKNOWN_SENDID", ctypes.c_uint32),
-        ("dwSendID", ctypes.c_uint32),
         ("UNKNOWN_INDEX", ctypes.c_uint32),
-        ("dwIndex", ctypes.c_uint32),
     ]
 
 
@@ -348,14 +346,15 @@ def encode_hz(mhz: float) -> int:
     return int(round(float(mhz) * 1_000_000.0))
 
 
-def encode_bcd32(hz: float) -> int:
-    """An ADF frequency in Hz as the packed BCD ``ADF_COMPLETE_SET`` wants.
+def encode_bcd32(tenths_hz: float) -> int:
+    """An ADF frequency in tenths of Hz (``kHz * 10000``) as packed BCD32.
 
-    Every digit its own nibble, unlike the COM16 packing: 356.5 kHz goes
-    in as 0x00356500 -- the whole Hz figure, no implied leading digit.
+    Every digit occupies its own nibble in ``ADF_COMPLETE_SET`` (no implied
+    leading digit): 356.5 kHz (``3565000``) encodes as ``0x03565000`` and
+    1234.5 kHz (``12345000``) encodes as ``0x12345000``.
     """
     packed = 0
-    for digit in f"{int(round(float(hz))):08d}":
+    for digit in f"{int(round(float(tenths_hz))):08d}":
         packed = (packed << 4) | int(digit)
     return packed
 
@@ -1125,6 +1124,10 @@ class SimConnectSource:
         # raised it (they arrive on the pump, not as the call's result).
         self._batch_send_names: dict[int, str] = {}
         self._early_batch_refused: set[int] = set()
+        # Leaf lock guarding event/writer/refusal maps shared with the
+        # SimConnect dispatch thread (never held across DLL calls).
+        self._state_lock = threading.Lock()
+        self._pending_pushback_refusals: list[bytes] = []
         self._text_refreshed_at: dict[str, float] = {}
 
     @property
@@ -1313,7 +1316,8 @@ class SimConnectSource:
             else:
                 # The simulator refused the name outright: it is missing
                 # for this session, which is exactly what _missing means.
-                self._missing.add(name)
+                with lock if lock is not None else contextlib.nullcontext():
+                    self._missing.add(name)
                 log.debug("simvar %s refused at definition", name)
         with lock if lock is not None else contextlib.nullcontext():
             missing = getattr(self, "_missing", ())
@@ -1339,13 +1343,22 @@ class SimConnectSource:
         hear there either.
         """
         try:
-            if data.contents.dwID == _exception_id():
+            if not data:
+                return False
+            msg_size = int(data.contents.dwSize)
+            if msg_size < 12:
+                return False
+            msg_id = data.contents.dwID
+            if msg_id == _exception_id():
+                if msg_size < ctypes.sizeof(_ExcHeader):
+                    return False
                 exc = ctypes.cast(
                     data, ctypes.POINTER(_ExcHeader)).contents
                 # UNKNOWN_SENDID is the send id of the call that failed;
                 # dwSendID is the simulator's own and the same for all.
                 sid = int(exc.UNKNOWN_SENDID)
                 lock = getattr(self, "_batch_lock", None)
+                state_lock = getattr(self, "_state_lock", None)
                 with lock if lock is not None else contextlib.nullcontext():
                     refused = self._batch_send_names.pop(sid, None)
                     if refused is not None:
@@ -1357,20 +1370,27 @@ class SimConnectSource:
                     log.info("simvar %s refused in the batched "
                              "definition; reading without it", refused)
                     return False
-                refused = self._write_send_names.pop(sid, None)
+                with state_lock if state_lock is not None else contextlib.nullcontext():
+                    refused = self._write_send_names.pop(sid, None)
+                    if refused is not None:
+                        self._unwritable.add(refused)
+                        self._writers.pop(refused, None)
                 if refused is not None:
-                    self._unwritable.add(refused)
-                    self._writers.pop(refused, None)
                     log.info("simvar %s refused on write; "
                              "marked unwritable", refused)
                     return False
-                refused = self._event_send_names.pop(sid, None)
+                with state_lock if state_lock is not None else contextlib.nullcontext():
+                    refused = self._event_send_names.pop(sid, None)
+                    if refused is not None:
+                        self._dead_events.add(refused)
+                        self._events.pop(refused, None)
+                        if (refused in MsfsPushback.TOGGLE_EVENTS
+                                or refused in MsfsPushback.HEADING_EVENTS):
+                            pending = getattr(self, "_pending_pushback_refusals", None)
+                            if pending is None:
+                                pending = self._pending_pushback_refusals = []
+                            pending.append(refused)
                 if refused is not None:
-                    self._dead_events.add(refused)
-                    self._events.pop(refused, None)
-                    pushback = self._pushback_controller()
-                    pushback.note_refused(refused)
-                    self._sync_pushback_controller(pushback)
                     log.info("sim event %s refused; "
                              "marked uncallable", refused)
                 elif int(exc.dwException) == 3:
@@ -1382,26 +1402,33 @@ class SimConnectSource:
                             early.add(sid)
                     log.debug("SimConnect NAME_UNRECOGNIZED (send_id=%s)", sid)
                 return False
-            if data.contents.dwID not in _objectdata_ids():
+            if msg_id not in _objectdata_ids():
+                return False
+            header_size = ctypes.sizeof(_BatchHeader)
+            if msg_size < header_size:
                 return False
             reply = ctypes.cast(
                 data, ctypes.POINTER(_BatchHeader)).contents
-            if self._batch_req_id is None \
-                    or reply.dwRequestID != self._batch_req_id.value:
-                return False
             lock = getattr(self, "_batch_lock", None)
             with lock if lock is not None else contextlib.nullcontext():
+                req_id = self._batch_req_id
                 names = self._batch_names
+            if req_id is None or reply.dwRequestID != req_id.value:
+                return False
             count = len(names)
-            if reply.dwDefineCount != count:
-                log.debug("batched reply holds %d datums, expected %d",
-                          reply.dwDefineCount, count)
-                self._batch_at = 0.0
+            needed = header_size + count * ctypes.sizeof(ctypes.c_double)
+            if reply.dwDefineCount != count or msg_size < needed:
+                log.debug("batched reply holds %d datums (size=%d), "
+                          "expected %d (need=%d)",
+                          reply.dwDefineCount, msg_size, count, needed)
+                with lock if lock is not None else contextlib.nullcontext():
+                    self._batch_at = 0.0
                 return True
-            base = (ctypes.addressof(data.contents)
-                    + ctypes.sizeof(_BatchHeader))
+            base = ctypes.addressof(data.contents) + header_size
             values = (ctypes.c_double * count).from_address(base)
             with lock if lock is not None else contextlib.nullcontext():
+                if self._batch_req_id is not req_id:
+                    return False
                 self._batch_raw = dict(zip(names, values, strict=True))
                 self._batch_at = time.monotonic()
         except Exception:
@@ -1424,13 +1451,22 @@ class SimConnectSource:
         counts against the batch exactly as before.
         """
         sim = self._sim
-        if sim is None or not self._batch_names:
+        if sim is None:
+            return False
+        lock = getattr(self, "_batch_lock", None)
+        with lock if lock is not None else contextlib.nullcontext():
+            if not self._batch_names:
+                return False
+            batch_at = float(getattr(self, "_batch_at", 0.0) or 0.0)
+            req_id = self._batch_req_id
+            def_id = self._batch_def_id
+        if req_id is None or def_id is None:
             return False
         now = time.monotonic()
-        fresh = self._batch_at > float(
+        fresh = batch_at > float(
             getattr(self, "_batch_consumed_at", 0.0) or 0.0)
         if fresh:
-            self._batch_consumed_at = self._batch_at
+            self._batch_consumed_at = batch_at
             self._batch_fails = 0
             self._batch_backoff_s = 2.0
             self._batch_retry_at = 0.0
@@ -1447,8 +1483,8 @@ class SimConnectSource:
         if asked_at == 0.0 or fresh or expired:
             try:
                 err = sim.dll.RequestDataOnSimObjectType(
-                    sim.hSimConnect, self._batch_req_id.value,
-                    self._batch_def_id.value, 0, _user_type())
+                    sim.hSimConnect, req_id.value,
+                    def_id.value, 0, _user_type())
                 if sim.IsHR(err, 0):
                     self._batch_asked_at = now
                 else:
@@ -1472,21 +1508,32 @@ class SimConnectSource:
             self._requests = AircraftRequests(self._sim, _time=self.request_timeout_ms)
             # Clear stale session caches BEFORE _make_batch() so synchronous
             # refusals recorded during batch definition are preserved.
-            self._batch_raw = {}
-            self._batch_at = 0.0
-            self._batch_fails = 0
-            self._batch_asked_at = 0.0
-            self._batch_consumed_at = 0.0
-            self._batch_retry_at = 0.0
-            self._batch_backoff_s = 2.0
-            self._events.clear()
-            self._dead_events.clear()
-            self._event_send_names.clear()
-            self._write_send_names.clear()
+            batch_lock = getattr(self, "_batch_lock", None)
+            with batch_lock if batch_lock is not None else contextlib.nullcontext():
+                self._batch_raw = {}
+                self._batch_at = 0.0
+                self._batch_fails = 0
+                self._batch_asked_at = 0.0
+                self._batch_consumed_at = 0.0
+                self._batch_retry_at = 0.0
+                self._batch_backoff_s = 2.0
+                self._batch_send_names.clear()
+                self._early_batch_refused.clear()
+                self._batch_def_id = None
+                self._batch_req_id = None
+                self._missing.clear()
+            state_lock = getattr(self, "_state_lock", None)
+            with state_lock if state_lock is not None else contextlib.nullcontext():
+                self._events.clear()
+                self._dead_events.clear()
+                self._event_send_names.clear()
+                self._write_send_names.clear()
+                self._writers.clear()
+                self._unwritable.clear()
+                pending = getattr(self, "_pending_pushback_refusals", None)
+                if pending is not None:
+                    pending.clear()
             self._freq_event_style.clear()
-            self._writers.clear()
-            self._unwritable.clear()
-            self._missing.clear()
             self._silent.clear()
             self._values.clear()
             self._text_refreshed_at.clear()
@@ -1706,15 +1753,22 @@ class SimConnectSource:
     # ------------------------------------------------------------------
 
     def _get(self, name: str):
-        if self._requests is None or name in self._missing:
+        if self._requests is None:
             return None
-        if name in self._batch_set:
+        batch_lock = getattr(self, "_batch_lock", None)
+        with batch_lock if batch_lock is not None else contextlib.nullcontext():
+            if name in self._missing:
+                return None
+            in_batch = name in self._batch_set
             raw = getattr(self, "_batch_raw", {}) or {}
-            if name in raw or time.monotonic() >= getattr(self, "_batch_retry_at", 0.0):
+            cached = raw.get(name) if in_batch else None
+            has_cached = in_batch and name in raw
+        if in_batch:
+            if has_cached or time.monotonic() >= getattr(self, "_batch_retry_at", 0.0):
                 # The batched read's last answer. During a stalled batch's
                 # backoff the last good value is still non-blocking and far
                 # better than one timeout per variable on the telemetry lane.
-                return raw.get(name)
+                return cached
             # No cached batch value yet while the batch is backing off: fall
             # back to individual requests only within a small per-read budget.
             if not self._take_fallback_budget():
@@ -1775,6 +1829,7 @@ class SimConnectSource:
         if not self._connected:
             return AircraftState(connected=False, source="simconnect")
 
+        self._drain_pushback_refusals()
         now_batch = time.monotonic()
         self._fallback_limit = self.BATCH_FALLBACK_PER_READ
         self._fallback_deadline = now_batch + self.BATCH_FALLBACK_MAX_S
@@ -2139,26 +2194,50 @@ class SimConnectSource:
         a stock aeroplane returned False without trying; Request objects in
         ``_writers`` could still point at the old model's definition.
         """
-        defaults = {
-            "_silent": dict, "_missing": set, "_unwritable": set,
-            "_writers": dict, "_write_send_names": dict, "_events": dict,
-            "_dead_events": set, "_event_send_names": dict,
-            "_freq_event_style": dict, "_switch_writes": dict,
-            "_text_refreshed_at": dict,
-        }
-        for name, factory in defaults.items():
+        batch_lock = getattr(self, "_batch_lock", None)
+        with batch_lock if batch_lock is not None else contextlib.nullcontext():
+            missing = getattr(self, "_missing", None)
+            if missing is None:
+                self._missing = set()
+            else:
+                missing.clear()
+            for name, factory in (("_batch_send_names", dict),
+                                  ("_early_batch_refused", set)):
+                coll = getattr(self, name, None)
+                if coll is None:
+                    setattr(self, name, factory())
+                else:
+                    coll.clear()
+            self._batch_raw = {}
+            self._batch_at = 0.0
+            self._batch_asked_at = 0.0
+            self._batch_consumed_at = 0.0
+            self._batch_fails = 0
+            self._batch_retry_at = 0.0
+            self._batch_backoff_s = 2.0
+            self._batch_def_id = None
+            self._batch_req_id = None
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            for name, factory in (
+                ("_unwritable", set), ("_writers", dict),
+                ("_write_send_names", dict), ("_events", dict),
+                ("_dead_events", set), ("_event_send_names", dict),
+                ("_pending_pushback_refusals", list),
+            ):
+                coll = getattr(self, name, None)
+                if coll is None:
+                    setattr(self, name, factory())
+                else:
+                    coll.clear()
+        for name, factory in (("_silent", dict), ("_freq_event_style", dict),
+                              ("_switch_writes", dict),
+                              ("_text_refreshed_at", dict)):
             coll = getattr(self, name, None)
             if coll is None:
                 setattr(self, name, factory())
             else:
                 coll.clear()
-        self._batch_raw = {}
-        self._batch_at = 0.0
-        self._batch_asked_at = 0.0
-        self._batch_consumed_at = 0.0
-        self._batch_fails = 0
-        self._batch_retry_at = 0.0
-        self._batch_backoff_s = 2.0
         self._make_batch()
 
     @staticmethod
@@ -2312,15 +2391,23 @@ class SimConnectSource:
         ``COM_RADIO_SET_HZ`` does not exist on every version and the fallback
         has to be decided once, not on every keystroke.
         """
-        if name in self._events:
-            return self._events[name]
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            if name in self._dead_events:
+                return None
+            if name in self._events:
+                return self._events[name]
+        sim = self._sim
         found = None
-        if self._sim is not None:
+        if sim is not None:
             try:
-                found = self._sim.map_to_sim_event(name)
+                found = sim.map_to_sim_event(name)
             except Exception as exc:
                 log.debug("could not map event %s: %s", name, exc)
-        self._events[name] = found
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            if name in self._dead_events:
+                return None
+            self._events[name] = found
         return found
 
     # The signed surface-axis events. SimConnect's axis events answer
@@ -2339,10 +2426,13 @@ class SimConnectSource:
     ))
 
     def _send(self, name: bytes, value: int) -> bool:
-        if name in self._dead_events:
-            return False
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            if name in self._dead_events:
+                return False
         event = self._event(name)
-        if event is None or self._sim is None:
+        sim = self._sim
+        if event is None or sim is None:
             return False
         if name in self._AXIS_EVENTS:
             value = -value
@@ -2354,7 +2444,7 @@ class SimConnectSource:
             except Exception:
                 return False
         try:
-            sent = bool(self._sim.send_event(
+            sent = bool(sim.send_event(
                 event, DWORD(int(value) & 0xFFFFFFFF)))
         except Exception as exc:
             log.debug("event %s failed: %s", name, exc)
@@ -2367,10 +2457,11 @@ class SimConnectSource:
             # call reach its fallback event instead of "succeeding" again.
             try:
                 send_id = ctypes.c_uint32(0)
-                self._sim.dll.GetLastSentPacketID(
-                    self._sim.hSimConnect, ctypes.byref(send_id))
+                sim.dll.GetLastSentPacketID(
+                    sim.hSimConnect, ctypes.byref(send_id))
                 if send_id.value:
-                    self._event_send_names[int(send_id.value)] = name
+                    with state_lock if state_lock is not None else contextlib.nullcontext():
+                        self._event_send_names[int(send_id.value)] = name
             except Exception:
                 pass
         return sent
@@ -2579,6 +2670,20 @@ class SimConnectSource:
             return True
         return self._send(b"TOGGLE_EXTERNAL_POWER", 0)
 
+    def _drain_pushback_refusals(self) -> None:
+        """Process pushback event refusals recorded by the dispatch thread."""
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            pending = getattr(self, "_pending_pushback_refusals", None)
+            if not pending:
+                return
+            events = list(pending)
+            pending.clear()
+        pushback = self._pushback_controller()
+        for event in events:
+            pushback.note_refused(event)
+        self._sync_pushback_controller(pushback)
+
     def pushback(self, direction="straight", heading=None) -> bool:
         """Start the simulator's own pushback in the briefed direction.
 
@@ -2588,6 +2693,7 @@ class SimConnectSource:
         """
         if not self._connected:
             return False
+        self._drain_pushback_refusals()
         state = self._state
         ctl = self._pushback_controller()
         started = ctl.start(
@@ -2609,6 +2715,7 @@ class SimConnectSource:
         """
         if not self._connected:
             return False
+        self._drain_pushback_refusals()
         state = getattr(self, "_state", None)
         ctl = self._pushback_controller()
         stopped = ctl.stop(
@@ -2719,7 +2826,7 @@ class SimConnectSource:
         if not (190.0 <= value <= 1750.0) or int(radio) != 1:
             return False
         return self._send(b"ADF_COMPLETE_SET",
-                          encode_bcd32(value * 1000.0))
+                          encode_bcd32(value * 10000.0))
 
     # How long a toggle write is trusted as in-flight before re-reading the
     # cached state. Longer than a telemetry tick so repeated writes from a
@@ -2880,8 +2987,10 @@ class SimConnectSource:
         # Resolve add-on alias BEFORE checking/recording _unwritable so repeated
         # writes using the original wire name hit the cache accurately.
         target = MSFS_ALIASES.get(self._model, {}).get(raw_name, raw_name)
-        if raw_name in self._unwritable or target in self._unwritable:
-            return False
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            if raw_name in self._unwritable or target in self._unwritable:
+                return False
         if target.startswith(("RPN:", "rpn:")):
             return self.execute_rpn(target[4:])
         if target.startswith(("B:", "b:")):
@@ -2895,7 +3004,8 @@ class SimConnectSource:
             if wasm is not None and getattr(wasm, "available", False):
                 return bool(wasm.execute_rpn(f"(>{target})"))
             return False
-        if self._sim is None:
+        sim = self._sim
+        if sim is None:
             if target.startswith(("L:", "l:", "H:", "h:")):
                 wasm = getattr(self, "_wasm_bridge", None)
                 if wasm is not None and getattr(wasm, "available", False):
@@ -2903,7 +3013,7 @@ class SimConnectSource:
                         return bool(wasm.execute_rpn(f"(>{target})"))
                     return bool(wasm.write(target[2:], float(value)))
             return False
-        if self._sim is not None and not target.startswith(
+        if not target.startswith(
                 ("L:", "l:", "B:", "b:", "H:", "h:", "RPN:", "rpn:")):
             handled = self._set_via_key_event(target, float(value))
             if handled is not None:
@@ -2912,19 +3022,22 @@ class SimConnectSource:
             from SimConnect import Request
         except ImportError:
             return False
-        writer = self._writers.get(target)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            writer = self._writers.get(target)
         if writer is None:
-            writer = Request((target.encode(), unit.encode()), self._sim,
+            writer = Request((target.encode(), unit.encode()), sim,
                              _dec=target, _settable=True)
-            self._writers[target] = writer
+            with state_lock if state_lock is not None else contextlib.nullcontext():
+                self._writers[target] = writer
         try:
             writer.value = float(value)
             try:
                 send_id = ctypes.c_uint32(0)
-                self._sim.dll.GetLastSentPacketID(
-                    self._sim.hSimConnect, ctypes.byref(send_id))
+                sim.dll.GetLastSentPacketID(
+                    sim.hSimConnect, ctypes.byref(send_id))
                 if send_id.value:
-                    self._write_send_names[int(send_id.value)] = target
+                    with state_lock if state_lock is not None else contextlib.nullcontext():
+                        self._write_send_names[int(send_id.value)] = target
             except Exception:
                 pass
             if getattr(writer, "defined", False):
@@ -2938,10 +3051,11 @@ class SimConnectSource:
                           else wasm.write(target[2:], float(value)))
                     if ok:
                         return True
-            self._unwritable.add(target)
-            if target != raw_name:
-                self._unwritable.add(raw_name)
-            self._writers.pop(target, None)
+            with state_lock if state_lock is not None else contextlib.nullcontext():
+                self._unwritable.add(target)
+                if target != raw_name:
+                    self._unwritable.add(raw_name)
+                self._writers.pop(target, None)
             return False
         except Exception as exc:
             log.debug("simvar write %s failed: %s", target, exc)
@@ -2953,10 +3067,11 @@ class SimConnectSource:
                           else wasm.write(target[2:], float(value)))
                     if ok:
                         return True
-            self._unwritable.add(target)
-            if target != raw_name:
-                self._unwritable.add(raw_name)
-            self._writers.pop(target, None)
+            with state_lock if state_lock is not None else contextlib.nullcontext():
+                self._unwritable.add(target)
+                if target != raw_name:
+                    self._unwritable.add(raw_name)
+                self._writers.pop(target, None)
             return False
 
     # ------------------------------------------------------------------
@@ -3277,21 +3392,38 @@ class SimConnectSource:
 
     def close(self) -> None:
         self._connected = False
-        if self._batch_hook is not None:
-            with contextlib.suppress(Exception):
-                from ..integrations.aitraffic import remove_dispatch
+        sim = self._sim
+        hook = self._batch_hook
+        if hook is not None:
+            if sim is not None:
+                with contextlib.suppress(Exception):
+                    from ..integrations.aitraffic import remove_dispatch
 
-                remove_dispatch(self._sim, self._batch_hook)
+                    remove_dispatch(sim, hook)
             self._batch_hook = None
-        self._batch_names = ()
-        self._batch_set = frozenset()
-        self._batch_raw = {}
-        self._batch_at = 0.0
-        self._batch_fails = 0
-        self._events.clear()
+        batch_lock = getattr(self, "_batch_lock", None)
+        with batch_lock if batch_lock is not None else contextlib.nullcontext():
+            self._batch_names = ()
+            self._batch_set = frozenset()
+            self._batch_raw = {}
+            self._batch_at = 0.0
+            self._batch_fails = 0
+            self._batch_def_id = None
+            self._batch_req_id = None
+            self._batch_send_names.clear()
+            self._early_batch_refused.clear()
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            self._events.clear()
+            self._dead_events.clear()
+            self._event_send_names.clear()
+            self._writers.clear()
+            self._write_send_names.clear()
+            self._unwritable.clear()
+            pending = getattr(self, "_pending_pushback_refusals", None)
+            if pending is not None:
+                pending.clear()
         self._freq_event_style.clear()
-        self._writers.clear()
-        self._unwritable.clear()
         with self._system_state_lock:
             self._system_state.clear()
         for bridge_attr in ("_wasm_bridge", "_input_event_bridge"):
@@ -3300,9 +3432,9 @@ class SimConnectSource:
                 with contextlib.suppress(Exception):
                     bridge.close()
                 setattr(self, bridge_attr, None)
-        if self._sim is not None:
+        if sim is not None:
             with contextlib.suppress(Exception):
-                self._sim.exit()
+                sim.exit()
             self._sim = None
             self._requests = None
 

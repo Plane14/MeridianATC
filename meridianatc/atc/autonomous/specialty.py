@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 import time
 
-from ...sim.state import AircraftState
+from ...sim.state import AircraftState, combustion
 from ..adaptive_axis import heading_error_deg
 from ._shared import AutonomousPhase
 
@@ -123,7 +123,13 @@ class _BaseSpecialtyFlight:
     def tick(self, state: AircraftState) -> None:
         if state is None or not getattr(state, "connected", False):
             return
-        if getattr(state, "paused", False):
+        if getattr(state, "paused", False) or getattr(state, "stalled", False):
+            return
+        if getattr(state, "relocated", False):
+            self._hdg_hold = None
+            self._last_tick = 0.0
+            return
+        if getattr(getattr(self.owner, "state", None), "phase", None) == AutonomousPhase.ERROR:
             return
         now = time.monotonic()
         if now - self._last_tick < self.TICK_S:
@@ -161,7 +167,14 @@ class GliderFlight(_BaseSpecialtyFlight):
         agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
         pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
         vbg, vapp, max_flare = self._speeds()
-        d.throttle(0.0)
+        if self.stage == "done":
+            return
+        if self.stage != "ground" and (
+            any(flag is True for flag in combustion(state))
+            or (int(getattr(state, "engine_count", 0) or 0) > 0
+                and float(getattr(state, "throttle_pct", 0.0) or 0.0) > 1.0)
+        ):
+            d.throttle(0.0)
 
         if self.stage == "ground":
             # Wait for pilot/sim winch or aerotow launch until safely airborne.
@@ -182,10 +195,8 @@ class GliderFlight(_BaseSpecialtyFlight):
                 d.brakes(0.0)
                 d.parking_brake(True)
                 d.spoilers(0.0)
+                self.handoff()
                 self._goto("done", AutonomousPhase.COMPLETE)
-            return
-
-        if self.stage == "done":
             return
 
         dist = self._dist_nm(state)
@@ -241,6 +252,7 @@ class AirshipFlight(_BaseSpecialtyFlight):
             d.elevator(0.0)
             d.rudder(0.0)
             d.parking_brake(True)
+            self.handoff()
             self._goto("done", AutonomousPhase.COMPLETE)
             return
 
@@ -306,6 +318,7 @@ class GyroplaneFlight(_BaseSpecialtyFlight):
             else:
                 d.brakes(0.0)
                 d.parking_brake(True)
+                self.handoff()
                 self._goto("done", AutonomousPhase.COMPLETE)
             return
 

@@ -192,6 +192,11 @@ def test_specialty_classification_limits_and_controllers():
     gl._last_tick = 0.0
     gl.tick(AircraftState(connected=True, on_ground=False, altitude_agl_ft=200.0, indicated_airspeed_kt=55.0))
     assert gl.stage == "airborne"
+    owner.director.throttle.assert_not_called()
+    # Motor glider with engine still running gets throttle cut to zero.
+    gl._last_tick = 0.0
+    gl.tick(AircraftState(connected=True, on_ground=False, altitude_agl_ft=200.0,
+                          indicated_airspeed_kt=55.0, engines_running=True))
     owner.director.throttle.assert_called_with(0.0)
 
     ship = AirshipFlight(owner)

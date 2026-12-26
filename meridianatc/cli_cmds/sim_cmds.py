@@ -296,13 +296,22 @@ def _audit_frequencies(fix: bool = False) -> int:
     from ..navdata.audit import audit, summarise
     from ..navdata.build import DB_PATH
     from ..navdata.localdata import snap_in_place
+    from ..paths import command_hint
+
+    db_path = Path(DB_PATH)
+    if not db_path.exists():
+        console.print(
+            f"[red]Nav database missing at {db_path}. "
+            f"Run: {command_hint('setup')}[/red]"
+        )
+        return 1
 
     if fix:
         moved = snap_in_place()
         console.print(f"[green]{moved}[/green] frequencies moved onto a "
                       f"selectable channel.")
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     try:
         report = audit(conn, deep=True)

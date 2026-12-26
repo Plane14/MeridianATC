@@ -295,11 +295,4 @@ def resolve_secret(config, path: str, env: str | tuple[str, ...] | list[str]
         value = get_path(config, path)
     except Exception:
         value = ""
-    # Provider keys entered in config.yaml live at ``ai.api_key`` while the
-    # store path is provider-scoped (``ai.api_key.openai``).
-    if not value and path.startswith("ai.api_key."):
-        try:
-            value = get_path(config, "ai.api_key")
-        except Exception:
-            value = ""
     return str(value) if value else ""

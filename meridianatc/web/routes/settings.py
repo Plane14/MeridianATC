@@ -754,7 +754,8 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
             "ok": True,
             "changed": sorted(changed),
             "restart_required": sorted(
-                path for path in changed if cfg.SETTINGS[path].restart),
+                path for path in changed
+                if (setting := cfg.SETTINGS.get(path)) is not None and setting.restart),
             "config": _settings_view(engine),
         }
 
@@ -830,9 +831,39 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         on -- and must play the voice in the picker, not the one saved.
         """
         voice = str((body or {}).get("voice") or "auto")
+
+        def _render_preview():
+            done = threading.Event()
+            cancelled = threading.Event()
+            outcome: dict[str, Any] = {}
+
+            def job():
+                if cancelled.is_set():
+                    return None
+                try:
+                    outcome["result"] = _first_officer_preview(
+                        engine.synth, engine.config, voice)
+                except Exception as exc:
+                    outcome["error"] = exc
+                finally:
+                    done.set()
+                return None
+
+            def on_done(_res, err):
+                if err is not None:
+                    outcome.setdefault("error", err)
+                done.set()
+
+            engine.synth.render_soon(job, on_done, priority=1)
+            if not done.wait(timeout=30.0):
+                cancelled.set()
+                raise TimeoutError("voice preview timed out")
+            if "error" in outcome:
+                raise outcome["error"]
+            return outcome["result"]
+
         try:
-            transmission, name, text = await asyncio.to_thread(
-                _first_officer_preview, engine.synth, engine.config, voice)
+            transmission, name, text = await asyncio.to_thread(_render_preview)
         except Exception as exc:
             log.warning("voice preview failed: %s", exc)
             return {"ok": False, "error": str(exc)}

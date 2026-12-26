@@ -87,7 +87,8 @@ log = logging.getLogger(__name__)
 # different prefix and the same mistake.
 _SECRET = re.compile(
     r"(?i)\b(api[_-]?key|authorization|bearer|basic|token|secret|password)\b"
-    r"\s*[:=]?\s*['\"]?([A-Za-z0-9._\-+/=]{6,})"
+    r"\s*[:=]?\s*(?:(?:bearer|basic|token)\s+)?['\"]?"
+    r"(?!(?:bearer|basic|token)\b)([A-Za-z0-9._\-+/=]{6,})"
 )
 _KEY_SHAPED = re.compile(r"\b(sk-[A-Za-z0-9._\-]{8,}|gsk-[A-Za-z0-9._\-]{8,}|xoxb-[A-Za-z0-9._\-]{8,})\b")
 
@@ -96,8 +97,8 @@ def scrub(text: str) -> str:
     """Replace anything that looks like a credential with a marker."""
     if not text:
         return text
-    text = _SECRET.sub(lambda m: f"{m.group(1)}=<redacted>", text)
-    return redact(_KEY_SHAPED.sub("<redacted>", text))
+    text = redact(_KEY_SHAPED.sub("<redacted>", text))
+    return _SECRET.sub(lambda m: f"{m.group(1)}=<redacted>", text)
 
 
 # --------------------------------------------------------------------------

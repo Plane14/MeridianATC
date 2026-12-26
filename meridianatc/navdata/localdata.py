@@ -34,6 +34,7 @@ import csv
 import sqlite3
 from pathlib import Path
 
+from ..paths import command_hint
 from .build import DB_PATH, _clean_facility
 from .channels import carrier, is_valid_channel, snap
 
@@ -63,6 +64,17 @@ class Rejected(Exception):
     """The entry would make the database worse."""
 
 
+def _connect_existing(db_path: Path | None = None) -> sqlite3.Connection:
+    path = Path(db_path) if db_path else Path(DB_PATH)
+    if not path.exists():
+        raise FileNotFoundError(
+            f"Nav database missing at {path}. Run: {command_hint('setup')}"
+        )
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=rw", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 def _with_source(conn) -> None:
     """Make sure the table can say where a row came from."""
     columns = {r["name"] for r in conn.execute(
@@ -89,9 +101,7 @@ def add_frequency(ident: str, position: str, mhz: float, name: str = "",
         raise Rejected(f"{mhz:.3f} is not a channel a radio can select. "
                        f"Did you mean {nearest:.3f}?")
 
-    path = Path(db_path) if db_path else Path(DB_PATH)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
+    conn = _connect_existing(db_path)
     try:
         airport = conn.execute(
             "SELECT ident, name, spoken FROM airports WHERE ident = ?",
@@ -154,9 +164,7 @@ def replace_airport(ident: str, frequencies, db_path=None) -> tuple[int, int]:
     if not ident or not frequencies:
         return 0, 0
 
-    path = Path(db_path) if db_path else Path(DB_PATH)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
+    conn = _connect_existing(db_path)
     try:
         _with_source(conn)
         airport = conn.execute(
@@ -327,9 +335,7 @@ def restore_published(ident: str, db_path=None) -> tuple[int, int] | None:
     when a legacy import has no archive and must be kept.
     """
     ident = (ident or "").strip().upper()
-    path = Path(db_path) if db_path else Path(DB_PATH)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
+    conn = _connect_existing(db_path)
     try:
         _with_source(conn)
         _with_archive(conn)
@@ -380,9 +386,7 @@ def snap_in_place(db_path: Path | None = None) -> int:
     The build does this on import, so this is for a database built before it
     did. Returns how many rows moved.
     """
-    path = Path(db_path) if db_path else Path(DB_PATH)
-    conn = sqlite3.connect(path)
-    conn.row_factory = sqlite3.Row
+    conn = _connect_existing(db_path)
     moved = 0
     try:
         rows = conn.execute(

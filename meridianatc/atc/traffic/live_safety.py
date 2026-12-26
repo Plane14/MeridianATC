@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ._shared import (
     GIVE_WAY_DEG,
     GIVE_WAY_HEAD_ON_DEG,
@@ -260,16 +262,34 @@ class LiveSafetyMixin:
         traffic manager, which does the same three things.
         """
         hold = self.hold_live
-        to_run = self._user_on_final()
-        # Release depends on the pilot's own state, not on the last flight
-        # processed; that would also fail when every observed flight is an
-        # arrival taken around above.
-        pilot_busy = self._user_on_runway() or (
-            to_run is not None and to_run <= PILOT_FINAL_NM)
+        user_final = self._user_final_for()
+
+        def _busy_for(runway: str) -> tuple[bool, float | None]:
+            on_rwy = (self._user_on_runway(runway)
+                      or self._user_on_crossing_conflict(runway))
+            to_run = (user_final[1]
+                      if (user_final is not None
+                          and self._conflicts(
+                              runway, SimpleNamespace(runway=user_final[0]),
+                              ""))
+                      else None)
+            busy = on_rwy or (to_run is not None and to_run <= PILOT_FINAL_NM)
+            return busy, to_run
+
         for flight in list(self.flights):
             if flight.done or not flight.observed or flight.source != "live":
                 continue
-            on_runway = self._user_on_runway(flight.runway)
+            flight_runway = flight.runway or (
+                self.field.arrival_runway if flight.arriving
+                else self.field.departure_runway)
+            on_runway = (self._user_on_runway(flight_runway)
+                         or self._user_on_crossing_conflict(flight_runway))
+            to_run = (user_final[1]
+                      if (user_final is not None
+                          and self._conflicts(
+                              flight_runway,
+                              SimpleNamespace(runway=user_final[0]), ""))
+                      else None)
             # Arrivals: one about to land on top of the pilot goes around.
             if (flight.phase == "final" and not flight.on_ground
                     and flight.distance_nm <= LIVE_GO_AROUND_NM
@@ -319,11 +339,14 @@ class LiveSafetyMixin:
             elif flight.live_held == "give way" and not ahead:
                 flight.live_held = ""
                 hold(flight.hex, False)
-        # Let the held departures go once the pilot is clear: one at a time.
-        if hold is not None and not pilot_busy \
-                and now - self._last_release >= RELEASE_GAP_S:
-            waiting = [f for f in self.flights
-                       if f.live_held == "runway" and not f.done]
+        # Let the held departures go once the pilot is clear of their runway:
+        # one at a time.
+        if hold is not None and now - self._last_release >= RELEASE_GAP_S:
+            waiting = [
+                f for f in self.flights
+                if f.live_held == "runway" and not f.done
+                and not _busy_for(f.runway or self.field.departure_runway)[0]
+            ]
             if waiting:
                 first = waiting[0]
                 first.live_held = ""
@@ -528,6 +551,27 @@ class LiveSafetyMixin:
                 return True
         return False
 
+    def _user_final_for(self) -> tuple[str, float] | None:
+        """``(runway, distance_nm)`` for the closest active arrival runway
+        final the person flying is established on, or None."""
+        user = self.user
+        if user is None or user.on_ground or not user.has_position:
+            return None
+        best: tuple[str, float] | None = None
+        names = getattr(self.field, "arrival_runways", None) \
+            or [self.field.arrival_runway or self.field.departure_runway]
+        for name in names:
+            if not name:
+                continue
+            end = self._threshold(name)
+            if end is None:
+                continue
+            to_run = _final_distance_nm(
+                user.latitude, user.longitude, user.heading, end)
+            if to_run is not None and (best is None or to_run < best[1]):
+                best = (name, to_run)
+        return best
+
     def _user_on_final(self) -> float | None:
         """How far the person flying has to run, if they are on final.
 
@@ -535,21 +579,8 @@ class LiveSafetyMixin:
         the centreline and closing. Anything else is an aeroplane in the
         circuit or somewhere else entirely, and not a reason to hold anybody.
         """
-        user = self.user
-        if user is None or user.on_ground or not user.has_position:
-            return None
-        best = None
-        names = getattr(self.field, "arrival_runways", None) \
-            or [self.field.arrival_runway or self.field.departure_runway]
-        for name in names:
-            end = self._threshold(name)
-            if end is None:
-                continue
-            to_run = _final_distance_nm(
-                user.latitude, user.longitude, user.heading, end)
-            if to_run is not None:
-                best = to_run if best is None else min(best, to_run)
-        return best
+        found = self._user_final_for()
+        return found[1] if found is not None else None
 
     @staticmethod
     def _reciprocal_runway(runway: str) -> str:

@@ -36,7 +36,7 @@ const state = {
   step: 0,
   agree: false,
   check: null,              // the folder as Python resolved it
-  checking: 0,
+  checking: false,
   opts: { desktop: true, start_menu: true, updates: true, toolbar_panel: true, xplane_plugin: true },
   xplanes: [],
   communities: [],          // where the toolbar panel would go
@@ -325,16 +325,27 @@ function paint() {
 // ------------------------------------------------------------- the steps ---
 
 let checkTimer = 0;
+let checkSeq = 0;
 function checkPath() {
   clearTimeout(checkTimer);
-  state.checking += 1;
+  const seq = ++checkSeq;
+  state.checking = true;
   paint();
   checkTimer = setTimeout(async () => {
     const asked = $("path").value;
-    const answer = await api.check_path(asked);
-    state.checking = Math.max(0, state.checking - 1);
-    if ($("path").value !== asked) return;       // typed on since
-    state.check = answer;
+    let answer = null;
+    try {
+      answer = await api.check_path(asked);
+    } catch (_) {
+      if (seq !== checkSeq) return;
+      state.checking = false;
+      state.check = null;
+      paint();
+      return;
+    }
+    if (seq !== checkSeq) return;
+    state.checking = false;
+    if ($("path").value === asked) state.check = answer;
     paint();
   }, 250);
 }

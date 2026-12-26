@@ -122,21 +122,41 @@ class SeparationMixin:
         """Remember when each heavy, B757, or super first leaves the runway."""
         if airport is None or not runway:
             return
+        from ...navdata.db import normalize_runway
         from ..circuit import runway_frame, runway_length_nm
         from ..final import final_for
         from ..phraseology import wake_suffix
 
-        final = final_for(self.navdb, getattr(airport, "ident", ""), runway)
-        if final is None:
-            return
         now = time.monotonic()
         airport_ident = getattr(airport, "ident", "")
-        strip = self.navdb.runway_strip(airport_ident, runway) or runway
         rolls = getattr(self, "_wake_rolls", None)
         if rolls is None:
             rolls = self._wake_rolls = {}
-        length = runway_length_nm(self.navdb, airport_ident, runway)
         elev = float(getattr(airport, "elev_ft", 0.0) or 0.0)
+        runways = [runway]
+        try:
+            from ..lahso import crossings
+            for hit in crossings(self.navdb, airport_ident, runway):
+                if hit.runway:
+                    runways.append(hit.runway)
+        except Exception:
+            pass
+        corridors = []
+        seen_runways: set[str] = set()
+        for rwy in runways:
+            rwy_key = normalize_runway(rwy)
+            if rwy_key in seen_runways:
+                continue
+            final = final_for(self.navdb, airport_ident, rwy)
+            if final is None:
+                continue
+            seen_runways.add(rwy_key)
+            raw_strip = self.navdb.runway_strip(airport_ident, rwy)
+            strip = raw_strip if isinstance(raw_strip, str) and raw_strip else rwy
+            corridors.append((strip, final,
+                              runway_length_nm(self.navdb, airport_ident, rwy)))
+        if not corridors:
+            return
         for contact in self.contacts():
             code = (getattr(contact, "type_code", "") or "").strip().upper()
             wake = wake_suffix(code)
@@ -146,12 +166,13 @@ class SeparationMixin:
                 continue
             if contact.altitude_ft - elev > 1500.0:
                 continue
-            along, across = runway_frame(contact.latitude, contact.longitude,
-                                         final.lat, final.lon, final.course)
-            if not -0.1 <= along <= length + 0.7 or abs(across) > 0.2:
-                continue
-            ident = (airport_ident, strip, contact.written)
-            rolls.setdefault(ident, (now, wake))
+            for strip, final, length in corridors:
+                along, across = runway_frame(contact.latitude, contact.longitude,
+                                             final.lat, final.lon, final.course)
+                if not -0.1 <= along <= length + 0.7 or abs(across) > 0.2:
+                    continue
+                ident = (airport_ident, strip, contact.written)
+                rolls.setdefault(ident, (now, wake))
         cutoff = now - 240.0
         for ident, (rolled_at, _wake) in list(rolls.items()):
             if rolled_at < cutoff:
@@ -528,6 +549,9 @@ class SeparationMixin:
                       "lahso_distance_nm": published / FT_PER_NM}
             session.cleared_landing = True
             session.landing_withheld = False
+            session.landing_anticipated = ""
+            session.land_after_behind = ""
+            session.lahso_taxiway_behind = ""
             session.phase = Phase.LANDING
             session.allow_runway(runway)
             session.note_clearance_wind(weather)
@@ -669,6 +693,9 @@ class SeparationMixin:
                   "lahso_distance_nm": ald / FT_PER_NM}
         session.cleared_landing = True
         session.landing_withheld = False
+        session.landing_anticipated = ""
+        session.land_after_behind = ""
+        session.lahso_taxiway_behind = str(getattr(contact, "written", "") or "")
         session.phase = Phase.LANDING
         session.allow_runway(runway)
         session.note_clearance_wind(weather)

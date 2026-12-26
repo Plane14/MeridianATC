@@ -428,6 +428,7 @@ def test_a_batch_reply_files_every_value_by_name():
             ("values", ctypes.c_double * count)]
 
     message = _Message()
+    message.dwSize = ctypes.sizeof(message)
     message.dwID = _bytype_id()
     message.dwRequestID = 8
     message.dwDefineCount = count
@@ -475,6 +476,7 @@ def test_the_user_object_reply_is_also_a_batch_reply():
             ("values", ctypes.c_double * count)]
 
     message = _Message()
+    message.dwSize = ctypes.sizeof(message)
     message.dwID = 8          # SIMCONNECT_RECV_ID_SIMOBJECT_DATA
     message.dwRequestID = 8
     message.dwDefineCount = count
@@ -517,6 +519,7 @@ def test_a_refused_variable_leaves_the_batch_and_the_reply_unpacks():
         _fields_ = _ExcHeader._fields_
 
     message = _Exception()
+    message.dwSize = ctypes.sizeof(message)
     message.dwID = _exception_id()
     message.UNKNOWN_SENDID = send_id
     pointer = ctypes.cast(
@@ -533,6 +536,7 @@ def test_a_refused_variable_leaves_the_batch_and_the_reply_unpacks():
             ("values", ctypes.c_double * (count - 1))]
 
     reply = _Message()
+    reply.dwSize = ctypes.sizeof(reply)
     reply.dwID = _bytype_id()
     reply.dwRequestID = 8
     reply.dwDefineCount = count - 1

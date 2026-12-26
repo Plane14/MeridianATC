@@ -54,8 +54,16 @@ class TakeoffLandingMixin:
         occupants = self.runway_occupants(airport, runway)
         if not occupants:
             session.landing_withheld = False
+            session.landing_anticipated = ""
+            session.land_after_behind = ""
+            clear_lahso = getattr(session, "clear_lahso", None)
+            if callable(clear_lahso):
+                clear_lahso()
+            elif hasattr(session, "lahso_taxiway_behind"):
+                session.lahso_taxiway_behind = ""
             return None
         first = occupants[0]
+        single_occupant = len(occupants) == 1
         language = language_of(p)
         aircraft = session.aircraft
         abbreviated = bool(session.established_with(station))
@@ -99,13 +107,20 @@ class TakeoffLandingMixin:
         landing_ahead = (aligned and first.moving
                          and (first.contact.phase in ("final", "landed")
                               or first.contact.arriving))
-        if (region == "uk" and landing_ahead and long_enough
+        if (single_occupant and region == "uk" and landing_ahead and long_enough
                 and not runway_wet(weather) and not session.pattern_work
                 and not is_night(airport.lat, airport.lon, region)):
             text = p.land_after(aircraft, runway, weather,
                                 traffic=first.describe(language),
                                 station=station_name, abbreviated=abbreviated,
                                 caution=caution)
+            session.landing_anticipated = ""
+            clear_lahso = getattr(session, "clear_lahso", None)
+            if callable(clear_lahso):
+                clear_lahso()
+            elif hasattr(session, "lahso_taxiway_behind"):
+                session.lahso_taxiway_behind = ""
+            session.land_after_behind = str(getattr(first, "written", "") or "")
             decision("landing_clearance", said="land_after", **log_fields)
             return self._landing_given(session, station, runway, text,
                                        weather)
@@ -113,16 +128,30 @@ class TakeoffLandingMixin:
         # when conducting line-up-and-wait operations. A stationary aircraft
         # aligned with the runway is exactly that -- holding in position --
         # so the anticipated clearance is only for one already rolling.
-        if region == "faa" and departing and not session.pattern_work:
+        if (single_occupant and region == "faa" and departing
+                and not session.pattern_work):
             text = p.cleared_to_land(
                 aircraft, runway, weather, station=station_name,
                 sequence=sequence, abbreviated=abbreviated,
                 caution=", ".join(c for c in (caution, p.departing_prior()) if c))
+            session.land_after_behind = ""
+            clear_lahso = getattr(session, "clear_lahso", None)
+            if callable(clear_lahso):
+                clear_lahso()
+            elif hasattr(session, "lahso_taxiway_behind"):
+                session.lahso_taxiway_behind = ""
             session.landing_anticipated = first.written
             decision("landing_clearance", said="anticipated", **log_fields)
             return self._landing_given(session, station, runway, text,
                                        weather)
         session.landing_withheld = True
+        session.landing_anticipated = ""
+        session.land_after_behind = ""
+        clear_lahso = getattr(session, "clear_lahso", None)
+        if callable(clear_lahso):
+            clear_lahso()
+        elif hasattr(session, "lahso_taxiway_behind"):
+            session.lahso_taxiway_behind = ""
         session.phase = Phase.LANDING
         text = p.continue_approach(aircraft, runway_traffic(language))
         decision("landing_clearance", said="continue", **log_fields)
@@ -156,6 +185,7 @@ class TakeoffLandingMixin:
                  occupant=occupants[0].written if occupants else None)
         session.landing_withheld = False
         session.landing_anticipated = ""
+        session.land_after_behind = ""
         session.clear_lahso()
         reason = runway_traffic(language_of(p))
         # The phraseology puts the reason in its own go-around template, in

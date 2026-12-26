@@ -397,9 +397,40 @@ def detect_simulators() -> list[dict]:
 def _long(path: Path) -> str:
     """A path every file call accepts, past MAX_PATH as well."""
     text = str(path)
-    if sys.platform == "win32" and len(text) >= 240 and not text.startswith("\\\\?\\"):
+    if sys.platform == "win32" and not text.startswith("\\\\?\\"):
+        if not os.path.isabs(text):
+            text = os.path.abspath(text)
+        if text.startswith("\\\\"):
+            return "\\\\?\\UNC\\" + text[2:]
         return "\\\\?\\" + text
     return text
+
+
+def _remove_path(path: Path) -> None:
+    long_path = _long(path)
+    if os.path.isdir(long_path) and not os.path.islink(long_path):
+        shutil.rmtree(long_path, ignore_errors=True)
+    else:
+        try:
+            os.unlink(long_path)
+        except OSError:
+            pass
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    tmp = path.parent / f".{path.name}-{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(_long(tmp), "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(_long(tmp), _long(path))
+    except BaseException:
+        try:
+            os.unlink(_long(tmp))
+        except OSError:
+            pass
+        raise
 
 
 def is_running(target: Path) -> bool:
@@ -458,33 +489,83 @@ def install(payload: Payload, target: Path, options: Options,
     except OSError as exc:
         raise InstallError("err.folder", str(exc)) from exc
 
-    old = target / "_internal"
-    stamp = int(time.time())
-    aside = target / f"_internal.old-{stamp}"
-    seq = 1
-    while aside.exists():
-        aside = target / f"_internal.old-{stamp}-{seq}"
-        seq += 1
-    moved = False
-    if old.is_dir():
-        try:
-            os.replace(_long(old), _long(aside))
-            moved = True
-        except OSError as exc:
-            raise InstallError("err.running", str(exc)) from exc
-
     total = payload.size
     done = 0
     target_resolved = target.resolve()
+    for _, rel in payload.members:
+        dest = target.joinpath(*rel.split("/"))
+        if target_resolved not in dest.resolve().parents:
+            raise InstallError("err.payload", f"unsafe payload path: {rel}")
+
+    stamp = int(time.time())
+    backup_root = target / f".upgrade-backup-{stamp}"
+    seq = 1
+    while backup_root.exists():
+        backup_root = target / f".upgrade-backup-{stamp}-{seq}"
+        seq += 1
+    moved_entries: list[tuple[Path, Path]] = []
+    written_entries: list[Path] = []
+    written_set: set[Path] = set()
+    backed_up_data: set[Path] = set()
+
+    def _record_written(path: Path) -> None:
+        if path not in written_set:
+            written_set.add(path)
+            written_entries.append(path)
+
+    def _rollback() -> None:
+        for path in reversed(written_entries):
+            _remove_path(path)
+        restore_failed = False
+        for orig, backup in reversed(moved_entries):
+            if os.path.lexists(_long(orig)):
+                _remove_path(orig)
+            try:
+                os.makedirs(_long(orig.parent), exist_ok=True)
+                os.replace(_long(backup), _long(orig))
+            except OSError:
+                restore_failed = True
+                log.warning("could not put %s back from %s", orig, backup,
+                            exc_info=True)
+        if not restore_failed and os.path.lexists(_long(backup_root)):
+            shutil.rmtree(_long(backup_root), ignore_errors=True)
+
+    top_entries = sorted({
+        rel.split("/", 1)[0]
+        for _, rel in payload.members
+        if rel.split("/", 1)[0] != "data"
+    })
+    for name in top_entries:
+        src = target / name
+        if not os.path.lexists(_long(src)):
+            continue
+        dst = backup_root / name
+        try:
+            os.makedirs(_long(backup_root), exist_ok=True)
+            os.replace(_long(src), _long(dst))
+            moved_entries.append((src, dst))
+        except OSError as exc:
+            _rollback()
+            raise InstallError("err.running", str(exc)) from exc
+
     try:
         for info, rel in payload.members:
             dest = target.joinpath(*rel.split("/"))
-            if target_resolved not in dest.resolve().parents:
-                raise InstallError("err.payload", f"unsafe payload path: {rel}")
             if (rel.startswith("data/navdata/") and dest.name in PILOT_FILES
                     and dest.exists()):
                 done += info.file_size
                 continue
+            top = rel.split("/", 1)[0]
+            if top == "data":
+                if dest not in backed_up_data and os.path.lexists(_long(dest)):
+                    backup_file = backup_root.joinpath(*rel.split("/"))
+                    os.makedirs(_long(backup_file.parent), exist_ok=True)
+                    os.replace(_long(dest), _long(backup_file))
+                    moved_entries.append((dest, backup_file))
+                    backed_up_data.add(dest)
+                _record_written(dest)
+            else:
+                _record_written(target / top)
             os.makedirs(_long(dest.parent), exist_ok=True)
             with payload._zip.open(info) as src, open(_long(dest), "wb") as out:
                 while True:
@@ -495,20 +576,15 @@ def install(payload: Payload, target: Path, options: Options,
                     done += len(chunk)
                     progress(done, total, rel)
             progress(done, total, rel)
-    except Exception as exc:
-        if moved:
-            shutil.rmtree(_long(old), ignore_errors=True)
-            try:
-                os.replace(_long(aside), _long(old))
-            except OSError:
-                log.warning("could not put the old _internal back", exc_info=True)
-        if isinstance(exc, InstallError):
+        write_settings(target, options.check_updates, options.language)
+    except BaseException as exc:
+        _rollback()
+        if isinstance(exc, InstallError) or not isinstance(exc, Exception):
             raise
         raise InstallError("err.copy", str(exc)) from exc
-    if moved:
-        shutil.rmtree(_long(aside), ignore_errors=True)
+    if os.path.lexists(_long(backup_root)):
+        shutil.rmtree(_long(backup_root), ignore_errors=True)
 
-    write_settings(target, options.check_updates, options.language)
     write_uninstaller(target)
     result = {"panel": [], "panel_failed": []}
     if options.toolbar_panel:
@@ -624,15 +700,27 @@ def write_settings(target: Path, check: bool, language: str = "") -> None:
         if not check:
             lines.append("  check_updates: false")
         if lines:
-            config.write_text("ui:\n" + "\n".join(lines) + "\n", encoding="utf-8")
+            _atomic_write_text(config, "ui:\n" + "\n".join(lines) + "\n")
         return
     language = clean_lang
-    from ruamel.yaml import YAML
+    from ruamel.yaml import YAML, YAMLError
     from ruamel.yaml.comments import CommentedMap
 
     yaml = YAML()
-    with open(config, encoding="utf-8") as handle:
-        data = yaml.load(handle) or CommentedMap()
+    try:
+        with open(_long(config), encoding="utf-8") as handle:
+            loaded = yaml.load(handle)
+    except (YAMLError, OSError, UnicodeDecodeError) as exc:
+        log.warning("could not read %s; leaving it untouched: %s", config, exc)
+        return
+    if loaded is None:
+        data = CommentedMap()
+    elif isinstance(loaded, dict):
+        data = loaded
+    else:
+        log.warning("%s root is %s, not a mapping; leaving it untouched",
+                    config, type(loaded).__name__)
+        return
     ui = data.get("ui")
     if not isinstance(ui, dict):
         ui = CommentedMap()
@@ -647,8 +735,19 @@ def write_settings(target: Path, check: bool, language: str = "") -> None:
     if not changed:
         return
     ui.update(changed)
-    with open(config, "w", encoding="utf-8") as handle:
-        yaml.dump(data, handle)
+    tmp = target / f".config-{uuid.uuid4().hex[:8]}.tmp"
+    try:
+        with open(_long(tmp), "w", encoding="utf-8") as handle:
+            yaml.dump(data, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(_long(tmp), _long(config))
+    except (YAMLError, OSError) as exc:
+        try:
+            os.unlink(_long(tmp))
+        except OSError:
+            pass
+        log.warning("could not update %s; leaving it untouched: %s", config, exc)
 
 
 # --------------------------------------------------------------------------

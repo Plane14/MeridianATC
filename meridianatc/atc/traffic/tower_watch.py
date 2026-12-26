@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ._shared import (
     BASE_LOOKAHEAD_NM,
     CIRCUIT_BASE_NM,
@@ -614,11 +616,17 @@ class TowerWatchMixin:
         # On base or late downwind they are at the distance they still have
         # to fly, which is what makes the AI behind them extend rather than
         # turn in front of them (atc.circuit).
-        to_run = self._user_on_final()
-        if to_run is None:
-            to_run = self._user_in_circuit()
+        user_final = self._user_final_for()
+        if user_final is not None:
+            user_runway, to_run = user_final
+        else:
+            user_circuit = self._user_circuit_for()
+            if user_circuit is not None:
+                user_runway, to_run = user_circuit
+            else:
+                user_runway, to_run = "", None
         if to_run is not None:
-            user = self._user_flight(to_run)
+            user = self._user_flight(to_run, runway=user_runway)
             if user is not None and (not runway or self._conflicts(
                     runway, user, self.field.arrival_runway)):
                 found.append(user)
@@ -752,9 +760,9 @@ class TowerWatchMixin:
             if (other.arriving and other.phase in ("final", "base")
                     and other.distance_nm <= miles):
                 return other
-        to_run = self._user_on_final()
-        if to_run is not None and to_run <= miles:
-            stand = self._user_flight()
+        user_final = self._user_final_for()
+        if user_final is not None and user_final[1] <= miles:
+            stand = self._user_flight(user_final[1], runway=user_final[0])
             if not runway or self._conflicts(
                     runway, stand, self.field.arrival_runway):
                 return stand
@@ -764,9 +772,9 @@ class TowerWatchMixin:
     # the next to land: base, or late on the downwind.
     USER_IN_CIRCUIT_NM = 4.0
 
-    def _user_in_circuit(self) -> float | None:
-        """What the person flying still has to fly to the threshold, when
-        they are on base or late downwind; None anywhere else."""
+    def _user_circuit_for(self) -> tuple[str, float] | None:
+        """``(runway, to_go_nm)`` when the person flying is on base or late
+        downwind for an active runway; None anywhere else."""
         user = self.user
         if user is None or user.on_ground or not user.has_position:
             return None
@@ -792,8 +800,14 @@ class TowerWatchMixin:
                 continue
             if here.to_go_nm > self.USER_IN_CIRCUIT_NM:
                 continue
-            return here.to_go_nm
+            return runway, here.to_go_nm
         return None
+
+    def _user_in_circuit(self) -> float | None:
+        """What the person flying still has to fly to the threshold, when
+        they are on base or late downwind; None anywhere else."""
+        found = self._user_circuit_for()
+        return found[1] if found is not None else None
 
     def _user_ahead_of(self, flight: Flight) -> str:
         """The person flying, said as traffic, when they are ahead of this
@@ -801,14 +815,20 @@ class TowerWatchMixin:
         following the Cessna" an AI pilot announces. "" otherwise."""
         if self.field.stations.get("TWR") is not None or self.user is None:
             return ""
-        to_run = self._user_on_final()
-        if to_run is None:
-            to_run = self._user_in_circuit()
-        if to_run is None or to_run >= flight.distance_nm:
+        user_final = self._user_final_for()
+        user_pos = (user_final if user_final is not None
+                    else self._user_circuit_for())
+        if user_pos is None or user_pos[1] >= flight.distance_nm:
+            return ""
+        user_runway = user_pos[0]
+        if user_runway and flight.runway and not self._conflicts(
+                flight.runway, SimpleNamespace(runway=user_runway),
+                self.field.arrival_runway):
             return ""
         return article(make_of(self.user.type_code), flight.language)
 
-    def _user_flight(self, distance_nm: float | None = None) -> Flight | None:
+    def _user_flight(self, distance_nm: float | None = None,
+                     runway: str = "") -> Flight | None:
         """The person flying, in the shape the rest of this module reads."""
         user = self.user
         if user is None:
@@ -819,17 +839,24 @@ class TowerWatchMixin:
         aircraft = Aircraft(forms["en"], user.type_code,
                             wake_suffix(user.type_code), callsigns=forms,
                             wake_every=(dialect == "faa"))
-        final = self._final_for(user)
+        user_final = (self._user_final_for()
+                      if (distance_nm is None or not runway) else None)
+        final = (self._final_for(user)
+                 if (not runway and user_final is None) else None)
+        chosen_runway = (runway
+                         or (user_final[0] if user_final is not None else "")
+                         or (final[1] if final else self.field.arrival_runway))
+        chosen_distance = (distance_nm if distance_nm is not None
+                           else (user_final[1] if user_final is not None else 0.0))
         stand_in = Flight(
             written=user.callsign, type_code=user.type_code,
             aircraft=aircraft, language="en", operator=None,
             arriving=True,
-            runway=(final[1] if final else self.field.arrival_runway),
+            runway=chosen_runway,
             phase="final", latitude=user.latitude, longitude=user.longitude,
             altitude_ft=user.altitude_ft, heading=user.heading,
             ground_speed_kt=float(getattr(user, "ground_speed_kt", 0.0) or 0.0),
-            distance_nm=(distance_nm if distance_nm is not None
-                         else self._user_on_final() or 0.0),
+            distance_nm=chosen_distance,
         )
         stand_in.user_stand_in = True
         return stand_in

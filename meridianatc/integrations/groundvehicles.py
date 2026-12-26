@@ -40,6 +40,7 @@ from pathlib import Path
 from ..atc import baggage as bags
 from ..atc import handling, paths
 from ..atc import passengers as people
+from ..sim import serial
 from .aitraffic import (
     SIMCONNECT_DATA_SET_FLAG_DEFAULT,
     SIMCONNECT_DATATYPE_FLOAT64,
@@ -769,32 +770,50 @@ class SimVehicles:
         refusal = _exception_message_id()
 
         def heard(data):
-            if data.contents.dwID == _RECV_SIMOBJECT_DATA:
+            if not data:
+                return False
+            msg_size = int(data.contents.dwSize)
+            if msg_size < ctypes.sizeof(_Received):
+                return False
+            msg_id = data.contents.dwID
+            if msg_id == _RECV_SIMOBJECT_DATA:
+                obj_header = ctypes.sizeof(_ObjectData)
+                if msg_size < obj_header:
+                    return False
                 head = ctypes.cast(data, ctypes.POINTER(_ObjectData)).contents
                 if head.dwRequestID in self._pose_reads:
                     count = len(POSE_VARS[self._pose_reads[head.dwRequestID][1]])
-                    raw = ctypes.string_at(ctypes.addressof(head),
-                                           ctypes.sizeof(_ObjectData) + 8 * count)
+                    needed = obj_header + 8 * count
+                    if msg_size < needed:
+                        return False
+                    raw = ctypes.string_at(ctypes.addressof(head), needed)
                     values = [ctypes.c_double.from_buffer_copy(
-                        raw, ctypes.sizeof(_ObjectData) + 8 * i).value
+                        raw, obj_header + 8 * i).value
                         for i in range(count)]
                     self.on_pose_read(head.dwRequestID, values)
                     return True
                 if head.dwRequestID in self._probes:
-                    raw = ctypes.string_at(ctypes.addressof(head),
-                                           ctypes.sizeof(_ObjectData) + 32)
+                    needed = obj_header + 32
+                    if msg_size < needed:
+                        return False
+                    raw = ctypes.string_at(ctypes.addressof(head), needed)
                     values = [ctypes.c_double.from_buffer_copy(
-                        raw, ctypes.sizeof(_ObjectData) + 8 * i).value
+                        raw, obj_header + 8 * i).value
                         for i in range(4)]
                     self.on_probe(head.dwRequestID, *values)
                     return True
                 if not self.motion.ours(head.dwRequestID):
                     return False
-                raw = ctypes.string_at(ctypes.addressof(head), ctypes.sizeof(_ObjectData) + 24)
+                needed = obj_header + 24
+                if msg_size < needed:
+                    return False
+                raw = ctypes.string_at(ctypes.addressof(head), needed)
                 lat, lon, heading = (ctypes.c_double.from_buffer_copy(
-                    raw, ctypes.sizeof(_ObjectData) + 8 * i).value for i in range(3))
+                    raw, obj_header + 8 * i).value for i in range(3))
                 return self.motion.on_position(head.dwRequestID, lat, lon, heading)
-            if data.contents.dwID == refusal:
+            if msg_id == refusal:
+                if msg_size < ctypes.sizeof(_Exception):
+                    return False
                 failure = ctypes.cast(
                     data, ctypes.POINTER(_Exception)).contents
                 posed = self._pose_packets.pop(failure.dwSendID, None)
@@ -807,7 +826,9 @@ class SimVehicles:
                     return False
                 self.on_refused(request, failure.dwException)
                 return True
-            if data.contents.dwID != wanted:
+            if msg_id != wanted:
+                return False
+            if msg_size < ctypes.sizeof(_AssignedObjectId):
                 return False
             reply = ctypes.cast(
                 data, ctypes.POINTER(_AssignedObjectId)).contents
@@ -1103,10 +1124,12 @@ class SimVehicles:
         self._pending[request] = vehicle_id
         self._asked_when[request] = now
         self._asked_title[request] = title
-        result = self._dll.AICreateSimulatedObject(
-            self._handle, title.encode("ascii", "ignore"), start, request)
-        # At once: the frame writes on the other thread send packets too.
-        packet = self._last_packet() if result == 0 else None
+        with serial.LOCK:
+            result = self._dll.AICreateSimulatedObject(
+                self._handle, title.encode("ascii", "ignore"), start, request)
+            # Hold serial.LOCK across send and GetLastSentPacketID so frame
+            # writes on the message thread cannot hijack the packet id.
+            packet = self._last_packet() if result == 0 else None
         if result != 0:
             said("vehicles: the simulator refused %s as %r (result %s)",
                  vehicle_id, title, result)
@@ -1298,10 +1321,14 @@ class SimVehicles:
         packed = (ctypes.c_double * len(variables))(
             *[float(values.get(name.decode(), 0.0)) for name, _ in variables])
         try:
-            result = self._dll.SetDataOnSimObject(
-                self._handle, _DEF_POSE[kind], self._objects[vehicle_id],
-                SIMCONNECT_DATA_SET_FLAG_DEFAULT, 0, ctypes.sizeof(packed),
-                ctypes.byref(packed))
+            with serial.LOCK:
+                result = self._dll.SetDataOnSimObject(
+                    self._handle, _DEF_POSE[kind], self._objects[vehicle_id],
+                    SIMCONNECT_DATA_SET_FLAG_DEFAULT, 0, ctypes.sizeof(packed),
+                    ctypes.byref(packed))
+                # Hold serial.LOCK across send and GetLastSentPacketID so frame
+                # writes on the message thread cannot hijack the packet id.
+                packet = self._last_packet() if result == 0 else None
         except Exception:
             log.info("the simulator will not pose vehicles", exc_info=True)
             self._pose_ready = False
@@ -1312,7 +1339,6 @@ class SimVehicles:
             log.info("vehicles: the simulator refused the pose of %s (%s): %s",
                      vehicle_id, result, asked)
             return
-        packet = self._last_packet()
         if packet is not None:
             self._pose_packets[packet] = vehicle_id
         log.info("vehicles: %s posed as %r: %s", vehicle_id,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from .base import AircraftAdapter
 
 # The collective's wire contract is source-specific:
@@ -19,14 +21,20 @@ COLLECTIVE_MAX = 16384
 
 def collective_unipolar_value(position_pct: float) -> int:
     """Validated MSFS unipolar collective payload, 0..16384."""
-    pct = max(0.0, min(100.0, float(position_pct)))
+    val = float(position_pct)
+    if not math.isfinite(val):
+        raise ValueError(f"collective position must be finite, got {position_pct!r}")
+    pct = max(0.0, min(100.0, val))
     return max(0, min(COLLECTIVE_MAX,
                       int(round(pct / 100.0 * COLLECTIVE_MAX))))
 
 
 def collective_signed_value(position_pct: float) -> int:
     """Validated X-Plane signed collective axis payload, -16383..16383."""
-    pct = max(0.0, min(100.0, float(position_pct)))
+    val = float(position_pct)
+    if not math.isfinite(val):
+        raise ValueError(f"collective position must be finite, got {position_pct!r}")
+    pct = max(0.0, min(100.0, val))
     return max(-16383, min(16383,
                            int(round((pct / 100.0) * 32766.0 - 16383.0))))
 
@@ -35,16 +43,15 @@ def source_is_xplane(holder, state=None) -> bool:
     """Whether ``holder`` (a director, source or owner) is on X-Plane."""
     sim = getattr(holder, "sim", holder)
     if sim is not None:
+        sim_source = str(getattr(sim, "source", "") or "").lower()
+        if sim_source == "xplane":
+            return True
+        if sim_source in ("simconnect", "msfs"):
+            return False
         kind = str(getattr(sim, "kind", type(sim))).lower()
         if "xplane" in kind or "x-plane" in kind:
             return True
         if "simconnect" in kind or "msfs" in kind:
-            return False
-        source = str(getattr(state if state is not None else holder,
-                             "source", "") or "").lower()
-        if source == "xplane":
-            return True
-        if source in ("simconnect", "msfs"):
             return False
     source = str(getattr(state if state is not None else holder,
                          "source", "") or "").lower()
@@ -58,9 +65,15 @@ def send_collective(send, position_pct: float, *, xplane: bool = False) -> bool:
     an event the source does not map must fall through to the named unipolar
     events rather than being treated as delivered.
     """
-    raw = collective_unipolar_value(position_pct)
+    try:
+        val = float(position_pct)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(val):
+        return False
+    raw = collective_unipolar_value(val)
     if xplane:
-        if send(COLLECTIVE_AXIS, collective_signed_value(position_pct)):
+        if send(COLLECTIVE_AXIS, collective_signed_value(val)):
             return True
     else:
         if send(COLLECTIVE_AXIS, raw):
@@ -81,7 +94,13 @@ class RotorcraftAdapter(AircraftAdapter):
             xplane=source_is_xplane(self.director))
 
     def thrust_vector(self, ratio: float) -> bool | None:
-        ratio = max(0.0, min(1.0, float(ratio)))
+        try:
+            val = float(ratio)
+        except (TypeError, ValueError):
+            return False
+        if not math.isfinite(val):
+            return False
+        ratio = max(0.0, min(1.0, val))
         if self._write("THRUST VECTOR RATIO", ratio):
             return True
         if self._send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0))):

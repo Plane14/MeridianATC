@@ -35,6 +35,7 @@ hit.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import itertools
 import logging
@@ -276,8 +277,9 @@ class Synthesizer:
             self.registry.invalidate()
             self._cache.clear()
             self._cache_order.clear()
-        self.backends.invalidate()
-        for backend in self.backends.backends:
+            backends = self.backends
+        backends.invalidate()
+        for backend in backends.backends:
             forget = getattr(backend, "forget", None)
             if forget is not None:
                 forget()
@@ -303,8 +305,10 @@ class Synthesizer:
 
         hq = (engine or "auto").strip().lower() == "chatterbox" \
             or (bool(gpu) and gpu_available())
-        registry = VoiceRegistry(self.registry.root, seed=self.registry.seed,
-                                 engine=engine, hq=hq, hq_model=hq_model)
+        with self._lock:
+            root, seed = self.registry.root, self.registry.seed
+        registry = VoiceRegistry(root, seed=seed, engine=engine, hq=hq,
+                                 hq_model=hq_model)
         backends = default_registry(
             registry, prefer=registry.engine, allow_gpu=bool(gpu),
             hq_model=hq_model, hq_takes=hq_takes,
@@ -320,25 +324,27 @@ class Synthesizer:
     def _assign(self, facility: str, position: str, ident: str,
                 language: str, gender: str, voice_key: str,
                 accent: str = "", avoid: tuple[str, ...] = ()) -> VoiceAssignment:
-        try:
-            assignment = self.registry.assign(facility, position, ident,
-                                              language, gender=gender,
-                                              accent=accent, avoid=avoid)
-        except VoicesMissing:
-            # Nothing was on disk the last time the folder was read. That may
-            # simply be out of date -- the download runs while the engine is
-            # up -- so look once more before telling the pilot there are no
-            # voices. It costs one directory listing, and only on the path
-            # that was about to fail anyway.
-            self.registry.invalidate()
-            assignment = self.registry.assign(facility, position, ident,
-                                              language, gender=gender,
-                                              accent=accent, avoid=avoid)
-        if voice_key:
-            pinned = self.registry.pin(assignment, voice_key)
-            if pinned is not None:
-                assignment = pinned
-        return assignment
+        with self._lock:
+            registry = self.registry
+            try:
+                assignment = registry.assign(facility, position, ident,
+                                             language, gender=gender,
+                                             accent=accent, avoid=avoid)
+            except VoicesMissing:
+                # Nothing was on disk the last time the folder was read. That may
+                # simply be out of date -- the download runs while the engine is
+                # up -- so look once more before telling the pilot there are no
+                # voices. It costs one directory listing, and only on the path
+                # that was about to fail anyway.
+                registry.invalidate()
+                assignment = registry.assign(facility, position, ident,
+                                             language, gender=gender,
+                                             accent=accent, avoid=avoid)
+            if voice_key:
+                pinned = registry.pin(assignment, voice_key)
+                if pinned is not None:
+                    assignment = pinned
+            return assignment
 
     def cast(self, facility: str, position: str, ident: str = "", *,
              language: str = "en", gender: str = "", voice_key: str = "",
@@ -362,12 +368,15 @@ class Synthesizer:
         registry says which object that is, so a new engine is a registration
         rather than another branch here.
         """
-        for backend in self.backends.backends:
+        with self._lock:
+            backends = self.backends
+            listed = list(backends.backends)
+        for backend in listed:
             if backend.capabilities.name == spec.engine:
                 return backend
         # Not in the registry: fall to whatever can speak the language at all,
         # which is the mandatory CPU fallback rather than silence.
-        return self.backends.for_language(spec.language)
+        return backends.for_language(spec.language)
 
     def speaks(self, language: str) -> bool:
         """Whether any usable engine here can read this language at all.
@@ -376,8 +385,10 @@ class Synthesizer:
         Finnish announcement nothing can read is left out and said so, rather
         than reaching the cast and coming back as a second English one.
         """
+        with self._lock:
+            backends = self.backends
         try:
-            self.backends.for_language(language)
+            backends.for_language(language)
         except TTSUnavailable:
             return False
         return True
@@ -403,14 +414,18 @@ class Synthesizer:
 
         backend.verify = verify
 
-    def _backend_named(self, name: str):
-        """One registered engine by name, or None if this build has no such
-        thing. Used by the mid-session fallback, which has to name the engine
-        that threw rather than the engine it used to be."""
+    def _backend_named_unlocked(self, name: str):
         for backend in self.backends.backends:
             if backend.capabilities.name == name:
                 return backend
         return None
+
+    def _backend_named(self, name: str):
+        """One registered engine by name, or None if this build has no such
+        thing. Used by the mid-session fallback, which has to name the engine
+        that threw rather than the engine it used to be."""
+        with self._lock:
+            return self._backend_named_unlocked(name)
 
     def _backend(self):
         """The Kokoro engine, for the diagnostics that reach past the casting."""
@@ -439,17 +454,20 @@ class Synthesizer:
     def _load(self, key: str):
         """Load and keep a Piper model. Kept as the name the tests and the
         diagnostics already use; the work is the Piper backend's."""
-        for backend in self.backends.backends:
+        with self._lock:
+            listed = list(self.backends.backends)
+        for backend in listed:
             if backend.capabilities.name == "piper":
                 return backend.load(key)
         raise FileNotFoundError(f"Voice model {key} not found: no Piper engine")
 
     def _effect(self, sample_rate: int) -> RadioEffect:
-        effect = self._effects.get(sample_rate)
-        if effect is None:
-            effect = RadioEffect(sample_rate)
-            self._effects[sample_rate] = effect
-        return effect
+        with self._lock:
+            effect = self._effects.get(sample_rate)
+            if effect is None:
+                effect = RadioEffect(sample_rate)
+                self._effects[sample_rate] = effect
+            return effect
 
     def _operator(self, shaped: bool) -> imperfections.Imperfections:
         """Who is speaking, as far as the imperfections layer is concerned.
@@ -510,11 +528,13 @@ class Synthesizer:
         if profile is None:
             profile = PROFILE_ATIS if position == "ATIS" else PROFILE_CLEAN
 
+        lock = getattr(self, "_lock", None) or contextlib.nullcontext()
         cache_key = self._cache_key(
             text, assignment, round(float(signal_quality), 2), radio,
             _profile_key(profile)
         )
-        hit = self._cache.get(cache_key)
+        with lock:
+            hit = self._cache.get(cache_key)
         if hit is not None:
             return hit
 
@@ -530,7 +550,9 @@ class Synthesizer:
                                                shaped)
         except Exception:
             failed = assignment.spec.engine
-            if failed == "piper" or self._fell_back:
+            with lock:
+                already_fell_back = self._fell_back
+            if failed == "piper" or already_fell_back:
                 raise
             # The cloning tier failing is a different case from a CPU engine
             # failing: everything beneath it still works, so the session
@@ -539,14 +561,16 @@ class Synthesizer:
             if failed == "chatterbox":
                 log.exception("chatterbox failed; falling back to the CPU "
                               "voices for this session")
-                broken = self._backend_named(failed)
-                if broken is not None:
-                    self.backends.mark_broken(broken)
-                self.registry = VoiceRegistry(self.registry.root,
-                                              seed=self.registry.seed,
-                                              engine="auto")
-                self._cache.clear()
-                self._cache_order.clear()
+                with lock:
+                    if not self._fell_back:
+                        broken = self._backend_named_unlocked(failed)
+                        if broken is not None:
+                            self.backends.mark_broken(broken)
+                        self.registry = VoiceRegistry(self.registry.root,
+                                                      seed=self.registry.seed,
+                                                      engine="auto")
+                        self._cache.clear()
+                        self._cache_order.clear()
                 assignment = self._assign(facility, position, ident, language,
                                           gender, voice_key, accent, avoid)
                 cache_key = self._cache_key(
@@ -560,12 +584,13 @@ class Synthesizer:
                 except Exception:
                     log.exception("CPU voices failed after chatterbox; falling "
                                   "back to Piper for this session")
-                    self._fell_back = True
-                    self.registry = VoiceRegistry(self.registry.root,
-                                                  seed=self.registry.seed,
-                                                  engine="piper")
-                    self._cache.clear()
-                    self._cache_order.clear()
+                    with lock:
+                        self._fell_back = True
+                        self.registry = VoiceRegistry(self.registry.root,
+                                                      seed=self.registry.seed,
+                                                      engine="piper")
+                        self._cache.clear()
+                        self._cache_order.clear()
                     assignment = self._assign(facility, position, ident,
                                               language, gender, voice_key,
                                               accent, avoid)
@@ -593,20 +618,21 @@ class Synthesizer:
             # a frequency that goes quiet.
             log.exception("%s failed; falling back to Piper for this session",
                           failed)
-            self._fell_back = True
             # Two things have to be told, because they are two registries: the
             # casting must stop choosing that engine's voices, and the backend
             # registry must stop offering the engine that just threw. Telling
             # only the first would re-cast onto Piper and then hand the words
             # back to the broken engine for any voice still shaped for it.
-            broken = self._backend_named(failed)
-            if broken is not None:
-                self.backends.mark_broken(broken)
-            self.registry = VoiceRegistry(self.registry.root,
-                                          seed=self.registry.seed,
-                                          engine="piper")
-            self._cache.clear()
-            self._cache_order.clear()
+            with lock:
+                self._fell_back = True
+                broken = self._backend_named_unlocked(failed)
+                if broken is not None:
+                    self.backends.mark_broken(broken)
+                self.registry = VoiceRegistry(self.registry.root,
+                                              seed=self.registry.seed,
+                                              engine="piper")
+                self._cache.clear()
+                self._cache_order.clear()
             assignment = self._assign(facility, position, ident, language,
                                       gender, voice_key, accent, avoid)
             cache_key = self._cache_key(
@@ -779,15 +805,17 @@ class Synthesizer:
         gigabyte to save a second on each first use, which is why
         ``voice.preload`` defaults to off.
         """
-        wanted = [spec for spec in self.registry.available()
-                  if not keys or spec.key in keys]
+        with self._lock:
+            wanted = [spec for spec in self.registry.available()
+                      if not keys or spec.key in keys]
+            listed_backends = list(self.backends.backends)
         # One warm per engine, not per voice: these hold every voice they own
         # in one model, and asking twice would load it twice.
         shared = {spec.engine for spec in wanted} - {"piper"}
         # The cloning model is several seconds and a couple of gigabytes, and
         # it is only in the cast when the pilot asked for it -- so it is
         # warmed when it is there, like the others, and never otherwise.
-        for backend in self.backends.backends:
+        for backend in listed_backends:
             name = backend.capabilities.name
             if name not in shared:
                 continue

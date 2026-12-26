@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -131,7 +132,8 @@ def _number(value, default=None):
     if isinstance(value, bool):
         return default
     if isinstance(value, (int, float)):
-        return float(value)
+        number = float(value)
+        return number if math.isfinite(number) else default
     return default
 
 
@@ -233,9 +235,17 @@ def http_get(url: str, timeout_s: float = TIMEOUT_S):
     """GET ``url`` as JSON, or SourceError with the status."""
     import requests
 
+    # Disable redirects and environment proxies/.netrc while calling
+    # requests.get directly so existing requests.get monkeypatches stay valid.
     try:
-        r = requests.get(url, timeout=timeout_s, headers={
-            "User-Agent": USER_AGENT, "Accept": "application/json"})
+        r = requests.get(
+            url,
+            timeout=timeout_s,
+            allow_redirects=False,
+            proxies={"http": None, "https": None, "all": None},
+            auth=(),
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+        )
     except requests.RequestException as exc:
         raise SourceError(str(exc)) from exc
     if r.status_code != 200:
@@ -258,7 +268,15 @@ class Source:
     dropped: bool = False
 
     def address(self, lat: float, lon: float, nm: float) -> str:
-        return self.url.format(lat=lat, lon=lon, nm=nm)
+        return (
+            self.url
+            .replace("{lat:.4f}", f"{lat:.4f}")
+            .replace("{lon:.4f}", f"{lon:.4f}")
+            .replace("{nm:.0f}", f"{nm:.0f}")
+            .replace("{lat}", str(lat))
+            .replace("{lon}", str(lon))
+            .replace("{nm}", str(nm))
+        )
 
 
 @dataclass(frozen=True)
@@ -412,7 +430,11 @@ def sources_for(own_url: str = "") -> tuple:
     shape)."""
     sources = PUBLIC_SOURCES
     if own_url:
-        sources = sources + (("own", own_url),)
+        from ..config import validate_own_url
+
+        cleaned = validate_own_url(own_url)
+        if cleaned:
+            sources = sources + (("own", cleaned),)
     return sources
 
 

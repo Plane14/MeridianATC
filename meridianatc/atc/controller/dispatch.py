@@ -335,10 +335,16 @@ class DispatchMixin:
                 session.establish(station)
                 return Reply(p.roger(session.aircraft), station)
         # Special VFR is the zone's: whoever releases or joins a VFR flight
-        # there gives it.
+        # there gives it -- never an information service (AFIS/FIS/FSS).
         if (parsed.intent is Intent.REQUEST_SPECIAL_VFR
+                and self.issues_clearances(station)
                 and (station.position in ("DEL", "GND", "TWR")
                      or _airborne(state))):
+            if station.position in ("DEL", "GND") and _airborne(state):
+                sent = self._send_on(session, station, p, "TWR", "APP")
+                if sent is not None:
+                    session.establish(station)
+                    return sent
             # On a radar position the request can only come from the
             # air, and the airborne half of _special_vfr is the join
             # into the zone -- a ground position answers the out half.

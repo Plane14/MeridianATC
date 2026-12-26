@@ -95,6 +95,7 @@ def test_simconnect_async_heading_refusal_keeps_the_owned_push_alive():
     from meridianatc.sim.source import _ExcHeader
 
     hdr = _ExcHeader()
+    hdr.dwSize = ctypes.sizeof(hdr)
     hdr.dwID = 1
     hdr.dwException = 3
     hdr.UNKNOWN_SENDID = 99

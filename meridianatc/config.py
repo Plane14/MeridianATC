@@ -18,6 +18,7 @@ file keeps their comments, their order and their own keys.
 from __future__ import annotations
 
 import io
+import ipaddress
 import math
 import os
 import re
@@ -26,6 +27,7 @@ import threading
 from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 from ruamel.yaml import YAML as RoundTripYAML
@@ -1722,7 +1724,8 @@ class ControllerRealismConfig:
 describe(
     ControllerRealismConfig,
     **{name: Setting("immersion", "controller") for name in (
-        "special_vfr", "runway_change", "delays", "conditional_clearances",
+        "special_vfr", "runway_change", "delays", "cpdlc",
+        "conditional_clearances",
         "reporting_points", "congestion", "readback_items", "atis_briefing",
         "ifr_departure", "climb_steps", "sid_watch", "ifr_descent",
         "plan_steps", "shortcuts", "off_route_watch", "deviations",
@@ -2067,6 +2070,9 @@ describe(
     autonomous_ap_mode=Setting(choices=("managed", "direct"),
                                choice_keys=("set.ap_mode_managed", "set.ap_mode_direct"),
                                label="set.autonomous_ap_mode", **_AUTONOMOUS),
+    autonomous_pid=Setting(advanced=True, **_AUTONOMOUS),
+    autonomous_adaptive=Setting(advanced=True, **_AUTONOMOUS),
+    autonomous_envelope_protection=Setting(advanced=True, **_AUTONOMOUS),
     autonomous_chain_delay_s=Setting(min=30, max=3600, step=30, unit="s",
                                      label="set.autonomous_chain_delay",
                                      **_AUTONOMOUS),
@@ -2478,6 +2484,44 @@ def _plain(number: float):
     return int(number) if float(number).is_integer() else number
 
 
+def validate_own_url(value: str) -> str:
+    """Allow empty string or a loopback/private http(s) receiver URL without credentials."""
+    text = (value or "").strip()
+    if not text:
+        return ""
+    try:
+        parts = urlsplit(text)
+        _ = parts.port
+    except ValueError:
+        raise SettingRefused(
+            "cfg.err.own_url",
+            "Own receiver URL must be a valid http(s) loopback or private address.") from None
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise SettingRefused(
+            "cfg.err.own_url",
+            "Own receiver URL must be a valid http(s) loopback or private address.")
+    if parts.username is not None or parts.password is not None:
+        raise SettingRefused(
+            "cfg.err.own_url",
+            "Own receiver URL must not include credentials.")
+    host = parts.hostname.strip().lower()
+    if host == "localhost":
+        return text
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        raise SettingRefused(
+            "cfg.err.own_url",
+            "Own receiver URL must point to a loopback or private address.") from None
+    address = getattr(address, "ipv4_mapped", None) or address
+    if (not (address.is_loopback or address.is_private)
+            or address.is_link_local or address.is_unspecified):
+        raise SettingRefused(
+            "cfg.err.own_url",
+            "Own receiver URL must point to a loopback or private address.")
+    return text
+
+
 def check(path: str, value: Any) -> Any:
     """``value`` as the setting at ``path`` stores it, or SettingRefused.
 
@@ -2492,6 +2536,8 @@ def check(path: str, value: Any) -> Any:
                              "There is no setting called {path}.", path=path)
     default = DEFAULTS[path]
     value = _coerce(setting, value, default)
+    if path == "traffic.live.own_url":
+        value = validate_own_url(value)
     if setting.readonly and value != default:
         raise SettingRefused(
             "cfg.err.readonly",
@@ -2615,6 +2661,8 @@ def _validate_loaded(config: Config) -> None:
                 if setting.kind not in ("map", "toggle", "number") and isinstance(value, (list, dict)):
                     raise ValueError("This must be a single value, not a list or table.")
                 checked = _coerce(setting, value, default)
+                if path == "traffic.live.own_url":
+                    checked = validate_own_url(checked)
         except (ValueError, TypeError, OverflowError) as exc:
             raise ValueError(f"Invalid configuration setting {path}: {exc}") from exc
         set_path(config, path, checked)

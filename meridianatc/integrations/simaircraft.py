@@ -333,7 +333,16 @@ class SimAircraft:
         wanted = _bytype_message_id()
 
         def heard(data):
+            if not data:
+                return None
+            msg_size = int(data.contents.dwSize)
+            if msg_size < ctypes.sizeof(_Header):
+                return None
             if data.contents.dwID != wanted:
+                return None
+            if msg_size < ctypes.sizeof(_ByTypeMessage):
+                log.debug("ignoring short aircraft reply (%d < %d)",
+                          msg_size, ctypes.sizeof(_ByTypeMessage))
                 return None
             try:
                 reply = ctypes.cast(

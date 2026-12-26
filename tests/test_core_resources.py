@@ -261,7 +261,9 @@ def test_resolve_secret_handles_env_collection_store_injection_and_config(monkey
         store=Store()) == "from-env"
     monkeypatch.delenv("CUSTOM_AI_API_KEY", raising=False)
     assert resolve_secret(
-        settings, "ai.api_key.openai", env=(), store=Store()) == "from-config"
+        settings, "ai.api_key.openai", env=(), store=Store()) == ""
+    assert resolve_secret(
+        settings, "ai.api_key", env=(), store=Store()) == "from-config"
     assert resolve_secret(
         settings, "ai.api_key.openai", env=("OPENAI_API_KEY",),
         store=Store("from-store")) == "from-store"

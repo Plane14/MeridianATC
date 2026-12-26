@@ -665,6 +665,7 @@ class PhasesAirMixin:
                             break
             d.parking_brake(False)
             from .. import tailwheel as _tw
+            offset_tol = min(4.0, self._runway_half_m() * 0.25)
             if not _tw.is_castoring(state) and not on_path:
                 # Free capture belongs to the dedicated controller at any
                 # offset: two fixed references -- the runway heading and
@@ -691,10 +692,11 @@ class PhasesAirMixin:
                 # times a gain, saturated, the localizer law.
                 self._lineup_steer(
                     state, max(-60.0, min(60.0, -err["offset_m"] * 1.5)),
-                    geom_ready=abs(err["offset_m"])
-                               < min(4.0, self._runway_half_m() * 0.25)
+                    geom_ready=abs(err["offset_m"]) < offset_tol
                                and err["along_m"] > -40.0
-                               and hdg_err < 4.0)
+                               and hdg_err < 4.0,
+                    offset_m=err["offset_m"],
+                    offset_tol_m=offset_tol)
             else:
                 self._steer(state, steer_hdg, lineup_kt,
                             brake_turn=turn_need > 45.0)
@@ -733,7 +735,7 @@ class PhasesAirMixin:
             # from, crown or crosswind, a positive feedback the eight
             # metres the old gate allowed were more than enough seed
             # for. A pilot lines up on the paint, not inside it.
-            within = abs(err["offset_m"]) < min(4.0, self._runway_half_m() * 0.25) \
+            within = abs(err["offset_m"]) < offset_tol \
                     and err["along_m"] > -40.0 and hdg_err < 4.0 \
                     and swing < 2.0
             if within:
@@ -1772,8 +1774,10 @@ class PhasesAirMixin:
             # after an engine failure or runway-distance abort.
             reason = str(getattr(self.state, "abort_reason", "") or "").lower()
             fatal_abort = any(tok in reason for tok in (
-                "engine", "fire", "distance", "runway", "accel", "failure"))
+                "engine", "fire", "distance", "runway", "accel", "failure",
+                "brake"))
             if (not fatal_abort
+                    and not getattr(state, "parking_brake", False)
                     and (state.ground_speed_kt or 0.0) <= 1.0
                     and self._sub_age() > 10.0):
                 self.state.rejected = False
@@ -2245,8 +2249,9 @@ class PhasesAirMixin:
                     # comes round.
                     self.director.heading(route_hdg)
                     self.state.ap_hdg_mode = True
-            self._manage_throttle(state, self._speed_target(state))
-            self.director.speed(self._speed_target(state))
+                safe_kt = self._safe_speed(state, self._speed_target(state))
+                self._manage_throttle(state, safe_kt)
+                self.director.speed(safe_kt)
 
         if self.session.phase == Phase.DESCENT:
             self._transition(AutonomousPhase.DESCENT)
@@ -2472,7 +2477,7 @@ class PhasesAirMixin:
                 # to it, exactly as the continuous descent is meant to.
                 vs = (self.performance.climb_fpm
                       if alt < target - 250.0 else 0.0)
-            elif required > target:
+            elif cda and required > target:
                 # On the path: the rate that follows it down -- the
                 # groundspeed's own three-degree figure, the way the
                 # VNAV number is made -- trimmed for the error the way
@@ -2786,20 +2791,30 @@ class PhasesAirMixin:
             # never opens, and the aeroplane floats the length of the
             # runway at approach power with the autopilot still flying.
             terrain_agl = state.altitude_agl_ft or 0.0
-            runway_elev = 0.0
+            runway_elev = None
             try:
                 from ..final import threshold_elevation_ft
                 airport = self.session.destination or self.session.departure
                 runway = self.session.arrival_runway or ""
                 if airport is not None and runway:
-                    runway_elev = float(threshold_elevation_ft(
-                        self.navdb, getattr(airport, "ident", ""),
-                        runway) or 0.0)
+                    raw_elev = threshold_elevation_ft(
+                        self.navdb, getattr(airport, "ident", ""), runway)
+                    if raw_elev is not None:
+                        runway_elev = float(raw_elev)
             except Exception:
-                runway_elev = 0.0
-            field = runway_elev or self._field_elevation(state)
-            if field > 0.0 and getattr(state, "altitude_ft", 0.0):
-                agl = max(0.0, (state.altitude_ft or 0.0) - field)
+                runway_elev = None
+            field = runway_elev
+            if field is None:
+                airport = self.session.destination or self.session.departure
+                if (airport is not None
+                        and getattr(airport, "elev_ft", None) is not None):
+                    field = float(self._field_elevation(state))
+            unavailable = getattr(state, "unavailable", ()) or ()
+            alt_ft = getattr(state, "altitude_ft", None)
+            if (field is not None and alt_ft is not None
+                    and "altitude_ft" not in unavailable
+                    and (alt_ft != 0.0 or terrain_agl <= 0.0 or field < 0.0)):
+                agl = max(0.0, float(alt_ft) - field)
             else:
                 agl = terrain_agl
             # Below the flare window: the autopilot's job is done -- the

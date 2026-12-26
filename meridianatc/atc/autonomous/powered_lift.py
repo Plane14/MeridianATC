@@ -6,6 +6,7 @@ import logging
 import time
 from dataclasses import dataclass
 
+from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
 from ...sim.state import AircraftState
 from ..adaptive_axis import heading_error_deg, slew_toward
 from ..session import Phase
@@ -110,6 +111,8 @@ class PoweredLiftFlight:
         self._corridor_warned = False
         if stage not in ("hover", "rolling_takeoff"):
             self._hover_hdg = None
+        if stage not in ("hover", "landing"):
+            self._gov_throttle_set = False
         shown = _STAGE_PHASE.get(stage)
         if shown is not None and shown != self.owner.state.phase:
             self.owner._transition(shown)
@@ -356,17 +359,19 @@ class PoweredLiftFlight:
     def _vertical_thrust(self, state, demand: float) -> None:
         d = self._director
         val = max(0.0, min(1.0, demand))
+        xplane = source_is_xplane(d, state)
         if self._uses_collective(state):
             if val <= 0.0 and getattr(state, "on_ground", False):
-                d.collective(0.0)
+                send_collective(d.send, 0.0, xplane=xplane)
                 self._gov_throttle_set = False
             else:
                 if not self._gov_throttle_set:
                     d.throttle(1.0)
                     self._gov_throttle_set = True
-                d.collective(val * 100.0)
+                send_collective(d.send, val * 100.0, xplane=xplane)
         else:
             d.throttle(val)
+            self._gov_throttle_set = False
 
     def _set_vector(self, target_ratio: float, rate_per_s: float = 0.20,
                     *, state=None, enforce_corridor: bool = False) -> float:
@@ -523,6 +528,7 @@ class PoweredLiftFlight:
                 if self.owner.state.phase == AutonomousPhase.PREFLIGHT:
                     self.begin(self.session)
             elif self.owner.state.phase != AutonomousPhase.COMPLETE:
+                self.handoff()
                 self._emit("info", "Autonomous powered-lift flight completed", "autonomous.completed")
                 self.owner._transition(AutonomousPhase.COMPLETE)
             return
@@ -639,6 +645,7 @@ class PoweredLiftFlight:
             self.state.start_sent = True
             if self.state.is_electric:
                 d.throttle(0.0)
+                self._gov_throttle_set = False
             else:
                 self.owner._send_event(b"ENGINE_AUTO_START", 1)
                 d.all_starters(True)
@@ -674,11 +681,13 @@ class PoweredLiftFlight:
         if not self._checklist_ready("before_takeoff") or not self._departure_authorized():
             d.parking_brake(True)
             d.throttle(0.0)
+            self._gov_throttle_set = False
             return
         d.parking_brake(False)
         d.brakes(0.0)
         self._set_vector(0.5, rate_per_s=0.4, state=state, enforce_corridor=True)
         d.throttle(0.95)
+        self._gov_throttle_set = False
         if self._hover_hdg is None:
             rw_hdg = float(getattr(self.owner.state, "runway_heading", 0.0) or 0.0)
             self._hover_hdg = rw_hdg if rw_hdg > 0.0 else float(
@@ -737,6 +746,7 @@ class PoweredLiftFlight:
         # splits it between lift and the forward component that builds
         # wingborne airspeed, rather than hovering at ratio 1.0 forever.
         d.throttle(0.95 if ias < self.state.transition_kt else 0.90)
+        self._gov_throttle_set = False
         if getattr(self._profile, "retractable_gear", False) and agl > 150.0 and vs > 0.0:
             d.gear(False)
         # Level acceleration to safe wingborne speed, slight nose-up once wing carries lift (1 - ratio).
@@ -818,6 +828,7 @@ class PoweredLiftFlight:
             d.gear(True)
         ratio = self._set_vector(1.0, rate_per_s=0.15, state=state, enforce_corridor=True)
         d.throttle(0.45 if ias > 40.0 else 0.52)
+        self._gov_throttle_set = False
         d.elevator(max(-0.25, min(0.25, (ias - 45.0) * 0.005)))
         d.aileron(max(-0.25, min(0.25, -float(getattr(state, "bank_deg", 0.0) or 0.0) * 0.03)))
         ready_to_land = (
@@ -844,6 +855,7 @@ class PoweredLiftFlight:
                 # Flat pitch on the deck is idle throttle, not the full
                 # throttle the hover vertical-thrust path latched.
                 d.throttle_idle()
+                self._gov_throttle_set = False
             d.brakes(1.0)
             d.parking_brake(True)
             d.center_controls()
@@ -870,6 +882,7 @@ class PoweredLiftFlight:
             self.state.shutdown_at = time.monotonic()
             d.throttle(0.0)
             d.throttle_idle()
+            self._gov_throttle_set = False
             self._checklist("shutdown")
         if not self.state.shutdown_sent:
             self.state.shutdown_sent = True

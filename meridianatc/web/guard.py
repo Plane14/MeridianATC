@@ -16,6 +16,16 @@ def _host_name(host: str) -> str:
     return raw.split(":", 1)[0].strip("[]").lower()
 
 
+def _is_loopback_host(host: str) -> bool:
+    name = _host_name(host)
+    if not name:
+        return False
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return name in _LOCAL_HOSTS
+
+
 def _host_ok(host: str) -> bool:
     """Whether the addressed Host is one a DNS answer cannot fake.
 
@@ -26,6 +36,10 @@ def _host_ok(host: str) -> bool:
     raw = (host or "").strip()
     if not raw:
         return True                        # HTTP/1.0 carries no Host
+    try:
+        _ = urlsplit(f"http://{raw}").port
+    except ValueError:
+        return False
     name = _host_name(raw)
     if not name:
         return False
@@ -49,38 +63,37 @@ def _host_port(host: str) -> int | None:
 
 def _origin_ok(origin: str, host: str = "") -> bool:
     """Whether the page a request came from is one that may call the API."""
-    if origin == "null":
-        # Opaque origins: a file:// page, the simulator's own panel frames.
-        # Any website can produce one too, through a sandboxed iframe or a
-        # data: URL, so it is only trusted pointed at this machine itself.
-        raw_host = (host or "").strip()
-        if not raw_host:
-            return True
-        name = _host_name(raw_host)
-        if not name:
-            return False
-        try:
-            return ipaddress.ip_address(name).is_loopback
-        except ValueError:
-            return name in _LOCAL_HOSTS
+    raw_host = (host or "").strip()
+    if origin.strip().lower() == "null":
+        # Any website can produce Origin: null (sandboxed iframe, data: URL,
+        # redirect), so reject it whenever a real Host header is present.
+        # Empty Host is kept only for HTTP/1.0 / direct unit-test callers
+        # without Sec-Fetch-Site.
+        return not raw_host
     try:
         parts = urlsplit(origin)
         port = parts.port
     except ValueError:
         return False
     if parts.scheme == "coui":
-        return True                # the simulator's panel
+        # The simulator's toolbar panel only talks to the loopback API.
+        return not raw_host or _is_loopback_host(raw_host)
     if parts.scheme not in ("http", "https"):
         return False
     name = (parts.hostname or "").lower()
     if name in _LOCAL_HOSTS:
-        if not (host or "").strip():
+        if not raw_host:
             return True
-        hp = _host_port(host)
-        return hp is None or port == hp
+        if not _is_loopback_host(raw_host):
+            return False
+        hp = _host_port(raw_host)
+        default_port = 443 if parts.scheme == "https" else 80
+        effective_port = port if port is not None else default_port
+        effective_host_port = hp if hp is not None else default_port
+        return effective_port == effective_host_port
     # A page this server itself served comes back with the request's own
     # host -- that is how the panel works over the LAN (--host 0.0.0.0).
-    return bool(host) and (parts.netloc.lower() == host.lower())
+    return bool(raw_host) and (parts.netloc.lower() == raw_host.lower())
 
 
 def _same_machine(scope) -> bool:
@@ -90,10 +103,16 @@ def _same_machine(scope) -> bool:
     host = headers.get(b"host", b"").decode("latin-1")
     if not _host_ok(host):
         return False
-    if headers.get(b"sec-fetch-site") == b"cross-site":
+    sec_fetch_site = headers.get(b"sec-fetch-site", b"").lower()
+    if sec_fetch_site == b"cross-site":
         return False
     origin = headers.get(b"origin")
-    return origin is None or _origin_ok(origin.decode("latin-1"), host)
+    if origin is None:
+        return True
+    origin_text = origin.decode("latin-1")
+    if origin_text.strip().lower() == "null" and sec_fetch_site not in (b"", b"same-origin"):
+        return False
+    return _origin_ok(origin_text, host)
 
 
 class _OwnMachineOnly:

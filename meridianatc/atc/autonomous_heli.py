@@ -871,6 +871,79 @@ class RotorcraftFlight:
         # controller to 4 Hz let the live S76 gain tens of degrees per
         # second of yaw/roll between corrections.
         self.TICK_S = 0.05
+        self._artstab_saved: list[tuple[str, float]] = []
+        self._artstab_identity: tuple[str, str, str] | None = None
+
+    _ARTSTAB_WRITES = (
+        ("acf_ASp_lo_rate", "sim/aircraft/artstability/acf_ASp_lo_rate", 1.2),
+        ("acf_ASr_lo_rate", "sim/aircraft/artstability/acf_ASr_lo_rate", 1.2),
+        ("acf_ASh_lo_rate", "sim/aircraft/artstability/acf_ASh_lo_rate", 1.2),
+        ("acf_ASmaxp_lo", "sim/aircraft/artstability/acf_ASmaxp_lo", 0.65),
+        ("acf_ASmaxr_lo", "sim/aircraft/artstability/acf_ASmaxr_lo", 0.65),
+        ("acf_ASmaxh_lo", "sim/aircraft/artstability/acf_ASmaxh_lo", 0.65),
+        ("acf_ASloV", "sim/aircraft/artstability/acf_ASloV", 0.0),
+        ("acf_AShiV", "sim/aircraft/artstability/acf_AShiV", 200.0),
+        ("art_stab_on", "sim/cockpit/switches/art_stab_on", 1.0),
+    )
+
+    def _artstab_identity_for(self, icao: str = "", state=None) -> tuple[str, str, str]:
+        sim = (getattr(getattr(self, "owner", None), "sim", None)
+               or getattr(self, "sim", None))
+        model = str(getattr(sim, "_model", "") or "").strip()
+        st = state if state is not None else getattr(self, "_last_state", None)
+        code = (icao or self._type_code_now(st) or "").strip().upper()
+        title = self._live_title(st)
+        return (model, code, title)
+
+    @staticmethod
+    def _artstab_identities_conflict(saved, current) -> bool:
+        if not saved or not current:
+            return False
+        s_model, s_code, s_title = saved
+        c_model, c_code, c_title = current
+        if s_model and c_model and s_model != c_model:
+            return True
+        if s_code and c_code and s_code != c_code:
+            return True
+        if (not (s_model and c_model) and not (s_code and c_code)
+                and s_title and c_title and s_title != c_title):
+            return True
+        return False
+
+    def _restore_xplane_artstab(self, *, state=None, icao: str = "") -> None:
+        """Restore any artstab datarefs overwritten for this exact airframe."""
+        saved = getattr(self, "_artstab_saved", None)
+        if not saved:
+            self._artstab_identity = None
+            return
+        cur_id = self._artstab_identity_for(icao=icao, state=state)
+        if self._artstab_identities_conflict(
+                getattr(self, "_artstab_identity", None), cur_id):
+            # Sim switched airframes: drop the previous model's snapshot
+            # rather than stamping its gains onto the new aircraft.
+            log.debug("artstab snapshot dropped on airframe change: %s -> %s",
+                      getattr(self, "_artstab_identity", None), cur_id)
+            self._artstab_saved = []
+            self._artstab_identity = None
+            self._artstab_done = False
+            self._artstab_active = False
+            return
+        sim = (getattr(getattr(self, "owner", None), "sim", None)
+               or getattr(self, "sim", None))
+        if sim is None or not getattr(sim, "connected", False):
+            return
+        dref = getattr(sim, "_dref", None)
+        if not callable(dref):
+            return
+        for path, value in list(saved):
+            try:
+                dref(path, float(value))
+            except Exception:
+                log.debug("artstab restore %s raised", path, exc_info=True)
+        self._artstab_saved = []
+        self._artstab_identity = None
+        self._artstab_done = False
+        self._artstab_active = False
 
     def _configure_xplane_artstab(self, icao: str) -> None:
         """Give a stability-bare airframe the inner loop a pilot's hands are.
@@ -897,45 +970,70 @@ class RotorcraftFlight:
             # would vanish and the done flag would eat the retry. The
             # flight-start re-plan calls begin again once connected.
             return
-        self._artstab_done = True
-        try:
-            have = float(sim.value("acf_ASr_lo_rate") or 0.0)
-        except Exception:
-            have = 0.0
+        cur_id = self._artstab_identity_for(icao=icao)
+        if getattr(self, "_artstab_saved", None) and self._artstab_identities_conflict(
+                getattr(self, "_artstab_identity", None), cur_id):
+            self._artstab_saved = []
+            self._artstab_identity = None
+            self._artstab_active = False
+        raw_values = getattr(sim, "_values", None)
+        values_dict = raw_values if isinstance(raw_values, dict) else None
+
+        def _read_dref(key: str) -> float | None:
+            if values_dict is not None and key in values_dict:
+                raw = values_dict.get(key)
+            else:
+                try:
+                    raw = sim.value(key)
+                except Exception:
+                    return None
+                if raw == 0.0 and values_dict is not None \
+                        and isinstance(sim, XPlaneSource):
+                    # Unreceived dataref on XPlaneSource defaults to 0.0 while
+                    # absent from _values; wait until telemetry arrives.
+                    return None
+            if raw is None:
+                return None
+            try:
+                fval = float(raw)
+            except (TypeError, ValueError):
+                return None
+            return fval if math.isfinite(fval) else None
+
+        have = _read_dref("acf_ASr_lo_rate")
+        if have is None:
+            # Not yet received from X-Plane: do not overwrite native gains
+            # and do not latch _artstab_done so the next tick retries.
+            return
+
+        def _is_native(val: float | None) -> bool:
+            return (val is not None and abs(val) > 0.01
+                    and abs(val - 0.7) > 0.01 and abs(val - 1.2) > 0.01)
+
         # A non-zero gain is only the airframe's own SAS when it is not one
         # of the figures Meridian itself writes: aircraft files reset on
         # reload, but a sim session that survives the restart keeps the
         # last write, and treating that as native leaves yesterday's
         # authority in place forever.
-        if abs(have) > 0.01 and abs(have - 0.7) > 0.01 and abs(have - 1.2) > 0.01:
+        if any(_is_native(_read_dref(k))
+               for k in ("acf_ASr_lo_rate", "acf_ASp_lo_rate", "acf_ASh_lo_rate")):
+            self._artstab_done = True
             self._artstab_active = True
             return
-        writes = (
-            # The authority figures are a real SAS, not a whisper: the
-            # outer loop samples twice a second, so the entire fast
-            # attitude-stabilisation burden is this frame-rate loop's.
-            # 0.7/0.45 left the machine at the stability boundary where
-            # a gust decides the run -- fix9 hovered two minutes, fix10
-            # diverged in ten seconds on identical code. Rate damping at
-            # frame rate has no sampling phase lag to feed, so the gains
-            # a pilot's hands cannot sustain are free here.
-            ("sim/aircraft/artstability/acf_ASp_lo_rate", 1.2),
-            ("sim/aircraft/artstability/acf_ASr_lo_rate", 1.2),
-            ("sim/aircraft/artstability/acf_ASh_lo_rate", 1.2),
-            ("sim/aircraft/artstability/acf_ASmaxp_lo", 0.65),
-            ("sim/aircraft/artstability/acf_ASmaxr_lo", 0.65),
-            ("sim/aircraft/artstability/acf_ASmaxh_lo", 0.65),
-            # Rate damping, not attitude capture: the position channels
-            # would fight the outer loop's own attitude commands, so the
-            # hi-speed position gains stay at the airframe's zero. The
-            # band is opened to the whole envelope -- the damping is as
-            # welcome in the cruise as in the hover.
-            ("sim/aircraft/artstability/acf_ASloV", 0.0),
-            ("sim/aircraft/artstability/acf_AShiV", 200.0),
-            ("sim/cockpit/switches/art_stab_on", 1.0),
-        )
-        for path, value in writes:
-            sim._dref(path, value)
+        dref = getattr(sim, "_dref", None)
+        if not callable(dref):
+            return
+        if not getattr(self, "_artstab_saved", None):
+            saved = []
+            for key, path, _value in self._ARTSTAB_WRITES:
+                cur = _read_dref(key)
+                if cur is not None:
+                    saved.append((path, cur))
+            self._artstab_saved = saved
+            self._artstab_identity = cur_id
+        self._artstab_done = True
+        for _key, path, value in self._ARTSTAB_WRITES:
+            dref(path, value)
         controls = getattr(sim, "_controls", None)
         if controls is not None and hasattr(controls, "enable_xplane_artstab"):
             # Writing the gains is only half the inner loop: the cyclic
@@ -1307,7 +1405,7 @@ class RotorcraftFlight:
         else:
             long_axis = int(_clamp(
                 trim_long + att_long - pr * 90.0,
-                -7000.0, 4500.0))
+                -7000.0, float(CYCLIC_MAX)))
         lat_axis = int(_clamp(
             bias_lat + att_lat - br * 90.0,
             -4500.0, 4500.0))
@@ -1512,6 +1610,7 @@ class RotorcraftFlight:
                 if getattr(self.state, "afcs_engaged", False):
                     self._send(b"AUTOPILOT_OFF", 0)
                     self.state.afcs_engaged = False
+                self._restore_xplane_artstab()
                 sim = (getattr(getattr(self, "owner", None), "sim", None)
                        or getattr(self, "sim", None))
                 if sim is not None and hasattr(sim, "release_overrides"):
@@ -1789,6 +1888,7 @@ class RotorcraftFlight:
         self._live_sig = signature
         if identity_changed:
             from . import aircraft_catalog
+            self._deactivate_fast_capture()
             self._gains = None
             self._profile = heli_profile_for(code)
             self._limits = limits_for(code, HELICOPTER)
@@ -1798,7 +1898,9 @@ class RotorcraftFlight:
                     getattr(owner, "sim", None), XPlaneSource):
                 self._cyclic_flip = False
             if isinstance(getattr(owner, "sim", None), XPlaneSource):
+                self._restore_xplane_artstab(state=state, icao=code)
                 self._artstab_done = False
+                self._artstab_active = False
                 self._configure_xplane_artstab(code)
         self._pids = {}
         self._gains = None
@@ -3302,6 +3404,7 @@ class RotorcraftFlight:
         self._govern_deck_throttle(state)
 
     def _deck_hold_flat(self, state, *, damp_only: bool = True) -> None:
+        self._deactivate_fast_capture()
         self._collective(5.0)
         self._lift_coll = 5.0
         self._direct_longitudinal(CYCLIC_TRIM_HOVER)
@@ -4033,16 +4136,22 @@ class RotorcraftFlight:
         The rotor's stored energy does not mean the engines are still
         burning: an engine failure is judged on the published combustion
         flags, and the autorotation starts now, not after Nr decays past
-        the phantom-flag threshold. Only the engines the model actually
-        publishes count: a twin whose number-two combustion slot is
-        missing is not kept alive by the empty slot. The short debounce
-        below still rejects a single noisy frame.
+        the phantom-flag threshold. Every slot up to the reported engine
+        count must confirm out so an unpublished combustion flag on a
+        multi-engine helicopter is never mistaken for all-engine loss.
+        The short debounce below still rejects a single noisy frame.
         """
         if getattr(state, "on_ground", True):
             self._engine_lost_since = 0.0
             return False
         out, seen = self.owner._engines_out(state)
-        lost = seen > 0 and out >= seen
+        count = int(getattr(state, "engine_count", 0) or 0)
+        expected = max(count, seen)
+        master_running = getattr(state, "engines_running", None)
+        lost = (
+            (expected > 0 and out >= expected)
+            or (seen > 0 and out >= seen and master_running is False)
+        )
         if not lost and seen == 0:
             # No combustion flags published at all: fall back to a collapse
             # of the rotor speed the model does publish, debounced the same
@@ -4092,7 +4201,8 @@ class RotorcraftFlight:
             self._goto("shutdown")
             return
         ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
-        any_lit = _engines_turning(state)
+        comb = _combustion_state(state)
+        any_lit = comb is True
         # An engine that relights or is still burning: restore flight idle
         # rather than cutting fuel. With height and speed to fly, leave
         # the autorotation for a recovery stage; the next tick's stage
@@ -4116,7 +4226,9 @@ class RotorcraftFlight:
             self._throttle(self._governed_throttle(
                 state, THROTTLE_FLIGHT_IDLE,
                 float(getattr(self, "_collective_last_pct", 8.0) or 8.0)))
-        else:
+        elif comb is False or (
+            comb is None and getattr(state, "engines_running", None) is False
+        ):
             self._throttle(0)
         prof = self._profile
         hover_coll = float(getattr(prof, "hover_coll_pct", 0.0) or 0.0)
@@ -4338,8 +4450,9 @@ class RotorcraftFlight:
         self._finish()
 
     def _finish(self) -> None:
-        """Emit the completion once and park the owner in COMPLETE."""
+        """Emit the completion once, hand off controls, and park in COMPLETE."""
         if self.owner.state.phase != AutonomousPhase.COMPLETE:
+            self.handoff()
             self._emit("info", "Autonomous rotorcraft flight completed",
                        "autonomous.completed")
             self.owner._transition(AutonomousPhase.COMPLETE)
@@ -4791,10 +4904,12 @@ class RotorcraftFlight:
                 # Pitch attitude rate damper softens phugoid/ballooning.
                 # Positive axis is aft/nose-up, so positive theta-rate must
                 # reduce the demand; adding it fed the phugoid instead.
+                axis_base = axis
                 if not precision:
                     axis -= pitch_rate * 45.0
                 if ias < 45.0 and agl > 200.0 and not slow:
                     axis -= 1500
+                    axis_base -= 1500
                 if abs(err) < 3.0 and abs(vs) < 200.0 and not slow \
                         and not (ias < 45.0 and agl > 200.0) \
                         and self._adaptive_live():
@@ -4817,13 +4932,12 @@ class RotorcraftFlight:
                     sim_np = getattr(self.owner, "sim", None)
                     if airborne and getattr(sim_np, "_values", None) is not None:
                         # Forward flight gets the damper without an
-                        # attitude reference: the axis this law just
-                        # computed is the stick position it means, and
-                        # the servo carries it at twelve hertz with the
-                        # rate damping a two-hertz write cannot supply.
+                        # attitude reference: publish the undamped base
+                        # axis so the 12 Hz servo applies rate damping once.
                         self._ensure_fast_loop()
                         self._fast_att_long = False
-                        self._fast_trim_long = float(demand)
+                        self._fast_trim_long = float(
+                            int(_clamp(axis_base, -axis_max, axis_max)))
                         self._fast_until = now_att + 0.8
                         self._fast_active = True
                         precision_fast = True
@@ -4834,6 +4948,7 @@ class RotorcraftFlight:
 
             # -- cyclic lateral: bank-to-turn in cruise + drift/roll damping ----
             lat = self._lateral_trim_axis(state)
+            lat_base = lat
             if airborne and ias >= 25.0 and self.state.stage in (
                     "departure", "climb", "cruise", "descent"):
                 # Coordinated bank-to-turn on turns > 5 deg, damped on roll rate.
@@ -4841,8 +4956,10 @@ class RotorcraftFlight:
                 drift = _heading_error(
                     float(getattr(state, "heading_true", 0.0) or 0.0),
                     float(getattr(state, "track_true", 0.0) or 0.0))
-                lat += int(_clamp((bank_want - bank_now) * 140.0 - bank_rate * 35.0
-                                  + _clamp(drift * 80.0, -1000.0, 1000.0),
+                lat_undamped = ((bank_want - bank_now) * 140.0
+                                + _clamp(drift * 80.0, -1000.0, 1000.0))
+                lat_base += int(_clamp(lat_undamped, -2500.0, 2500.0))
+                lat += int(_clamp(lat_undamped - bank_rate * 35.0,
                                   -2500.0, 2500.0))
             elif airborne and (self.state.stage in (
                     "hover", "approach", "landing", "taxi")
@@ -4891,6 +5008,7 @@ class RotorcraftFlight:
                 drift = _heading_error(
                     float(getattr(state, "heading_true", 0.0) or 0.0),
                     float(getattr(state, "track_true", 0.0) or 0.0))
+                lat_base += int(_clamp(drift * 150.0, -2000.0, 2000.0))
                 lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
             lat_demand = int(_clamp(lat, -axis_max, axis_max))
             self._axis_lat_dbg = lat_demand
@@ -4899,7 +5017,8 @@ class RotorcraftFlight:
                 if airborne and getattr(sim_npl, "_values", None) is not None:
                     self._ensure_fast_loop()
                     self._fast_att_lat = False
-                    self._fast_bias_lat = float(lat_demand)
+                    self._fast_bias_lat = float(
+                        int(_clamp(lat_base, -axis_max, axis_max)))
                     self._fast_until = now_att + 0.8
                     self._fast_active = True
                     lateral_fast = True
@@ -4948,6 +5067,9 @@ class RotorcraftFlight:
                     # momentum existed, then fell through the wrap to zero
                     # while the live S76 continued round the circle.
                     want_rate = _clamp(err * 0.8, -20.0, 20.0)
+                    demand_base = int(_clamp(
+                        want_rate / 20.0 * PEDAL_MAX * 0.35 + ff_pedal,
+                        -pedal_max, pedal_max))
                     demand = int(_clamp((want_rate - yaw_rate) / 20.0
                                         * PEDAL_MAX * 0.35 + ff_pedal,
                                         -pedal_max, pedal_max))
@@ -4967,6 +5089,7 @@ class RotorcraftFlight:
                         demand = int(_clamp(
                             PEDAL_DEG_PER_AXIS * err + ff_pedal, -pedal_max, pedal_max))
                     demand = int(_clamp(demand * auth_scale, -pedal_max, pedal_max))
+                    demand_base = demand
                 if not airborne and self.state.stage in ("hover", "departure"):
                     # Skids in contact: no pedal input meters heading
                     # against friction, so a heading-error demand built
@@ -4980,12 +5103,16 @@ class RotorcraftFlight:
                     demand = int(_clamp(
                         float(getattr(self, "_yaw_trim_err", 0.0) or 0.0)
                         / 50.0 * PEDAL_MAX, -pedal_max, pedal_max))
+                    demand_base = demand
                 if tail_margin < 1.0:
+                    margin_scale = 0.65 + 0.35 * tail_margin
                     demand = int(_clamp(
-                        demand * (0.65 + 0.35 * tail_margin),
-                        -pedal_max, pedal_max))
+                        demand * margin_scale, -pedal_max, pedal_max))
+                    demand_base = int(_clamp(
+                        demand_base * margin_scale, -pedal_max, pedal_max))
                 _pedal_check(self, demand, hdg, gs)
                 pedal = demand * _pedal_dir(self)
+                pedal_base = demand_base * _pedal_dir(self)
                 measured_yaw = float(getattr(state, "yaw_rate_degs", 0.0) or 0.0)
                 if (self.state.stage in ("hover", "approach", "landing", "taxi")
                         or (self.state.stage == "departure" and ias < 30.0)) \
@@ -5003,8 +5130,10 @@ class RotorcraftFlight:
                 self._axis_pedal_dbg = pedal
                 sim_pw = getattr(self.owner, "sim", None)
                 if airborne and getattr(sim_pw, "_values", None) is not None:
+                    # Publish the undamped base command so the 12 Hz loop
+                    # owns yaw-rate damping without double-counting it.
                     self._ensure_fast_loop()
-                    self._fast_pedal_base = float(pedal)
+                    self._fast_pedal_base = float(pedal_base)
                     self._fast_pedal_live = True
                     self._fast_until = now_att + 0.8
                     self._fast_active = True
@@ -6288,9 +6417,13 @@ class RotorcraftFlight:
             # of the failure: a poisoned forty-per-cent inference floored
             # the power band at thirty-four, and the machine climbed for
             # twenty minutes at +400 fpm with the lever frozen on it.
+            coll_ceil = min(100.0, max(
+                85.0,
+                float(getattr(self._profile, "hover_coll_pct", 0.0) or 0.0)
+                + 10.0))
             if pos is not None:
                 proven = learned if 15.0 < learned < pos + 4.0 else pos + 2.0
-                proven = _clamp(proven, 15.0, 55.0)
+                proven = _clamp(proven, 15.0, coll_ceil)
                 self._liftoff_coll = proven
                 # The poisoned store is corrected, the honest one is not
                 # touched: a learned figure inside the ground-effect band of
@@ -6308,7 +6441,7 @@ class RotorcraftFlight:
                 # only from our own commanded/learned figure and leave
                 # coll_trim untouched.
                 fallback = learned if learned > 15.0 else lever_ref
-                self._liftoff_coll = _clamp(fallback, 15.0, 55.0)
+                self._liftoff_coll = _clamp(fallback, 15.0, coll_ceil)
         if getattr(self, "_weightoff_at", 0.0):
             now = time.monotonic()
             # A transient ground-effect/telemetry pulse must not retire the
@@ -6484,9 +6617,11 @@ class RotorcraftFlight:
                 # physically impossible when the power for it does not
                 # exist.
                 hover_fig = float(getattr(self.state, "coll_trim", 0.0) or 0.0)
+                prof_hover = float(
+                    getattr(self._profile, "hover_coll_pct", 0.0) or 0.0)
                 hard_cap = float(self._liftoff_coll) + 5.0
                 if hover_fig > 30.0:
-                    hard_cap = min(hard_cap, hover_fig + 6.0)
+                    hard_cap = min(hard_cap, max(hover_fig, prof_hover) + 6.0)
                 # PI, not pure I. A lever that only ever slews at a rate
                 # proportional to the error is an integrator flying an
                 # inflow-lagged plant -- a vertical phugoid by

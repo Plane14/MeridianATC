@@ -103,7 +103,9 @@ class EnvelopeMixin:
         env = self._airframe_envelope(state)
         barber = float(getattr(state, "barber_pole_kt", 0.0) or 0.0)
         design_vc = float(getattr(state, "design_vc_kt", 0.0) or 0.0)
-        max_ias = env.vmo_kt or env.vne_kt or perf.cruise_kt * 1.35
+        perf_cruise = float(getattr(perf, "cruise_kt", 0.0) or 0.0)
+        max_ias = env.vmo_kt or env.vne_kt or (
+            perf_cruise * 1.35 if perf_cruise > 0.0 else 250.0)
         if design_vc > 0.0:
             max_ias = min(max_ias, design_vc)
         max_indicated = float(getattr(state, "max_indicated_kt", 0.0) or 0.0)

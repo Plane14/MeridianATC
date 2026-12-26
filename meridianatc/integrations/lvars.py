@@ -368,8 +368,11 @@ class MobiFlightBridge(Bridge):
         self._lock = threading.Lock()
         self._dispatch_lock = threading.Lock()
         # The variables asked for, in the order they were asked for, which is
-        # the order the module writes them in.
+        # the order the module writes them in. Slots are monotonic so an
+        # individual failure never shifts another variable's index.
         self._registered: list[str] = []
+        self._subscribed: set[str] = set()
+        self._added: set[str] = set()
         self._values: dict[str, float] = {}
         # Which set of areas is in use: ours if the module gave us one, and
         # the shared one otherwise.
@@ -578,7 +581,10 @@ class MobiFlightBridge(Bridge):
         with self._lock:
             if not (0 <= index < len(self._registered)):
                 return
-            self._values[self._registered[index]] = float(value)
+            name = self._registered[index]
+            if not name:
+                return
+            self._values[name] = float(value)
 
     # -- talking to it ------------------------------------------------
 
@@ -606,43 +612,56 @@ class MobiFlightBridge(Bridge):
         """
         if not self.open():
             return False
+        wanted_names = list(dict.fromkeys(n for n in names if n))
+        to_process: list[tuple[int, str]] = []
         with self._lock:
-            capacity = max(0, MAX_VARS - len(self._registered))
-            wanted = [n for n in names
-                      if n not in self._registered][:capacity]
-            start = len(self._registered)
-            self._registered.extend(wanted)
-        if not wanted:
+            registered_index = {n: i for i, n in enumerate(self._registered) if n}
+            for name in wanted_names:
+                idx = registered_index.get(name)
+                if idx is not None:
+                    if name not in self._added:
+                        to_process.append((idx, name))
+                    continue
+                if len(self._registered) >= MAX_VARS:
+                    continue
+                idx = len(self._registered)
+                self._registered.append(name)
+                registered_index[name] = idx
+                to_process.append((idx, name))
+        if not to_process:
             return True
 
         dll, handle = self._dll, self._handle
-        for offset, name in enumerate(wanted, start=start):
-            try:
-                if dll.SimConnect_AddToClientDataDefinition(
-                        handle, _DEF_LVAR_BASE + offset, offset * VALUE_SIZE,
-                        VALUE_SIZE, 0.0, 0) != 0:
-                    raise OSError("the definition was refused")
-                dll.SimConnect_RequestClientData(
-                    handle, self._area_lvars, _REQ_LVAR_BASE + offset,
-                    _DEF_LVAR_BASE + offset,
-                    SIMCONNECT_CLIENTDATA_PERIOD_ON_SET,
-                    SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED, 0, 0, 0)
-            except Exception:
-                log.debug("could not subscribe to %s", name, exc_info=True)
+        for offset, name in to_process:
+            with self._lock:
+                need_define = name not in self._subscribed
+            if need_define:
+                try:
+                    if dll.SimConnect_AddToClientDataDefinition(
+                            handle, _DEF_LVAR_BASE + offset, offset * VALUE_SIZE,
+                            VALUE_SIZE, 0.0, 0) != 0:
+                        raise OSError("the definition was refused")
+                    dll.SimConnect_RequestClientData(
+                        handle, self._area_lvars, _REQ_LVAR_BASE + offset,
+                        _DEF_LVAR_BASE + offset,
+                        SIMCONNECT_CLIENTDATA_PERIOD_ON_SET,
+                        SIMCONNECT_CLIENT_DATA_REQUEST_FLAG_CHANGED, 0, 0, 0)
+                except Exception:
+                    log.debug("could not subscribe to %s", name, exc_info=True)
+                    with self._lock:
+                        # Tombstone in place so later slot indices never shift.
+                        if name not in self._values:
+                            self._registered[offset] = ""
+                    self._failed = True
+                    return False
                 with self._lock:
-                    for bad in wanted[offset - start:]:
-                        if bad in self._registered and bad not in self._values:
-                            self._registered.remove(bad)
-                self._failed = True
-                return False
+                    self._subscribed.add(name)
             # The module is told last, so that the subscription is already in
             # place when the first value is written.
             if not self._send(f"MF.SimVars.Add.(L:{name})"):
-                with self._lock:
-                    for bad in wanted[offset - start:]:
-                        if bad in self._registered and bad not in self._values:
-                            self._registered.remove(bad)
                 return False
+            with self._lock:
+                self._added.add(name)
         return True
 
     @property

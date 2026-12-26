@@ -156,14 +156,21 @@ class Broadcaster:
 
 
 
+_ALLOWED_ORIGIN_REGEX = (
+    r"^(?:coui://[A-Za-z0-9._-]+(?:/[^\s]*)?"
+    r"|https?://(?:127\.0\.0\.1|localhost|\[::1\])(?::\d{1,5})?)$"
+)
+
+
 def _add_cors(app: FastAPI) -> None:
-    """Let the simulator's own panel pages reach the API."""
+    """Let loopback panel pages and the simulator's coui panel reach the API."""
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=[],
+        allow_origin_regex=_ALLOWED_ORIGIN_REGEX,
         allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "Accept"],
     )
 
 

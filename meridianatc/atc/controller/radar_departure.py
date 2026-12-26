@@ -221,19 +221,20 @@ class RadarDepartureMixin:
                 # correct answer; issuing a "descent" to a higher level is not.
                 return Reply(p.unable_lower(aircraft), station)
             airport = self.navdb.airport(station.ident)
+            target_airport = session.destination or airport
             # Never below the floor, whoever asked for it, and issued as a
             # whole thousand. That rounding cannot put the level in the
             # transition layer either, whether the pilot asked for the
             # number or the step arithmetic did.
             floor = math.ceil(self.descent_floor(
-                session.destination or airport, state,
+                target_airport, state,
                 session.arrival_runway) / 1000.0) * 1000.0
             target = self.out_of_the_layer(
-                airport, weather, max(target, floor), floor_ft=floor)
+                target_airport, weather, max(target, floor), floor_ft=floor)
             if current and target >= current - 200:
                 return Reply(p.unable_lower(aircraft), station)
             terms = self.descent_terms(
-                airport, weather, p,
+                target_airport, weather, p,
                 max(current, float(session.assigned_altitude_ft or 0.0)),
                 target)
             text = p.descend_maintain(aircraft, target, **terms)
@@ -756,6 +757,8 @@ class RadarDepartureMixin:
 
         session.arrival_runway = runway
         session.field_in_sight = True
+        session.hold = None
+        session.hold_requested = False
         session.phase = Phase.APPROACH
         from ..arrival import CLEARED_APPROACH_KEY
         session.advise_once(CLEARED_APPROACH_KEY)

@@ -26,6 +26,8 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .build import shifted_lons, unwrap_ring
+
 log = logging.getLogger(__name__)
 
 
@@ -199,21 +201,27 @@ class Volume:
     def covers(self, lat: float, lon: float) -> bool:
         """Inside the outline, whatever the height."""
         south, west, north, east = self.bbox
-        if not (south <= lat <= north and west <= lon <= east):
+        if not (south <= lat <= north):
+            return False
+        candidates = shifted_lons(west, east, lon)
+        if not candidates:
             return False
         if self.shape == "circle":
             return _nm(lat, lon, self.lat, self.lon) <= self.radius_nm
-        inside = False
         ring = self.ring
-        j = len(ring) - 1
-        for i in range(len(ring)):
-            yi, xi = ring[i]
-            yj, xj = ring[j]
-            if (xi > lon) != (xj > lon) and \
-                    lat < (yj - yi) * (lon - xi) / ((xj - xi) or 1e-12) + yi:
-                inside = not inside
-            j = i
-        return inside
+        for cand in candidates:
+            inside = False
+            j = len(ring) - 1
+            for i in range(len(ring)):
+                yi, xi = ring[i]
+                yj, xj = ring[j]
+                if (xi > cand) != (xj > cand) and \
+                        lat < (yj - yi) * (cand - xi) / ((xj - xi) or 1e-12) + yi:
+                    inside = not inside
+                j = i
+            if inside:
+                return True
+        return False
 
     def contains(self, lat: float, lon: float, altitude_ft: float,
                  ground_ft: float = 0.0) -> bool:
@@ -259,6 +267,7 @@ def _volume(r: dict) -> Volume | None:
             ring.append((lat, lon))
         if len(ring) < 3:
             return None
+        ring = unwrap_ring(ring, lon_idx=1)
         lats = [p[0] for p in ring]
         lons = [p[1] for p in ring]
         return Volume(shape="polygon", ring=tuple(ring),

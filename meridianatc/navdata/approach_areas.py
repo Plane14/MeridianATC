@@ -31,6 +31,8 @@ import math
 from dataclasses import dataclass
 from pathlib import Path
 
+from .build import shifted_lons, unwrap_ring
+
 log = logging.getLogger(__name__)
 
 FILE_NAME = "approach_areas.json.gz"
@@ -57,9 +59,13 @@ class Area:
     def covers(self, lat: float, lon: float) -> bool:
         """Inside the outline, whatever the height."""
         south, west, north, east = self.bbox
-        if not (south <= lat <= north and west <= lon <= east):
+        if not (south <= lat <= north):
             return False
-        return any(_in_ring(ring, lat, lon) for ring in self.rings)
+        candidates = shifted_lons(west, east, lon)
+        if not candidates:
+            return False
+        return any(_in_ring(ring, lat, cand)
+                   for ring in self.rings for cand in candidates)
 
     def contains(self, lat: float, lon: float, altitude_ft: float) -> bool:
         """Inside the outline and below the ceiling."""
@@ -80,7 +86,8 @@ def _in_ring(ring, lat: float, lon: float) -> bool:
 
 
 def _area(row: dict) -> Area | None:
-    rings = tuple(tuple((float(x), float(y)) for x, y in ring)
+    rings = tuple(unwrap_ring(tuple((float(x), float(y)) for x, y in ring),
+                              lon_idx=0)
                   for ring in row.get("rings") or () if len(ring) >= 4)
     if not rings:
         return None

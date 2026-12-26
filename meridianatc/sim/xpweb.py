@@ -265,9 +265,25 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
     def _web_add_path(self, index: int, key: str, path: str) -> None:
         base, element = _split_index(path)
         with self._web_lock:
-            rows = self._web_paths.setdefault(base, [])
-            if not any(existing_index == index for existing_index, _key, _element in rows):
-                rows.append((index, key, element))
+            for existing_base in list(self._web_paths):
+                if existing_base == base:
+                    continue
+                old_rows = self._web_paths[existing_base]
+                kept = [row for row in old_rows if row[0] != index]
+                if not kept:
+                    del self._web_paths[existing_base]
+                    for mapped_id in list(self._web_bases_by_id):
+                        mapped_bases = self._web_bases_by_id[mapped_id]
+                        if existing_base in mapped_bases:
+                            mapped_bases.remove(existing_base)
+                            if not mapped_bases:
+                                del self._web_bases_by_id[mapped_id]
+                elif len(kept) != len(old_rows):
+                    self._web_paths[existing_base] = kept
+            rows = [row for row in self._web_paths.get(base, [])
+                    if row[0] != index]
+            rows.append((index, key, element))
+            self._web_paths[base] = rows
             ident = self._dataref_id(path)
             if ident is not None:
                 bases = self._web_bases_by_id.setdefault(ident, [])
