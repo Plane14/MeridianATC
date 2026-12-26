@@ -223,6 +223,55 @@ class StallMixin:
         # full down.
         yaw_rate = self._yaw_rate(state, now)
         if abs(yaw_rate) > 40.0:
+            from .upset_recovery import UpsetConfig, UpsetSample, is_spiral_dive
+
+            unavailable = getattr(state, "unavailable", ()) or ()
+            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+            pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+            ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+            stall_kt = float(self._limits(state).get("stall_kt") or 0.0)
+            stall_aoa = 0.0 if "stall_aoa_deg" in unavailable else float(
+                getattr(state, "stall_aoa_deg", 0.0) or 0.0
+            )
+            aoa_raw = None if "aoa_deg" in unavailable else getattr(state, "aoa_deg", None)
+            aoa = float(aoa_raw) if aoa_raw is not None else None
+            stall_warn = False if "stall_warning" in unavailable else bool(
+                getattr(state, "stall_warning", False)
+            )
+            roll_rate_raw = (
+                None
+                if "roll_rate_degs" in unavailable
+                else getattr(state, "roll_rate_degs", None)
+            )
+            roll_rate = float(roll_rate_raw) if roll_rate_raw is not None else None
+            spiral_sample = UpsetSample(
+                now=now,
+                on_ground=bool(getattr(state, "on_ground", False)),
+                ias_kt=ias,
+                pitch_deg=pitch_now,
+                bank_deg=bank,
+                stall_warning=stall_warn,
+                aoa_deg=aoa,
+                roll_rate_degs=roll_rate,
+            )
+            if is_spiral_dive(spiral_sample, UpsetConfig(stall_kt=stall_kt, stall_aoa_deg=stall_aoa)):
+                # High-speed, unstalled spiral dive: do NOT apply PARE
+                # full-nose-down / opposite-rudder spin inputs.
+                p = 0.0 if roll_rate is None else roll_rate
+                rate_want = max(-25.0, min(25.0, -bank * 1.2))
+                ail = max(-0.9, min(0.9, (rate_want - p) / 25.0))
+                director.throttle(0.0)
+                director.spoilers(0.0)
+                director.rudder(0.0)
+                director.aileron(ail, immediate=True)
+                abs_bank = abs(bank)
+                if abs_bank < 45.0:
+                    pull_scale = 1.0 if abs_bank <= 15.0 else (45.0 - abs_bank) / 30.0
+                    elev = max(0.0, min(0.4, (5.0 - pitch_now) * 0.045)) * pull_scale
+                else:
+                    elev = 0.0
+                director.elevator(elev, immediate=True)
+                return
             director.throttle(0.0)
             director.spoilers(0.0)
             director.aileron(0.0)

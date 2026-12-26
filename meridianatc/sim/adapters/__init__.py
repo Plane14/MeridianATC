@@ -6,6 +6,7 @@ from .airbus import AirbusAdapter
 from .b2707 import B2707Adapter
 from .base import AircraftAdapter
 from .boeing import BoeingAdapter
+from .c90b import KingAirC90BAdapter
 from .concorde import ColimataConcordeAdapter, ConcordeAdapter, DcdConcordeAdapter
 from .rotorcraft import RotorcraftAdapter
 
@@ -27,6 +28,8 @@ def adapter_for(model: str, director) -> AircraftAdapter | None:
         return DcdConcordeAdapter(director)
     if model == "devinci_b2707":
         return B2707Adapter(director)
+    if model == "laminar_c90b":
+        return KingAirC90BAdapter(director)
     if model in _AIRBUS_MODELS:
         return AirbusAdapter(director, model=model)
     if model in _BOEING_MODELS:
@@ -44,6 +47,7 @@ __all__ = [
     "ColimataConcordeAdapter",
     "ConcordeAdapter",
     "DcdConcordeAdapter",
+    "KingAirC90BAdapter",
     "RotorcraftAdapter",
     "adapter_for",
 ]

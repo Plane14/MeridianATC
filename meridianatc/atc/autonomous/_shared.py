@@ -355,8 +355,33 @@ class AutonomousState:
     ap_nav_mode: bool = False
     ap_speed_mode: bool = False
     ap_vs_mode: bool = False
-    ap_vs_mode: bool = False
-    ap_speed_mode: bool = False
+    # AP engagement / dropout guard and upset state
+    ap_wanted: bool = False
+    ap_requested_at: float = 0.0
+    ap_engaged_seen: bool = False
+    ap_dropout_since: float = 0.0
+    ap_retry_count: int = 0
+    ap_last_retry_at: float = 0.0
+    ap_fallback_active: bool = False
+    ap_fallback_reason: str = ""
+    ap_confirm_since: float = 0.0
+    upset_active: bool = False
+    upset_kind: str = ""
+    # Dynamic runtime fields previously attached outside the dataclass body
+    crank_attempts: int = 0
+    crank_engaged: bool = False
+    crank_cycle_at: float = 0.0
+    push_failed: bool = False
+    _push_error_latched: str = ""
+    _push_spike_since: float = 0.0
+    _push_stale_count: int = 0
+    push_prev_lat: float | None = None
+    push_prev_lon: float | None = None
+    push_prev_at: float = 0.0
+    _lineup_within_since: float = 0.0
+    _rot_last_pitch: float | None = None
+    _rot_last_at: float | None = None
+    takeoff_power_at: float = 0.0
     # Checklist tracking
     checklists_completed: set[str] = field(default_factory=set)
     # Cards proven complete by the challenge-and-response runner, and

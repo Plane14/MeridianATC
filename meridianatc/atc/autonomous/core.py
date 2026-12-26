@@ -18,6 +18,7 @@ from ._shared import (
 )
 from .approach_exec import ApproachExecMixin
 from .approach_nav import ApproachNavMixin
+from .autopilot_guard import AutopilotGuardMixin
 from .chain import ChainMixin
 from .checklists import ChecklistsMixin
 from .circling import CirclingMixin
@@ -43,7 +44,7 @@ from .turnaround import TurnaroundMixin
 from .weather_ops import WeatherOpsMixin
 
 
-class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin, EnvelopeMixin, LoadOpsMixin, StallMixin, EnginesMixin, RadiosMixin, ChecklistsMixin, GroundControlMixin, OxygenMixin, PhasesGroundMixin, PhasesAirMixin, TurnaroundMixin, TaxiMixin, SidOpsMixin, ApproachNavMixin, ApproachExecMixin, CirclingMixin, AutonomousEmergenciesMixin, FuelMixin, WeatherOpsMixin, ChainMixin, PushbackHelpersMixin):
+class AutonomousFlight(PlumbingMixin, EntryMixin, LoopMixin, SharedHelpersMixin, EnvelopeMixin, LoadOpsMixin, StallMixin, EnginesMixin, RadiosMixin, ChecklistsMixin, GroundControlMixin, OxygenMixin, PhasesGroundMixin, PhasesAirMixin, TurnaroundMixin, TaxiMixin, SidOpsMixin, ApproachNavMixin, ApproachExecMixin, CirclingMixin, AutonomousEmergenciesMixin, FuelMixin, WeatherOpsMixin, ChainMixin, PushbackHelpersMixin, AutopilotGuardMixin):
     """Manages autonomous flight from startup to shutdown."""
 
     def __init__(

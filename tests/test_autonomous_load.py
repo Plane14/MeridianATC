@@ -103,9 +103,20 @@ def test_soft_margin_flags_and_warns_before_the_limit():
 def test_exceedance_levels_the_vs_bug_and_caps_the_bank():
     fo = _fo()
     fo._load_on_ground = False
-    fo._monitor_load(_airborne(2.8), now=10.0)
+    off = _airborne(2.8)
+    off.autopilot = False
+    fo._monitor_load(off, now=10.0)
     assert fo.state.g_limited
     assert "autonomous.load.g_limit" in _emit_keys(fo)
+    fo._dir.vertical_speed.assert_not_called()
+    fo._dir.max_bank.assert_not_called()
+
+    fo.state.g_limited = False
+    fo.state.g_warned = False
+    on = _airborne(2.8)
+    on.autopilot = True
+    fo._monitor_load(on, now=11.0)
+    assert fo.state.g_limited
     fo._dir.vertical_speed.assert_called_with(0.0)
     fo._dir.max_bank.assert_called_with(15)
 
@@ -196,8 +207,11 @@ def test_demeanor_picks_urgent_gentle_smooth():
 def test_vs_bug_slews_to_the_demand_at_the_demeanors_rate():
     fo = _fo()
     state = AircraftState()
-    # Smooth: 400 fpm/s, so a 2,000 fpm ask moves 100 in a quarter second.
-    assert fo._vs_slew(state, 2000.0, now=10.0) == pytest.approx(0.0)
+    # Unseeded first call takes the demand bumplessly instead of resetting to 0.
+    assert fo._vs_slew(state, 2000.0, now=10.0) == pytest.approx(2000.0)
+    # Seeded at 0 fpm: smooth slews at 400 fpm/s (100 fpm in 0.25 s).
+    fo.state.vs_bug_cmd = 0.0
+    fo.state.vs_bug_at = 10.0
     assert fo._vs_slew(state, 2000.0, now=10.25) == pytest.approx(100.0)
     assert fo._vs_slew(state, 2000.0, now=11.25) == pytest.approx(500.0)
     fo.state.emergency = "engine"

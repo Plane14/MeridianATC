@@ -697,16 +697,31 @@ class PushbackHelpersMixin:
 
     def _engage_climb(self, state) -> None:
         """The climb's guidance, once the initial climb is flown."""
+        now = time.monotonic()
         target = self._altitude_target(state)
         assigned_hdg = self.session.assigned_heading
         speed = self._speed_target(state)
+        ap_on = bool(getattr(state, "autopilot", False))
+        self.state.ap_wanted = True
+        self.state.ap_requested_at = now
+        self.state.ap_engaged_seen = ap_on
+        self.state.ap_fallback_active = False
+        self.state.ap_retry_count = 0
+        self.state.ap_dropout_since = 0.0
+        climb_fpm = float(getattr(self.performance, "climb_fpm", 0.0) or 1500.0)
+        if (not getattr(self.state, "vs_bug_at", 0.0)
+                or float(getattr(self.state, "vs_bug_cmd", 0.0) or 0.0) <= 0.0):
+            vs_now = float(getattr(state, "vertical_speed_fpm", 0.0) or 0.0)
+            seed_vs = (max(200.0, min(climb_fpm, vs_now))
+                       if vs_now > 0.0 else climb_fpm)
+            self.state.vs_bug_cmd = seed_vs
+            self.state.vs_bug_at = now
         if self._ap_mode == "managed":
             d = self.director
             d.autopilot(True)
-            self.state.ap_master = True
+            self.state.ap_master = ap_on
             if assigned_hdg is not None:
-                d.heading(assigned_hdg)
-                self.state.ap_hdg_mode = True
+                self.state.ap_hdg_mode = bool(d.heading(assigned_hdg))
             else:
                 own = self._route_lateral(state)
                 runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
@@ -719,8 +734,7 @@ class PushbackHelpersMixin:
                     # FO's own shortcut toward the route.
                     own = runway_hdg
                 if own >= 0.0:
-                    d.heading(own)
-                    self.state.ap_hdg_mode = True
+                    self.state.ap_hdg_mode = bool(d.heading(own))
             d.speed(speed)
             eng_type = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
             has_at = (eng_type == 1 or bool(getattr(state, "autothrottle", False))
@@ -736,16 +750,14 @@ class PushbackHelpersMixin:
                 # vertical path hold. Leaving the first seconds after
                 # engagement to it hands the aeroplane a mode probe while
                 # the stick has already been centred -- the shallow or
-                # negative climb seen at liftoff. VS owns the pitch here,
-                # exactly as the following climb ticks already fly it.
-                d.vertical_speed(self.performance.climb_fpm)
-                d.vs_hold(True)
-                self.state.ap_vs_mode = True
-                # A vertical-speed climb and a held level are exclusive
-                # modes: a hold latched before the handoff wins the
-                # elevator over the speed bug and the climb never starts.
+                # negative climb seen at liftoff. Clear ALT hold first
+                # so pitch_sync does not cancel vertical_speed_pre_sel,
+                # then engage VS with the bumplessly seeded target.
                 d.alt_hold(False)
                 self.state.ap_alt_mode = False
+                vs_cmd = float(self.state.vs_bug_cmd or climb_fpm)
+                d.vertical_speed(vs_cmd)
+                self.state.ap_vs_mode = bool(d.vs_hold(True))
             else:
                 d.level_change(True)
             self._manage_throttle(state, speed)
@@ -760,7 +772,7 @@ class PushbackHelpersMixin:
                     lateral = runway_hdg
             self._apply_flight_director(
                 state, altitude=target,
-                vs_fpm=self.performance.climb_fpm,
+                vs_fpm=climb_fpm,
                 heading=lateral,
                 speed_kt=speed)
 

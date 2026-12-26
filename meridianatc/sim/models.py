@@ -68,6 +68,7 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     ("rotate-md-80", "rotate_md80"), ("rotate md80", "rotate_md80"),
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
+    ("laminar research/beechcraft king air c90b", "laminar_c90b"),
 )
 
 
@@ -96,7 +97,7 @@ def xp_model_key(acf_path: str, title: str = "") -> str:
     b2707_300.acf") identifies an add-on whose title does not -- the
     MAD A320 calls itself "Airbus A320 Neo" like a stock model would.
     """
-    text = f"{acf_path} {title}".lower()
+    text = f"{acf_path} {title}".replace("\\", "/").lower()
     for fragment, key in XP_MODELS:
         if _fragment_matches(fragment, text):
             return key
@@ -585,12 +586,18 @@ _COLIMATA_WRITE: dict[str, str] = {
     "AUTOPILOT AIRSPEED HOLD VAR": "Colimata/CON_AP_sw_AT_knots_i",
 }
 
+_LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
+    # Read-only custom dataref (no DRhandler in C90_sys.lua); do not add to XP_WRITE_ALIASES.
+    "c90_fd_switch": ("laminar/c90/avionics/EFIS/switch_pos/fd", 1),
+}
+
 XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
     "colimata_concorde": _COLIMATA_READ,
     "mad_a320": _MAD_A320_READ,
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
     "toliss": _TOLISS_READ,
+    "laminar_c90b": _LAMINAR_C90B_READ,
 }
 
 XP_WRITE_ALIASES: dict[str, dict[str, str]] = {

@@ -63,6 +63,7 @@ class EnginesMixin:
     _LIMIT_CAP_FIRST = 0.85
     _LIMIT_CAP_STEP = 0.07
     _LIMIT_CAP_FLOOR = 0.30
+    _LIMIT_CAP_CLIMB_FLOOR = 0.70
     _LIMIT_STEP_S = 2.0
     # Clean seconds the gauges must hold before the ceiling is let back
     # out: a dip between reads is not the needle inside.
@@ -221,19 +222,23 @@ class EnginesMixin:
         drops back under restarts its own clock, so a hovering needle
         does not accumulate its way to an excursion it never flew.
         """
-        over = self._engines_over_limit(state, takeoff=takeoff)
+        rating = bool(takeoff)
+        over = self._engines_over_limit(state, takeoff=rating)
         if now is None:
             now = time.monotonic()
         since = getattr(self, "_over_since", None)
         if since is None:
             since = self._over_since = {}
         held = []
+        active = {(name, rating) for name in over}
         for name in over:
-            if now - since.setdefault(name, now) >= self._OVER_PERSIST_S:
+            key = (name, rating)
+            if now - since.setdefault(key, now) >= self._OVER_PERSIST_S:
                 held.append(name)
-        for name in tuple(since):
-            if name not in over:
-                del since[name]
+        for key in tuple(since):
+            if isinstance(key, tuple) and len(key) == 2 and key[1] == rating:
+                if key not in active:
+                    del since[key]
         return held
 
     def _cht_limit(self, state) -> float:
@@ -246,7 +251,7 @@ class EnginesMixin:
         if now is None:
             now = time.monotonic()
         sub = getattr(getattr(self, "state", None), "sub", "")
-        if sub in ("roll", "rotate"):
+        if sub in ("roll", "rotate", "initial_climb"):
             return True
         go_at = float(getattr(getattr(self, "state", None),
                               "go_around_at", 0.0) or 0.0)
@@ -312,6 +317,12 @@ class EnginesMixin:
                 state, takeoff=self._takeoff_rating_active(state))
         return cap_for(state)
 
+    def release_limit_cap_on_climb_reduction(self) -> None:
+        """Ease a takeoff-walked limit cap back to the first cutback on climb handover."""
+        cap = float(getattr(self, "_limit_cap", 1.0))
+        if cap < self._LIMIT_CAP_FIRST:
+            self._limit_cap = self._LIMIT_CAP_FIRST
+
     def _engine_limit_cap(self, state, *, takeoff: bool = False) -> float:
         """The highest lever the engines may take right now, 0..1.
 
@@ -319,7 +330,8 @@ class EnginesMixin:
         published. Past one, the ceiling starts at the reflex pull and
         keeps walking down while the needle stays out -- the hand's
         travel to wherever the gauge comes back inside, floored where
-        power stays on the aeroplane.
+        power stays on the aeroplane (and higher during an underspeed
+        climb so limit protection cannot starve climb energy).
         """
         over = self._over_limits(state, takeoff=takeoff)
         now = time.monotonic()
@@ -335,13 +347,28 @@ class EnginesMixin:
                        "Engine limit reached (" + ", ".join(over) +
                        "): easing the power off",
                        "autonomous.engines.limit")
+        floor = self._LIMIT_CAP_FLOOR
+        phase = getattr(getattr(self, "state", None), "phase", None)
+        sub = getattr(getattr(self, "state", None), "sub", "")
+        if phase == AutonomousPhase.CLIMB or sub == "initial_climb":
+            ias = float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0)
+            perf = getattr(self, "_perf", None)
+            if perf is None and isinstance(getattr(self, "__dict__", None), dict):
+                perf = self.__dict__.get("performance")
+            climb_kt = float(
+                getattr(getattr(self, "state", None), "climb_kt", 0.0)
+                or getattr(perf, "climb_kt", 0.0)
+                or 0.0
+            )
+            if 0.0 < ias < climb_kt:
+                floor = self._LIMIT_CAP_CLIMB_FLOOR
         cap = getattr(self, "_limit_cap", 1.0)
         if cap >= 1.0:
             cap = self._LIMIT_CAP_FIRST
             self._limit_step = now
         elif now - getattr(self, "_limit_step", now) >= self._LIMIT_STEP_S:
             self._limit_step = now
-            cap = max(self._LIMIT_CAP_FLOOR,
+            cap = max(floor,
                       cap - self._LIMIT_CAP_STEP)
         self._limit_cap = cap
         return cap

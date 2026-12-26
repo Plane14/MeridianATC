@@ -1430,19 +1430,30 @@ def test_fo_initial_climb_lowers_the_nose_below_the_safe_speed():
 
 def test_fo_initial_climb_engages_the_ap_only_once_stable():
     fo, state = _fo_in_initial_climb(altitude_agl_ft=300.0,
-                                     indicated_airspeed_kt=95.0,
+                                     indicated_airspeed_kt=115.0,
                                      vertical_speed_fpm=800.0,
                                      pitch_deg=10.0, gear_down=False)
-    fo.state.airborne_at = time.monotonic() - 30.0
+    now = time.monotonic()
+    fo.state.airborne_at = now - 30.0
     fo._engage_climb = Mock()
-    fo._phase_takeoff(state, time.monotonic())
+    fo._phase_takeoff(state, now)
     # Low and still hand-flown, even past the old twenty-five second
     # fallback: the clock is not a stable aircraft handover.
     fo._engage_climb.assert_not_called()
     state.altitude_agl_ft = 500.0
-    fo._phase_takeoff(state, time.monotonic())
-    # Stable and high enough, the yoke is centred for the handoff: an AP
-    # handed a stick still pulled from the rotation fights the climb.
+    # First frame entering the stable window starts the 1.5 s hold timer;
+    # a single-tick dip cannot hand over prematurely.
+    fo._phase_takeoff(state, now + 0.25)
+    fo._engage_climb.assert_not_called()
+    # Below flap-up speed (110 kt) handover must remain blocked.
+    state.indicated_airspeed_kt = 95.0
+    fo._phase_takeoff(state, now + 2.0)
+    fo._engage_climb.assert_not_called()
+    # Clean, stable, and held continuously for 1.5 s: now hand over.
+    state.indicated_airspeed_kt = 115.0
+    fo._phase_takeoff(state, now + 2.25)
+    fo._engage_climb.assert_not_called()
+    fo._phase_takeoff(state, now + 3.85)
     fo._dir.center_controls.assert_called()
     fo._engage_climb.assert_called_once()
     from meridianatc.atc.autonomous import AutonomousPhase
@@ -1839,7 +1850,9 @@ def test_fo_initial_climb_flies_bounded_attitude_not_a_vsi_chase():
     fo._pitch_target_deg = Mock(return_value=12.0)
     fo._pid = Mock()
 
-    fo._phase_takeoff(state, time.monotonic())
+    now = time.monotonic()
+    fo._phase_takeoff(state, now)
+    fo._phase_takeoff(state, now + 0.25)
 
     fo._pid.assert_not_called()
     pull = fo._dir.elevator.call_args.args[0]

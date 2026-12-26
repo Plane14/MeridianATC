@@ -16,6 +16,13 @@ from ._shared import (
 )
 
 from ..adaptive_axis import slew_toward
+from .climb_control import (
+    ClimbSample,
+    ClimbState,
+    climb_config_for,
+    compute_climb_command,
+    evaluate_handover,
+)
 
 
 class PhasesAirMixin:
@@ -884,6 +891,10 @@ class PhasesAirMixin:
         sub = self.state.sub or "wait_clearance"
         if not self.state.sub:
             self._sync_blank_sub_reset("wait_clearance")
+        if sub != "initial_climb":
+            self._climb_ctrl_state = None
+            self._climb_trim = None
+            self._climb_handover_log_at = float("-inf")
         self._compute_speeds(state)
 
         if sub == "wait_clearance":
@@ -1786,95 +1797,107 @@ class PhasesAirMixin:
         if sub == "initial_climb":
             # Positive rate: flaps and gear come up on schedule, the climb
             # speed is reached, then the AP takes the leg. Until it does
-            # the leg is hand-flown the way the go-around's first seconds
-            # are: a sub that issued nothing left the rotation's pull
-            # latched on the stick -- the aeroplane ballooned, bled its
-            # speed and stalled -- and the levers free to be pulled back
-            # to idle by anything else that could reach them.
-            agl = state.altitude_agl_ft or 0.0
-            ias = state.indicated_airspeed_kt or 0.0
-            elapsed = now - (self.state.airborne_at or now)
+            # the leg is hand-flown by the rate-damped, energy-governed
+            # climb controller with trim offload and a continuous-hold
+            # stability gate before autopilot handover.
+            agl = float(state.altitude_agl_ft or 0.0)
+            ias = float(state.indicated_airspeed_kt or 0.0)
+            vs_now = float(state.vertical_speed_fpm or 0.0)
+            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
+            bank = float(getattr(state, "bank_deg", 0.0) or 0.0)
+            hdg_true = float(getattr(state, "heading_true", 0.0) or 0.0)
+            runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
+                               or 0.0)
             # The roll's steering demands are the runway's, not the
             # sky's: a pedal or a tiller still commanded past liftoff is
             # a skid at a hundred feet.
             d.rudder(0.0)
             d.steering(0.0)
-            self._set_takeoff_power(state)
-            # The roll is flown too: the rotation neutralised the yoke
-            # and until this nothing held a wing -- torque, a gust or a
-            # heavy tank put twenty-five degrees of bank in at forty
-            # feet, and the lift that bank took off the top is the
-            # descent into the trees off the end. Wings level toward
-            # the runway's heading, the departure every pilot holds
-            # until there is height to turn with.
-            runway_hdg = float(getattr(self.state, "runway_heading", 0.0)
-                               or 0.0)
-            hdg_err = (((runway_hdg
-                        - float(getattr(state, "heading_true", 0.0)
-                                or 0.0))
-                        + 180.0) % 360.0) - 180.0 \
-                if runway_hdg > 0.0 else 0.0
-            bank_want = max(-12.0, min(12.0, 0.3 * hdg_err))
-            d.aileron(self._damped_wing_level_aileron(state, bank_want))
-            # The climb attitude is flown, not left where the rotation
-            # put it: held while the rate builds, eased once the VSI
-            # agrees the aeroplane is climbing -- and the nose is lowered
-            # outright under the safe speed, because a climb the wing
-            # cannot pay for is a stall, not a climb.
-            vs_now = float(state.vertical_speed_fpm or 0.0)
-            pitch = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-            floor = self.state.v2_kt or self.state.vr_kt or 0.0
-            if floor and ias < floor - 5.0 or vs_now < -100.0:
-                pull = -0.10
+            # Flaps stay out through a windshear escape, where the book's
+            # rule is to hold the configuration until clear of the shear.
+            windshear_since = getattr(self.state, "windshear_since", 0.0)
+            shear = bool(windshear_since and now - windshear_since < 15.0)
+            flaps_idx = int(getattr(state, "flaps_index", 0) or 0)
+            flaps_det = int(getattr(state, "flaps_detents", 0) or 0)
+            if flaps_idx > 0 and flaps_det > 1:
+                flap_ratio = min(1.0, flaps_idx / float(flaps_det - 1))
+            elif flaps_idx > 0:
+                flap_ratio = min(
+                    1.0, float(getattr(self, "_flaps_asked", 0.0) or 0.25))
             else:
-                # Low in the first climb the elevator is an attitude
-                # control, not a vertical-speed chase. Fly a bounded
-                # proportional attitude demand, damped by the rate trend;
-                # high positive rate eases the pull, a weak rate adds a
-                # little, and the result never snaps end to end.
-                target = self._pitch_target_deg(state)
-                if ias < self._flap_up_kt() \
-                        and not self._is_tailwheel_aircraft(state):
-                    target = min(target, 10.0)
-                # Pitch is the speed control in the climb, power already
-                # being at the stop: the attitude the class climbs at is
-                # only affordable AT climb speed, and a light single
-                # held at it from liftoff mushes in behind the drag
-                # curve -- the live C172 sat at fifty-one knots nose-up
-                # all the way back to the ground, every knot below the
-                # climb figure a deficit the attitude owed and never
-                # paid. Each slow knot lowers the nose a third of a
-                # degree toward the shallow acceleration the books
-                # actually fly, each fast one buys a little back.
-                climb = float(getattr(self.performance, "climb_kt", 0.0)
-                              or 0.0) or self._flap_up_kt()                     or (self.state.vr_kt or 0.0) + 15.0
-                if climb > 0.0 and ias > 1.0:
-                    target += max(-8.0, min(4.0, (ias - climb) * 0.35))
-                    target = max(3.0, target)
-                attitude = (target - pitch) * 0.028
-                damping = (500.0 - vs_now) * 0.00008
-                damping = max(-0.06, min(0.06, damping))
-                pull = max(-0.08, min(0.20, attitude + damping))
-                if vs_now < 200.0 and pitch < target:
-                    pull = max(pull, 0.10)
-            # A zoom is energy being spent, not a climb being won. High-thrust
-            # jets and fighters sustain much steeper initial climb rates than
-            # light GA singles.
-            eng_t = int(getattr(state, "engine_type", -1) if getattr(state, "engine_type", None) is not None else -1)
-            max_init_vs = 3500.0 if eng_t == 1 else 1400.0
-            max_init_pitch = 20.0 if eng_t == 1 else 15.0
-            if pitch > max_init_pitch or (vs_now > max_init_vs and ias < self._flap_up_kt() + 20.0):
-                pull = min(pull, -0.08)
-            d.elevator(self._g_pull_cap(state, pull))
-            # Flaps up once safely airborne and fast -- except through a
-            # windshear escape, where the book's rule is to hold the
-            # configuration until clear of the shear.
-            shear = (self.state.windshear_since
-                     and now - self.state.windshear_since < 15.0)
+                flap_ratio = 0.0
+            ctrl_state = getattr(self, "_climb_ctrl_state", None)
+            if ctrl_state is None:
+                ctrl_state = self._climb_ctrl_state = ClimbState()
+            raw_eng_t = getattr(state, "engine_type", -1)
+            eng_t = -1 if raw_eng_t is None else int(raw_eng_t)
+            perf = getattr(self, "performance", None)
+            flap_up_kt = float(self._flap_up_kt() or 0.0)
+            cfg = climb_config_for(
+                aircraft_class=str(getattr(self, "_aircraft_class", "") or ""),
+                engine_type=eng_t,
+                cruise_kt=float(getattr(perf, "cruise_kt", 0.0) or 0.0),
+                climb_kt=float(getattr(perf, "climb_kt", 0.0) or 0.0),
+                climb_fpm=float(getattr(perf, "climb_fpm", 0.0) or 0.0),
+                vr_kt=float(getattr(self.state, "vr_kt", 0.0) or 0.0),
+                v2_kt=float(getattr(self.state, "v2_kt", 0.0) or 0.0),
+                flap_up_kt=flap_up_kt,
+                base_pitch_deg=float(self._pitch_target_deg(state) or 0.0),
+            )
+            unavail = set(getattr(state, "unavailable", ()) or ())
+            raw_q = (None if "pitch_rate_degs" in unavail
+                     else getattr(state, "pitch_rate_degs", None))
+            raw_p = (None if "roll_rate_degs" in unavail
+                     else getattr(state, "roll_rate_degs", None))
+            sample = ClimbSample(
+                now=now,
+                agl_ft=agl,
+                ias_kt=ias,
+                pitch_deg=pitch,
+                bank_deg=bank,
+                vs_fpm=vs_now,
+                heading_deg=hdg_true,
+                runway_heading_deg=runway_hdg,
+                pitch_rate_degs=raw_q,
+                roll_rate_degs=raw_p,
+                windshear=shear,
+                flap_ratio=flap_ratio,
+            )
+            cmd = compute_climb_command(cfg, sample, ctrl_state)
+            if cmd.throttle >= 0.99:
+                self._set_takeoff_power(state)
+            else:
+                cap = self._engine_limit_cap(state, takeoff=True)
+                thr_want = max(0.0, min(cmd.throttle, cap))
+                if hasattr(self, "_slew_lever"):
+                    if (not getattr(self, "_lever_at", 0.0)
+                            and not getattr(self, "_last_lever", 0.0)):
+                        seed = (max(thr_want, self._lever_position(state))
+                                if hasattr(self, "_lever_position")
+                                else thr_want)
+                        self._last_lever = seed
+                    thr_cmd = self._slew_lever(
+                        thr_want, up_per_s=0.25, down_per_s=0.25)
+                else:
+                    thr_cmd = thr_want
+                d.throttle(thr_cmd)
+            d.aileron(cmd.aileron)
+            d.elevator(self._g_pull_cap(state, cmd.elevator))
+            if abs(cmd.trim_delta) > 1e-4 and hasattr(d, "trim_elevator"):
+                cur_trim = getattr(self, "_climb_trim", None)
+                if cur_trim is None:
+                    raw_trim_pct = getattr(state, "elevator_trim_pct", 0.0)
+                    try:
+                        cur_trim = float(raw_trim_pct or 0.0) / 100.0
+                    except (TypeError, ValueError):
+                        cur_trim = 0.0
+                cur_trim = max(-0.5, min(0.5, cur_trim + cmd.trim_delta))
+                self._climb_trim = cur_trim
+                d.trim_elevator(cur_trim)
             # Flaps come up no lower than the 400 ft AGL the books give
             # for the first configuration change -- speed alone is not
             # the gate, a low fast aeroplane is not ready either.
-            if self._flaps_out(state) and ias > self._flap_up_kt() \
+            if self._flaps_out(state) and ias > flap_up_kt \
                     and not shear and agl > 400.0:
                 self._set_flaps(state, 0.0)
             # Gear up after a positive rate, where the model has retractable gear.
@@ -1895,22 +1918,40 @@ class PhasesAirMixin:
             if has_retract and state.gear_down and agl > 200.0 and not shear \
                     and vs_now > 0.0:
                 d.gear(False)
-            # Checklist and AP engagement once stable. The yoke goes
-            # neutral first: an AP handed a stick still pulled from the
-            # rotation fights the climb it is being asked to fly.
-            # Handing the aeroplane to the AP is a stable-aircraft
-            # handover, not a timer expiry. There is no elapsed fallback:
-            # a slow or broken climb handed off low merely lets the mode
-            # capture the upset, as the live C172 did when the clock fired
-            # at 340 ft still forty degrees off runway heading.
-            max_handover_pitch = 22.0 if eng_t == 1 else 16.0
-            stable_handover = agl > 400.0 and 100.0 <= vs_now <= max_init_vs                 and abs(pitch) <= max_handover_pitch
-            if stable_handover:
+            # Checklist and AP engagement once stable for the continuous
+            # hold window. The yoke goes neutral first: an AP handed a
+            # stick still pulled from the rotation fights the climb it
+            # is being asked to fly.
+            handover = evaluate_handover(cfg, sample, ctrl_state)
+            if not handover.ready:
+                last_log = float(
+                    getattr(self, "_climb_handover_log_at", float("-inf"))
+                )
+                if agl > 1000.0 and now - last_log >= 5.0:
+                    self._climb_handover_log_at = now
+                    log.info(
+                        "initial_climb handover held: reasons=%s held=%.2fs "
+                        "agl=%.0f ias=%.1f vs=%+.0f pitch=%+.1f bank=%+.1f "
+                        "q=%+.1f p=%+.1f",
+                        ",".join(handover.reasons), handover.held_s,
+                        agl, ias, vs_now, pitch, bank,
+                        cmd.pitch_rate_degs, cmd.roll_rate_degs,
+                    )
+            else:
                 # The whole stick is handed over, not only its pitch
                 # channel: otherwise a wing-level aileron input remains
                 # frozen behind X-Plane's joystick override and the AP
                 # fights that hand through the first vector.
                 d.center_controls()
+                perf_fpm = float(getattr(perf, "climb_fpm", 0.0) or 1500.0)
+                self.state.vs_bug_cmd = max(200.0, min(perf_fpm, vs_now))
+                self.state.vs_bug_at = now
+                self.state.hdg_bug_cmd = self._magnetic(hdg_true, state)
+                self.state.hdg_bug_at = now
+                if hasattr(self, "release_limit_cap_on_climb_reduction"):
+                    self.release_limit_cap_on_climb_reduction()
+                self._climb_ctrl_state = None
+                self._climb_trim = None
                 self._run_checklist_for_phase("after_takeoff")
                 self._engage_climb(state)
                 self._transition(AutonomousPhase.CLIMB)
@@ -1973,11 +2014,28 @@ class PhasesAirMixin:
             sim = getattr(getattr(self, "director", None), "sim", None)
             read = getattr(sim, "value", None)
             def control(key):
-                return read(key) if read is not None else None
+                return read(key) if callable(read) else None
+            unavail = set(getattr(state, "unavailable", ()) or ())
+            def _opt(val, fmt):
+                if (isinstance(val, (int, float))
+                        and not isinstance(val, bool)
+                        and math.isfinite(val)):
+                    return fmt % val
+                return val
+            p_val = (None if "roll_rate_degs" in unavail
+                     else getattr(state, "roll_rate_degs", None))
+            q_val = (None if "pitch_rate_degs" in unavail
+                     else getattr(state, "pitch_rate_degs", None))
+            aoa_val = (None if "aoa_deg" in unavail
+                       else getattr(state, "aoa_deg", None))
+            g_val = (None if "g_force" in unavail
+                     else getattr(state, "g_force", None))
             log.info(
                 "climb trace: alt %.0f tgt %.0f ias %.1f spd %.1f "
                 "vs %+.0f vsc %+.0f pitch %+.1f lever %.2f ap %s athr %s "
-                "av %s hst %s vst %s ast %s alm %s vsm %s flc %s",
+                "av %s hst %s vst %s ast %s alm %s vsm %s flc %s "
+                "bank %+.1f p %s q %s aoa %s g %s limcap %s "
+                "fd_mode %s ap_on %s c90_fd %s upset %s apfb %s",
                 self._flown_altitude_ft(state),
                 float(target or 0.0),
                 float(getattr(state, "indicated_airspeed_kt", 0.0)
@@ -1996,7 +2054,18 @@ class PhasesAirMixin:
                 control("control:altitude_hold_status"),
                 bool(getattr(self.state, "ap_alt_mode", False)),
                 bool(getattr(self.state, "ap_vs_mode", False)),
-                control("control:speed_status"))
+                control("control:speed_status"),
+                float(getattr(state, "bank_deg", 0.0) or 0.0),
+                _opt(p_val, "%+.1f"),
+                _opt(q_val, "%+.1f"),
+                _opt(aoa_val, "%.1f"),
+                _opt(g_val, "%.2f"),
+                _opt(getattr(self, "_limit_cap", None), "%.2f"),
+                control("fd_mode"),
+                control("control:ap_on"),
+                control("alias:c90_fd_switch"),
+                bool(getattr(self.state, "upset_active", False)),
+                bool(getattr(self.state, "ap_fallback_active", False)))
         if sid is not None:
             # A filed/cleared SID owns the lateral path until its last
             # leg; the assigned heading still wins where ATC gave one.

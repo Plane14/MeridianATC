@@ -129,7 +129,8 @@ class EntryMixin:
             d.rudder(0.0)
             d.steering(0.0)
             d.center_controls()
-            if self.state.ap_master:
+            ap_owned = self.state.ap_master or getattr(self.state, "ap_wanted", False)
+            if ap_owned:
                 d.autopilot(False)
             if self.state.ap_apr_mode:
                 d.approach(False)
@@ -141,7 +142,7 @@ class EntryMixin:
             if self.state.ap_speed_mode:
                 d.airspeed_hold(False)
                 d.autothrottle_disconnect()
-            if self._ap_mode == "managed" and self.state.ap_master:
+            if self._ap_mode == "managed" and ap_owned:
                 d.level_change(False)
             state = self._last_state
             if state is None or getattr(state, "on_ground", True):
@@ -174,6 +175,19 @@ class EntryMixin:
         self.state.ap_vs_mode = False
         self.state.ap_speed_mode = False
         self.state.ap_apr_mode = False
+        self.state.ap_wanted = False
+        self.state.ap_requested_at = 0.0
+        self.state.ap_engaged_seen = False
+        self.state.ap_dropout_since = 0.0
+        self.state.ap_retry_count = 0
+        self.state.ap_last_retry_at = 0.0
+        self.state.ap_fallback_active = False
+        self.state.ap_fallback_reason = ""
+        self.state.ap_confirm_since = 0.0
+        self.state.upset_active = False
+        self.state.upset_kind = ""
+        self._climb_ctrl_state = None
+        self._upset_state = None
         # The leg's learned trims and polarities are written down now --
         # a handoff at an error is exactly when they must not be lost.
         from .. import adaptation
@@ -633,8 +647,6 @@ class EntryMixin:
         # Additional per-leg state that must not leak across chained legs
         # or aircraft switches.
         self._first_tick_mono = None
-        self._fuel_capacity_seen = 0.0
-        self._fuel_known = False
         self._load_on_ground = None
         self._ga_revision_seen = None
         self._weather_deviation_request_sent = False
@@ -657,6 +669,21 @@ class EntryMixin:
         self._flc_off_at = 0.0
         self._brake_stuck_warned = False
         self._climb_speed_warned = False
+        self._climb_ctrl_state = None
+        self._upset_state = None
+        st = getattr(self, "state", None)
+        if st is not None:
+            st.ap_wanted = False
+            st.ap_requested_at = 0.0
+            st.ap_engaged_seen = False
+            st.ap_dropout_since = 0.0
+            st.ap_retry_count = 0
+            st.ap_last_retry_at = 0.0
+            st.ap_fallback_active = False
+            st.ap_fallback_reason = ""
+            st.ap_confirm_since = 0.0
+            st.upset_active = False
+            st.upset_kind = ""
         self._seed_control_learning()
 
     def _seed_control_learning(self) -> None:
@@ -738,6 +765,7 @@ class EntryMixin:
                 self._concorde_systems.reset()
         self._perf = None
         self._speeds = None
+        self._gains = None
         self._heli = None
         self._powered_lift = None
         self._specialty = None

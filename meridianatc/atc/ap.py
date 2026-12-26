@@ -227,6 +227,15 @@ class FlightDirector:
 
     # -- the master --------------------------------------------------------
 
+    def _is_xplane(self) -> bool:
+        caps = getattr(self.sim, "capabilities", None)
+        return bool(
+            str(getattr(self.sim, "source", "") or "").lower() == "xplane"
+            or getattr(caps, "xplane_traffic", False)
+            or "x-plane" in str(getattr(caps, "name", "")).lower()
+            or type(self.sim).__name__.lower().startswith("xplane")
+        )
+
     def autopilot(self, on: bool = True) -> bool:
         """The AP master switch, set explicitly rather than toggled.
 
@@ -247,7 +256,9 @@ class FlightDirector:
             # engagement state as well.
             self.flight_director(True)
         ok = self.send(b"AUTOPILOT_ON" if on else b"AUTOPILOT_OFF", 0)
-        return ok or self.send(b"AP_MASTER", 0)
+        if ok or self._is_xplane():
+            return ok
+        return self.send(b"AP_MASTER", 0)
 
     def flight_director(self, on: bool = True) -> bool:
         """The flight director, set rather than toggled where a variable
@@ -258,7 +269,9 @@ class FlightDirector:
             if res is not None:
                 return res
         ok = self.write("AUTOPILOT FLIGHT DIRECTOR ACTIVE", 1.0 if on else 0.0)
-        return ok or self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
+        if ok or self._is_xplane():
+            return ok
+        return self.send(b"TOGGLE_FLIGHT_DIRECTOR", 0)
 
     def yaw_damper(self, on: bool = True) -> bool:
         return self.send(b"YAW_DAMPER_ON" if on else b"YAW_DAMPER_OFF", 0)

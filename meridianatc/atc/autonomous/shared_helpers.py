@@ -30,174 +30,16 @@ _HDG_SLEW_DEG_S = {"smooth": 25.0, "gentle": 15.0, "urgent": 60.0}
 _BANK_CAP_DEG = {"smooth": 20.0, "gentle": 15.0, "urgent": 30.0}
 
 
-# -- shared ground/source classification -----------------------------------
-#
-# The source of truth for "what simulator is this" is both the director's
-# source object (``owner.sim``) and the live state's own ``source`` field:
-# a replay or a manual state may set only one of them. These helpers are
-# module-level so every mixin -- including small test fixtures that do not
-# compose :class:`SharedHelpersMixin` -- can call the same rule.
-
-def sim_is_xplane(owner, state) -> bool:
-    """Whether the active source/state is X-Plane."""
-    sim = getattr(owner, "sim", None)
-    sim_kind = str(getattr(sim, "kind", type(sim))).lower()
-    source = str(getattr(state, "source", "") or "").lower()
-    return ("xplane" in sim_kind or "x-plane" in sim_kind
-            or "xplane" in source or "x-plane" in source
-            or source == "xp")
-
-
-def sim_is_msfs(owner, state) -> bool:
-    """Whether the active source/state is MSFS/SimConnect."""
-    if sim_is_xplane(owner, state):
-        return False
-    sim = getattr(owner, "sim", None)
-    sim_kind = str(getattr(sim, "kind", type(sim))).lower()
-    source = str(getattr(state, "source", "") or "").lower()
-    return ("simconnect" in sim_kind or "msfs" in sim_kind
-            or "simconnect" in source or "msfs" in source)
-
-
-def castor_direct_steer(owner, state, gs: float | None = None) -> bool:
-    """Whether a castoring nosewheel flies on the direct steering write.
-
-    X-Plane's wheel-steer override reaches a castered strut; MSFS's same
-    event is unproven on free-castering gear, so the conservative answer
-    there is differential braking. An unidentified source keeps the old
-    direct-write behaviour unless plainly MSFS. Both ``owner.sim`` and
-    ``state.source`` are consulted so taxi, line-up and the air-phase
-    directional law agree for the same aeroplane.
-    """
-    if getattr(state, "on_ground", True) is False:
-        return False
-    if gs is not None:
-        try:
-            if float(gs) >= 25.0:
-                return False
-        except (TypeError, ValueError):
-            pass
-    if sim_is_xplane(owner, state):
-        return True
-    return not sim_is_msfs(owner, state)
-
-
-def castor_brake_steered(owner, state, gs: float | None = None) -> bool:
-    """Whether a free-castoring nosewheel is being turned on the brakes."""
-    from .. import tailwheel
-    if getattr(state, "on_ground", True) is False:
-        return False
-    if not tailwheel.is_castoring(state):
-        return False
-    if gs is not None:
-        try:
-            if float(gs) >= 25.0:
-                return False
-        except (TypeError, ValueError):
-            pass
-    return not castor_direct_steer(owner, state, gs)
-
-
-def castor_rate_cap(owner, state, gs: float) -> float:
-    """Shared castor turn-rate ceiling for geometry and control.
-
-    Brake-steered castering (MSFS, and any source without a direct tiller)
-    is capped at 3 deg/s at walking pace: dragging an inside brake cannot
-    answer a brisk ramp figure and becomes a pivot/donut. A direct-steer
-    castor keeps the full low-speed yaw-rate cap on X-Plane, while an
-    unidentified/manual source uses the conservative 5 deg/s the taxi
-    geometry assumes. ``taxi.py``'s corner geometry and
-    ``ground_control``'s steering/line-up law both call this so the
-    planning radius and the controller agree.
-    """
-    from .. import tailwheel
-    from ._shared import _yaw_rate_cap
-    try:
-        gs_f = float(gs or 0.0)
-    except (TypeError, ValueError):
-        gs_f = 0.0
-    cap = _yaw_rate_cap(gs_f)
-    if gs_f < 10.0 and tailwheel.is_castoring(state):
-        if castor_brake_steered(owner, state, gs_f):
-            return min(cap, 3.0)
-        if sim_is_xplane(owner, state):
-            return cap
-        return min(cap, 5.0)
-    return cap
-
-
-def surface_kind(owner, state) -> str:
-    """Classify the surface under the wheels from both surface_type and
-    the owner's on-water fallback."""
-    try:
-        surface = int(getattr(state, "surface_type", -1))
-    except (TypeError, ValueError):
-        surface = -1
-    on_water = False
-    fn = getattr(owner, "_on_water", None)
-    if callable(fn):
-        try:
-            on_water = bool(fn(state))
-        except Exception:
-            on_water = False
-    if surface == 2 or on_water:
-        return "water"
-    if surface == 1:
-        return "grass"
-    if surface in (3, 9, 13):
-        return "dirt"
-    if surface in (5, 15):
-        return "snow"
-    if surface == 6:
-        return "ice"
-    return "paved"
-
-
-def surface_friction_for(owner, state) -> float:
-    """Tyre-to-surface grip factor for braking and stopping figures."""
-    from .. import tailwheel
-    try:
-        rate = float(getattr(state, "ambient_precip_rate_mmh", 0.0) or 0.0)
-    except (TypeError, ValueError):
-        rate = 0.0
-    try:
-        precip_state = int(getattr(state, "ambient_precip_state", 0) or 0)
-    except (TypeError, ValueError):
-        precip_state = 0
-    temp_raw = getattr(state, "ambient_temperature_c", 15.0)
-    try:
-        temp = 15.0 if temp_raw is None else float(temp_raw)
-    except (TypeError, ValueError):
-        temp = 15.0
-    try:
-        ice_pct = float(getattr(state, "structural_ice_pct", 0.0) or 0.0)
-    except (TypeError, ValueError):
-        ice_pct = 0.0
-    # Snow is precip-state bit 2 (2 or 6); bit 4 alone is ordinary rain.
-    snow = bool(getattr(state, "snow", False)) or bool(precip_state & 2) \
-        or ice_pct >= 20.0
-    factor = tailwheel.surface_friction(
-        precip_rate_mmh=rate, precip_state=precip_state,
-        temperature_c=temp, snow=snow)
-    kind = surface_kind(owner, state)
-    if kind == "grass":
-        factor = min(factor, 0.85)
-    elif kind == "dirt":
-        factor = min(factor, 0.80)
-    elif kind == "water":
-        factor = min(factor, 0.70)
-    elif kind == "snow":
-        factor = min(factor, 0.55)
-    elif kind == "ice":
-        factor = min(factor, 0.35)
-    if ice_pct >= 20.0:
-        factor = min(factor, 0.45)
-    return max(0.2, min(1.0, factor))
-
-
-def brake_grip_scale_for(owner, state) -> float:
-    """Brake-command scale: 1.0 dry, lower on wet/icy pavement."""
-    return 0.5 + 0.5 * surface_friction_for(owner, state)
+from .ground_math import (
+    brake_grip_scale_for,
+    castor_brake_steered,
+    castor_direct_steer,
+    castor_rate_cap,
+    sim_is_msfs,
+    sim_is_xplane,
+    surface_friction_for,
+    surface_kind,
+)
 
 
 class SharedHelpersMixin:
@@ -561,19 +403,24 @@ class SharedHelpersMixin:
         if self.state.g_limited:
             want_fpm = 0.0
         rate = _VS_SLEW_FPM_S.get(self._demeanor(state), 400.0)
-        bug = float(self.state.vs_bug_cmd)
-        step = rate * max(0.0, now - (self.state.vs_bug_at or now))
-        bug += max(-step, min(step, want_fpm - bug))
+        if self.state.vs_bug_at:
+            bug = float(self.state.vs_bug_cmd)
+            step = rate * max(0.0, now - self.state.vs_bug_at)
+            bug += max(-step, min(step, want_fpm - bug))
+        else:
+            # First pass: take the demand in full so the VS bug is set now,
+            # and the slew only smooths later changes (matching _heading_slew).
+            bug = float(want_fpm)
         self.state.vs_bug_cmd = bug
         self.state.vs_bug_at = now
         return bug
 
-    def _heading_slew(self, want_hdg: float, now: float) -> float:
+    def _heading_slew(self, want_hdg: float, now: float, state=None) -> float:
         """The heading bug moved toward its new command at the demeanor's
         rate, so a noisy centreline correction on short final arrives at
         the bug a share at a time instead of whipping the roll axis
         back and forth between ticks."""
-        rate = _HDG_SLEW_DEG_S.get(self._demeanor(None), 25.0)
+        rate = _HDG_SLEW_DEG_S.get(self._demeanor(state), 25.0)
         bug = float(self.state.hdg_bug_cmd)
         if self.state.hdg_bug_at:
             step = rate * max(0.0, now - self.state.hdg_bug_at)
@@ -720,8 +567,24 @@ class SharedHelpersMixin:
         else:
             cls = getattr(self, "_aircraft_class", "") or ""
             cruise = self.performance.cruise_kt
+            raw_eng = getattr(state, "engine_type", None)
+            eng_t = (int(raw_eng)
+                     if isinstance(raw_eng, (int, float))
+                     and not isinstance(raw_eng, bool)
+                     and math.isfinite(raw_eng)
+                     else -1)
             if cls in ("piston_single", "piston_twin"):
                 target = 10.0
+            elif cls in ("turboprop_single", "turboprop_twin"):
+                target = 12.0
+            elif cls in ("business_jet", "airliner"):
+                target = 15.0
+            elif eng_t == 0:
+                target = 10.0
+            elif eng_t in (3, 5):
+                target = 12.0
+            elif eng_t == 1:
+                target = 15.0
             elif cruise >= 230.0:
                 target = 15.0
             elif cruise >= 140.0:
@@ -1107,6 +970,7 @@ class SharedHelpersMixin:
         """
         d = self.director
         self._vector_fms(state)
+        now = time.monotonic()
         # The sim's own flag is the truth: a pilot who bumped the AP off
         # mid-engage gets it back rather than a machine that "remembers"
         # engaging it once and never asks again. AUTOPILOT_ON is
@@ -1114,7 +978,7 @@ class SharedHelpersMixin:
         # gets asked every pass.
         if not getattr(state, "autopilot", False):
             d.autopilot(True)
-        self.state.ap_master = True
+        self.state.ap_master = bool(getattr(state, "autopilot", False))
         # The yaw damper rides the AP legs where the model has one -- the
         # Dutch roll the passengers never feel. An aeroplane without the
         # system answers nothing to the event and flies as it did.
@@ -1148,17 +1012,19 @@ class SharedHelpersMixin:
             # avoidance heading is what is flown, and the clearance is
             # picked back up when the meeting is past.
             heading = avoid
-        now = time.monotonic()
+        if altitude or vs_fpm or heading >= 0.0 or speed_kt:
+            self.state.ap_wanted = True
+            if not self.state.ap_requested_at:
+                self.state.ap_requested_at = now
         if heading >= 0.0:
-            heading = self._heading_slew(heading, now)
-            d.heading(heading)
-            self.state.ap_hdg_mode = True
+            heading = self._heading_slew(heading, now, state=state)
+            self.state.ap_hdg_mode = bool(d.heading(heading))
         self._speed_bug_kt = 0.0
         if speed_kt:
             speed_kt = self._safe_speed(state, speed_kt, lim)
             self._speed_bug_kt = float(speed_kt)
             d.speed(speed_kt)
-            self.state.ap_speed_mode = True
+            self.state.ap_speed_mode = bool(getattr(state, "autothrottle", False))
             self._manage_throttle(state, speed_kt)
         flc = False
         # The demand, not the bug: the slew opens at zero on its first
@@ -1198,6 +1064,17 @@ class SharedHelpersMixin:
             # pitch answer follows a ramp instead of a stair.
             vs_fpm = self._vs_slew(state, vs_fpm, now)
             d.vertical_speed(vs_fpm)
+            if self.state.ap_alt_mode:
+                # A vertical-speed or level-change demand and a held
+                # level are exclusive vertical modes. Resuming the climb
+                # or descent after a level segment leaves the hold
+                # latched, and a latched altitude-hold wins the elevator
+                # over the speed bug -- the aeroplane levels off under
+                # its own clearance and never makes the level. Clear it
+                # before engaging the rate mode so X-Plane's pitch_sync
+                # never cancels the vertical mode just engaged.
+                d.alt_hold(False)
+                self.state.ap_alt_mode = False
             if self._ap_mode == "managed" and self.state.phase in (
                     AutonomousPhase.CLIMB, AutonomousPhase.DESCENT,
                     AutonomousPhase.CRUISE):
@@ -1209,18 +1086,9 @@ class SharedHelpersMixin:
             # flew the whole way down. ``None`` is the probe still out:
             # VS is held off so it cannot knock the asked-for mode back
             # off before its status answers.
-            d.vs_hold(flc is False)
-            self.state.ap_vs_mode = flc is False
-            if self.state.ap_alt_mode:
-                # A vertical-speed or level-change demand and a held
-                # level are exclusive vertical modes. Resuming the climb
-                # or descent after a level segment leaves the hold
-                # latched, and a latched altitude-hold wins the elevator
-                # over the speed bug -- the aeroplane levels off under
-                # its own clearance and never makes the level. Take the
-                # hold off the axis the moment a rate is asked for again.
-                d.alt_hold(False)
-                self.state.ap_alt_mode = False
+            vs_want = flc is False
+            vs_ok = d.vs_hold(vs_want)
+            self.state.ap_vs_mode = bool(vs_want and vs_ok is not False)
         else:
             self.state.vs_bug_cmd = 0.0
             self.state.vs_bug_at = now
@@ -1266,7 +1134,7 @@ class SharedHelpersMixin:
     _FLC_PROBE_S = 2.0
 
     def _flc_owning(self, state, now: float,
-                    prefer_vs: bool = False) -> bool:
+                    prefer_vs: bool = False) -> bool | None:
         """Whether flight-level-change owns the vertical axis this tick.
 
         ``True`` -- the mode is read back engaged and owns the axis;

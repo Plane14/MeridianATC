@@ -12,73 +12,14 @@ from ._shared import (
 )
 from .shared_helpers import castor_rate_cap, surface_friction_for
 
-# Crossing-hold geometry shared by the taxi follower (where to stop) and
-# the radios (when the crew is "at the crossing" and asks to cross).
-CROSSING_NOSE_MARGIN_M = 22.3
-CROSSING_BARS_MARGIN_M = 10.0
-CROSSING_REQUEST_HYSTERESIS_M = 15.0
-
-
-def crossing_hold_geometry(half_width_m: float, bars_stop_m: float,
-                           gs_kt: float = 0.0,
-                           grip: float = 1.0) -> tuple[float, float, float]:
-    """Return ``(hold_m, stop_point_m, request_m)`` for a runway crossing.
-
-    ``hold_m`` is the datum distance from the runway centreline at which
-    the nose stands short of the bars. ``stop_point_m`` adds the
-    speed-dependent stopping distance so the taxi follower brakes before
-    the hold; wet/ice/low-grip surfaces stretch it. ``request_m`` is the
-    outer band within which the stopped aircraft asks for its crossing,
-    always wider than the stop point so the crew cannot stop short and
-    fall silent (with hysteresis between stop and request).
-    """
-    half = max(0.0, float(half_width_m or 0.0))
-    bars = max(0.0, float(bars_stop_m or 0.0))
-    hold_m = max(half + CROSSING_NOSE_MARGIN_M,
-                 half + bars + CROSSING_BARS_MARGIN_M)
-    speed_ms = max(0.0, float(gs_kt or 0.0)) * 0.514444
-    grip = max(0.2, min(1.0, float(grip or 1.0)))
-    stop_m = (speed_ms * speed_ms
-              + (2.0 if speed_ms < 0.6 else 10.0)) / grip
-    stop_point_m = hold_m + stop_m
-    return hold_m, stop_point_m, stop_point_m + CROSSING_REQUEST_HYSTERESIS_M
-
-
-def _pursuit_leg(heading: float, path: list, seg: int) -> float:
-    """The leg direction the pursuit's ask is bounded against.
-
-    The ask is joining whichever leg it least departs from, not
-    blindly the nearest segment: at a hairpin's apex both legs share
-    the vertex, the strict distance tie in ``path_steering`` keeps the
-    incoming one, and a bound measured off it clamps the return turn
-    away from the route.
-    """
-    seg = min(seg, len(path) - 2)
-    leg = auto_nav.bearing_deg(path[seg][0], path[seg][1],
-                               path[seg + 1][0], path[seg + 1][1])
-    if seg + 2 < len(path):
-        nxt = auto_nav.bearing_deg(path[seg + 1][0], path[seg + 1][1],
-                                   path[seg + 2][0], path[seg + 2][1])
-        if abs((heading - nxt + 540.0) % 360.0 - 180.0) \
-                < abs((heading - leg + 540.0) % 360.0 - 180.0):
-            leg = nxt
-    return leg
-
-
-def _bounded_intercept(heading: float, leg_hdg: float,
-                       rejoining: bool) -> float:
-    """The pursuit's ask, bounded against the leg's own direction.
-
-    A point beside the line is rejoined at a steady intercept, not
-    steered at whatever bearing the lookahead happens to publish: the
-    unbounded ask is what swung the demand ninety degrees a tick either
-    side of the line -- the hunt for the taxi target. Off the line the
-    intercept is a rejoin angle; on it, the ask stays inside a sweep
-    the nose can make without crossing back through it.
-    """
-    intercept = ((heading - leg_hdg + 540.0) % 360.0) - 180.0
-    cap = 65.0 if rejoining else 45.0
-    return (leg_hdg + max(-cap, min(cap, intercept))) % 360.0
+from .ground_math import (
+    CROSSING_BARS_MARGIN_M,
+    CROSSING_NOSE_MARGIN_M,
+    CROSSING_REQUEST_HYSTERESIS_M,
+    _bounded_intercept,
+    _pursuit_leg,
+    crossing_hold_geometry,
+)
 
 
 class TaxiMixin:

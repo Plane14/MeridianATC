@@ -117,6 +117,10 @@ class LoadOpsMixin:
         """
         if getattr(self, "director", None) is None:
             return
+        if not getattr(state, "autopilot", False):
+            # When AP is off, do not send dead AP-only VS/mode writes; let
+            # manual upset recovery and the active G-limiter handle recovery.
+            return
         self.director.vertical_speed(0.0)
         # The bug alone answers nothing where the AP is flying FLCH,
         # altitude hold or the approach: the zero rate is asked for

@@ -573,13 +573,23 @@ class XPlaneControls:
         self.pending[key] = wanted, now + 1.0
         return True
 
+    def _clear_ap_pending(self) -> None:
+        self.pending.pop("servos", None)
+        self.pending.pop("fd_mode", None)
+        for status, _engage, _disengage, _axis, _threshold in MODES.values():
+            self.pending.pop(status, None)
+        self._vs_dial_written = None
+
     def _autopilot_master(self, on: bool) -> bool:
         if not on:
             # The full-disconnect command also drops armed modes, so an
             # already-off servo readback is not proof there is nothing to
             # disconnect. Unlike the on-button, repeating it cannot engage
             # anything.
-            return self.source._command(COMMANDS["AUTOPILOT_OFF"])
+            ok = self.source._command(COMMANDS["AUTOPILOT_OFF"])
+            if ok:
+                self._clear_ap_pending()
+            return ok
         with self.source._lock:
             observed = self.source._values.get("autopilot_mode")
         return self._guarded_button(
@@ -588,13 +598,16 @@ class XPlaneControls:
     def _flight_director_on(self) -> bool:
         with self.source._lock:
             mode = self.source._values.get("fd_mode")
+        # Wait for RREF to populate fd_mode: fdir_on toggles off when the
+        # switch is actually already in combined FD+servo mode (2).
+        if mode is None:
+            return False
         # The cockpit switch is already in either FD-present position.
-        if mode is not None and int(round(mode)) in (1, 2):
+        if int(round(mode)) in (1, 2):
             self.pending.pop("fd_mode", None)
             return True
         return self._guarded_button(
-            "fd_mode", 1 if mode is not None and int(round(mode)) in (1, 2) else 0,
-            True, "sim/autopilot/fdir_on")
+            "fd_mode", 0, True, "sim/autopilot/fdir_on")
 
     def _autothrottle(self, mode):
         if self.source._dref(AP + "autothrottle_enabled", mode):
@@ -652,7 +665,10 @@ class XPlaneControls:
                 # a button, though, so it is pressed only while the switch
                 # readback says the FD is absent.
                 return self._flight_director_on()
-            return self.source._dref(AP + "flight_director_mode", 0)
+            ok = self.source._command(COMMANDS["AUTOPILOT_OFF"])
+            if ok:
+                self._clear_ap_pending()
+            return ok
         if name == "AUTOPILOT MASTER":
             return value in (0, 1) and self._autopilot_master(bool(value))
         if name == "AUTOPILOT THROTTLE ARM":

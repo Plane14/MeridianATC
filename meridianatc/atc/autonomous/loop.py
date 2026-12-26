@@ -72,6 +72,11 @@ class LoopMixin:
             self._stall_last_hdg = None
             self._stall_last_hdg_at = 0.0
             self._last_hdg = None
+            self._climb_ctrl_state = None
+            self._upset_state = None
+            reset_upset = getattr(self, "_reset_upset_guard", None)
+            if callable(reset_upset):
+                reset_upset()
             if getattr(self, "_heli", None) is not None:
                 heli = self._heli
                 heli._pedal_at = 0.0
@@ -225,6 +230,14 @@ class LoopMixin:
             self._specialty.tick(state)
             return
 
+        # Attitude upsets and AP dropouts run on the fast tick for fixed-wing
+        # flights and outrank phase handlers and the one-second cadence.
+        self._monitor_upset(state, now)
+        if getattr(self.state, "upset_active", False):
+            self._sim_ai_release(state)
+            self._fly_upset_recovery(state, now)
+            return
+
         # The phases that are flown by hand -- rotation, the flare, the
         # go-around's pitch, the taxi -- want a faster hand than the 1 Hz
         # mode selections the rest of the flight needs.
@@ -319,7 +332,13 @@ class LoopMixin:
             fast = True
         # The go-around is hand-flown too, from the APPROACH phase: its
         # pitch and power answer wants the same quarter-second hand.
-        if fast or self.state.sub == "go_around":
+        if (
+            fast
+            or self.state.sub == "go_around"
+            or getattr(self.state, "upset_active", False)
+            or getattr(self.state, "ap_fallback_active", False)
+            or float(getattr(self.state, "ap_dropout_since", 0.0) or 0.0) > 0.0
+        ):
             return 0.25
         return self.ACTION_INTERVAL
 
