@@ -98,6 +98,9 @@ _RWY_SURFACES = {
 _FT_PER_M = 3.280839895
 
 
+_INDEX_FORMAT = 2
+
+
 def _index_path(path: Path) -> Path:
     """Where one apt.dat's airport index is cached."""
     key = hashlib.sha1(str(path).encode("utf-8", "replace")).hexdigest()[:16]
@@ -109,10 +112,16 @@ def _scan_index(path: Path) -> dict[str, tuple[int, int]]:
 
     One pass, whatever the file's size: a header row is ``1 <elev> <flags>
     <flags> <ICAO> <name>`` at the start of a line, and the airport ends
-    where the next one begins.
+    where the next one begins. Airports whose scenery header uses a legacy
+    or local ID (e.g. ``LEVS``) also declare ``1302 icao_code <ICAO>``
+    (e.g. ``LECU``); those aliases are indexed without overriding any
+    explicit header ID.
     """
     found: dict[str, int] = {}
     order: list[str] = []
+    aliases: dict[str, int] = {}
+    block_starts: list[int] = []
+    cur_block_idx: int | None = None
     with open(path, "rb") as handle:
         offset = handle.tell()
         for raw in handle:
@@ -126,14 +135,30 @@ def _scan_index(path: Path) -> dict[str, tuple[int, int]]:
                         offset = handle.tell()
                         continue
                     icao = fields[4].decode("ascii", "ignore").upper()
+                    cur_block_idx = len(block_starts)
+                    block_starts.append(offset)
                     if icao not in found:
-                        found[icao] = offset
+                        found[icao] = cur_block_idx
                         order.append(icao)
+            elif cur_block_idx is not None and raw.startswith((b"1302 ", b"1302\t")):
+                fields = raw.split(None, 2)
+                if len(fields) >= 3 and fields[1] == b"icao_code":
+                    alias = fields[2].strip().decode("ascii", "ignore").upper()
+                    if (3 <= len(alias) <= 7 and alias.isascii()
+                            and alias.isalnum() and alias not in aliases):
+                        aliases[alias] = cur_block_idx
             offset = handle.tell()
     end = offset
-    return {icao: (found[icao],
-                   found[order[i + 1]] if i + 1 < len(order) else end)
-            for i, icao in enumerate(order)}
+
+    def _span(idx: int) -> tuple[int, int]:
+        return (block_starts[idx],
+                block_starts[idx + 1] if idx + 1 < len(block_starts) else end)
+
+    result = {icao: _span(found[icao]) for icao in order}
+    for alias, idx in aliases.items():
+        if alias not in result:
+            result[alias] = _span(idx)
+    return result
 
 
 def _on_strip(x: float, z: float, ax: float, az: float, bx: float,
@@ -503,8 +528,9 @@ class XPlaneGround:
                 disk = _index_path(path)
                 try:
                     cached = json.loads(disk.read_text("utf-8"))
-                    if cached.get("stamp") == stamp and \
-                            isinstance(cached.get("airports"), dict):
+                    if (cached.get("format") == _INDEX_FORMAT
+                            and cached.get("stamp") == stamp
+                            and isinstance(cached.get("airports"), dict)):
                         parsed_index: dict[str, tuple[int, int]] = {}
                         valid = True
                         for key, pair in cached["airports"].items():
@@ -531,7 +557,8 @@ class XPlaneGround:
                         tmp = disk.with_name(
                             f".{disk.name}.{os.getpid()}.{threading.get_ident()}.tmp")
                         tmp.write_text(json.dumps(
-                            {"stamp": stamp,
+                            {"format": _INDEX_FORMAT,
+                             "stamp": stamp,
                              "airports": {key: list(pair)
                                           for key, pair in index.items()}}),
                             "utf-8")

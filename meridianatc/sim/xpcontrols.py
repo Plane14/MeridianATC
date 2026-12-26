@@ -775,6 +775,28 @@ class XPlaneControls:
                     ok = self.source._dref(
                         f"{COWL_USE}[{index}]", value / 100) and ok
                 return ok
+        if name.startswith("TURB ENG IGNITION SWITCH:"):
+            try:
+                index = int(name.rsplit(":", 1)[1]) - 1
+            except ValueError:
+                return False
+            if not (0 <= index < 16 and 0.0 <= value <= 2.0):
+                return False
+            on = 1 if value else 0
+            # Keep ignition_on updated for readback and legacy models, and
+            # also engage the turbine igniter actuator + continuous-ignition
+            # command (engines 1-8 expose commands; 9-16 rely on the array
+            # dataref). Turboprops like the XP12 King Air C90B have
+            # acf/_starter_engages_igniter_on=0 and will crank without light-off
+            # unless igniter_on is driven.
+            ign_ok = self.source._dref(f"{ACT}ignition_on[{index}]", on)
+            iter_ok = self.source._dref(f"{ACT}igniter_on[{index}]", on)
+            cmd_ok = False
+            if index < 8:
+                verb = "on" if on else "off"
+                cmd_ok = bool(self.source._command(
+                    f"sim/igniters/igniter_contin_{verb}_{index + 1}"))
+            return bool(ign_ok or iter_ok or cmd_ok)
         if name.startswith("GENERAL ENG ANTI ICE POSITION:"):
             try:
                 index = int(name.rsplit(":", 1)[1]) - 1

@@ -406,6 +406,11 @@ class TowerWatchMixin:
             return
         if not self._runway_blocked_for(flight, now):
             return
+        if flight._ga_runway:
+            # Already went around for runway blockage on this approach
+            # cycle. Hold it off rather than sending it around again --
+            # the runway should have cleared by the time it comes back.
+            return
         reason = runway_traffic(flight.language)
         self._exchange(
             flight, now, "TWR",
@@ -414,6 +419,8 @@ class TowerWatchMixin:
             command=("go_around", {}),
             urgent=True,
         )
+        flight._ga_runway = True
+        return
 
     # How far past the normal turning point an aeroplane is asked to go before
     # it is brought back in regardless. An extension is a delay, not a

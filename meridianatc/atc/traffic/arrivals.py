@@ -601,7 +601,17 @@ class ArrivalsMixin:
             if flight.distance_nm > self.LANDING_CLEARANCE_NM:
                 flight.next_at = now + 3.0
                 return
+            # An aeroplane that was sent around for runway blockage on this
+            # approach cycle is held off until the runway clears, rather than
+            # being cleared to land on top of it and going around again.
+            if getattr(flight, "_ga_runway", False) and self._runway_blocked_for(
+                    flight, now):
+                flight.next_at = now + 3.0
+                return
             flight.step = 1
+            # New approach cycle: clear the go-around flag so a fresh runway
+            # blockage on this approach can still trigger a go-around.
+            flight._ga_runway = False
             ahead = [f for f in self.traffic_ahead(True)
                      if f is not flight and f.distance_nm < flight.distance_nm]
             flight.sequence = len(ahead) + 1
@@ -711,5 +721,6 @@ class ArrivalsMixin:
             flight.next_at = now + 4.0
             return
         flight.phase = "landed"
+        flight._ga_runway = False
         flight.next_at = now + 4.0
 

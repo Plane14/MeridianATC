@@ -675,8 +675,6 @@ WRITABLE = {
     "WIPER SWITCH": ("wiper_pos", 1),
     "IGNITION KEY:1": ("ign_key0", 1),
     "IGNITION KEY:2": ("ign_key1", 1),
-    "TURB ENG IGNITION SWITCH:1": ("ignition_on0", 1),
-    "TURB ENG IGNITION SWITCH:2": ("ignition_on1", 1),
 }
 for _door in range(10):
     WRITABLE[f"EXIT OPEN:{_door + 1}"] = (f"door{_door}", 0.01)
@@ -686,8 +684,6 @@ for _w in range(16):
     WRITABLE[f"GENERAL ENG MASTER ALTERNATOR:{_w + 1}"] = (f"gen{_w}", 1)
     WRITABLE[f"BLEED AIR ENGINE:{_w + 1}"] = (f"bleed{_w}", 1)
     WRITABLE[f"IGNITION KEY:{_w + 1}"] = (f"ign_key{_w}", 1)
-    WRITABLE[f"TURB ENG IGNITION SWITCH:{_w + 1}"] = (
-        f"ignition_on{_w}", 1)
 
 
 @serialized_methods(

@@ -452,6 +452,18 @@ class AutonomousState:
     # last asked for, so it is not re-sent every pass.
     vs_bug_cmd: float = 0.0
     vs_bug_at: float = 0.0
+    # The heading bug as last commanded, and when, for the slew-limited
+    # heading entries of _apply_flight_director: without it a noisy
+    # centreline correction jumps the bug between ticks and the AP whips
+    # the roll axis back and forth on short final.
+    hdg_bug_cmd: float = 0.0
+    hdg_bug_at: float = 0.0
+    # The elevator command as last commanded, and when, for the slew-limited
+    # elevator entries of the takeoff roll hold-pitch loop: without it the
+    # proportional-only pitch hold slams the elevator between ticks on the
+    # roll and the aeroplane porpoises.
+    elev_bug_cmd: float = 0.0
+    elev_bug_at: float = 0.0
     bank_cap_deg: float = 0.0
     # Timing
     last_action_at: float = 0.0

@@ -687,8 +687,7 @@ class PushbackHelpersMixin:
                 return
             except Exception as e:
                 log.debug("simulator pushback failed: %s", e)
-        if self.director.pushback(direction=direction, heading=heading):
-            log.info("autonomous pushback: director event %s", direction)
+        # Only native simulator pushback remains; no made-up fallback.
 
     def _request_clearance_via_fo(self) -> bool:
         """The clearance or the release the flight's rules need, asked

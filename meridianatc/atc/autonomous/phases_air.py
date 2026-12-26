@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import math
+import time
 
 from ._shared import (
     AutonomousPhase,
@@ -13,6 +14,8 @@ from ._shared import (
     log,
     real_adapter,
 )
+
+from ..adaptive_axis import slew_toward
 
 
 class PhasesAirMixin:
@@ -29,6 +32,39 @@ class PhasesAirMixin:
         "MG23", "MG29", "SU30", "SU37", "EUFI", "JS35", "JS37",
         "F117", "B2", "X15", "X30", "X59", "STS", "SHU", "DKST", "AV8B", "HAR",
     })
+
+    # Flare pitch limits by aircraft class. The roundout attitude a type can
+    # carry without ballooning, and the hard cap the nose is never driven past:
+    # a light piston flares to a gentle attitude, an airliner needs more
+    # nose-up to arrest its sink, and a delta-wing needs most of all.
+    # Types not listed fall back to the tricycle default (8 deg max, 6 deg
+    # target). The delta-wing supersonics and tailwheel branches below keep
+    # their own hard-coded values.
+    _FLARE_MAX_PITCH_DEG = {
+        "piston_single": 7.0,
+        "piston_twin": 8.0,
+        "turboprop_single": 8.0,
+        "turboprop_twin": 8.0,
+        "business_jet": 9.0,
+        "airliner": 10.0,
+        "powered_lift": 10.0,
+    }
+    _FLARE_TARGET_PITCH_DEG = {
+        "piston_single": 5.0,
+        "piston_twin": 6.0,
+        "turboprop_single": 6.0,
+        "turboprop_twin": 6.0,
+        "business_jet": 7.0,
+        "airliner": 8.0,
+        "powered_lift": 8.0,
+    }
+    _FLARE_MAX_PITCH_DEG_DEFAULT = 8.0
+    _FLARE_TARGET_PITCH_DEG_DEFAULT = 6.0
+
+    # Elevator slew rate for the takeoff roll hold-pitch loop, per second:
+    # the proportional-only demand can jump between ticks, so the commanded
+    # elevator arrives at the slew rate instead of slamming the pitch axis.
+    _ELEV_SLEW_PER_S = 0.30
 
     def _can_reverse_thrust(self, state) -> bool:
         """Whether the type has thrust reversers and the model can use them."""
@@ -1259,6 +1295,15 @@ class PhasesAirMixin:
                         hold_pitch = max(-0.08, -0.03 * (pitch_now - 6.0))
                 elif pitch_now > 3.0:
                     hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
+                now = time.monotonic()
+                if self.state.elev_bug_at:
+                    dt = max(0.0, now - self.state.elev_bug_at)
+                    hold_pitch = slew_toward(
+                        float(self.state.elev_bug_cmd), hold_pitch, dt,
+                        self._ELEV_SLEW_PER_S, self._ELEV_SLEW_PER_S,
+                        lo=-1.0, hi=1.0)
+                self.state.elev_bug_cmd = float(hold_pitch)
+                self.state.elev_bug_at = now
                 d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
             if ias < v1 and self._runway_blocked():
@@ -2814,7 +2859,10 @@ class PhasesAirMixin:
                         target_pitch = static_tail + max(
                             0.0, min(2.0, (rotate_ft - agl) * 0.08))
                     else:
-                        target_pitch = max(0.5, min(6.0,
+                        target_cap = self._FLARE_TARGET_PITCH_DEG.get(
+                            getattr(self, "_aircraft_class", "") or "",
+                            self._FLARE_TARGET_PITCH_DEG_DEFAULT)
+                        target_pitch = max(0.5, min(target_cap,
                                                     0.5 + (rotate_ft - agl) * 0.1))
                     att = (target_pitch - pitch_now) * 0.012
                     pull = max(-0.05, min(0.40, att + excess / 1200.0))
@@ -2832,8 +2880,9 @@ class PhasesAirMixin:
                     else:
                         pull = 0.05 + max(0.0, min((sink - 150.0) / 1800.0, 0.45))
                 # Over-pitched is over-flared whatever the sink says:
-                # delta-wing supersonics require ~11-14 deg flare; other
-                # types cap at 8 deg so the nose comes down before ballooning.
+                # delta-wing supersonics need ~11-14 deg, taildraggers their
+                # three-point attitude, and every other type its own class
+                # limit so the nose comes down before ballooning.
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
                 tcode = str(getattr(state, "type_code", "") or "").upper()
                 if self._is_tailwheel_aircraft(state):
@@ -2848,7 +2897,13 @@ class PhasesAirMixin:
                 ):
                     max_flare_deg = 12.0
                 else:
-                    max_flare_deg = 8.0
+                    # Type-specific hard cap: a light piston should not be
+                    # driven to the airliner's attitude, and an airliner
+                    # needs more nose-up than a trainer to arrest its sink
+                    # without floating. Falls back to the tricycle default.
+                    max_flare_deg = self._FLARE_MAX_PITCH_DEG.get(
+                        getattr(self, "_aircraft_class", "") or "",
+                        self._FLARE_MAX_PITCH_DEG_DEFAULT)
                 if pitch_now > max_flare_deg:
                     pull = min(pull, -0.05 - (pitch_now - max_flare_deg) * 0.02)
                 d.elevator(self._g_pull_cap(state, pull))

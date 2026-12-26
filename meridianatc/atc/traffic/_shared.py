@@ -318,6 +318,11 @@ class Flight:
     # How many times this aeroplane has been sent around. It is worth knowing
     # because a second one at the same field is a controller getting it wrong.
     go_arounds: int = 0
+    # Set when this aeroplane was sent around for runway blockage on the
+    # current approach cycle. Prevents a second go-around for the same
+    # blocked runway when it comes back to final -- the runway should have
+    # cleared by then, or the blockage is the pilot's to resolve.
+    _ga_runway: bool = False
     # The circuit it has decided will be its last: it goes round once more and
     # lands off that one rather than asking for the option again.
     last_circuit: bool = False

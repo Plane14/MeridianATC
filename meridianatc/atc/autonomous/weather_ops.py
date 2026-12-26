@@ -6,7 +6,6 @@ from ._shared import (
     contextlib,
     log,
     math,
-    re,
     time,
 )
 
@@ -889,9 +888,11 @@ class WeatherOpsMixin:
                     return False
         observed = str(getattr(weather, "observed_utc", "") or "")
         if observed:
-            from ...weather.metar import (CACHE_MAX_AGE_S,
-                                          CURRENT_OBS_AGE_S,
-                                          observation_age_s)
+            from ...weather.metar import (
+                CACHE_MAX_AGE_S,
+                CURRENT_OBS_AGE_S,
+                observation_age_s,
+            )
             age = observation_age_s(observed, now)
             if age is None:
                 return not source or source in ("metar", "cache", "cached",
@@ -1346,8 +1347,7 @@ class WeatherOpsMixin:
                 continue
             observed = getattr(weather, "observed_utc", "") or ""
             if observed:
-                from ...weather.metar import (CURRENT_OBS_AGE_S,
-                                              observation_age_s)
+                from ...weather.metar import CURRENT_OBS_AGE_S, observation_age_s
                 age = observation_age_s(observed)
                 if age is not None and age > CURRENT_OBS_AGE_S:
                     continue

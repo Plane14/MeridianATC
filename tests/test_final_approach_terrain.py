@@ -91,6 +91,43 @@ def test_leco_ridge_below_field_elevation_does_not_trigger_terrain_go_around(
     assert flight.state.go_around_reason == ""
 
 
+def test_live_leco_stale_terrain_reference_below_field_does_not_trigger(
+        monkeypatch):
+    from meridianatc.atc.autonomous._shared import auto_nav
+    clock = _tick_clock(monkeypatch)
+    flight = _flight(LECO_FIELD_ELEV_FT, LECO_RWY21_LAT,
+                     LECO_RWY21_LON, LECO_RWY21_HEADING)
+    # Live 20:58:22.530 reference, five seconds stale at the 20:58:27.565
+    # closure tick.  Terrain is below the field elevation even though the
+    # closing AGL drop looks alarming.
+    flight.state.terrain_last_ft = 717.5135
+    flight.state.terrain_last_at = 91699.984
+    flight.state.terrain_last_lat = 43.3366737
+    flight.state.terrain_last_lon = -8.348646
+    flight.state.terrain_low_since = 0.0
+    lat, lon = 43.3366737, -8.348646
+    alt = 882.0
+    agls = (719.0, 673.0, 627.0, 581.0, 535.0, 489.0, 443.0)
+    clock[0] = 91699.984
+    for i, agl in enumerate(agls):
+        if i:
+            lat, lon = _project(lat, lon, LECO_RWY21_HEADING, 0.02445)
+            alt -= 46.0
+            clock[0] += 1.0
+        where = auto_nav.align(lat, lon, LECO_RWY21_LAT, LECO_RWY21_LON,
+                               LECO_RWY21_HEADING)
+        remaining = max(0.0, -where["along_m"] / 1852.0)
+        state = _terrain_state(
+            lat, lon, alt, agl, agl + 0.3, -460.0, 88.0,
+            distance_nm=remaining, heading=LECO_RWY21_HEADING)
+        # IAS is raised only to isolate this terrain gate from the separate
+        # low-speed go-around rule; the live closure uses 88 kt ground speed.
+        state.indicated_airspeed_kt = 150.0
+        assert flight._should_go_around(state) is False
+    assert flight.state.go_arounds == 0
+    assert flight.state.go_around_reason == ""
+
+
 def test_real_ridge_above_field_elevation_still_triggers_terrain_go_around(
         monkeypatch):
     from meridianatc.navdata.build import project

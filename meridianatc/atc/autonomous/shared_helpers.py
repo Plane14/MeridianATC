@@ -10,10 +10,18 @@ from ._shared import (
     time,
 )
 
+from ..adaptive_axis import slew_toward
+
 # How fast the VS bug may move toward a new demand, feet per minute per
 # second: a step on the bug is what makes the autopilot pitch abruptly,
 # so the demanded rate arrives at the demeanor's rate instead.
 _VS_SLEW_FPM_S = {"smooth": 400.0, "gentle": 200.0, "urgent": 1500.0}
+
+# How fast the heading bug may move toward a new command, degrees per
+# second: a step on the bug is what makes the autopilot roll abruptly,
+# so a noisy centreline correction on short final arrives at the
+# demeanor's rate instead of whipping the roll axis back and forth.
+_HDG_SLEW_DEG_S = {"smooth": 25.0, "gentle": 15.0, "urgent": 60.0}
 
 # The AP bank cap each demeanor asks for, degrees: passenger legs keep
 # the roll gentle, the precision legs gentler, and only the escapes ask
@@ -558,6 +566,26 @@ class SharedHelpersMixin:
         bug += max(-step, min(step, want_fpm - bug))
         self.state.vs_bug_cmd = bug
         self.state.vs_bug_at = now
+        return bug
+
+    def _heading_slew(self, want_hdg: float, now: float) -> float:
+        """The heading bug moved toward its new command at the demeanor's
+        rate, so a noisy centreline correction on short final arrives at
+        the bug a share at a time instead of whipping the roll axis
+        back and forth between ticks."""
+        rate = _HDG_SLEW_DEG_S.get(self._demeanor(None), 25.0)
+        bug = float(self.state.hdg_bug_cmd)
+        if self.state.hdg_bug_at:
+            step = rate * max(0.0, now - self.state.hdg_bug_at)
+            # Shortest-path wrap: slew across the 360 boundary the short way.
+            jump = ((want_hdg - bug + 540.0) % 360.0) - 180.0
+            bug = (bug + max(-step, min(step, jump))) % 360.0
+        else:
+            # First pass: take the demand in full so the heading is set now,
+            # and the slew only smooths later changes.
+            bug = want_hdg % 360.0
+        self.state.hdg_bug_cmd = bug
+        self.state.hdg_bug_at = now
         return bug
 
     def _aircraft_type_probe(self, state=None):
@@ -1120,7 +1148,9 @@ class SharedHelpersMixin:
             # avoidance heading is what is flown, and the clearance is
             # picked back up when the meeting is past.
             heading = avoid
+        now = time.monotonic()
         if heading >= 0.0:
+            heading = self._heading_slew(heading, now)
             d.heading(heading)
             self.state.ap_hdg_mode = True
         self._speed_bug_kt = 0.0
@@ -1130,7 +1160,6 @@ class SharedHelpersMixin:
             d.speed(speed_kt)
             self.state.ap_speed_mode = True
             self._manage_throttle(state, speed_kt)
-        now = time.monotonic()
         flc = False
         # The demand, not the bug: the slew opens at zero on its first
         # tick, and a mode released on the slewed figure is released in

@@ -938,7 +938,7 @@ class FlightDirector:
                     return False
             except Exception:
                 return False
-        return self.send(b"TOGGLE_PUSHBACK", 0)
+        return False
 
     def remove_chocks(self) -> bool:
         """Chocks off before the aeroplane moves. A source without chocks

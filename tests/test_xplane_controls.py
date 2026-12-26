@@ -858,3 +858,47 @@ def test_helicopter_throttle_is_the_native_condition_lever(xp):
     assert writes.get("sim/operation/override/override_throttles", 0.0) == 0.0
     assert not any(path.startswith("sim/flightmodel/engine/ENGN_thro_use")
                    for path in writes)
+
+
+def test_turb_eng_ignition_switch_drives_igniter_and_command(xp):
+    """XP12 turboprops such as the King Air C90B do not auto-engage igniters
+    with the starter; TURB ENG IGNITION SWITCH must drive ignition_on,
+    igniter_on, and the continuous-ignition command (engines 1-8)."""
+    peer, source = xp
+    act = "sim/cockpit2/engine/actuators/"
+
+    peer.writes.clear()
+    peer.commands.clear()
+    assert source.set_variable("TURB ENG IGNITION SWITCH:1", 1.0)
+    eventually(lambda: (
+        (act + "ignition_on[0]", 1) in peer.writes
+        and (act + "igniter_on[0]", 1) in peer.writes
+        and "sim/igniters/igniter_contin_on_1" in peer.commands
+    ))
+
+    peer.writes.clear()
+    peer.commands.clear()
+    assert source.set_variable("TURB ENG IGNITION SWITCH:2", 0.0)
+    eventually(lambda: (
+        (act + "ignition_on[1]", 0) in peer.writes
+        and (act + "igniter_on[1]", 0) in peer.writes
+        and "sim/igniters/igniter_contin_off_2" in peer.commands
+    ))
+
+    # Engines 9-16 have no contin-ignition command; datarefs still go out.
+    peer.writes.clear()
+    peer.commands.clear()
+    assert source.set_variable("TURB ENG IGNITION SWITCH:9", 1.0)
+    eventually(lambda: (
+        (act + "ignition_on[8]", 1) in peer.writes
+        and (act + "igniter_on[8]", 1) in peer.writes
+    ))
+    assert not peer.commands
+
+    # Invalid engine indices or out-of-range values are rejected cleanly.
+    before = (len(peer.writes), len(peer.commands))
+    assert not source.set_variable("TURB ENG IGNITION SWITCH:0", 1.0)
+    assert not source.set_variable("TURB ENG IGNITION SWITCH:17", 1.0)
+    assert not source.set_variable("TURB ENG IGNITION SWITCH:1", -1.0)
+    assert not source.set_variable("TURB ENG IGNITION SWITCH:1", 3.0)
+    assert (len(peer.writes), len(peer.commands)) == before

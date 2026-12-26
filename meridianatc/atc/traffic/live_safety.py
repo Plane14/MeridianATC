@@ -13,6 +13,7 @@ from ._shared import (
     LIVE_BEHIND_NM,
     LIVE_GO_AROUND_NM,
     LIVE_PARKED_S,
+    PARKED_RANGE_NM,
     PILOT_FINAL_NM,
     RELEASE_GAP_S,
     RUNWAY_LENGTH_NM,
@@ -59,6 +60,21 @@ class LiveSafetyMixin:
         if flight.step:
             return
         phase = flight.phase
+        ident = (self.field.ident or "").upper()
+        dest = (getattr(flight, "destination", "") or "").upper()
+        orig = (getattr(flight, "origin", "") or "").upper()
+        if dest and dest != ident and orig != ident:
+            # Filed elsewhere: never narrate ground or tower clearances
+            # for this field even if an earlier phase lingered on the strip.
+            return
+        if (flight.source == "live"
+                and phase in ("pushback", "taxi", "lineup", "takeoff",
+                              "taxi_in")
+                and float(getattr(flight, "distance_nm", 0.0) or 0.0)
+                > PARKED_RANGE_NM):
+            # On the ground beyond this field's perimeter (e.g. a nearby
+            # airport): never issue this airport's taxi or runway calls.
+            return
         runway_out = flight.runway or self.field.departure_runway
 
         # The departure, as it happens -- for a live one half a minute
@@ -245,6 +261,11 @@ class LiveSafetyMixin:
         """
         hold = self.hold_live
         to_run = self._user_on_final()
+        # Release depends on the pilot's own state, not on the last flight
+        # processed; that would also fail when every observed flight is an
+        # arrival taken around above.
+        pilot_busy = self._user_on_runway() or (
+            to_run is not None and to_run <= PILOT_FINAL_NM)
         for flight in list(self.flights):
             if flight.done or not flight.observed or flight.source != "live":
                 continue
@@ -299,7 +320,7 @@ class LiveSafetyMixin:
                 flight.live_held = ""
                 hold(flight.hex, False)
         # Let the held departures go once the pilot is clear: one at a time.
-        if hold is not None and not busy \
+        if hold is not None and not pilot_busy \
                 and now - self._last_release >= RELEASE_GAP_S:
             waiting = [f for f in self.flights
                        if f.live_held == "runway" and not f.done]

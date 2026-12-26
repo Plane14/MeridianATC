@@ -491,6 +491,43 @@ class CirclingMixin:
                                      self.state.runway_lon)
         return self._distance_to_destination_nm(state)
 
+    def _on_established_final(self, state) -> bool:
+        """Whether the aeroplane is genuinely joined to the landing final.
+
+        This is the IFR gate for landing gear and landing flap. It is
+        not the same as being in the approach or inside a distance:
+        the aeroplane must be on the runway's extended centreline,
+        still before the threshold, and close enough that a small
+        track error cannot hide the final.
+        """
+        if self.state.sub not in ("final", "flare"):
+            return False
+        if not getattr(state, "has_position", False):
+            return False
+        if self.state.runway_heading <= 0.0:
+            return False
+        if not getattr(self.state, "runway_lat", 0.0) \
+                and not getattr(self.state, "runway_lon", 0.0):
+            return False
+        try:
+            where = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon,
+                self.state.runway_heading)
+        except Exception:
+            return False
+        along = float(where.get("along_m", 0.0) or 0.0)
+        if along >= 0.0:
+            # Past or at the threshold: not the final any more, and
+            # the flare is committed separately by the landing phase.
+            return False
+        offset = abs(float(where.get("offset_m", 9999.0) or 9999.0))
+        # Half a percent of the distance to the threshold, never less
+        # than a runway half-width-scale margin, and never looser than
+        # a kilometre on a very long final.
+        line_limit = min(1000.0, max(30.0, along * 0.05))
+        return offset <= line_limit
+
     def _configure_final(self, state) -> None:
         """The approach configuration, by distance to the threshold."""
         d = self.director
@@ -505,7 +542,15 @@ class CirclingMixin:
         # Only a model that has said the gear is down already is not
         # asked: up or unanswered both get the command. The inverted
         # check used to ask only the aeroplane already configured.
-        if (agl < 2000 or (distance is not None and distance < 10.0)) \
+        # On IFR the handle waits for the final to be joined, not for
+        # a distance or an AGL number: an intercepting or still
+        # positioning aeroplane must not take landing gear miles early.
+        session = getattr(self, "session", None)
+        if session is not None and getattr(session, "ifr", True):
+            gear_due = self._on_established_final(state)
+        else:
+            gear_due = agl < 2000 or (distance is not None and distance < 10.0)
+        if gear_due \
                 and getattr(state, "gear_down", None) is not True \
                 and self._gear_allowed(state):
             d.gear(True)

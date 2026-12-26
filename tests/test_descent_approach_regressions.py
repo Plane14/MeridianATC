@@ -1129,6 +1129,51 @@ def test_the_circle_configures_gear_and_approach_flap_before_final():
     fo._set_flaps.assert_called_with(state, 1.0)
 
 
+def test_ifr_final_gear_waits_for_the_joined_final():
+    """On IFR the FO must not land the handle on a positioning or
+    intercepting aeroplane. The gate is the joined final, not AGL or
+    distance; VFR keeps the older conservative distance/height rule."""
+    from meridianatc.atc.autonomous import AutonomousFlight, AutonomousState
+
+    def _fo(ifr):
+        fo = AutonomousFlight.__new__(AutonomousFlight)
+        fo.state = AutonomousState()
+        fo.state.sub = "final"
+        fo.state.runway_heading = 90.0
+        fo.state.runway_lat = 42.0
+        fo.state.runway_lon = -8.0
+        fo.session = SimpleNamespace(ifr=ifr)
+        fo._dir = SimpleNamespace(gear=Mock(), spoilers_arm=Mock(),
+                                 speed=Mock(), flaps=Mock(), sim=None)
+        fo._perf = SimpleNamespace(landing_flaps=1.0)
+        fo._gear_allowed = Mock(return_value=True)
+        fo._set_flaps = Mock()
+        fo._vapp = Mock(return_value=100.0)
+        fo._distance_to_landing_threshold_nm = Mock(return_value=20.0)
+        fo._field_elevation = Mock(return_value=0.0)
+        return fo
+
+    def _state(lat, lon):
+        return SimpleNamespace(
+            latitude=lat, longitude=lon, altitude_ft=2000.0,
+            altitude_agl_ft=2000.0, has_position=True, gear_down=False,
+            flaps_index=0, runway_heading=90.0, runway_lat=42.0,
+            runway_lon=-8.0, distance_to=lambda a, b: 20.0)
+
+    fo = _fo(True)
+    fo._configure_final(_state(42.02, -8.05))
+    fo._dir.gear.assert_not_called()
+
+    fo = _fo(True)
+    fo._configure_final(_state(42.0, -8.05))
+    fo._dir.gear.assert_called_once_with(True)
+
+    fo = _fo(False)
+    fo._distance_to_landing_threshold_nm = Mock(return_value=4.0)
+    fo._configure_final(_state(42.02, -8.05))
+    fo._dir.gear.assert_called_once_with(True)
+
+
 def test_full_landing_flap_waits_for_the_committed_final_not_raw_distance():
     """LECO RNAV-A live: vectoring inside three miles of the threshold put
     full flap out while the aeroplane was still positioning/circling. The

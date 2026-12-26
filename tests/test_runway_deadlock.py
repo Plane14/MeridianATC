@@ -228,3 +228,14 @@ def test_a_live_departure_about_to_enter_is_still_held():
     _pilot_protection(injector, near=False)
     injector._protect_the_pilot(100.0)
     assert flight.live_held == "runway"
+
+
+def test_an_arrival_go_around_does_not_leave_the_release_check_unbound():
+    injector = _injector()
+    flight = _departure(arriving=True, phase="final", on_ground=False,
+                        distance_nm=1.0)
+    _observed(injector, flight)
+    _pilot_protection(injector, near=False)
+    injector._take_over_for_a_go_around = Mock()
+    injector._protect_the_pilot(100.0)
+    injector._take_over_for_a_go_around.assert_called_once_with(flight, 100.0)

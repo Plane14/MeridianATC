@@ -486,9 +486,11 @@ class LiveTrackerMixin:
             return height <= OBSERVED_CEILING_FT
         if ((not known and distance > PARKED_RANGE_NM)
                 or (known and getattr(one, "source", "") == "live"
-                    and distance > 20.0)):
+                    and distance > PARKED_RANGE_NM
+                    and not self._on_runway(one))):
             # Moving on the ground this far out is taxiing at the next
-            # airport, not on this one's taxiways.
+            # airport, not on this one's taxiways -- even if the flight
+            # earned a strip while airborne nearby.
             return False
         return (known or one.ground_speed_kt >= TAXIING_KT
                 or self._on_runway(one))
@@ -538,7 +540,8 @@ class LiveTrackerMixin:
             language=language, operator=operator, arriving=not one.on_ground,
             ifr=ifr, observed=True, observed_id=one.object_id,
             runway=runway,
-            phase="taxi", step=0, source=source, category=category,
+            phase="taxi" if one.on_ground else "inbound", step=0,
+            source=source, category=category,
             origin=getattr(one, "origin", "") or "",
             destination=getattr(one, "destination", "") or "",
             hex=getattr(one, "hex", "") or "",
@@ -610,6 +613,12 @@ class LiveTrackerMixin:
         flight.vertical_rate_fpm = one.vertical_speed_fpm
         flight.track = getattr(one, "track", flight.heading)
         flight.on_ground = one.on_ground
+        origin = str(getattr(one, "origin", "") or "").strip().upper()
+        destination = str(getattr(one, "destination", "") or "").strip().upper()
+        if origin:
+            flight.origin = origin
+        if destination:
+            flight.destination = destination
         self._blend_readback(flight, now)
 
         to_run = self._final_distance(one)
@@ -686,31 +695,59 @@ class LiveTrackerMixin:
         else:
             flight._obs_prev_gs = gs
 
+        ident = (getattr(self.field, "ident", "") or "").upper()
+        destination = (getattr(flight, "destination", "") or "").upper()
+        origin = (getattr(flight, "origin", "") or "").upper()
+        foreign_transit = (destination not in ("", ident)
+                           and origin != ident)
+        if foreign_transit:
+            # A Porto arrival low over Vigo is descending -- or even
+            # climbing through or flagged on_ground -- but it is not
+            # inbound to or taxiing at Vigo. The feed's filed route
+            # outranks both the shape of the pass and a ground flag
+            # from another airport or a low pass.
+            flight._obs_inbound_roll = False
+            return "overflight"
+
         if one.on_ground:
             on_runway = self._on_runway(one)
             lined_up = self._lined_up(one)
-            arrival_roll = prior in ("inbound", "joining", "final",
-                                     "landed", "taxi_in")
+            arrival_roll = (
+                prior in ("inbound", "joining", "final",
+                          "landed", "taxi_in")
+                or (prior == "holding"
+                    and bool(getattr(flight, "_obs_inbound_roll", False)))
+            )
             if on_runway:
                 if gs >= ROLLING_KT:
                     if prior == "final":
+                        flight._obs_inbound_roll = True
                         return "landed"
                     if arrival_roll:
                         # Still the landing roll unless it is accelerating
                         # back up -- a touch-and-go or a re-departure.
-                        return "takeoff" if accelerating else "landed"
+                        if accelerating:
+                            flight._obs_inbound_roll = False
+                            return "takeoff"
+                        flight._obs_inbound_roll = True
+                        return "landed"
+                    flight._obs_inbound_roll = False
                     return "takeoff"
                 # Slow on the runway: lined up for departure, or still
                 # rolling out / taxiing in.
                 if lined_up and prior in ("taxi", "holding", "lineup",
                                           "pushback", "ready"):
+                    flight._obs_inbound_roll = False
                     return "lineup"
                 if (lined_up and prior == "taxi_in"
                         and not decelerating):
+                    flight._obs_inbound_roll = False
                     return "lineup"
                 if (lined_up and prior == "landed" and accelerating):
+                    flight._obs_inbound_roll = False
                     return "lineup"
                 if arrival_roll:
+                    flight._obs_inbound_roll = True
                     return "taxi_in"
                 nose = self._pushback_nose_reference(one)
                 if nose is not None:
@@ -720,6 +757,7 @@ class LiveTrackerMixin:
                             and TAXIING_KT <= gs < PUSHBACK_KT
                             and abs((track - nose + 540.0) % 360.0 - 180.0)
                             > PUSHBACK_DEG):
+                        flight._obs_inbound_roll = False
                         return "pushback"
                 if gs >= TAXIING_KT:
                     return "taxi"
@@ -727,8 +765,10 @@ class LiveTrackerMixin:
             # Off the runway.
             if lined_up and prior in ("taxi", "holding", "lineup",
                                       "pushback", "ready"):
+                flight._obs_inbound_roll = False
                 return "lineup"
             if lined_up and arrival_roll and accelerating:
+                flight._obs_inbound_roll = False
                 return "lineup"
             track = getattr(one, "track", None)
             nose = self._pushback_nose_reference(one)
@@ -740,22 +780,14 @@ class LiveTrackerMixin:
                     and abs((track - nose + 540.0) % 360.0 - 180.0)
                     > PUSHBACK_DEG):
                 # Moving tail first off a stand: being pushed back.
+                flight._obs_inbound_roll = False
                 return "pushback"
             if gs >= TAXIING_KT:
-                return "taxi_in" if arrival_roll and prior != "final" else "taxi"
+                if arrival_roll and prior != "final":
+                    flight._obs_inbound_roll = True
+                    return "taxi_in"
+                return "taxi"
             return "holding"
-        destination = (flight.destination or "").upper()
-        foreign_transit = (destination not in ("", (self.field.ident or "").upper())
-                           and (flight.origin or "").upper()
-                           != (self.field.ident or "").upper())
-        if foreign_transit:
-            # A Porto arrival low over Vigo is descending -- or even
-            # climbing through -- but it is not inbound to Vigo. The
-            # feed's filed route outranks the shape of the pass here
-            # exactly as it does in _live_arriving; otherwise the
-            # overflight checks in with the wrong approach and is
-            # answered as though it were landing here.
-            return "overflight"
         if to_run is not None and to_run <= 12.0:
             return "final"
         climbing = one.vertical_speed_fpm > 300.0
@@ -763,17 +795,19 @@ class LiveTrackerMixin:
                                   "lineup", "landed", "taxi_in", "pushback"):
             # A liftoff or touch-and-go clears the arrival status: it is
             # climbing away, not still coming in.
+            flight._obs_inbound_roll = False
             return "departed"
         if prior in ("takeoff", "departed", "landed", "taxi_in") \
                 and one.vertical_speed_fpm > -300.0 and to_run is None:
             # Hysteresis for departing traffic levelling briefly during
             # step-climb, and an aircraft just off the ground after a
             # touch-and-go before it has built its climb rate.
+            flight._obs_inbound_roll = False
             return "departed"
         if not climbing and to_run is None \
                 and prior not in ("inbound", "final") \
                 and flight.distance_nm > 15.0 \
-                and destination != (self.field.ident or "").upper():
+                and destination != ident:
             return "overflight"
         return "inbound"
 

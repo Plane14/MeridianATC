@@ -839,20 +839,21 @@ def test_a_filed_departure_already_past_keeping_is_not_adopted():
 
 def test_a_ground_aeroplane_at_the_next_airport_is_not_ours():
     """SWR20D and BEL8HR were taxiing at Porto and each got a Vigo
-    strip sixty miles from its runways -- the feed hears that far,
-    but a field's own ground is only its own."""
+    strip sixty miles from its runways -- and LEMD traffic at 12.2 nm
+    was worked as LECU ground traffic because known=True stayed alive
+    out to 20 nm. A field's own ground is only its own."""
     injector = _injector()
     lat, lon = _on_strip(THRESHOLD_25R, along_nm=6.0)
     far = _seen(on_ground=True, ground_speed_kt=12.0,
                 vertical_speed_fpm=0.0, latitude=lat, longitude=lon)
     far.positioned = True
     assert not injector._works_here(far)
-    # A strip it already has it keeps; a moving one close in is a strip.
-    assert injector._works_here(far, known=True)
+    assert not injector._works_here(far, known=True)
     near = _seen(on_ground=True, ground_speed_kt=12.0,
                  vertical_speed_fpm=0.0)
     near.positioned = True
     assert injector._works_here(near)
+    assert injector._works_here(near, known=True)
 
 
 def test_an_airborne_adoptee_gets_out_of_sight_on_its_own_course():
@@ -917,3 +918,80 @@ def test_a_known_live_aeroplane_landing_far_away_leaves():
                        destination="EBBR")
     far_ground.positioned = True
     assert not injector._works_here(far_ground, known=True)
+
+
+def test_live_route_updates_after_first_appearance_and_beats_ground_flag():
+    """adsbdb resolves routes after the aircraft first appears on the feed.
+    _read_observed must copy the late origin/destination onto the strip, and
+    _observed_phase must treat a foreign transit as overflight even when the
+    feed reports on_ground=True."""
+    injector = _injector(
+        profile=SimpleNamespace(dialect_for=lambda _ident: "icao"),
+        _final_for=Mock(return_value=None),
+        _pick_runway=Mock(return_value="25R"),
+    )
+    first = _seen(on_ground=False, origin="", destination="",
+                  type_code="A320", altitude_ft=4000.0,
+                  vertical_speed_fpm=-800.0)
+    flight = injector._observed_flight(first)
+    assert flight is not None
+    assert flight.phase == "inbound"
+    assert flight.origin == "" and flight.destination == ""
+
+    later = _seen(on_ground=True, ground_speed_kt=15.0,
+                  vertical_speed_fpm=0.0, origin="GCLP", destination="LEMD")
+    injector._read_observed(flight, later, 120.0)
+    assert flight.origin == "GCLP"
+    assert flight.destination == "LEMD"
+    assert flight.phase == "overflight"
+    assert flight.arriving is False
+
+
+def test_live_ground_at_nearby_airport_is_not_worked_on_radio():
+    """Airborne strips later reporting on the ground at a neighbouring field
+    (e.g. LEMD 12.2 nm from LECU) must neither stay on the roster nor be
+    issued taxi_to_parking / taxi_to_runway."""
+    injector = _injector()
+    injector._exchange = Mock()
+    injector._rest_of_taxi = Mock()
+    lat, lon = _on_strip(THRESHOLD_25R, along_nm=12.2)
+    far_ground = _seen(on_ground=True, ground_speed_kt=12.0,
+                       vertical_speed_fpm=0.0, latitude=lat, longitude=lon,
+                       origin="", destination="")
+    far_ground.positioned = True
+    assert not injector._works_here(far_ground, known=True)
+
+    for phase, arriving in (("taxi_in", False), ("taxi", False)):
+        flight = _flight(observed=True, source="live", phase=phase,
+                         arriving=arriving, distance_nm=12.2,
+                         origin="", destination="")
+        injector._advance_observed(flight, 100.0)
+    assert not injector._exchange.called
+
+    # Defense in depth even when distance_nm is small if filed elsewhere.
+    foreign = _flight(observed=True, source="live", phase="taxi",
+                      arriving=False, distance_nm=1.0,
+                      origin="GCLP", destination="LEMD")
+    injector._advance_observed(foreign, 100.0)
+    assert not injector._exchange.called
+
+
+def test_taxi_in_pause_does_not_flip_to_departure_taxi():
+    """An arriving aircraft that pauses briefly while taxiing in must stay
+    inbound (taxi_in) when it resumes rolling, not flip into departure taxi."""
+    injector = _injector()
+    injector._on_runway = lambda one: False
+    injector._lined_up = lambda one: False
+    flight = _flight(observed=True, source="live", phase="taxi_in",
+                     arriving=False, origin="", destination="EBBR")
+    rolling = _seen(on_ground=True, ground_speed_kt=12.0,
+                    vertical_speed_fpm=0.0)
+    stopped = _seen(on_ground=True, ground_speed_kt=0.0,
+                    vertical_speed_fpm=0.0)
+    flight.phase = injector._observed_phase(flight, rolling, None, now=100.0)
+    assert flight.phase == "taxi_in"
+    flight.phase = injector._observed_phase(flight, stopped, None, now=110.0)
+    assert flight.phase == "holding"
+    flight.phase = injector._observed_phase(flight, rolling, None, now=120.0)
+    assert flight.phase == "taxi_in"
+
