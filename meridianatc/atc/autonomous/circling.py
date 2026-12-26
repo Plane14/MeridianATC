@@ -859,13 +859,22 @@ class CirclingMixin:
                 self.state.terrain_last_lat = 0.0
                 self.state.terrain_last_lon = 0.0
             aligned = abs(where["offset_m"]) < 1000.0
-            hard_low = 0.0 < terrain < 300.0 and distance > 1.0
+            hard_low = (0.0 < terrain < 300.0 and distance > 1.0
+                        and terrain_can_threaten)
             closure_fps = closure_fpm / 60.0 if closing else 0.0
             closure_seconds = (terrain / closure_fps
                                if closure_fps > 0.0 else float("inf"))
             closure_risk = closing and terrain_can_threaten \
                 and closure_seconds < 25.0
             risk = aligned and distance > 0.75                 and (hard_low or closure_risk)
+            log.info(
+                "terrain-gate: terrain=%.1f agl=%.1f alt=%.1f field=%.1f "
+                "dist=%.2fnm aligned=%s hard_low=%s closure_risk=%s "
+                "threaten=%s t_above_field=%s risk=%s",
+                terrain, agl, altitude_ft, field_elev, distance,
+                aligned, hard_low, closure_risk,
+                terrain_can_threaten,
+                terrain_above_field, risk)
             if risk:
                 since = float(getattr(self.state, "terrain_low_since", 0.0)
                               or 0.0)
