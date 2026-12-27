@@ -209,8 +209,6 @@
           "challenge": "Electrical Equipment",
           "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ]

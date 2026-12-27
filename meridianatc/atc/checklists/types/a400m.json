@@ -263,8 +263,6 @@
           "challenge": "Packs",
           "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ]

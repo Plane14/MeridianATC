@@ -320,8 +320,6 @@
           "challenge": "Pack Switches",
           "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ]
