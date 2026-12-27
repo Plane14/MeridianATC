@@ -398,3 +398,12 @@ def test_a_minimum_on_other_controls_keeps_its_own_value():
         engines_running=False, source="xplane")
     assert fo._switch_for(state, "throttle_pct", 50.0, op="min")
     fo.director.throttle.assert_called_once_with(0.5)
+
+
+def test_a_negative_monotonic_shutdown_clock_is_still_a_clock():
+    """Monotonic time's epoch is unspecified; a shutdown timestamp may be
+    negative on a freshly booted platform and is not the zero sentinel."""
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.state.shutdown_at = -240.0
+    assert fo._rotor_shutdown_clock(SimpleNamespace()) == -240.0

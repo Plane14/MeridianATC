@@ -529,7 +529,10 @@ class ChecklistsMixin(GroundControlMixin):
                 value = float(raw or 0.0)
             except (TypeError, ValueError):
                 value = 0.0
-            if value > 0.0:
+            if value != 0.0:
+                # Zero is the unset sentinel; a negative monotonic reading is
+                # still a reading (Windows monotonic time starts near boot,
+                # and its epoch is deliberately unspecified).
                 return value
         return 0.0
 
