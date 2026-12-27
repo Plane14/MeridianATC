@@ -16,6 +16,7 @@ strip, and an aeroplane in the final-approach cone of an end
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
 from functools import lru_cache
 from types import SimpleNamespace
@@ -108,6 +109,42 @@ def _runway_half_width_nm(navdb, ident: str, runway: str) -> float:
     return 0.0
 
 
+def control_picture(contacts) -> list:
+    """The positions ATC decisions should use for ``contacts``.
+
+    ADS-B traffic is deliberately drawn behind the feed so the simulator's
+    motion is continuous. The controller's separation question is the
+    opposite one: where the real aircraft is now. ``Flight.lead_pose`` is
+    exactly that position when the feed has one. Use it unless our tower
+    froze the aircraft; a held strip is controlled against the held (drawn)
+    position because that is the aeroplane the pilot can see.
+    """
+    effective = []
+    for contact in contacts:
+        lead = getattr(contact, "lead_pose", None)
+        if (lead is not None
+                and getattr(contact, "source", "") == "live"
+                and not getattr(contact, "live_held", "")):
+            try:
+                contact = copy.copy(contact)
+                contact.latitude = float(getattr(lead, "latitude", contact.latitude))
+                contact.longitude = float(getattr(lead, "longitude", contact.longitude))
+                contact.altitude_ft = float(getattr(lead, "altitude_ft", contact.altitude_ft))
+                heading = getattr(lead, "heading", None)
+                if heading is not None:
+                    contact.heading = float(heading)
+                contact.ground_speed_kt = float(getattr(
+                    lead, "ground_speed_kt", contact.ground_speed_kt) or 0.0)
+                contact.on_ground = bool(getattr(lead, "on_ground", contact.on_ground))
+                vs = getattr(lead, "vertical_speed_fpm", None)
+                if vs is not None and hasattr(contact, "vertical_rate_fpm"):
+                    contact.vertical_rate_fpm = float(vs)
+            except Exception:
+                pass
+        effective.append(contact)
+    return effective
+
+
 def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
     """Everybody on the strip of ``runway`` (either end), nearest the
     threshold first."""
@@ -128,7 +165,7 @@ def on_the_runway(navdb, airport, runway: str, contacts) -> list[OnRunway]:
     displaced_nm = float(getattr(final, "displaced_nm", 0.0) or 0.0)
     min_along = -(displaced_nm + 0.05)
     found = []
-    for contact in contacts:
+    for contact in control_picture(contacts):
         if not contact.on_ground and contact.altitude_ft - elevation > STILL_ON_IT_FT:
             continue
         along, across = runway_frame(contact.latitude, contact.longitude,
@@ -154,7 +191,7 @@ def on_final(navdb, airport, runway: str, contacts,
         return []
     elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
     found = []
-    for contact in contacts:
+    for contact in control_picture(contacts):
         if contact.on_ground:
             continue
         if contact.altitude_ft - elevation > FINAL_BELOW_FT:
@@ -248,7 +285,7 @@ def departure_conflicts(navdb, airport, runway: str, contacts,
     displaced_nm = float(getattr(final, "displaced_nm", 0.0) or 0.0)
     min_along = -(displaced_nm + 0.05)
     found = []
-    for contact in contacts:
+    for contact in control_picture(contacts):
         if contact.on_ground:
             continue
         if contact.altitude_ft - elevation > DEPARTURE_SCAN_BELOW_FT:
@@ -273,7 +310,7 @@ def departure_conflicts(navdb, airport, runway: str, contacts,
     return found
 
 
-__all__ = ["OnFinal", "OnRunway", "departure_conflicts",
+__all__ = ["OnFinal", "OnRunway", "control_picture", "departure_conflicts",
            "on_final", "on_the_runway", "same_runway_separation_ft"]
 
 

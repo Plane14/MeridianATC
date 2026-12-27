@@ -154,6 +154,13 @@ class DepartureWatch:
         if now - self._busy_at < SETTLE_S:
             return None
 
+        if not self._positioned_for_takeoff(field, session, state):
+            # LUAW is an instruction, not evidence that the aeroplane has
+            # finished the turn onto the strip. Releasing it while it is
+            # still crossing for the centreline buys a minute of inactive
+            # runway in a busy circuit -- and the late cancel that follows.
+            return None
+
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
         weather = self._weather(weather_for, field, station)
@@ -173,6 +180,58 @@ class DepartureWatch:
         return reply
 
     # ------------------------------------------------------------------
+
+    def _positioned_for_takeoff(self, field, session, state) -> bool:
+        """Whether the departure is close enough to lined up for its release.
+
+        A tower can clear an aircraft anticipating the last few seconds of
+        the line-up. It cannot usefully release one still diagonal on the
+        connector or fifty metres off the paint: the clearance then sits
+        open while arrivals close in. Where position or runway geometry is
+        unknown the old behaviour stands rather than inventing a hold.
+        """
+        if state is None or not getattr(state, "has_position", False):
+            return True
+        if not (getattr(session, "lined_up", False)
+                or getattr(session, "held_for_landing", "")):
+            # ``held_for_departure_release`` is a holding-point wait (wake,
+            # night-intersection rules, an occupied strip), not a line-up
+            # instruction. Its release cannot ask for a line-up the crew was
+            # never told to perform.
+            return True
+        try:
+            from .aircraft_class import HELICOPTER, classify
+            if classify(getattr(session.aircraft, "type_code", "")).name == HELICOPTER:
+                return True
+        except Exception:
+            pass
+        if field is None or not session.departure_runway:
+            return True
+        from .circuit import runway_frame, runway_length_nm
+        from .final import final_for
+
+        final = final_for(self.navdb, getattr(field, "ident", ""),
+                          session.departure_runway)
+        if final is None:
+            return True
+        along, across = runway_frame(
+            float(getattr(state, "latitude", 0.0) or 0.0),
+            float(getattr(state, "longitude", 0.0) or 0.0),
+            final.lat, final.lon, final.course)
+        length = runway_length_nm(self.navdb, getattr(field, "ident", ""),
+                                  session.departure_runway)
+        if not (-0.08 <= along <= length + 0.08):
+            return False
+        hdg = getattr(state, "heading_true", None)
+        if hdg is None:
+            hdg = getattr(state, "heading_magnetic", None)
+        if hdg is None:
+            return True
+        off_heading = abs(((float(hdg) - final.course) + 540.0) % 360.0 - 180.0)
+        # About twenty metres across and half a minute of turn: the last of
+        # the line-up may still be underway, but the release is no longer
+        # being spent on a diagonal entry.
+        return abs(across) <= 0.012 and off_heading <= 35.0
 
     # Cleared and still standing this long, with an arrival this close on
     # the final: "expedite". UNVERIFIED: both figures.

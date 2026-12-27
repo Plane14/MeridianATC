@@ -362,6 +362,7 @@ class Flight:
     hex: str = ""
     lead_distance_nm: float = 0.0
     lead_at: tuple | None = None   # (lat, lon) of the real one now
+    lead_pose: object | None = None  # the real one now, for ATC decisions
     live_held: str = ""          # "" | "runway" | "give way"
     # Adopted off the feed already flying (_adopt_live): it keeps its own
     # course and keeps climbing, rather than being drawn down the field's

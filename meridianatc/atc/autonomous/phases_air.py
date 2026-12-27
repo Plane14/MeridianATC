@@ -1642,6 +1642,9 @@ class PhasesAirMixin:
             d.throttle_idle()
             d.autopilot(False)
             gs = state.ground_speed_kt or 0.0
+            self.state.abort_max_speed_kt = max(
+                float(getattr(self.state, "abort_max_speed_kt", 0.0) or 0.0),
+                float(gs or 0.0))
             if gs > 1.0:
                 # The tower is told while the aeroplane is still
                 # slowing: a crew reports the reject as soon as it is
@@ -1691,9 +1694,28 @@ class PhasesAirMixin:
                 if not rto_water:
                     yaw_rate = abs(self._turn_rate(state.heading_true or 0.0))
                     grip = self._brake_grip_scale(state)
-                    brake = 0.7 if gs > 60.0 else 1.0
-                    if yaw_rate > 1.0:
-                        brake = min(brake, max(0.2, 0.8 - yaw_rate * 0.15))
+                    # Speed-schedule the pedal before the swing ever has
+                    # to be answered. The QRH's "maximum braking" is the
+                    # most braking the tyres can use while still steering;
+                    # on a light twin without anti-skid the whole pedal at
+                    # forty to sixty knots is a locked wheel, and the skid
+                    # then owns the aeroplane. The full bite belongs to the
+                    # slow end of the stop.
+                    if gs > 60.0:
+                        brake = 0.7
+                    elif gs > 35.0:
+                        brake = 0.55
+                    elif gs > 20.0:
+                        brake = 0.75
+                    else:
+                        brake = 1.0
+                    # Direction first, braking second: once the nose is
+                    # swinging the pedals come off far enough for the tyres
+                    # to bite sideways again. At a runaway swing that means
+                    # off entirely for this tick -- a pilot does not keep
+                    # standing on locked wheels through a ground loop.
+                    if yaw_rate > 1.5:
+                        brake = min(brake, max(0.0, 0.45 - yaw_rate * 0.06))
                     brake = min(1.0, brake * grip)
                     if not tail and not castor:
                         d.brakes(brake)
@@ -1749,20 +1771,39 @@ class PhasesAirMixin:
                 # the way off -- the tower's phase never left the roll's
                 # for it, so the hold falls through to the reject reset
                 # below rather than wait on a route nobody gave.
-            # Nobody's route came -- a rejected takeoff does not park
-            # the aeroplane mid-strip. Once it has been held a breath,
-            # the reject is worked off like a crew works it: the
-            # clearance is gone, the lineup starts over, and the tower
-            # hears the ready call again -- the next roll is a fresh
-            # clearance's, not a latch on the rejected one.
-            # Only auto-reset to line-up after a cancelled clearance with
-            # healthy engines; never blindly re-attempt takeoff from mid-strip
-            # after an engine failure or runway-distance abort.
+            # Nobody's route came. The only reject that resets itself is
+            # the harmless one: cancelled before the roll had meaningfully
+            # begun, still straight on the pavement, with healthy engines.
+            # A faster reject is a brake/tyre inspection and usually a
+            # taxi-back, not an immediate second roll; an excursion or a
+            # large heading swing is an incident recovery, never a silent
+            # line-up from wherever the aeroplane came to rest.
             reason = str(getattr(self.state, "abort_reason", "") or "").lower()
             fatal_abort = any(tok in reason for tok in (
                 "engine", "fire", "distance", "runway", "accel", "failure",
                 "brake"))
-            if (not fatal_abort
+            slow_enough = float(getattr(
+                self.state, "abort_max_speed_kt",
+                state.ground_speed_kt or 0.0) or 0.0) < 20.0
+            straight_on_pavement = True
+            if getattr(self.state, "runway_heading", 0.0) > 0 \
+                    and getattr(self.state, "runway_lat", 0.0):
+                cl = auto_nav.align(
+                    state.latitude, state.longitude,
+                    self.state.runway_lat, self.state.runway_lon,
+                    self.state.runway_heading, lookahead_m=200.0)
+                length_m = (getattr(self.state, "runway_length_ft", 0.0) or 0.0) * 0.3048
+                hdg_err = abs((float(getattr(state, "heading_true", 0.0) or 0.0)
+                               - self.state.runway_heading + 540.0)
+                              % 360.0 - 180.0)
+                half_width_m = (self._runway_half_m()
+                                if hasattr(self, "_runway_half_m") else 15.0)
+                straight_on_pavement = (
+                    abs(cl["offset_m"]) <= half_width_m + 5.0
+                    and cl["along_m"] >= -20.0
+                    and (length_m <= 0.0 or cl["along_m"] <= length_m + 20.0)
+                    and hdg_err <= 30.0)
+            if (not fatal_abort and slow_enough and straight_on_pavement
                     and not getattr(state, "parking_brake", False)
                     and (state.ground_speed_kt or 0.0) <= 1.0
                     and self._sub_age() > 10.0):
@@ -1770,6 +1811,7 @@ class PhasesAirMixin:
                 self.state.abort_reason = ""
                 self.state.abort_announced = False
                 self.state.stopping_call = False
+                self.state.abort_max_speed_kt = 0.0
                 self.state.aligned = False
                 self.session.cleared_takeoff = False
                 self.session.takeoff_cancelled = False

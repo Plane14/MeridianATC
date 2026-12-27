@@ -39,6 +39,7 @@ import math
 import zlib
 from dataclasses import dataclass
 
+from ..logs import decision
 from ..navdata.build import bearing_deg, haversine_nm, project
 from . import fleet as fleets
 from .operators import FREIGHT, by_icao
@@ -429,6 +430,11 @@ class LiveRoster:
         # Reports thrown out as impossible in a row, per address: a few and
         # the new position is the truth after all.
         self._implausible: dict[str, int] = {}
+        # Since when the real aircraft has been airborne while the delayed
+        # copy is still a motionless ground pose. A normal departure outgrows
+        # that difference inside delay_s; lasting well beyond it means the
+        # delayed history is a statue, not a delay.
+        self._lead_airborne_since: dict[str, float] = {}
 
     # -- held by our tower -------------------------------------------------
 
@@ -553,6 +559,27 @@ class LiveRoster:
                 # its own timeline, so a held one is still announced ahead.
                 lead = self._at(hex_, at + self.delay_s, field)
                 one.lead = lead if isinstance(lead, LiveSeen) else None
+                if isinstance(lead, LiveSeen) and hex_ not in self._held:
+                    lead_airborne = (not lead.on_ground
+                                     and lead.ground_speed_kt >= 20.0)
+                    drawn_statue = (one.on_ground
+                                    and one.ground_speed_kt < 1.0)
+                    if lead_airborne and drawn_statue:
+                        since = self._lead_airborne_since.setdefault(hex_, now)
+                        if now - since > self.delay_s + 20.0:
+                            # A departure's drawn copy must rotate within
+                            # the display delay. Still motionless well after
+                            # that is a frozen ground ghost; dropping it lets
+                            # the next feed report rebuild the aircraft from
+                            # the truth instead of leaving a permanent false
+                            # runway occupant in the simulator.
+                            decision(
+                                "live_traffic", event="dropped ground ghost",
+                                hex=hex_, why="the airborne lead outran the display delay")
+                            self._forget(hex_)
+                            continue
+                    else:
+                        self._lead_airborne_since.pop(hex_, None)
                 out.append(one)
             return out + self._carried_poses(now, field, rejoined)
         if field is not None and self.history:
@@ -591,6 +618,7 @@ class LiveRoster:
         self._implausible.pop(hex_, None)
         self._held.pop(hex_, None)
         self._behind.pop(hex_, None)
+        self._lead_airborne_since.pop(hex_, None)
 
     def _at(self, hex_: str, t: float, field):
         """Where ``hex_`` was at ``t``: between the two reports either side,

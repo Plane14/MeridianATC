@@ -9048,3 +9048,21 @@ def test_ctaf_check_in_is_not_repeated_waiting_for_an_answer():
     flight._check_in_once(state, flight.session, 1070.0)
 
     flight._fo_say.assert_called_once_with("check_in")
+
+
+def test_the_reject_modulates_wheel_brakes_in_the_fast_no_antiskid_band():
+    """Forty-five knots is too fast for the whole pedal on a light twin:
+    maximum braking is the most the tyres can use while still steering."""
+    flight = _aborting_flight()
+    flight._turn_rate = Mock(return_value=0.0)
+    flight._phase_takeoff(_abort_state(ground_speed_kt=45.0), time.monotonic())
+    assert flight.director.brakes.call_args.args[0] <= 0.55
+
+
+def test_the_reject_releases_the_pedals_when_the_swing_runs_away():
+    """Direction first, braking second: a runaway yaw rate is answered by
+    coming off the locked wheels, not by standing harder on them."""
+    flight = _aborting_flight()
+    flight._turn_rate = Mock(return_value=10.0)
+    flight._phase_takeoff(_abort_state(ground_speed_kt=45.0), time.monotonic())
+    assert flight.director.brakes.call_args.args[0] == 0.0

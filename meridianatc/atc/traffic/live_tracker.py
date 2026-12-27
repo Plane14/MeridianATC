@@ -632,6 +632,7 @@ class LiveTrackerMixin:
         # minute before the roll. Held by our tower, it is doing nothing.
         lead = getattr(one, "lead", None) or one
         flight.lead_at = (lead.latitude, lead.longitude)
+        flight.lead_pose = lead if lead is not one else None
         lead_to_run = to_run if lead is one else self._final_distance(lead)
         flight.lead_distance_nm = (lead_to_run if lead_to_run is not None
                                    else flight.distance_nm)
@@ -1105,6 +1106,7 @@ class LiveTrackerMixin:
         flight.doing = None
         flight.lead_at = None
         flight.lead_distance_nm = 0.0
+        flight.lead_pose = None
         flight.live_held = ""
         # A VFR flight has no IFR clearance to collect on Delivery; mark
         # that leg of the radio done so the observed-traffic script never

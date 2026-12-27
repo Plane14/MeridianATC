@@ -511,3 +511,111 @@ def test_neighbour_runway_snapping():
     injector._neighbour_cache = {}
     posed = injector._live_pose(far, 1000.0)
     assert posed.latitude == 40.0 and posed.heading == 88.0
+
+
+def test_an_airborne_lead_drops_a_permanent_ground_ghost():
+    """The LECU failure mode: the feed's lead says the real aircraft has
+    departed, while the delayed copy is still a motionless statue on the
+    runway long after the display delay should have caught up."""
+    roster = LiveRoster(delay_s=30.0)
+    roster.answered_at = 1000.0
+    roster.history["347402"] = [object()]
+    field = SimpleNamespace(latitude=40.37, longitude=-3.776, elevation_ft=2269.0)
+
+    calls = []
+
+    def fake_at(hex_, t, field_):
+        from meridianatc.atc.live import LiveSeen
+        base = dict(object_id=1, callsign="QFY62F", type_code="P208",
+                    latitude=40.370, longitude=-3.776, altitude_ft=2269.0,
+                    heading=274.0, vertical_speed_fpm=0.0,
+                    registration="", hex=hex_)
+        calls.append(t)
+        if len(calls) % 2:
+            return LiveSeen(ground_speed_kt=0.0, on_ground=True, **base)
+        return LiveSeen(ground_speed_kt=80.0, on_ground=False, **base)
+
+    roster._at = fake_at
+    first = roster.seen(1030.0, field)
+    assert first and first[0].lead is not None
+    assert roster.seen(1081.0, field) == []
+    assert "347402" not in roster.history
+
+
+def test_runway_occupancy_uses_the_live_lead_not_the_delayed_ghost(monkeypatch):
+    """A live departure may be drawn behind the feed; separation is worked
+    against where the real aircraft is now."""
+    import meridianatc.atc.occupancy as occupancy
+
+    final = SimpleNamespace(lat=40.370240221264886,
+                            lon=-3.776372213204695,
+                            course=273.8398742675781,
+                            displaced_nm=0.0)
+    monkeypatch.setattr(occupancy, "final_for", lambda *a: final)
+    monkeypatch.setattr(occupancy, "runway_length_nm", lambda *a: 0.8)
+    monkeypatch.setattr(occupancy, "runway_half_width_nm", lambda *a: 0.008)
+    airport = SimpleNamespace(ident="LECU", elev_ft=2269.0)
+    lead = SimpleNamespace(latitude=40.36, longitude=-3.79,
+                           altitude_ft=2500.0, heading=274.0,
+                           ground_speed_kt=86.0, on_ground=False,
+                           vertical_speed_fpm=700.0)
+    contact = SimpleNamespace(
+        latitude=40.370258, longitude=-3.776706, altitude_ft=2269.0,
+        heading=274.0, ground_speed_kt=0.0, on_ground=True,
+        source="live", live_held="", lead_pose=lead,
+        describe=lambda language="en": "a P208", written="QFY62F")
+
+    assert occupancy.on_the_runway(None, airport, "27", [contact]) == []
+
+    contact.live_held = "runway"
+    assert occupancy.on_the_runway(None, airport, "27", [contact])
+
+
+def test_proactive_takeoff_release_waits_for_the_actual_lineup(monkeypatch):
+    """LECU: heading 020 fifty-eight metres off the centreline is still the
+    connector, however clear the runway itself is."""
+    import meridianatc.atc.circuit as circuit
+    import meridianatc.atc.final as final_mod
+    from meridianatc.atc.departure import DepartureWatch
+
+    final = SimpleNamespace(lat=40.370240221264886,
+                            lon=-3.776372213204695,
+                            course=273.8398742675781)
+    monkeypatch.setattr(final_mod, "final_for", lambda *a: final)
+    monkeypatch.setattr(circuit, "runway_length_nm", lambda *a: 0.8)
+    watch = DepartureWatch.__new__(DepartureWatch)
+    watch.navdb = SimpleNamespace()
+    session = SimpleNamespace(departure_runway="27", lined_up=True,
+                              aircraft=SimpleNamespace(type_code="BE9L"))
+    field = SimpleNamespace(ident="LECU")
+
+    turning = SimpleNamespace(has_position=True, latitude=40.369732,
+                              longitude=-3.776701, heading_true=20.6)
+    assert not watch._positioned_for_takeoff(field, session, turning)
+
+    aligned = SimpleNamespace(has_position=True, latitude=40.37027,
+                              longitude=-3.777345, heading_true=277.2)
+    assert watch._positioned_for_takeoff(field, session, aligned)
+
+
+def test_holding_point_release_is_not_blocked_by_a_lineup_never_instructed(monkeypatch):
+    """Wake/night/occupied-runway holds are held short, not LUAW: their
+    release must not wait for a line-up the crew was never told to perform."""
+    import meridianatc.atc.circuit as circuit
+    import meridianatc.atc.final as final_mod
+    from meridianatc.atc.departure import DepartureWatch
+
+    final = SimpleNamespace(lat=40.370240221264886,
+                            lon=-3.776372213204695,
+                            course=273.8398742675781)
+    monkeypatch.setattr(final_mod, "final_for", lambda *a: final)
+    monkeypatch.setattr(circuit, "runway_length_nm", lambda *a: 0.8)
+    watch = DepartureWatch.__new__(DepartureWatch)
+    watch.navdb = SimpleNamespace()
+    session = SimpleNamespace(departure_runway="27", lined_up=False,
+                              held_for_landing="",
+                              aircraft=SimpleNamespace(type_code="BE9L"))
+    field = SimpleNamespace(ident="LECU")
+    holding_short = SimpleNamespace(has_position=True, latitude=40.369732,
+                                    longitude=-3.776701, heading_true=20.6)
+    assert watch._positioned_for_takeoff(field, session, holding_short)

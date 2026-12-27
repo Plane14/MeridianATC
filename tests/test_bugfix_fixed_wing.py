@@ -1001,3 +1001,26 @@ def test_fly_recipe_ils_clears_ap_speed_mode_when_at_distrusted():
     assert trusted.director.last("airspeed_hold") == (True,)
     assert trusted.state.ap_speed_mode is True
     assert trusted.throttled == [140.0]
+
+
+def test_fast_rejected_takeoff_does_not_automatically_reline():
+    fast = _TakeoffAwaitHost("clearance cancelled")
+    fast.state.abort_max_speed_kt = 45.0
+    fast._phase_takeoff(SimpleNamespace(ground_speed_kt=0.0, parking_brake=False), now=30.0)
+    assert fast.state.rejected is True
+    assert fast.transitions == []
+
+
+def test_slow_reject_off_the_runway_does_not_automatically_reline():
+    host = _TakeoffAwaitHost("clearance cancelled")
+    host.state.abort_max_speed_kt = 8.0
+    host.state.runway_lat = 40.370240221264886
+    host.state.runway_lon = -3.776372213204695
+    host.state.runway_heading = 273.8398742675781
+    host.state.runway_length_ft = 4878.145709409179
+    telemetry = SimpleNamespace(
+        ground_speed_kt=0.0, parking_brake=False,
+        latitude=40.370689, longitude=-3.779595, heading_true=74.2)
+    host._phase_takeoff(telemetry, now=30.0)
+    assert host.state.rejected is True
+    assert host.transitions == []
