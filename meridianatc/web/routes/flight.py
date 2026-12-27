@@ -649,7 +649,15 @@ def register(app: FastAPI, engine: Engine) -> None:
         """
         from ...navdata import simspace
 
-        return {"ok": True, **simspace.feed_msfs(payload or {})}
+        body = payload if isinstance(payload, dict) else {}
+        if "boundaries" in body and not isinstance(body["boundaries"], list):
+            return {"ok": False, "error": "boundaries must be a list"}
+        if "remove" in body and not isinstance(body["remove"], list):
+            return {"ok": False, "error": "remove must be a list"}
+        try:
+            return {"ok": True, **simspace.feed_msfs(body)}
+        except (TypeError, ValueError, KeyError):
+            return {"ok": False, "error": "malformed airspace payload"}
 
     @app.get("/api/map")
     def geographic_map(
@@ -877,23 +885,27 @@ def register(app: FastAPI, engine: Engine) -> None:
         from ...atc import checklist_files
         raw_code = getattr(state, "type_code", "") or ""
         title = getattr(state, "title", "") or ""
-        code = raw_code or (
+        code = ac_mod.canonical_type(raw_code or (
             getattr(getattr(getattr(engine, "config", None), "flight", None),
                     "aircraft_type", "") or ""
-        )
+        ))
+        simulator = _state_simulator(engine, state)
         cls = (ac_mod.of_state(state) if raw_code or title
                else ac_mod.classify(code, title=title))
         if not cls.checklists:
             return
         book = getattr(runner, "book", None)
+        last_key = getattr(runner, "_api_book_key", None)
+        want_key = (cls.name, code, title, simulator)
         stale = (book is None
                  or getattr(book, "type_code", "") != code
-                 or getattr(book, "aircraft_class", "") != cls.name)
+                 or getattr(book, "aircraft_class", "") != cls.name
+                 or last_key != want_key)
         if stale:
             book = checklist_files.load(
-                cls.name, code, title=title,
-                simulator=_state_simulator(engine, state))
+                cls.name, code, title=title, simulator=simulator)
             runner.use(book, rules="vfr")
+            runner._api_book_key = want_key
 
     def _checklist_view() -> dict:
         state = getattr(engine, "state", None)
@@ -967,8 +979,10 @@ def register(app: FastAPI, engine: Engine) -> None:
         try:
             return await asyncio.to_thread(_start_and_tick)
         except Exception as exc:
-            log.warning("checklist start failed: %s", exc, exc_info=True)
-            return {"ok": False, "error": str(exc)}
+            from ...security.redact import redact
+            safe = redact(str(exc))
+            log.warning("checklist start failed: %s", safe, exc_info=True)
+            return {"ok": False, "error": safe}
 
     @app.post("/api/checklist/action")
     async def checklist_action(payload: dict) -> dict:
@@ -1001,9 +1015,11 @@ def register(app: FastAPI, engine: Engine) -> None:
         try:
             ok, snap = await asyncio.to_thread(_do)
         except Exception as exc:
-            log.warning("checklist action failed: %s", exc, exc_info=True)
-            return {"ok": False, "action": action, "error": str(exc),
-                    "state": _checklist_read()}
+            from ...security.redact import redact
+            safe = redact(str(exc))
+            log.warning("checklist action failed: %s", safe, exc_info=True)
+            return {"ok": False, "action": action, "error": safe,
+                    "state": await asyncio.to_thread(_checklist_read)}
         return {"ok": ok, "action": action, "state": snap}
 
 
@@ -1218,39 +1234,44 @@ def register(app: FastAPI, engine: Engine) -> None:
                     pending_flight["cruise_altitude_ft"] = alt_val
         if "ifr" in payload:
             pending_flight["ifr"] = bool(payload["ifr"])
-        plan = ""
-        notes: list[str] = []
-        route_loaded = False
-        if "route" in payload:
-            dep = pending_flight.get("departure", engine.config.flight.departure)
-            dest = pending_flight.get("destination", engine.config.flight.destination)
-            cruise = pending_flight.get(
-                "cruise_altitude_ft", engine.config.flight.cruise_altitude_ft)
-            prev_flight = {
-                k: getattr(engine.config.flight, k)
-                for k in ("callsign", "aircraft_type", "ifr")
-                if k in pending_flight
-            }
-            for k in prev_flight:
-                setattr(engine.config.flight, k, pending_flight[k])
-            try:
-                plan = await asyncio.to_thread(
-                    engine.load_route_string,
-                    str(payload.get("route") or ""),
-                    dep,
-                    dest,
-                    cruise,
-                )
-                notes = list(getattr(engine.route, "notes", ()) or ())
-                route_loaded = True
-            except Exception as exc:
-                for k, v in prev_flight.items():
-                    setattr(engine.config.flight, k, v)
-                return {"ok": False, "error": str(exc)}
-        if not route_loaded:
-            for key, value in pending_flight.items():
-                setattr(engine.config.flight, key, value)
-            await asyncio.to_thread(engine.begin_session)
+        def _commit_flight() -> tuple[bool, str, list[str], str]:
+            with _CHECKLIST_API_LOCK:
+                plan = ""
+                notes: list[str] = []
+                route_loaded = False
+                if "route" in payload:
+                    dep = pending_flight.get("departure", engine.config.flight.departure)
+                    dest = pending_flight.get("destination", engine.config.flight.destination)
+                    cruise = pending_flight.get(
+                        "cruise_altitude_ft", engine.config.flight.cruise_altitude_ft)
+                    prev_flight = {
+                        k: getattr(engine.config.flight, k)
+                        for k in ("callsign", "aircraft_type", "ifr")
+                        if k in pending_flight
+                    }
+                    for k in prev_flight:
+                        setattr(engine.config.flight, k, pending_flight[k])
+                    try:
+                        plan = engine.load_route_string(
+                            str(payload.get("route") or ""),
+                            dep, dest, cruise,
+                        )
+                        notes = list(getattr(engine.route, "notes", ()) or ())
+                        route_loaded = True
+                    except Exception as exc:
+                        for k, v in prev_flight.items():
+                            setattr(engine.config.flight, k, v)
+                        from ...security.redact import redact
+                        return False, plan, notes, redact(str(exc))
+                if not route_loaded or getattr(engine, "session", None) is None:
+                    for key, value in pending_flight.items():
+                        setattr(engine.config.flight, key, value)
+                    engine.begin_session()
+                return True, plan, notes, ""
+
+        ok, plan, notes, error = await asyncio.to_thread(_commit_flight)
+        if not ok:
+            return {"ok": False, "error": error}
         from .state import snapshot
         return {"ok": True, "state": await asyncio.to_thread(snapshot, engine),
                 "plan": plan, "notes": notes}

@@ -108,7 +108,11 @@ class LiveTrackerMixin:
                     # than an aeroplane can pivot: snapped on in one tick it
                     # was a stopped aeroplane rotating ninety degrees in a
                     # frame (measured live, 1 Dec 2026).
-                    key = (one.callsign or "").upper()
+                    key = (
+                        getattr(one, "hex", "")
+                        or str(getattr(one, "object_id", "") or "")
+                        or (one.callsign or "").upper()
+                    )
                     turned, at = self._stand_turning.get(key, (heading, now))
                     # Clamped as well as positive: parked, gone, and parked
                     # again elsewhere is a fresh swing, not a long pivot.

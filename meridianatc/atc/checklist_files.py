@@ -332,7 +332,7 @@ _GENERIC_MATCHES = frozenset({
     "microsoft", "nemeth", "piper", "pmdg", "robinson", "square", "studio",
     "taog", "toliss", "xplane", "super", "g1000", "nxi",
     "preflight", "pilatus", "daher", "avro", "piaggio", "honda",
-    "dornier", "eurocopter",
+    "dornier", "eurocopter", "fokker",
 })
 
 # Vendor names are evidence that a vendor edition is present, never evidence
@@ -344,7 +344,7 @@ _VENDOR_NAMES = (
     "blacksquare", "flightfx", "pmdg", "fenix", "flybywire", "ifly",
     "a2a", "fsreborn", "inibuilds", "toliss", "aerosoft", "nemeth",
     "taog", "justflight", "flightsimstudio", "carenado",
-    "synaptic", "devinci", "leonardo",
+    "synaptic", "devinci", "leonardo", "zibo",
 )
 _VENDOR_MATCHES = frozenset(_VENDOR_NAMES)
 _FAMILY_MATCHES = frozenset({"citation"})
@@ -364,8 +364,13 @@ def _same_type_code(fragment: str, code_key: str) -> bool:
     return _compact_key(canonical_type(fragment.strip().upper())) == code_key
 
 
+_SHORT_MODEL_CODE_RE = re.compile(r"^[a-z]\d{3}$")
+
+
 def _match_fragment(fragment: str, title_key: str, code_key: str,
-                    strict_variants: bool = False) -> bool:
+                    strict_variants: bool = False,
+                    title_tokens: frozenset[str] = frozenset(),
+                    bare_families: frozenset[str] = frozenset()) -> bool:
     """Whether one declared fragment is specific evidence for this aircraft."""
     key = _compact_key(fragment)
     if not key or key in _GENERIC_MATCHES \
@@ -384,6 +389,17 @@ def _match_fragment(fragment: str, title_key: str, code_key: str,
     # keeps SR22, H125 and C172 while discarding those collisions.
     if len(key) < 4:
         return False
+    # A variant-specific file (e.g. a320-neo, a330-900neo) must not match on
+    # its bare family token (a320, a330) when a title is present, or it leaks
+    # onto CEO/other variants (FenixA320, Airbus A320ceo, Airbus A330-300).
+    if title_key and strict_variants and key in bare_families:
+        return False
+    # A 4-char letter+3-digit code like "a310" must not match inside an
+    # unrelated manufacturer+model concatenation like "cessna310r".
+    if title_tokens and _SHORT_MODEL_CODE_RE.match(key):
+        return any(tok == key or (
+            tok.startswith(key) and (len(tok) == len(key) or not tok[len(key)].isdigit())
+        ) for tok in title_tokens)
     at = title_key.find(key)
     while at >= 0:
         end = at + len(key)
@@ -440,11 +456,12 @@ _MSFS_ONLY_VENDORS = frozenset({
     "pmdg", "fenix", "flybywire", "ifly", "blacksquare", "a2a",
     "fsreborn", "taog", "nemeth", "flightfx", "leonardo",
 })
-_XPLANE_ONLY_VENDORS = frozenset({"toliss"})
+_XPLANE_ONLY_VENDORS = frozenset({"toliss", "zibo"})
 
 
 def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
-                      vendors: frozenset[str] = frozenset()) -> bool:
+                      vendors: frozenset[str] = frozenset(),
+                      title_key: str = "") -> bool:
     """Whether a checklist file belongs to the running simulator."""
     sim = (simulator or "").strip().lower()
     if not sim:
@@ -464,7 +481,14 @@ def _simulator_allows(stem: str, simulator: str, declared_sim: str = "",
         return False
     if xplane and key.startswith("asobo"):
         return False
-    if xplane and (vendors & _MSFS_ONLY_VENDORS):
+    # For multi-vendor files (e.g. Aerosoft / ToLiss A340-600), check the
+    # vendor(s) that actually appeared in the title when known.
+    active = ({v for v in vendors if v in title_key} if title_key else set()) or set(vendors)
+    if xplane and active and active <= _MSFS_ONLY_VENDORS:
+        return False
+    if xplane and (vendors & _XPLANE_ONLY_VENDORS) and not (active & _XPLANE_ONLY_VENDORS):
+        return False
+    if xplane and (vendors & _MSFS_ONLY_VENDORS) and not (active - _MSFS_ONLY_VENDORS):
         return False
     return not (msfs and vendors == _XPLANE_ONLY_VENDORS)
 
@@ -532,24 +556,33 @@ def _add_ons(title: str, type_code: str = "",
              simulator: str = "") -> list[Path]:
     """The add-on files whose specific fragments name this aircraft, sorted generic -> most specific."""
     title_key = _compact_key(title)
+    title_tokens = frozenset(re.findall(r"[a-z0-9]+", (title or "").lower()))
     code_key = _compact_key(_canonical_code(type_code))
     sim_key = _compact_key(simulator)
     xplane = sim_key.startswith(("xplane", "xp"))
     msfs = sim_key.startswith(("msfs", "simconnect"))
     bad_files: list[Path] = []
-    ranked: list[tuple[tuple[int, int, int, int, str], Path]] = []
+    ranked: list[tuple[tuple[int, int, int, int, int, str], Path]] = []
     for path, bad, matches, vendors, stem, strict_variants, declared_sim in _addon_catalog():
         if bad:
             bad_files.append(path)        # read again, and reported, by _merge
             continue
-        if not _simulator_allows(stem, simulator, declared_sim, vendors):
+        if not _simulator_allows(stem, simulator, declared_sim, vendors, title_key):
             continue
         if vendors and not any(vendor in title_key for vendor in vendors):
             continue
+        compact_matches = [_compact_key(m) for m in (matches or ())]
+        bare_families = frozenset(
+            k for k in compact_matches
+            if strict_variants and k and k[-1].isdigit()
+            and any(other != k and other.startswith(k) for other in compact_matches)
+        )
         matched_lens = [
             len(_compact_key(m))
             for m in (matches or ())
-            if _match_fragment(m, title_key, code_key, strict_variants)
+            if _match_fragment(m, title_key, code_key, strict_variants,
+                               title_tokens=title_tokens,
+                               bare_families=bare_families)
         ]
         if matched_lens:
             stem_key = _compact_key(stem)

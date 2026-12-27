@@ -432,7 +432,7 @@ class ApproachExecMixin:
             return 0.0
         if self._use_pids:
             corr = self._pid("vertical").update(alt - desired,
-                                                measurement=alt)
+                                                measurement=-alt)
             return max(-1800.0, min(250.0, -base - corr))
         if alt > desired + 300.0:
             base = min(1800.0, base * 1.5)
@@ -552,8 +552,8 @@ class ApproachExecMixin:
                                t_lat, t_lon, course)
         out = -where["along_m"] / 1852.0
         side = where["offset_m"] / 1852.0
-        track = (getattr(state, "track_true", None)
-                 or getattr(state, "heading_true", 0.0) or 0.0)
+        raw_track = getattr(state, "track_true", None)
+        track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         return out > 0.0 and abs(side) <= 0.3 and off_course <= 20.0
 
@@ -738,9 +738,8 @@ class ApproachExecMixin:
                 try:
                     gs_ms = float(getattr(state, "ground_speed_kt", 0.0)
                                   or 0.0) * 0.5144
-                    track = float(getattr(state, "track_true", 0.0)
-                                  or getattr(state, "heading_true", 0.0)
-                                  or 0.0)
+                    raw_track = getattr(state, "track_true", None)
+                    track = float(raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0))
                     off_course = (track - rwy_hdg + 540.0) % 360.0 - 180.0
                     # Signed cross-track rate: converging moves the
                     # offset toward zero whichever side it is on, so the
@@ -825,8 +824,8 @@ class ApproachExecMixin:
             # Hold what height remains until the line is made to the
             # stabilized-approach tolerance, with margin; above the gate
             # the descent continues while the intercept is flown.
-            track = (getattr(state, "track_true", None)
-                     or getattr(state, "heading_true", 0.0) or 0.0)
+            raw_track = getattr(state, "track_true", None)
+            track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
             course_err = abs((rwy_hdg - track + 540.0) % 360.0 - 180.0)
             try:
                 to_go_m = state.distance_to(
@@ -1007,7 +1006,8 @@ class ApproachExecMixin:
                                t_lat, t_lon, course)
         out = -where["along_m"] / 1852.0
         side = where["offset_m"] / 1852.0
-        track = getattr(state, "track_true", None)             or state.heading_true or 0.0
+        raw_track = getattr(state, "track_true", None)
+        track = raw_track if raw_track is not None else (state.heading_true or 0.0)
         off_course = abs((course - track + 540.0) % 360.0 - 180.0)
         length_nm = (self.state.runway_length_ft or 0.0) / 6076.0
         on_final = abs(side) <= max(0.0, out) + 0.5 and off_course <= 100.0
@@ -1064,7 +1064,7 @@ class ApproachExecMixin:
                                         and out > -max(length_nm, 0.5)
                                         and off_course <= 45.0
                                         and abs(side) <= 0.3)):
-            if assigned is not None and assigned > 0:
+            if assigned is not None and assigned >= 0.0:
                 # A vector survives the cone's edge: "right two nine
                 # zero, cleared the approach" is flown until the final
                 # is actually joined -- on the centreline, roughly on
@@ -1104,7 +1104,7 @@ class ApproachExecMixin:
             self._rejoin_path = None
             return False
 
-        if assigned is not None and assigned > 0:
+        if assigned is not None and assigned >= 0.0:
             broadcast = None
             try:
                 broadcast = self._destination_broadcast(state, self.session)
@@ -1277,7 +1277,8 @@ class ApproachExecMixin:
             # converges.
             bearing = auto_nav.bearing_deg(
                 state.latitude, state.longitude, *path[0])
-            track = getattr(state, "track_true", None)                 or state.heading_true or 0.0
+            raw_track = getattr(state, "track_true", None)
+            track = raw_track if raw_track is not None else (state.heading_true or 0.0)
             off = abs((bearing - track + 540.0) % 360.0 - 180.0)
             if near < 1.5 and off > 100.0:
                 path.pop(0)

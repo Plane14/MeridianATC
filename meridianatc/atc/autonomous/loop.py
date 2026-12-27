@@ -71,6 +71,10 @@ class LoopMixin:
             self._steer_hdg_at = 0.0
             self._stall_last_hdg = None
             self._stall_last_hdg_at = 0.0
+            self._stall_last_yaw_rate = 0.0
+            self._flow_ema = None
+            self._flaps_owed = None
+            self._flaps_commanded = None
             self._last_hdg = None
             self._climb_ctrl_state = None
             self._upset_state = None
@@ -213,12 +217,15 @@ class LoopMixin:
         # a gust hands the axes to the recovery, which flies them every
         # tick until the wing is flying again -- no mode selection waits
         # on the one-second interval for that.
+        was_stalling = self.state.stall_recovering
         self._monitor_stall(state, now)
         if self.state.stall_recovering:
+            self._upset_state = None
             # The recovery flies the axes itself -- a sim AI left
             # engaged underneath it is two pilots on one yoke.
             self._sim_ai_release(state)
-            self._fly_stall_recovery(state, now)
+            if was_stalling:
+                self._fly_stall_recovery(state, now)
             return
         if self._heli is not None:
             self._heli.tick(state)

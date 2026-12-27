@@ -337,8 +337,8 @@ class ChainMixin:
         self._reset_scratch()
         if self._dir is not None:
             self._dir.reset()
-            if getattr(self, "_concorde_systems", None) is not None:
-                self._concorde_systems.reset()
+        if getattr(self, "_concorde_systems", None) is not None:
+            self._concorde_systems.reset()
         self._speeds = None
         self._perf = None
         # Reset simulator pushback dispatch cooldowns across legs.

@@ -533,6 +533,8 @@ def cmd_gsx(args) -> int:
             f"aeroplane's own movement.",
             title="Ground handling"))
         _report_tug(config, bridge)
+        if hasattr(bridge, "close"):
+            bridge.close()
         return 0
 
     state = interpret(values, source=bridge.name)

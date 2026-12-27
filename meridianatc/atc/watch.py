@@ -495,6 +495,8 @@ class CrossingWatch:
         if state is None or previous is None or not state.has_position:
             return None
         if not session.taxi_crossings:
+            self._held.clear()
+            self._approach_side.clear()
             return None
         airport = self.navdb.airport(station.ident)
         if airport is None or not state.on_ground:
@@ -505,6 +507,8 @@ class CrossingWatch:
         ident = airport.ident
         pending = session.pending_crossing()
         if not pending:
+            self._held = {k: v for k, v in self._held.items() if k[0] != ident}
+            self._approach_side = {k: v for k, v in self._approach_side.items() if k[0] != ident}
             return None
         strip = self.navdb.runway_strip(ident, pending)
         before = self._runway_under(ident, previous, session)
@@ -718,7 +722,7 @@ class TransponderWatch:
         now = time.monotonic()
         if expected != self._expected:
             self._expected, self._since = expected, now
-            self._reminded = 0.0
+            self._reminded = None
         if not expected or not observed:
             return None
         if observed in self.EMERGENCY or expected in self.EMERGENCY:
@@ -728,7 +732,7 @@ class TransponderWatch:
         if observed == expected:
             return None
         if now - self._since < self.SETTLE_S \
-                or now - self._reminded < self.REMIND_S:
+                or (self._reminded is not None and now - self._reminded < self.REMIND_S):
             return None
         self._reminded = now
         p = self.brain.for_station(station, language)
@@ -970,13 +974,13 @@ class DeviationAssistWatch:
         p = self.brain.for_station(station, language)
         session.aircraft.language = language_of(p)
         for kind in off:
-            since, last, said = self._seen.get(kind, [now, 0.0, 0])[:3]
+            since, last, said = self._seen.get(kind, [now, None, 0])[:3]
             # On the excursion again: whatever the hold window left is
             # the same episode, and its settle clock keeps running.
             self._seen[kind] = [since, last, said, 0.0]
             if now - since < self.SETTLE_S:
                 continue
-            if now - last < self.REMIND_S:
+            if last is not None and now - last < self.REMIND_S:
                 continue
             if said < self.OFFER_AFTER:
                 self._seen[kind] = [since, now, said + 1, 0.0]
@@ -1412,9 +1416,10 @@ class RunwayWatch:
         text = capital(p.runway_change(name, now))
         atis = self.atis_for(station.ident, language) if self.atis_for else None
         letter = getattr(atis, "letter", "") if atis is not None else ""
-        if letter:
-            pressure = (weather.altimeter_inhg if getattr(p, "dialect", "") == "faa"
-                        else weather.qnh_hpa)
+        if letter and weather is not None:
+            pressure = (p.pressure_value(weather) if hasattr(p, "pressure_value")
+                        else (weather.altimeter_inhg if getattr(p, "dialect", "") == "faa"
+                              else weather.qnh_hpa))
             text = f"{text} {capital(p.information_current(letter, pressure))}"
 
         airborne = _airborne(state)
@@ -1582,6 +1587,8 @@ class RunwayWatch:
                 session.allow_runway(now)
                 session.landing_withheld = False
                 session.landing_anticipated = ""
+                session.lahso_runway = ""
+                session.land_after_behind = ""
                 session.note_clearance_wind(weather)
                 flight = "landing_changed"
         elif session.cleared_landing or session.cleared_takeoff or session.lined_up:

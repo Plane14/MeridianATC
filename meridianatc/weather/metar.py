@@ -286,6 +286,7 @@ def convective_weather(weather: Weather | None) -> bool:
         return True
     present = (getattr(weather, "present", "") or "").upper()
     body = (getattr(weather, "raw", "") or "").upper().split(" RMK", 1)[0]
+    body = re.split(r"\b(?:TEMPO|BECMG|PROB\d{2})\b", body, maxsplit=1)[0]
     return bool(_RE_CONVECTIVE.search(f"{present} {body}"))
 
 

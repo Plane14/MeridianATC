@@ -557,7 +557,7 @@ class GroundControlMixin:
             occupied, _ = traffic.ground_occupancy(layout)
         except Exception:
             log.debug("could not ask the traffic where it is", exc_info=True)
-            return ""
+            return "runway occupancy unavailable"
         for x, z, radius in occupied:
             if taxiplan._point_to_segment((x, z), line.a, line.b) \
                     <= line.half_width_m + radius:
@@ -578,7 +578,7 @@ class GroundControlMixin:
         runway = session.pending_crossing() or session.hold_short_of
         if not runway:
             return None
-        if session.crossing_granted:
+        if session.crossing_granted == runway:
             # Already cleared across this one. Asked again, the clearance is
             # the answer again; asked by the watch, nothing more to say.
             if asked:

@@ -321,13 +321,18 @@ class AutopilotGuardMixin:
 
         st.vs_bug_cmd = _opt_float(getattr(state, "vertical_speed_fpm", 0.0), 0.0)
         st.vs_bug_at = now
-        hdg_mag = (
-            0.0
-            if "heading_magnetic" in unavailable
-            else _opt_float(getattr(state, "heading_magnetic", 0.0), 0.0)
-        )
-        if hdg_mag == 0.0 and "heading_true" not in unavailable:
-            hdg_mag = _opt_float(getattr(state, "heading_true", 0.0), 0.0)
+        raw_hdg_mag = getattr(state, "heading_magnetic", None)
+        if "heading_magnetic" not in unavailable and raw_hdg_mag is not None:
+            hdg_mag = _opt_float(raw_hdg_mag, 0.0)
+        elif "heading_true" not in unavailable and getattr(state, "heading_true", None) is not None:
+            hdg_true = _opt_float(getattr(state, "heading_true", 0.0), 0.0)
+            hdg_mag = (
+                self._magnetic(hdg_true, state)
+                if hasattr(self, "_magnetic") and getattr(state, "has_position", False)
+                else hdg_true
+            )
+        else:
+            hdg_mag = 0.0
         st.hdg_bug_cmd = hdg_mag % 360.0
         st.hdg_bug_at = now
 

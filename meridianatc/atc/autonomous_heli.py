@@ -1745,6 +1745,7 @@ class RotorcraftFlight:
         self._deck_rate_hdg = None
         self._deck_rate_at = 0.0
         self._deck_yaw_rate = 0.0
+        self._yaw_trim_travel = 0.0
         self._deck_height_baseline = None
         self._deck_long_axis = 0.0
         self._deck_pitch = 0.0
@@ -1894,9 +1895,6 @@ class RotorcraftFlight:
             self._limits = limits_for(code, HELICOPTER)
             self._cat_profile = aircraft_catalog.profile_for(
                 code, title, state=state)
-            if code == "S76" and isinstance(
-                    getattr(owner, "sim", None), XPlaneSource):
-                self._cyclic_flip = False
             if isinstance(getattr(owner, "sim", None), XPlaneSource):
                 self._restore_xplane_artstab(state=state, icao=code)
                 self._artstab_done = False
@@ -1908,6 +1906,9 @@ class RotorcraftFlight:
         self._governor_at = 0.0
         self._governor_fault = ""
         self._load_adaptation_state(adapt)
+        if code == "S76" and isinstance(
+                getattr(owner, "sim", None), XPlaneSource):
+            self._cyclic_flip = False
         return True
 
     @staticmethod
@@ -2110,6 +2111,19 @@ class RotorcraftFlight:
             self._att_at = 0.0
             self._deck_hdg = None
             self._deck_rate_hdg = None
+            self._deck_rate_at = 0.0
+            self._yaw_trim_at = 0.0
+            self._air_yaw_hdg = None
+            self._air_yaw_at = 0.0
+            self._hover_vs_prev = None
+            self._hover_vs_prev_at = 0.0
+            self._lift_pitch = None
+            self._lift_bank = None
+            self._lift_att_at = 0.0
+            self._capture_pitch_trim_at = 0.0
+            self._vertical_coll_at = 0.0
+            self._lift_coll_at = 0.0
+            self._land_hdg = None
             self._touchdown_committed = False
             self._ground_contact_ticks = 0
             self._ground_contact_since = 0.0
@@ -2122,7 +2136,8 @@ class RotorcraftFlight:
         if self.owner.state.phase == AutonomousPhase.ERROR:
             return
         now = time.monotonic()
-        if now - self._last_tick < self.TICK_S:
+        if self._last_tick is not None and self._last_tick != 0.0 \
+                and now - self._last_tick < self.TICK_S:
             return
         self._last_tick = now
         self._last_state = state
@@ -2197,6 +2212,7 @@ class RotorcraftFlight:
         except Exception as exc:                       # pragma: no cover
             log.exception("rotorcraft stage %s failed: %s", stage, exc)
             self.owner._set_error(f"rotorcraft {stage}: {exc}")
+            return
         # Every control path ends under the same protective envelope:
         # start/deck/ramp/capture write the axes directly, not via _fly.
         if self.state.stage not in ("autorotate", "shutdown", "done") \
@@ -3781,7 +3797,7 @@ class RotorcraftFlight:
                   ias_target=ias_t,
                   vs_target=self._profile.climb_vs_fpm,
                   throttle=climb_throttle)
-        if (state.altitude_ft or 0.0) >= self.state.cruise_alt_ft - 150.0 \
+        if (state.altitude_ft or 0.0) >= alt_t - 150.0 \
                 and abs(getattr(state, "vertical_speed_fpm", 0.0) or 0.0) < 200:
             self._goto("cruise")
         elif self._elapsed() > 900.0:
@@ -4340,6 +4356,8 @@ class RotorcraftFlight:
                 self._ground_contact_ticks = 0
                 self._ground_contact_since = 0.0
                 self.state.shutdown_at = 0.0
+                with contextlib.suppress(Exception):
+                    self.owner.state.shutdown_at = 0.0
                 self._goto("landing")
                 return
             # The shutdown event is already out; leave the controls alone
@@ -4366,13 +4384,11 @@ class RotorcraftFlight:
         if not self.state.rotor_brake_sent \
                 and _rotor_brake_available(state) \
                 and rpm is not None and 0.0 <= rpm < ROTOR_BRAKE_BELOW_PCT \
-                and (running or unknown_running or rpm > 0.0) \
                 and (self._send(ROTOR_BRAKE_ON, 0)
                      or self._send(ROTOR_BRAKE, 1)):
             # ROTOR_BRAKE is a stepper; the explicit ON goes first and the
             # stepper is the fallback for a model that maps neither. The
-            # RPM interlock above is the safety gate: never apply a brake
-            # to a rotor turning at flight speed.
+            # RPM and combustion-off interlocks prevent braking a running rotor.
             self.state.rotor_brake_sent = True
         itt = float(getattr(state, "eng_itt_c", 0.0) or 0.0)
         idle_itt = self._limits.itt_idle_c
@@ -4386,7 +4402,7 @@ class RotorcraftFlight:
         settled = bool(settled_fn()) if callable(settled_fn) else True
         if (running or unknown_running) and cooled and low_collective:
             if not self.state.shutdown_sent:
-                if not settled and elapsed < 30.0:
+                if not settled and elapsed < SHUTDOWN_COOLDOWN_S:
                     return
                 self.state.shutdown_sent = True
                 self._engine_stop_retry_at = time.monotonic()
@@ -4776,7 +4792,8 @@ class RotorcraftFlight:
         # mode does not own the collective: the experiment kept climbing on
         # the manual lever and descended into the ground when it was cut.
         # Meridian therefore always keeps the vertical/guidance layer.
-        self._fast_coll = coll
+        with self._io_lock():
+            self._fast_coll = coll
         if not getattr(self, "_fast_active", False):
             self._collective(coll)
 
@@ -4886,11 +4903,12 @@ class RotorcraftFlight:
                         # reference this branch just chose is the fast
                         # servo's to hold against fresh telemetry.
                         self._ensure_fast_loop()
-                        self._fast_des_pitch = desired_pitch
-                        self._fast_trim_long = trim
-                        self._fast_att_long = True
-                        self._fast_until = now_att + 0.8
-                        self._fast_active = True
+                        with self._io_lock():
+                            self._fast_des_pitch = desired_pitch
+                            self._fast_trim_long = trim
+                            self._fast_att_long = True
+                            self._fast_until = now_att + 0.8
+                            self._fast_active = True
                         precision_fast = True
                 elif self._use_pids:
                     try:
@@ -4935,11 +4953,12 @@ class RotorcraftFlight:
                         # attitude reference: publish the undamped base
                         # axis so the 12 Hz servo applies rate damping once.
                         self._ensure_fast_loop()
-                        self._fast_att_long = False
-                        self._fast_trim_long = float(
-                            int(_clamp(axis_base, -axis_max, axis_max)))
-                        self._fast_until = now_att + 0.8
-                        self._fast_active = True
+                        with self._io_lock():
+                            self._fast_att_long = False
+                            self._fast_trim_long = float(
+                                int(_clamp(axis_base, -axis_max, axis_max)))
+                            self._fast_until = now_att + 0.8
+                            self._fast_active = True
                         precision_fast = True
                 if not precision_fast:
                     self._send(CYCLIC_LONG_SET, demand * _cyclic_dir(self))
@@ -4953,9 +4972,11 @@ class RotorcraftFlight:
                     "departure", "climb", "cruise", "descent"):
                 # Coordinated bank-to-turn on turns > 5 deg, damped on roll rate.
                 bank_want = _clamp(hdg_err * 0.7, -20.0, 20.0) if abs(hdg_err) > 5.0 else 0.0
-                drift = _heading_error(
-                    float(getattr(state, "heading_true", 0.0) or 0.0),
-                    float(getattr(state, "track_true", 0.0) or 0.0))
+                raw_hdg_t = getattr(state, "heading_true", None)
+                hdg_t = float(raw_hdg_t if raw_hdg_t is not None else 0.0)
+                raw_trk_t = getattr(state, "track_true", None)
+                trk_t = float(raw_trk_t if raw_trk_t is not None else hdg_t)
+                drift = _heading_error(hdg_t, trk_t)
                 lat_undamped = ((bank_want - bank_now) * 140.0
                                 + _clamp(drift * 80.0, -1000.0, 1000.0))
                 lat_base += int(_clamp(lat_undamped, -2500.0, 2500.0))
@@ -4994,20 +5015,23 @@ class RotorcraftFlight:
                     # Lateral half of the same servo handoff: the slow law
                     # names the bank it wants, the fast loop holds it.
                     self._ensure_fast_loop()
-                    self._fast_des_bank = desired_bank
-                    self._fast_bias_lat = lat - int(_clamp(
-                        anti_torque * 0.15
-                        + (desired_bank - bank_now) * 60.0
-                        - self._out_rate(bank_rate, 50.0),
-                        -4000.0, 4000.0)) + int(anti_torque * 0.15)
-                    self._fast_att_lat = True
-                    self._fast_until = now_att + 0.8
-                    self._fast_active = True
+                    with self._io_lock():
+                        self._fast_des_bank = desired_bank
+                        self._fast_bias_lat = lat - int(_clamp(
+                            anti_torque * 0.15
+                            + (desired_bank - bank_now) * 60.0
+                            - self._out_rate(bank_rate, 50.0),
+                            -4000.0, 4000.0)) + int(anti_torque * 0.15)
+                        self._fast_att_lat = True
+                        self._fast_until = now_att + 0.8
+                        self._fast_active = True
                     lateral_fast = True
             elif airborne and ias >= 15.0:
-                drift = _heading_error(
-                    float(getattr(state, "heading_true", 0.0) or 0.0),
-                    float(getattr(state, "track_true", 0.0) or 0.0))
+                raw_hdg_t = getattr(state, "heading_true", None)
+                hdg_t = float(raw_hdg_t if raw_hdg_t is not None else 0.0)
+                raw_trk_t = getattr(state, "track_true", None)
+                trk_t = float(raw_trk_t if raw_trk_t is not None else hdg_t)
+                drift = _heading_error(hdg_t, trk_t)
                 lat_base += int(_clamp(drift * 150.0, -2000.0, 2000.0))
                 lat += int(_clamp(drift * 150.0 - bank_rate * 30.0, -2000.0, 2000.0))
             lat_demand = int(_clamp(lat, -axis_max, axis_max))
@@ -5016,11 +5040,12 @@ class RotorcraftFlight:
                 sim_npl = getattr(self.owner, "sim", None)
                 if airborne and getattr(sim_npl, "_values", None) is not None:
                     self._ensure_fast_loop()
-                    self._fast_att_lat = False
-                    self._fast_bias_lat = float(
-                        int(_clamp(lat_base, -axis_max, axis_max)))
-                    self._fast_until = now_att + 0.8
-                    self._fast_active = True
+                    with self._io_lock():
+                        self._fast_att_lat = False
+                        self._fast_bias_lat = float(
+                            int(_clamp(lat_base, -axis_max, axis_max)))
+                        self._fast_until = now_att + 0.8
+                        self._fast_active = True
                     lateral_fast = True
             if not lateral_fast:
                 self._send(CYCLIC_LAT_SET, lat_demand)
@@ -5133,10 +5158,11 @@ class RotorcraftFlight:
                     # Publish the undamped base command so the 12 Hz loop
                     # owns yaw-rate damping without double-counting it.
                     self._ensure_fast_loop()
-                    self._fast_pedal_base = float(pedal_base)
-                    self._fast_pedal_live = True
-                    self._fast_until = now_att + 0.8
-                    self._fast_active = True
+                    with self._io_lock():
+                        self._fast_pedal_base = float(pedal_base)
+                        self._fast_pedal_live = True
+                        self._fast_until = now_att + 0.8
+                        self._fast_active = True
                 else:
                     self._send_tail_rotor(pedal)
                 if not airborne and self._is_wheeled():
@@ -5608,6 +5634,9 @@ class RotorcraftFlight:
     def _missed_approach(self, state, agl: float, ias: float,
                          reason: str) -> None:
         """Climb away from a low/slow or fast/low arrival and accelerate."""
+        self._spot_nearest_nm = 99.0
+        self._spot_best_m = 1e9
+        self._land_hdg = None
         target_agl = max(agl + 120.0, self._departure_safe_agl_ft())
         ias_target = max(float(self._profile.ias_approach_kt),
                          float(self._profile.transition_kt) * 0.8)
@@ -5622,6 +5651,8 @@ class RotorcraftFlight:
                 f"Missed approach / go-around ({reason}): climbing away "
                 "to regain the profile",
                 "autonomous.rotorcraft.go_around")
+        if self.state.stage == "landing":
+            self._goto("climb")
 
     def _protect_collective(self, pct: float) -> None:
         """Apply a protection collective and make it the fast loop's too."""
@@ -5916,7 +5947,10 @@ class RotorcraftFlight:
 
     def _protect_g_load(self, state, stage: str,
                         autorotating: bool) -> bool:
-        g = float(getattr(state, "g_force", 1.0) or 0.0)
+        raw_g = getattr(state, "g_force", None)
+        if raw_g is None:
+            return False
+        g = float(raw_g)
         if not getattr(self.owner, "_envelope_protection", True) \
                 or autorotating \
                 or bool(getattr(state, "on_ground", True)) \
@@ -6172,8 +6206,9 @@ class RotorcraftFlight:
         if owner_state0 is not None:
             raw_avoid = getattr(owner_state0, "avoid_heading", None)
             avoid = -1.0 if raw_avoid is None else float(raw_avoid)
-            avoid_until = float(getattr(owner_state0, "avoid_until", 0.0) or 0.0)
-            if avoid >= 0.0 and time.monotonic() < avoid_until:
+            raw_avoid_until = getattr(owner_state0, "avoid_until", None)
+            avoid_until = float(raw_avoid_until) if raw_avoid_until is not None else 0.0
+            if avoid >= 0.0 and raw_avoid_until and time.monotonic() < avoid_until:
                 return avoid
         assigned = getattr(self.session, "assigned_heading", None)
         if assigned is not None:
@@ -6855,8 +6890,10 @@ class RotorcraftFlight:
                     self._lift_pitch = pitch
                     self._lift_bank = bank
                     self._lift_att_at = now
-                    track = float(getattr(state, "track_true", 0.0) or 0.0)
-                    hdg_now = float(getattr(state, "heading_true", 0.0) or 0.0)
+                    raw_hdg_now = getattr(state, "heading_true", None)
+                    hdg_now = float(raw_hdg_now if raw_hdg_now is not None else 0.0)
+                    raw_track = getattr(state, "track_true", None)
+                    track = float(raw_track if raw_track is not None else hdg_now)
                     gs = float(getattr(state, "ground_speed_kt", 0.0) or 0.0)
                     rel = math.radians(_heading_error(track, hdg_now))
                     forward = gs * math.cos(rel) if gs > 0.3 else 0.0
@@ -7083,14 +7120,15 @@ class RotorcraftFlight:
                     sim_fast = getattr(self.owner, "sim", None)
                     if getattr(sim_fast, "_values", None) is not None:
                         self._ensure_fast_loop()
-                        self._fast_des_pitch = desired_pitch
-                        self._fast_des_bank = desired_bank
-                        self._fast_att_long = True
-                        self._fast_att_lat = True
-                        self._fast_trim_long = pitch_trim
-                        self._fast_bias_lat = self._lateral_trim_axis(state)                             + pedal_now * 0.25
-                        self._fast_until = now + 0.8
-                        self._fast_active = True
+                        with self._io_lock():
+                            self._fast_des_pitch = desired_pitch
+                            self._fast_des_bank = desired_bank
+                            self._fast_att_long = True
+                            self._fast_att_lat = True
+                            self._fast_trim_long = pitch_trim
+                            self._fast_bias_lat = self._lateral_trim_axis(state) + pedal_now * 0.25
+                            self._fast_until = now + 0.8
+                            self._fast_active = True
                     else:
                         # The fast inner loop needs the continuously
                         # refreshed UDP value cache; where the sim has

@@ -560,7 +560,9 @@ def _live_traffic(config: Config) -> Check:
 def _weather(config: Config) -> Check:
     from .weather.metar import WeatherProvider
 
-    sample = WeatherProvider(online=config.weather.online).metar("KJFK")
+    sample = WeatherProvider(
+        online=config.weather.online and not config.network.offline
+    ).metar("KJFK")
     if sample.weather.raw:
         return Check("weather", "Weather", "ok", sample.weather.raw[:70])
     return Check("weather", "Weather", "warn", "no observation")

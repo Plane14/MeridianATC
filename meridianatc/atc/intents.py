@@ -500,7 +500,7 @@ def extract_emergency_nature(norm: str) -> str:
     """The kind of trouble a distress or urgency call names, or "" when
     the crew has not said -- which is why the controller asks."""
     for nature, words in EMERGENCY_NATURES:
-        if any(word in norm for word in words):
+        if any(re.search(rf"\b{re.escape(word)}\b", norm) for word in words):
             return nature
     return ""
 
@@ -873,7 +873,7 @@ _RULES: list[tuple[Intent, str]] = [
      r"\b((souls|persons|people|passengers) on board|on board \d|pob|"
      r"fuel (remaining|endurance|for)|endurance|"
      r"(hours?|minutes) of fuel|fuel \d)"),
-    (Intent.MINIMUM_FUEL, r"\b(minimum fuel|min fuel|fuel emergency)\b"),
+    (Intent.MINIMUM_FUEL, r"\b(minimum fuel|min fuel)\b"),
 
     (Intent.GOING_AROUND, r"\b(going around|go around|go(ing)? missed|executing (the )?missed)\b"),
     (Intent.MISSED_APPROACH, r"\bmissed approach\b"),
@@ -955,6 +955,10 @@ _RULES: list[tuple[Intent, str]] = [
      r"\b(request(ing)? (to |permission to )?cross(ing)?( the)? runway|"
      r"cross(ing)? (the )?runway|"
      r"permission to cross|may (i|we) cross)\b"),
+    (Intent.REPORT_LEAVING,
+     r"\b(leaving (the )?(zone|atz|ctr|circuit|pattern|traffic pattern|"
+     r"control zone|frequency|area)|"
+     r"clear of (the )?(zone|atz|ctr|circuit|pattern|area))\b"),
     # Circuit work has to be read before the takeoff and landing requests: a
     # pilot who says "ready for the option" is asking for both at once, and
     # "stop and go" is not the "full stop" that means a landing.
@@ -986,10 +990,6 @@ _RULES: list[tuple[Intent, str]] = [
      r"\b(request frequency change|frequency change (request|please)|"
      r"like to change frequency)\b"),
     (Intent.CANCEL_IFR, r"\b(cancel (my |our )?ifr)\b"),
-    (Intent.REPORT_LEAVING,
-     r"\b(leaving (the )?(zone|atz|ctr|circuit|pattern|traffic pattern|"
-     r"control zone|frequency|area)|"
-     r"clear of (the )?(zone|atz|ctr|circuit|pattern|area))\b"),
 
     (Intent.REPORT_FIELD_IN_SIGHT,
      r"\b((field|airport|runway) (is )?in sight|have the (field|airport|runway))\b"),

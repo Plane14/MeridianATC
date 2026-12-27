@@ -3833,7 +3833,11 @@ function wireUpdate() {
   });
   on($("update-page"), "click", () => {
     const release = app.update && app.update.release;
-    window.open((release && release.page) || "https://github.com/Plane14/MeridianATC/releases/latest", "_blank");
+    const candidate = release && release.page;
+    const url = (typeof candidate === "string" && candidate.startsWith("https://"))
+      ? candidate
+      : "https://github.com/Plane14/MeridianATC/releases/latest";
+    window.open(url, "_blank", "noopener,noreferrer");
   });
   on($("update-check-now"), "click", checkForUpdate);
   on($("set-check-updates"), "click", (e) => {

@@ -169,7 +169,8 @@
           "challenge": "Preflight Inspection",
           "response": "complete",
           "accept": [
-            "check"
+            "check",
+            "complete"
           ]
         },
         {

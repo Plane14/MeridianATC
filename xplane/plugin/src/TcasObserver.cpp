@@ -93,7 +93,6 @@ void TcasObserver::Tick(double now, bool connected, bool xpmpOwned,
             {"gnd", wow[i] != 0}
         });
     }
-    static bool lastHadTargets = false;
     if (!list.empty() || lastHadTargets) {
         lastHadTargets = !list.empty();
         Json msg = {{"v", 2}, {"t", "tcas"}, {"ac", list}};
@@ -103,6 +102,7 @@ void TcasObserver::Tick(double now, bool connected, bool xpmpOwned,
 
 void TcasObserver::Reset() {
     resolved = false;
+    lastHadTargets = false;
     lastSentAt = -1e9;
 }
 

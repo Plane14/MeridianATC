@@ -66,7 +66,10 @@ def safe_value(value: Any, *, _depth: int = 0, _seen: set[int] | None = None,
     if isinstance(value, float) and not math.isfinite(value):
         return str(value)
     if isinstance(value, _PRIMITIVES):
-        return _short(value) if isinstance(value, str) else value
+        if isinstance(value, str):
+            from .security.redact import redact
+            return _short(redact(value))
+        return value
     tolist = getattr(value, "tolist", None)
     if callable(tolist):
         try:

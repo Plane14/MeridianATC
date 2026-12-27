@@ -359,20 +359,18 @@ class PushbackHelpersMixin:
         if out < seen or sequential:
             # Start the first unlit engine individually via write + starters
             # (never re-firing ENGINE_AUTO_START or extra toggle events over lit engines).
+            cranked = False
             for idx in range(1, count + 1):
                 running = (
                     getattr(state, "engines_running", None)
                     if idx == 1 else getattr(state, f"eng{idx}_combustion", None)
                 )
                 if running is False:
-                    # The event form, not the variable write: X-Plane
-                    # maps STARTER2_SET onto the spring-loaded key and
-                    # the engage commands, where the colon variable is
-                    # a name it simply does not have. One at a time:
-                    # the loop breaks after the first unlit engine so a
-                    # twin never splits its battery across two starters.
                     d.starter(True, idx)
+                    cranked = True
                     break
+            if not cranked and sequential and seen == 0:
+                d.starter(True, 1)
             # No all-engines starter here: the one write above is the
             # whole point of the branch. A blanket engagement cranks
             # the starter of the engine already running against its own
@@ -739,7 +737,9 @@ class PushbackHelpersMixin:
                     # clearance until departure explicitly turns the
                     # flight on course; the first AP bug must not be the
                     # FO's own shortcut toward the route.
-                    own = runway_hdg
+                    own = (self._magnetic(runway_hdg, state)
+                           if getattr(state, "has_position", False)
+                           else runway_hdg)
                 if own >= 0.0:
                     self.state.ap_hdg_mode = bool(d.heading(own))
             d.speed(speed)
@@ -782,7 +782,7 @@ class PushbackHelpersMixin:
                                    or 0.0)
                 if runway_hdg > 0.0 and getattr(
                         self.session, "runway_heading", False):
-                    lateral = runway_hdg
+                    lateral = self._magnetic(runway_hdg, state)
             self._apply_flight_director(
                 state, altitude=target,
                 vs_fpm=climb_fpm,

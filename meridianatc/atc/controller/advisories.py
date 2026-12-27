@@ -178,7 +178,7 @@ class AdvisoriesMixin:
             return None
         heard = parsed.get("altitude_ft")
         shown = getattr(state, "altitude_ft", None) if state is not None else None
-        if not heard or shown is None:
+        if heard is None or shown is None:
             return None
         ceiling = float(session.vfr_ceiling_ft)
         if shown < ceiling + RestrictionWatch.ABOVE_FT:

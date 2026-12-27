@@ -7,7 +7,6 @@ from ._shared import (
     Engine,
     Event,
     FastAPI,
-    FileResponse,
     PanelFiles,
     WebSocket,
     WebSocketDisconnect,
@@ -58,11 +57,6 @@ def event_sink(broadcaster):
 def _register_static(app: FastAPI) -> None:
     """Serve the single-page panel and its static assets."""
     app.mount("/", PanelFiles(directory=str(STATIC), html=True), name="static")
-
-    @app.get("/")
-    async def index() -> FileResponse:
-        return FileResponse(STATIC / "index.html",
-                            headers={"cache-control": "no-cache"})
 
 
 def register(app: FastAPI, engine: Engine, broadcaster) -> None:

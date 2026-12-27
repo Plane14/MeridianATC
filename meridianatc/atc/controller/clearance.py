@@ -529,6 +529,7 @@ class ClearanceMixin:
         # The published way out in that direction, where the field has one
         # a controller can say ("leave the zone via Sierra Echo").
         exit_point = ""
+        session.expected_exit = ""
         if asked in self._COMPASS_DEG and airport is not None:
             point = self.vrp_toward(airport, self._COMPASS_DEG[asked],
                                     departing=True)

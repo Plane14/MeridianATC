@@ -265,7 +265,7 @@ class EnrouteTrafficMixin:
         reach = min(55.0, self.radius_nm * 0.55)
         hdg = bearing_deg(self.field.latitude, self.field.longitude,
                           dest[0], dest[1])
-        dist = self.random.uniform(30.0, reach)
+        dist = self.random.uniform(min(30.0, reach), reach)
         # Below about two and a half thousand over the field a transit
         # does not come straight overhead -- that is circuit altitude
         # here -- so the track is taken a few miles to the side.
@@ -308,7 +308,7 @@ class EnrouteTrafficMixin:
         if dest is None:
             return None
         reach = min(60.0, self.radius_nm * 0.6)
-        dist = self.random.uniform(35.0, reach)
+        dist = self.random.uniform(min(35.0, reach), reach)
         entry = self.random.uniform(0.0, 360.0)
         lat, lon = project(dest[0], dest[1], entry, dist)
         # High up the leg starts -- but never above where the type lives:

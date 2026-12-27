@@ -224,8 +224,9 @@ aircraft's title. Those lines are how the list grows.
   or say "continue": the item is left open and the checklist ends with how
   many are.
 - No answer: the item is read once more, then the checklist is held until
-  you say "continue". Nothing is said while the radio is live; an item the
-  radio talked over is read again.
+  you say "continue". Intercom checklist items wait for the cabin speaker
+  rather than the ATC radio; an item interrupted by another crew line is
+  read again.
 - The first officer offers the checklist that belongs to the moment, once
   a flight, never twice in two minutes, never below 500 ft or on short
   final, and never over the radio or the cabin.

@@ -151,7 +151,11 @@ def progress(layout, lat: float, lon: float, route: list[str]) -> dict:
             ax, az = layout.xy[a]
             bx, bz = layout.xy[b]
             seg = math.hypot(bx - ax, bz - az)
-            if on_this:
+            edge_match = (
+                bool(pos.edge)
+                and tuple(pos.edge) in ((a, b), (b, a))
+            )
+            if (edge_match and not found_chain) or (on_this and not pos.edge and not found_chain):
                 dx, dz = bx - ax, bz - az
                 length2 = dx * dx + dz * dz
                 t = max(0.0, min(1.0, ((x - ax) * dx + (z - az) * dz)

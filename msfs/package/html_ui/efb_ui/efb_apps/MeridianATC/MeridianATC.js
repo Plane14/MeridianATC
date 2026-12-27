@@ -424,19 +424,16 @@
             ptt.addEventListener('mouseup', releasePtt);
             ptt.addEventListener('mouseleave', releasePtt);
         }
+        function onWindowRelease() {
+            releasePtt();
+            releaseFocus();
+        }
+        window.removeEventListener('mouseup', releasePtt);
         window.addEventListener('mouseup', releasePtt);
-        window.addEventListener('blur', function () {
-            releasePtt();
-            releaseFocus();
-        });
-        window.addEventListener('pagehide', function () {
-            releasePtt();
-            releaseFocus();
-        });
-        window.addEventListener('beforeunload', function () {
-            releasePtt();
-            releaseFocus();
-        });
+        window.addEventListener('blur', onWindowRelease);
+        window.addEventListener('pagehide', onWindowRelease);
+        window.addEventListener('beforeunload', onWindowRelease);
+        destroy._onWindowRelease = onWindowRelease;
         var cpdBtns = document.querySelectorAll('#efb-cpdlc [data-cpdlc]');
         for (var i = 0; i < cpdBtns.length; i++) {
             (function (btn) {
@@ -452,6 +449,13 @@
     }
 
     function destroy() {
+        window.removeEventListener('mouseup', releasePtt);
+        if (destroy._onWindowRelease) {
+            window.removeEventListener('blur', destroy._onWindowRelease);
+            window.removeEventListener('pagehide', destroy._onWindowRelease);
+            window.removeEventListener('beforeunload', destroy._onWindowRelease);
+            destroy._onWindowRelease = null;
+        }
         releasePtt();
         releaseFocus();
         stateInFlight = false;

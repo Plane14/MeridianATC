@@ -730,8 +730,9 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         rather than letting the pilot wonder why the recogniser is still in
         the old language.
         """
+        from ...security.redact import redact
         try:
-            changed = _apply_settings(engine, changes)
+            changed = await asyncio.to_thread(_apply_settings, engine, changes)
         except SettingsRefused as refused:
             first = next(iter(refused.errors.values()))
             return {"ok": False, "errors": refused.errors,
@@ -743,10 +744,11 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
             await asyncio.to_thread(engine.rebind_ptt)
         if changed:
             try:
-                engine.config.save()
+                await asyncio.to_thread(engine.config.save)
             except Exception as exc:
-                log.warning("could not write config.yaml: %s", exc)
-                return {"ok": False, "error": f"could not save: {exc}",
+                safe = redact(str(exc))
+                log.warning("could not write config.yaml: %s", safe)
+                return {"ok": False, "error": f"could not save: {safe}",
                         "config": _settings_view(engine)}
         if "traffic.xplane_plugin_port" in changed:
             await asyncio.to_thread(_sync_plugin_ini, engine.config)

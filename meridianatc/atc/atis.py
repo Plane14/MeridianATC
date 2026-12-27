@@ -150,10 +150,10 @@ class AtisGenerator:
             # broadcast named: with the runway kept until the wind takes it
             # away (ControllerBrain._wind_runway), the old weather no longer
             # gives the old runway, so comparing the two weathers missed it.
-            moved = (self.current.landing_runways
-                     != list(self._runway_choice(weather))
-                     or self.current.departing_runways
-                     != list(self._runway_choice(weather, True)))
+            landing = list(self._runway_choice(weather))
+            departing = list(self._runway_choice(weather, True)) or landing
+            moved = (self.current.landing_runways != landing
+                     or self.current.departing_runways != departing)
             if not moved and not self._materially_changed(self.current.weather,
                                                           weather):
                 return self.current

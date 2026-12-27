@@ -248,7 +248,7 @@ def _parse_block(text: str) -> _AirportBlock:
             continue
         code = fields[0]
         try:
-            if code == "1" and block.elevation_ft is None \
+            if code in ("1", "16", "17") and block.elevation_ft is None \
                     and len(fields) >= 2 and not block.nodes:
                 # The airport's header row, feet MSL -- each runway's ends
                 # inherit it, apt.dat carrying no threshold heights.

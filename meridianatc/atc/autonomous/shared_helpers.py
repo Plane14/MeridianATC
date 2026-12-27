@@ -134,8 +134,9 @@ class SharedHelpersMixin:
         if want is None:
             self._nav_off_since = 0.0
             return -1.0
-        have = float(getattr(state, "track_true", 0.0) or 0.0) \
-            or float(getattr(state, "heading_true", 0.0) or 0.0)
+        raw_track = getattr(state, "track_true", None)
+        raw_hdg = getattr(state, "heading_true", None)
+        have = float(raw_track if raw_track is not None else (raw_hdg if raw_hdg is not None else 0.0))
         err = abs((want - have + 180.0) % 360.0 - 180.0)
         if err <= self.NAV_OFF_DEG:
             self._nav_off_since = 0.0
@@ -2201,8 +2202,9 @@ class SharedHelpersMixin:
                                 hold.lat, hold.lon)
         to_fix = bearing_deg(state.latitude, state.longitude,
                              hold.lat, hold.lon)
-        track = float(getattr(state, "track_true", None)
-                      or getattr(state, "heading_true", None) or 0.0)
+        raw_track = getattr(state, "track_true", None)
+        raw_hdg = getattr(state, "heading_true", None)
+        track = float(raw_track if raw_track is not None else (raw_hdg if raw_hdg is not None else 0.0))
         outbound = (hold.inbound_true + 180.0) % 360.0
 
         if st.hold_leg in ("to_fix", "inbound"):
@@ -2387,8 +2389,9 @@ class SharedHelpersMixin:
         if not side or state.on_ground:
             st.orbit_alt_ft, st.orbit_track, st.orbit_turned = 0.0, -1.0, 0.0
             return False
-        track = float(getattr(state, "track_true", None)
-                      or getattr(state, "heading_true", None) or 0.0)
+        raw_track = getattr(state, "track_true", None)
+        raw_hdg = getattr(state, "heading_true", None)
+        track = float(raw_track if raw_track is not None else (raw_hdg if raw_hdg is not None else 0.0))
         if not st.orbit_alt_ft:
             agl = float(getattr(state, "altitude_agl_ft", 0.0) or 0.0)
             if agl < self.ORBIT_MIN_AGL_FT:

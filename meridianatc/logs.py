@@ -221,8 +221,11 @@ class RingHandler(logging.Handler):
         with self._lock:
             found = list(self.records)
         if floor:
-            found = [r for r in found
-                     if logging.getLevelName(r["level"]) >= floor]
+            found = [
+                r for r in found
+                if isinstance(lvl := logging.getLevelName(r.get("level", "")), int)
+                and lvl >= floor
+            ]
         return found[-max(1, limit):]
 
 

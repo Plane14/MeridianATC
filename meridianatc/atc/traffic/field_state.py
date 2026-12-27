@@ -71,6 +71,18 @@ class FieldStateMixin:
             self._phraseology.clear()
             self._pilots.clear()
             self._runway_free.clear()
+            for attr in (
+                "_wake_events", "_wake_rolled", "_ambient", "_stand_turning",
+                "_observed_read", "_parked_at", "_spawn_at", "_hold_short_said",
+                "_last_release",
+            ):
+                box = getattr(self, attr, None)
+                if hasattr(box, "clear"):
+                    box.clear()
+            if hasattr(self, "_ambient_at"):
+                self._ambient_at = 0.0
+            if hasattr(self, "_channel_last_at"):
+                self._channel_last_at = 0.0
             self._watched_at = 0.0
             airport = self.navdb.airport(ident)
             self.field = _Field(
@@ -189,6 +201,8 @@ class FieldStateMixin:
         if layout is not self.ground:
             # A static aeroplane's stand is a number in the old layout.
             self.statics.clear()
+            if hasattr(self, "_reserved"):
+                self._reserved.clear()
             self._stands_filled = False
         self.ground = layout
         # A layout carries the scenery's traffic flows (apt.dat), which

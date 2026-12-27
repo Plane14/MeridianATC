@@ -1382,7 +1382,9 @@ class SimConnectSource:
                     refused = self._write_send_names.pop(sid, None)
                     if refused is not None:
                         self._unwritable.add(refused)
-                        self._writers.pop(refused, None)
+                        for k in list(self._writers):
+                            if k == refused or (isinstance(k, tuple) and k[0] == refused):
+                                self._writers.pop(k, None)
                 if refused is not None:
                     log.info("simvar %s refused on write; "
                              "marked unwritable", refused)
@@ -3102,13 +3104,14 @@ class SimConnectSource:
             from SimConnect import Request
         except ImportError:
             return False
+        writer_key = (target, unit)
         with state_lock if state_lock is not None else contextlib.nullcontext():
-            writer = self._writers.get(target)
+            writer = self._writers.get(writer_key)
         if writer is None:
             writer = Request((target.encode(), unit.encode()), sim,
                              _dec=target, _settable=True)
             with state_lock if state_lock is not None else contextlib.nullcontext():
-                self._writers[target] = writer
+                self._writers[writer_key] = writer
         try:
             writer.value = float(value)
             try:
@@ -3135,7 +3138,7 @@ class SimConnectSource:
                 self._unwritable.add(target)
                 if target != raw_name:
                     self._unwritable.add(raw_name)
-                self._writers.pop(target, None)
+                self._writers.pop(writer_key, None)
             return False
         except Exception as exc:
             log.debug("simvar write %s failed: %s", target, exc)
@@ -3151,7 +3154,7 @@ class SimConnectSource:
                 self._unwritable.add(target)
                 if target != raw_name:
                     self._unwritable.add(raw_name)
-                self._writers.pop(target, None)
+                self._writers.pop(writer_key, None)
             return False
 
     # ------------------------------------------------------------------

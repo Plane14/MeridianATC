@@ -861,12 +861,12 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
     XPLMSetActiveAircraftCount(1 + (exclusive ? high : std::max(high, 19)));
     std::map<int, std::pair<std::string, std::string>> next;
     for (const auto& assign : roster) {
-        if (assign.pos) nativeRoster[assign.slot] = assign;
         const std::string acf = ModelFor(assign.type, assign.op);
         auto it = nativeSlots.find(assign.slot);
         if (it == nativeSlots.end() || it->second.first != assign.id
                 || it->second.second != acf) {
             if (acf.empty()) continue;
+            if (assign.pos) nativeRoster[assign.slot] = assign;
             // Clear stale dead-reckoning drift and gear height on slot reuse.
             nativeDrift.erase(assign.slot);
             XPLMSetAircraftModel(assign.slot, acf.c_str());
@@ -875,6 +875,7 @@ void TrafficRenderer::ApplyRoster(const std::vector<NativeAssign>& roster,
             if (ovrAuto) XPLMSetDatavi(ovrAuto, &one, assign.slot, 1);
             if (ovrPath) XPLMSetDatavi(ovrPath, &zero, assign.slot, 1);
         } else {
+            if (assign.pos) nativeRoster[assign.slot] = assign;
             next[assign.slot] = it->second;
         }
     }
@@ -897,7 +898,7 @@ Json TrafficRenderer::StatusJson(const Session& session, const char* version,
         double lat, lon, alt_ft;
         ac->GetLocation(lat, lon, alt_ft);
         models[id] = {
-            {"m", ac->GetModelName()}, {"q", ac->GetMatchQuality()},
+            {"m", SanitizeUtf8(ac->GetModelName())}, {"q", ac->GetMatchQuality()},
             {"pos", {lat, lon, alt_ft}}, {"agl", ac->agl_ft},
             {"gear", ac->applied.gear}, {"flaps", ac->applied.flaps},
             {"gnd", ac->applied.ground},

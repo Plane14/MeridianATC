@@ -742,6 +742,7 @@ class EntryMixin:
                 and not self._waiting_for_simulator(aircraft)):
             self._enabled = False
             self._disabled_reason = autofly_limit(aircraft)
+            self._handoff()
             self._emit("info", autofly_limit(aircraft), "log.autofly_unavailable")
         self.state = AutonomousState()
         # What this airframe has taught the loops before, resolved for
@@ -761,8 +762,8 @@ class EntryMixin:
         self._goto_sub(sub)
         if self._dir is not None:
             self._dir.reset()
-            if getattr(self, "_concorde_systems", None) is not None:
-                self._concorde_systems.reset()
+        if getattr(self, "_concorde_systems", None) is not None:
+            self._concorde_systems.reset()
         self._perf = None
         self._speeds = None
         self._gains = None
@@ -783,13 +784,14 @@ class EntryMixin:
                 sim.release_overrides()
             except Exception:
                 log.debug("begin-flight override release raised", exc_info=True)
+        # Detect flight mode before performance so mode-specific profiles apply.
+        flight_mode = self._detect_flight_mode(session)
+        self._flight_mode = flight_mode
+        self._is_helicopter = (flight_mode == "rotorcraft")
         # Compute aircraft performance for chain planning
         self._compute_aircraft_performance(session)
         if aircraft is not None:
             self._cap_cruise_for_physiology(session, aircraft)
-        flight_mode = self._detect_flight_mode(session)
-        self._flight_mode = flight_mode
-        self._is_helicopter = (flight_mode == "rotorcraft")
         if flight_mode == "rotorcraft":
             from ..autonomous_heli import RotorcraftFlight
 

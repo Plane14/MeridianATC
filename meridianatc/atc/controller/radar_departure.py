@@ -340,6 +340,7 @@ class RadarDepartureMixin:
 
         if parsed.intent is Intent.CANCEL_IFR:
             session.ifr = False
+            session.squawk = getattr(p, "vfr_squawk", "1200")
             return Reply(p.ifr_cancelled(aircraft), station)
 
         if parsed.intent is Intent.RADIO_CHECK:
@@ -484,8 +485,9 @@ class RadarDepartureMixin:
                 step = departure_step(station.callsign, callsign, assigned,
                                       here, cruise)
                 why = "the next step"
-            if session.runway_heading and self.route \
-                    and not getattr(session, "weather_deviation_at", 0.0):
+            if (session.runway_heading and self.route
+                    and state is not None and getattr(state, "has_position", False)
+                    and not getattr(session, "weather_deviation_at", 0.0)):
                 direct = on_course_fix(self.route, state.latitude,
                                        state.longitude)
         else:

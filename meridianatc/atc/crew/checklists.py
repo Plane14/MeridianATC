@@ -225,6 +225,9 @@ class ChecklistsMixin:
             return session.assigned_altitude_ft or None
         if name == "$heading":
             return session.assigned_heading
+        if name == "$runway":
+            runway = _crew_runway(session, self._now)
+            return runway or None
         if name == "$frequency":
             station = getattr(session, "handoff_pending", None)
             if station is not None and getattr(station, "mhz", 0.0):
@@ -233,6 +236,12 @@ class ChecklistsMixin:
             return (last.values.get("frequency")
                     if last is not None else None)
         return None
+
+    def _purge_checklist_queue(self) -> None:
+        """Remove queued checklist lines when a run is dropped, reset, or invalidated."""
+        with self._lock:
+            self.state.queue = [p for p in self.state.queue
+                                if p.cue != "checklist"]
 
     def waiting_for_the_pilot(self) -> bool:
         """Whether the first officer is waiting on the pilot: a bare answer

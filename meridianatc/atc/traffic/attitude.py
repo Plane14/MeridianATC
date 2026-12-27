@@ -131,8 +131,8 @@ def pitch_target(flight, surface_ft: float, light: bool,
             return ROTATE_PITCH_LIGHT_DEG if light else ROTATE_PITCH_JET_DEG
         return 0.0
     if phase == "final":
-        height = (getattr(flight, "altitude_ft", surface_ft)
-                  or surface_ft) - surface_ft
+        raw_alt = getattr(flight, "altitude_ft", None)
+        height = (surface_ft if raw_alt is None else float(raw_alt)) - surface_ft
         if height < flare_ft:
             return FLARE_PITCH_LIGHT_DEG if light else FLARE_PITCH_JET_DEG
     # The flight path angle from the vertical rate at this speed: atan of

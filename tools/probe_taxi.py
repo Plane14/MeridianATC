@@ -28,7 +28,7 @@ KEYS = [
 reqs = {name: aq.find(key) for name, key in KEYS}
 missing = [name for name, r in reqs.items() if r is None]
 if missing:
-    print("missing keys:", {n: k for n, k in KEYS.items() if n in missing})
+    print("missing keys:", {n: k for n, k in KEYS if n in missing})
 
 t0 = time.monotonic()
 while True:

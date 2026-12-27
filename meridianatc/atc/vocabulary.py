@@ -48,6 +48,7 @@ VOCABULARY: dict[str, tuple[str, ...]] = {
         # being snapped onto "descente" and breaking the rule it belongs to.
         "descendre", "monter", "attendre", "repeter", "contacter", "afficher",
         "autoriser", "atterrir", "decoller", "quitter", "annuler",
+        "approuve", "approuvee", "approuves", "approuver",
     ),
     "es": (
         "autorizacion", "retroceso", "rodaje", "rodar", "despegue", "despegar",

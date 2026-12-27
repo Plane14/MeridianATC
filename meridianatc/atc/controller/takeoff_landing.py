@@ -105,7 +105,7 @@ class TakeoffLandingMixin:
         # simulator aircraft carries no intent, so it is never assumed to
         # be the landing traffic CAP 413's reduced separation depends upon.
         landing_ahead = (aligned and first.moving
-                         and (first.contact.phase in ("final", "landed")
+                         and ((first.contact.phase or "").lower() in ("final", "landed")
                               or first.contact.arriving))
         if (single_occupant and region == "uk" and landing_ahead and long_enough
                 and not runway_wet(weather) and not session.pattern_work

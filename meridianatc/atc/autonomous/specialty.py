@@ -307,6 +307,9 @@ class GyroplaneFlight(_BaseSpecialtyFlight):
                 self._goto("airborne", AutonomousPhase.CLIMB)
             return
 
+        if self.stage == "done":
+            return
+
         if self.stage == "rollout" or (on_ground and self.stage != "ground"):
             if self.stage != "rollout":
                 self._goto("rollout", AutonomousPhase.LANDING)
@@ -320,9 +323,6 @@ class GyroplaneFlight(_BaseSpecialtyFlight):
                 d.parking_brake(True)
                 self.handoff()
                 self._goto("done", AutonomousPhase.COMPLETE)
-            return
-
-        if self.stage == "done":
             return
 
         target_alt = float(getattr(self.session, "cruise_altitude_ft", 0.0) or 2500.0)

@@ -167,7 +167,7 @@ void HandleWeatherAt(const WeatherQuery& query, Udp& udp, const sockaddr_in& to)
         {"wind_dir", info.wind_dir_alt},
         {"wind_mps", info.wind_spd_alt},
         {"vis_m", info.visibility},
-        {"precip", info.precip_rate},
+        {"precip", info.precip_rate_alt},
         {"turb", info.turbulence_alt},
         {"clouds", clouds}
     };

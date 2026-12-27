@@ -899,6 +899,7 @@ class LocalisedPhraseology:
     def join_overhead(self, aircraft: Aircraft, station: str, runway: str,
                       altitude_ft: float, pressure: float,
                       direction: str = "") -> str:
+        direction = direction or self.book.left
         return _join(self.addressed(aircraft, station),
                      self._("join_overhead").format(
                          altitude=self.alt(altitude_ft),
@@ -1155,7 +1156,8 @@ class LocalisedPhraseology:
                        transition_level: int = 0, fix_spoken: str = "",
                        turn: str = "R") -> str:
         """See :meth:`Phraseology.hold_clearance`, the ICAO form."""
-        minutes = "1.5" if leg_minutes == 1.5 else self.n(int(leg_minutes))
+        minutes = (self.n(int(leg_minutes)) if float(leg_minutes).is_integer()
+                   else f"{float(leg_minutes):g}")
         right = turn != "L"
         turns = {
             "es": "virajes por la derecha" if right else "virajes por la izquierda",
@@ -1969,8 +1971,9 @@ class LocalisedPhraseology:
         for key in wrong:
             value = values[key]
             if key == "altitude_ft":
-                descending = (current_altitude_ft
-                              and float(value) < current_altitude_ft)
+                descending = (float(value) < current_altitude_ft
+                              if current_altitude_ft
+                              else not values.get("climbing", True))
                 verb = "descend_to" if descending else "climb_to"
                 parts.append(self._(verb).format(
                     altitude=self.alt(value, transition_altitude)))
@@ -2001,6 +2004,8 @@ class LocalisedPhraseology:
             elif key == "star":
                 parts.append(self._("arrival_named").format(
                     arrival=self.procedure(value)))
+            elif key == "altimeter":
+                parts.append(self.pressure(float(value)))
             elif key == "hold_short":
                 value_text = str(value or "").strip()
                 lahso = str(values.get("lahso_runway", "") or "").strip()
@@ -2030,9 +2035,38 @@ class LocalisedPhraseology:
         return self.readback_incorrect(
             aircraft, ", ".join(parts) + ", " + self._("read_back"))
 
+    def traffic_alert(self, aircraft: Aircraft, oclock: int,
+                      distance_nm: float, direction: str,
+                      heading: float) -> str:
+        """Localized avoiding-action traffic alert."""
+        side = self.book.left if direction == "left" else self.book.right
+        hdg = self.hdg(heading)
+        dist = self.distance(distance_nm)
+        templates = {
+            "es": f"acción evasiva, tráfico a las {self.n(int(oclock))}, {dist}, vire {side} rumbo {hdg} inmediatamente",
+            "de": f"Ausweichmanöver, Verkehr auf {self.n(int(oclock))} Uhr, {dist}, drehen Sie sofort {side} Kurs {hdg}",
+            "it": f"azione evasiva, traffico alle {self.n(int(oclock))}, {dist}, viri subito a {side} prua {hdg}",
+            "pt": f"ação evasiva, tráfego às {self.n(int(oclock))} horas, {dist}, curve imediatamente pela {side} proa {hdg}",
+        }
+        body = templates.get(
+            self.book.language,
+            f"traffic alert, traffic {self.n(int(oclock))} o'clock, {dist}, turn {direction} heading {hdg} immediately",
+        )
+        return _join(aircraft.spoken(True), body) + "."
+
     # ------------------------------------------------------------------
     # emergencies
     # ------------------------------------------------------------------
+
+    def minimum_fuel_acknowledged(self, aircraft: Aircraft) -> str:
+        """Acknowledge a minimum fuel advisory in the book's language."""
+        ack = {
+            "es": "recibido combustible mínimo",
+            "de": "verstanden Mindestkraftstoff",
+            "it": "ricevuto carburante minimo",
+            "pt": "recebido combustível mínimo",
+        }.get(self.book.language, "roger minimum fuel")
+        return _join(aircraft.spoken(True), ack) + "."
 
     def emergency_acknowledged(self, aircraft: Aircraft, station: str, *,
                                runway: str = "",

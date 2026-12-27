@@ -12,6 +12,7 @@ namespace Meridian {
 void PushbackStart(bool noseLeft, bool noseRight, double targetHeading = -1.0,
                    bool nativeGrace = true);
 void PushbackStop();
+void PushbackShutdown();
 void PushbackTick(double now, double dt);
 bool PushbackActive();
 

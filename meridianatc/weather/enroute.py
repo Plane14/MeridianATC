@@ -607,9 +607,6 @@ def avoidance_plan(cells, lat: float, lon: float, course_true: float,
         # A hazard to the right is avoided to the left, and vice versa.
         scores["left" if rel >= 0.0 else "right"] += weight
     side = max(scores, key=scores.get)
-    opposite = "right" if side == "left" else "left"
-    if scores[opposite] > scores[side] * 1.2:
-        side = opposite
     strongest = max(hits, key=lambda h: h.severity)
     severe = strongest.severe
     miles = int(math.ceil((strongest.radius_nm + strongest.clearance_nm

@@ -392,8 +392,14 @@ def cut(run: Run, now: float) -> None:
     # A drive under way is finished first: the train leaves from where it
     # stops, not from the middle of a curve.
     kept = [s for s in run.tractor_path if s.t0 < now]
-    run.leaves = max(now + WALK_S + 2.0, paths.ends_at(kept) if kept else now)
-    x, z, heading, _ = paths.evaluate(kept or run.tractor_path, run.leaves)
+    if not kept:
+        run.tractor_path = []
+        run.cart_paths = [[] for _ in run.cart_paths]
+        run.leaves = now
+        run.gone = now
+        return
+    run.leaves = max(now + WALK_S + 2.0, paths.ends_at(kept))
+    x, z, heading, _ = paths.evaluate(kept, run.leaves)
     ahead = _frame(x, z, heading, 0.0, 15.0)
     away = _frame(x, z, heading, -FROM_OUT_M, 40.0)
     leaving = paths.drive_route([(x, z), ahead, away], TRAIN_MS, run.leaves,

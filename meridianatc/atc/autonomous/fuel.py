@@ -379,6 +379,9 @@ class FuelMixin:
         # An emergency ends the chain: nobody flies the next leg on one.
         self._chained = False
         # 7700 is the emergency squawk for urgency and distress alike.
+        if getattr(self, "session", None) is not None:
+            self.session.squawk = "7700"
+        self.state.squawk_dialled = "7700"
         with contextlib.suppress(Exception):
             self.sim.set_squawk("7700")
         # Nearest airport that can take the aeroplane, for the divert --

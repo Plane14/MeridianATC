@@ -255,10 +255,10 @@ class DispatchMixin:
                           if said in ("called", "looking", "negative")]
             if open_calls:
                 session.traffic_called[open_calls[-1]] = state_word
-            if parsed.intent is Intent.REPORT_TRAFFIC_IN_SIGHT and session.ifr:
+            if parsed.intent is Intent.REPORT_TRAFFIC_IN_SIGHT and session.ifr and open_calls:
                 session.establish(station)
                 return Reply(p.maintain_visual_separation(aircraft), station)
-            if session.traffic_called or not session.ifr:
+            if open_calls or not session.ifr:
                 session.establish(station)
                 return Reply(p.roger(aircraft), station)
 

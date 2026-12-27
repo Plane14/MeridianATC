@@ -9,7 +9,8 @@
     "blacksquare-tbm-850",
     "daher",
     "square",
-    "tbm"
+    "tbm",
+    "tbm 850"
   ],
   "checklists": {
     "preflight": {
@@ -155,7 +156,8 @@
           "challenge": "Preflight Inspection",
           "response": "complete",
           "accept": [
-            "check"
+            "check",
+            "complete"
           ]
         },
         {

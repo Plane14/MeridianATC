@@ -436,6 +436,7 @@
     function kindOf(kind) {
         if (kind === 'atc' || kind === 'atis') return 'atc';
         if (kind === 'pilot') return 'pilot';
+        if (kind === 'crew') return 'crew';
         return 'traffic';
     }
 

@@ -51,8 +51,8 @@ class CirclingMixin:
                            or 0.0) >= 5.0:
                 self._exit_trace_at = now
                 try:
-                    track = getattr(state, "track_true", None) \
-                        or state.heading_true or 0.0
+                    raw_track = getattr(state, "track_true", None)
+                    track = raw_track if raw_track is not None else (state.heading_true or 0.0)
                     err = abs((recipe.final_course - track + 540.0)
                               % 360.0 - 180.0)
                     dist = state.distance_to(recipe.threshold_lat,
@@ -119,8 +119,8 @@ class CirclingMixin:
         # first target is the latest vertex still ahead of the nose,
         # never the point beyond the threshold itself.
         if getattr(state, "has_position", False) and len(path) > 2:
-            track = getattr(state, "track_true", None) \
-                or getattr(state, "heading_true", 0.0) or 0.0
+            raw_track = getattr(state, "track_true", None)
+            track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
             best = 0
             for i in range(1, len(path) - 1):
                 bearing = auto_nav.bearing_deg(
@@ -150,8 +150,8 @@ class CirclingMixin:
         if recipe.final_course <= 0 \
                 or not getattr(state, "has_position", False):
             return False
-        track = getattr(state, "track_true", None) \
-            or state.heading_true or 0.0
+        raw_track = getattr(state, "track_true", None)
+        track = raw_track if raw_track is not None else (state.heading_true or 0.0)
         err = abs((recipe.final_course - track + 540.0)
                   % 360.0 - 180.0)
         distance = state.distance_to(recipe.threshold_lat,
@@ -237,7 +237,8 @@ class CirclingMixin:
             target_pt = path[idx + 1]
             dist = auto_nav.haversine_nm(
                 state.latitude, state.longitude, *target_pt)                 if getattr(state, "has_position", False) else 99.0
-            track = getattr(state, "track_true", None)                 or getattr(state, "heading_true", 0.0) or 0.0
+            raw_track = getattr(state, "track_true", None)
+            track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
             now = time.monotonic()
             if idx != getattr(self, "_circle_seg", None):
                 self._circle_seg = idx
@@ -956,8 +957,8 @@ class CirclingMixin:
             where = auto_nav.align(
                 state.latitude, state.longitude, self.state.runway_lat,
                 self.state.runway_lon, self.state.runway_heading)
-            track = (getattr(state, "track_true", None)
-                     or getattr(state, "heading_true", 0.0) or 0.0)
+            raw_track = getattr(state, "track_true", None)
+            track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
             off_course = abs((self.state.runway_heading - track + 540.0)
                              % 360.0 - 180.0)
             length_m = (self.state.runway_length_ft or 0.0) * 0.3048
@@ -1260,8 +1261,8 @@ class CirclingMixin:
                             target[0], target[1])
         bearing = auto_nav.bearing_deg(state.latitude, state.longitude,
                                        target[0], target[1])
-        track = getattr(state, "track_true", None) \
-            or getattr(state, "heading_true", 0.0) or 0.0
+        raw_track = getattr(state, "track_true", None)
+        track = raw_track if raw_track is not None else (getattr(state, "heading_true", 0.0) or 0.0)
         err = abs((bearing - track + 540.0) % 360.0 - 180.0)
         if dist < 1.5 and err < 60.0:
             self._circle_missed_close = True

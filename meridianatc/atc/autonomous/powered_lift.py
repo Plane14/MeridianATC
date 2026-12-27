@@ -563,7 +563,16 @@ class PoweredLiftFlight:
         if getattr(state, "has_position", False) and self.state.dest_lat:
             hdg_true = state.bearing_to(self.state.dest_lat, self.state.dest_lon)
             return self.owner._magnetic(hdg_true, state) % 360.0
-        return float(getattr(state, "heading_magnetic", 0.0) or getattr(state, "heading_true", 0.0) or 0.0)
+        hdg_mag = getattr(state, "heading_magnetic", None)
+        if hdg_mag is not None:
+            return float(hdg_mag) % 360.0
+        hdg_true = getattr(state, "heading_true", None)
+        if hdg_true is not None:
+            val = float(hdg_true)
+            if getattr(state, "has_position", False) and hasattr(self.owner, "_magnetic"):
+                val = self.owner._magnetic(val, state)
+            return val % 360.0
+        return 0.0
 
     def _dist_nm(self, state) -> float | None:
         if not getattr(state, "has_position", False) or not self.state.dest_lat:
@@ -819,6 +828,7 @@ class PoweredLiftFlight:
                 d.vs_hold(False)
                 d.alt_hold(True)
             else:
+                d.alt_hold(False)
                 d.vertical_speed(vs_fpm)
                 d.vs_hold(True)
                 # Powered-lift conversion uses the same rate-mode capture

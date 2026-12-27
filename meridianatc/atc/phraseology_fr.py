@@ -1018,7 +1018,13 @@ class FrenchPhraseology:
                        turn: str = "R") -> str:
         """See :meth:`Phraseology.hold_clearance`. UNVERIFIED: the DGAC
         wording of a holding clearance."""
-        legs = "une minute et demie" if leg_minutes == 1.5 else "une minute"
+        if leg_minutes == 1.5:
+            legs = "une minute et demie"
+        elif leg_minutes >= 2:
+            n = int(leg_minutes) if float(leg_minutes).is_integer() else leg_minutes
+            legs = f"{fr.cardinal(n) if isinstance(n, int) else n} minutes"
+        else:
+            legs = "une minute"
         return _join(self.addressed(aircraft, station, abbreviated),
                      f"attendez à {fix_name_fr(fix, fix_spoken)}",
                      f"maintenez {self.alt(altitude_ft, transition_altitude, transition_level)}",
@@ -1781,7 +1787,9 @@ class FrenchPhraseology:
         for key in wrong:
             value = values[key]
             if key == "altitude_ft":
-                descending = current_altitude_ft and float(value) < current_altitude_ft
+                descending = (float(value) < current_altitude_ft
+                              if current_altitude_ft
+                              else not values.get("climbing", True))
                 verb = "descendez" if descending else "montez"
                 parts.append(f"{verb} {self.alt(value, transition_altitude)}")
             elif key == "heading":
@@ -1804,6 +1812,8 @@ class FrenchPhraseology:
                 parts.append(f"par la {self.procedure(value)}")
             elif key == "star":
                 parts.append(f"arrivée {self.procedure(value)}")
+            elif key == "altimeter":
+                parts.append(self.pressure(float(value)))
             elif key == "hold_short":
                 # The instruction's own words. Correcting with "point
                 # d'attente" names the holding point of the runway being
@@ -1834,9 +1844,26 @@ class FrenchPhraseology:
             return _join(aircraft.spoken(True), "confirmez " + ", ".join(parts)) + "."
         return self.readback_incorrect(aircraft, ", ".join(parts) + ", collationnez")
 
+    def traffic_alert(self, aircraft: Aircraft, oclock: int,
+                      distance_nm: float, direction: str,
+                      heading: float) -> str:
+        """Immediate avoiding-action traffic alert in French."""
+        cote = "à gauche" if direction == "left" else "à droite"
+        turn = (f"tournez immédiatement {cote} cap {self.hdg(heading)}"
+                if direction else f"prenez immédiatement le cap {self.hdg(heading)}")
+        return _join(
+            aircraft.spoken(True),
+            f"action d'évitement, trafic à {fr.cardinal(int(oclock))} heures, "
+            f"{fr.distance(distance_nm)}, {turn}",
+        ) + "."
+
     # ------------------------------------------------------------------
     # emergencies
     # ------------------------------------------------------------------
+
+    def minimum_fuel_acknowledged(self, aircraft: Aircraft) -> str:
+        """Acknowledge a minimum fuel advisory in French."""
+        return _join(aircraft.spoken(True), "reçu carburant minimum") + "."
 
     def emergency_acknowledged(self, aircraft: Aircraft, station: str, *,
                                runway: str = "",

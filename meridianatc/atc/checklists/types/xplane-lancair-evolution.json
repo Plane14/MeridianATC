@@ -28,7 +28,8 @@
           "response": "cutoff",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "condition_pct",

@@ -9,6 +9,8 @@
     "blacksquare",
     "blacksquare-duke",
     "duke",
+    "duke b60",
+    "piston duke",
     "square"
   ],
   "checklists": {
@@ -170,7 +172,8 @@
           "challenge": "Preflight Inspection",
           "response": "complete",
           "accept": [
-            "check"
+            "check",
+            "complete"
           ]
         },
         {

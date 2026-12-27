@@ -2,7 +2,7 @@
   "_comment": "Zibo Mod B737-800X for X-Plane 12.",
   "source": "Boeing 737-800 FCOM normal flows (Zibo Mod)",
   "simulator": "xplane",
-  "match": ["zibo", "b737-800x", "737-800x"],
+  "match": ["zibo", "zibo 737-800", "zibo boeing 737-800", "b737-800x", "737-800x"],
   "no_check": ["pack_left_on", "pack_right_on", "apu_bleed_on"],
   "checklists": {
     "before_start": {

@@ -252,7 +252,8 @@
           },
           "accept": [
             "check",
-            "off"
+            "off",
+            "set"
           ]
         },
         {
@@ -327,7 +328,8 @@
           "challenge": "Engine fire handles one through four",
           "response": "all stowed",
           "accept": [
-            "check"
+            "check",
+            "up"
           ]
         },
         {
@@ -1450,7 +1452,8 @@
           },
           "accept": [
             "check",
-            "off"
+            "off",
+            "set"
           ]
         },
         {

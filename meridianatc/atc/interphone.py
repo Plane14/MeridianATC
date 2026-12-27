@@ -366,11 +366,15 @@ _ANSWER_WORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "en": {
         "green": ("three green", "three greens", "green", "greens"),
         "check": ("checked", "check", "checks", "cross checked", "okay", "ok",
-                  "confirmed", "verified", "clear", "in", "removed"),
-        "set": ("set", "rich", "set and checked"),
-        "on": ("on", "armed", "engaged"),
+                  "confirmed", "verified", "clear", "in", "removed", "secure",
+                  "secured", "closed", "available", "ready", "calculated",
+                  "free and correct", "normal", "standard"),
+        "set": ("set", "rich", "full rich", "set and checked", "standby",
+                "stand by", "idle", "nav", "alt", "auto", "both", "as required",
+                "takeoff", "full forward", "feather"),
+        "on": ("on", "armed", "engaged", "on buses"),
         "off": ("off", "disarmed", "disengaged", "cut off", "cutoff",
-                "idle cut off"),
+                "idle cut off", "released", "stop"),
         "up": ("up", "retracted", "stowed"),
         "down": ("down", "extended"),
         "complete": ("complete", "completed", "done", "briefed"),
@@ -582,15 +586,19 @@ def _figure(words: list[str], language: str) -> tuple[float | None, list[str]]:
             run += str(number)
             seen = True
             continue
-        if word.isdigit():
+        if word in ("decimal", "point") and run and "." not in run:
+            run += "."
+            seen = True
+            continue
+        if word.replace(".", "", 1).isdigit() and word.count(".") <= 1:
             run += word
         elif word in digits:
             run += str(digits[word])
         elif word in _THOUSAND and run:
-            total += int(run) * 1000
+            total += float(run) * 1000
             run = ""
         elif word in _HUNDRED and run:
-            total += int(run) * 100
+            total += float(run) * 100
             run = ""
         elif word in compounds:
             total += compounds[word]
@@ -600,7 +608,10 @@ def _figure(words: list[str], language: str) -> tuple[float | None, list[str]]:
         seen = True
     if not seen:
         return None, rest
-    return float(total + (int(run) if run else 0)), rest
+    tail = 0.0
+    if run and run != ".":
+        tail = float(run)
+    return float(total + tail), rest
 
 
 def _checklist_named(folded: str, checklists) -> str | None:
@@ -620,7 +631,8 @@ def _checklist_named(folded: str, checklists) -> str | None:
 
 def _for_the_first_officer(folded: str, language: str, checklists,
                            addressed: str = "", bare: bool = False,
-                           offered: bool = False) -> Said | None:
+                           offered: bool = False,
+                           expecting: bool = False) -> Said | None:
     """What the first officer was told, or None if it was not for them.
 
     ``bare`` is the strict reading for a transmission with no address: it
@@ -636,7 +648,17 @@ def _for_the_first_officer(folded: str, language: str, checklists,
         return None
     for code in _languages(language):
         trial = list(words)
-        commands = _take(trial, _COMMAND_WORDS.get(code, {}))
+        # "standby" / "stand by" / "stop" are legitimate checklist responses
+        # (transponder standby, engine stop) when an item is awaiting an answer;
+        # keep them as HOLD only outside an active bare response.
+        cmd_table = _COMMAND_WORDS.get(code, {})
+        if expecting and cmd_table.get(HOLD):
+            filtered = tuple(
+                p for p in cmd_table[HOLD]
+                if p not in ("standby", "stand by", "stop")
+            )
+            cmd_table = {**cmd_table, HOLD: filtered}
+        commands = _take(trial, cmd_table)
         offer = _take(trial, _OFFER_WORDS.get(code, {})) if offered else []
         answers = _take(trial, _ANSWER_WORDS.get(code, {}))
         value, rest = _figure(trial, code)
@@ -922,7 +944,10 @@ def fold(text: str) -> str:
     out = unicodedata.normalize("NFKD", out)
     out = "".join(c for c in out if not unicodedata.combining(c))
     out = out.lower()
-    out = re.sub(r"[^a-z0-9' ]+", " ", out)
+    # Keep decimal points inside numbers (e.g. 121.5 -> "121.5", not "121 5").
+    out = re.sub(r"(?<=\d)\.(?=\d)", "\x00", out)
+    out = re.sub(r"[^a-z0-9'\x00 ]+", " ", out)
+    out = out.replace("\x00", ".")
     return re.sub(r"\s+", " ", out).strip()
 
 
@@ -996,7 +1021,9 @@ def parse(text: str, language: str = "en", names=(), first_officer=(),
     # The address itself is taken out before the request is looked for, so
     # that "ground crew" does not read as a request for boarding by way of
     # its own word, and a purser called Water is not a drinks order.
-    rest = folded.replace(address, " ", 1) if address else folded
+    # Word-bounded so short names like Dutch "Els" never clip "gordels".
+    rest = (re.sub(rf"\b{re.escape(address)}\b", " ", folded, count=1)
+            if address else folded)
     rest = " ".join(rest.split())
     if who == FIRST_OFFICER:
         told = (_told(rest, text, language, address)
@@ -1019,7 +1046,10 @@ def parse(text: str, language: str = "en", names=(), first_officer=(),
     told = (_told(folded, text, language, "")
             or _handover(folded, text, language, "")
             or _question(folded, text, language, ""))
-    if told is not None:
+    if told is not None and not (
+        expecting and told.what == MINIMUMS
+        and re.search(r"\b(volts?|amps?|psi|bar|percent|degrees?)\b", folded)
+    ):
         return told
     # A checklist by name, or a command that says "checklist", is the first
     # officer's whatever is waiting -- if it is short enough not to be a
@@ -1030,7 +1060,8 @@ def parse(text: str, language: str = "en", names=(), first_officer=(),
                                      offered)
     if expecting or offered:
         found = _for_the_first_officer(folded, language, checklists,
-                                       bare=True, offered=offered)
+                                       bare=True, offered=offered,
+                                       expecting=expecting)
         if found is not None and (expecting or found.what in (ACCEPT,
                                                               DECLINE)):
             return replace(found, text=text)

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     decision,
     log,
@@ -70,8 +72,17 @@ class RealTrafficMixin:
         decision("live_feed", event="stopped", why=why)
         self.live_feed.stop()
         self.live_feed = None
+        traffic = getattr(self, "traffic", None)
+        if traffic is not None:
+            release_all = getattr(traffic, "_release_all_held", None)
+            if callable(release_all):
+                with contextlib.suppress(Exception):
+                    release_all()
+            for flight in list(getattr(traffic, "flights", ()) or ()):
+                if getattr(flight, "live_held", ""):
+                    flight.live_held = ""
+            traffic.hold_live = None
         self.live_roster = None
-        self.traffic.hold_live = None
         self._live_said = ("", "")
         self._live_down_said = False
 
@@ -270,11 +281,11 @@ class RealTrafficMixin:
         close("cabin", self.cabin, "stop")
         close("push-to-talk", self._ptt, "stop")
         close("microphone", getattr(self, "microphone", None), "abandon")
-        close("AI understanding", getattr(self, "understanding", None), "close")
-        close("AI phrasing", getattr(self, "phrasing", None), "close")
+        close("speech renderer", getattr(self, "synth", None), "stop")
         close("AI advisor", getattr(self, "decisions", None), "close")
         close("AI decision gateway", getattr(self, "decision_gateway", None), "close")
-        close("speech renderer", getattr(self, "synth", None), "stop")
+        close("AI phrasing", getattr(self, "phrasing", None), "close")
+        close("AI understanding", getattr(self, "understanding", None), "close")
         if hasattr(getattr(self, "recognizer", None), "close"):
             close("speech recognizer", self.recognizer, "close")
         close("autonomous controls", self.autonomous_flight, "disengage")

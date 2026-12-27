@@ -160,7 +160,8 @@
           "response": "disengaged",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "rotor_clutch_active",
@@ -373,7 +374,8 @@
           "response": "disengaged",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "rotor_clutch_active",

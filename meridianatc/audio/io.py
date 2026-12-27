@@ -1008,8 +1008,10 @@ class CabinPlayer:
         block = pcm(audio)
         if block.ndim == 1:
             block = block.reshape(-1, 1)
+        rate = int(sample_rate or 1)
         self._bed_at = 0
-        self._bed_rate = int(sample_rate or 1)
+        self._bed_pair = (block, rate)
+        self._bed_rate = rate
         self._bed = block
         self.start()
 
@@ -1025,8 +1027,13 @@ class CabinPlayer:
         nobody is listening to, is a bad trade against the one stream that
         actually matters. So it fades down and gives the device back.
         """
-        original = bed = self._bed
-        rate = self._bed_rate
+        pair = getattr(self, "_bed_pair", None)
+        if pair is not None:
+            original = bed = pair[0]
+            rate = pair[1]
+        else:
+            original = bed = self._bed
+            rate = self._bed_rate
         if bed is None or rate <= 0 or self.ducked:
             return
         step = self.BLOCK / max(1.0, self.DUCK_RAMP_S * rate)

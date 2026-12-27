@@ -62,7 +62,11 @@ def _load():
                 return None
             try:
                 _version, rows, cols, cell_mdeg, _ = struct.unpack(">HHHHi", raw[4:16])
-                _grid = (cell_mdeg / 1000.0, rows, cols, zlib.decompress(raw[16:]))
+                data = zlib.decompress(raw[16:])
+                if rows <= 0 or cols <= 0 or cell_mdeg <= 0 or len(data) != 2 * rows * cols:
+                    _missing = True
+                    return None
+                _grid = (cell_mdeg / 1000.0, rows, cols, data)
             except (struct.error, zlib.error, ValueError):
                 _missing = True
                 return None
@@ -79,6 +83,8 @@ def highest_ft(lat: float, lon: float, radius_nm: float = RADIUS_NM) -> float:
     Every cell any part of which is inside the circle counts. Zero where
     there is no grid, which leaves the elevation rule on its own.
     """
+    if not (math.isfinite(lat) and math.isfinite(lon) and math.isfinite(radius_nm)) or radius_nm <= 0.0:
+        return 0.0
     grid = _load()
     if grid is None:
         return 0.0

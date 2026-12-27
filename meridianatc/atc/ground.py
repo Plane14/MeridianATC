@@ -629,6 +629,31 @@ class GroundLayout:
             along, across = self.runway_frame(x, z, threshold, heading)
             return -50.0 <= along <= length_m + 50.0 and abs(across) <= margin
 
+        def crosses_box(ax: float, az: float, bx: float, bz: float) -> bool:
+            a1, c1 = self.runway_frame(ax, az, threshold, heading)
+            a2, c2 = self.runway_frame(bx, bz, threshold, heading)
+            lo_a, hi_a = -50.0, length_m + 50.0
+            lo_c, hi_c = -margin, margin
+            t0, t1 = 0.0, 1.0
+            for p_val, q_val in (
+                (-(a2 - a1), a1 - lo_a),
+                (a2 - a1, hi_a - a1),
+                (-(c2 - c1), c1 - lo_c),
+                (c2 - c1, hi_c - c1),
+            ):
+                if p_val == 0.0:
+                    if q_val < 0.0:
+                        return False
+                else:
+                    r = q_val / p_val
+                    if p_val < 0.0:
+                        t0 = max(t0, r)
+                    else:
+                        t1 = min(t1, r)
+                    if t0 > t1:
+                        return False
+            return True
+
         along_edges: set = set()
         crossing_edges: set = set()
         for a, near in self.edges.items():
@@ -639,6 +664,8 @@ class GroundLayout:
                 bx, bz = self.xy[b]
                 in_a, in_b = on(ax, az), on(bx, bz)
                 if not (in_a or in_b):
+                    if crosses_box(ax, az, bx, bz):
+                        crossing_edges.add((a, b))
                     continue
                 if in_a != in_b:
                     crossing_edges.add((a, b))

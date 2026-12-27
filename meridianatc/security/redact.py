@@ -29,8 +29,9 @@ _CREDENTIAL_FIELD = re.compile(
     r"([\"']?[A-Za-z0-9_.-]*(?:api[_-]?key|deepgram[_-]?key|openai[_-]?key|"
     r"anthropic[_-]?key|groq[_-]?key|deepseek[_-]?key|secret[_-]?key|"
     r"access[_-]?token|auth[_-]?token|refresh[_-]?token|id[_-]?token|"
-    r"session[_-]?token|private[_-]?key|secret|password|credential|x-api-key)[\"']?"
-    r"\s*[:=]\s*[\"']?)([^\"'\s,\r\n]+)([\"']?)",
+    r"session[_-]?token|private[_-]?key|secret|password|credential|x-api-key|"
+    r"\btoken|set-cookie|\bcookie)[\"']?"
+    r"\s*[:=]\s*[\"']?)((?:(?:bearer|basic|token)\s+)?[^\"'\s,\r\n]+)([\"']?)",
     re.IGNORECASE)
 _PROVIDER_KEY = re.compile(r"\b(?:sk-or-v1-|sk-|gsk-)[A-Za-z0-9_-]{12,}\b")
 

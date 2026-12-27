@@ -90,17 +90,9 @@ class TrafficBridgeMixin:
         self.traffic.expedite = getattr(self.config.traffic, "expedite", True)
         self.brain.traffic = self.traffic
 
-        # The aeroplanes somebody else put in the simulator, before anything
-        # else: how many of them are on the field is what decides how many
-        # more to invent, and a strip for one of them has to exist before the
-        # tower looks at the field.
-        with timed("tick.traffic.observed", warn_over_ms=500):
-            self._take_observed(session)
-
-        # And where the user is, so the traffic works a field with the
-        # aeroplane that matters on it rather than around a hole. A departure
-        # is held for the user on final, and an AI on short final to a runway
-        # the user is sitting on is sent around.
+        # Update where the user is, which field/runways are active, and the
+        # ground layout before taking observed aircraft so field switches never
+        # evaluate observed positions against the previous airport.
         self.traffic.set_user(UserAircraft(
             callsign=session.aircraft.callsign.written,
             type_code=session.aircraft.type_code,
@@ -131,6 +123,13 @@ class TrafficBridgeMixin:
 
         with timed("tick.traffic.ground", warn_over_ms=500):
             self._follow_ground(station.ident)
+
+        # The aeroplanes somebody else put in the simulator, before spawning
+        # or advancing traffic: how many of them are on the field is what
+        # decides how many more to invent, and a strip for one of them has to
+        # exist before the tower looks at the field.
+        with timed("tick.traffic.observed", warn_over_ms=500):
+            self._take_observed(session)
 
         now = time.monotonic()
         if self.autonomous_flight is not None:

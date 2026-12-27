@@ -349,11 +349,11 @@ def runway_end(airport: str, runway: str) -> tuple[float, float, float] | None:
         pass
     try:
         with sqlite3.connect(REPO / "data" / "navdata" / "nav.sqlite") as con:
-            row = con.execute(
+            rows = con.execute(
                 "select le_ident, he_ident, le_lat, le_lon, le_heading, "
                 "he_lat, he_lon, he_heading from runways where ident=?",
-                (airport,)).fetchone()
-        if row:
+                (airport,)).fetchall()
+        for row in rows:
             if row[0] == runway:
                 return float(row[2]), float(row[3]), float(row[4])
             if row[1] == runway:

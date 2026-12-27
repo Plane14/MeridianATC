@@ -125,6 +125,7 @@ class VfrHelpersMixin:
                                          state.latitude, state.longitude),
                     departing=False, svfr=True)
             said = p.vrp(point.name) if point is not None else ""
+            session.expected_vrp = ""
             if point is not None:
                 session.expected_vrp = point.name
                 decision("vrp", airport=airport.ident, use="svfr_entry",
@@ -152,6 +153,7 @@ class VfrHelpersMixin:
         point = (self.vrp_toward(airport, self._COMPASS_DEG[asked],
                                  departing=True, svfr=True)
                  if asked in self._COMPASS_DEG else None)
+        session.expected_exit = ""
         if point is not None:
             session.expected_exit = point.name
             decision("vrp", airport=airport.ident, use="svfr_exit",
@@ -193,7 +195,7 @@ class VfrHelpersMixin:
             return str(asked).lower()
         text = getattr(parsed, "normalized", "") or ""
         for word in cls._COMPASS:
-            if word in text:
+            if re.search(rf"\b{re.escape(word)}\b", text):
                 return word
         # French: "vers le sud-est", "au nord", "vers l'est". Compound
         # points first, so "sud est" is not read as "sud".

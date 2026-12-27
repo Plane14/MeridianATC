@@ -85,6 +85,7 @@ class Broadcaster:
         self.history: deque[dict] = deque(maxlen=history)
         self.loop: asyncio.AbstractEventLoop | None = None
         self._lock = threading.Lock()
+        self._tasks: set[asyncio.Task] = set()
         # One send lock per client, so the greeting (snapshot + backlog) and
         # live broadcasts never write to the same socket at once.
         self._send_locks: dict[WebSocket, asyncio.Lock] = {}
@@ -92,19 +93,26 @@ class Broadcaster:
     def bind(self, loop: asyncio.AbstractEventLoop) -> None:
         self.loop = loop
 
+    def _schedule(self, payload: dict) -> None:
+        task = asyncio.create_task(self._send(payload))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
     def publish(self, payload: dict) -> None:
         """Called from any thread."""
         with self._lock:
-            self.history.append(payload)
-        loop = self.loop
-        if loop is None or loop.is_closed():
-            return
-        # The coroutine is made inside the loop's own callback: creating it
-        # here and then finding the loop closed in call_soon_threadsafe would
-        # leave a coroutine nothing ever awaits.
-        with contextlib.suppress(RuntimeError):
-            loop.call_soon_threadsafe(
-                lambda: asyncio.create_task(self._send(payload)))
+            # Periodic state snapshots must not evict transcript/event history;
+            # reconnecting clients receive the latest state via initial().
+            if payload.get("kind") != "state":
+                self.history.append(payload)
+            loop = self.loop
+            if loop is None or loop.is_closed():
+                return
+            # The coroutine is made inside the loop's own callback: creating it
+            # here and then finding the loop closed in call_soon_threadsafe would
+            # leave a coroutine nothing ever awaits.
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(self._schedule, payload)
 
     async def greet(self, socket: WebSocket, initial,
                     *, replay: bool = True) -> None:

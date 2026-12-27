@@ -564,7 +564,8 @@
           "response": "retracted",
           "accept": [
             "set",
-            "check"
+            "check",
+            "up"
           ],
           "check": [
             {

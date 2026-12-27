@@ -481,7 +481,8 @@
           "response": "disarmed",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "spoilers_armed",
@@ -663,7 +664,8 @@
           "response": "disarmed",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "spoilers_armed",

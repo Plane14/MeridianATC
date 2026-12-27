@@ -288,7 +288,8 @@
           "challenge": "Electrical power",
           "response": "as required",
           "accept": [
-            "check"
+            "check",
+            "set"
           ]
         }
       ]

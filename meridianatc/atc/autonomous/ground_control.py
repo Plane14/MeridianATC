@@ -1093,7 +1093,7 @@ class GroundControlMixin:
         d.rudder(rudder_write)
         if state.on_ground:
             if direct_castor_steer:
-                d.steering(rudder * _nws_fade(gs))
+                d.steering(sent * _nws_fade(gs))
             elif tail:
                 # Conventional gear steers through the tailwheel's
                 # spring linkage/free caster, not a nosewheel tiller.

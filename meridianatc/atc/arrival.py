@@ -1278,6 +1278,7 @@ class ArrivalWatch:
                 # the pattern branch makes, or the only way to comply is
                 # accelerating on the glide.
                 session.speed_given = ""
+                session.assigned_speed_kt = None
                 return None
             session.speed_given, session.speed_lifted = "final", False
             decision("speed", airport=destination.ident, event="final",
@@ -1297,6 +1298,7 @@ class ArrivalWatch:
                 # Already at or under the figure: nothing to reduce to,
                 # and "reduce speed" to a faster one would be nonsense.
                 session.speed_given = ""
+                session.assigned_speed_kt = None
                 return None
             decision("speed", airport=destination.ident, event="pattern",
                      knots=knots, behind=ahead.written)

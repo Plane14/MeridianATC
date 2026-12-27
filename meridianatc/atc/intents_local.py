@@ -277,7 +277,7 @@ def extract_heading(norm: str, grammar: Grammar) -> int | None:
     if not match:
         return None
     value = int(match.group(1))
-    return ((value % 360) or 360) if 0 < value <= 360 else None
+    return ((value % 360) or 360) if 0 <= value <= 360 else None
 
 
 def extract_frequency(norm: str, grammar: Grammar) -> float | None:
@@ -643,6 +643,10 @@ SPANISH = Grammar(
         ("request_cross_runway",
          r"\b(solicito cruzar (la )?pista|cruzar (la )?pista|"
          r"autorizacion para cruzar (la )?pista)\b"),
+        ("report_leaving",
+         r"\b((abandon(ando|o|amos)|sal(go|imos|iendo)|dejo) (la |el )?"
+         r"(zona|ctr|atz|circuito|trafico|frecuencia)|"
+         r"fuera de (la |el )?(zona|ctr|circuito))\b"),
         ("request_pattern_work",
          r"\b(circuito de trafico|circuitos|toco y despego|"
          r"toque y despegue|la opcion|permanecer en (el )?circuito|"
@@ -666,10 +670,6 @@ SPANISH = Grammar(
          r"\b(pista (libre|despejada|desocupada)|"
          r"(libre|despejada|desocupada) de la pista|"
          r"(he |hemos )?despejado la pista)\b"),
-        ("report_leaving",
-         r"\b((abandon(ando|o|amos)|sal(go|imos|iendo)|dejo) (la |el )?"
-         r"(zona|ctr|atz|circuito|trafico|frecuencia)|"
-         r"fuera de (la |el )?(zona|ctr|circuito))\b"),
         # UNVERIFIED: the Spanish forms for still looking and not seeing it.
         ("report_traffic_not_in_sight", r"\b(trafico no a la vista|no tengo el trafico|"
                                         r"negativo (contacto|trafico))\b"),
@@ -801,6 +801,11 @@ GERMAN = Grammar(
         ("request_cross_runway",
          r"\b(erbitte (die )?bahnquerung|piste uberqueren|"
          r"erbitte querung (der )?piste)\b"),
+        ("report_leaving",
+         r"\b(verlasse (die )?(kontrollzone|zone|platzrunde|frequenz)|"
+         r"verlassen (die )?(kontrollzone|zone|platzrunde|frequenz)|"
+         r"ausserhalb (der )?(kontrollzone|zone|platzrunde)|"
+         r"(bin|sind) draussen)\b"),
         ("request_pattern_work",
          r"\b(platzrunde|platzrunden|touch and go|die option|"
          r"in der platzrunde bleiben|tiefanflug)\b"),
@@ -821,11 +826,6 @@ GERMAN = Grammar(
         ("report_runway_vacated",
          r"\b(piste (frei|geraumt|verlassen)|(frei|geraumt) von der piste|"
          r"bahn (frei|geraumt))\b"),
-        ("report_leaving",
-         r"\b(verlasse (die )?(kontrollzone|zone|platzrunde|frequenz)|"
-         r"verlassen (die )?(kontrollzone|zone|platzrunde|frequenz)|"
-         r"ausserhalb (der )?(kontrollzone|zone|platzrunde)|"
-         r"(bin|sind) draussen)\b"),
         # UNVERIFIED: the German forms.
         ("report_traffic_not_in_sight", r"\b(verkehr nicht in sicht|kein kontakt|"
                                         r"negativ kontakt)\b"),
@@ -955,6 +955,10 @@ ITALIAN = Grammar(
         ("request_cross_runway",
          r"\b(chiedo di attraversare (la )?pista|"
          r"attraversare (la )?pista|attraversamento pista)\b"),
+        ("report_leaving",
+         r"\b(lascio (la |il )?(zona|ctr|circuito|frequenza)|"
+         r"(stiamo )?lasciando (la |il )?(zona|ctr|circuito|frequenza)|"
+         r"fuori (dalla|dal )?(zona|ctr|circuito))\b"),
         ("request_pattern_work",
          r"\b(circuito|circuiti|tocca e riparti|opzione|"
          r"rimanere in circuito|passaggio basso)\b"),
@@ -975,10 +979,6 @@ ITALIAN = Grammar(
         ("report_runway_vacated",
          r"\b(pista (libera|libero|sgombera|sgombrata)|"
          r"(libero|liberato|sgomberato) dalla pista|pista liberata)\b"),
-        ("report_leaving",
-         r"\b(lascio (la )?(zona|ctr|circuito|frequenza)|"
-         r"(stiamo )?lasciando (la )?(zona|ctr|circuito|frequenza)|"
-         r"fuori (dalla|dalla )?(zona|ctr|circuito))\b"),
         # UNVERIFIED: the Italian forms.
         ("report_traffic_not_in_sight", r"\b(traffico non in vista|non ho il traffico|"
                                         r"negativo contatto)\b"),
@@ -1105,6 +1105,11 @@ PORTUGUESE = Grammar(
         ("request_cross_runway",
          r"\b(peco para atravessar (a )?pista|"
          r"atravessar (a )?pista|travessia (da )?pista)\b"),
+        ("report_leaving",
+         r"\b(deixo (a |o )?(zona|ctr|circuito|frequencia)|"
+         r"(estamos a )?deixar (a |o )?(zona|ctr|circuito|frequencia)|"
+         r"fora (da |do )?(zona|ctr|circuito)|"
+         r"abandon(ando|o|amos) (a |o )?(zona|ctr|circuito|frequencia))\b"),
         ("request_pattern_work",
          r"\b(circuito|circuitos|toca e arranca|a opcao|"
          r"permanecer no circuito|passagem baixa)\b"),
@@ -1127,11 +1132,6 @@ PORTUGUESE = Grammar(
          r"\b(pista (livre|desimpedida|desocupada)|"
          r"(livre|desimpedido|desocupado) da pista|pista libertada|"
          r"desocupei a pista)\b"),
-        ("report_leaving",
-         r"\b(deixo (a )?(zona|ctr|circuito|frequencia)|"
-         r"(estamos a )?deixar (a )?(zona|ctr|circuito|frequencia)|"
-         r"fora (da )?(zona|ctr|circuito)|"
-         r"abandon(ando|o|amos) (a )?(zona|ctr|circuito|frequencia))\b"),
         # UNVERIFIED: the Portuguese forms.
         ("report_traffic_not_in_sight", r"\b(trafego nao a vista|nao tenho o trafego|"
                                         r"negativo contacto)\b"),

@@ -177,12 +177,14 @@ def release_from(payload: dict, hq: bool) -> Release | None:
         return None
     if parse_version(tag) is None:
         return None
+    raw_page = str(payload.get("html_url") or "")
+    page = raw_page if raw_page.startswith("https://github.com/") else RELEASES_PAGE
     release = Release(
         version=tag.lstrip("vV"),
         tag=tag,
         name=str(payload.get("name") or tag),
         notes=str(payload.get("body") or "")[:8000],
-        page=str(payload.get("html_url") or RELEASES_PAGE),
+        page=page,
         published=str(payload.get("published_at") or ""),
     )
     asset = pick_asset(list(payload.get("assets") or []), hq)

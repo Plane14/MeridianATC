@@ -88,11 +88,15 @@ class Payload:
     def __init__(self, path: Path):
         self.path = Path(path)
         self._zip = zipfile.ZipFile(self.path)
-        names = [i.filename.replace("\\", "/") for i in self._zip.infolist()]
-        exe = sorted((n for n in names if n.rsplit("/", 1)[-1] == EXECUTABLE),
-                     key=lambda n: n.count("/"))
-        if not exe:
-            raise InstallError("err.payload", f"{self.path.name} has no {EXECUTABLE}")
+        try:
+            names = [i.filename.replace("\\", "/") for i in self._zip.infolist()]
+            exe = sorted((n for n in names if n.rsplit("/", 1)[-1] == EXECUTABLE),
+                         key=lambda n: n.count("/"))
+            if not exe:
+                raise InstallError("err.payload", f"{self.path.name} has no {EXECUTABLE}")
+        except BaseException:
+            self._zip.close()
+            raise
         self.prefix = exe[0][: -len(EXECUTABLE)]
         from pathlib import PureWindowsPath
 
@@ -859,7 +863,8 @@ PROGRAM_ITEMS = ("_internal", "MeridianATC.exe", "MeridianATC-console.exe",
                  ".write-test", PANEL_FOLDER, PANEL_LIST,
                  "xplane-plugin", XPLANE_LIST, "XPLANE-README.md")
 PILOT_ITEMS = ("data", "logs", "airports", "announcements", "checklists",
-               "config.yaml", "config.local.yaml", "secrets.dat", "history.db")
+               "config.yaml", "config.local.yaml", "secrets.dat",
+               "history.db", "history.db-wal", "history.db-shm")
 
 
 def uninstaller_script() -> str:

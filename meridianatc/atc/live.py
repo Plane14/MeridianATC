@@ -482,6 +482,7 @@ class LiveRoster:
             return
         self.answered_at = answered_at
         heard = {f.hex: f for f in flights}
+        accepted = {}
         for hex_, f in heard.items():
             samples = self.history.setdefault(hex_, [])
             if samples and f.t <= samples[-1].t + 0.2:
@@ -504,9 +505,11 @@ class LiveRoster:
                     # The new position is what keeps being heard: start the
                     # aeroplane over from it rather than hold the old one.
                     samples.clear()
+                    self._implausible.pop(hex_, None)
                 else:
                     self._implausible.pop(hex_, None)
             samples.append(Sample.of(f, samples[-1] if samples else None))
+            accepted[hex_] = f
             # What is no longer needed to draw it delay_s behind -- or as
             # far behind as holds have put it, or where it is held.
             keep_after = (min(f.t - self.delay_s - self._behind.get(hex_, 0.0),
@@ -514,7 +517,7 @@ class LiveRoster:
                           - HISTORY_S)
             while len(samples) > 2 and samples[1].t < keep_after:
                 samples.pop(0)
-        self.flights.update(heard)
+        self.flights.update(accepted)
         self.routes.update(routes or {})
         # Heard again, but not yet drawable again: the delayed history must
         # first reach its first new report, which ``seen`` hands control
@@ -696,7 +699,8 @@ class LiveRoster:
         if not one.on_ground:
             to_go = haversine_nm(one.latitude, one.longitude,
                                  field.latitude, field.longitude)
-            step = one.ground_speed_kt * dt / 3600.0
+            gs = one.ground_speed_kt if one.ground_speed_kt and one.ground_speed_kt > 0.0 else 100.0
+            step = gs * dt / 3600.0
             # Steered at the field as it goes, so it arrives rather than
             # passes it by the few degrees it was pointed off.
             one.heading = bearing_deg(one.latitude, one.longitude,
@@ -714,7 +718,7 @@ class LiveRoster:
                 glide = field.elevation_ft + (to_go - step) * GLIDE_FT_PER_NM
                 one.altitude_ft = max(field.elevation_ft,
                                       min(one.altitude_ft, glide))
-                one.vertical_speed_fpm = -one.ground_speed_kt * GLIDE_FT_PER_NM / 60.0
+                one.vertical_speed_fpm = -gs * GLIDE_FT_PER_NM / 60.0
         else:
             slowed = max(VACATED_KT, one.ground_speed_kt - DECELERATE_KT_S * dt)
             one.latitude, one.longitude = project(

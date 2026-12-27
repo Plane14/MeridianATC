@@ -270,7 +270,18 @@ class RenderMixin:
         ``drain_renders`` and lands on the pending it was made for.
         """
         if not self.enabled:
-            return
+            with self._lock:
+                has_checklist = any(
+                    p.cue == "checklist"
+                    and p.recording is None
+                    and p.voice is None
+                    and not p.rendering
+                    and not p.failed
+                    for p in self.state.queue
+                )
+            if not (has_checklist and (self._fo_flies()
+                                       or getattr(self.checklists, "manual_run", False))):
+                return
         with self._lock:
             # One line in hand is all it takes to close the gap, and two is
             # the most that can be in hand at once -- the one being said next
@@ -289,6 +300,8 @@ class RenderMixin:
             floor = self._floor()
             nxt = None
             for pending in self.state.queue:
+                if not self.enabled and pending.cue != "checklist":
+                    continue
                 if (pending.recording is not None or pending.voice is not None
                         or pending.rendering or pending.failed):
                     continue

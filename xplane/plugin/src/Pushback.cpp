@@ -267,4 +267,12 @@ void PushbackTick(double now, double dt) {
     XPLMSetDataf(psiRef, push.psi);
 }
 
+void PushbackShutdown() {
+    PushbackStop();
+    if (pushProbe) {
+        XPLMDestroyProbe(pushProbe);
+        pushProbe = nullptr;
+    }
+}
+
 } // namespace Meridian

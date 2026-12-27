@@ -137,7 +137,8 @@
           "response": "up",
           "accept": [
             "set",
-            "check"
+            "check",
+            "up"
           ]
         },
         {
@@ -207,7 +208,8 @@
           "response": "up",
           "accept": [
             "set",
-            "check"
+            "check",
+            "up"
           ]
         },
         {
@@ -223,7 +225,8 @@
           "response": "down",
           "accept": [
             "set",
-            "check"
+            "check",
+            "down"
           ]
         },
         {
@@ -402,7 +405,8 @@
           "response": "up",
           "accept": [
             "set",
-            "check"
+            "check",
+            "up"
           ]
         },
         {

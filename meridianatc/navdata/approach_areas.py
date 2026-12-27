@@ -28,6 +28,7 @@ import gzip
 import json
 import logging
 import math
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -121,7 +122,7 @@ class ApproachAreas:
         except FileNotFoundError:
             log.info("no approach areas at %s: handoffs by distance", path)
             return cls([])
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, EOFError, zlib.error) as exc:
             log.warning("could not read %s: %s", path, exc)
             return cls([])
         areas = [a for a in (_area(row) for row in data.get("areas") or ())

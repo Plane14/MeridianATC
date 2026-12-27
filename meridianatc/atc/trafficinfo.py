@@ -598,16 +598,16 @@ class TrafficWatch:
             # instinct the rules of the air teach.
             direction = "left" if where.oclock in (1, 2, 3, 4, 5) else "right"
             heading = (track + (-90.0 if direction == "left" else 90.0)) % 360.0
-            alerted[contact.written] = now
+            session.aircraft.language = getattr(p, "language", "en")
             text = p.traffic_alert(session.aircraft, where.oclock,
                                    where.distance_nm, direction, heading)
+            alerted[contact.written] = now
             decision("traffic_alert", contact=contact.written,
                      miss_nm=round(miss, 2), seconds=round(seconds),
                      vertical_ft=round(vertical), turn=direction)
             instruction = session.remember(Instruction(
                 "traffic_alert", station_key(station), text, {},
                 readback_required=False))
-            session.aircraft.language = getattr(p, "language", "en")
             return Reply(text, station, instruction=instruction)
         return None
 

@@ -369,9 +369,10 @@ class CentreTraffic:
                                       operator, language)
                 flight.observed, flight.source = True, "live"
                 self._used.add(written)
+                raw_track = getattr(one, "track", None)
                 mine = OnCentre(flight=flight, level_ft=one.altitude_ft,
                                 cleared_ft=self._rounded(one.altitude_ft),
-                                track=getattr(one, "track", 0.0) or one.heading,
+                                track=one.heading if raw_track is None else raw_track,
                                 latitude=one.latitude, longitude=one.longitude,
                                 hex=hex_, sector_at=now)
                 self.on.append(mine)
@@ -382,7 +383,8 @@ class CentreTraffic:
             mine.level_ft = one.altitude_ft
             mine.flight.altitude_ft = one.altitude_ft
             mine.latitude, mine.longitude = one.latitude, one.longitude
-            mine.track = getattr(one, "track", 0.0) or one.heading
+            raw_track = getattr(one, "track", None)
+            mine.track = one.heading if raw_track is None else raw_track
             mine.vertical_fpm = one.vertical_speed_fpm or 0.0
             if now - mine.sector_at >= LIVE_SECTOR_S:
                 mine.sector_at = now

@@ -1078,16 +1078,16 @@ class PhasesAirMixin:
                 # envelope: a wider ask at roll speed is the swerve
                 # itself.
                 import time as _t
-                now = _t.monotonic()
+                roll_now = _t.monotonic()
                 prev_off = getattr(self, "_roll_prev_off", None)
                 prev_at = getattr(self, "_roll_prev_off_at", 0.0)
                 off_now = cl["offset_m"]
                 latrate = 0.0
-                if prev_off is not None and now - prev_at > 0.05:
-                    latrate = (off_now - prev_off) / max(0.05, now - prev_at)
+                if prev_off is not None and roll_now - prev_at > 0.05:
+                    latrate = (off_now - prev_off) / max(0.05, roll_now - prev_at)
                     latrate = max(-10.0, min(10.0, latrate))
                 self._roll_prev_off = off_now
-                self._roll_prev_off_at = now
+                self._roll_prev_off_at = roll_now
                 rejoin = -off_now * 0.30 - latrate * 1.8
                 rejoin = max(-5.0, min(5.0, rejoin))
                 keep_hdg = (self.state.runway_heading + rejoin) % 360.0
@@ -1310,15 +1310,15 @@ class PhasesAirMixin:
                         hold_pitch = max(-0.08, -0.03 * (pitch_now - 6.0))
                 elif pitch_now > 3.0:
                     hold_pitch = max(-0.15, -0.03 * (pitch_now - 3.0))
-                now = time.monotonic()
+                elev_now = time.monotonic()
                 if self.state.elev_bug_at:
-                    dt = max(0.0, now - self.state.elev_bug_at)
+                    dt = max(0.0, elev_now - self.state.elev_bug_at)
                     hold_pitch = slew_toward(
                         float(self.state.elev_bug_cmd), hold_pitch, dt,
                         self._ELEV_SLEW_PER_S, self._ELEV_SLEW_PER_S,
                         lo=-1.0, hi=1.0)
                 self.state.elev_bug_cmd = float(hold_pitch)
-                self.state.elev_bug_at = now
+                self.state.elev_bug_at = elev_now
                 d.elevator(hold_pitch)
             self._roll_note(state, ias, rotate_at, "roll")
             if ias < v1 and self._runway_blocked():
@@ -1457,7 +1457,8 @@ class PhasesAirMixin:
                 self._roll_left = end - cl["along_m"] if end else 0.0
                 ias_now = state.indicated_airspeed_kt or 0.0
                 v1_now = (self.state.v1_kt
-                          or (self.state.rotate_speed_kt or 0.0) - 10.0)
+                          or (max(0.0, (self.state.rotate_speed_kt or 0.0) - 10.0)
+                              if self.state.rotate_speed_kt else 9999.0))
                 if end > 0.0 and cl["along_m"] >= end and ias_now < v1_now:
                     d.elevator(0.0)
                     self.state.rejected = True
@@ -2201,7 +2202,8 @@ class PhasesAirMixin:
             # descent: the boards out, the rate doubled, straight down
             # toward the divert's height. NAV flies the replanned route --
             # the leg now goes where the emergency is being taken.
-            self.director.spoilers(0.5)
+            if not hasattr(self, "_spoilers_allowed") or self._spoilers_allowed(state):
+                self.director.spoilers(0.5)
             self._apply_flight_director(
                 state, altitude=self._altitude_target(state),
                 vs_fpm=-min(self.performance.descend_fpm * 2.0, 5000.0),
@@ -2290,9 +2292,10 @@ class PhasesAirMixin:
                 self._manage_throttle(state, safe_kt)
                 self.director.speed(safe_kt)
 
-        if self.session.phase == Phase.DESCENT:
+        if self.state.emergency_descent or self.session.phase == Phase.DESCENT:
             self._transition(AutonomousPhase.DESCENT)
-        elif self.session.phase == Phase.APPROACH:
+            return
+        if self.session.phase == Phase.APPROACH:
             self._transition(AutonomousPhase.APPROACH)
         else:
             # Nobody is coming to say "descend" on a quiet frequency, so
@@ -2858,7 +2861,7 @@ class PhasesAirMixin:
             # FO flies the flare by hand, like a pilot does. A model that
             # publishes no AGL reads 0 at every height and must not be
             # flared at altitude.
-            if 0.0 < agl < 60.0:
+            if (0.0 < agl < 60.0) or bool(self.state.flare_at):
                 if not self.state.flare_at:
                     self.state.flare_at = now
                     self._flare_lever = None

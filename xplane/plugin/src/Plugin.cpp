@@ -75,7 +75,7 @@ void RememberSticky(const DrefWrite& write, double now) {
     if (idx < 0) idx = 0;
     const std::string key = basePath + "[" + std::to_string(idx) + "]";
     for (auto it = stickyWrites.begin(); it != stickyWrites.end();) {
-        if (ReleasedBy(it->first, write.path, write.value)) it = stickyWrites.erase(it);
+        if (ReleasedBy(it->first, key, write.value)) it = stickyWrites.erase(it);
         else ++it;
     }
     // Released overrides and zeroed multiplayer control channels are cleared
@@ -327,7 +327,7 @@ int AircraftCount(void*) {
 }
 
 void Shutdown() {
-    PushbackStop();
+    PushbackShutdown();
     stickyWrites.clear();
     lastStatus = -1e9;
     lastNativePositions = -1e9;

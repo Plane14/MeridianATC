@@ -187,7 +187,8 @@ public sealed class EngineClient : IDisposable
 
     public static JsonElement? StateFromEvent(JsonElement envelope)
     {
-        return JsonFields.Str(envelope, "kind") == "state"
+        var kind = JsonFields.Str(envelope, "kind");
+        return (kind == "state" || kind == "snapshot")
             && envelope.ValueKind == JsonValueKind.Object
             && envelope.TryGetProperty("state", out var state)
             ? state.Clone() : null;

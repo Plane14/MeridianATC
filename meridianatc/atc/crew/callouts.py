@@ -269,9 +269,10 @@ class CalloutsMixin:
         asked = said.asked
         text = ""
         if asked == "squawk":
-            code = str(getattr(session, "squawk", "") or "")
-            text = words["squawk"].format(
+            code = str(getattr(session, "squawk", "") or "").strip()
+            text = (words["squawk"].format(
                 value=self._figures(code.zfill(4), language))
+                if code else words.get("no_squawk", words["squawk"].format(value="")))
         elif asked == "qnh":
             qnh = self._reference("$qnh")
             text = (words["qnh"].format(value=self._figures(

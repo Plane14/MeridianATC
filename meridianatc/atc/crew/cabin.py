@@ -61,7 +61,8 @@ class CabinMixin:
         self.checklists = ChecklistRunner(
             say=self._say_checklist, quiet=self._checklist_quiet,
             fresh=self._fresh_value, references=self._reference,
-            free=self._nobody_talking, settle_s=OFFER_SETTLE_S)
+            free=self._nobody_talking, settle_s=OFFER_SETTLE_S,
+            on_clear=self._purge_checklist_queue)
         # The class of aeroplane the checklists are for, and when the files
         # were last looked at (they are read again when they change).
         self._class: aircraft_class.AircraftClass | None = None

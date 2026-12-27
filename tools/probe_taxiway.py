@@ -55,9 +55,13 @@ while True:
     for n, r in reqs.items():
         v[n] = r.get() if r else None
         v[n] = v[n].get() if hasattr(v[n], "get") else v[n]
+    if v["lat"] is None or v["lon"] is None:
+        time.sleep(0.5)
+        continue
     d = seg_dist_m(v["lat"], v["lon"])
+    rud = "None" if v["rud"] is None else f"{v['rud']:+.3f}"
     print(f"{time.monotonic()-t0:7.1f} lat={v['lat']:.6f} lon={v['lon']:.6f} "
           f"gs={v['gs'] or 0:5.1f} hdg={v['hdg'] or 0:6.1f} "
-          f"rud={v['rud']:+.3f} thr={v['thr']} park={v['park']} "
+          f"rud={rud} thr={v['thr']} park={v['park']} "
           f"off_twy={d:.1f}m", flush=True)
     time.sleep(0.5)

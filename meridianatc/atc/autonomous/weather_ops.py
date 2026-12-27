@@ -446,15 +446,18 @@ class WeatherOpsMixin:
         if kit.carb_heat and self._any_engine_running(state):
             want = self._carb_heat_wanted(state)
             if want != self.state.carb_set:
-                self.state.carb_set = want
+                wrote = False
                 # Every carburetted engine gets its lever: writing only
                 # :1 left a twin's second engine to ice on its own.
                 for index in engines:
-                    d.write(f"GENERAL ENG ANTI ICE POSITION:{index}",
-                            1.0 if want else 0.0)
-                if want:
-                    self._emit("info", "Carburettor heat on",
-                               "autonomous.weather.carb")
+                    if d.write(f"GENERAL ENG ANTI ICE POSITION:{index}",
+                               1.0 if want else 0.0):
+                        wrote = True
+                if wrote:
+                    self.state.carb_set = want
+                    if want:
+                        self._emit("info", "Carburettor heat on",
+                                   "autonomous.weather.carb")
         # Ice that is accreting anyway is a route problem, not a switch
         # problem: it is said once so the pilot hears it -- earlier on an
         # airframe that was never certified to carry it.
@@ -965,7 +968,7 @@ class WeatherOpsMixin:
                    (wind_kt, gust_kt, wind_dir, heading_deg)):
             return 0.0, 0.0, 0.0
         wind = max(wind_kt, gust_kt, 0.0)
-        if wind < 0.5 or heading_deg <= 0.0:
+        if wind < 0.5 or heading_deg < 0.0:
             return 0.0, 0.0, 0.0
         off = math.radians((wind_dir - heading_deg) % 360.0)
         head = wind * math.cos(off)
@@ -1119,6 +1122,10 @@ class WeatherOpsMixin:
             # stale flare clock is the next pass going around the moment
             # it sinks under sixty feet.
             self.state.go_arounds = 0
+            self.state.go_around_at = 0.0
+            self.state.go_around_started_at = 0.0
+            self.state.go_around_reason = ""
+            self.state.divert_after_missed = False
             self.state.flare_at = 0.0
             self.state.touchdown_at = 0.0
             self.state.rollout_at = 0.0

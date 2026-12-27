@@ -26,12 +26,12 @@ What it does with silence
 -------------------------
 
 The wait for an answer starts when the item has been *heard*, not when it
-was queued: the crew's lines wait for the frequency (the cabin waits for
-the radio, never the reverse), and a pilot cannot answer what is still in
-the queue. No answer in :data:`ANSWER_WAIT_S` gets the item once more, then
-"holding the checklist", and "continue" picks it up. An item the radio
-talked over is read again once the frequency has been quiet a moment,
-which is not the one repeat: it was never heard.
+was queued: intercom checklist lines wait for the cabin player rather than
+the ATC radio, and a pilot cannot answer what is still in the queue. No
+answer in :data:`ANSWER_WAIT_S` gets the item once more, then "holding the
+checklist", and "continue" picks it up. An item interrupted while the cabin
+speaker is busy is read again once it has been quiet a moment, which is not
+the one repeat: it was never heard.
 
 When it offers
 --------------
@@ -191,8 +191,11 @@ def _engine_check(state, check: Check, expected):
     them. An unpublished slot holds by the unknown-is-agreement rule,
     so a single answers on engine one alone, the way it always did.
     """
-    actual = getattr(state, check.var, None)
+    unavailable = tuple(getattr(state, "unavailable", ()) or ())
+    actual = None if check.var in unavailable else getattr(state, check.var, None)
     for name in _engine_vars(check.var):
+        if name in unavailable:
+            continue
         value = getattr(state, name, None)
         if not holds(check, value, expected):
             return False, value
@@ -215,7 +218,8 @@ class ChecklistRunner:
     """
 
     def __init__(self, say, quiet=None, fresh=None, references=None,
-                 clock=time.monotonic, free=None, settle_s: float = 0.0):
+                 clock=time.monotonic, free=None, settle_s: float = 0.0,
+                 on_clear=None):
         self.say_line = say
         self.quiet = quiet or (lambda: True)
         # Whether an unprompted offer may be made: nobody else in the
@@ -223,6 +227,7 @@ class ChecklistRunner:
         # it, where a checklist the pilot asked for only waits its turn.
         self.free = free or self.quiet
         self.settle_s = settle_s
+        self._on_clear = on_clear
         # The timing, the module's figures until configure() is handed the
         # settings (immersion.first_officer).
         self.answer_wait_s = ANSWER_WAIT_S
@@ -244,7 +249,7 @@ class ChecklistRunner:
         self.fresh = fresh
         self.references = references or (lambda name, said=None: None)
         self.clock = clock
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._inbox: list[tuple[str, object]] = []
         self.begin(None)
 
@@ -252,82 +257,101 @@ class ChecklistRunner:
     # the flight
     # ------------------------------------------------------------------
 
+    def _notify_clear(self) -> None:
+        cb = self._on_clear
+        if cb is not None:
+            try:
+                cb()
+            except Exception:
+                log.debug("checklist clear callback failed", exc_info=True)
+
     def begin(self, book: Book | None, rules: str = "vfr",
               language: str = "en", advisor=None) -> None:
         """A new flight: nothing done, nothing offered."""
-        self.book = book
-        self.rules = rules
-        self.language = language if language in CHECKLIST_WORDS else "en"
-        self.advisor = advisor
-        self.done: set[str] = set()
-        self._run: _Run | None = None
-        self._manual_run = False
-        self._state = None
-        self._offered: set[str] = set()
-        self._offer: tuple[str, float] | None = None
-        self._last_offer: float | None = None
-        self._talked_at: float | None = None
-        self._withheld: set[tuple[str, str]] = set()
-        self._checklist_pick: tuple | None = None
-        self._level_since = 0.0
-        self._paused_at: float | None = None
-        self._begun_at = self.clock()
         with self._lock:
+            self.book = book
+            self.rules = rules
+            self.language = language if language in CHECKLIST_WORDS else "en"
+            self.advisor = advisor
+            self.done: set[str] = set()
+            self._run: _Run | None = None
+            self._manual_run = False
+            self._state = None
+            self._offered: set[str] = set()
+            self._offer: tuple[str, float] | None = None
+            self._last_offer: float | None = None
+            self._talked_at: float | None = None
+            self._withheld: set[tuple[str, str]] = set()
+            self._checklist_pick: tuple | None = None
+            self._level_since = 0.0
+            self._paused_at: float | None = None
+            self._begun_at = self.clock()
             self._inbox.clear()
 
     def use(self, book: Book | None, rules: str | None = None,
             language: str | None = None) -> None:
         """The same flight with the files read again, a rules change (a VFR
         flight picking up an IFR clearance), or the crew's language."""
-        new_rules = rules or self.rules
-        if book is not self.book or new_rules != self.rules:
-            old = self.book.for_rules(self.rules) if self.book else {}
-            new = book.for_rules(new_rules) if book else {}
-            invalid = {name for name in old if name not in new or old[name] != new[name]
-                       or old[name].for_rules(self.rules) != new[name].for_rules(new_rules)}
+        with self._lock:
+            new_rules = rules or self.rules
+            invalid: set[str] = set()
+            if book is not self.book or new_rules != self.rules:
+                old = self.book.for_rules(self.rules) if self.book else {}
+                new = book.for_rules(new_rules) if book else {}
+                invalid = {name for name in old if name not in new or old[name] != new[name]
+                           or old[name].for_rules(self.rules) != new[name].for_rules(new_rules)}
+            self.book = book
+            self.rules = new_rules
+            if language in CHECKLIST_WORDS:
+                self.language = language
+        if invalid:
             self.invalidate(invalid)
-        self.book = book
-        self.rules = new_rules
-        if language in CHECKLIST_WORDS:
-            self.language = language
 
     def invalidate(self, names: set[str]) -> None:
         """Retire obsolete cards and their queued work, keeping all other history."""
         if not names:
             return
-        self.done.difference_update(names)
-        self._offered.difference_update(names)
-        if self._offer and self._offer[0] in names:
-            self._offer = None
-        obsolete = self.running in names
-        if obsolete:
-            self._run = None
-            self._manual_run = False
+        cleared = False
         with self._lock:
-            self._inbox = [(kind, value) for kind, value in self._inbox
-                           if not (kind in ('start', 'manual_start') and value in names)
-                           and not (obsolete and kind == 'fo_answer')]
+            self.done.difference_update(names)
+            self._offered.difference_update(names)
+            if self._offer and self._offer[0] in names:
+                self._offer = None
+            obsolete = self.running in names
+            if obsolete:
+                self._run = None
+                self._manual_run = False
+                cleared = True
+            self._inbox = [
+                (kind, value) for kind, value in self._inbox
+                if not (kind in ('start', 'manual_start') and value in names)
+                and not (obsolete and kind in ('fo_answer', 'heard'))
+            ]
+        if cleared:
+            self._notify_clear()
 
     def configure(self, settings) -> None:
         """Take the timing from ``immersion.first_officer``."""
-        for name, attr in (("answer_wait_s", "answer_wait_s"),
-                           ("resume_after_s", "resume_after_s"),
-                           ("offer_every_s", "offer_every_s"),
-                           ("offer_answer_s", "offer_answer_s"),
-                           ("offer_after_talk_s", "offer_after_talk_s"),
-                           ("offer_settle_s", "settle_s"),
-                           ("offer_floor_agl_ft", "offer_floor_agl")):
-            value = getattr(settings, name, None)
-            if value is not None:
-                setattr(self, attr, float(value))
+        with self._lock:
+            for name, attr in (("answer_wait_s", "answer_wait_s"),
+                               ("resume_after_s", "resume_after_s"),
+                               ("offer_every_s", "offer_every_s"),
+                               ("offer_answer_s", "offer_answer_s"),
+                               ("offer_after_talk_s", "offer_after_talk_s"),
+                               ("offer_settle_s", "settle_s"),
+                               ("offer_floor_agl_ft", "offer_floor_agl")):
+                value = getattr(settings, name, None)
+                if value is not None:
+                    setattr(self, attr, float(value))
 
     @property
     def current_item(self) -> str:
         """The English challenge of the item waiting, or ""."""
-        run = self._run
-        if run is None or run.index >= len(run.items):
-            return ""
-        return run.item.challenge_in("en")
+        with self._lock:
+            run = self._run
+            if run is None or run.index >= len(run.items):
+                return ""
+            return run.item.challenge_in("en")
 
     def pending(self):
         """(item, run state) of what the checklist is on, for a flying FO.
@@ -338,10 +362,11 @@ class ChecklistRunner:
         queued is still being said, held is a checklist that stalled on an
         objection or a silence and wants a "continue".
         """
-        run = self._run
-        if run is None or run.index >= len(run.items):
-            return None, ""
-        return run.item, run.state
+        with self._lock:
+            run = self._run
+            if run is None or run.index >= len(run.items):
+                return None, ""
+            return run.item, run.state
 
     def fo_answer(self, value: float | None = None) -> bool:
         """Answer the item as the first officer flying would.
@@ -353,58 +378,70 @@ class ChecklistRunner:
         ``value`` is the figure a ``$said`` check resolves, where one is
         wanted. False when nothing is running.
         """
-        run = self._run
-        if run is None or run.index >= len(run.items):
-            return False
-        said = ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
-                       answers=tuple(run.item.accept), value=value)
         with self._lock:
-            self._inbox.append(('fo_answer', (run, run.index, said)))
-        return True
+            run = self._run
+            if run is None:
+                return False
+            idx = run.index
+            if idx >= len(run.items):
+                return False
+            said = ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
+                           answers=tuple(run.items[idx].accept), value=value)
+            self._inbox.append(('fo_answer', (run, idx, said)))
+            return True
 
     def drop(self) -> None:
         """Stop the checklist in hand without a word."""
-        if self._run is not None:
-            self._note("dropped", self._run)
-        self._run = None
-        self._offer = None
-        self._manual_run = False
         with self._lock:
+            had_run = self._run is not None
+            if had_run:
+                self._note("dropped", self._run)
+            self._run = None
+            self._offer = None
+            self._manual_run = False
             self._inbox.clear()
+        if had_run:
+            self._notify_clear()
 
     @property
     def has_work(self) -> bool:
         """True when a checklist is active or a start command is queued."""
-        return self._run is not None or bool(self._inbox)
+        with self._lock:
+            return self._run is not None or bool(self._inbox)
 
     def pause(self) -> None:
         """The simulator is paused: the wait for an answer stops with it."""
-        if self._paused_at is None:
-            self._paused_at = self.clock()
+        with self._lock:
+            if self._paused_at is None:
+                self._paused_at = self.clock()
 
     @property
     def running(self) -> str:
-        return self._run.checklist.name if self._run else ""
+        with self._lock:
+            return self._run.checklist.name if self._run else ""
 
     @property
     def waiting(self) -> bool:
         """Whether the first officer is waiting for the pilot."""
-        return self._run is not None
+        with self._lock:
+            return self._run is not None
 
     @property
     def offering(self) -> str:
         """The checklist just offered and not yet answered, or ""."""
-        if self._offer is None or self._run is not None:
-            return ""
-        name, at = self._offer
-        return name if self.clock() - at < self.offer_answer_s else ""
+        with self._lock:
+            if self._offer is None or self._run is not None:
+                return ""
+            name, at = self._offer
+            return name if self.clock() - at < self.offer_answer_s else ""
 
     def titles(self) -> dict[str, tuple[str, ...]]:
         """Every checklist's titles, for the interphone to match names on."""
-        if self.book is None:
-            return {}
-        return {name: tuple(c.title.values()) for name, c in
-                self.book.for_rules(self.rules).items()}
+        with self._lock:
+            if self.book is None:
+                return {}
+            return {name: tuple(c.title.values()) for name, c in
+                    self.book.for_rules(self.rules).items()}
 
     # ------------------------------------------------------------------
     # what the pilot says / REST API controls
@@ -412,7 +449,8 @@ class ChecklistRunner:
 
     def spoken_to(self) -> None:
         """The pilot spoke to the first officer about something else."""
-        self._talked_at = self.clock()
+        with self._lock:
+            self._talked_at = self.clock()
 
     @property
     def manual_run(self) -> bool:
@@ -425,21 +463,28 @@ class ChecklistRunner:
 
     def confirm(self, value: float | None = None) -> bool:
         """Advance or confirm the current checklist item from UI/API."""
-        run = self._run
-        if run is None:
-            return False
-        if run.state == HELD:
-            self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.CONTINUE))
+        with self._lock:
+            run = self._run
+            if run is None:
+                return False
+            if run.state == HELD:
+                self._inbox.append(("heard", ip.Said(who=ip.FIRST_OFFICER, what=ip.CONTINUE)))
+                return True
+            idx = run.index
+            if idx >= len(run.items):
+                return False
+            self._inbox.append(("heard", ip.Said(
+                who=ip.FIRST_OFFICER, what=ip.ANSWER,
+                answers=tuple(run.items[idx].accept), value=value)))
             return True
-        return self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.ANSWER,
-                                 answers=tuple(run.item.accept), value=value))
 
     def skip(self) -> bool:
         """Skip the current checklist item from UI/API."""
-        if self._run is None:
-            return False
-        self.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.SKIP))
-        return True
+        with self._lock:
+            if self._run is None:
+                return False
+            self._inbox.append(("heard", ip.Said(who=ip.FIRST_OFFICER, what=ip.SKIP)))
+            return True
 
     def cancel(self) -> bool:
         """Cancel the running checklist cleanly."""
@@ -449,106 +494,117 @@ class ChecklistRunner:
 
     def reset(self) -> None:
         """Drop any running checklist and clear completed/offered history."""
+        with self._lock:
+            self.done.clear()
+            self._offered.clear()
+            self._withheld.clear()
+            self._last_offer = None
+            self._talked_at = None
+            self._checklist_pick = None
+            self._level_since = 0.0
         self.drop()
-        self.done.clear()
-        self._offered.clear()
 
     def snapshot(self, state=None) -> dict:
         """Serializable view of loaded checklists, live check status, and active run."""
-        probe_state = state if state is not None else self._state
-        book = self.book
-        cards = book.for_rules(self.rules) if book is not None else {}
-        ordered = [name for name in STANDARD_CHECKLISTS if name in cards] + [
-            name for name in cards if name not in STANDARD_CHECKLISTS
-        ]
-        checklists_out = []
-        for name in ordered:
-            cl = cards[name]
-            items_out = []
-            for item in cl.for_rules(self.rules):
-                checks_out = []
-                verified = None
-                if item.checks:
-                    all_ok = True
-                    any_checked = False
-                    for chk in item.checks:
-                        expected = self._expected(chk)
-                        ok = None
-                        actual = None
-                        if (probe_state is not None
-                                and expected is not None
-                                and chk.var not in getattr(probe_state, "unavailable", ())):
-                            ok, actual = _engine_check(probe_state, chk, expected)
-                            any_checked = True
-                            if not ok:
-                                all_ok = False
-                        checks_out.append({
-                            "var": chk.var,
-                            "op": chk.op,
-                            "value": chk.value,
-                            "expected": expected,
-                            "actual": actual,
-                            "ok": ok,
-                        })
-                    verified = all_ok if any_checked else None
-                items_out.append({
-                    "challenge": item.challenge_in(self.language),
-                    "response": item.response_in(self.language),
-                    "accept": list(item.accept),
-                    "rules": item.rules,
-                    "checks": checks_out,
-                    "verified": verified,
-                    "note": item.note,
+        with self._lock:
+            probe_state = state if state is not None else self._state
+            book = self.book
+            cards = book.for_rules(self.rules) if book is not None else {}
+            ordered = [name for name in STANDARD_CHECKLISTS if name in cards] + [
+                name for name in cards if name not in STANDARD_CHECKLISTS
+            ]
+            checklists_out = []
+            for name in ordered:
+                cl = cards[name]
+                items_out = []
+                for item in cl.for_rules(self.rules):
+                    checks_out = []
+                    verified = None
+                    if item.checks:
+                        all_ok = True
+                        any_checked = False
+                        unavailable = tuple(getattr(probe_state, "unavailable", ()) or ())
+                        for chk in item.checks:
+                            expected = self._expected(chk)
+                            ok = None
+                            actual = None
+                            slots = [slot for slot in _engine_vars(chk.var)
+                                     if slot not in unavailable]
+                            if (probe_state is not None
+                                    and expected is not None
+                                    and slots):
+                                ok, actual = _engine_check(probe_state, chk, expected)
+                                if any(getattr(probe_state, slot, None) is not None for slot in slots):
+                                    any_checked = True
+                                    if not ok:
+                                        all_ok = False
+                            checks_out.append({
+                                "var": chk.var,
+                                "op": chk.op,
+                                "value": chk.value,
+                                "expected": expected,
+                                "actual": actual,
+                                "ok": ok,
+                            })
+                        verified = all_ok if any_checked else None
+                    items_out.append({
+                        "challenge": item.challenge_in(self.language),
+                        "response": item.response_in(self.language),
+                        "accept": list(item.accept),
+                        "rules": item.rules,
+                        "checks": checks_out,
+                        "verified": verified,
+                        "note": item.note,
+                    })
+                checklists_out.append({
+                    "name": name,
+                    "title": cl.title_in(self.language),
+                    "origin": cl.origin,
+                    "done": name in self.done,
+                    "active": self._run is not None and self._run.checklist.name == name,
+                    "items": items_out,
                 })
-            checklists_out.append({
-                "name": name,
-                "title": cl.title_in(self.language),
-                "origin": cl.origin,
-                "done": name in self.done,
-                "active": self._run is not None and self._run.checklist.name == name,
-                "items": items_out,
-            })
 
-        run = self._run
-        active_out = None
-        if run is not None:
-            idx = run.index
-            cur = run.item if idx < len(run.items) else None
-            active_out = {
-                "name": run.checklist.name,
-                "title": run.checklist.title_in(self.language),
-                "state": run.state,
-                "index": idx,
-                "total": len(run.items),
-                "open": list(run.open),
-                "disagreed": bool(run.disagreed),
-                "objected": bool(run.objected),
-                "challenge": cur.challenge_in(self.language) if cur else "",
-                "response": cur.response_in(self.language) if cur else "",
+            run = self._run
+            active_out = None
+            if run is not None:
+                idx = run.index
+                cur = run.items[idx] if idx < len(run.items) else None
+                active_out = {
+                    "name": run.checklist.name,
+                    "title": run.checklist.title_in(self.language),
+                    "state": run.state,
+                    "index": idx,
+                    "total": len(run.items),
+                    "open": list(run.open),
+                    "disagreed": bool(run.disagreed),
+                    "objected": bool(run.objected),
+                    "challenge": cur.challenge_in(self.language) if cur else "",
+                    "response": cur.response_in(self.language) if cur else "",
+                }
+
+            return {
+                "rules": self.rules,
+                "language": self.language,
+                "book_class": book.aircraft_class if book else "",
+                "book_type": book.type_code if book else "",
+                "files": list(book.files) if book else [],
+                "unchecked": sorted(book.unchecked) if book else [],
+                "done": sorted(self.done),
+                "offering": self.offering,
+                "active": active_out,
+                "checklists": checklists_out,
             }
-
-        return {
-            "rules": self.rules,
-            "language": self.language,
-            "book_class": book.aircraft_class if book else "",
-            "book_type": book.type_code if book else "",
-            "files": list(book.files) if book else [],
-            "unchecked": sorted(book.unchecked) if book else [],
-            "done": sorted(self.done),
-            "offering": self.offering,
-            "active": active_out,
-            "checklists": checklists_out,
-        }
 
     def hear(self, said) -> bool:
         """Something the pilot said to the first officer. False for an
         address the checklists have nothing to do with, which the crew
         answer on their own ("go ahead")."""
-        if said.what == ip.ATTENTION and self._run is None:
-            return False
         with self._lock:
+            if said.what == ip.ATTENTION and self._run is None:
+                return False
             self._inbox.append(("heard", said))
-        return True
+            return True
 
     # ------------------------------------------------------------------
     # one pass of the situation loop
@@ -556,59 +612,63 @@ class ChecklistRunner:
 
     def tick(self, state, session=None, phase: Phase | None = None,
              height_ft: float | None = None) -> None:
-        now = self.clock()
-        self._state = state
-        if self._paused_at is not None:
-            gap = now - self._paused_at
-            self._paused_at = None
-            if self._run is not None:
-                self._run.since += gap
-            # Every checklist clock is aeroplane time, not wall-clock time:
-            # an offer answered after a ten-minute menu pause has not been
-            # standing unanswered for ten minutes, nor has the cruise been
-            # level while nothing was flying.
-            for attr in ("_last_offer", "_talked_at", "_begun_at",
-                         "_level_since"):
-                value = getattr(self, attr, None)
-                # ``_level_since`` uses 0 as its empty sentinel; the others
-                # use None, where 0 is still a legitimate test/manual clock.
-                should_shift = bool(value) if attr == "_level_since" \
-                    else value is not None
-                if should_shift:
-                    setattr(self, attr, value + gap)
-            if self._offer is not None:
-                self._offer = (self._offer[0], self._offer[1] + gap)
-            if self._checklist_pick is not None:
-                signature, picked, picked_at = self._checklist_pick
-                self._checklist_pick = (signature, picked, picked_at + gap)
         with self._lock:
+            now = self.clock()
+            self._state = state
+            if self._paused_at is not None:
+                gap = now - self._paused_at
+                self._paused_at = None
+                if self._run is not None:
+                    self._run.since += gap
+                    if self._run.quiet_since:
+                        self._run.quiet_since += gap
+                # Every checklist clock is aeroplane time, not wall-clock time:
+                # an offer answered after a ten-minute menu pause has not been
+                # standing unanswered for ten minutes, nor has the cruise been
+                # level while nothing was flying.
+                for attr in ("_last_offer", "_talked_at", "_begun_at",
+                             "_level_since"):
+                    value = getattr(self, attr, None)
+                    # ``_level_since`` uses 0 as its empty sentinel; the others
+                    # use None, where 0 is still a legitimate test/manual clock.
+                    should_shift = bool(value) if attr == "_level_since" \
+                        else value is not None
+                    if should_shift:
+                        setattr(self, attr, value + gap)
+                if self._offer is not None:
+                    self._offer = (self._offer[0], self._offer[1] + gap)
+                if self._checklist_pick is not None:
+                    signature, picked, picked_at = self._checklist_pick
+                    self._checklist_pick = (signature, picked, picked_at + gap)
             inbox, self._inbox = self._inbox, []
-        for kind, what in inbox:
-            self._talked_at = now
-            if kind in ('start', 'manual_start'):
-                self._start(str(what or ''), now, manual=kind == 'manual_start')
-            elif kind == 'fo_answer':
-                target, index, said = what
-                if target is self._run and target.index == index and not self._manual_run:
-                    self._heard(said, now)
-            else:
-                self._heard(what, now)
+            for kind, what in inbox:
+                if kind in ('start', 'manual_start'):
+                    self._talked_at = now
+                    self._start(str(what or ''), now, manual=kind == 'manual_start')
+                elif kind == 'fo_answer':
+                    target, index, said = what
+                    if target is self._run and target.index == index and not self._manual_run:
+                        self._talked_at = now
+                        self._heard(said, now)
+                else:
+                    self._talked_at = now
+                    self._heard(what, now)
 
-        run = self._run
-        if run is None:
-            phase = phase or getattr(session, "phase", None)
-            if phase is not None:
-                height = (height_ft if height_ft is not None
-                          else getattr(state, "altitude_agl_ft", 0.0))
-                self._maybe_offer(state, phase, height or 0.0,
-                                  getattr(session, "pattern_leg", ""), now)
-            return
-        self._step(run, now)
-        # What was said on this pass and has already been heard starts its
-        # wait now, not on the next pass.
-        run = self._run
-        if run is not None and run.state == QUEUED and self._is_quiet():
-            self._heard_it(run, now)
+            run = self._run
+            if run is None:
+                phase = phase or getattr(session, "phase", None)
+                if phase is not None:
+                    height = (height_ft if height_ft is not None
+                              else getattr(state, "altitude_agl_ft", 0.0))
+                    self._maybe_offer(state, phase, height or 0.0,
+                                      getattr(session, "pattern_leg", ""), now)
+                return
+            self._step(run, now)
+            # What was said on this pass and has already been heard starts its
+            # wait now, not on the next pass.
+            run = self._run
+            if run is not None and run.state == QUEUED and self._is_quiet():
+                self._heard_it(run, now)
 
     @staticmethod
     def _heard_it(run: _Run, now: float) -> None:
@@ -872,6 +932,7 @@ class ChecklistRunner:
         holds on every engine the sim reports; a check the sim cannot
         answer is agreement, the way a missing check is."""
         said_value = getattr(said, "value", None)
+        unavailable = tuple(getattr(self._state, "unavailable", ()) or ())
         verified = False
         for check in item.checks:
             expected = self._expected(check, said_value)
@@ -879,25 +940,33 @@ class ChecklistRunner:
                 self._note("unchecked", self._run, var=check.var,
                            why=f"nothing to check {check.value} against")
                 continue
-            if check.var in getattr(self._state, "unavailable", ()):
+            slots = [name for name in _engine_vars(check.var)
+                     if name not in unavailable]
+            if not slots:
                 self._note("unchecked", self._run, var=check.var,
                            why="the simulator does not report this variable")
                 continue
             ok, actual = _engine_check(self._state, check, expected)
             if ok:
-                verified = True
+                if any(getattr(self._state, name, None) is not None for name in slots):
+                    verified = True
+                else:
+                    self._note("unchecked", self._run, var=check.var,
+                               why="the simulator does not report this variable")
                 continue
-            # The state disagrees somewhere. Before saying so, every slot
-            # the simulator reports, read again now: engine one's scalar
-            # like before, and on a twin the other engines' answers too --
-            # a second lever that never moved is not excused for being
-            # unread. A slot the state does not carry is no engine: asking
-            # it would pull SimConnect's phantom zero for an index past
-            # the count.
-            fresh_values = []
+            # The state disagrees somewhere. Before saying so, re-read every
+            # reported slot on its own so a missing/None read on engine 2+
+            # never gets cleared by engine 1 passing.
+            failed_slots = [
+                (name, getattr(self._state, name, None))
+                for name in slots
+                if not holds(check, getattr(self._state, name, None), expected)
+            ]
+            fresh_failed = []
+            re_read_any = False
             if self.fresh is not None:
-                for name in _engine_vars(check.var):
-                    if getattr(self._state, name, None) is None:
+                for name, stale_val in failed_slots:
+                    if stale_val is None:
                         continue
                     try:
                         value = self.fresh(name)
@@ -906,27 +975,30 @@ class ChecklistRunner:
                                   exc_info=True)
                         value = None
                     if value is not None:
-                        fresh_values.append(value)
-            if not fresh_values:
+                        re_read_any = True
+                        if not holds(check, value, expected):
+                            fresh_failed.append(value)
+                    else:
+                        fresh_failed.append(stale_val)
+            if fresh_failed:
+                return False, fresh_failed[0], expected, re_read_any, check
+            if not re_read_any:
                 if actual is not None:
                     return False, actual, expected, False, check
                 self._note("unchecked", self._run, var=check.var, stale=actual,
                            why="the simulator gave no answer when read again")
                 continue
-            if not all(holds(check, value, expected)
-                       for value in fresh_values):
-                actual = next((value for value in fresh_values
-                               if not holds(check, value, expected)),
-                              fresh_values[0])
-                return False, actual, expected, True, check
-            # The re-read cleared this condition; the rest still stand.
+            # The re-read cleared every failed slot; the rest still stand.
             verified = True
         return (True if verified else None), None, None, False, None
 
     def _agrees_now(self, item: Item) -> bool:
+        unavailable = tuple(getattr(self._state, "unavailable", ()) or ())
         verified = False
         for check in item.checks:
-            if check.var in getattr(self._state, "unavailable", ()):
+            slots = [name for name in _engine_vars(check.var)
+                     if name not in unavailable]
+            if not slots:
                 continue
             expected = self._expected(check)
             if expected is None:
@@ -1020,8 +1092,12 @@ class ChecklistRunner:
             self._say("show_value", challenge=challenge, value=spoken)
             return
         if var == "transponder_code":
+            try:
+                code_str = str(int(round(float(actual))))
+            except (TypeError, ValueError):
+                code_str = str(actual).strip()
             self._say("show_value", challenge=challenge,
-                      value=self._digits(str(actual).zfill(4)))
+                      value=self._digits(code_str.zfill(4)))
             return
         try:
             figure = int(round(float(actual)))

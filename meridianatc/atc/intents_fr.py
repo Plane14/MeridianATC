@@ -236,7 +236,7 @@ def extract_heading_fr(text: str) -> int | None:
     if not m:
         return None
     value = int(m.group(1))
-    return (value % 360) or 360 if 0 < value <= 360 else None
+    return (value % 360) or 360 if 0 <= value <= 360 else None
 
 
 def extract_frequency_fr(text: str) -> float | None:
@@ -353,7 +353,10 @@ _ALPHABET_FR_REVERSE.update({"alfa": "A", "juliett": "J", "x-ray": "X"})
 def extract_atis_letter_fr(text: str) -> str:
     words = normalize_fr(text).split()
     for i, word in enumerate(words):
-        if word in ("information", "info", "atis", "avec", "recu", "j'ai"):
+        matched = word in ("information", "info", "atis", "avec", "recu", "j'ai") or (
+            word == "ai" and i > 0 and words[i - 1] == "j"
+        )
+        if matched:
             for candidate in words[i + 1:i + 3]:
                 letter = _ALPHABET_FR_REVERSE.get(candidate)
                 if letter:
@@ -471,7 +474,7 @@ RULES_FR: list[tuple[str, str]] = [
                           r"demande (?:l |la |une )?autorisation"
                           r"(?! (?:d\s?atterr|de (?:decoll|roul|travers|penetr)|"
                           r"d\s?entrer)))\b"),
-    ("request_pushback", r"\b(repoussage|demande (le )?repoussage|pret? (au|pour le) repoussage|"
+    ("request_pushback", r"\b(repoussage(?!\s+(?:approuv|autoris))|demande (le )?repoussage|pret? (au|pour le) repoussage|"
                          r"demande (le )?push)\b"),
     ("request_taxi_to_parking", r"\b(roulage vers (le )?parking|vers le parking|"
                                 r"demande le parking|vers (mon|le) poste)\b"),

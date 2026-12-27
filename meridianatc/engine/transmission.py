@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from ._shared import (
     LANGUAGE_NAMES,
     RADIO,
@@ -165,24 +167,27 @@ class TransmissionMixin:
                   f"so the transmission was ended. Nothing else could be said "
                   f"while it was.",
                   key="log.transmit_stuck", seconds=f"{held:.0f}")
-        try:
-            self.end_transmission()
-        except Exception:
-            log.debug("could not end the stuck transmission", exc_info=True)
-        # Whatever happened above, the state must not survive it: everything
-        # this method exists to protect is waiting on that one flag.
-        if self.microphone.recording:
-            self.microphone.abandon()
-        # A stream opened for this transmission is abandoned with it: nothing
-        # will ever ask for its transcript, and a socket left open still
-        # hears the rest of the flight.
-        abort = getattr(self.recognizer, "abort_stream", None)
-        if abort is not None:
+        text_lock = getattr(self, "_text_lock", None)
+        cm = text_lock if text_lock is not None else contextlib.nullcontext()
+        with cm:
             try:
-                abort()
+                self.end_transmission()
             except Exception:
-                log.debug("could not abandon the recognition stream",
-                          exc_info=True)
+                log.debug("could not end the stuck transmission", exc_info=True)
+            # Whatever happened above, the state must not survive it: everything
+            # this method exists to protect is waiting on that one flag.
+            if self.microphone.recording:
+                self.microphone.abandon()
+            # A stream opened for this transmission is abandoned with it: nothing
+            # will ever ask for its transcript, and a socket left open still
+            # hears the rest of the flight.
+            abort = getattr(self.recognizer, "abort_stream", None)
+            if abort is not None:
+                try:
+                    abort()
+                except Exception:
+                    log.debug("could not abandon the recognition stream",
+                              exc_info=True)
 
     def _drain_plugin_commands(self) -> None:
         """The X-Plane plugin's key bindings, sent up its UDP channel.

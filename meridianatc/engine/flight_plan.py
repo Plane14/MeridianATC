@@ -256,7 +256,8 @@ class FlightPlanMixin:
             f = fixes[index]
             if f.ident not in airports and navdb is not None \
                     and navdb.airport(f.ident) is not None:
-                airports.append(f.ident)
+                fixes[index] = replace(f, kind="apt")
+                f = fixes[index]
             if f.ident in airports and f.kind != "apt":
                 # The box typed an endpoint as a waypoint; the navdata's
                 # ICAO ident is stronger evidence. Kept as a waypoint it
@@ -264,6 +265,7 @@ class FlightPlanMixin:
                 # cruise inference, and its threshold elevation can be
                 # read as the flight level.
                 fixes[index] = replace(f, kind="apt")
+        airports = [f.ident for f in fixes if f.kind == "apt"]
         # The FMS carries no filed cruise field -- only each leg's
         # altitude. The highest en-route one is the flight's level,
         # which is how the cruise reaches the session instead of the

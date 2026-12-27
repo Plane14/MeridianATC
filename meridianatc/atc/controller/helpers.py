@@ -865,16 +865,17 @@ class HelpersMixin:
             if not heard:
                 return Reply(p.unable_unknown_fix(aircraft), station)
             return Reply(p.unable_direct(aircraft, heard), station)
-        track = course_over_ground(state) if state is not None else None
-        if track is None:
-            track = float(getattr(state, "heading_true", 0.0) or 0.0)
-        bearing = bearing_deg(state.latitude, state.longitude, best.lat, best.lon)
-        off = abs(((bearing - track) + 540.0) % 360.0 - 180.0)
-        if off > 90.0:
-            decision("enroute_direct", station=station.callsign,
-                     fix=best.ident, event="direct refused", granted=False,
-                     reason=f"{best.ident} is already behind the flight")
-            return Reply(p.unable_direct(aircraft, best.ident), station)
+        if state is not None and getattr(state, "has_position", False):
+            track = course_over_ground(state)
+            if track is None:
+                track = float(getattr(state, "heading_true", 0.0) or 0.0)
+            bearing = bearing_deg(state.latitude, state.longitude, best.lat, best.lon)
+            off = abs(((bearing - track) + 540.0) % 360.0 - 180.0)
+            if off > 90.0:
+                decision("enroute_direct", station=station.callsign,
+                         fix=best.ident, event="direct refused", granted=False,
+                         reason=f"{best.ident} is already behind the flight")
+                return Reply(p.unable_direct(aircraft, best.ident), station)
         decision("enroute_direct", station=station.callsign, fix=best.ident,
                  event="direct granted", granted=True,
                  reason=f"{best.ident} is ahead on the flight plan")

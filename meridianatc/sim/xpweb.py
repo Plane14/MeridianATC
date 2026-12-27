@@ -272,6 +272,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 kept = [row for row in old_rows if row[0] != index]
                 if not kept:
                     del self._web_paths[existing_base]
+                    self._web_active.discard(existing_base)
                     for mapped_id in list(self._web_bases_by_id):
                         mapped_bases = self._web_bases_by_id[mapped_id]
                         if existing_base in mapped_bases:
@@ -367,6 +368,8 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
                 message = message.decode("utf-8", errors="replace")
             packet = json.loads(message)
         except (TypeError, ValueError, UnicodeDecodeError):
+            return
+        if not isinstance(packet, dict):
             return
         if packet.get("type") == "result":
             if (self._ws_set_probe_req_id is not None
@@ -661,6 +664,7 @@ class XPlaneWebSource(XPLANE_SOURCE_IMPL):
         self._peer = None
         self._sender = None
         self._controls.clear()
+        self._api = ""
         http = getattr(self, "_http", None)
         if http is not None:
             with contextlib.suppress(Exception):

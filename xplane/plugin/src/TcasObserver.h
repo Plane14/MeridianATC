@@ -9,6 +9,7 @@ namespace Meridian {
 
 class TcasObserver {
     bool resolved = false;
+    bool lastHadTargets = false;
     double lastSentAt = -1e9;
 
     XPLMDataRef modeSRef = nullptr;

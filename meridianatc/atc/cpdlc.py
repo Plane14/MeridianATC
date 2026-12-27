@@ -187,6 +187,16 @@ class CpdlcLink:
             else:
                 self.refused[instruction.kind] = time.monotonic()
                 instruction.readback_required = False
+                if session is not None:
+                    kind = instruction.kind
+                    if kind == "landing_clearance":
+                        session.cleared_landing = False
+                    elif kind == "takeoff_clearance":
+                        session.cleared_takeoff = False
+                    elif kind == "line_up":
+                        session.lined_up = False
+                    elif kind in ("runway_crossing", "crossing_clearance"):
+                        session.crossing_granted = ""
             if session is not None and session.pending is instruction:
                 session.clear_pending()
         return self.messages[-1]

@@ -46,7 +46,8 @@
           "response": "cut off",
           "accept": [
             "set",
-            "check"
+            "check",
+            "off"
           ],
           "check": {
             "var": "condition_pct",
@@ -458,7 +459,8 @@
           "response": "two thousand",
           "accept": [
             "set",
-            "check"
+            "check",
+            "value"
           ]
         },
         {
@@ -662,7 +664,8 @@
           "response": "zero",
           "accept": [
             "set",
-            "check"
+            "check",
+            "value"
           ]
         },
         {

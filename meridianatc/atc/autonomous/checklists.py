@@ -18,9 +18,12 @@ def _want_check_on(expected, op: str = "eq") -> bool:
         return False
     if isinstance(expected, (list, tuple)):
         expected = expected[0] if expected else False
-    return (expected is True) or expected == "on" \
+    on = (expected is True) or expected == "on" \
         or (isinstance(expected, (int, float))
             and not isinstance(expected, bool) and expected > 0)
+    if op == "ne":
+        return not on
+    return on
 
 
 def _runner_busy(runner) -> bool:
@@ -630,11 +633,12 @@ class ChecklistsMixin(GroundControlMixin):
                 return value
         return 0.0
 
-    def _fixed_turbine_shutdown_cooled(self, state) -> bool:
+    def _fixed_turbine_shutdown_cooled(self, state, now: float | None = None) -> bool:
         clock = self._fixed_turbine_shutdown_clock(state)
         if clock == 0.0:
             return False
-        return time.monotonic() - clock >= self._fixed_turbine_cooldown_s(state)
+        current = time.monotonic() if now is None else now
+        return current - clock >= self._fixed_turbine_cooldown_s(state)
 
     def _fixed_turbine_power_low(self, state) -> bool:
         """Whether every reported power lever is at or near idle."""
@@ -657,9 +661,9 @@ class ChecklistsMixin(GroundControlMixin):
                 pass
         return True
 
-    def _fixed_turbine_shutdown_allowed(self, state) -> bool:
+    def _fixed_turbine_shutdown_allowed(self, state, now: float | None = None) -> bool:
         """Whether a fixed-wing turbine fuel cutoff is procedurally due."""
-        if not self._fixed_turbine_shutdown_cooled(state):
+        if not self._fixed_turbine_shutdown_cooled(state, now=now):
             return False
         return self._fixed_turbine_power_low(state)
 
@@ -670,13 +674,16 @@ class ChecklistsMixin(GroundControlMixin):
             return False
         for check in getattr(item, "checks", None) or ():
             var = str(getattr(check, "var", "") or "")
-            if var not in ("engines_running", "condition_pct", "mixture_pct"):
+            is_fuel_lever = var in ("condition_pct", "mixture_pct") or (
+                var.startswith("eng") and var.endswith(("_condition_pct", "_mixture_pct"))
+            )
+            if var != "engines_running" and not is_fuel_lever:
                 continue
             try:
                 expected = getattr(check, "value", None)
                 if var == "engines_running" and expected is False:
                     return True
-                if var in ("condition_pct", "mixture_pct"):
+                if is_fuel_lever:
                     raw = expected[0] if isinstance(expected, (list, tuple)) and expected else expected
                     if raw is None or float(raw) <= 10.0:
                         return True
@@ -684,9 +691,10 @@ class ChecklistsMixin(GroundControlMixin):
                 return True
         return False
 
-    def _fixed_turbine_cutoff_hold(self, state, item, card_name: str) -> bool:
+    def _fixed_turbine_cutoff_hold(self, state, item, card_name: str,
+                                   now: float | None = None) -> bool:
         return self._fixed_turbine_cutoff_item(state, item, card_name) \
-            and not self._fixed_turbine_shutdown_allowed(state)
+            and not self._fixed_turbine_shutdown_allowed(state, now=now)
 
     def _rotor_shutdown_context(self, state) -> bool:
         heli_state = getattr(getattr(self, "_heli", None), "state", None)
@@ -704,21 +712,22 @@ class ChecklistsMixin(GroundControlMixin):
             return True
         return self._rotor_shutdown_clock(state) != 0.0
 
-    def _rotor_shutdown_cooled(self, state) -> bool:
+    def _rotor_shutdown_cooled(self, state, now: float | None = None) -> bool:
         from ..autonomous_heli import SHUTDOWN_COOLDOWN_S
         clock = self._rotor_shutdown_clock(state)
         if clock == 0.0:
             return False
+        current = time.monotonic() if now is None else now
         # Rotor brake spool-down and a cool ITT are evidence after cutoff,
         # not substitutes for the POH's timed idle stabilization before it.
-        return time.monotonic() - clock >= SHUTDOWN_COOLDOWN_S
+        return current - clock >= SHUTDOWN_COOLDOWN_S
 
-    def _rotor_shutdown_allowed(self, state) -> bool:
+    def _rotor_shutdown_allowed(self, state, now: float | None = None) -> bool:
         """Engine-cutoff interlock for a rotorcraft shutdown checklist item."""
         if not self._is_rotorcraft_state(state):
             return True
         from ..autonomous_heli import SHUTDOWN_ENGINE_COLLECTIVE_PCT
-        if not self._rotor_shutdown_cooled(state):
+        if not self._rotor_shutdown_cooled(state, now=now):
             return False
         unavailable = tuple(getattr(state, "unavailable", ()) or ())
         pos = getattr(state, "collective_position", None)
@@ -797,6 +806,9 @@ class ChecklistsMixin(GroundControlMixin):
         d = self.director
         if not want_on:
             return bool(d.send(b"ROTOR_BRAKE_OFF", 0))
+        # Never engage the rotor brake against an actively running engine.
+        if any(bool(flag) for flag in combustion(state)):
+            return False
         from ..autonomous_heli import ROTOR_BRAKE_BELOW_PCT
         if getattr(state, "rotor_brake_available", None) is not True:
             return False
@@ -834,9 +846,10 @@ class ChecklistsMixin(GroundControlMixin):
             return False
         return self._rotor_shutdown_clock(state) != 0.0
 
-    def _rotor_shutdown_cool_hold(self, state, item, card_name: str) -> bool:
+    def _rotor_shutdown_cool_hold(self, state, item, card_name: str,
+                                  now: float | None = None) -> bool:
         return self._rotor_shutdown_cool_item(state, item, card_name) \
-            and not self._rotor_shutdown_cooled(state)
+            and not self._rotor_shutdown_cooled(state, now=now)
 
     def _engines_for_checklist(self, want_on: bool, state=None) -> bool:
         """The engine-running state a shutdown/start item verifies."""
@@ -876,12 +889,17 @@ class ChecklistsMixin(GroundControlMixin):
         count = max(1, int(getattr(state, "engine_count", 0) or 1))
         if count == 1:
             return d.all_starters(True)
+        seen_any = False
         for idx in range(1, count + 1):
             running = (getattr(state, "engines_running", None)
                        if idx == 1
                        else getattr(state, f"eng{idx}_combustion", None))
+            if running is not None:
+                seen_any = True
             if running is False:
                 return d.starter(True, idx)
+        if not seen_any:
+            return d.starter(True, 1)
         return False
 
     @staticmethod

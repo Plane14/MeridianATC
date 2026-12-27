@@ -538,7 +538,7 @@ class AdaptivePid(Pid):
         self._last_sign = 0
         self._flips: list[float] = []
         # The last gain step, well in the past so the first evidence may act.
-        self._bump_t = -BUMP_GAP_S
+        self._bump_t = float("-inf")
         # The instant assist and the error reference it is judged
         # against: neutral and unreferenced until the first pass.
         self._assist = 1.0
@@ -874,7 +874,7 @@ _STORE: dict[str, Adaptation] | None = None
 #: Entries written by a newer schema are kept byte-for-byte and never
 #: downgraded by this build's writer.
 _PRESERVED: dict[str, dict] = {}
-_LAST_SAVE = 0.0
+_LAST_SAVE: float | None = None
 _USE_COUNTER = 0
 #: The store is written at most this often between saves; the end of a leg
 #: forces one regardless.
@@ -938,6 +938,8 @@ def _load_store() -> dict[str, Adaptation]:
                     continue
                 _STORE[key] = Adaptation.from_dict(data)
                 loaded += 1
+        else:
+            log.warning("control adaptation store is unreadable; ignoring it")
         return _STORE
 
 
@@ -1033,7 +1035,7 @@ def save(force: bool = False) -> None:
         if store is None:
             return
         now = time.monotonic()
-        if not force and now - _LAST_SAVE < SAVE_GAP_S:
+        if not force and _LAST_SAVE is not None and now - _LAST_SAVE < SAVE_GAP_S:
             return
         dirty = [a for a in store.values() if a._touched]
         if not dirty:

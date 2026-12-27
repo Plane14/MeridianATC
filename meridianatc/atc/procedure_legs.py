@@ -347,7 +347,8 @@ def _offset(lat: float, lon: float, bearing: float, distance_nm: float
                              * math.cos(lat1),
                              math.cos(angular) - math.sin(lat1)
                              * math.sin(lat2))
-    return math.degrees(lat2), math.degrees(lon2)
+    lon_deg = (math.degrees(lon2) + 540.0) % 360.0 - 180.0
+    return math.degrees(lat2), lon_deg
 
 
 def _leg_end(leg: ProcedureLeg, from_lat: float, from_lon: float
