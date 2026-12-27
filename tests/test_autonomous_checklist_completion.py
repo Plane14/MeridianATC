@@ -407,3 +407,14 @@ def test_a_negative_monotonic_shutdown_clock_is_still_a_clock():
     fo.state = AutonomousState()
     fo.state.shutdown_at = -240.0
     assert fo._rotor_shutdown_clock(SimpleNamespace()) == -240.0
+
+
+def test_a_negative_monotonic_shutdown_clock_can_be_cooled():
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.state.shutdown_at = time.monotonic() - 300.0
+    if fo.state.shutdown_at >= 0.0:
+        fo.state.shutdown_at = -300.0
+    state = SimpleNamespace(unavailable=(), rotor_rpm_pct=100.0,
+                            eng_itt_c=900.0)
+    assert fo._rotor_shutdown_cooled(state)

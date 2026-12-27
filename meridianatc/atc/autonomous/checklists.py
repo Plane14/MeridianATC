@@ -555,7 +555,7 @@ class ChecklistsMixin(GroundControlMixin):
     def _rotor_shutdown_cooled(self, state) -> bool:
         from ..autonomous_heli import SHUTDOWN_COOLDOWN_S
         clock = self._rotor_shutdown_clock(state)
-        if clock <= 0.0:
+        if clock == 0.0:
             return False
         elapsed = time.monotonic() - clock
         if elapsed >= SHUTDOWN_COOLDOWN_S:
