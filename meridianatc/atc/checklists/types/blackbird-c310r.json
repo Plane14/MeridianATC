@@ -27,7 +27,7 @@
         },
         {
           "challenge": "Fuel Selectors",
-          "response": "main tanks",
+          "response": "set",
           "accept": [
             "on",
             "set",
@@ -44,7 +44,8 @@
               "op": "ne",
               "value": 0
             }
-          ]
+          ],
+          "note": "Main tanks."
         },
         {
           "challenge": "Battery Master",

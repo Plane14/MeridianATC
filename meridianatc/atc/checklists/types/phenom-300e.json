@@ -118,7 +118,7 @@
         },
         {
           "challenge": "Start / Stop Knobs",
-          "response": "stop",
+          "response": "off",
           "accept": [
             "off",
             "set",

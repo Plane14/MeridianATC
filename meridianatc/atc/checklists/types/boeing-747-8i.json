@@ -104,7 +104,7 @@
         },
         {
           "challenge": "APU Start",
-          "response": "available",
+          "response": "on",
           "accept": [
             "on",
             "check"
