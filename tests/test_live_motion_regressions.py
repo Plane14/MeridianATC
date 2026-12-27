@@ -5,6 +5,7 @@ of another airport's ground traffic."""
 import math
 from dataclasses import dataclass
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -619,3 +620,60 @@ def test_holding_point_release_is_not_blocked_by_a_lineup_never_instructed(monke
     holding_short = SimpleNamespace(has_position=True, latitude=40.369732,
                                     longitude=-3.776701, heading_true=20.6)
     assert watch._positioned_for_takeoff(field, session, holding_short)
+
+
+def test_conditional_lineup_behind_does_not_run_the_luaw_clock():
+    """LECU: "behind the landing Cessna, line up behind" is not yet LUAW
+    status while the crew is still correctly outside the runway."""
+    import time as time_mod
+
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.departure import DepartureWatch
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession, Phase
+
+    aircraft = Aircraft(parse_callsign("EC-MGG"), type_code="BE9L")
+    session = FlightSession(aircraft)
+    session.phase = Phase.LINED_UP
+    session.departure_runway = "27"
+    session.lined_up = True
+    session.lined_up_at = time_mod.monotonic() - 200.0
+    session.conditional_lineup_behind = "the landing Cessna"
+    brain = Mock()
+    brain.runway_available = Mock(return_value=False)
+    brain.realism = SimpleNamespace(delays=True)
+    watch = DepartureWatch(SimpleNamespace(
+        airport=lambda ident: SimpleNamespace(ident=ident)), brain)
+    watch._luaw_advisory = Mock()
+    station = SimpleNamespace(ident="LECU", position="TWR", mhz=118.7)
+    state = SimpleNamespace(on_ground=True)
+    assert watch.look(session, station, state, time_mod.monotonic()) is None
+    watch._luaw_advisory.assert_not_called()
+
+
+def test_releasing_the_conditional_lineup_starts_the_luaw_clock_then():
+    """The ninety seconds belong to the effective line-up, not the minutes
+    spent waiting for the landing traffic the conditional was behind."""
+    import time as time_mod
+
+    from meridianatc.atc.callsigns import parse_callsign
+    from meridianatc.atc.phraseology import Aircraft
+    from meridianatc.atc.session import FlightSession
+    from meridianatc.atc.watch import SurfaceWatch
+
+    aircraft = Aircraft(parse_callsign("EC-MGG"), type_code="BE9L")
+    session = FlightSession(aircraft)
+    session.departure_runway = "27"
+    session.conditional_lineup_behind = "the landing Cessna"
+    session.lined_up_at = time_mod.monotonic() - 300.0
+    navdb = Mock()
+    navdb.runway_strip = lambda ident, runway: (runway or "")[:2]
+    navdb.airport = Mock(return_value=SimpleNamespace(ident="LECU"))
+    brain = Mock()
+    brain.landing_on_top = Mock(return_value=None)
+    brain._runway_blocked = Mock(return_value=False)
+    watch = SurfaceWatch(navdb, brain)
+    before = time_mod.monotonic()
+    assert watch._allowed("LECU", session, "27")
+    assert session.conditional_lineup_behind == ""
+    assert session.lined_up_at >= before

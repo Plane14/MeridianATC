@@ -138,7 +138,7 @@ class DepartureWatch:
                 intersection=bool(session.pattern_work
                                   or session.departure_intersection)):
             self._busy_at = now
-            if session.lined_up and not session.cleared_takeoff:
+            if session.lined_up and not session.cleared_takeoff                     and not getattr(session, "conditional_lineup_behind", ""):
                 # JO 7110.65 3-9-4 note: an aircraft should not be in LUAW
                 # status for more than 90 seconds without additional
                 # instructions. What it gets is why it is still sitting

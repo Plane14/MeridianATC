@@ -389,6 +389,11 @@ class SurfaceWatch:
                     and not self.brain._runway_blocked(airport, session.departure_runway)):
                 session.allow_runway(session.departure_runway)
                 session.conditional_lineup_behind = ""
+                # The conditional line-up becomes the line-up only once the
+                # traffic it was behind no longer holds the strip. The LUAW
+                # clock starts here, not minutes earlier at the conditional
+                # instruction while the crew was still correctly outside.
+                session.lined_up_at = time.monotonic()
                 return True
         return False
 
