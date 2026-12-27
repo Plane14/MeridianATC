@@ -132,18 +132,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "mixture_pct",
-              "op": "max",
-              "value": 5
-            },
-            {
-              "var": "eng2_mixture_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
+          "check": {
+            "var": "mixture_pct",
+            "op": "max",
+            "value": 5
+          }
         },
         {
           "challenge": "Fuel Selectors",
@@ -152,18 +145,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "fuel_selector",
-              "op": "eq",
-              "value": 0
-            },
-            {
-              "var": "eng2_fuel_selector",
-              "op": "eq",
-              "value": 0
-            }
-          ]
+          "check": {
+            "var": "fuel_selector",
+            "op": "eq",
+            "value": 0
+          }
         },
         {
           "challenge": "Ignition / Magnetos",
@@ -172,18 +158,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "magneto_pos",
-              "op": "eq",
-              "value": 0
-            },
-            {
-              "var": "eng2_magneto_pos",
-              "op": "eq",
-              "value": 0
-            }
-          ]
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          }
         },
         {
           "challenge": "Radios / Avionics",

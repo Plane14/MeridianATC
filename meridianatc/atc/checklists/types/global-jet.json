@@ -74,18 +74,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Beacon and Exterior Lights",
@@ -108,9 +101,9 @@
             "check"
           ],
           "check": {
-            "var": "apu_on",
-            "op": "eq",
-            "value": false
+            "var": "apu_pct",
+            "op": "max",
+            "value": 5
           }
         },
         {

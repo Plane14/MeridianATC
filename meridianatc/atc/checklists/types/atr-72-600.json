@@ -196,18 +196,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "condition_pct",
-              "op": "max",
-              "value": 10
-            },
-            {
-              "var": "eng2_condition_pct",
-              "op": "max",
-              "value": 10
-            }
-          ]
+          "check": {
+            "var": "condition_pct",
+            "op": "max",
+            "value": 10
+          }
         },
         {
           "challenge": "Engines",
@@ -216,18 +209,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Fuel Pumps",
@@ -236,21 +222,14 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "fuel_pump_on",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_fuel_pump_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
         },
         {
-          "challenge": "Beacon and Seat Belt Sign",
+          "challenge": "Beacon",
           "response": "off",
           "accept": [
             "off",
@@ -258,6 +237,19 @@
           ],
           "check": {
             "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Seat Belt Sign",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "seatbelt_sign",
             "op": "eq",
             "value": false
           }

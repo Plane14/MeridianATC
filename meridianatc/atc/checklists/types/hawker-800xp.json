@@ -115,18 +115,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Fuel Pumps",
@@ -135,18 +128,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "fuel_pump_on",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_fuel_pump_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Beacon",
@@ -182,9 +168,9 @@
             "check"
           ],
           "check": {
-            "var": "apu_on",
-            "op": "eq",
-            "value": false
+            "var": "apu_pct",
+            "op": "max",
+            "value": 5
           }
         },
         {

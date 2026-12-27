@@ -103,12 +103,7 @@
           "accept": [
             "off",
             "check"
-          ],
-          "check": {
-            "var": "engine_anti_ice_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "Thrust Levers",
@@ -118,18 +113,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Cabin Signs and Oxygen Supply",
