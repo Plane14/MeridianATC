@@ -103,8 +103,14 @@ class RotorcraftAdapter(AircraftAdapter):
         ratio = max(0.0, min(1.0, val))
         if self._write("THRUST VECTOR RATIO", ratio):
             return True
-        if self._send(b"THRUST_VECTOR_SET", int(round(ratio * 100.0))):
-            return True
+        send_ex = getattr(self._sim, "_send_ex", None)
+        if callable(send_ex):
+            try:
+                if send_ex(b"AXIS_THRUST_VECTOR_HORIZONTAL_SET",
+                           (0, int(round(ratio * 16383.0)))):
+                    return True
+            except Exception:
+                pass
         return self._send(b"NACELLE_TILT_SET", int(round(ratio * 100.0)))
 
 

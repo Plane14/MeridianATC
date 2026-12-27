@@ -189,36 +189,37 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
             ok = true; via = "betterpushback";
         }
     } else if (op.op == "pushback_start") {
-        XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
-        const bool bpPresent = bpConnected != nullptr;
-        const bool bpReady = bpPresent && XPLMGetDatai(bpConnected) != 0;
-        if (bpReady && TryCommand("BetterPushback/connect_first")) {
+        XPLMDataRef bpStarted = XPLMFindDataRef("bp/started");
+        const bool bpActive = bpStarted != nullptr && XPLMGetDatai(bpStarted) != 0;
+        if (bpActive) {
+            // A user-planned BetterPushback operation is already underway.
+            // connect_first is not a substitute for that plan: with no route
+            // it merely connects the tug and then completes without pushing.
             ok = true; via = "betterpushback";
-        } else if (TryCommand(nativePushbackCmd())) {
-            ok = true; via = "xplane";
-        } else if (bpPresent && TryCommand("BetterPushback/connect_first")) {
-            ok = true; via = "betterpushback";
-        }
-        // Never hijack BetterPushback with the plugin fallback override.
-        if (via != "betterpushback") {
+        } else if (op.heading >= 0.0) {
+            // The autonomous controller briefs an exact final nose heading.
+            // Neither X-Plane's three coarse commands nor BetterPushback's
+            // public commands can execute that route, so the deterministic
+            // plugin controller owns the push in that case.
             PushbackStart(op.direction == "nose_left",
-                          op.direction == "nose_right", op.heading);
-            if (!ok) {
-                ok = true;
-                via = "plugin";
-            }
+                          op.direction == "nose_right", op.heading, false);
+            ok = true; via = "plugin";
+        } else if (TryCommand(nativePushbackCmd())) {
+            PushbackStart(op.direction == "nose_left",
+                          op.direction == "nose_right", op.heading, true);
+            ok = true; via = "xplane";
+        } else {
+            PushbackStart(op.direction == "nose_left",
+                          op.direction == "nose_right", op.heading, false);
+            ok = true; via = "plugin";
         }
     } else if (op.op == "pushback_stop") {
-        XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
-        const bool bpReady = bpConnected && XPLMGetDatai(bpConnected) != 0;
-        if (bpReady && (TryCommand("BetterPushback/disconnect")
-                        || TryCommand("BetterPushback/stop_planner"))) {
+        XPLMDataRef bpStarted = XPLMFindDataRef("bp/started");
+        const bool bpActive = bpStarted && XPLMGetDatai(bpStarted) != 0;
+        if (bpActive && TryCommand("BetterPushback/stop")) {
             ok = true; via = "betterpushback";
         } else if (TryCommand("sim/ground_ops/pushback_stop")) {
             ok = true; via = "xplane";
-        } else if (TryCommand("BetterPushback/disconnect")
-                   || TryCommand("BetterPushback/stop_planner")) {
-            ok = true; via = "betterpushback";
         }
         const bool pluginWasActive = PushbackActive();
         PushbackStop();
@@ -242,6 +243,7 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         {"via", via}
     };
     if (!op.direction.empty()) reply["direction"] = op.direction;
+    if (op.id) reply["id"] = op.id;
     udp.Send(reply.dump(), to);
 }
 

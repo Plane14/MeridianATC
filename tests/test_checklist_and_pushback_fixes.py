@@ -373,8 +373,8 @@ def test_be58_b58_aliases_select_the_xplane_baron(title, code, simulator):
     book = checklist_files.load("piston_twin", code, title=title, simulator=simulator)
     assert book.type_code == "BE58"
     assert any("xplane-baron-58.json" in f for f in book.files)
-    after = book.checklists["after_start"]
-    left = [it for it in after.items
+    starting = book.checklists["before_start"]
+    left = [it for it in starting.items
             if _words_en(it.challenge).startswith("Left magneto")]
     assert left
     for item in left[:2]:
@@ -407,16 +407,17 @@ def test_variant_boundaries_and_type_codes_match_without_crossing():
 def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
     cirrus = checklist_files.load("piston_single", "SR22",
                                   title="Cirrus SR22", simulator="xplane")
-    after = cirrus.checklists["after_start"].items
-    fuel = next(it for it in after if _words_en(it.challenge) == "Fuel selector")
+    starting = cirrus.checklists["before_start"].items
+    fuel = next(it for it in starting if _words_en(it.challenge) == "Fuel selector")
     assert fuel.checks[0].value == [2, 3]
+    after = cirrus.checklists["after_start"].items
     alternator = next(it for it in after
                       if "Alternator" in _words_en(it.challenge))
     assert [c.var for c in alternator.checks] == ["alternator_on"]
 
     rv10 = checklist_files.load("piston_single", "RV10",
                                 title="Van's RV-10", simulator="xplane")
-    fuel = next(it for it in rv10.checklists["after_start"].items
+    fuel = next(it for it in rv10.checklists["before_start"].items
                 if _words_en(it.challenge) == "Fuel selector")
     assert fuel.checks[0].value == [2, 3]
 
@@ -436,7 +437,7 @@ def test_xplane_engine_and_fuel_selector_checks_use_correct_engines():
 
     kingair = checklist_files.load("turboprop_twin", "BE9L",
                                    title="King Air C90B", simulator="xplane")
-    right_cond = next(it for it in kingair.checklists["after_start"].items
+    right_cond = next(it for it in kingair.checklists["before_start"].items
                       if _words_en(it.challenge).startswith(
                           "At twelve percent turbine RPM, right"))
     assert [c.var for c in right_cond.checks] == ["eng2_condition_pct"]
@@ -650,3 +651,52 @@ def test_msfs_pack_statuses_are_requested_and_apu_uses_key_events():
     src._send.reset_mock()
     assert src._set_via_key_event("TURB ENG IGNITION SWITCH:2", 1.0) is True
     src._send.assert_called_with(b"TURBINE_IGNITION_SWITCH_SET2", 1)
+
+
+def test_msfs_thrust_vector_is_read_and_written_as_tilt_axis():
+    names = [entry[0] for entry in SimConnectSource.REQUESTS]
+    assert "ENG_TILT_PITCH_PERCENT_EX1:1" in names
+    assert "ENG_TILT_PITCH_PERCENT_EX1:index" in SimConnectSource.OUR_VARIABLES
+
+    calls = []
+    event = SimpleNamespace(value=42)
+
+    def transmit(*args):
+        calls.append(args)
+        return 0
+
+    src = SimConnectSource.__new__(SimConnectSource)
+    src._state = AircraftState(source="simconnect")
+    src._state_lock = None
+    src._dead_events = set()
+    src._events = {}
+    src._event = Mock(return_value=event)
+    src._sim = SimpleNamespace(
+        hSimConnect=7,
+        dll=SimpleNamespace(TransmitClientEvent_EX1=transmit))
+    assert src._set_via_key_event("THRUST VECTOR RATIO", 0.9) is True
+    assert calls == [(7, 0, 42, 1, 0x10, 0, int(round(0.9 * 16383.0)), 0, 0, 0)]
+
+
+def test_msfs_pack_commands_use_indexed_modular_pneumatics_event():
+    calls = []
+    event = SimpleNamespace(value=43)
+
+    def transmit(*args):
+        calls.append(args)
+        return 0
+
+    src = SimConnectSource.__new__(SimConnectSource)
+    src._state_lock = None
+    src._dead_events = set()
+    src._events = {}
+    src._event = Mock(return_value=event)
+    src._sim = SimpleNamespace(
+        hSimConnect=7,
+        dll=SimpleNamespace(TransmitClientEvent_EX1=transmit))
+    assert src._send(b"PACK_LEFT_SET", 1) is True
+    assert src._send(b"PACK_RIGHT_SET", 0) is True
+    assert calls == [
+        (7, 0, 43, 1, 0x10, 1, 1, 0, 0, 0),
+        (7, 0, 43, 1, 0x10, 2, 0, 0, 0, 0),
+    ]

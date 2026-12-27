@@ -1089,6 +1089,25 @@
      }
     },
     {
+     "challenge": {
+      "en": "Generators",
+      "fr": "Générateurs"
+     },
+     "response": {
+      "en": "off",
+      "fr": "arrêt"
+     },
+     "accept": [
+      "off",
+      "check"
+     ],
+     "check": {
+      "var": "generator_on",
+      "op": "eq",
+      "value": false
+     }
+    },
+    {
      "challenge": "Battery",
      "response": "off",
      "accept": [

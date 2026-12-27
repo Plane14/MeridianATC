@@ -774,6 +774,10 @@ class SimConnectSource:
         # 100" are the kinds _convert's pct rule already knows.
         # UNVERIFIED on a running 2024.
         ("ENG_TORQUE_PERCENT:1", "eng_torque_pct", "pct_wide", "slow"),
+        # Powered-lift nacelle/tilt position as the 0..1 travel X-Plane
+        # publishes under thrust_vector_ratio. EX1 is 0 at the minimum
+        # tilt and 1 at the maximum, not signed around vertical.
+        ("ENG_TILT_PITCH_PERCENT_EX1:1", "thrust_vector_ratio", "raw", "slow"),
         # The same torque as an absolute, ft-lbs of shaft against the
         # type's published ceiling for the models whose red line is the
         # gauge's paint rather than a number the sim can read back.
@@ -1603,6 +1607,9 @@ class SimConnectSource:
         "PNEUMATICS_PACK_STATUS:index": [
             "Whether one pneumatic pack is enabled",
             b"PNEUMATICS PACK STATUS:index", b"Bool", "N"],
+        "ENG_TILT_PITCH_PERCENT_EX1:index": [
+            "One engine's tilt travel, 0 minimum to 1 maximum",
+            b"ENG TILT PITCH PERCENT EX1:index", b"Percent Over 100", "N"],
         "WINDSHIELD_DEICE_SWITCH": [
             "Whether windshield heat is on",
             b"WINDSHIELD DEICE SWITCH", b"Bool", "N"],
@@ -2433,6 +2440,13 @@ class SimConnectSource:
     ))
 
     def _send(self, name: bytes, value: int) -> bool:
+        # The legacy left/right names are Meridian's cross-sim abstraction.
+        # MSFS 2024's documented modular-pneumatics event takes the pack
+        # index as parameter zero and the desired state as parameter one.
+        if name in (b"PACK_LEFT_SET", b"PACK_RIGHT_SET"):
+            pack_index = 1 if name == b"PACK_LEFT_SET" else 2
+            return self._send_ex(
+                b"PNEUMATICS_PACK_SET", (pack_index, int(bool(value))))
         state_lock = getattr(self, "_state_lock", None)
         with state_lock if state_lock is not None else contextlib.nullcontext():
             if name in self._dead_events:
@@ -2472,6 +2486,40 @@ class SimConnectSource:
             except Exception:
                 pass
         return sent
+
+    def _send_ex(self, name: bytes, values: tuple[int, ...]) -> bool:
+        """Send a key event whose signature takes more than one DWORD.
+
+        MSFS 2024 exposes the multi-parameter form through
+        TransmitClientEvent_EX1; the Python wrapper's send_event helper
+        can only carry the first parameter. Axis thrust-vector control is
+        one such event: parameter zero is the engine index and parameter
+        one the 0-16383 axis value.
+        """
+        state_lock = getattr(self, "_state_lock", None)
+        with state_lock if state_lock is not None else contextlib.nullcontext():
+            if name in self._dead_events:
+                return False
+        event = self._event(name)
+        sim = self._sim
+        dll = getattr(sim, "dll", None) if sim is not None else None
+        transmit = getattr(dll, "TransmitClientEvent_EX1", None) if dll is not None else None
+        if event is None or sim is None or transmit is None:
+            return False
+        padded = tuple(int(v) & 0xFFFFFFFF for v in values[:5])
+        padded += (0,) * (5 - len(padded))
+        try:
+            result = transmit(
+                sim.hSimConnect, 0, event.value,
+                1, 0x10, *padded)
+        except Exception as exc:
+            log.debug("event %s failed: %s", name, exc)
+            return False
+        if result != 0:
+            with state_lock if state_lock is not None else contextlib.nullcontext():
+                self._dead_events.add(name)
+            return False
+        return True
 
     # Which event sets which radio, in both the Hz and the BCD form.
     _COM_EVENTS: dict[tuple[int, bool], tuple[bytes, bytes]] = {
@@ -2916,6 +2964,11 @@ class SimConnectSource:
         """
         want = bool(value)
         state = self._state
+        if target == "THRUST VECTOR RATIO":
+            ratio = max(0.0, min(1.0, float(value)))
+            return self._send_ex(
+                b"AXIS_THRUST_VECTOR_HORIZONTAL_SET",
+                (0, int(round(ratio * 16383.0))))
         if target == "EXTERNAL POWER ON:1":
             return self.gpu(want)
         if target == "CABIN SEATBELTS ALERT SWITCH":

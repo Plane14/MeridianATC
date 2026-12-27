@@ -315,8 +315,11 @@ void ProtocolV2AndChunking() {
     Check(goDir.groundOp.op == "pushback_start" && goDir.groundOp.direction == "nose_left", "v2 ground_op direction");
     auto goHdg = Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","direction":"nose_right","heading":255.0})");
     Check(std::abs(goHdg.groundOp.heading - 255.0) < .001, "v2 ground_op pushback heading");
+    auto goId = Parse(R"({"v":2,"t":"ground_op","op":"pushback_stop","id":42})");
+    Check(goId.groundOp.id == 42, "v2 ground_op request id");
     Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","heading":361.0})"); });
     Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","direction":"sideways"})"); });
+    Reject([] { Parse(R"({"v":2,"t":"ground_op","op":"pushback_start","id":1.5})"); });
     auto split1 = SplitDrefIndex("sim/flightmodel/engine/ENGN_thro_use[2]", 0);
     Check(split1.first == "sim/flightmodel/engine/ENGN_thro_use" && split1.second == 2, "split [2]");
     auto split2 = SplitDrefIndex("sim/cockpit2/switches/beacon_on", 0);

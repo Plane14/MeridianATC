@@ -9,7 +9,8 @@ namespace Meridian {
 // displacement from its own telemetry and sends pushback_stop at the end
 // of the brief; the timeout is only the safety for a backend that dies
 // mid-push.
-void PushbackStart(bool noseLeft, bool noseRight, double targetHeading = -1.0);
+void PushbackStart(bool noseLeft, bool noseRight, double targetHeading = -1.0,
+                   bool nativeGrace = true);
 void PushbackStop();
 void PushbackTick(double now, double dt);
 bool PushbackActive();

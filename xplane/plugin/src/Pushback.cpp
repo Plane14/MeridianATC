@@ -101,7 +101,8 @@ float WrapHeading(double deg) {
 
 } // namespace
 
-void PushbackStart(bool noseLeft, bool noseRight, double targetHeading) {
+void PushbackStart(bool noseLeft, bool noseRight, double targetHeading,
+                   bool nativeGrace) {
     ResolveRefs();
     // Always release any prior override before resetting state.
     ReleaseOverride();
@@ -111,7 +112,10 @@ void PushbackStart(bool noseLeft, bool noseRight, double targetHeading) {
     push.noseRight = noseRight;
     push.targetHeading = targetHeading >= 0.0 && targetHeading <= 360.0
         ? std::fmod(targetHeading, 360.0) : -1.0;
-    Log("pushback: start requested, native tug given its grace");
+    if (!nativeGrace) push.since = -NativeGraceS;
+    Log(nativeGrace
+        ? "pushback: start requested, native tug given its grace"
+        : "pushback: plugin push requested directly");
 }
 
 void PushbackStop() {

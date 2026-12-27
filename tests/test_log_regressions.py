@@ -1242,7 +1242,8 @@ def test_every_after_flight_checklist_check_has_a_control_path():
                                re.MULTILINE))
     for n in range(2, 17):
         for suffix in ("fuel_pump_on", "generator_on", "alternator_on",
-                       "ignition_on", "magneto_pos", "bleed_air_on"):
+                       "ignition_on", "magneto_pos", "bleed_air_on",
+                       "condition_pct"):
             supported.add(f"eng{n}_{suffix}")
     checked = set()
     files = (glob.glob("meridianatc/atc/checklists/*.json")
@@ -1254,9 +1255,11 @@ def test_every_after_flight_checklist_check_has_a_control_path():
             if not isinstance(card, dict):
                 continue
             for item in card.get("items", []):
-                check = item.get("check") or {}
-                if check.get("var"):
-                    checked.add(check["var"])
+                raw_check = item.get("check") or {}
+                checks = raw_check if isinstance(raw_check, list) else [raw_check]
+                for check in checks:
+                    if isinstance(check, dict) and check.get("var"):
+                        checked.add(check["var"])
     assert checked
     assert checked - supported == set()
 
@@ -1274,6 +1277,9 @@ def test_rotorcraft_shutdown_items_have_real_controls():
     flight.director.send.assert_called_with(b"ROTOR_CLUTCH_SWITCH_SET", 0)
     assert flight._switch_for(state, "rotor_brake_active", True)
     flight.director.send.assert_called_with(b"ROTOR_BRAKE_ON", 0)
+    # Generator/alternator cutoff is interlocked until the rotor has
+    # actually stopped; the brake assertion above uses low-but-moving Nr.
+    state.rotor_rpm_pct = 0.0
     flight.director.write.return_value = True
     assert flight._switch_for(state, "eng2_fuel_pump_on", False)
     flight.director.write.assert_called_with(
@@ -8452,7 +8458,7 @@ def test_pushback_direction_is_nose_referenced_in_both_simulators():
     commands = []
     xp._command = lambda command: commands.append(command) or True
     assert xp.pushback(direction="nose_left")
-    assert not xp.pushback(direction="nose_right")
+    assert xp.pushback(direction="nose_right")
     xp._pushback_asked_at = -1e9
     assert xp.pushback(direction="nose_right")
     xp._pushback_asked_at = -1e9

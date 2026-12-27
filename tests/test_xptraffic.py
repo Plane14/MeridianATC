@@ -592,6 +592,27 @@ def test_send_dref_parses_trailing_array_index_and_ground_op_direction(monkeypat
     assert sent[-1]["heading"] == 255.0
 
 
+def test_ground_op_confirmation_retries_until_the_plugin_acknowledges(monkeypatch):
+    link = XPlaneTraffic(enabled=True)
+    sent = []
+    monkeypatch.setattr(type(link), "supports_v2", property(lambda _s: True))
+
+    def fake_send(msg, **_kwargs):
+        sent.append(dict(msg))
+        if len(sent) == 2:
+            link._ground_op_replies[msg["id"]] = {
+                "ok": True, "via": "plugin", "id": msg["id"]}
+        return True
+
+    link._send = fake_send
+    assert link.send_ground_op(
+        "pushback_start", direction="nose_right", heading=255.0,
+        confirm=True) is True
+    assert len(sent) == 2
+    assert sent[0]["id"] == sent[1]["id"]
+    assert sent[0]["heading"] == 255.0
+
+
 def test_xp_named_id_selects_the_exact_name_not_a_prefix_match():
     link = XPlaneTraffic(enabled=False)
     asked = {}

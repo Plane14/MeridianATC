@@ -1431,6 +1431,25 @@
     },
     {
      "challenge": {
+      "en": "Throttles",
+      "fr": "Manettes des gaz"
+     },
+     "response": {
+      "en": "idle",
+      "fr": "ralenti"
+     },
+     "accept": [
+      "check",
+      "set"
+     ],
+     "check": {
+      "var": "throttle_pct",
+      "op": "max",
+      "value": 10
+     }
+    },
+    {
+     "challenge": {
       "en": "Electrical equipment",
       "fr": "Équipements électriques"
      },
@@ -1496,6 +1515,25 @@
       "var": "magneto_pos",
       "op": "eq",
       "value": 0
+     }
+    },
+    {
+     "challenge": {
+      "en": "Alternators",
+      "fr": "Alternateurs"
+     },
+     "response": {
+      "en": "off",
+      "fr": "arrêt"
+     },
+     "accept": [
+      "off",
+      "check"
+     ],
+     "check": {
+      "var": "alternator_on",
+      "op": "eq",
+      "value": false
      }
     },
     {

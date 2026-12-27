@@ -148,6 +148,7 @@ struct GroundOp {
     std::string op;        // pushback_plan, pushback_start, pushback_stop, jetway_toggle
     std::string direction; // "", straight, nose_left, nose_right
     double heading = -1.0; // optional aircraft heading the push is briefed to finish on
+    uint64_t id = 0;       // request/reply correlation; zero is a legacy unconfirmed op
 };
 
 inline std::pair<std::string, int> SplitDrefIndex(const std::string& raw, int explicitIndex = 0) {
@@ -394,6 +395,10 @@ inline Packet Parse(const std::string& wire, bool reassembled = false) {
         }
         if (j.contains("heading")) {
             p.groundOp.heading = Number(j, "heading", 0.0, 360.0);
+        }
+        if (j.contains("id")) {
+            if (!j.at("id").is_number_unsigned()) throw std::invalid_argument("ground op id");
+            p.groundOp.id = j.at("id").get<uint64_t>();
         }
         return p;
     }

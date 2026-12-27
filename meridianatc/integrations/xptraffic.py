@@ -217,6 +217,8 @@ class XPlaneTraffic:
         self._weather_replies = {}
         self._fms_loaded = None
         self._ground_op_reply = None
+        self._ground_op_replies = {}
+        self._ground_op_seq = 0
         self._overlay_actions = deque(maxlen=32)
 
     @property
@@ -343,7 +345,13 @@ class XPlaneTraffic:
                 self._fms_loaded = dict(status)
                 return
             if kind == "ground_op":
-                self._ground_op_reply = dict(status)
+                reply = dict(status)
+                self._ground_op_reply = reply
+                qid = reply.get("id")
+                if type(qid) is int and qid > 0:
+                    self._ground_op_replies[qid] = reply
+                    while len(self._ground_op_replies) > 64:
+                        self._ground_op_replies.pop(next(iter(self._ground_op_replies)))
                 return
             if kind == "overlay_action" and isinstance(status.get("action"), str):
                 self._overlay_actions.append(status["action"])
@@ -838,6 +846,8 @@ class XPlaneTraffic:
             self._weather_replies.clear()
             self._fms_loaded = None
             self._ground_op_reply = None
+            self._ground_op_replies.clear()
+            self._ground_op_seq = 0
             self._overlay_actions.clear()
             self._nativepos.clear()
             self.sysroot = ""
@@ -938,13 +948,22 @@ class XPlaneTraffic:
             pair = self._weather_replies.get(int(query_id))
             return dict(pair[1]) if pair else None
 
-    def send_ground_op(self, op: str, direction: str = "", heading=None) -> bool:
-        """Invoke BetterPushback / openSAM / X-Plane jetway ground op in v0.3.0+."""
+    def send_ground_op(self, op: str, direction: str = "", heading=None,
+                       confirm: bool = False, retries: int = 2) -> bool:
+        """Invoke BetterPushback / openSAM / X-Plane jetway ground op in v0.3.0+.
+
+        UDP send success is not actuation. With ``confirm`` the packet carries
+        a request id and is retried until the plugin echoes that id with its
+        command outcome; without the echo the caller must treat the ground op
+        as not started rather than merely unconfirmed.
+        """
         with self._lock:
             if not self.supports_v2 or op not in (
                     "pushback_plan", "pushback_start", "pushback_stop", "jetway_toggle"):
                 return False
-            msg: dict = {"v": 2, "t": "ground_op", "op": op}
+            self._ground_op_seq += 1
+            qid = self._ground_op_seq
+            msg: dict = {"v": 2, "t": "ground_op", "op": op, "id": qid}
             clean_dir = str(direction or "").strip().lower()
             if clean_dir in ("straight", "nose_left", "nose_right"):
                 msg["direction"] = clean_dir
@@ -955,7 +974,20 @@ class XPlaneTraffic:
                     hdg = None
                 if hdg is not None:
                     msg["heading"] = hdg
-            return self._send(msg)
+            if not confirm:
+                return self._send(msg)
+            attempts = max(1, int(retries) + 1)
+            for _attempt in range(attempts):
+                if not self._send(msg):
+                    return False
+                deadline = time.monotonic() + max(0.08, self.timeout_s)
+                while time.monotonic() < deadline:
+                    reply = self._ground_op_replies.get(qid)
+                    if reply is not None:
+                        return bool(reply.get("ok"))
+                    self.on_frame()
+                    time.sleep(0.005)
+            return False
 
     def send_overlay(self, *, show: bool | None = None, title: str = "", freq: str = "",
                      station: str = "", status: str = "", lines=(), actions=()) -> bool:

@@ -93,8 +93,8 @@ def test_xplane_source_prefers_v2_plugin_bridge_and_falls_back():
         def send_command(self, cmd):
             self.calls.append(("cmd", cmd))
             return True
-        def send_ground_op(self, op):
-            self.calls.append(("ground", op))
+        def send_ground_op(self, op, direction="", heading=None, confirm=False):
+            self.calls.append(("ground", op, direction, heading, confirm))
             return True
         def send_fms_load(self, text, device=0):
             self.calls.append(("fms", device, len(text) > 0))
@@ -107,4 +107,4 @@ def test_xplane_source_prefers_v2_plugin_bridge_and_falls_back():
     assert src.pushback()
     assert ("dref", "sim/test", 1.0) in bridge.calls
     assert ("cmd", "sim/cmd") in bridge.calls
-    assert ("ground", "pushback_start") in bridge.calls
+    assert ("ground", "pushback_start", "", None, True) in bridge.calls

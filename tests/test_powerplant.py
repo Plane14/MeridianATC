@@ -1086,8 +1086,8 @@ def test_shutdown_idles_the_throttle_for_the_cooldown():
 
 
 def test_r22_governor_card_matches_the_poh_powered_states():
-    """The R22 POH starts with the governor ON and the shutdown flow
-    leaves it OFF; neither item is the governor's RPM target."""
+    """The R22 POH starts with the governor OFF, turns it ON after
+    start, and leaves it OFF at shutdown; neither item is its RPM target."""
     import json
     from pathlib import Path
     data = json.loads(Path(
@@ -1101,7 +1101,7 @@ def test_r22_governor_card_matches_the_poh_powered_states():
                     item["response"], item["check"]["var"],
                     item["check"]["value"])
     assert states == {
-        "before_start": ("on", "rotor_governor_on", True),
+        "before_start": ("off", "rotor_governor_on", False),
         "after_start": ("on", "rotor_governor_on", True),
         "shutdown": ("off", "rotor_governor_on", False),
     }

@@ -2061,9 +2061,10 @@ class XPlaneSource:
         if bridge is not None and getattr(bridge, "supports_v2", False):
             ok = (
                 bridge.send_ground_op("pushback_start", direction=direction,
-                                      heading=heading)
+                                      heading=heading, confirm=True)
                 if direction and direction != "straight"
-                else bridge.send_ground_op("pushback_start", heading=heading)
+                else bridge.send_ground_op("pushback_start", heading=heading,
+                                           confirm=True)
             )
             if ok:
                 self._pushback_asked_at = now
@@ -2095,7 +2096,7 @@ class XPlaneSource:
         self._pushback_asked_at = -1e9
         bridge = getattr(self, "_plugin_bridge", None)
         if (bridge is not None and getattr(bridge, "supports_v2", False)
-                and bridge.send_ground_op("pushback_stop")):
+                and bridge.send_ground_op("pushback_stop", confirm=True)):
             return True
         return self._command("sim/ground_ops/pushback_stop")
 
