@@ -645,7 +645,7 @@ def register(app: FastAPI, engine: Engine, broadcaster) -> None:
         try:
             selected = _device_value(device)
         except cfg.SettingRefused as exc:
-            return {"ok": False, "error": str(exc), "level": 0.0}
+            return {"ok": False, "error": str(exc), "peak": 0.0}
         return await asyncio.to_thread(meter.read, selected)
 
     @app.get("/api/settings")
@@ -976,7 +976,7 @@ def register_setup(app: FastAPI, config, broadcaster, installer) -> None:
         try:
             selected = _device_value(device)
         except cfg.SettingRefused as exc:
-            return {"ok": False, "error": str(exc), "level": 0.0}
+            return {"ok": False, "error": str(exc), "peak": 0.0}
         return await asyncio.to_thread(meter.read, selected)
 
     @app.post("/api/ptt/learn")

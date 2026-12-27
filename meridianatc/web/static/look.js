@@ -48,8 +48,16 @@ const LOOK = (() => {
       out.accent = look.accent.toLowerCase();
     }
     if (Object.prototype.hasOwnProperty.call(SCENES, look.scene)) out.scene = look.scene;
-    const blur = Number(look.blur);
-    if (Number.isFinite(blur)) out.blur = Math.max(0, Math.min(48, Math.round(blur)));
+    // null, "" and false all coerce to 0 through Number(); any of them would
+    // silently replace the default blur, so only real numbers count.
+    const blur = look.blur;
+    if (blur !== null && blur !== undefined && blur !== ""
+        && typeof blur !== "boolean") {
+      const value = Number(blur);
+      if (Number.isFinite(value)) {
+        out.blur = Math.max(0, Math.min(48, Math.round(value)));
+      }
+    }
     if (typeof look.lights === "boolean") out.lights = look.lights;
     if (typeof look.grid === "boolean") out.grid = look.grid;
     if (typeof look.gradient === "boolean") out.gradient = look.gradient;

@@ -70,8 +70,11 @@ const I18N = (() => {
 
   /* The English the markup already carries, captured once so switching back
    * to English -- or to a language with a key missing -- restores it rather
-   * than leaving the last language's word in place. */
+   * than leaving the last language's word in place. Text is kept per node;
+   * attributes per node *and* attribute, because two elements can carry the
+   * same key with different English defaults. */
   const english = new Map();
+  const englishAttrs = new Map();
   let captured = false;
 
   function capture() {
@@ -82,7 +85,9 @@ const I18N = (() => {
     }
     for (const [attribute, key] of ATTRIBUTES) {
       for (const node of document.querySelectorAll(`[${key}]`)) {
-        english.set(node.getAttribute(key), node.getAttribute(attribute));
+        const attrs = englishAttrs.get(node) || {};
+        attrs[attribute] = node.getAttribute(attribute);
+        englishAttrs.set(node, attrs);
       }
     }
   }
@@ -139,21 +144,42 @@ const I18N = (() => {
 
   function paint() {
     for (const node of document.querySelectorAll("[data-i18n]")) {
+      // Elements the script inserts later were never captured; whatever
+      // they say now is their English, so remember it before translating.
+      if (!english.has(node)) english.set(node, node.textContent.trim());
       const key = node.getAttribute("data-i18n");
-      node.textContent = t(key, english.get(node) ?? node.textContent);
+      node.textContent = t(key, english.get(node));
     }
     for (const [attribute, key] of ATTRIBUTES) {
       for (const node of document.querySelectorAll(`[${key}]`)) {
+        let attrs = englishAttrs.get(node);
+        if (!attrs) englishAttrs.set(node, attrs = {});
+        if (!(attribute in attrs)) {
+          attrs[attribute] = node.getAttribute(attribute);
+        }
         const name = node.getAttribute(key);
-        node.setAttribute(attribute, t(name, english.get(name)));
+        const found = strings[name];
+        // No catalogue entry and no captured English: leave the attribute
+        // alone rather than writing the raw key name into it.
+        const value = (found !== undefined && found !== "") ? found
+          : (attrs[attribute] != null ? attrs[attribute] : null);
+        if (value != null) node.setAttribute(attribute, value);
       }
     }
   }
 
+  /* apply() awaits a fetch; two calls in flight (a fast pick followed by a
+   * slow one) could resolve out of order and leave the slower language on
+   * screen. `latest` makes only the newest request paint. */
+  let latest = "en";
+
   async function apply(code) {
     capture();
     const wanted = codes().includes(code) ? code : "en";
-    strings = await load(wanted);
+    latest = wanted;
+    const table = await load(wanted);
+    if (wanted !== latest) return latest;
+    strings = table;
     current = wanted;
     document.documentElement.lang = wanted;
     document.documentElement.dir = RTL.has(wanted) ? "rtl" : "ltr";

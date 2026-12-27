@@ -24,9 +24,11 @@ from .flight import (
     _live_view,
     _profile_view,
     _traffic_strips,
+    _within_reach,
 )
 
 _STANDBY_CACHE: dict[str, Any] = {"key": None, "name": ""}
+_STATIONS_CACHE: dict[str, Any] = {"key": None, "count": 0}
 
 
 def _checklist_names(engine: Engine) -> list[str]:
@@ -65,6 +67,25 @@ def _standby_station(engine: Engine) -> str:
         log.debug("standby station not found", exc_info=True)
     _STANDBY_CACHE.update(key=key, name=name)
     return name
+
+
+def _stations_in_range(engine: Engine) -> int:
+    """How many published frequencies reach the aeroplane, for the Comms
+    tile. Cached on the same coarse position key as the standby lookup: the
+    count changes when the aeroplane moves somewhere new, not every frame."""
+    state = engine.state
+    if not state.has_position:
+        return 0
+    key = (round(state.latitude, 1), round(state.longitude, 1))
+    if _STATIONS_CACHE["key"] == key:
+        return _STATIONS_CACHE["count"]
+    try:
+        count = len(_within_reach(engine))
+    except Exception:
+        log.debug("station count unavailable for the panel", exc_info=True)
+        return _STATIONS_CACHE["count"]
+    _STATIONS_CACHE.update(key=key, count=count)
+    return count
 
 
 def _progress(engine: Engine, session) -> float | None:
@@ -245,6 +266,9 @@ def snapshot(engine: Engine) -> dict[str, Any]:
         # Every aeroplane out of the window, not only the dozen the strips
         # show: the worked ones, the parked ones, and everybody else's.
         "traffic_count": len(engine.traffic.positions(parked=True)),
+        # The Comms tile's count, live off every snapshot rather than only
+        # when the Airspace screen happens to load.
+        "stations_in_range": _stations_in_range(engine),
         "live": _live_view(engine),
         # The data link: the open uplink and the exchange so far, while the
         # flight is logged on with a data authority; {} means none.

@@ -204,7 +204,7 @@
         <div class="card tight station">
           <div class="card-head">
             <div class="label" data-i18n="comms.active_station">Active station</div>
-            <div class="bars" id="signal" style="margin-left:auto"><i></i><i></i><i></i><i></i></div>
+            <div class="bars" id="signal" style="margin-inline-start:auto"><i></i><i></i><i></i><i></i></div>
           </div>
           <div class="freq-big">
             <div class="mhz" id="active-mhz">---.---</div>
@@ -227,7 +227,7 @@
         <div class="card tight">
           <div class="card-head">
             <div class="label" data-i18n="strip.title">Flight strip</div>
-            <div class="badge" id="phase-badge" style="margin-left:auto">—</div>
+            <div class="badge" id="phase-badge" style="margin-inline-start:auto">—</div>
             <!-- The flight editor: callsign, aircraft and route. -->
             <button class="icon-button small" id="edit-flight" data-i18n-title="flight.edit_title" title="Set callsign, aircraft and route">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
@@ -295,7 +295,7 @@
       </div>
 
       <div class="col-side">
-        <div class="card tight" data-section="weather" data-icon="cloud">
+        <div class="card tight">
           <div class="card-head">
             <div class="label" id="metar-label" data-i18n="wx.title">Weather</div>
             <div class="note" id="metar-time"></div>
@@ -368,7 +368,7 @@
               <div style="font-size:14px;font-weight:800" id="atis-title">ATIS</div>
               <div class="note" style="margin:0" id="atis-sub" data-i18n="atis.nothing">nothing broadcast here</div>
             </div>
-            <button class="tune" id="play-atis" style="margin-left:auto" data-i18n="atis.play">Play</button>
+            <button class="tune" id="play-atis" style="margin-inline-start:auto" data-i18n="atis.play">Play</button>
           </div>
           <div class="atis-text" id="atis-text" data-i18n="atis.hint">Tune a field with an ATIS and its wording appears here.</div>
           <div class="chips" id="atis-chips"></div>
@@ -518,7 +518,7 @@
             <div class="saved" id="saved-simbrief"></div>
           </div>
 
-          <div class="card">
+          <div class="card" data-section="weather" data-icon="cloud">
             <div class="card-head"><h2 data-i18n="wx.title">Weather</h2></div>
             <div class="setting">
               <div class="text">
@@ -841,6 +841,7 @@
           <div class="label" data-i18n="set.understanding">Understanding</div>
           <div style="font-size:12.5px;color:var(--ink-3)" id="understanding">—</div>
           <div style="font-size:12.5px;color:var(--muted)" id="stats"></div>
+          <div class="saved" id="saved-sim"></div>
         </div>
 
         <!-- What had to be downloaded, and whether it all works. Both of
@@ -1157,26 +1158,26 @@
       <div class="card col-main">
         <div class="card-head">
           <h2 data-i18n="checklists.title">Checklists</h2>
-          <div class="note" id="cl-book-info">Loading aircraft book…</div>
+          <div class="note" id="cl-book-info" data-i18n="checklists.loading">Loading aircraft book…</div>
         </div>
         <div class="cl-actions" style="margin-bottom:12px">
-          <button class="phrase primary" id="cl-run-btn" type="button">Run selected</button>
-          <button class="phrase primary" id="cl-confirm-btn" type="button">Confirm item</button>
-          <button class="phrase" id="cl-skip-btn" type="button">Skip</button>
-          <button class="phrase" id="cl-stop-btn" type="button">Stop</button>
-          <button class="phrase" id="cl-reset-btn" type="button">Reset</button>
-          <button class="phrase" id="cl-refresh-btn" type="button">Refresh</button>
+          <button class="phrase primary" id="cl-run-btn" type="button" data-i18n="checklists.run">Run selected</button>
+          <button class="phrase primary" id="cl-confirm-btn" type="button" data-i18n="checklists.confirm">Confirm item</button>
+          <button class="phrase" id="cl-skip-btn" type="button" data-i18n="checklists.skip">Skip</button>
+          <button class="phrase" id="cl-stop-btn" type="button" data-i18n="checklists.stop">Stop</button>
+          <button class="phrase" id="cl-reset-btn" type="button" data-i18n="checklists.reset">Reset</button>
+          <button class="phrase" id="cl-refresh-btn" type="button" data-i18n="checklists.refresh">Refresh</button>
         </div>
         <div class="banner" id="cl-active-banner" hidden>
           <div id="cl-active-text"></div>
         </div>
         <div class="cl-grid">
           <div>
-            <div class="label" style="margin-bottom:8px">Cards</div>
+            <div class="label" style="margin-bottom:8px" data-i18n="checklists.cards">Cards</div>
             <div class="cl-list" id="cl-cards"></div>
           </div>
           <div>
-            <div class="label" id="cl-items-title" style="margin-bottom:8px">Items</div>
+            <div class="label" id="cl-items-title" style="margin-bottom:8px" data-i18n="checklists.items">Items</div>
             <div class="cl-items" id="cl-items"></div>
           </div>
         </div>
@@ -1186,7 +1187,7 @@
   </div>
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="toast" id="toast" role="status" aria-live="polite" popover="manual"></div>
 
 <!-- ------------------------------------------------------ landing report -->
 <!--
@@ -1262,7 +1263,7 @@
                 placeholder="DCT, or ROUSY DCT GTQ UN852 XIBIL"></textarea>
       <span class="why" data-i18n="flight.plan_why">Optional. Leave blank for direct; fixes and airways are resolved when you save.</span></label>
     <label class="field-block"><span class="label" data-i18n="set.cruise">Cruise altitude</span>
-      <input name="cruise_altitude_ft" type="number" step="100" placeholder="35000"></label>
+      <input name="cruise_altitude_ft" type="number" step="100" min="0" max="60000" placeholder="35000"></label>
     <menu style="display:flex;gap:8px;justify-content:flex-end;margin:4px 0 0;padding:0">
       <button value="cancel" class="phrase" data-i18n="flight.cancel">Cancel</button>
       <button value="save" class="phrase primary" data-i18n="flight.save">Save</button>
@@ -1609,7 +1610,7 @@
       <h2 data-i18n="doctor.title">Diagnostics</h2>
     </div>
     <p data-i18n="doctor.why">
-      The same check <code>meridianatc doctor</code> runs in a terminal: every
+      The same check meridianatc doctor runs in a terminal: every
       part of the program, whether it is there, and what it found.
     </p>
     <div class="checks" id="doctor-checks"></div>

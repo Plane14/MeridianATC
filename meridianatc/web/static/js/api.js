@@ -19,10 +19,12 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body || {}),
       });
-      if (!response.ok) return null;
+      // Null used to swallow the status and the network error alike, leaving
+      // callers unable to say why a write did not land.
+      if (!response.ok) return { ok: false, error: `HTTP ${response.status}` };
       return await response.json();
-    } catch (_error) {
-      return null;
+    } catch (error) {
+      return { ok: false, error: String(error) };
     }
   }
 

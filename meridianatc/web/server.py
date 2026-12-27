@@ -133,7 +133,12 @@ class Broadcaster:
                 await socket.send_json(
                     initial() if callable(initial) else initial)
                 for payload in backlog:
-                    await socket.send_json(payload)
+                    # Marked, not mutated: the same dict is still live history
+                    # for the clients already connected. The flag tells the
+                    # page this is a replay -- rebuild the transcript, but do
+                    # not run the side effects (dialogs, cleared boxes) a
+                    # live event earns.
+                    await socket.send_json({**payload, "replay": True})
             except Exception:
                 self.forget(socket)
                 raise

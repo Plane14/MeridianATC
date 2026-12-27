@@ -153,9 +153,26 @@ function toast(message) {
   const node = $("toast");
   if (!node || !message) return;
   node.textContent = message;
+  // The toast is a manual popover so it lands in the browser's top layer:
+  // feedback fired from inside a dialog (#doctor, #onboard, #update) would
+  // otherwise be painted under it, unseen.
+  if (node.showPopover && !node.matches(":popover-open")) {
+    try { node.showPopover(); } catch (error) { /* no top layer to join */ }
+  }
   node.classList.add("is-shown");
   clearTimeout(app.timers.toast);
-  app.timers.toast = setTimeout(() => node.classList.remove("is-shown"), 4200);
+  // A toast arriving while the last one is still fading must not be hidden
+  // by that fade's pending hidePopover.
+  clearTimeout(app.timers.toastHide);
+  app.timers.toast = setTimeout(() => {
+    node.classList.remove("is-shown");
+    // Let the fade finish before the popover leaves the top layer.
+    app.timers.toastHide = setTimeout(() => {
+      if (node.hidePopover && node.matches(":popover-open")) {
+        try { node.hidePopover(); } catch (error) { /* already gone */ }
+      }
+    }, 240);
+  }, 4200);
 }
 
 /** Why the runway button did nothing, by the reason the engine gives. */
@@ -205,6 +222,9 @@ const t = (key, fallback) => I18N.t(key, fallback);
 
 function show(name) {
   if (!SCREENS[name]) return;
+  // A key-rebind listener left over from Settings would keep swallowing
+  // keypresses on whatever screen came next.
+  if (name !== "settings" && app.rebindCancel) app.rebindCancel();
   app.screen = name;
   for (const button of document.querySelectorAll(".nav-item")) {
     const active = button.dataset.screen === name;
@@ -344,9 +364,19 @@ function connect() {
       return;
     }
     if (payload.kind === "snapshot" || payload.kind === "state") {
+      if (payload.kind === "snapshot") {
+        // A reconnect is followed by the server's backlog, marked replay.
+        // Cleared here so the replay rebuilds the transcript rather than
+        // doubling it; the note is reset with it.
+        const list = $("transcript");
+        if (list) list.replaceChildren();
+        text($("transcript-note"),
+             `0 ${t("comms.messages", "messages")}`);
+      }
       apply(payload.state);
     } else if (payload.kind === "event") {
       addTurn(payload);
+      if (payload.replay) return;
       // A failure the pilot can actually fix from here. A red line in the
       // transcript scrolls away; the dialog that fixes it does not.
       if (payload.action === "setup") loadSetup(true);
@@ -400,12 +430,13 @@ function apply(state) {
   paintLanding(state.landing);
 
   // A frequency change is the one thing that invalidates both lists.
+  // loadFrequencies() asks for the ATIS itself once its answer lands;
+  // asking here too would fetch the same report twice.
   const before = previous && previous.radio ? previous.radio.com1 : null;
   if (before !== null && state.radio.com1 !== before) {
     if (app.screen === "frequencies") loadFrequencies();
     if (app.screen === "airspace") loadAirspace();
     app.atis = null;
-    if (app.screen === "frequencies") loadAtis();
   }
 
   // The aeroplane has moved, and the map follows it. Redrawn from what is
@@ -449,11 +480,18 @@ function paintCpdlc(link) {
   const sendRequest = async () => {
     const text = (requestBox && requestBox.value || "").trim();
     if (!text) return;
-    requestBox.value = "";
     const result = window.MeridianCpdlc
       ? await window.MeridianCpdlc.request({ text })
       : await post("/api/cpdlc/request", { text });
     if (result && result.cpdlc) paintCpdlc(result.cpdlc);
+    if (!result || result.ok === false) {
+      // The uplink was refused or never reached the engine: the words stay
+      // in the box so they can be sent again, and the reason is said.
+      toast((result && result.error)
+            || t("cpdlc.failed", "The data link did not take that."));
+      return;
+    }
+    requestBox.value = "";
   };
   if (requestSend) requestSend.addEventListener("click", sendRequest);
   if (requestBox) requestBox.addEventListener("keydown", (event) => {
@@ -464,6 +502,10 @@ function paintCpdlc(link) {
       ? await window.MeridianCpdlc.respond(answer)
       : await post("/api/cpdlc", { answer });
     if (result && result.cpdlc) paintCpdlc(result.cpdlc);
+    if (!result || result.ok === false) {
+      toast((result && result.error)
+            || t("cpdlc.failed", "The data link did not take that."));
+    }
   };
   for (const answer of ["standby", "wilco", "unable", "roger"]) {
     const button = $(`cpdlc-${answer}`);
@@ -537,6 +579,11 @@ function paintComms() {
   text($("com2-who"), radio.com2_station ? `· ${radio.com2_station}` : "");
   text($("talk-radio-label"), radio.talk === 2 ? "COM2" : "COM1");
   text($("tile-heard"), String((state.stats && state.stats.total) || 0));
+  // Kept live off the state snapshot: the tile used to be painted only when
+  // the Airspace screen loaded, so it sat at its dash on Comms forever.
+  if (state.stations_in_range !== undefined) {
+    text($("tile-stations"), String(state.stations_in_range));
+  }
 
   text($("strip-callsign"), (state.aircraft || {}).callsign || "—");
   text($("strip-type"), (state.aircraft || {}).type || "—");
@@ -730,7 +777,9 @@ function paintPhrases(force) {
       ? t("comms.say_again", "say again") : phrase;
     button.className = index === 0 ? "phrase primary" : "phrase";
     button.textContent = label;
-    button.onclick = () => transmit(label);
+    // The button's words are the interface's language; what goes out on the
+    // radio is the English phrase the controller parses, so the two differ.
+    button.onclick = () => transmit(phrase);
     box.appendChild(button);
   });
 }
@@ -798,28 +847,43 @@ function addTurn(payload) {
 
 async function transmit(what) {
   const input = $("say");
+  const before = what === undefined ? input.value : null;
   const said = (what !== undefined ? what : input.value).trim();
   if (!said) return;
-  if (what === undefined) input.value = "";
   // No language is named. Which language a transmission is in is read off the
   // words by the engine -- against the languages the tuned facility actually
   // works -- exactly as the recogniser reads it off the sound, so typing and
   // speaking behave the same way.
-  await post("/api/say", { text: said, language: null });
+  const result = await post("/api/say", { text: said, language: null });
+  if (!result || result.ok === false) {
+    // Nothing left the box: the words stay for a retry, and the reason is
+    // said rather than swallowed.
+    toast((result && result.error)
+          || t("comms.say_failed", "That was not transmitted."));
+    return;
+  }
+  // Cleared only on success, and only when nothing new was typed while the
+  // post was in flight -- the box is never wiped out from under the pilot.
+  if (what === undefined && input.value === before) input.value = "";
 }
 
+// The start and stop posts run in order, never beside each other: a quick
+// tap used to be able to send stop before start had even left, leaving the
+// microphone keyed with nothing to key it off.
 function keyDown() {
   if (app.keyed) return;
   app.keyed = true;
   $("ptt").classList.add("is-keyed");
-  post("/api/ptt/start");
+  app.pttQueue = (app.pttQueue || Promise.resolve())
+    .then(() => post("/api/ptt/start"));
 }
 
 function keyUp() {
   if (!app.keyed) return;
   app.keyed = false;
   $("ptt").classList.remove("is-keyed");
-  post("/api/ptt/stop");
+  app.pttQueue = (app.pttQueue || Promise.resolve())
+    .then(() => post("/api/ptt/stop"));
 }
 
 // ------------------------------------------------------------ airspace ---
@@ -835,7 +899,12 @@ function keyUp() {
  */
 async function loadAirspace(force) {
   if (app.screen !== "airspace" && !force) return;
-  if (app.mapBusy) return;
+  if (app.mapBusy) {
+    // Not dropped: one follow-up fetch once the one in flight lands, or the
+    // map would sit on the rectangle it happened to be showing before.
+    app.mapPending = true;
+    return;
+  }
   app.mapBusy = true;
   try {
     // Well beyond the window, so a drag reveals airports that are already
@@ -851,6 +920,10 @@ async function loadAirspace(force) {
     }
   } finally {
     app.mapBusy = false;
+    if (app.mapPending) {
+      app.mapPending = false;
+      loadAirspace();
+    }
   }
   paintAirspace();
 }
@@ -1279,8 +1352,12 @@ function sameChannel(a, b) {
 }
 
 async function loadFrequencies() {
+  // A slower answer to an older question must not land on top of a newer
+  // one: the ticket drops it when a fresher request has since been made.
+  const ticket = (app.freqTicket = (app.freqTicket || 0) + 1);
   const ident = app.freqScope === "search" ? app.freqQuery.trim().toUpperCase() : "";
   const data = await get(`/api/frequencies${ident ? `?ident=${encodeURIComponent(ident)}` : ""}`);
+  if (ticket !== app.freqTicket) return;
   app.frequencies = data;
   paintFrequencies();
   loadAtis();
@@ -1299,8 +1376,21 @@ function paintFrequencies() {
       s.callsign.toLowerCase().includes(query)
       || s.ident.toLowerCase().includes(query)
       || s.position.toLowerCase().includes(query)
-      || String(s.mhz).includes(query));
+      // As typed and as shown: "121.5" and "121.500" are the same channel.
+      || String(s.mhz).includes(query)
+      || Number(s.mhz).toFixed(3).includes(query));
   }
+
+  // The tuned radio's readouts live above the list, so an empty result does
+  // not leave the last frequency on screen looking current.
+  const radio = (app.state || {}).radio || {};
+  text($("fq-active-mhz"), mhz(radio.com1));
+  text($("fq-active-pos"), radio.position || "");
+  const who = $("fq-active-who");
+  who.classList.toggle("is-off", !radio.station);
+  text(who.lastElementChild,
+       (radio.station || t("freq.nobody", "nobody listening")) + invented(radio));
+  text($("fq-standby-mhz"), mhz(radio.com1_standby));
 
   if (!stations.length) {
     const empty = document.createElement("div");
@@ -1340,18 +1430,10 @@ function paintFrequencies() {
     row.appendChild(button);
     rows.appendChild(row);
   }
-
-  const radio = (app.state || {}).radio || {};
-  text($("fq-active-mhz"), mhz(radio.com1));
-  text($("fq-active-pos"), radio.position || "");
-  const who = $("fq-active-who");
-  who.classList.toggle("is-off", !radio.station);
-  text(who.lastElementChild,
-       (radio.station || t("freq.nobody", "nobody listening")) + invented(radio));
-  text($("fq-standby-mhz"), mhz(radio.com1_standby));
 }
 
 async function loadAtis() {
+  const ticket = (app.atisTicket = (app.atisTicket || 0) + 1);
   const radio = (app.state || {}).radio || {};
   const ident = app.freqScope === "search" && app.freqQuery.trim()
     ? app.freqQuery.trim().toUpperCase()
@@ -1362,6 +1444,7 @@ async function loadAtis() {
     return;
   }
   const report = await get(`/api/atis?ident=${encodeURIComponent(ident)}`);
+  if (ticket !== app.atisTicket) return;
   app.atis = report;
   paintAtis();
 }
@@ -1463,8 +1546,11 @@ function paintSettings() {
   const config = app.settings;
   if (!config) return;
 
-  fillDevices($("set-input"), app.devices.inputs, config.audio.input_device);
-  fillDevices($("set-output"), app.devices.outputs, config.audio.output_device);
+  // Devices arrive with the settings payload, but a save can repaint before
+  // (or without) that payload ever landing: an absent list is not a crash.
+  const devices = app.devices || {};
+  fillDevices($("set-input"), devices.inputs, config.audio.input_device);
+  fillDevices($("set-output"), devices.outputs, config.audio.output_device);
   toggle("set-radio-effects", config.audio.radio_effects);
   toggle("set-landing-report", config.ui.landing_report);
   toggle("set-check-updates", config.ui.check_updates);
@@ -1563,7 +1649,9 @@ function paintImmersion(immersion) {
   toggle("set-autonomous-ifr", immersion.autonomous_request_ifr);
   toggle("set-autonomous-sim-ai", immersion.autonomous_use_sim_ai);
   chips("verbosity-chips", "verbosity", immersion.verbosity);
-  chips("autonomous-ap-chips", "ap-mode", immersion.autonomous_ap_mode);
+  // data-ap-mode camelCases to dataset.apMode; the hyphenated spelling read
+  // as undefined, so neither chip ever lit.
+  chips("autonomous-ap-chips", "apMode", immersion.autonomous_ap_mode);
   chips("autonomous-departure-weather-chips", "departureWeather",
         immersion.autonomous_departure_weather_mode);
   const delay = $("set-autonomous-delay");
@@ -2762,9 +2850,20 @@ function wire() {
     if (event.key === "Enter") { event.preventDefault(); transmit(); }
   });
   const ptt = $("ptt");
-  on(ptt, "pointerdown", (event) => { event.preventDefault(); ptt.setPointerCapture(event.pointerId); keyDown(); });
+  on(ptt, "pointerdown", (event) => {
+    // Only the main button keys the mic: a right or middle click must not.
+    if (event.button !== 0) return;
+    event.preventDefault();
+    // Capture can be refused (the pointer already gone, a synthetic event);
+    // losing it costs the slide-off release, not the press itself.
+    try { ptt.setPointerCapture(event.pointerId); } catch (error) { /* fine */ }
+    keyDown();
+  });
   on(ptt, "pointerup", keyUp);
   on(ptt, "pointercancel", keyUp);
+  // The capture ending any other way -- the pointer stolen, the element
+  // disabled mid-press -- still has to let the mic go.
+  on(ptt, "lostpointercapture", keyUp);
   // The swap button on the radio, which is the button on a real one: it
   // exchanges active and standby in the aircraft rather than tuning a
   // number this page happened to be showing.
@@ -2810,17 +2909,42 @@ function wire() {
   on($("debug-board"), "click", () => debugTrigger("/api/debug/board_nearest"));
   on($("debug-arrival"), "click", () => debugTrigger("/api/debug/arrival_nearest"));
 
-  // The space bar keys the microphone, unless you are typing into something.
+  // The space bar keys the microphone, unless it belongs to whatever has
+  // the focus: a button, a link, a dialog, the map, the tour. Space there
+  // is that control's key, not the mic's.
+  const spaceIsMine = (event) => {
+    if (event.code !== "Space" || event.repeat) return false;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement) {
+      // Nothing meaningful has focus: the mic is the default meaning.
+    } else if (/^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)
+               || active.isContentEditable) {
+      return false;
+    } else if (active.closest("a,button,summary,[role='button'],[role='link'],"
+               + "[role='switch'],[role='checkbox'],[role='tab'],[role='option'],"
+               + "[role='application'],[role='dialog']")) {
+      return false;
+    }
+    // Nor while the first-run setup or the guided tour is up: there the
+    // space bar is a button.
+    if (app.onboard || app.tour) return false;
+    if (document.querySelector("dialog[open]")) return false;
+    return true;
+  };
   on(document, "keydown", (event) => {
-    if (event.code !== "Space" || event.repeat) return;
-    if (/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
-    // Nor while the first-run setup is up: the space bar there is a button.
-    if (app.onboard) return;
+    if (!spaceIsMine(event)) return;
     event.preventDefault();
     keyDown();
   });
   on(document, "keyup", (event) => {
     if (event.code === "Space") keyUp();
+  });
+  // Focus lost mid-press -- alt-tab, another window, the screen going dark --
+  // still lets the mic go: a keyed microphone with nobody holding anything
+  // is the worst state this can be in.
+  on(window, "blur", keyUp);
+  on(document, "visibilitychange", () => {
+    if (document.hidden) keyUp();
   });
 
   // --- airspace ---
@@ -2888,22 +3012,37 @@ function wire() {
   on($("set-ptt-key"), "change", (e) => save({ "ptt.key": e.target.value }, "saved-ptt"));
   on($("rebind"), "click", () => {
     const button = $("rebind");
-    const idle = button.textContent;
     button.textContent = t("set.listening", "listening…");
     button.disabled = true;
+    const idle = () => t("set.press_a_key", "Press a key…");
+    const stop = () => {
+      document.removeEventListener("keydown", capture, true);
+      window.removeEventListener("blur", stop);
+      app.rebindCancel = null;
+      button.textContent = idle();
+      button.disabled = false;
+    };
     const capture = (event) => {
       event.preventDefault();
-      document.removeEventListener("keydown", capture, true);
-      button.textContent = idle;
-      button.disabled = false;
+      // Capture phase, ahead of the mic's own Space listener: the key being
+      // bound must not also key the microphone.
+      event.stopPropagation();
+      stop();
+      // Escape cancels rather than binds, the same as the setup's key pick.
+      if (event.key === "Escape") return;
       const name = keyName(event);
       $("set-ptt-key").value = name;
       save({ "ptt.key": name }, "saved-ptt");
     };
     document.addEventListener("keydown", capture, true);
+    // Leaving the window mid-listen cancels too, rather than swallowing the
+    // next keypress wherever it lands.
+    window.addEventListener("blur", stop);
+    app.rebindCancel = stop;
   });
   on($("set-joystick"), "change", (e) => {
-    const stick = (app.devices.joysticks || []).find((j) => j.id === e.target.value);
+    const stick = ((app.devices || {}).joysticks || [])
+      .find((j) => j.id === e.target.value);
     if (stick) save(stickChoice(stick), "saved-ptt");
   });
   on($("set-joystick-button"), "change", (e) =>
@@ -2924,9 +3063,13 @@ function wire() {
         await save({ ...stickChoice(found), "ptt.joystick_button": found.button },
                    "saved-ptt");
         await refreshSticks();
-      } else if (found && !found.devices) {
+      } else if (found && found.devices === 0) {
         note("saved-ptt",
              t("set.no_controller_found", "no controller connected"), true);
+      } else if (found && found.ok === false && found.error) {
+        // The request itself failed (no answer from the engine), which is
+        // not the same as no controller being plugged in.
+        note("saved-ptt", found.error, true);
       } else {
         note("saved-ptt", t("set.nothing_pressed", "nothing was pressed"),
              true);
@@ -3047,7 +3190,9 @@ function wire() {
   on($("flight-simbrief"), "click", async () => {
     const settings = await importSimbrief("saved-flight-simbrief");
     if (settings && settings.flight) fillFlightForm(settings.flight);
-    await fillFlightPlanText();
+    // Only when the import actually returned something: a failed fetch must
+    // not overwrite a route the pilot typed into the box.
+    if (settings) await fillFlightPlanText();
   });
   // A route the simulator wrote, for a flight with no SimBrief plan. The
   // window cannot hand the server a path, so the file's text is sent.
@@ -3057,7 +3202,15 @@ function wire() {
     event.target.value = "";
     if (!file) return;
     note("saved-flight-simbrief", t("flight.pln_loading", "reading the plan…"));
-    const answer = await post("/api/route_file", { text: await file.text() });
+    let text;
+    try {
+      text = await file.text();
+    } catch (error) {
+      note("saved-flight-simbrief",
+           t("flight.pln_read_failed", "The file could not be read."), true);
+      return;
+    }
+    const answer = await post("/api/route_file", { text });
     if (answer && answer.ok) {
       app.settings = answer.settings;
       paintSettings();
@@ -3076,20 +3229,31 @@ function wire() {
   on($("flight-form"), "submit", async (event) => {
     if (event.submitter && event.submitter.value !== "save") return;
     event.preventDefault();
-    const data = Object.fromEntries(new FormData($("flight-form")).entries());
-    const answer = await post("/api/flight", data);
-    if (!answer || !answer.ok) {
-      note("saved-flight-simbrief",
-           (answer && answer.error) || t("flight.save_failed", "The flight could not be saved."),
-           true);
-      return;
+    const form = $("flight-form");
+    // One save at a time: a second submit while the first is in flight would
+    // commit the same fields twice and race the notes back.
+    if (form.dataset.busy) return;
+    form.dataset.busy = "1";
+    try {
+      const data = Object.fromEntries(new FormData(form).entries());
+      const answer = await post("/api/flight", data);
+      if (!answer || !answer.ok) {
+        note("saved-flight-simbrief",
+             (answer && answer.error) || t("flight.save_failed", "The flight could not be saved."),
+             true);
+        return;
+      }
+      // The save committed either way -- with or without route warnings --
+      // so the in-memory settings are refreshed on both paths.
+      loadSettings();
+      if (answer.notes && answer.notes.length) {
+        note("saved-flight-simbrief", answer.notes.join("; "), true);
+        return;
+      }
+      $("flight-dialog").close();
+    } finally {
+      delete form.dataset.busy;
     }
-    if (answer.notes && answer.notes.length) {
-      note("saved-flight-simbrief", answer.notes.join("; "), true);
-      return;
-    }
-    $("flight-dialog").close();
-    loadSettings();
   });
 }
 
@@ -3225,8 +3389,14 @@ async function pickPerf(model, where) {
   await save({ "voice.hq_model": model }, "saved-components");
   const setup = await loadSetup();
   if (setup && setup.hq_engine && setup.extras && !setup.extras.hq && !setup.running) {
-    await post("/api/setup", { steps: ["voices"], hq: true });
-    note("saved-components", t("perf.downloading", "Downloading this profile's voice model…"));
+    const started = await post("/api/setup", { steps: ["voices"], hq: true });
+    // Only claim a download that actually started; a refusal (offline mode,
+    // already running) says so instead of promising one.
+    if (started && started.started) {
+      note("saved-components", t("perf.downloading", "Downloading this profile's voice model…"));
+    } else if (started && started.error) {
+      note("saved-components", started.error, true);
+    }
   }
 }
 
@@ -3501,7 +3671,9 @@ function wireComponents() {
       paintComponents();
     }
     if (result && result.started === false) {
-      toast(t("setup.already", "already running"));
+      // A refused start carries its reason (offline mode, bad steps); a
+      // start that found one already running carries none.
+      toast(result.error || t("setup.already", "already running"));
     }
   });
 
@@ -3736,7 +3908,10 @@ function paintUpdate() {
   // The line in Settings, Interface.
   let status = "";
   if (state.checking) status = t("update.checking", "Checking…");
-  else if (state.error) status = t("update.check_failed", "Could not reach GitHub.");
+  else if (state.error) status = state.error === "offline mode is on"
+    ? t("update.check_failed_offline",
+        "Offline mode is on — updates cannot be checked.")
+    : t("update.check_failed", "Could not reach GitHub.");
   else if (state.checked && state.available)
     status = fill(t("update.status_new", "Version {latest} is available (this is {current})."),
                   { latest: release.version, current: state.current });
@@ -3819,8 +3994,12 @@ function wireUpdate() {
   on($("update-skip"), "click", async () => {
     const version = app.update && app.update.release && app.update.release.version;
     const state = await post("/api/update/skip", { version });
-    if (state && state.ok !== false) app.update = state;
-    dialog.close();
+    if (state && state.ok !== false) {
+      app.update = state;
+      dialog.close();
+    }
+    // A failed skip leaves the dialog up: closing it would pretend the
+    // version was skipped when it was not.
   });
   on($("update-start"), "click", async () => {
     const result = await post("/api/update/download");
@@ -4022,7 +4201,17 @@ function openOnboarding(startAt) {
     importing: false, plan: null, planError: "",
   };
   const logo = document.querySelector(".brand .mark");
-  if (logo && !$("ob-logo").firstChild) $("ob-logo").append(logo.cloneNode(true));
+  if (logo && !$("ob-logo").firstChild) {
+    const clone = logo.cloneNode(true);
+    // The mark's <defs> ids are document-wide: copied whole they would be
+    // duplicates of the sidebar's own, so the clone's are renamed and its
+    // url() references rewritten with them.
+    for (const node of clone.querySelectorAll("[id]")) {
+      node.id = `ob-${node.id}`;
+    }
+    clone.innerHTML = clone.innerHTML.replaceAll("url(#lg-", "url(#ob-lg-");
+    $("ob-logo").append(clone);
+  }
   if (!app.setup) loadSetup();
   // The devices may have been read before a headset was plugged in.
   loadSettings().then(paintOnboarding);
@@ -4306,7 +4495,10 @@ function setupRequest(extras) {
 
 async function obDownload() {
   const ob = app.onboard;
-  if (!ob || !obWanted() && !(app.setup.steps || []).some((s) => s.state === "failed")) return;
+  // app.setup is null until the first /api/setup answer lands; reading
+  // .steps off it used to throw before the dialog ever opened.
+  if (!ob || !obWanted()
+      && !(((app.setup && app.setup.steps) || []).some((s) => s.state === "failed"))) return;
   const wanted = Object.fromEntries(
     Object.keys(ob.extras).map((key) => [key, obExtraWanted(key)]));
   const result = await post("/api/setup", setupRequest(wanted));
@@ -4491,8 +4683,10 @@ async function obRebind() {
   if (found && found.ok) {
     await obSave({ ...stickChoice(found), "ptt.joystick_button": found.button });
     await loadSettings();
-  } else if (found && !found.devices) {
+  } else if (found && found.devices === 0) {
     ob.error = t("set.no_controller_found", "no controller connected");
+  } else if (found && found.ok === false && found.error) {
+    ob.error = found.error;
   } else {
     ob.error = t("set.nothing_pressed", "nothing was pressed");
   }
@@ -5011,6 +5205,21 @@ function wireTour() {
     if (event.key === "Escape") { event.preventDefault(); endTour(); }
     else if (event.key === "ArrowRight") { event.preventDefault(); stepTour(1); }
     else if (event.key === "ArrowLeft") { event.preventDefault(); stepTour(-1); }
+    else if (event.key === "Tab") {
+      // The card says aria-modal, so Tab has to stay inside it: without the
+      // trap, focus walks onto the controls dimmed behind the overlay.
+      event.preventDefault();
+      const items = [...$("tour-card").querySelectorAll(
+        "button, [href], input, select, textarea, [tabindex]")]
+        .filter((el) => !el.hidden && !el.disabled
+                        && el.getAttribute("tabindex") !== "-1");
+      if (!items.length) return;
+      const at = items.indexOf(document.activeElement);
+      const next = event.shiftKey
+        ? (at <= 0 ? items.length - 1 : at - 1)
+        : (at < 0 || at === items.length - 1 ? 0 : at + 1);
+      items[next].focus({ preventScroll: true });
+    }
   });
   // The words are looked up as each step is shown; a language changed
   // while the tour is open is followed at once.
@@ -5045,6 +5254,16 @@ document.addEventListener("i18n:changed", () => {
   if (app.setup) { paintComponents(); paintSetup(); }
   // The section names are the cards' headings, which have just changed.
   buildSettingsNav();
+  // apply() repaints the phrases only when the phase changed; a language
+  // change alone leaves them in the old words without the force.
+  if (app.state) paintPhrases(true);
+  // The Frequencies and Airspace screens draw their words in script, not
+  // markup, so they are repainted whole.
+  if (app.screen === "frequencies") { paintFrequencies(); paintAtis(); }
+  if (app.screen === "airspace" && app.airspace) paintAirspace();
+  if (app.screen === "checklists" && app.checklistsSnap) {
+    renderChecklists(app.checklistsSnap);
+  }
 });
 
 function begin() {
@@ -5057,7 +5276,11 @@ if (window.MeridianPhrases) {
     if (loaded && app.state) paintPhrases(true);
   });
 }
-get("/api/state").then((state) => state && apply(state));
+get("/api/state").then((state) => {
+  // The socket's snapshot is the fresher copy: this REST answer may have
+  // been asked before the last frame and must not paint over it.
+  if (state && !app.state) apply(state);
+});
 loadSettings();
 // What is installed, so the Components card is right the first time the
 // settings are opened. The first-run prompt itself waits for the notice.
@@ -5084,13 +5307,19 @@ function renderChecklists(snap) {
   app.checklistsSnap = snap;
   const info = $("cl-book-info");
   const head = [snap.type_code, snap.title, snap.aircraft_class, snap.simulator].filter(Boolean).join(" · ");
-  text(info, head || "No aircraft book loaded");
+  // The server's own error says more than an empty book does.
+  text(info, head || snap.error
+       || t("checklists.no_book", "No aircraft book loaded"));
 
   const banner = $("cl-active-banner");
   const bannerText = $("cl-active-text");
   if (snap.active) {
     banner.hidden = false;
-    text(bannerText, `Running ${snap.active.title} [${snap.active.state}]: ${snap.active.challenge} — ${snap.active.response}`);
+    text(bannerText, fill(
+      t("checklists.running",
+        "Running {title} [{state}]: {challenge} — {response}"),
+      { title: snap.active.title, state: snap.active.state,
+        challenge: snap.active.challenge, response: snap.active.response }));
   } else {
     banner.hidden = true;
     text(bannerText, "");
@@ -5116,7 +5345,9 @@ function renderChecklists(snap) {
     if (card.active || card.done) {
       const badge = document.createElement("span");
       badge.className = "cl-badge " + (card.active ? "run" : "done");
-      badge.textContent = card.active ? "ACTIVE" : "DONE";
+      badge.textContent = card.active
+        ? t("checklists.badge_active", "ACTIVE")
+        : t("checklists.badge_done", "DONE");
       btn.appendChild(badge);
     }
     btn.addEventListener("click", () => {
@@ -5132,12 +5363,17 @@ function renderChecklists(snap) {
   if (!itemsEl) return;
   itemsEl.replaceChildren();
   const sel = cards.find((c) => c.name === app.clSelected) || cards[0];
-  text(itemsTitle, sel ? `${sel.title || sel.name} (${(sel.items || []).length})` : "Items");
+  text(itemsTitle, sel
+       ? `${sel.title || sel.name} (${(sel.items || []).length})`
+       : t("checklists.items", "Items"));
   if (!sel) return;
-  for (const item of sel.items || []) {
+  for (const [index, item] of (sel.items || []).entries()) {
     const row = document.createElement("div");
     row.className = "cl-item";
-    const isCurrent = Boolean(snap.active && snap.active.name === sel.name && snap.active.challenge === item.challenge);
+    // By position, not by the challenge's words: a book can ask the same
+    // question twice, and the words themselves change with the language.
+    const isCurrent = Boolean(snap.active && snap.active.name === sel.name
+                               && snap.active.index === index);
     if (isCurrent) row.classList.add("current");
     const left = document.createElement("div");
     const ch = document.createElement("div");
@@ -5149,9 +5385,15 @@ function renderChecklists(snap) {
     left.appendChild(rs);
     const st = document.createElement("div");
     st.className = "cl-item-status";
-    if (item.verified === true) { st.classList.add("ok"); st.textContent = "OK"; }
-    else if (item.verified === false) { st.classList.add("bad"); st.textContent = "OPEN"; }
-    else { st.textContent = "MANUAL"; }
+    if (item.verified === true) {
+      st.classList.add("ok");
+      st.textContent = t("checklists.status_ok", "OK");
+    } else if (item.verified === false) {
+      st.classList.add("bad");
+      st.textContent = t("checklists.status_open", "OPEN");
+    } else {
+      st.textContent = t("checklists.status_manual", "MANUAL");
+    }
     row.appendChild(left);
     row.appendChild(st);
     itemsEl.appendChild(row);
@@ -5159,12 +5401,18 @@ function renderChecklists(snap) {
 }
 
 async function loadChecklists() {
+  // The screen polls every few seconds; a poll started before a Run or an
+  // item action must not land afterwards and paint the older state back.
+  const ticket = (app.clTicket = (app.clTicket || 0) + 1);
   const snap = await get("/api/checklists");
+  if (ticket !== app.clTicket) return;
   if (snap) renderChecklists(snap);
 }
 
 async function sendChecklistAction(action) {
   const res = await post("/api/checklist/action", { action });
+  // This answer is newer than any poll still in flight: retire them.
+  app.clTicket = (app.clTicket || 0) + 1;
   if (res && res.state) renderChecklists(res.state);
   else await loadChecklists();
   if (res && res.ok === false) {
@@ -5179,6 +5427,7 @@ function wireChecklists() {
     if (!name) return;
     app.clManualPick = false;
     const res = await post("/api/checklist", { name });
+    app.clTicket = (app.clTicket || 0) + 1;
     if (res && res.state) renderChecklists(res.state);
     else await loadChecklists();
     if (res && res.ok === false) {

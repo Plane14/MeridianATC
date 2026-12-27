@@ -384,7 +384,7 @@ button { cursor: pointer; border: 0; background: none; }
   color: rgba(var(--ink-rgb), 0.78);
   font-size: 14px;
   font-weight: 700;
-  text-align: left;
+  text-align: start;
   transition: background 120ms ease, color 120ms ease;
 }
 
@@ -586,7 +586,7 @@ button.pill { cursor: pointer; }
 }
 
 .card-head .note {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -831,7 +831,7 @@ button.pill { cursor: pointer; }
   margin: 10px 0;
   padding: 14px 16px;
   border: 1px solid rgba(var(--tint), 0.14);
-  border-left: 3px solid var(--accent);
+  border-inline-start: 3px solid var(--accent);
   border-radius: var(--r-control);
   background: var(--field);
 }
@@ -842,7 +842,7 @@ button.pill { cursor: pointer; }
   letter-spacing: 0.14em;
   color: var(--accent);
 }
-.cpdlc-authority { font-size: 12px; color: var(--ink-soft, var(--ink)); opacity: 0.7; }
+.cpdlc-authority { font-size: 12px; color: var(--ink); opacity: 0.7; }
 .cpdlc-text {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 13.5px;
@@ -1208,7 +1208,7 @@ kbd {
   border-radius: var(--r-control);
   border: 1px solid transparent;
   width: 100%;
-  text-align: left;
+  text-align: start;
 }
 
 .row + .row { border-top: 1px solid var(--line); }
@@ -1224,7 +1224,7 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.row .trail { text-align: right; flex-shrink: 0; }
+.row .trail { text-align: end; flex-shrink: 0; }
 .row .trail .top { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .row .trail .bottom { font-size: 11.5px; color: var(--muted); }
 
@@ -1255,7 +1255,7 @@ kbd {
   gap: 10px;
 }
 
-.bay-head .note { margin: 0; margin-left: auto; }
+.bay-head .note { margin: 0; margin-inline-start: auto; }
 
 /* The one control in the bay. Filled, like the primary phrase under it: as
    an outlined chip beside the count it read as a label and was not found. */
@@ -1291,7 +1291,7 @@ kbd {
   padding: 8px 11px;
   border-radius: 12px;
   background: var(--wash);
-  border-left: 3px solid transparent;
+  border-inline-start: 3px solid transparent;
 }
 
 .strip-card .who {
@@ -1310,7 +1310,7 @@ kbd {
 }
 
 /* On the frequency being listened to, so it can actually be heard. */
-.strip-card.is-here { border-left-color: var(--accent); background: var(--wash-2); }
+.strip-card.is-here { border-inline-start-color: var(--accent); background: var(--wash-2); }
 
 /* And in the simulator, so it can be looked for out of the window. */
 .strip-card.in-sim .who::after {
@@ -1407,7 +1407,7 @@ kbd {
 }
 
 .group-head .name { font-family: var(--mono); font-size: 16px; font-weight: 800; }
-.group-head .meta { font-size: 11.5px; color: var(--muted); margin-left: auto; }
+.group-head .meta { font-size: 11.5px; color: var(--muted); margin-inline-start: auto; }
 
 .pos-tag {
   min-width: 48px;
@@ -1854,6 +1854,11 @@ input[type="range"]::-webkit-slider-thumb {
    card, because the action that caused it can come from any screen. */
 .toast {
   position: fixed;
+  /* A popover's own styles pin it to all four edges and centre it; the
+     toast keeps its own spot at the bottom instead. */
+  top: auto;
+  right: auto;
+  margin: 0;
   left: 50%;
   bottom: 26px;
   transform: translate(-50%, 14px);
@@ -2222,14 +2227,14 @@ dialog p {
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-2);
-  padding-left: 16px;
+  padding-inline-start: 16px;
   position: relative;
 }
 
 .notice .points div::before {
   content: "";
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 8px;
   width: 5px;
   height: 5px;
@@ -2283,8 +2288,6 @@ dialog p {
   cursor: not-allowed;
 }
 
-.phrase[disabled]:hover { background: var(--accent-grad); border-color: var(--accent); }
-
 /* ------------------------------------------------------------ states ---- */
 
 .empty {
@@ -2308,7 +2311,9 @@ dialog p {
  */
 
 @media (max-width: 1180px) {
-  .screen { flex-direction: column; }
+  /* Stacked, the columns are as tall as their content; without a scroller
+     the part past the window's edge was simply cut off. */
+  .screen { flex-direction: column; overflow-y: auto; }
   .settings-layout { flex-direction: column; align-items: stretch; }
   .settings-nav { flex: 0 0 auto; flex-direction: row; overflow-x: auto; }
   .settings-nav .heading, .section-item .count { display: none; }
@@ -2317,11 +2322,16 @@ dialog p {
   .settings-grid { max-width: none; }
   .col-side { width: auto; flex-direction: row; flex-wrap: wrap; }
   .col-side > * { flex: 1 1 260px; }
-  .col-main { flex: 2 1 auto; min-height: 320px; }
+  /* Bounded so the transcript keeps its own scroll instead of growing the
+     whole page into one very long strip. */
+  .col-main { flex: 2 1 auto; min-height: 320px; max-height: 72vh; overflow-y: auto; }
 }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; gap: 16px; padding: 16px; }
+  /* Two implicit rows of "auto" split the window's height between the icon
+     strip and the screens; the second row has to take what is left or the
+     page head and the screen overflow it. */
+  .app { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); gap: 16px; padding: 16px; }
   .sidebar {
     flex-direction: row;
     align-items: center;
@@ -2368,7 +2378,7 @@ dialog p {
 
 .part:last-child { border-bottom: 0; }
 .part .name { font-weight: 650; color: var(--ink); }
-.part .size { margin-left: auto; font-size: 12px; color: var(--muted); }
+.part .size { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
 
 .part .mark {
   width: 9px;
@@ -2421,7 +2431,7 @@ dialog p {
 }
 
 .step .top .name { font-weight: 700; color: var(--ink); }
-.step .top .state { margin-left: auto; font-size: 12px; color: var(--muted); }
+.step .top .state { margin-inline-start: auto; font-size: 12px; color: var(--muted); }
 .step.is-failed .top .state { color: var(--alarm); font-weight: 700; }
 
 .step .detail {
@@ -2706,12 +2716,12 @@ dialog p {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-left: 2px;
+  padding-inline-start: 2px;
 }
 .craft-route::before {
   content: "";
   position: absolute;
-  left: 7px;
+  inset-inline-start: 7px;
   top: 10px;
   bottom: 10px;
   width: 2px;
@@ -2858,11 +2868,16 @@ dialog.onboard::backdrop {
 
 .ob-main {
   position: relative;
-  grid-column: span 2;
   min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 560px;
+}
+/* The card's columns are auto-fit: a span of 2 only exists once the grid
+   actually has three of them (the side plus two for the page). Below that
+   the span would invent a third column and push the card off the window. */
+@media (min-width: 820px) {
+  .ob-main { grid-column: span 2; }
 }
 .ob-body {
   flex: 1;
@@ -3334,7 +3349,7 @@ optgroup option { color: var(--ink); font-weight: 500; }
 .perf-name { font-size: 15px; font-weight: 800; }
 .perf-badge {
   padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
-  letter-spacing: 0.02em; color: #fff; background: var(--accent);
+  letter-spacing: 0.02em; color: var(--on-accent); background: var(--accent);
 }
 .perf-text { font-size: 12px; line-height: 1.45; color: var(--muted); }
 @media (max-width: 520px) { .perf-cards { grid-template-columns: 1fr; } }
@@ -3347,10 +3362,10 @@ optgroup option { color: var(--ink); font-weight: 500; }
   display: flex; align-items: center; justify-content: space-between;
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2);
   background: var(--wash); color: var(--ink); font: inherit; cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 .cl-btn:hover { border-color: var(--accent); }
-.cl-btn[aria-current="true"] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 16%, var(--wash)); }
+.cl-btn[aria-current="page"] { border-color: var(--accent); background: color-mix(in oklch, var(--accent) 16%, var(--wash)); }
 .cl-badge { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--wash-2, rgba(255,255,255,0.08)); color: var(--muted); }
 .cl-badge.done { color: #67e8a9; }
 .cl-badge.run { color: var(--accent); font-weight: 700; }
@@ -3360,7 +3375,7 @@ optgroup option { color: var(--ink); font-weight: 500; }
   padding: 10px 12px; border-radius: 10px; background: var(--wash); border: 1px solid var(--line-2);
 }
 .cl-item.current { border-color: var(--accent); }
-.cl-item-status { font-size: 11.5px; font-weight: 700; min-width: 54px; text-align: right; }
+.cl-item-status { font-size: 11.5px; font-weight: 700; min-width: 54px; text-align: end; }
 .cl-item-status.ok { color: #67e8a9; }
 .cl-item-status.bad { color: #f87171; }
 .cl-actions { display: flex; gap: 8px; flex-wrap: wrap; }

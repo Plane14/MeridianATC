@@ -18,7 +18,6 @@ from ._shared import (
     _order_view,
     asyncio,
     carrier_khz,
-    contextlib,
     log,
     same_channel,
     shown,
@@ -1228,10 +1227,27 @@ def register(app: FastAPI, engine: Engine) -> None:
             if key in payload and payload[key] is not None:
                 pending_flight[key] = str(payload[key]).strip()
         if "cruise_altitude_ft" in payload:
-            with contextlib.suppress(TypeError, ValueError):
-                alt_val = int(payload["cruise_altitude_ft"] or 0)
-                if 0 <= alt_val <= 60000:
-                    pending_flight["cruise_altitude_ft"] = alt_val
+            raw_alt = payload["cruise_altitude_ft"]
+            try:
+                if raw_alt is None or raw_alt == "":
+                    alt_val = 0
+                elif isinstance(raw_alt, bool):
+                    raise ValueError
+                elif isinstance(raw_alt, float):
+                    if not raw_alt.is_integer():
+                        raise ValueError
+                    alt_val = int(raw_alt)
+                elif isinstance(raw_alt, int):
+                    alt_val = raw_alt
+                else:
+                    alt_val = int(str(raw_alt).strip())
+            except (TypeError, ValueError):
+                return {"ok": False,
+                        "error": "cruise altitude must be a whole number of feet"}
+            if not 0 <= alt_val <= 60000:
+                return {"ok": False,
+                        "error": "cruise altitude must be between 0 and 60000 feet"}
+            pending_flight["cruise_altitude_ft"] = alt_val
         if "ifr" in payload:
             pending_flight["ifr"] = bool(payload["ifr"])
         def _commit_flight() -> tuple[bool, str, list[str], str]:
