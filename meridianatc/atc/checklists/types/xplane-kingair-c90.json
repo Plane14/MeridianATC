@@ -185,13 +185,7 @@
           "accept": [
             "set",
             "check"
-          ],
-          "check": {
-            "var": "condition_pct",
-            "op": "near",
-            "value": 50,
-            "tolerance": 15
-          }
+          ]
         }
       ]
     },
