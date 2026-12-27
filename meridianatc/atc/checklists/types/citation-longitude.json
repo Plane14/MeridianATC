@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/citation-longitude.json (Cessna Citation Longitude). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Cessna Citation Longitude checklist set",
+  "source": "flightchecklist.app/msfs/citation-longitude",
   "match": [
     "cessna",
     "citation",
@@ -9,207 +9,221 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check current conditions and forecast."
+            "check",
+            "complete"
+          ]
         },
         {
           "challenge": "NOTAMs",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check for runway closures and airspace restrictions."
-        },
-        {
-          "challenge": "Fuel Required",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Calculate fuel required for trip plus reserve."
-        },
-        {
-          "challenge": "Weight & Balance",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Verify within limits."
-        },
-        {
-          "challenge": "Pitot Tube Cover",
-          "response": "check",
-          "accept": [
-            "complete",
             "check",
+            "complete"
+          ]
+        },
+        {
+          "challenge": "Weight, Fuel and Performance",
+          "response": "check",
+          "accept": [
+            "check",
+            "complete"
+          ]
+        },
+        {
+          "challenge": "Standby Power Switch",
+          "response": "on",
+          "accept": [
             "on",
-            "off"
+            "check"
+          ]
+        },
+        {
+          "challenge": "Emergency Lights Switch",
+          "response": "arm",
+          "accept": [
+            "set",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Landing Gear Handle",
+          "response": "down",
+          "accept": [
+            "down",
+            "check"
           ],
-          "note": "Remove - check for pitot blockage."
+          "check": {
+            "var": "gear_down",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Battery Buttons",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "start as required",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ]
         },
         {
           "challenge": "Parking Brake",
           "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
+          }
+        },
+        {
+          "challenge": "Throttles",
+          "response": "idle",
           "accept": [
             "set",
-            "on",
-            "off",
             "check"
-          ]
-        },
-        {
-          "challenge": "Control Wheel Lock",
-          "response": "check",
-          "accept": [
-            "complete",
-            "check",
-            "on",
-            "off"
-          ]
-        },
-        {
-          "challenge": "MASTER Switch",
-          "response": "on",
+          ],
           "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          },
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Throttles",
+          "response": "idle",
           "accept": [
             "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Fuel Quantity",
-          "response": "check",
-          "accept": [
             "check"
           ],
-          "note": "CHECK VISUALLY."
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
         },
         {
-          "challenge": "Control Surfaces",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK freedom of movement."
-        },
-        {
-          "challenge": "Fuel Tank Sumps",
-          "response": "check",
-          "accept": [
-            "complete",
-            "check",
-            "on",
-            "off"
-          ],
-          "note": "DRAIN and check for contamination."
-        },
-        {
-          "challenge": "Oil Level",
-          "response": "secure",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK AND SECURE."
-        },
-        {
-          "challenge": "Tires",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK inflation and condition."
-        },
-        {
-          "challenge": "Preflight Inspection",
-          "response": "complete",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "Seats and Seat Belts",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ADJUST and LOCK."
-        },
-        {
-          "challenge": "Brakes",
+          "challenge": "Parking Brake",
           "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
+          }
+        },
+        {
+          "challenge": "Engine Ice Protection",
+          "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ],
-          "note": "TEST and SET."
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          }
         },
         {
-          "challenge": "Circuit Breakers",
-          "response": "check",
+          "challenge": "Engine Run / Stop Buttons",
+          "response": "off",
           "accept": [
+            "off",
             "check"
           ],
-          "note": "CHECK IN."
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
         },
         {
-          "challenge": "Electrical Equipment",
+          "challenge": "Emergency Lights and Standby Power",
           "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "APU Knob",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Exterior Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery Buttons",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": false
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "AVIONICS Switch",
-          "response": "off",
-          "check": {
-            "var": "avionics_master",
-            "op": "eq",
-            "value": false
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
+          }
         }
       ]
     }

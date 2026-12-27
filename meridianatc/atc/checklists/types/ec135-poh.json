@@ -27,6 +27,10 @@
           { "var": "generator_on", "op": "eq", "value": true },
           { "var": "eng2_generator_on", "op": "eq", "value": true }
         ] },
+        { "challenge": "Prime pumps", "response": "off", "accept": ["off"], "check": [
+          { "var": "fuel_pump_on", "op": "eq", "value": false },
+          { "var": "eng2_fuel_pump_on", "op": "eq", "value": false }
+        ] },
         { "challenge": "Avionics and AFCS", "response": "on and checked", "accept": ["on", "check"], "check": { "var": "avionics_master", "op": "eq", "value": true } },
         { "challenge": "Governor", "response": "on, 100 percent", "accept": ["on", "check", "green"], "note": "FADEC governor active on both engines.", "check": { "var": "rotor_governor_on", "op": "eq", "value": true } }
       ]
@@ -55,9 +59,10 @@
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
-        { "challenge": "Idle cool-down", "response": "idle 30 seconds, then off", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
-        { "challenge": "Rotor brake", "response": "apply below 50 percent Nr", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Fuel transfer pumps", "response": "off", "accept": ["off", "check"] },
+        { "challenge": "Idle cool-down", "response": "idle 30 seconds, then off", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "FADEC switches", "response": "off", "accept": ["off", "check"] },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]
     },

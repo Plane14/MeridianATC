@@ -106,6 +106,19 @@
           }
         },
         {
+          "challenge": "APU Start",
+          "response": "available",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
           "challenge": "APU Bleed",
           "response": "on",
           "accept": [
@@ -328,12 +341,7 @@
             "on",
             "off",
             "check"
-          ],
-          "check": {
-            "var": "pack_left_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "Engine Mode Selector",

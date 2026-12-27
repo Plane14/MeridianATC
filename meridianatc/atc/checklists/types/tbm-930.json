@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/tbm-930.json (Daher TBM 930). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Daher TBM 930 checklist set",
+  "source": "flightchecklist.app/msfs/tbm-930",
   "match": [
     "930",
     "daher",
@@ -192,11 +192,6 @@
         {
           "challenge": "Electrical Equipment",
           "response": "off",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          },
           "accept": [
             "set",
             "on",
@@ -218,6 +213,178 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "before_start": {
+      "title": "before start",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Source / Battery Switch",
+          "response": "batt",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Aux Boost Pump",
+          "response": "on / auto",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Beacon / Pulse Lights",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "low idle for 2 minute ITT stabilization",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Power Lever",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Aux Boost Pump and Ignition",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Bleed, Air Conditioning and Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Generator",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Source / Battery Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     }

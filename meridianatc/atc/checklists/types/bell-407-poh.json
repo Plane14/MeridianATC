@@ -56,9 +56,11 @@
     "shutdown": {
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
+        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Generator", "response": "off", "accept": ["off"], "check": { "var": "generator_on", "op": "eq", "value": false } },
         { "challenge": "Idle cool-down, then cutoff", "response": "idle for 2 minute cool-down, then cutoff", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
         { "challenge": "Rotor brake", "response": "applied at or below 40 percent Nr", "accept": ["on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
-        { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
+        { "challenge": "Fuel valve and boost pumps", "response": "off", "accept": ["off"], "check": { "var": "fuel_pump_on", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]
     },

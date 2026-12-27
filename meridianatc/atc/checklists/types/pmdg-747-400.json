@@ -105,6 +105,19 @@
           }
         },
         {
+          "challenge": "APU Start",
+          "response": "available",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
           "challenge": "APU Bleed",
           "response": "on",
           "accept": [
@@ -120,7 +133,7 @@
           }
         },
         {
-          "challenge": "ADIRS",
+          "challenge": "IRS / Inertial Reference",
           "response": "nav",
           "accept": [
             "set",
@@ -230,7 +243,7 @@
           "note": "ENTER V1, VR, V2."
         },
         {
-          "challenge": "FCU Altitude",
+          "challenge": "MCP / Altitude Selector",
           "response": "check",
           "check": {
             "var": "ap_altitude_ft",
@@ -327,15 +340,10 @@
             "on",
             "off",
             "check"
-          ],
-          "check": {
-            "var": "pack_left_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
-          "challenge": "Engine Mode Selector",
+          "challenge": "Engine Start Switches",
           "response": "check",
           "accept": [
             "set",

@@ -1,0 +1,156 @@
+{
+  "simulator": "msfs",
+  "source": "flightchecklist.app/msfs/flysimware-learjet-35a",
+  "match": [
+    "learjet 35",
+    "learjet 35a",
+    "lj35"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Batteries 1 and 2",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Avionics Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Thrust Levers",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Generators",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "generator_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_generator_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Beacon and Exterior Lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Batteries 1 and 2",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    }
+  }
+}

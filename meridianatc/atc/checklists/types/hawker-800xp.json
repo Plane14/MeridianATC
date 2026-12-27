@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/hawker-800xp.json (Hawker 800XP (FlightFX)). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Hawker 800XP (FlightFX) checklist set",
+  "source": "flightchecklist.app/msfs/hawker-800xp",
   "match": [
     "800xp",
     "flightfx",
@@ -9,207 +9,196 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
         {
           "challenge": "Weather Briefing (METAR / TAF)",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check current conditions and forecast."
+            "check",
+            "complete"
+          ]
         },
         {
           "challenge": "NOTAMs",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check for runway closures and airspace restrictions."
-        },
-        {
-          "challenge": "Fuel Required",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Calculate fuel required for trip plus reserve."
-        },
-        {
-          "challenge": "Weight & Balance",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Verify within limits."
-        },
-        {
-          "challenge": "Pitot Tube Cover",
-          "response": "check",
-          "accept": [
-            "complete",
             "check",
-            "on",
-            "off"
-          ],
-          "note": "Remove - check for pitot blockage."
+            "complete"
+          ]
+        },
+        {
+          "challenge": "Weight, Fuel and Performance",
+          "response": "check",
+          "accept": [
+            "check",
+            "complete"
+          ]
         },
         {
           "challenge": "Parking Brake",
           "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
+          }
         },
         {
-          "challenge": "Control Wheel Lock",
-          "response": "check",
-          "accept": [
-            "complete",
-            "check",
-            "on",
-            "off"
-          ]
-        },
-        {
-          "challenge": "MASTER Switch",
+          "challenge": "Batteries",
           "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          },
+          }
+        },
+        {
+          "challenge": "HP Cocks",
+          "response": "closed",
           "accept": [
-            "set",
-            "on",
             "off",
+            "set",
             "check"
           ]
         },
         {
-          "challenge": "Fuel Quantity",
-          "response": "check",
+          "challenge": "APU",
+          "response": "start as required",
           "accept": [
-            "check"
-          ],
-          "note": "CHECK VISUALLY."
-        },
-        {
-          "challenge": "Control Surfaces",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK freedom of movement."
-        },
-        {
-          "challenge": "Fuel Tank Sumps",
-          "response": "check",
-          "accept": [
-            "complete",
-            "check",
             "on",
-            "off"
-          ],
-          "note": "DRAIN and check for contamination."
-        },
-        {
-          "challenge": "Oil Level",
-          "response": "secure",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK AND SECURE."
-        },
-        {
-          "challenge": "Tires",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK inflation and condition."
-        },
-        {
-          "challenge": "Preflight Inspection",
-          "response": "complete",
-          "accept": [
+            "set",
             "check"
           ]
-        },
-        {
-          "challenge": "Seats and Seat Belts",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ADJUST and LOCK."
-        },
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
         {
           "challenge": "Brakes",
-          "response": "set",
+          "response": "park",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "TEST and SET."
+          }
         },
         {
-          "challenge": "Circuit Breakers",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "CHECK IN."
-        },
-        {
-          "challenge": "Electrical Equipment",
+          "challenge": "Thrust Reversers and Emergency Lights",
           "response": "off",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          },
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ]
         },
         {
-          "challenge": "AVIONICS Switch",
+          "challenge": "HP Cocks",
+          "response": "closed",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Fuel Pumps",
           "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_pump_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_fuel_pump_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Beacon",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Radio 1 and 2 Masters",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
           "check": {
             "var": "avionics_master",
             "op": "eq",
             "value": false
-          },
+          }
+        },
+        {
+          "challenge": "APU",
+          "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     }

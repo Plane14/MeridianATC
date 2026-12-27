@@ -6,7 +6,8 @@
     "172",
     "cessna",
     "cessna-172",
-    "skyhawk"
+    "skyhawk",
+    "c172"
   ],
   "checklists": {
     "preflight": {
@@ -162,55 +163,6 @@
             "check"
           ],
           "note": "CHECK inflation and condition."
-        },
-        {
-          "challenge": "Throttle",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "OPEN 1/4 INCH."
-        },
-        {
-          "challenge": "Mixture",
-          "response": "rich",
-          "check": {
-            "var": "mixture_pct",
-            "op": "min",
-            "value": 90
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "IDLE CUTOFF then FULL RICH."
-        },
-        {
-          "challenge": "Propeller Area",
-          "response": "clear",
-          "accept": [
-            "check"
-          ]
-        },
-        {
-          "challenge": "BEACON Light",
-          "response": "on",
-          "check": {
-            "var": "beacon_light",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
         }
       ]
     }
