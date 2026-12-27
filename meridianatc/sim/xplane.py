@@ -2298,9 +2298,17 @@ class XPlaneSource:
                 with contextlib.suppress(OSError, ValueError):
                     self._packet(b"DREF\0" + struct.pack(
                         "<f500s", 0.0, (OVR + flag).encode("ascii")))
-            for index, (_key, path) in enumerate(self._subscriptions):
-                with contextlib.suppress(OSError):
-                    self._subscribe(index, path, 0)
+            # The teardown is paced for the same reason the connect burst
+            # is: fourteen hundred UDP datagrams at once overrun the
+            # simulator's receive queue, and a dropped unsubscribe leaves
+            # X-Plane streaming a dead client for the rest of its session.
+            for start in range(0, len(self._subscriptions), self.SUBSCRIBE_CHUNK):
+                for index, (_key, path) in enumerate(
+                        self._subscriptions[start:start + self.SUBSCRIBE_CHUNK], start):
+                    with contextlib.suppress(OSError):
+                        self._subscribe(index, path, 0)
+                if start + self.SUBSCRIBE_CHUNK < len(self._subscriptions):
+                    time.sleep(self.SUBSCRIBE_GAP_S)
             with contextlib.suppress(OSError):
                 self._request_radar(0)
             self._socket.close()
