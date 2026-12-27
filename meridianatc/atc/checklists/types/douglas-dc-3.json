@@ -1,274 +1,212 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/douglas-dc-3.json (Douglas DC-3). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC Douglas DC-3 checklist set",
+  "source": "flightchecklist.app/msfs/douglas-dc-3",
   "match": [
     "douglas",
     "douglas-dc-3"
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Weather Briefing",
+          "challenge": "Weather Briefing and NOTAMs",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check departure, enroute, destination weather."
-        },
-        {
-          "challenge": "NOTAMs",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Check for runway closures."
-        },
-        {
-          "challenge": "Flight Plan",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "LOAD and verify."
-        },
-        {
-          "challenge": "Fuel Planning",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Calculate block fuel plus reserves."
-        },
-        {
-          "challenge": "Weight & Balance / Loadsheet",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Verify within limits."
-        },
-        {
-          "challenge": "Performance - Takeoff Speeds",
-          "response": "calculated",
-          "accept": [
-            "value",
-            "check"
-          ],
-          "note": "V1, VR, V2 calculated."
-        },
-        {
-          "challenge": "Battery",
-          "response": "on",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
+            "check",
+            "complete"
           ]
         },
         {
-          "challenge": "External Power",
-          "response": "available",
+          "challenge": "Weight, Balance and Fuel",
+          "response": "check",
           "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ON if available."
+            "check",
+            "complete"
+          ]
         },
         {
-          "challenge": "APU",
-          "response": "start",
+          "challenge": "Gear Latch",
+          "response": "down and locked",
           "accept": [
+            "down",
             "set",
-            "on",
-            "off",
             "check"
           ],
           "check": {
-            "var": "apu_on",
+            "var": "gear_down",
             "op": "eq",
             "value": true
           }
         },
         {
-          "challenge": "APU Bleed",
-          "response": "on",
+          "challenge": "Flap Handle",
+          "response": "up, then neutral",
           "accept": [
+            "up",
             "set",
-            "on",
-            "off",
             "check"
           ],
           "check": {
-            "var": "apu_bleed_on",
+            "var": "flaps_index",
             "op": "eq",
-            "value": true
+            "value": 0
           }
         },
         {
-          "challenge": "Navigation Lights",
-          "response": "on",
-          "check": {
-            "var": "nav_light",
-            "op": "eq",
-            "value": true
-          },
+          "challenge": "Cowl Flaps",
+          "response": "open",
           "accept": [
-            "set",
             "on",
-            "off",
+            "set",
             "check"
           ]
         },
         {
-          "challenge": "Seat Belts Sign",
-          "response": "on",
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          },
+          "challenge": "De-Icers and Autopilot",
+          "response": "off",
           "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Fuel Pumps",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
             "off",
             "check"
           ],
           "check": {
-            "var": "fuel_pump_on",
+            "var": "autopilot",
             "op": "eq",
-            "value": true
+            "value": false
           }
         },
         {
-          "challenge": "FMC - Route",
-          "response": "check",
+          "challenge": "Crossfeed",
+          "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
-          ],
-          "note": "ENTER and verify."
-        },
-        {
-          "challenge": "FMC - Performance",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ENTER fuel, weights, speeds."
-        },
-        {
-          "challenge": "FCU Altitude",
-          "response": "check",
-          "check": {
-            "var": "ap_altitude_ft",
-            "op": "near",
-            "value": "$altitude",
-            "tolerance": 100
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET initial climb altitude."
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET - STBY."
+          ]
         },
         {
           "challenge": "Parking Brake",
           "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
           "accept": [
             "set",
             "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Doors",
-          "response": "closed",
-          "accept": [
             "check"
           ],
           "check": {
-            "var": "exits_open_pct",
-            "op": "max",
-            "value": 5
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
           }
         },
         {
-          "challenge": "Thrust Levers",
-          "response": "idle",
-          "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 5
-          },
+          "challenge": "Tailwheel",
+          "response": "locked",
           "accept": [
             "set",
-            "on",
-            "off",
             "check"
           ]
         },
         {
-          "challenge": "Packs",
+          "challenge": "Mixtures",
+          "response": "idle cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "mixture_pct",
+              "op": "max",
+              "value": 5
+            },
+            {
+              "var": "eng2_mixture_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
+        },
+        {
+          "challenge": "Fuel Selectors",
           "response": "off",
           "accept": [
-            "set",
-            "on",
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_selector",
+              "op": "eq",
+              "value": 0
+            },
+            {
+              "var": "eng2_fuel_selector",
+              "op": "eq",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "challenge": "Ignition / Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "magneto_pos",
+              "op": "eq",
+              "value": 0
+            },
+            {
+              "var": "eng2_magneto_pos",
+              "op": "eq",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "challenge": "Radios / Avionics",
+          "response": "off",
+          "accept": [
             "off",
             "check"
           ],
           "check": {
-            "var": "pack_left_on",
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Battery Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
             "op": "eq",
             "value": false
           }

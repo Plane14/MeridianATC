@@ -1,6 +1,6 @@
 {
   "_comment": "Converted from StormATC data/flightchecklists/atr-72-600.json (ATR 72-600). Verification steps keep their challenge and note rather than a guessed simvar check. The source flattened every flight phase into one list; items from engine start onward are deliberately not kept in preflight, so the correct class phase cards own them.",
-  "source": "StormATC ATR 72-600 checklist set",
+  "source": "flightchecklist.app/msfs/atr-72-600",
   "match": [
     "600",
     "atr",
@@ -8,293 +8,91 @@
   ],
   "checklists": {
     "preflight": {
-      "title": {
-        "en": "preflight"
-      },
+      "title": "preflight",
       "items": [
         {
-          "challenge": "Weather Briefing (METAR / TAF)",
+          "challenge": "Weather Briefing and NOTAMs",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check departure, enroute, destination, and alternate weather."
+            "check",
+            "complete"
+          ]
         },
         {
-          "challenge": "NOTAMs",
+          "challenge": "Flight Plan, Fuel and Loadsheet",
           "response": "check",
           "accept": [
-            "check"
-          ],
-          "note": "Check for runway closures and airspace restrictions."
+            "check",
+            "complete"
+          ]
         },
         {
-          "challenge": "Flight Plan",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "LOAD and verify route, fuel, winds, alternates."
-        },
-        {
-          "challenge": "Fuel Planning",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Block fuel includes taxi, trip, contingency, alternate, final reserve."
-        },
-        {
-          "challenge": "Weight & Balance / Loadsheet",
-          "response": "check",
-          "accept": [
-            "check"
-          ],
-          "note": "Verify ZFW, TOW, and LW within limits."
-        },
-        {
-          "challenge": "Performance - Takeoff Speeds",
-          "response": "calculated",
-          "accept": [
-            "value",
-            "check"
-          ],
-          "note": "V1, VR, V2 calculated."
-        },
-        {
-          "challenge": "Battery",
+          "challenge": "Battery 1 and 2",
           "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "External Power",
-          "response": "available",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ON if available."
-        },
-        {
-          "challenge": "APU Master Switch",
-          "response": "on",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_on",
-            "op": "eq",
-            "value": true
           }
         },
         {
-          "challenge": "APU Bleed",
-          "response": "on",
+          "challenge": "External Power (GPU)",
+          "response": "connected as available",
           "accept": [
-            "set",
             "on",
-            "off",
-            "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "ADIRS",
-          "response": "nav",
-          "accept": [
             "set",
-            "on",
-            "off",
             "check"
           ]
         },
         {
-          "challenge": "Navigation Lights",
-          "response": "on",
-          "check": {
-            "var": "nav_light",
-            "op": "eq",
-            "value": true
-          },
+          "challenge": "Emergency Exit Lights",
+          "response": "arm",
           "accept": [
             "set",
-            "on",
-            "off",
             "check"
           ]
         },
         {
-          "challenge": "Seat Belts Sign",
-          "response": "on",
-          "check": {
-            "var": "seatbelt_sign",
-            "op": "eq",
-            "value": true
-          },
+          "challenge": "FMS Route and Performance",
+          "response": "set",
           "accept": [
             "set",
-            "on",
-            "off",
             "check"
           ]
         },
         {
-          "challenge": "Fuel Pumps",
-          "response": "on",
+          "challenge": "Fuel Cross-Feed Valve",
+          "response": "closed",
           "accept": [
-            "set",
-            "on",
             "off",
-            "check"
-          ],
-          "check": {
-            "var": "fuel_pump_on",
-            "op": "eq",
-            "value": true
-          }
-        },
-        {
-          "challenge": "FMC - INIT Page",
-          "response": "check",
-          "accept": [
             "set",
-            "on",
-            "off",
             "check"
-          ],
-          "note": "ENTER Flight Number, Cost Index."
-        },
-        {
-          "challenge": "FMC - FROM/TO",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET Departure/Arrival airports."
-        },
-        {
-          "challenge": "FMC - Route",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "VERIFY or ENTER route."
-        },
-        {
-          "challenge": "FMC - Performance",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ENTER Fuel, ZFW, CG."
-        },
-        {
-          "challenge": "FMC - Takeoff",
-          "response": "check",
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "ENTER V1, VR, V2."
-        },
-        {
-          "challenge": "FCU Altitude",
-          "response": "check",
-          "check": {
-            "var": "ap_altitude_ft",
-            "op": "near",
-            "value": "$altitude",
-            "tolerance": 100
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET Initial Climb Altitude."
-        },
-        {
-          "challenge": "Transponder",
-          "response": "standby",
-          "check": {
-            "var": "transponder_state",
-            "op": "eq",
-            "value": 1
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ],
-          "note": "SET assigned code - STBY."
+          ]
         },
         {
           "challenge": "Parking Brake",
           "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
-        },
-        {
-          "challenge": "Beacon Light",
-          "response": "on",
-          "check": {
-            "var": "beacon_light",
-            "op": "eq",
-            "value": true
-          },
-          "accept": [
-            "set",
-            "on",
-            "off",
-            "check"
-          ]
+          }
         },
         {
           "challenge": "Doors",
           "response": "closed",
           "accept": [
-            "check"
+            "check",
+            "set"
           ],
           "check": {
             "var": "exits_open_pct",
@@ -303,44 +101,192 @@
           }
         },
         {
-          "challenge": "Thrust Levers",
-          "response": "idle",
+          "challenge": "Seat Belts Sign",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
           "check": {
-            "var": "throttle_pct",
-            "op": "max",
-            "value": 5
-          },
+            "var": "seatbelt_sign",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "auto / on",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_pump_on",
+              "op": "eq",
+              "value": true
+            },
+            {
+              "var": "eng2_fuel_pump_on",
+              "op": "eq",
+              "value": true
+            }
+          ]
+        },
+        {
+          "challenge": "Transponder",
+          "response": "standby",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "transponder_state",
+            "op": "eq",
+            "value": 1
+          }
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
           "accept": [
             "set",
             "on",
-            "off",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "GPU / External Power",
+          "response": "connected as available",
+          "accept": [
+            "on",
+            "set",
             "check"
           ]
         },
         {
-          "challenge": "Pack Switches",
+          "challenge": "Condition Levers 1 and 2",
+          "response": "feather, then fuel shut off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "condition_pct",
+              "op": "max",
+              "value": 10
+            },
+            {
+              "var": "eng2_condition_pct",
+              "op": "max",
+              "value": 10
+            }
+          ]
+        },
+        {
+          "challenge": "Engines",
           "response": "off",
           "accept": [
-            "set",
-            "on",
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_pump_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_fuel_pump_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Beacon and Seat Belt Sign",
+          "response": "off",
+          "accept": [
             "off",
             "check"
           ],
           "check": {
-            "var": "pack_left_on",
+            "var": "beacon_light",
             "op": "eq",
             "value": false
           }
         },
         {
-          "challenge": "Engine Mode Selector",
-          "response": "check",
+          "challenge": "Avionics",
+          "response": "off",
           "accept": [
-            "set",
-            "on",
             "off",
             "check"
-          ]
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Batteries",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     }

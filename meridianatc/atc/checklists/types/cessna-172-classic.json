@@ -1,0 +1,59 @@
+{
+  "simulator": "msfs",
+  "source": "flightchecklist.app/msfs/cessna-172-classic",
+  "match": [
+    "cessna 172 classic",
+    "172 classic",
+    "skyhawk classic"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Selector Valve",
+          "response": "both",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "in",
+            "value": [
+              1,
+              16
+            ]
+          }
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    }
+  }
+}

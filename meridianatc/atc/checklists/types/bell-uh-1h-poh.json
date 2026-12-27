@@ -47,6 +47,7 @@
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
         { "challenge": "Idle cool-down", "response": "idle 2 minutes, cutoff", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Main fuel switch", "response": "off", "accept": ["off"], "check": { "var": "fuel_pump_on", "op": "eq", "value": false } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]

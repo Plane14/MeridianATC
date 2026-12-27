@@ -1,0 +1,115 @@
+{
+  "simulator": "msfs",
+  "source": "flightchecklist.app/msfs/jmb-vl-3",
+  "match": [
+    "jmb vl-3",
+    "vl-3",
+    "vl3"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Selector",
+          "response": "left or right tank",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "ne",
+            "value": 0
+          }
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Ignition Switches",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Master Switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    }
+  }
+}

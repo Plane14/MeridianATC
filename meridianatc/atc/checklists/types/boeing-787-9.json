@@ -104,22 +104,20 @@
           }
         },
         {
-          "challenge": "APU Bleed",
-          "response": "on",
+          "challenge": "APU Start",
+          "response": "available",
           "accept": [
-            "set",
             "on",
-            "off",
             "check"
           ],
           "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
           }
         },
         {
-          "challenge": "ADIRS",
+          "challenge": "IRS / Inertial Reference",
           "response": "nav",
           "accept": [
             "set",
@@ -229,7 +227,7 @@
           "note": "ENTER V1, VR, V2."
         },
         {
-          "challenge": "FCU Altitude",
+          "challenge": "MCP / Altitude Selector",
           "response": "check",
           "check": {
             "var": "ap_altitude_ft",
@@ -326,15 +324,10 @@
             "on",
             "off",
             "check"
-          ],
-          "check": {
-            "var": "pack_left_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
-          "challenge": "Engine Mode Selector",
+          "challenge": "Engine Start Switches",
           "response": "check",
           "accept": [
             "set",
@@ -342,6 +335,105 @@
             "off",
             "check"
           ]
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Engine Fuel Control Switches",
+          "response": "cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Anti-Ice and Seatbelt Signs",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "engine_anti_ice_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_pump_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_fuel_pump_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "APU and Battery",
+          "response": "off after power transfer",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     }

@@ -195,11 +195,6 @@
         {
           "challenge": "Electrical Equipment",
           "response": "off",
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          },
           "accept": [
             "set",
             "on",

@@ -267,12 +267,7 @@
             "on",
             "off",
             "check"
-          ],
-          "check": {
-            "var": "pack_left_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         }
       ]
     }

@@ -1,0 +1,180 @@
+{
+  "simulator": "msfs",
+  "source": "flightchecklist.app/msfs/inibuilds-a330",
+  "match": [
+    "a330-200",
+    "a330-300",
+    "a330-743"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Batteries 1 and 2",
+          "response": "on / auto",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "APU Master",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "APU Start",
+          "response": "available",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_pct",
+            "op": "min",
+            "value": 80
+          }
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "APU Bleed",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "apu_bleed_on",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Engine Masters 1 and 2",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "engines_running",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_combustion",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Beacon Light",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Fuel Pumps",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_pump_on",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "eng2_fuel_pump_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

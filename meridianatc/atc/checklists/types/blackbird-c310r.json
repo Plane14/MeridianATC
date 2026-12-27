@@ -1,0 +1,151 @@
+{
+  "simulator": "msfs",
+  "source": "flightchecklist.app/msfs/blackbird-c310r",
+  "match": [
+    "c310r",
+    "310r",
+    "cessna 310",
+    "c310"
+  ],
+  "checklists": {
+    "preflight": {
+      "title": "preflight",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Fuel Selectors",
+          "response": "main tanks",
+          "accept": [
+            "on",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "fuel_selector",
+              "op": "ne",
+              "value": 0
+            },
+            {
+              "var": "eng2_fuel_selector",
+              "op": "ne",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "challenge": "Battery Master",
+          "response": "on",
+          "accept": [
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": true
+          }
+        }
+      ]
+    },
+    "shutdown": {
+      "title": "shutdown",
+      "items": [
+        {
+          "challenge": "Parking Brake",
+          "response": "set",
+          "accept": [
+            "set",
+            "on",
+            "check"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "Avionics",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Mixtures",
+          "response": "idle cut-off",
+          "accept": [
+            "off",
+            "set",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "mixture_pct",
+              "op": "max",
+              "value": 5
+            },
+            {
+              "var": "eng2_mixture_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
+        },
+        {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": [
+            {
+              "var": "magneto_pos",
+              "op": "eq",
+              "value": 0
+            },
+            {
+              "var": "eng2_magneto_pos",
+              "op": "eq",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "challenge": "Alternators and Battery Master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
+    }
+  }
+}
