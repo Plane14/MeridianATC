@@ -9066,3 +9066,21 @@ def test_the_reject_releases_the_pedals_when_the_swing_runs_away():
     flight._turn_rate = Mock(return_value=10.0)
     flight._phase_takeoff(_abort_state(ground_speed_kt=45.0), time.monotonic())
     assert flight.director.brakes.call_args.args[0] == 0.0
+
+
+def test_a_fresh_roll_does_not_inherit_the_last_rejects_speed():
+    """A taxi-back and a fresh clearance make a fresh reject decision; the
+    previous abort's forty-five knots is not evidence against it."""
+    from meridianatc.atc.session import Phase
+    flight = _rolling_flight()
+    flight.state.sub = "wait_clearance"
+    flight.state.aligned = True
+    flight.state.abort_max_speed_kt = 45.0
+    flight.session.takeoff_cancelled = False
+    flight.session.cleared_takeoff = True
+    flight.session.phase = Phase.TAKEOFF
+    flight._phase_takeoff(
+        _rolling_state(ground_speed_kt=0.0, indicated_airspeed_kt=0.0),
+        time.monotonic())
+    assert flight.state.sub == "roll"
+    assert flight.state.abort_max_speed_kt == 0.0

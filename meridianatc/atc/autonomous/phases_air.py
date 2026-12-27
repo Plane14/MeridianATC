@@ -957,8 +957,10 @@ class PhasesAirMixin:
                         self._transition(AutonomousPhase.LINE_UP)
                         return
                 # The power events are one-shot: a new roll is a new
-                # press of TO/GA and THROTTLE_FULL.
+                # press of TO/GA and THROTTLE_FULL, and its reject speed
+                # starts clean rather than inherited from an earlier stop.
                 self.director.forget("takeoff_power", "toga")
+                self.state.abort_max_speed_kt = 0.0
                 self._goto_sub("roll")
             return
 
