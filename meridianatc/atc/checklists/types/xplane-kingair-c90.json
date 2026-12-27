@@ -109,7 +109,12 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "At twelve percent turbine RPM, right condition lever",
           "response": "low idle",
@@ -186,12 +191,7 @@
             "set",
             "check"
           ]
-        }
-      ]
-    },
-    "after_start": {
-      "title": "after start",
-      "items": [
+        },
         {
           "challenge": "Left engine oil pressure and turbine RPM",
           "response": "check",
