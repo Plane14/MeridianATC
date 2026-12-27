@@ -8,50 +8,158 @@
   ],
   "checklists": {
     "preflight": {
-      "title": "preflight",
+      "title": {
+        "en": "preflight"
+      },
       "items": [
+        {
+          "challenge": "Weather Briefing (METAR / TAF)",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check current conditions and forecast."
+        },
+        {
+          "challenge": "NOTAMs",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Check for runway closures and airspace restrictions."
+        },
+        {
+          "challenge": "Fuel Required",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Calculate fuel required for trip plus reserve."
+        },
+        {
+          "challenge": "Weight & Balance",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "Verify within limits."
+        },
+        {
+          "challenge": "Pitot Tube Cover",
+          "response": "check",
+          "accept": [
+            "complete",
+            "check",
+            "on",
+            "off"
+          ],
+          "note": "Remove - check for pitot blockage."
+        },
         {
           "challenge": "Parking Brake",
           "response": "set",
-          "accept": [
-            "set",
-            "on",
-            "check"
-          ],
           "check": {
             "var": "parking_brake",
             "op": "eq",
             "value": true
-          }
-        },
-        {
-          "challenge": "Fuel Selector Valve",
-          "response": "both",
+          },
           "accept": [
             "set",
+            "on",
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Control Wheel Lock",
+          "response": "check",
+          "accept": [
+            "complete",
+            "check",
+            "on",
+            "off"
+          ]
+        },
+        {
+          "challenge": "MAGNETOS Switch",
+          "response": "off",
+          "accept": [
+            "set",
+            "on",
+            "off",
             "check"
           ],
           "check": {
-            "var": "fuel_selector",
-            "op": "in",
-            "value": [
-              1,
-              16
-            ]
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
           }
         },
         {
-          "challenge": "Battery Master",
+          "challenge": "MASTER Switch",
           "response": "on",
-          "accept": [
-            "on",
-            "check"
-          ],
           "check": {
             "var": "battery_master",
             "op": "eq",
             "value": true
-          }
+          },
+          "accept": [
+            "set",
+            "on",
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Fuel Quantity",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CHECK VISUALLY."
+        },
+        {
+          "challenge": "Control Surfaces",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CHECK freedom of movement."
+        },
+        {
+          "challenge": "Fuel Tank Sumps",
+          "response": "check",
+          "accept": [
+            "complete",
+            "check",
+            "on",
+            "off"
+          ],
+          "note": "DRAIN and check for contamination."
+        },
+        {
+          "challenge": "Oil Level",
+          "response": "secure",
+          "accept": [
+            "check"
+          ],
+          "note": "CHECK AND SECURE."
+        },
+        {
+          "challenge": "Propeller and Spinner",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CHECK for nicks and security."
+        },
+        {
+          "challenge": "Tires",
+          "response": "check",
+          "accept": [
+            "check"
+          ],
+          "note": "CHECK inflation and condition."
         }
       ]
     }
