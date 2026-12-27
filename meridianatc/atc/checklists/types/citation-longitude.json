@@ -151,12 +151,7 @@
           "accept": [
             "off",
             "check"
-          ],
-          "check": {
-            "var": "engine_anti_ice_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "Engine Run / Stop Buttons",
@@ -165,18 +160,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Emergency Lights and Standby Power",
@@ -194,9 +182,9 @@
             "check"
           ],
           "check": {
-            "var": "apu_on",
-            "op": "eq",
-            "value": false
+            "var": "apu_pct",
+            "op": "max",
+            "value": 5
           }
         },
         {

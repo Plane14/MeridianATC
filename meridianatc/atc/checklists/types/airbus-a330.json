@@ -114,12 +114,7 @@
           "accept": [
             "on",
             "check"
-          ],
-          "check": {
-            "var": "apu_bleed_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Engine Masters 1 and 2",
@@ -128,18 +123,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Beacon Light",
@@ -161,18 +149,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "fuel_pump_on",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_fuel_pump_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     }

@@ -303,7 +303,15 @@
           }
         },
         {
-          "challenge": "Avionics and Ice Protection",
+          "challenge": "Ice Protection",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Avionics",
           "response": "off",
           "accept": [
             "off",

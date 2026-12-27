@@ -91,18 +91,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "engines_running",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_combustion",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "engines_running",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Generators",
@@ -111,18 +104,11 @@
             "off",
             "check"
           ],
-          "check": [
-            {
-              "var": "generator_on",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "eng2_generator_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Beacon and Exterior Lights",
