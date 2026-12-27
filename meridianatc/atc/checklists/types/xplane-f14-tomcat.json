@@ -7,8 +7,8 @@
     "tomcat"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Ground service",
@@ -99,7 +99,12 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Exhaust gas temperature",
           "response": "monitor left engine; crank switch auto-returns to neutral",
@@ -149,12 +154,7 @@
           "accept": [
             "off",
             "set"
-          ],
-          "check": {
-            "var": "antiskid_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "Nosewheel steering",
@@ -232,12 +232,7 @@
           "accept": [
             "on",
             "set"
-          ],
-          "check": {
-            "var": "antiskid_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Pitch trim",
@@ -425,11 +420,18 @@
             "off",
             "set"
           ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": false
-          }
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
         },
         {
           "challenge": "Flaps",

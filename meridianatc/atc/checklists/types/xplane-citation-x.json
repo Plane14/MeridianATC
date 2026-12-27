@@ -6,8 +6,8 @@
     "cessna citation x"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -160,19 +160,19 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Left-hand generator",
           "response": "on",
           "accept": [
             "on",
             "set"
-          ],
-          "check": {
-            "var": "generator_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Right-hand generator",
@@ -182,7 +182,7 @@
             "set"
           ],
           "check": {
-            "var": "eng2_generator_on",
+            "var": "generator_on",
             "op": "eq",
             "value": true
           }
@@ -566,11 +566,18 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": false
-          }
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
         },
         {
           "challenge": "Taxi lights",

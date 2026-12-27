@@ -126,6 +126,19 @@
             "check"
           ],
           "note": "Control surfaces move with full deflection; all lights checked operating."
+        },
+        {
+          "challenge": "Master switch",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
         }
       ]
     },
@@ -215,12 +228,7 @@
             "op": "eq",
             "value": false
           }
-        }
-      ]
-    },
-    "after_start": {
-      "title": "engine start",
-      "items": [
+        },
         {
           "challenge": "Throttle",
           "response": "quarter inch open",
@@ -263,8 +271,21 @@
           ],
           "check": {
             "var": "mixture_pct",
-            "op": "min",
-            "value": 90
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Fuel pump",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_pump_on",
+            "op": "eq",
+            "value": false
           }
         },
         {
@@ -301,7 +322,12 @@
               4
             ]
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Mixture",
           "response": "rich when engine starts",

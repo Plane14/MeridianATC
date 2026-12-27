@@ -117,15 +117,15 @@
         },
         {
           "challenge": "Governor",
-          "response": "on",
+          "response": "off",
           "accept": [
-            "on",
-            "set"
+            "off",
+            "check"
           ],
           "check": {
             "var": "rotor_governor_on",
             "op": "eq",
-            "value": true
+            "value": false
           },
           "note": "Robinson R22 POH section 4, Before Starting Engine: governor switch ON."
         },
@@ -194,12 +194,7 @@
             "op": "eq",
             "value": false
           }
-        }
-      ]
-    },
-    "after_start": {
-      "title": "engine start",
-      "items": [
+        },
         {
           "challenge": "Master battery",
           "response": "on",
@@ -236,7 +231,12 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Engine running and magnetos",
           "response": "both, starter disengaged",
@@ -415,8 +415,33 @@
             "off",
             "set"
           ],
+          "check": [
+            {
+              "var": "nav_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "strobe_light",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "alternator_on",
+              "op": "eq",
+              "value": false
+            }
+          ]
+        },
+        {
+          "challenge": "Master battery",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
           "check": {
-            "var": "strobe_light",
+            "var": "battery_master",
             "op": "eq",
             "value": false
           }

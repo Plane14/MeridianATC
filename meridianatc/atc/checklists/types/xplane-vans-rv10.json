@@ -8,8 +8,8 @@
     "van's rv"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -126,7 +126,12 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Alternator",
           "response": "on",
@@ -515,6 +520,19 @@
           }
         },
         {
+          "challenge": "Magnetos",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "magneto_pos",
+            "op": "eq",
+            "value": 0
+          }
+        },
+        {
           "challenge": "Transponder",
           "response": "standby",
           "accept": [
@@ -548,6 +566,19 @@
           ],
           "check": {
             "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Strobes",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "strobe_light",
             "op": "eq",
             "value": false
           }

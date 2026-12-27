@@ -8,8 +8,8 @@
     "super cub"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -124,7 +124,12 @@
             "op": "eq",
             "value": false
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Fuel quantity",
           "response": "check",
