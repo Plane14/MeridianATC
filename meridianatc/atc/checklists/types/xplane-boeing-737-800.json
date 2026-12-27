@@ -164,12 +164,7 @@
           "accept": [
             "set",
             "on"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": true
-          }
+          ]
         }
       ]
     },
