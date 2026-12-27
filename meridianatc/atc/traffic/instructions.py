@@ -208,9 +208,7 @@ class InstructionsMixin:
         known = (self.approach_data or {}).get(
             getattr(self.field, "ident", ""))
         if known is not None:
-            from ..approaches import legacy_kind
-            _faf, missed = known.altitudes(
-                flight.runway, legacy_kind(flight.approach))
+            missed = known.missed_altitude(flight.runway, flight.approach)
             if missed:
                 return float(missed)
         return float(self.field.elevation_ft) + max(

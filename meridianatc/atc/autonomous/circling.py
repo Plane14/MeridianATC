@@ -1111,12 +1111,18 @@ class CirclingMixin:
         where available; otherwise reproduce that conservative default.
         """
         airport = getattr(self.session, "destination", None)
-        runway = (getattr(self.state, "arrival_runway", "")
+        # The missed belongs to the instrument procedure, so the
+        # procedure's own runway and name key it -- in a circle those
+        # are not the landing runway's (see _published_missed_nav).
+        recipe = getattr(self.state, "approach_recipe", None)
+        runway = (getattr(recipe, "approach_runway", "")
+                  or getattr(self.state, "arrival_runway", "")
                   or getattr(self.session, "arrival_runway", ""))
+        name = getattr(recipe, "name", "") or ""
         helper = getattr(getattr(self, "brain", None), "go_around_altitude", None)
         if callable(helper):
             with contextlib.suppress(Exception):
-                value = float(helper(airport, runway) or 0.0)
+                value = float(helper(airport, runway, name) or 0.0)
                 if value > 0.0:
                     return value
         elevation = float(self._field_elevation(state) or 0.0)

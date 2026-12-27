@@ -205,7 +205,14 @@ class RadarArrivalMixin:
         known = self.approach_data.get(getattr(airport, "ident", "") or "")
         if known is None or not runway:
             return 0.0
-        value = known.altitudes(runway, legacy_kind(kind))[which]
+        if which == 1:
+            # The missed belongs to the procedure that was cleared, not
+            # to whatever the runway's kind table last folded into it:
+            # the name keeps ILS Z's level apart from ILS Y's, and a
+            # circle still finds the approach runway's procedure.
+            value = known.missed_altitude(runway, kind)
+        else:
+            value = known.altitudes(runway, legacy_kind(kind))[which]
         elevation = float(getattr(airport, "elev_ft", 0.0) or 0.0)
         believed = elevation + 1000.0 <= value <= elevation + 12000.0
         if value:
@@ -244,11 +251,12 @@ class RadarArrivalMixin:
         return (self._published(airport, runway, kind, 0)
                 or self._procedure_default(airport))
 
-    def go_around_altitude(self, airport, runway: str = "") -> float:
+    def go_around_altitude(self, airport, runway: str = "",
+                           name: str = "") -> float:
         """Where a go-around climbs to: the published missed-approach
         altitude, else field elevation plus about 2500 ft -- never the
         sector altitude, which sent Innsbruck round to fifteen thousand."""
-        return (self._published(airport, runway, "", 1)
+        return (self._published(airport, runway, name, 1)
                 or self._procedure_default(airport))
 
     def descent_floor(self, airport, state=None, runway: str = "",
@@ -318,19 +326,20 @@ class RadarArrivalMixin:
                 session.joined_final = False
         session.arrival_runway = (
             session.arrival_runway or self._arrival_runway(airport, weather))
-        altitude = self.go_around_altitude(airport, session.arrival_runway)
+        choice = getattr(session, "approach_choice", None)
+        approach_name = getattr(getattr(choice, "approach", None), "name", "")
+        altitude = self.go_around_altitude(
+            airport, session.arrival_runway, approach_name)
         session.assigned_altitude_ft = altitude
         decision("go_around", airport=getattr(airport, "ident", ""),
                  runway=session.arrival_runway, seen=told,
                  announced_on=station.position, altitude_ft=altitude,
                  fresh=fresh_episode,
                  source=self.altitude_source(airport, session.arrival_runway,
-                                             which=1))
+                                             approach_name, which=1))
         transition = self._transition_altitude(airport)
         published = False
         known = self.approach_data.get(getattr(airport, "ident", "") or "")
-        choice = getattr(session, "approach_choice", None)
-        approach_name = getattr(getattr(choice, "approach", None), "name", "")
         if known is not None:
             published = known.missed_for(session.arrival_runway,
                                          approach_name) is not None
@@ -439,8 +448,10 @@ class RadarArrivalMixin:
             return True
         target = float(getattr(session, "assigned_altitude_ft", 0.0) or 0.0)
         if not target:
+            choice = getattr(session, "approach_choice", None)
+            name = getattr(getattr(choice, "approach", None), "name", "")
             target = self.go_around_altitude(
-                airport, getattr(session, "arrival_runway", "") or "")
+                airport, getattr(session, "arrival_runway", "") or "", name)
         altitude = float(getattr(state, "altitude_ft", 0.0) or 0.0)
         if target and altitude >= target - 300.0:
             session.going_around_missed_reached = True

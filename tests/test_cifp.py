@@ -274,6 +274,57 @@ def test_altitude_descriptions_follow_arinc_424():
     assert _altitudes("+", "08000", "") == (8000.0, 0.0)
 
 
+def _appch_row(seq, fix, path, desc, course="", alt_desc="", alt1="",
+               alt2=""):
+    """One APPCH leg row in the CIFP comma layout, fields padded out."""
+    f = [""] * 38
+    f[0], f[1], f[2], f[3] = seq, "I", "I09L", " "
+    f[4], f[5], f[6], f[7], f[8] = fix, "K1", "P", "G", desc
+    f[9], f[10], f[11] = " ", "   ", path
+    f[12], f[13], f[14], f[15], f[16] = " ", " ", " ", " ", " "
+    f[17], f[18], f[19], f[20] = "      ", "    ", "    ", course
+    f[21], f[22], f[23], f[24] = "    ", alt_desc, alt1, alt2
+    return "APPCH:" + ",".join(f) + ";\n"
+
+
+def test_missed_ft_is_the_level_the_segment_ends_on(tmp_path):
+    """The first missed constraint is the straight-ahead climb's floor;
+    the missed approach altitude is the one the procedure terminates on.
+    LECO's ILS-Z opens "climb to 900" and holds 4000 -- the plate's
+    missed altitude is the second."""
+    cifp = tmp_path / "CIFP"
+    cifp.mkdir()
+    (tmp_path / "earth_fix.dat").write_text(
+        "I\n1200 Version - data cycle 9999\n99\n"
+        + _fix_line("TST", 51.0, -1.0, terminal="TEST", region="K1")
+        + _fix_line("HLDXY", 50.2, -1.0), encoding="utf-8")
+    (tmp_path / "earth_nav.dat").write_text(
+        "I\n1200 Version - data cycle 9999\n99\n"
+        + _nav_line("TST", 51.0, -1.0), encoding="utf-8")
+    rows = "I\n1200 Version - data cycle 9999\n99\n"
+    rows += "RWY:RW09L,+0000,      ,00100, ,ITST,3,   ;N51000000,W001000000,0100;\n"
+    # The final: one approach leg, then the MAP on the threshold.
+    rows += _appch_row("010", "TST", "CF", "E  F", course="1800",
+                       alt_desc="+", alt1="02000")
+    rows += _appch_row("020", "RW09L", "CF", "G  M", course="1800")
+    # The missed: first leg marked 'M' in the description's third
+    # column, climbing to the floor, then the charted missed level.
+    rows += _appch_row("030", "", "CA", "  M ", course="2120",
+                       alt_desc="+", alt1="00900")
+    rows += _appch_row("040", "", "CA", "    ", course="0061",
+                       alt_desc="+", alt1="04000")
+    rows += _appch_row("050", "HLDXY", "HM", "EE H", course="0000",
+                       alt_desc="+", alt1="04000")
+    (cifp / "TEST.dat").write_text(rows, encoding="utf-8")
+    apps = CifpSource([tmp_path]).approaches("TEST")
+    ils = next(a for a in apps.procedures if a.kind == "ILS")
+    assert ils.missed_ft == pytest.approx(4000.0)
+    assert [leg.path for leg in ils.missed_legs] == ["CA", "CA", "HM"]
+    assert [leg.altitude_constraint for leg in ils.missed_legs] == \
+        [900.0, 4000.0, 4000.0]
+    assert len(ils.legs) == 2
+
+
 def test_a_region_match_prefers_the_enroute_fix_to_another_fields():
     from meridianatc.integrations.cifp import _FixIndex
 

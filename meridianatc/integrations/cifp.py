@@ -634,9 +634,13 @@ def _approaches(af: _AirportFile, fixes: _FixIndex,
                        for leg in legs if leg.is_faf), 0.0)
         map_index = next((leg.index for leg in legs if leg.is_map),
                          len(legs) - 1)
+        # The missed approach's own level is the one its segment ends on:
+        # the first constraint is only the straight-ahead climb's floor
+        # (LECO's ILS-Z opens "climb to 900" and finishes holding 4000),
+        # while the last is the charted missed altitude.
         missed_ft = next(
             (leg.altitude_constraint
-             for leg in legs
+             for leg in reversed(legs)
              if leg.index > map_index
              and leg.altitude_constraint),
             0.0)

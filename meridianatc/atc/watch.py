@@ -1523,11 +1523,16 @@ class RunwayWatch:
                 altitude = float(
                     values.get("altitude_ft")
                     or getattr(session, "assigned_altitude_ft", 0.0) or 0.0)
+                choice = getattr(session, "approach_choice", None)
+                approach_name = getattr(
+                    getattr(choice, "approach", None), "name", "")
                 if not altitude:
                     helper = getattr(self.brain, "go_around_altitude", None)
                     if callable(helper):
                         try:
-                            altitude = float(helper(airport, session.arrival_runway))
+                            altitude = float(helper(
+                                airport, session.arrival_runway,
+                                approach_name))
                         except Exception:
                             altitude = 0.0
                     if not altitude:
@@ -1549,7 +1554,7 @@ class RunwayWatch:
                     if field_known is not None:
                         try:
                             published = field_known.missed_for(
-                                session.arrival_runway, "") is not None
+                                session.arrival_runway, approach_name) is not None
                         except Exception:
                             published = False
                     missed = (p.published_missed()

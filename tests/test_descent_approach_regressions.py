@@ -1065,6 +1065,38 @@ def test_a_circling_only_procedure_supplies_its_published_missed():
     assert field.missed_for("03", "ILS Z") is exact
 
 
+def test_a_circle_finds_the_approach_runways_missed():
+    """ILS Z is charted on runway 21 but the aeroplane circles to 03:
+    the missed lookup keyed on the landing runway must still name the
+    procedure actually being flown, not the landing strip's own."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    ils_z = Approach("ILS", "21", "Z", missed_ft=4000.0,
+                     missed_legs=(object(),))
+    rnav_03 = Approach("RNAV", "03", missed_ft=5000.0,
+                       missed_legs=(object(),))
+    field = FieldApproaches("LECO")
+    field.add_procedure(ils_z)
+    field.add_procedure(rnav_03)
+    assert field.missed_for("03", "ILS Z") is ils_z
+    assert field.missed_altitude("03", "ILS Z") == pytest.approx(4000.0)
+    # And the unnamed lookup still answers the landing runway's own.
+    assert field.missed_for("03", "") is rnav_03
+    assert field.missed_altitude("03", "") == pytest.approx(5000.0)
+
+
+def test_missed_altitude_needs_no_decoded_legs():
+    """A procedure whose missed is only an altitude still has a level to
+    climb to: the name picks it even where no legs were decoded."""
+    from meridianatc.atc.approaches import Approach, FieldApproaches
+    field = FieldApproaches("LPPR")
+    field.add_procedure(Approach("ILS", "17", "Z", missed_ft=3200.0))
+    field.add_procedure(Approach("ILS", "17", "Y", missed_ft=2800.0))
+    assert field.missed_altitude("17", "ILS Z") == pytest.approx(3200.0)
+    assert field.missed_altitude("17", "ILS Y") == pytest.approx(2800.0)
+    assert field.missed_altitude("17", "") > 0.0
+    assert field.missed_altitude("18", "ILS Z") == 0.0
+
+
 def test_a_high_circle_descends_at_a_normal_rate_not_a_perpetual_float():
     """LECO RNAV-A live: the circle began near the procedure altitude
     with hundreds of feet still to lose, but the 250 fpm cap stretched
@@ -1830,7 +1862,7 @@ def test_a_second_pilot_report_does_not_restart_the_same_missed_episode():
 
     brain = RadarArrivalMixin()
     brain.realism = SimpleNamespace(go_around_vectors=True)
-    brain.go_around_altitude = lambda airport, runway="": 3000.0
+    brain.go_around_altitude = lambda airport, runway="", name="": 3000.0
     brain.altitude_source = lambda *a, **k: "test"
     brain._transition_altitude = lambda airport: 5000
     brain.approach_data = {}

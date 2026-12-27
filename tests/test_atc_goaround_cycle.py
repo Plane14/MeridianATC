@@ -35,7 +35,7 @@ def _session(callsign: str = "EC-MGG") -> FlightSession:
 def _go_around_brain() -> RadarArrivalMixin:
     brain = RadarArrivalMixin()
     brain.realism = SimpleNamespace(go_around_vectors=True)
-    brain.go_around_altitude = lambda airport, runway="": 3000.0
+    brain.go_around_altitude = lambda airport, runway="", name="": 3000.0
     brain.altitude_source = lambda *a, **k: "test"
     brain._transition_altitude = lambda airport: 5000
     brain.approach_data = {}

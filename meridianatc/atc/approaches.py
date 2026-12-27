@@ -156,11 +156,54 @@ class FieldApproaches:
             if kind and approach.kind == kind \
                     and (not suffix or approach.suffix == suffix):
                 return approach
+        # A circle flies the *approach* runway's procedure while the
+        # lookup is keyed on the landing runway's: the charted name is
+        # unique at the field, so where the runway-scoped candidates
+        # cannot name it, the procedure itself can.
+        if kind:
+            named = [a for a in self.procedures
+                     if a.missed_legs and a.kind == kind
+                     and (not suffix or a.suffix == suffix)]
+            if len(named) == 1:
+                return named[0]
         return min(candidates, key=lambda a: (
             PREFERENCE.index(LEGACY_KIND.get(a.kind, a.kind))
             if LEGACY_KIND.get(a.kind, a.kind) in PREFERENCE
             else len(PREFERENCE),
             _letter_rank(a.suffix)))
+
+    def missed_altitude(self, runway: str, name: str = "") -> float:
+        """The charted missed-approach altitude of the procedure a
+        clearance named -- or the runway's best where none was -- whether
+        or not the feed decoded its legs. 0 where nothing is published.
+
+        Unlike :meth:`missed_for` this does not require the legs: a
+        procedure whose missed is coded as an altitude alone still has a
+        level to climb to, and the same name-first rule keeps a circle on
+        the approach runway's procedure rather than the landing
+        runway's."""
+        runway = normalize_runway(runway)
+        candidates = [a for a in self.procedures
+                      if a.runway == runway or not a.runway]
+        if not candidates:
+            return 0.0
+        kind, suffix = split_name(name)
+        for approach in candidates:
+            if kind and approach.kind == kind \
+                    and (not suffix or approach.suffix == suffix):
+                return float(approach.missed_ft or 0.0)
+        if kind:
+            named = [a for a in self.procedures
+                     if a.kind == kind
+                     and (not suffix or a.suffix == suffix)]
+            if len(named) == 1:
+                return float(named[0].missed_ft or 0.0)
+        best = min(candidates, key=lambda a: (
+            PREFERENCE.index(LEGACY_KIND.get(a.kind, a.kind))
+            if LEGACY_KIND.get(a.kind, a.kind) in PREFERENCE
+            else len(PREFERENCE),
+            _letter_rank(a.suffix)))
+        return float(best.missed_ft or 0.0)
 
 
 def choose(available: set[str] | None, requested: str = "",
