@@ -8,8 +8,8 @@
     "a330-343"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -213,7 +213,12 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Engine start rotary",
           "response": "normal",
@@ -375,7 +380,7 @@
           "check": {
             "var": "autobrake_pos",
             "op": "min",
-            "value": 3
+            "value": 4
           }
         }
       ]
@@ -614,12 +619,7 @@
           "accept": [
             "set",
             "check"
-          ],
-          "check": {
-            "var": "autobrake_pos",
-            "op": "min",
-            "value": 1
-          }
+          ]
         },
         {
           "challenge": "Flaps",
@@ -811,6 +811,32 @@
           ],
           "check": {
             "var": "beacon_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Nav lights",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Batteries one and two",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
             "op": "eq",
             "value": false
           }

@@ -80,12 +80,7 @@
           "accept": [
             "check"
           ]
-        }
-      ]
-    },
-    "after_start": {
-      "title": "engine start",
-      "items": [
+        },
         {
           "challenge": "Inverter one or two",
           "response": "on",
@@ -100,12 +95,7 @@
           "accept": [
             "on",
             "set"
-          ],
-          "check": {
-            "var": "eng2_ignition_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Right ignition and engine start switch",
@@ -148,6 +138,19 @@
           }
         },
         {
+          "challenge": "Right ignition and engine start switch",
+          "response": "off at fifty-one percent N-one",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "eng2_ignition_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
           "challenge": "Right generator",
           "response": "on",
           "accept": [
@@ -166,12 +169,7 @@
           "accept": [
             "on",
             "set"
-          ],
-          "check": {
-            "var": "ignition_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Left ignition and engine start switch",
@@ -179,12 +177,7 @@
           "accept": [
             "on",
             "set"
-          ],
-          "check": {
-            "var": "ignition_on",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "At twelve percent turbine RPM, left condition lever",
@@ -199,7 +192,12 @@
             "value": 50,
             "tolerance": 15
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Left engine oil pressure and turbine RPM",
           "response": "check",
@@ -211,6 +209,19 @@
             "var": "oil_pressure_psi",
             "op": "min",
             "value": 10
+          }
+        },
+        {
+          "challenge": "Left ignition and engine start switch",
+          "response": "off at fifty-one percent N-one",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "ignition_on",
+            "op": "eq",
+            "value": false
           }
         },
         {

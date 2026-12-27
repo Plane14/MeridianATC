@@ -71,8 +71,8 @@
       "title": { "en": "shutdown", "fr": "arrêt" },
       "items": [
         { "challenge": "Parking brake", "response": "set", "accept": ["set"], "check": { "var": "parking_brake", "op": "eq", "value": true } },
-        { "challenge": "Rotor brake", "response": "applied at low rotor speed", "accept": ["set", "on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Idle cool-down", "response": "off after 2 minute cool-down", "accept": ["off", "set"], "check": { "var": "engines_running", "op": "eq", "value": false } },
+        { "challenge": "Rotor brake", "response": "applied at low rotor speed", "accept": ["set", "on", "check"], "check": { "var": "rotor_brake_active", "op": "eq", "value": true } },
         { "challenge": "Avionics", "response": "off", "accept": ["off"], "check": { "var": "avionics_master", "op": "eq", "value": false } },
         { "challenge": "Battery", "response": "off", "accept": ["off"], "check": { "var": "battery_master", "op": "eq", "value": false } }
       ]

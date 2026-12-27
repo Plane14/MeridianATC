@@ -10,8 +10,8 @@
     "cirrus vision"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Cabin door",
@@ -66,7 +66,12 @@
             "on"
           ],
           "note": "Monitor the EIS; all indications in the green."
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Generator one and two",
           "response": "on",
@@ -86,12 +91,7 @@
           "accept": [
             "set",
             "check"
-          ],
-          "check": {
-            "var": "pitot_heat",
-            "op": "eq",
-            "value": true
-          }
+          ]
         }
       ]
     },

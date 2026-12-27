@@ -7,8 +7,8 @@
     "737-800"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -147,12 +147,7 @@
           "accept": [
             "set",
             "on"
-          ],
-          "check": {
-            "var": "engines_running",
-            "op": "eq",
-            "value": true
-          }
+          ]
         },
         {
           "challenge": "Engine two",
@@ -175,7 +170,12 @@
             "op": "eq",
             "value": true
           }
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Engine generators one and two",
           "response": "on",
@@ -292,7 +292,6 @@
             "op": "in",
             "value": [
               3,
-              4,
               5
             ]
           }
@@ -544,11 +543,18 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": false
-          }
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
         },
         {
           "challenge": "Wing and landing lights",
@@ -574,7 +580,6 @@
             "op": "in",
             "value": [
               3,
-              4,
               5
             ]
           }

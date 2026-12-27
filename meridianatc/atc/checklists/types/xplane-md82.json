@@ -7,8 +7,8 @@
     "md-82"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -65,7 +65,7 @@
             "set"
           ],
           "check": {
-            "var": "apu_on",
+            "var": "apu_gen_on",
             "op": "eq",
             "value": true
           }
@@ -148,7 +148,12 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "Engine start pump",
           "response": "off",
@@ -173,9 +178,9 @@
             "set"
           ],
           "check": {
-            "var": "apu_pct",
-            "op": "max",
-            "value": 5
+            "var": "apu_gen_on",
+            "op": "eq",
+            "value": false
           }
         },
         {
@@ -581,11 +586,18 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": false
-          }
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
         },
         {
           "challenge": "Wing and landing lights",

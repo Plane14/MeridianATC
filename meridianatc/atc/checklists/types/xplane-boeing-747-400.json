@@ -7,8 +7,8 @@
     "747-400"
   ],
   "checklists": {
-    "after_start": {
-      "title": "cold and dark to engine start",
+    "before_start": {
+      "title": "before start",
       "items": [
         {
           "challenge": "Parking brake",
@@ -143,12 +143,7 @@
           "accept": [
             "set",
             "check"
-          ],
-          "check": {
-            "var": "pack_left_on",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "APU bleed",
@@ -264,7 +259,12 @@
             "set",
             "on"
           ]
-        },
+        }
+      ]
+    },
+    "after_start": {
+      "title": "after start",
+      "items": [
         {
           "challenge": "APU bleed",
           "response": "off",
@@ -633,11 +633,18 @@
             "set",
             "check"
           ],
-          "check": {
-            "var": "spoilers_armed",
-            "op": "eq",
-            "value": false
-          }
+          "check": [
+            {
+              "var": "spoilers_armed",
+              "op": "eq",
+              "value": false
+            },
+            {
+              "var": "speedbrake_pct",
+              "op": "max",
+              "value": 5
+            }
+          ]
         },
         {
           "challenge": "Landing lights",
@@ -814,6 +821,56 @@
             "op": "eq",
             "value": false
           }
+        },
+        {
+          "challenge": "Hydraulic pumps engine",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Generator controls",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "generator_on",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Bus ties",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
+        },
+        {
+          "challenge": "Battery master",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "External power",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ]
         }
       ]
     }
