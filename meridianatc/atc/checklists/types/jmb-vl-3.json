@@ -26,7 +26,7 @@
         },
         {
           "challenge": "Fuel Selector",
-          "response": "left or right tank",
+          "response": "set",
           "accept": [
             "on",
             "set",
@@ -34,9 +34,13 @@
           ],
           "check": {
             "var": "fuel_selector",
-            "op": "ne",
-            "value": 0
-          }
+            "op": "in",
+            "value": [
+              2,
+              3
+            ]
+          },
+          "note": "Left or right tank."
         },
         {
           "challenge": "Master Switch",

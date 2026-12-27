@@ -36,13 +36,23 @@
           "check": [
             {
               "var": "fuel_selector",
-              "op": "ne",
-              "value": 0
+              "op": "in",
+              "value": [
+                2,
+                3,
+                19,
+                20
+              ]
             },
             {
               "var": "eng2_fuel_selector",
-              "op": "ne",
-              "value": 0
+              "op": "in",
+              "value": [
+                2,
+                3,
+                19,
+                20
+              ]
             }
           ],
           "note": "Main tanks."
