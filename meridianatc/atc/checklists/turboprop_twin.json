@@ -1042,6 +1042,26 @@
      }
     },
     {
+     "challenge": "Engine cool-down",
+     "response": "complete",
+     "accept": [
+      "check"
+     ],
+     "note": "POH/AFM idle stabilization time; taxi time at or near idle counts."
+    },
+    {
+     "challenge": "Power levers",
+     "response": "idle",
+     "accept": [
+      "check"
+     ],
+     "check": {
+      "var": "throttle_pct",
+      "op": "max",
+      "value": 20
+     }
+    },
+    {
      "challenge": "Condition levers",
      "response": "fuel cut-off",
      "accept": [
@@ -1052,6 +1072,20 @@
       "var": "condition_pct",
       "op": "max",
       "value": 10
+     }
+    },
+    {
+     "challenge": "Propeller levers",
+     "response": "feathered",
+     "accept": [
+      "set",
+      "check"
+     ],
+     "note": "Where the type has propeller levers; unchecked on single-lever FADEC types.",
+     "check": {
+      "var": "prop_pct",
+      "op": "max",
+      "value": 5
      }
     },
     {

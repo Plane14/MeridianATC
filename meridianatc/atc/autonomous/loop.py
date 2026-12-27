@@ -249,7 +249,7 @@ class LoopMixin:
         # aeroplane and then stopped is done, however the tug was attached.
         # The threshold is under a knot: a tug walks the aeroplane, and two
         # knots is faster than the push ever gets.
-        if self.state.phase == AutonomousPhase.PUSHBACK:
+        if self.state.phase == AutonomousPhase.PUSHBACK and self.state.sub == "wait":
             on_gnd = bool(getattr(state, "on_ground", True))
             moving = on_gnd and (state.ground_speed_kt or 0.0) > 0.8
             lat_raw = getattr(state, "latitude", None)

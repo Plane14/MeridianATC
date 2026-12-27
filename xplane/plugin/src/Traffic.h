@@ -147,6 +147,7 @@ struct WeatherQuery {
 struct GroundOp {
     std::string op;        // pushback_plan, pushback_start, pushback_stop, jetway_toggle
     std::string direction; // "", straight, nose_left, nose_right
+    double heading = -1.0; // optional aircraft heading the push is briefed to finish on
 };
 
 inline std::pair<std::string, int> SplitDrefIndex(const std::string& raw, int explicitIndex = 0) {
@@ -390,6 +391,9 @@ inline Packet Parse(const std::string& wire, bool reassembled = false) {
                 && p.groundOp.direction != "nose_left"
                 && p.groundOp.direction != "nose_right")
                 throw std::invalid_argument("ground op direction");
+        }
+        if (j.contains("heading")) {
+            p.groundOp.heading = Number(j, "heading", 0.0, 360.0);
         }
         return p;
     }

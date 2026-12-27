@@ -98,6 +98,7 @@ COMMANDS = {
     # "let go". SimConnect's own push completes itself, so a source that
     # does not know the event answers False and nothing happens.
     "PUSHBACK_STOP": "sim/ground_ops/pushback_stop",
+    "APU_STARTER": "sim/electrical/APU_start",
     "CABIN_SEATBELTS_ALERT_SWITCH_TOGGLE": "sim/systems/seatbelt_sign_toggle",
     "AP_ATT_HOLD_ON": "sim/autopilot/pitch_sync",
     "AP_PITCH_LEVELER_ON": "sim/autopilot/pitch_sync",

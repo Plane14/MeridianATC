@@ -681,6 +681,126 @@
           ]
         }
       ]
+    },
+    "shutdown": {
+      "title": "shutdown and securing",
+      "items": [
+        {
+          "challenge": "Parking brake",
+          "response": "set",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "parking_brake",
+            "op": "eq",
+            "value": true
+          }
+        },
+        {
+          "challenge": "EFIS power",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Avionics master",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "avionics_master",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Inverter",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Auto feather",
+          "response": "off",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "ITT",
+          "response": "stabilized at minimum obtainable temperature for one minute",
+          "accept": [
+            "check"
+          ]
+        },
+        {
+          "challenge": "Power levers",
+          "response": "idle",
+          "accept": [
+            "set"
+          ],
+          "check": {
+            "var": "throttle_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Condition levers",
+          "response": "fuel cut-off",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "condition_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Propeller levers",
+          "response": "feathered",
+          "accept": [
+            "check",
+            "set"
+          ],
+          "check": {
+            "var": "prop_pct",
+            "op": "max",
+            "value": 10
+          }
+        },
+        {
+          "challenge": "Boost pumps",
+          "response": "off below ten percent N1",
+          "accept": [
+            "off",
+            "set"
+          ]
+        },
+        {
+          "challenge": "Battery and generators",
+          "response": "off below fifteen percent N1",
+          "accept": [
+            "off",
+            "set"
+          ],
+          "check": {
+            "var": "battery_master",
+            "op": "eq",
+            "value": false
+          }
+        }
+      ]
     }
   }
 }

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import logging
 import time
 
@@ -406,14 +405,14 @@ class PhasesGroundMixin:
                 planned = max(12.0, float(
                     getattr(self.state, "push_distance_m", 0.0) or 0.0))
                 speed_runaway = (gs > 15.0) or (spike_since > 0.0 and now - spike_since >= 2.0)
-                failsafe = (speed_runaway
-                            or (not on_gnd and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) > 10.0)
-                            or (moved_at and now - moved_at > 240.0)
-                            or self._sub_age() > 300.0
-                            or travelled > max(80.0, planned * 2.0))
+                airborne = (not on_gnd
+                            and float(getattr(state, "altitude_agl_ft", 0.0) or 0.0) > 10.0)
+                overtime = bool(moved_at and now - moved_at > 240.0)
+                overtravel = bool(travelled > max(80.0, planned * 2.0))
+                hazardous = speed_runaway or airborne
+                failsafe = hazardous or overtime or overtravel
                 if failsafe:
                     self.state.push_stop_sent = True
-                    self.state.push_failed = True
                     ground = getattr(getattr(self, "brain", None), "ground", None)
                     gstate_fs = getattr(ground, "state", None) if ground is not None else None
                     if ground is not None and getattr(gstate_fs, "being_pushed", False):
@@ -424,17 +423,32 @@ class PhasesGroundMixin:
                     self.director.pushback_stop()
                     if not (hasattr(self, "_on_water") and self._on_water(state)):
                         self._ground_brake(state, True)
-                    self._emit("warning",
-                               "Pushback rejected: excessive speed or travel",
-                               "autonomous.pushback.failsafe")
                     log.warning(
-                        "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s",
+                        "pushback failsafe: gs %.1f travelled %.0f planned %.0f age %.0f moved %s hazardous %s",
                         gs, travelled, planned, self._sub_age(),
-                        self.state.moved_since_push)
-                    message = "Pushback aborted after failsafe; manual recovery required"
-                    if hasattr(self, "_set_error")                             and getattr(self.state, "_push_error_latched", "") != message:
-                        self.state._push_error_latched = message
-                        self._set_error(message)
+                        self.state.moved_since_push, hazardous)
+                    if hazardous:
+                        self.state.push_failed = True
+                        self._emit("warning",
+                                   "Pushback rejected: excessive speed or unsafe motion",
+                                   "autonomous.pushback.failsafe")
+                        message = "Pushback aborted after failsafe; manual recovery required"
+                        if hasattr(self, "_set_error") \
+                                and getattr(self.state, "_push_error_latched", "") != message:
+                            self.state._push_error_latched = message
+                            self._set_error(message)
+                        return
+                    # A slow, ground-bound overshoot is not a wreck and is not
+                    # manual-recovery terminal. It is usually a tug that cannot
+                    # capture the exact briefed heading (or never received it):
+                    # stop the push where it is, hold the brake, and let the
+                    # normal stationary-push completion below hand the aeroplane
+                    # to taxi, whose off-route logic can re-plan from reality.
+                    self.state.push_recovery = True
+                    self.state.moved_since_push = True
+                    self._emit("warning",
+                               "Pushback overshot its brief; stopping the tug and recovering to taxi",
+                               "autonomous.pushback.overshoot")
                     return
             # Once failsafe latched, NEVER fall through to brake release,
             # retry, powerout, or TAXI_OUT.
@@ -442,7 +456,8 @@ class PhasesGroundMixin:
                 if not (hasattr(self, "_on_water") and self._on_water(state)):
                     self._ground_brake(state, True)
                 message = "Pushback aborted after failsafe; manual recovery required"
-                if hasattr(self, "_set_error")                         and getattr(self.state, "_push_error_latched", "") != message:
+                if hasattr(self, "_set_error") \
+                        and getattr(self.state, "_push_error_latched", "") != message:
                     self.state._push_error_latched = message
                     self._set_error(message)
                 return
@@ -1064,6 +1079,8 @@ class PhasesGroundMixin:
             self._ground_brake(state, True)
             if not getattr(self.state, "chocks_installed", False):
                 self.state.chocks_installed = bool(self.director.install_chocks())
+        if not getattr(self.state, "shutdown_at", 0.0):
+            self.state.shutdown_at = now
         self._run_checklist_for_phase("shutdown")
 
         if self._chained:
@@ -1081,10 +1098,6 @@ class PhasesGroundMixin:
                     and not self._checklists_settled()
                     and self._sub_age() < 30.0):
                 return
-            adapter = real_adapter(d)
-            if adapter is not None:
-                with contextlib.suppress(Exception):
-                    adapter.shutdown_engines(state)
             # The walk-around items the FO does: lights off except the
             # beacon, pitot heat off, controls centred. The autopilot
             # comes off too -- a parked aeroplane has no flight director.
@@ -1109,6 +1122,10 @@ class PhasesGroundMixin:
             if state is not None and getattr(state, "on_ground", True) \
                     and hasattr(self, "_maintain_hold_brake"):
                 self._maintain_hold_brake(state)
+            # Cooling is done at idle power. The fuel cutoff itself belongs
+            # to ``engines_off`` after the POH/FCOM cooling clock; shutting
+            # the engine here made that clock theatre.
+            d.throttle(0.0)
             self.state.shutdown_at = now
             self._goto_sub("cooldown")
 
@@ -1117,10 +1134,14 @@ class PhasesGroundMixin:
             # bridge or the stairs to the aeroplane, then the passengers
             # off -- one GSX ask at a time, at the menu's own pace.
             self._ask_the_ramp(state)
-            # Turbines cool at idle before shutdown; the clock is the
-            # checklist's, not a guess at the model's temperatures.
-            if self._is_turbine(state) and \
-                    now - self.state.shutdown_at < self.SHUTDOWN_COOLDOWN_S:
+            # Turbines cool at idle before shutdown. The clock starts at
+            # the transition to taxi-in thrust because the POH/FCOM says
+            # ordinary taxi time counts; the secure-stage clock is only the
+            # fallback for a flight whose landing was not observed.
+            d.throttle(0.0)
+            if self._is_turbine(state) and hasattr(
+                    self, "_fixed_turbine_shutdown_cooled") \
+                    and not self._fixed_turbine_shutdown_cooled(state):
                 return
             self._goto_sub("engines_off")
 
@@ -1180,7 +1201,15 @@ class PhasesGroundMixin:
             # shut at blocks in the real job, not idled through the
             # turnaround, and the fuelling below wants them cold anyway.
             if self._any_engine_running(state):
-                self._shutdown_engines()
+                turbine_wait = self._is_turbine(state) and hasattr(
+                    self, "_fixed_turbine_shutdown_cooled") \
+                    and not self._fixed_turbine_shutdown_cooled(state)
+                rotor_wait = hasattr(self, "_is_rotorcraft_state") \
+                    and self._is_rotorcraft_state(state) \
+                    and hasattr(self, "_rotor_shutdown_allowed") \
+                    and not self._rotor_shutdown_allowed(state)
+                if not (turbine_wait or rotor_wait):
+                    self._shutdown_engines()
             if now - self.state.phase_entered_at < self._chain_delay:
                 return
             self._goto_sub("service")

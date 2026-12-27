@@ -1075,11 +1075,14 @@
       "on",
       "check"
      ],
-     "check": {
-      "var": "apu_bleed_on",
-      "op": "eq",
-      "value": true
-     }
+     "note": "Only where the aircraft uses bleed-air pneumatics; no-bleed electric aircraft leave it off."
+    },
+    {
+     "challenge": "Engine cool-down",
+     "response": "complete",
+     "accept": [
+      "check"
+     ]
     },
     {
      "challenge": "Engines",
@@ -1087,7 +1090,12 @@
      "accept": [
       "off",
       "check"
-     ]
+     ],
+     "check": {
+      "var": "engines_running",
+      "op": "eq",
+      "value": false
+     }
     },
     {
      "challenge": "Seat belts",
@@ -1106,6 +1114,65 @@
      ],
      "check": {
       "var": "fuel_pump_on",
+      "op": "eq",
+      "value": false
+     }
+    },
+    {
+     "challenge": "Beacon",
+     "response": "off",
+     "accept": [
+      "off",
+      "check"
+     ],
+     "check": {
+      "var": "beacon_light",
+      "op": "eq",
+      "value": false
+     }
+    },
+    {
+     "challenge": "APU",
+     "response": "off",
+     "accept": [
+      "off",
+      "check"
+     ],
+     "note": "After the type's APU cooling time where one is published.",
+     "check": {
+      "var": "apu_on",
+      "op": "eq",
+      "value": false
+     }
+    },
+    {
+     "challenge": "ADIRS",
+     "response": "off",
+     "accept": [
+      "off",
+      "set",
+      "check"
+     ],
+     "note": "Unchecked: no generic simulator variable exposes the IRS mode selectors."
+    },
+    {
+     "challenge": "Emergency exit lights",
+     "response": "off",
+     "accept": [
+      "off",
+      "check"
+     ],
+     "note": "Unchecked on types without a simulator-accessible switch."
+    },
+    {
+     "challenge": "Battery",
+     "response": "off",
+     "accept": [
+      "off",
+      "check"
+     ],
+     "check": {
+      "var": "battery_master",
       "op": "eq",
       "value": false
      }

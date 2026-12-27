@@ -938,7 +938,7 @@ class XPlaneTraffic:
             pair = self._weather_replies.get(int(query_id))
             return dict(pair[1]) if pair else None
 
-    def send_ground_op(self, op: str, direction: str = "") -> bool:
+    def send_ground_op(self, op: str, direction: str = "", heading=None) -> bool:
         """Invoke BetterPushback / openSAM / X-Plane jetway ground op in v0.3.0+."""
         with self._lock:
             if not self.supports_v2 or op not in (
@@ -948,6 +948,13 @@ class XPlaneTraffic:
             clean_dir = str(direction or "").strip().lower()
             if clean_dir in ("straight", "nose_left", "nose_right"):
                 msg["direction"] = clean_dir
+            if heading is not None:
+                try:
+                    hdg = float(heading) % 360.0
+                except (TypeError, ValueError, OverflowError):
+                    hdg = None
+                if hdg is not None:
+                    msg["heading"] = hdg
             return self._send(msg)
 
     def send_overlay(self, *, show: bool | None = None, title: str = "", freq: str = "",

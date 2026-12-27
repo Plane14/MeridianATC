@@ -202,7 +202,11 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
         // Never hijack BetterPushback with the plugin fallback override.
         if (via != "betterpushback") {
             PushbackStart(op.direction == "nose_left",
-                          op.direction == "nose_right");
+                          op.direction == "nose_right", op.heading);
+            if (!ok) {
+                ok = true;
+                via = "plugin";
+            }
         }
     } else if (op.op == "pushback_stop") {
         XPLMDataRef bpConnected = XPLMFindDataRef("bp/connected");
@@ -216,7 +220,12 @@ void HandleGroundOp(const GroundOp& op, Udp& udp, const sockaddr_in& to) {
                    || TryCommand("BetterPushback/stop_planner")) {
             ok = true; via = "betterpushback";
         }
+        const bool pluginWasActive = PushbackActive();
         PushbackStop();
+        if (!ok && pluginWasActive) {
+            ok = true;
+            via = "plugin";
+        }
     } else if (op.op == "jetway_toggle") {
         if (TryCommand("opensam/jetway_toggle")) {
             ok = true; via = "opensam";

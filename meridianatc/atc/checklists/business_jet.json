@@ -978,16 +978,23 @@
      }
     },
     {
-     "challenge": "Throttles",
+     "challenge": "Engine cool-down",
+     "response": "complete",
+     "accept": [
+      "check"
+     ]
+    },
+    {
+     "challenge": "Engines / thrust levers",
      "response": "cut-off",
      "accept": [
       "off",
       "check"
      ],
      "check": {
-      "var": "throttle_pct",
-      "op": "max",
-      "value": 10
+      "var": "engines_running",
+      "op": "eq",
+      "value": false
      }
     },
     {

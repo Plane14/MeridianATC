@@ -140,23 +140,23 @@
     },
     {
      "challenge": {
-      "en": "Parking brake or rotor brake",
-      "fr": "Frein de parc ou frein rotor"
+      "en": "Rotor brake",
+      "fr": "Frein rotor"
      },
      "response": {
-      "en": "set",
-      "fr": "serré"
+      "en": "released",
+      "fr": "desserré"
      },
      "accept": [
-      "set",
-      "on"
+      "off",
+      "check"
      ],
      "check": {
-      "var": "parking_brake",
+      "var": "rotor_brake_active",
       "op": "eq",
-      "value": true
+      "value": false
      },
-     "note": "The parking brake where the model has one; on many rotorcraft the rotor brake is the wheel brake's stand-in and ROTOR BRAKE ACTIVE is the variable that says so."
+     "note": "Released before engine start on skid helicopters; unchecked on models without a rotor brake."
     },
     {
      "challenge": {
@@ -292,26 +292,6 @@
       "value": true
      },
      "note": "Governor switch on for piston helicopters; the turbine governor/FADEC holds Nr automatically."
-    },
-    {
-     "challenge": {
-      "en": "Rotor brake",
-      "fr": "Frein rotor"
-     },
-     "response": {
-      "en": "off",
-      "fr": "desseré"
-     },
-     "accept": [
-      "off",
-      "check"
-     ],
-     "check": {
-      "var": "rotor_brake_active",
-      "op": "eq",
-      "value": false
-     },
-     "note": "UNVERIFIED: models without a rotor brake never answer; nothing is then checked."
     },
     {
      "challenge": {
@@ -1205,24 +1185,21 @@
     },
     {
      "challenge": {
-      "en": "Rotor brake",
-      "fr": "Frein rotor"
+      "en": "Avionics master",
+      "fr": "Interrupteur avionique"
      },
      "response": {
-      "en": "applied at low rotor speed",
-      "fr": "serré à faible régime"
+      "en": "off",
+      "fr": "arrêt"
      },
      "accept": [
-      "set",
-      "on",
-      "check"
+      "off"
      ],
      "check": {
-      "var": "rotor_brake_active",
+      "var": "avionics_master",
       "op": "eq",
-      "value": true
-     },
-     "note": "UNVERIFIED: applied below ~40% NR on the 407, below ~140-170 rpm on the H125; models without one are unchecked."
+      "value": false
+     }
     },
     {
      "challenge": {
@@ -1245,21 +1222,24 @@
     },
     {
      "challenge": {
-      "en": "Avionics master",
-      "fr": "Interrupteur avionique"
+      "en": "Rotor brake",
+      "fr": "Frein rotor"
      },
      "response": {
-      "en": "off",
-      "fr": "arrêt"
+      "en": "applied at low rotor speed",
+      "fr": "serré à faible régime"
      },
      "accept": [
-      "off"
+      "set",
+      "on",
+      "check"
      ],
      "check": {
-      "var": "avionics_master",
+      "var": "rotor_brake_active",
       "op": "eq",
-      "value": false
-     }
+      "value": true
+     },
+     "note": "UNVERIFIED: applied below ~40% NR on the 407, below ~140-170 rpm on the H125; models without one are unchecked."
     },
     {
      "challenge": {

@@ -421,6 +421,8 @@ PLUGIN_API void XPluginReceiveMessage(XPLMPluginID, int message, void* param) {
     if (plane != 0) return;
     if (message == XPLM_MSG_PLANE_UNLOADED) {
         userAircraftReady = false;
+        PushbackStop();
+        stickyWrites.clear();
         renderer.ReleaseNativeForReload();
         Log("user aircraft unloading; native traffic mutation paused");
     } else if (message == XPLM_MSG_PLANE_LOADED) {

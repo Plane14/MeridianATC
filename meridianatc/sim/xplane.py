@@ -359,6 +359,9 @@ DATAREFS = {
     "carb_heat_pct": ("sim/cockpit2/engine/actuators/carb_heat_ratio[0]", 100),
     "yaw_damper_on": ("sim/cockpit2/switches/yaw_damper_on", 1),
     "autobrake_pos": ("sim/cockpit2/switches/auto_brake_level", 1),
+    # X-Plane 12 models anti-skid as installed airframe equipment rather
+    # than a cockpit switch; publication still lets a checklist verify it.
+    "antiskid_on": ("sim/aircraft/gear/acf_has_abs", 1),
     "apu_on": ("sim/cockpit/engine/APU_switch", 1),
     "apu_pct": ("sim/cockpit2/electrical/APU_N1_percent", 1),
     "apu_gen_on": ("sim/cockpit2/electrical/APU_generator_on", 1),
@@ -2051,13 +2054,16 @@ class XPlaneSource:
         with lock if lock is not None else contextlib.nullcontext():
             attached = bool((getattr(self, "_values", None) or {}).get("pushback_attached", 0.0))
         if attached or now - getattr(self, "_pushback_asked_at", -1e9) < self.PUSH_ASK_S:
-            return False
+            # The push is already owed: the same cross-sim answer as MSFS,
+            # without double-dispatching a second tug command.
+            return True
         bridge = getattr(self, "_plugin_bridge", None)
         if bridge is not None and getattr(bridge, "supports_v2", False):
             ok = (
-                bridge.send_ground_op("pushback_start", direction=direction)
+                bridge.send_ground_op("pushback_start", direction=direction,
+                                      heading=heading)
                 if direction and direction != "straight"
-                else bridge.send_ground_op("pushback_start")
+                else bridge.send_ground_op("pushback_start", heading=heading)
             )
             if ok:
                 self._pushback_asked_at = now

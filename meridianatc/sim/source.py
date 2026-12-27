@@ -974,6 +974,10 @@ class SimConnectSource:
         ("APU_GENERATOR_SWITCH", "apu_gen_on", "bool", "slow"),
         ("BLEED_AIR_APU", "apu_bleed_on", "bool", "slow"),
         ("BLEED_AIR_ENGINE:1", "bleed_air_on", "bool", "slow"),
+        # MSFS 2024's modular pneumatic packs: numeric component indices
+        # one and two are the left/right packs on the stock airliners.
+        ("PNEUMATICS_PACK_STATUS:1", "pack_left_on", "bool", "slow"),
+        ("PNEUMATICS_PACK_STATUS:2", "pack_right_on", "bool", "slow"),
         # The de-ice family's switches: engine inlets, wing boots, the
         # windshield, the props, and the panel/AoA probe.
         ("ENG_ANTI_ICE:1", "engine_anti_ice_on", "bool", "slow"),
@@ -1596,6 +1600,9 @@ class SimConnectSource:
         "BLEED_AIR_ENGINE:index": [
             "Whether one engine bleed is on",
             b"BLEED AIR ENGINE:index", b"Bool", "N"],
+        "PNEUMATICS_PACK_STATUS:index": [
+            "Whether one pneumatic pack is enabled",
+            b"PNEUMATICS PACK STATUS:index", b"Bool", "N"],
         "WINDSHIELD_DEICE_SWITCH": [
             "Whether windshield heat is on",
             b"WINDSHIELD DEICE SWITCH", b"Bool", "N"],
@@ -2696,13 +2703,19 @@ class SimConnectSource:
         self._drain_pushback_refusals()
         state = self._state
         ctl = self._pushback_controller()
+        try:
+            from ..atc.tailwheel import is_tailwheel
+            tailwheel = is_tailwheel(state)
+        except Exception:
+            tailwheel = False
         started = ctl.start(
             direction=direction,
             heading=heading,
             current_heading=getattr(state, "heading_true", None),
             wait=bool(getattr(state, "pushback_wait", False)),
             attached=bool(getattr(state, "pushback_attached", False)),
-            active=self._pushback_activity(state))
+            active=self._pushback_activity(state),
+            tailwheel=tailwheel)
         self._sync_pushback_controller(ctl)
         return bool(started)
 
@@ -2945,6 +2958,25 @@ class SimConnectSource:
                         attr, state, want,
                         f"TOGGLE_ALTERNATOR{idx}".encode("ascii"))
             return None
+        if target == "APU GENERATOR SWITCH":
+            return self._toggle_switch(
+                target, "APU_GENERATOR_SWITCH", "apu_gen_on", state, want,
+                b"APU_GENERATOR_SWITCH_TOGGLE")
+        if target == "BLEED AIR APU":
+            return self._toggle_switch(
+                target, "BLEED_AIR_APU", "apu_bleed_on", state, want,
+                b"APU_BLEED_AIR_SOURCE_TOGGLE")
+        if target == "ANTISKID BRAKES ACTIVE":
+            return self._toggle_switch(
+                target, "ANTISKID_BRAKES_ACTIVE", "antiskid_on", state, want,
+                b"ANTISKID_BRAKES_TOGGLE")
+        if target.startswith("GENERAL ENG MASTER ALTERNATOR:"):
+            suffix = target.rsplit(":", 1)[1]
+            if suffix.isdigit():
+                idx = int(suffix)
+                if 1 <= idx <= 4:
+                    return self._send(b"ALTERNATOR_ON" if want else b"ALTERNATOR_OFF", idx)
+            return None
         if target.startswith("TURB ENG IGNITION SWITCH:"):
             suffix = target.rsplit(":", 1)[1]
             if suffix.isdigit():
@@ -2953,14 +2985,9 @@ class SimConnectSource:
                     attr = ("ignition_on" if idx == 1
                             else f"eng{idx}_ignition_on")
                     if idx != 1:
-                        # No per-engine toggle event documented; preserve
-                        # the existing refusal.
-                        live = self._live_switch_value(
-                            f"TURB_ENG_IGNITION_SWITCH:{idx}")
-                        current = (live if live is not None
-                                   else getattr(state, attr, None))
-                        return bool(current is not None
-                                    and bool(current) == want)
+                        return self._send(
+                            f"TURBINE_IGNITION_SWITCH_SET{idx}".encode("ascii"),
+                            int(round(value)))
                     return self._toggle_switch(
                         target,
                         "TURB_ENG_IGNITION_SWITCH:1",

@@ -58,6 +58,13 @@ class ChecklistsMixin(GroundControlMixin):
                 val = float(getattr(self, attr, 0.0) or 0.0)
                 if val > 0.0:
                     setattr(self, attr, val + gap)
+        if self._fixed_turbine_state(state) \
+                and any(bool(flag) for flag in combustion(state)) \
+                and self._fixed_turbine_power_low(state):
+            if not getattr(self, "_fixed_turbine_idle_since", 0.0):
+                self._fixed_turbine_idle_since = now
+        else:
+            self._fixed_turbine_idle_since = 0.0
         if getattr(runner, 'manual_run', False) is True:
             self._checklist_item_id = 0
             return
@@ -88,10 +95,16 @@ class ChecklistsMixin(GroundControlMixin):
             self._checklist_sent.clear()
             return
         if run_state == "held":
-            if self._rotor_shutdown_cool_hold(state, item, running or active):
+            if self._rotor_shutdown_cool_hold(state, item, running or active) \
+                    or self._fixed_turbine_cutoff_hold(state, item, running or active) \
+                    or self._shutdown_battery_hold(state, item, running or active):
                 self._checklist_item_since = now
                 return
             if self._rotor_shutdown_cool_item(state, item, running or active):
+                if self._perform_check_item(state, item) \
+                        and now - self._checklist_perform_since < 4.0:
+                    self._checklist_item_since = now
+                    return
                 if now - self._checklist_item_since >= 2.0:
                     runner.fo_answer()
                     self._checklist_item_since = now
@@ -103,7 +116,11 @@ class ChecklistsMixin(GroundControlMixin):
         if run_state not in ("waiting", "queued"):
             return
         if self._rotor_shutdown_cool_hold(
-                state, item, running or active):
+                state, item, running or active) \
+                or self._fixed_turbine_cutoff_hold(
+                    state, item, running or active) \
+                or self._shutdown_battery_hold(
+                    state, item, running or active):
             # The rotorcraft shutdown card's idle cool-down line is a real
             # timed procedural step, not a line to narrate and leave; hold
             # it until the controller's cool-down clock has elapsed.
@@ -257,9 +274,16 @@ class ChecklistsMixin(GroundControlMixin):
             return bool(d.write("TRANSPONDER STATE:1", float(pos)))
 
         def _apu_write() -> bool:
-            ok = bool(d.write("APU SWITCH", 1.0 if want_on else 0.0))
-            if want_on and float(getattr(state, "apu_pct", 0.0) or 0.0) < 80.0:
-                d.send(b"APU_STARTER", 1)
+            xplane = str(getattr(state, "source", "") or "").lower() == "xplane"
+            if want_on:
+                starting = float(getattr(state, "apu_pct", 0.0) or 0.0) < 80.0
+                ok = bool(d.write("APU SWITCH", 2.0 if xplane and starting else 1.0))
+                if starting:
+                    d.send(b"APU_STARTER", 1)
+                return ok
+            ok = bool(d.write("APU SWITCH", 0.0))
+            if not xplane:
+                ok = bool(d.send(b"APU_OFF_SWITCH", 0)) or ok
             return ok
 
         def _magnetos() -> bool:
@@ -300,7 +324,7 @@ class ChecklistsMixin(GroundControlMixin):
             # Phase-guard engine cutoff: never cut mixture/condition/engines from a
             # checklist step while airborne.
             "battery_master": lambda: (
-                self._checklist_electrical_allowed(state, want_on)
+                self._checklist_battery_allowed(state, want_on)
                 and (want_on or parked) and d.battery(want_on)),
             "avionics_master": lambda: (
                 self._checklist_electrical_allowed(state, want_on)
@@ -326,7 +350,8 @@ class ChecklistsMixin(GroundControlMixin):
             "condition_pct": lambda: (
                 self._checklist_cutoff_allowed(state, num_val)
                 and (num_val > 0.0 or parked)
-                and d.condition(round(num_val / 50.0))),
+                and d.condition(max(1.0, round(num_val / 50.0))
+                               if num_val > 0.0 else 0.0)),
             "throttle_pct": lambda: ((not on_ground or gs <= 30.0 or num_val <= 20.0)
                                      and d.throttle(min(1.0, num_val / 100.0))),
             "prop_pct": lambda: d.prop(min(1.0, num_val / 100.0)),
@@ -354,6 +379,10 @@ class ChecklistsMixin(GroundControlMixin):
                 d, "TURB ENG IGNITION SWITCH", 1.0 if want_on else 0.0, eng_count),
             "starter_active": lambda: self._starter(d, state, want_on),
             "magneto_pos": lambda: (want_on or parked) and _magnetos(),
+            "magneto1_left": lambda: (want_on or parked) and self._magneto_side(
+                d, 1, True, want_on, state),
+            "magneto1_right": lambda: (want_on or parked) and self._magneto_side(
+                d, 1, False, want_on, state),
             "thrust_vector_ratio": lambda: d.write(
                 "THRUST VECTOR RATIO",
                 max(0.0, min(1.0, num_val))),
@@ -366,7 +395,7 @@ class ChecklistsMixin(GroundControlMixin):
             "antiskid_on": lambda: d.write("ANTISKID BRAKES ACTIVE", 1.0 if want_on else 0.0),
             "autobrake_pos": lambda: d.write(
                 "AUTO BRAKE SWITCH CB",
-                0.0 if (op == "ne" and float(expected) == 1.0)
+                0.0 if (op == "ne" and num_val == 1.0)
                 else num_val),
             "speedbrake_pct": lambda: d.write("SPOILERS HANDLE POSITION", num_val),
             "apu_on": lambda: _apu_write(),
@@ -389,8 +418,8 @@ class ChecklistsMixin(GroundControlMixin):
                 d, "HYDRAULIC SWITCH", 1.0 if want_on else 0.0,
                 max(1, min(16, int(getattr(state, "engine_count", 0) or 4)))),
             "cabin_altitude_goal_ft": lambda: d.write(
-                "PRESSURIZATION CABIN ALTITUDE GOAL", float(expected)),
-            "minimums_ft": lambda: d.write("DECISION HEIGHT", float(expected)),
+                "PRESSURIZATION CABIN ALTITUDE GOAL", num_val),
+            "minimums_ft": lambda: d.write("DECISION HEIGHT", num_val),
             "no_smoking_sign": lambda: d.write("CABIN NO SMOKING ALERT SWITCH",
                                                1.0 if want_on else 0.0),
             "oxygen_on": lambda: d.write("OXYGEN SWITCH", 1.0 if want_on else 0.0),
@@ -403,14 +432,23 @@ class ChecklistsMixin(GroundControlMixin):
                                     1.0 if want_on else 0.0))
             table.setdefault(
                 f"eng{n}_generator_on",
-                lambda n=n: (want_on or parked) and d.write(
+                lambda n=n: self._checklist_electrical_allowed(state, want_on) \
+                    and (want_on or parked) and d.write(
                     f"GENERAL ENG GENERATOR SWITCH:{n}",
                     1.0 if want_on else 0.0))
             table.setdefault(
                 f"eng{n}_alternator_on",
-                lambda n=n: (want_on or parked) and d.write(
+                lambda n=n: self._checklist_electrical_allowed(state, want_on) \
+                    and (want_on or parked) and d.write(
                     f"GENERAL ENG MASTER ALTERNATOR:{n}",
                     1.0 if want_on else 0.0))
+            table.setdefault(
+                f"eng{n}_condition_pct",
+                lambda n=n: self._checklist_cutoff_allowed(state, num_val) \
+                    and (num_val > 0.0 or parked) \
+                    and d.write(f"TURB ENG CONDITION LEVER POSITION:{n}",
+                                max(1.0, round(num_val / 50.0)) if num_val > 0.0 else 0.0,
+                                unit="Enum"))
             table.setdefault(
                 f"eng{n}_ignition_on",
                 lambda n=n: d.write(f"TURB ENG IGNITION SWITCH:{n}",
@@ -536,6 +574,120 @@ class ChecklistsMixin(GroundControlMixin):
                 return value
         return 0.0
 
+    def _fixed_turbine_state(self, state) -> bool:
+        """Whether this is a fixed-wing turbine for shutdown cooling."""
+        if self._is_rotorcraft_state(state):
+            return False
+        probe = getattr(self, "_is_turbine", None)
+        if callable(probe):
+            try:
+                return bool(probe(state))
+            except Exception:
+                pass
+        try:
+            from .. import aircraft_class as ac
+            cls = ac.of_state(state).name if state is not None else ""
+            return cls in (ac.TURBOPROP_SINGLE, ac.TURBOPROP_TWIN,
+                           ac.BUSINESS_JET, ac.AIRLINER, ac.POWERED_LIFT)
+        except Exception:
+            return False
+
+    def _fixed_turbine_cooldown_s(self, state) -> float:
+        """Published cooling time by fixed-wing turbine class.
+
+        King Air/PT6 normal procedures call for ITT stabilised at minimum
+        for one minute; Airbus and Boeing FCOMs call for three minutes at
+        or near idle after reverse/high thrust, with taxi time counting.
+        Business jets publish stabilisation rather than one universal
+        number, so the conservative middle value is used there.
+        """
+        try:
+            from .. import aircraft_class as ac
+            cls = ac.of_state(state).name if state is not None else ""
+        except Exception:
+            cls = ""
+        if cls in ("turboprop_single", "turboprop_twin"):
+            return 60.0
+        if cls == "airliner":
+            return 180.0
+        return 120.0
+
+    def _fixed_turbine_shutdown_clock(self, state=None) -> float:
+        owner = getattr(self, "state", None)
+        candidates = (
+            getattr(owner, "turbine_cooldown_at", 0.0),
+            getattr(state, "turbine_cooldown_at", 0.0),
+            getattr(owner, "shutdown_at", 0.0),
+            getattr(state, "shutdown_at", 0.0),
+            getattr(self, "_fixed_turbine_idle_since", 0.0),
+        )
+        for raw in candidates:
+            try:
+                value = float(raw or 0.0)
+            except (TypeError, ValueError):
+                value = 0.0
+            if value != 0.0:
+                return value
+        return 0.0
+
+    def _fixed_turbine_shutdown_cooled(self, state) -> bool:
+        clock = self._fixed_turbine_shutdown_clock(state)
+        if clock == 0.0:
+            return False
+        return time.monotonic() - clock >= self._fixed_turbine_cooldown_s(state)
+
+    def _fixed_turbine_power_low(self, state) -> bool:
+        """Whether every reported power lever is at or near idle."""
+        unavailable = tuple(getattr(state, "unavailable", ()) or ())
+        values = []
+        if "throttle_pct" not in unavailable:
+            values.append(getattr(state, "throttle_pct", None))
+        count = max(1, min(16, int(getattr(state, "engine_count", 0) or 1)))
+        for idx in range(2, count + 1):
+            name = f"eng{idx}_throttle_pct"
+            if name not in unavailable:
+                values.append(getattr(state, name, None))
+        for raw in values:
+            if raw is None:
+                continue
+            try:
+                if float(raw) > 20.0:
+                    return False
+            except (TypeError, ValueError):
+                pass
+        return True
+
+    def _fixed_turbine_shutdown_allowed(self, state) -> bool:
+        """Whether a fixed-wing turbine fuel cutoff is procedurally due."""
+        if not self._fixed_turbine_shutdown_cooled(state):
+            return False
+        return self._fixed_turbine_power_low(state)
+
+    def _fixed_turbine_cutoff_item(self, state, item, card_name: str) -> bool:
+        """Whether this shutdown item physically cuts a fixed-wing turbine."""
+        if str(card_name or "") != "shutdown" \
+                or not self._fixed_turbine_state(state):
+            return False
+        for check in getattr(item, "checks", None) or ():
+            var = str(getattr(check, "var", "") or "")
+            if var not in ("engines_running", "condition_pct", "mixture_pct"):
+                continue
+            try:
+                expected = getattr(check, "value", None)
+                if var == "engines_running" and expected is False:
+                    return True
+                if var in ("condition_pct", "mixture_pct"):
+                    raw = expected[0] if isinstance(expected, (list, tuple)) and expected else expected
+                    if raw is None or float(raw) <= 10.0:
+                        return True
+            except (TypeError, ValueError):
+                return True
+        return False
+
+    def _fixed_turbine_cutoff_hold(self, state, item, card_name: str) -> bool:
+        return self._fixed_turbine_cutoff_item(state, item, card_name) \
+            and not self._fixed_turbine_shutdown_allowed(state)
+
     def _rotor_shutdown_context(self, state) -> bool:
         heli_state = getattr(getattr(self, "_heli", None), "state", None)
         owner_state = getattr(self, "state", None)
@@ -557,35 +709,9 @@ class ChecklistsMixin(GroundControlMixin):
         clock = self._rotor_shutdown_clock(state)
         if clock == 0.0:
             return False
-        elapsed = time.monotonic() - clock
-        if elapsed >= SHUTDOWN_COOLDOWN_S:
-            return True
-        unavailable = tuple(getattr(state, "unavailable", ()) or ())
-        raw_rpm = getattr(state, "rotor_rpm_pct", None)
-        if raw_rpm is not None and "rotor_rpm_pct" not in unavailable:
-            try:
-                if float(raw_rpm) < 30.0:
-                    return True
-            except (TypeError, ValueError):
-                pass
-        itt = float(getattr(state, "eng_itt_c", 0.0) or 0.0)
-        if itt > 0.0:
-            idle = 0.0
-            heli = getattr(self, "_heli", None)
-            limits = getattr(heli, "_limits", None)
-            if limits is None:
-                try:
-                    from ..aircraft_class import HELICOPTER
-                    from ..powerplant import limits_for
-                    limits = limits_for(
-                        str(getattr(state, "type_code", "") or ""),
-                        HELICOPTER)
-                except Exception:
-                    limits = None
-            idle = float(getattr(limits, "itt_idle_c", 0.0) or 0.0)
-            if idle > 0.0 and itt <= idle:
-                return True
-        return False
+        # Rotor brake spool-down and a cool ITT are evidence after cutoff,
+        # not substitutes for the POH's timed idle stabilization before it.
+        return time.monotonic() - clock >= SHUTDOWN_COOLDOWN_S
 
     def _rotor_shutdown_allowed(self, state) -> bool:
         """Engine-cutoff interlock for a rotorcraft shutdown checklist item."""
@@ -613,13 +739,44 @@ class ChecklistsMixin(GroundControlMixin):
         return True
 
     def _checklist_cutoff_allowed(self, state, num_val: float) -> bool:
-        if not self._is_rotorcraft_state(state):
-            return True
         if float(num_val) > 5.0:
             return True
         if not self._rotor_shutdown_context(state):
             return True
-        return self._rotor_shutdown_allowed(state)
+        if self._is_rotorcraft_state(state):
+            return self._rotor_shutdown_allowed(state)
+        if self._fixed_turbine_state(state):
+            return self._fixed_turbine_shutdown_allowed(state)
+        return True
+
+    def _shutdown_battery_hold(self, state, item, card_name: str) -> bool:
+        """Hold a shutdown battery item until combustion is actually out."""
+        if str(card_name or "") != "shutdown":
+            return False
+        for check in getattr(item, "checks", None) or ():
+            if str(getattr(check, "var", "") or "") != "battery_master":
+                continue
+            expected = getattr(check, "value", None)
+            if expected is False and any(bool(flag) for flag in combustion(state)):
+                return True
+        return False
+
+    def _checklist_battery_allowed(self, state, want_on: bool) -> bool:
+        """Battery cutoff is after combustion and rotor spool-down."""
+        if want_on:
+            return True
+        if any(bool(flag) for flag in combustion(state)):
+            return False
+        if self._is_rotorcraft_state(state):
+            unavailable = tuple(getattr(state, "unavailable", ()) or ())
+            raw_rpm = getattr(state, "rotor_rpm_pct", None)
+            if raw_rpm is not None and "rotor_rpm_pct" not in unavailable:
+                try:
+                    if float(raw_rpm) > 1.0:
+                        return False
+                except (TypeError, ValueError):
+                    pass
+        return True
 
     def _checklist_electrical_allowed(self, state, want_on: bool) -> bool:
         if want_on or not self._is_rotorcraft_state(state):
@@ -697,6 +854,10 @@ class ChecklistsMixin(GroundControlMixin):
         if state is not None and self._is_rotorcraft_state(state) \
                 and not self._rotor_shutdown_allowed(state):
             return False
+        if state is not None and self._fixed_turbine_state(state) \
+                and self._rotor_shutdown_context(state) \
+                and not self._fixed_turbine_shutdown_allowed(state):
+            return False
         self._shutdown_engines()
         return True
 
@@ -740,6 +901,26 @@ class ChecklistsMixin(GroundControlMixin):
         return ok
 
     @staticmethod
+    def _magneto_side(d, engine: int, left: bool, want_on: bool, state=None) -> bool:
+        """One magneto half of the key, preserving the other half."""
+        source = str(getattr(state, "source", "") or "").lower() if state is not None else ""
+        if source != "simconnect":
+            other_name = f"magneto{engine}_{'right' if left else 'left'}"
+            other = bool(getattr(state, other_name, False)) if state is not None else True
+            l_on, r_on = (want_on, other) if left else (other, want_on)
+            if l_on and r_on:
+                pos = 3.0
+            elif l_on:
+                pos = 1.0
+            elif r_on:
+                pos = 2.0
+            else:
+                pos = 0.0
+            return bool(d.write(f"IGNITION KEY:{engine}", pos))
+        name = f"RECIP ENG {'LEFT' if left else 'RIGHT'} MAGNETO:{engine}"
+        return bool(d.write(name, 1.0 if want_on else 0.0))
+
+    @staticmethod
     def _magneto(d, engine: int, expected, state=None) -> bool:
         """The magneto key's five stops on either sim."""
         pos = expected[0] if isinstance(expected, (list, tuple)) else expected
@@ -760,7 +941,9 @@ class ChecklistsMixin(GroundControlMixin):
 
         detents = flap_detent_count(state)
         top_index = max(1, detents - 1) if detents > 1 else 4
-        idx = max(0, min(top_index, int(expected)))
+        detent_expected = (expected[0] if isinstance(expected, (list, tuple)) and expected
+                           else expected)
+        idx = max(0, min(top_index, int(detent_expected)))
         _snap_idx, want = snap_flap(idx / float(top_index), detents)
         if want > getattr(self, "_flaps_asked", 0.0) \
                 and not self._flaps_allowed(state):

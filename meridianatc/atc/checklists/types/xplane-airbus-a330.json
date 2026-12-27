@@ -753,12 +753,7 @@
           "accept": [
             "off",
             "set"
-          ],
-          "check": {
-            "var": "battery_master",
-            "op": "eq",
-            "value": false
-          }
+          ]
         },
         {
           "challenge": "Hydraulic and fuel pumps",

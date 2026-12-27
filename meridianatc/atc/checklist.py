@@ -908,6 +908,8 @@ class ChecklistRunner:
                     if value is not None:
                         fresh_values.append(value)
             if not fresh_values:
+                if actual is not None:
+                    return False, actual, expected, False, check
                 self._note("unchecked", self._run, var=check.var, stale=actual,
                            why="the simulator gave no answer when read again")
                 continue

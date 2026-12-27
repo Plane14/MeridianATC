@@ -246,7 +246,7 @@ class MsfsPushback:
         if self.mode != "guided" or self.target_heading is None \
                 or self.direction not in ("nose_left", "nose_right"):
             return False
-        if not self._active_seen:
+        if not active or not self._active_seen:
             return False
         now = self._clock()
         try:

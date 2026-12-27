@@ -584,10 +584,12 @@ def test_send_dref_parses_trailing_array_index_and_ground_op_direction(monkeypat
     assert sent[-1]["index"] == 2
     assert sent[-1]["value"] == 1.0
 
-    assert link.send_ground_op("pushback_start", direction="nose_left") is True
+    assert link.send_ground_op("pushback_start", direction="nose_left",
+                               heading=255.0) is True
     assert sent[-1]["t"] == "ground_op"
     assert sent[-1]["op"] == "pushback_start"
     assert sent[-1]["direction"] == "nose_left"
+    assert sent[-1]["heading"] == 255.0
 
 
 def test_xp_named_id_selects_the_exact_name_not_a_prefix_match():

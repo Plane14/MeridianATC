@@ -119,6 +119,13 @@ class PushbackHelpersMixin:
                 session.pushback_direction = "straight"
                 session.pushback_target_heading = -1.0
         self.state.phase_entered_at = time.monotonic()
+        if new_phase == AutonomousPhase.TAXI_IN:
+            # Reverse/high-thrust rollout is behind the aeroplane by the
+            # time this transition is taken; the POH/FCOM cooling clock
+            # includes the idle or ordinary taxi-power time from here.
+            self.state.turbine_cooldown_at = self.state.phase_entered_at
+        elif new_phase in (AutonomousPhase.TAKEOFF, AutonomousPhase.CLIMB):
+            self.state.turbine_cooldown_at = 0.0
         self.state.sub = ""
         self.state.sub_entered_at = time.monotonic()
         # A blank sub is read by the phase handler as its default sub

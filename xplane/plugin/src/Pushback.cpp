@@ -32,6 +32,8 @@ struct State {
     double gearHeight = 0.0;
     float psi = 0.0f;
     double pushedM = 0.0, turnedDeg = 0.0;
+    double targetHeading = -1.0;
+    bool capture = false;
     bool overrideEngaged = false;
 };
 
@@ -99,7 +101,7 @@ float WrapHeading(double deg) {
 
 } // namespace
 
-void PushbackStart(bool noseLeft, bool noseRight) {
+void PushbackStart(bool noseLeft, bool noseRight, double targetHeading) {
     ResolveRefs();
     // Always release any prior override before resetting state.
     ReleaseOverride();
@@ -107,6 +109,8 @@ void PushbackStart(bool noseLeft, bool noseRight) {
     push.mode = Mode::NativeWait;
     push.noseLeft = noseLeft;
     push.noseRight = noseRight;
+    push.targetHeading = targetHeading >= 0.0 && targetHeading <= 360.0
+        ? std::fmod(targetHeading, 360.0) : -1.0;
     Log("pushback: start requested, native tug given its grace");
 }
 
@@ -178,12 +182,39 @@ void PushbackTick(double now, double dt) {
     if (dt <= 0.0 || dt > 0.5) dt = 0.02;
 
     if (push.pushedM >= StraightBeforeTurnM && (push.noseLeft || push.noseRight)) {
-        const double room = MaxTurnDeg - push.turnedDeg;
-        if (room > 0.0) {
-            double yaw = std::min(YawRateDegS * dt, room);
-            if (push.noseLeft) yaw = -yaw;
-            push.turnedDeg += std::fabs(yaw);
-            push.psi = WrapHeading(static_cast<double>(push.psi) + yaw);
+        if (push.targetHeading >= 0.0) {
+            // The briefed heading is the aircraft heading to finish on. While
+            // the commanded arc is still large its nose-left/right sign owns
+            // the turn; inside the capture cone the shortest error owns it so
+            // a small overshoot corrects back rather than winding around.
+            const double psi = static_cast<double>(push.psi);
+            double remaining = 0.0;
+            const double shortest = std::fmod(push.targetHeading - psi + 540.0, 360.0) - 180.0;
+            if (!push.capture) {
+                if (push.noseRight) {
+                    remaining = std::fmod(push.targetHeading - psi + 360.0, 360.0);
+                } else {
+                    remaining = -std::fmod(psi - push.targetHeading + 360.0, 360.0);
+                }
+                if (std::fabs(remaining) <= 45.0) push.capture = true;
+            }
+            if (push.capture) remaining = shortest;
+            if (std::fabs(remaining) > 0.5) {
+                const double yaw = std::copysign(
+                    std::min(YawRateDegS * dt, std::fabs(remaining)), remaining);
+                push.turnedDeg += std::fabs(yaw);
+                push.psi = WrapHeading(psi + yaw);
+            }
+        } else {
+            // Compatibility for an older backend that only sent left/right:
+            // preserve the bounded historical turn rather than winding forever.
+            const double room = MaxTurnDeg - push.turnedDeg;
+            if (room > 0.0) {
+                double yaw = std::min(YawRateDegS * dt, room);
+                if (push.noseLeft) yaw = -yaw;
+                push.turnedDeg += std::fabs(yaw);
+                push.psi = WrapHeading(static_cast<double>(push.psi) + yaw);
+            }
         }
     }
 

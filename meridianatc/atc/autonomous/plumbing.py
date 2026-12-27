@@ -4,6 +4,7 @@ import math
 
 from ._shared import (
     _SUB_RESETS,
+    AutonomousPhase,
     FlightDirector,
     fly,
     log,
@@ -415,13 +416,20 @@ class PlumbingMixin:
 
     def _apply_sub_resets(self, sub: str) -> None:
         """Reset hand-flown memory for a new sub-step.
-
         Shared by ``_goto_sub`` and ``_transition``: a phase transition
         clears ``state.sub`` and the handler reads the blank as its
         default sub without calling ``_goto_sub``, so the reset has to
         happen at the transition as well or taxi's wound pedal/tiller/
         S-turn state leaks into line-up and the takeoff roll.
         """
+        if sub == "wait" and getattr(self.state, "phase", None) == AutonomousPhase.PUSHBACK:
+            self.state.moved_since_push = False
+            self.state.still_since = 0.0
+            self.state.push_moved_at = 0.0
+            self.state.push_prev_lat = None
+            self.state.push_prev_lon = None
+            self.state.push_prev_at = 0.0
+
         # The hand-flown axes start each sub clean: a flare does not want
         # the integrator the taxi wound, and a new rotation does not want
         # the rejected one's.

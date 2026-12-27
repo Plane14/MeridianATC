@@ -157,6 +157,103 @@ def test_push_failed_latches_error_and_never_enters_taxi_out():
     assert g._set_error.call_count == calls_after_first
 
 
+def test_slow_pushback_overshoot_stops_and_recovers_to_taxi():
+    """A slow ground overshoot is a bad push, not a manual-recovery wreck."""
+    class DummyGround(PhasesGroundMixin):
+        pass
+
+    now = time.monotonic()
+    g = DummyGround()
+    g.director = Mock()
+    g.brain = SimpleNamespace(ground=None)
+    g.session = SimpleNamespace(phase=SimpleNamespace(value="preflight"))
+    g.state = AutonomousState(
+        phase=AutonomousPhase.PUSHBACK,
+        sub="wait",
+        sub_entered_at=now - 80.0,
+        moved_since_push=True,
+        push_moved_at=now - 70.0,
+        still_since=now,
+        push_start_lat=40.36919,
+        push_start_lon=-3.77984,
+        push_distance_m=25.0,
+    )
+    g._ground_brake = Mock()
+    g._sub_age = lambda: 80.0
+    g._stand_clear = lambda: (True, "")
+    g._emit = Mock()
+    g._set_error = Mock()
+    g._transition = Mock()
+    g._goto_sub = Mock()
+    # About 81 m north of the push start: the LEMD overshoot geometry that
+    # used to latch "manual recovery required" even at zero knots.
+    st = AircraftState(
+        source="xplane", on_ground=True, ground_speed_kt=0.0,
+        latitude=40.36919 + (81.0 / 111320.0), longitude=-3.77984,
+    )
+
+    g._phase_pushback(st, now)
+    assert g.state.push_failed is False
+    assert g.state.push_recovery is True
+    assert g.state.push_stop_sent is True
+    g.director.pushback_stop.assert_called()
+    g._set_error.assert_not_called()
+    g._transition.assert_not_called()  # still the same tick; wait for a stop
+
+    # Once the stopped push has been stationary for the normal completion
+    # dwell, the existing handoff to taxi is allowed to replan from reality.
+    g.state.still_since = now - 6.0
+    g._phase_pushback(st, now + 1.0)
+    g._transition.assert_called_once_with(AutonomousPhase.TAXI_OUT)
+
+
+def test_fixed_turbine_shutdown_cutoff_waits_for_poh_cooling():
+    class DummyCL(ChecklistsMixin):
+        pass
+
+    cl = DummyCL()
+    cl.director = Mock()
+    cl.crew = SimpleNamespace(checklists=SimpleNamespace(running="shutdown"))
+    cl.state = AutonomousState(
+        turbine_cooldown_at=time.monotonic() - 30.0)
+    state = AircraftState(
+        source="xplane", type_code="BE9L", engine_type=5, engine_count=2,
+        on_ground=True, ground_speed_kt=0.0, throttle_pct=0.0,
+        condition_pct=100.0)
+
+    # King Air/PT6 cooling is one minute: thirty seconds is not enough for
+    # the condition levers to cut fuel, even though the aeroplane is parked.
+    assert cl._fixed_turbine_state(state) is True
+    assert cl._fixed_turbine_shutdown_allowed(state) is False
+    assert cl._switch_for(state, "condition_pct", 10, op="max") is False
+    cl.director.condition.assert_not_called()
+
+    cl.state.turbine_cooldown_at = time.monotonic() - 61.0
+    assert cl._fixed_turbine_shutdown_allowed(state) is True
+    cl._switch_for(state, "condition_pct", 10, op="max")
+    cl.director.condition.assert_called()
+
+    # A hot power lever is independently not a cutoff, even after the clock.
+    state.throttle_pct = 70.0
+    assert cl._fixed_turbine_shutdown_allowed(state) is False
+
+
+def test_airliner_shutdown_uses_three_minutes_counting_taxi_time():
+    class DummyCL(ChecklistsMixin):
+        pass
+
+    cl = DummyCL()
+    cl.crew = SimpleNamespace(checklists=SimpleNamespace(running="shutdown"))
+    cl.state = AutonomousState(
+        turbine_cooldown_at=time.monotonic() - 120.0)
+    state = AircraftState(
+        source="simconnect", type_code="A320", engine_type=1, engine_count=2,
+        on_ground=True, ground_speed_kt=0.0, throttle_pct=0.0)
+    assert cl._fixed_turbine_shutdown_cooled(state) is False
+    cl.state.turbine_cooldown_at = time.monotonic() - 181.0
+    assert cl._fixed_turbine_shutdown_cooled(state) is True
+
+
 def test_simconnect_pushback_stop_never_toggles_stock_on_top_of_gsx():
     src = SimConnectSource.__new__(SimConnectSource)
     src._connected = True
@@ -465,3 +562,91 @@ def test_storm_converter_cleans_responses_and_detects_digits():
     assert conv._response(None, "Check current conditions and forecast.") == "check"
     assert conv._response(None, "Verify magnetos switch is OFF.") == "off"
     assert conv._response("NAV", "") == "nav"
+
+
+def test_pushback_wait_entry_clears_engine_start_creep_memory():
+    """Creep during engine start is not evidence that the tug has pushed."""
+    from meridianatc.atc.autonomous.plumbing import PlumbingMixin
+
+    class DummyPlumbing(PlumbingMixin):
+        pass
+
+    p = DummyPlumbing()
+    p.state = AutonomousState(
+        phase=AutonomousPhase.PUSHBACK,
+        moved_since_push=True,
+        still_since=time.monotonic() - 3.0,
+        push_moved_at=time.monotonic() - 4.0,
+        push_prev_lat=40.0,
+        push_prev_lon=-3.0,
+        push_prev_at=time.monotonic() - 1.0,
+    )
+    p._apply_sub_resets("wait")
+    assert p.state.moved_since_push is False
+    assert p.state.still_since == 0.0
+    assert p.state.push_moved_at == 0.0
+    assert p.state.push_prev_lat is None
+    assert p.state.push_prev_lon is None
+    assert p.state.push_prev_at == 0.0
+
+
+def test_rotorcraft_shutdown_sequence_and_cutoff_interlock():
+    """POH order: electrical load off, engine cut, rotor brake only afterward."""
+    path = Path("meridianatc/atc/checklists/helicopter.json")
+    card = json.loads(path.read_text())["checklists"]["shutdown"]["items"]
+    names = [
+        x["challenge"].get("en") if isinstance(x["challenge"], dict) else x["challenge"]
+        for x in card
+    ]
+    assert names.index("Avionics master") < names.index("Engine")
+    assert names.index("Engine") < names.index("Rotor brake")
+
+    class DummyCL(ChecklistsMixin):
+        pass
+
+    cl = DummyCL()
+    cl.crew = SimpleNamespace(checklists=SimpleNamespace(running="shutdown"))
+    cl.state = AutonomousState(shutdown_at=time.monotonic())
+    state = SimpleNamespace(
+        source="simconnect", type_code="H160", title="Bell 407",
+        rotor_rpm_pct=100.0, rotor_brake_active=False,
+        rotor_clutch_active=True, collective_position=0.0,
+        unavailable=(), shutdown_at=cl.state.shutdown_at,
+    )
+    assert cl._is_rotorcraft_state(state) is True
+    assert cl._rotor_shutdown_allowed(state) is False
+    cl.state.shutdown_at = time.monotonic() - 121.0
+    state.shutdown_at = cl.state.shutdown_at
+    assert cl._rotor_shutdown_allowed(state) is True
+
+
+def test_business_jet_shutdown_checks_combustion_not_idle_throttle():
+    card = json.loads(
+        Path("meridianatc/atc/checklists/business_jet.json").read_text()
+    )["checklists"]["shutdown"]["items"]
+    engine_item = next(
+        x for x in card
+        if (x["challenge"].get("en") if isinstance(x["challenge"], dict) else x["challenge"])
+        == "Engines / thrust levers"
+    )
+    assert engine_item["check"] == {
+        "var": "engines_running", "op": "eq", "value": False,
+    }
+
+
+def test_msfs_pack_statuses_are_requested_and_apu_uses_key_events():
+    names = [entry[0] for entry in SimConnectSource.REQUESTS]
+    assert "PNEUMATICS_PACK_STATUS:1" in names
+    assert "PNEUMATICS_PACK_STATUS:2" in names
+
+    src = SimConnectSource.__new__(SimConnectSource)
+    src._state = AircraftState(source="simconnect", apu_gen_on=False)
+    src._switch_pending = lambda: {}
+    src._live_switch_value = lambda _name: False
+    src._send = Mock(return_value=True)
+    assert src._set_via_key_event("APU GENERATOR SWITCH", 1.0) is True
+    src._send.assert_called_with(b"APU_GENERATOR_SWITCH_TOGGLE", 0)
+
+    src._send.reset_mock()
+    assert src._set_via_key_event("TURB ENG IGNITION SWITCH:2", 1.0) is True
+    src._send.assert_called_with(b"TURBINE_IGNITION_SWITCH_SET2", 1)

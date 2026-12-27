@@ -322,8 +322,11 @@ class AutonomousState:
     # The last circuit leg reported on a broadcast frequency, where
     # nobody clears: each leg is said once as it is flown.
     circuit_said: str = ""
-    # Shutdown: the stage clock.
+    # Shutdown: the stage clock, and the point at which the landing
+    # rollout became taxi-in thrust. The second is the fixed-wing turbine
+    # cool-down clock because POH/FCOM idle taxi time counts toward it.
     shutdown_at: float = 0.0
+    turbine_cooldown_at: float = 0.0
     # Emergencies: what was declared, to where, and whether the divert is
     # already set up.
     emergency: str = ""
@@ -372,6 +375,7 @@ class AutonomousState:
     crank_engaged: bool = False
     crank_cycle_at: float = 0.0
     push_failed: bool = False
+    push_recovery: bool = False
     _push_error_latched: str = ""
     _push_spike_since: float = 0.0
     _push_stale_count: int = 0
