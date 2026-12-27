@@ -410,11 +410,13 @@ def test_a_negative_monotonic_shutdown_clock_is_still_a_clock():
 
 
 def test_a_negative_monotonic_shutdown_clock_can_be_cooled():
-    fo = _Harness()
-    fo.state = AutonomousState()
-    fo.state.shutdown_at = time.monotonic() - 300.0
-    if fo.state.shutdown_at >= 0.0:
-        fo.state.shutdown_at = -300.0
-    state = SimpleNamespace(unavailable=(), rotor_rpm_pct=100.0,
-                            eng_itt_c=900.0)
-    assert fo._rotor_shutdown_cooled(state)
+    fo, runner, state = _shutdown_fo(
+        "idle 2 minutes, cutoff", shutdown_at=-300.0)
+    fo._drive_checklist(state, 1.0)
+    runner.hear(ip.Said(who=ip.FIRST_OFFICER, what=ip.HOLD))
+    runner.tick(state)
+    assert runner.pending()[1] == "held"
+    fo._checklist_item_since = 0.0
+    fo._drive_checklist(state, 3.0)
+    runner.tick(state)
+    assert runner.snapshot(state)["active"]["index"] == 1

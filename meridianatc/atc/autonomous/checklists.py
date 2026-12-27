@@ -550,7 +550,7 @@ class ChecklistsMixin(GroundControlMixin):
         phase = getattr(owner_state, "phase", None)
         if str(getattr(phase, "value", phase) or "").lower() == "shutdown":
             return True
-        return self._rotor_shutdown_clock(state) > 0.0
+        return self._rotor_shutdown_clock(state) != 0.0
 
     def _rotor_shutdown_cooled(self, state) -> bool:
         from ..autonomous_heli import SHUTDOWN_COOLDOWN_S
@@ -675,7 +675,7 @@ class ChecklistsMixin(GroundControlMixin):
         text = " ".join(parts).lower()
         if "cool" not in text and "idle" not in text:
             return False
-        return self._rotor_shutdown_clock(state) > 0.0
+        return self._rotor_shutdown_clock(state) != 0.0
 
     def _rotor_shutdown_cool_hold(self, state, item, card_name: str) -> bool:
         return self._rotor_shutdown_cool_item(state, item, card_name) \
