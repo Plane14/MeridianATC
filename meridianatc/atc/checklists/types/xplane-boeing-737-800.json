@@ -538,18 +538,11 @@
             "set",
             "check"
           ],
-          "check": [
-            {
-              "var": "spoilers_armed",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "speedbrake_pct",
-              "op": "max",
-              "value": 5
-            }
-          ]
+          "check": {
+            "var": "speedbrake_pct",
+            "op": "max",
+            "value": 5
+          }
         },
         {
           "challenge": "Wing and landing lights",

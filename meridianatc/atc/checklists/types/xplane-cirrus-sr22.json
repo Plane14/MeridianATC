@@ -111,6 +111,22 @@
       "title": "after start",
       "items": [
         {
+          "challenge": "Fuel selector",
+          "response": "check, left or right tank",
+          "accept": [
+            "set",
+            "check"
+          ],
+          "check": {
+            "var": "fuel_selector",
+            "op": "in",
+            "value": [
+              2,
+              3
+            ]
+          }
+        },
+        {
           "challenge": "Alternator one and two",
           "response": "on",
           "accept": [

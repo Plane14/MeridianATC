@@ -117,15 +117,15 @@
         },
         {
           "challenge": "Governor",
-          "response": "off",
+          "response": "on",
           "accept": [
-            "off",
+            "on",
             "check"
           ],
           "check": {
             "var": "rotor_governor_on",
             "op": "eq",
-            "value": false
+            "value": true
           },
           "note": "Robinson R22 POH section 4, Before Starting Engine: governor switch ON."
         },
@@ -409,29 +409,43 @@
           "note": "UNVERIFIED: the sim may not model the R22's rotor brake."
         },
         {
-          "challenge": "Electrical switches",
-          "response": "nav lights off, strobe off, alternator off",
+          "challenge": "Nav lights",
+          "response": "off",
           "accept": [
             "off",
-            "set"
+            "check"
           ],
-          "check": [
-            {
-              "var": "nav_light",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "strobe_light",
-              "op": "eq",
-              "value": false
-            },
-            {
-              "var": "alternator_on",
-              "op": "eq",
-              "value": false
-            }
-          ]
+          "check": {
+            "var": "nav_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Strobe",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "strobe_light",
+            "op": "eq",
+            "value": false
+          }
+        },
+        {
+          "challenge": "Alternator",
+          "response": "off",
+          "accept": [
+            "off",
+            "check"
+          ],
+          "check": {
+            "var": "alternator_on",
+            "op": "eq",
+            "value": false
+          }
         },
         {
           "challenge": "Master battery",
