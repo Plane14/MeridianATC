@@ -35,6 +35,7 @@ struct State {
     double targetHeading = -1.0;
     bool capture = false;
     bool overrideEngaged = false;
+    bool prepared = false;
 };
 
 State push;
@@ -101,18 +102,47 @@ float WrapHeading(double deg) {
 
 } // namespace
 
+namespace {
+
+void PreparePluginPush(double now) {
+    push.lat0 = push.lat = XPLMGetDatad(latRef);
+    push.lon0 = push.lon = XPLMGetDatad(lonRef);
+    push.elev0 = XPLMGetDatad(elevRef);
+    push.psi = WrapHeading(XPLMGetDataf(psiRef));
+    push.gearHeight = 0.0;
+    if (pushProbe) {
+        const double lx = XPLMGetDatad(lxRef);
+        const double ly = XPLMGetDatad(lyRef);
+        const double lz = XPLMGetDatad(lzRef);
+        XPLMProbeInfo_t info{};
+        info.structSize = sizeof(info);
+        if (XPLMProbeTerrainXYZ(pushProbe, static_cast<float>(lx),
+                                static_cast<float>(ly + 50.0),
+                                static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
+            push.gearHeight = ly - static_cast<double>(info.locationY);
+        }
+    }
+    push.pushedM = 0.0;
+    push.turnedDeg = 0.0;
+    push.since = now;
+    push.prepared = true;
+    EngageOverride();
+    push.mode = Mode::PluginPush;
+}
+
+} // namespace
+
 void PushbackStart(bool noseLeft, bool noseRight, double targetHeading,
                    bool nativeGrace) {
     ResolveRefs();
     // Always release any prior override before resetting state.
     ReleaseOverride();
     push = State{};
-    push.mode = Mode::NativeWait;
+    push.mode = nativeGrace ? Mode::NativeWait : Mode::PluginPush;
     push.noseLeft = noseLeft;
     push.noseRight = noseRight;
     push.targetHeading = targetHeading >= 0.0 && targetHeading <= 360.0
         ? std::fmod(targetHeading, 360.0) : -1.0;
-    if (!nativeGrace) push.since = -NativeGraceS;
     Log(nativeGrace
         ? "pushback: start requested, native tug given its grace"
         : "pushback: plugin push requested directly");
@@ -145,39 +175,24 @@ void PushbackTick(double now, double dt) {
         if (push.since != 0.0) push.since += now - pushPausedAt;
         pushPaused = false;
     }
-    if (push.since == 0.0) push.since = now;
-    const double age = now - push.since;
-
     if (push.mode == Mode::NativeWait) {
+        if (push.since == 0.0) push.since = now;
+        const double waitAge = now - push.since;
         if (TugActive()) {
             push = State{};
             Log("pushback: tug attached, plugin standing down");
             return;
         }
-        if (age < NativeGraceS) return;
-        push.lat0 = push.lat = XPLMGetDatad(latRef);
-        push.lon0 = push.lon = XPLMGetDatad(lonRef);
-        push.elev0 = XPLMGetDatad(elevRef);
-        push.psi = WrapHeading(XPLMGetDataf(psiRef));
-        push.gearHeight = 0.0;
-        if (pushProbe) {
-            const double lx = XPLMGetDatad(lxRef);
-            const double ly = XPLMGetDatad(lyRef);
-            const double lz = XPLMGetDatad(lzRef);
-            XPLMProbeInfo_t info{};
-            info.structSize = sizeof(info);
-            if (XPLMProbeTerrainXYZ(pushProbe, static_cast<float>(lx),
-                                    static_cast<float>(ly + 50.0),
-                                    static_cast<float>(lz), &info) == xplm_ProbeHitTerrain) {
-                push.gearHeight = ly - static_cast<double>(info.locationY);
-            }
-        }
-        push.pushedM = 0.0;
-        push.turnedDeg = 0.0;
-        EngageOverride();
-        push.mode = Mode::PluginPush;
+        if (waitAge < NativeGraceS) return;
+        PreparePluginPush(now);
         return;
     }
+
+    if (!push.prepared) {
+        PreparePluginPush(now);
+        return;
+    }
+    const double age = now - push.since;
 
     if (push.pushedM >= MaxPushM || age >= MaxPushS) {
         PushbackStop();
