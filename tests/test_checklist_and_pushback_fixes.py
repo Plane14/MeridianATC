@@ -15,6 +15,7 @@ from meridianatc.atc import checklist, checklist_files
 from meridianatc.atc.autonomous import AutonomousPhase, AutonomousState
 from meridianatc.atc.autonomous._shared import engine_number_from_text
 from meridianatc.atc.autonomous.checklists import ChecklistsMixin, _want_check_on
+from meridianatc.atc.autonomous.emergencies import AutonomousEmergenciesMixin
 from meridianatc.atc.autonomous.phases_ground import PhasesGroundMixin
 from meridianatc.atc.autonomous.pushback_helpers import PushbackHelpersMixin
 from meridianatc.integrations import gsx
@@ -920,6 +921,35 @@ def test_turboprop_lightoff_does_not_abandon_the_active_engine_before_cutoff():
     assert proc is not None
     assert proc["engine"] == 2
     assert proc["stage"] == "stabilize"
+
+
+def test_all_engines_lit_does_not_clear_the_active_turboprop_cutoff():
+    class H(PushbackHelpersMixin, AutonomousEmergenciesMixin, ChecklistsMixin):
+        pass
+
+    h = H()
+    h.state = AutonomousState()
+    h.director = Mock()
+    h.director.write.return_value = True
+    h.director.starter.return_value = True
+    h._aircraft_class = "turboprop_twin"
+    h._engine_start_procedure = {
+        "kind": "turboprop", "engine": 1, "stage": "stabilize",
+        "at": time.monotonic() - 5.0, "attempt": 0, "failed": False,
+    }
+    state = SimpleNamespace(
+        engines_running=True, eng2_combustion=True, engine_count=2,
+        eng_n1_pct=55.0, eng2_n1_pct=52.0,
+        eng_n2_pct=0.0, eng2_n2_pct=0.0,
+        eng_rpm=0.0, eng2_rpm=0.0,
+        type_code="BE9L", title="King Air C90B", source="xplane")
+
+    h._start_engines(state)
+
+    h.director.starter.assert_called_once_with(False, 1)
+    h.director.write.assert_any_call(
+        "TURB ENG IGNITION SWITCH:1", 0.0, unit=None)
+    assert h._engine_start_procedure is None
 
 
 def test_engine_start_line_sync_distinguishes_quad_engine_numbers():

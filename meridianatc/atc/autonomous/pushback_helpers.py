@@ -1014,7 +1014,9 @@ class PushbackHelpersMixin:
         if seen and not out:
             # Running engines close any cranking episode wherever it
             # left off -- including the one a restart after a taxi-in
-            # shutdown would otherwise inherit.
+            # shutdown would otherwise inherit. They do not close an
+            # active typed start procedure: combustion is light-off, and
+            # the procedure still owns stabilization and the starter cut.
             self.state.crank_attempts = 0
             self.state.crank_engaged = False
             self.state.crank_cycle_at = 0.0
@@ -1024,8 +1026,9 @@ class PushbackHelpersMixin:
                 # its brakes while the tug is still being waited for.
                 self.director.throttle(0.0)
                 self._crank_throttle_cracked = False
-            self._engine_start_procedure = None
-            return
+            if not isinstance(getattr(self, "_engine_start_procedure", None), dict):
+                self._engine_start_procedure = None
+                return
         adapter = real_adapter(self.director)
         if adapter is not None and adapter.start_engines(state):
             return
