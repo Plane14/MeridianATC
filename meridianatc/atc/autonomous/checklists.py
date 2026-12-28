@@ -442,19 +442,22 @@ class ChecklistsMixin(GroundControlMixin):
 
     def _flight_control_check_item(self, state, item, card: str) -> bool:
         """Whether this checklist line is the real free-and-correct check."""
-        if card not in {"before_start", "taxi", "before_takeoff"}:
+        if card not in {"preflight", "before_start", "taxi", "before_takeoff"}:
             return False
         text = self._item_text(item)
         if self._is_rotorcraft_state(state):
-            return (card == "before_start" and "cyclic" in text
-                    and ("collective" in text or "pedal" in text)
+            if card not in {"preflight", "before_start"}:
+                return False
+            control_named = ("cyclic" in text or "collective" in text
+                             or "pedal" in text or "flight control" in text)
+            return (control_named
                     and ("full" in text or "free" in text or "travel" in text))
         return (card in {"taxi", "before_takeoff"}
                 and "flight control" in text
                 and not any(word in text for word in ("lock", "gust")))
 
     @staticmethod
-    def _control_check_steps(rotorcraft: bool, piston: bool = False):
+    def _control_check_steps(rotorcraft: bool, throttle: bool = False):
         if rotorcraft:
             return (
                 ("collective_up", {"collective": 100.0}, "collective_up"),
@@ -471,7 +474,7 @@ class ChecklistsMixin(GroundControlMixin):
                 # mode controls and are not swept.
                 ("throttle_open", {"throttle": 1.0}, "throttle_open"),
                 ("throttle_closed", {"throttle": 0.0}, "throttle_closed"),
-            ) if piston else ()) + (
+            ) if throttle else ()) + (
                 ("centre", {}, None),
             )
         return (
@@ -580,7 +583,9 @@ class ChecklistsMixin(GroundControlMixin):
             self._flight_control_check_active = False
             return False
         steps = self._control_check_steps(
-            rotorcraft, piston=rotorcraft and state.engine_type == 0)
+            rotorcraft,
+            throttle=(rotorcraft and card == "before_start"
+                      and state.engine_type == 0))
         index = int(check.get("step", 0))
         if index >= len(steps):
             check["done"] = True
@@ -592,6 +597,16 @@ class ChecklistsMixin(GroundControlMixin):
             # them latched at zero would make the pilot's yoke dead even
             # though every surface was proved free and correct.
             self.director.center_controls()
+            if any(step_name == "throttle_open" for step_name, _cmd, _verify in steps):
+                # The piston rotorcraft's throttle travel check uses the
+                # same X-Plane lever override as every other throttle
+                # write. Unlike the fixed stick axes, centring does not
+                # hand that lever back; leaving it latched would make the
+                # pilot's twist grip dead after a successful check.
+                controls = getattr(self.director.sim, "_controls", None)
+                release = getattr(controls, "release_override", None)
+                if callable(release):
+                    release("override_throttles")
             return False
         name, commands, verify = steps[index]
         self._flight_control_check_active = True

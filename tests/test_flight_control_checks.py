@@ -112,13 +112,22 @@ def test_surface_readbacks_are_mapped_in_both_simulators():
 
 
 def test_piston_rotorcraft_check_includes_throttle_full_travel():
-    steps = ChecklistsMixin._control_check_steps(True, piston=True)
+    steps = ChecklistsMixin._control_check_steps(True, throttle=True)
     names = [step[0] for step in steps]
     assert names[-3:] == ["throttle_open", "throttle_closed", "centre"]
     assert "throttle_open" not in [
-        step[0] for step in ChecklistsMixin._control_check_steps(True, piston=False)]
+        step[0] for step in ChecklistsMixin._control_check_steps(True, throttle=False)]
 
 
 def test_robinson_friction_and_collective_readbacks_are_mapped():
     assert DATAREFS["rotor_cyclic_friction_ratio"][0] == "laminar/r22/cyclic_friction_ratio"
     assert DATAREFS["rotor_collective_ratio"][0] == "laminar/r22/rotor_collective_ratio"
+
+
+def test_rotorcraft_full_travel_check_is_pre_start_only():
+    h, state = harness("Helicopter")
+    item = RotorItem()
+    assert h._flight_control_check_item(state, item, "preflight")
+    assert h._flight_control_check_item(state, item, "before_start")
+    assert not h._flight_control_check_item(state, item, "after_start")
+    assert not h._flight_control_check_item(state, item, "before_takeoff")
