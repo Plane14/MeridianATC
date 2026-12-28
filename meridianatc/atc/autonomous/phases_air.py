@@ -1655,19 +1655,28 @@ class PhasesAirMixin:
             # Eight seconds is a slow rotation only once the aeroplane has
             # reached the speed whose rotation it is. The soft-field entry
             # deliberately leads the book figure by a third; timing the
-            # clock from that nosewheel-unload point rejects a healthy roll
-            # still accelerating through the sixties, exactly the live
-            # Baron's first ELLX departure. Below the book speed the answer
-            # is to keep accelerating in ground effect until the runway
-            # budget itself says otherwise.
-            late = elapsed > 8.0 and ias >= rotate_book
+            # clock from that nosewheel-unload point makes the healthy
+            # acceleration look "late" exactly when the book speed arrives,
+            # and the firm-pull escalation then zoomed the live King Air
+            # through twenty degrees. The clock therefore starts when the
+            # needle reaches the book figure, not when the soft-field nose
+            # first came light.
+            book_at = float(getattr(self, "_rotate_book_at", 0.0) or 0.0)
+            if rotate_book > 0.0 and ias >= rotate_book:
+                if book_at <= 0.0:
+                    book_at = now
+                    self._rotate_book_at = now
+                book_elapsed = now - book_at
+            else:
+                book_elapsed = 0.0
+            late = book_elapsed > 8.0
             if late and ias >= v1:
                 # Past V1 and slow to unstick: the stop is no longer on
                 # the runway that is left, so the takeoff is continued --
                 # a firmer pull as the speed builds, the way a heavy or
                 # nose-heavy aeroplane is flown off, not a high-speed
                 # abort into the overrun.
-                pull = max(pull, min(0.65, 0.35 + 0.03 * (elapsed - 8.0)))
+                pull = max(pull, min(0.65, 0.35 + 0.03 * (book_elapsed - 8.0)))
             self._roll_note(state, ias,
                             self.state.rotate_speed_kt or 0.0, "rotate")
             prev_rot_elev = float(getattr(self, "_last_rotate_elev", 0.0) or 0.0)

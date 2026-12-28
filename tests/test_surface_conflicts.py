@@ -2080,3 +2080,55 @@ def test_rotation_aborts_off_the_runway_below_v1():
     assert fo.state.rejected is True
     assert fo.state.abort_reason == "off the side of the runway"
     assert fo.state.sub == "abort"
+
+
+def test_soft_rotation_book_speed_arrival_is_not_a_late_rotation():
+    """The soft-field clock starts when the needle reaches the book speed.
+    The live King Air had been rotating for ten seconds when 90 kt arrived;
+    treating that as a slow rotation escalated the pull and zoomed it past
+    twenty degrees."""
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    now = time.monotonic()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = now - 10.0
+    fo.state.rotate_speed_kt = 90.0
+    fo.state.v1_kt = 80.0
+    fo.state.runway_heading = 0.0
+    fo.session = _fo_session(_path(), cleared_takeoff=True)
+    fo._compute_speeds = Mock()
+    fo._takeoff_directional = Mock(return_value=0.0)
+    fo._directional_actuation = Mock(return_value=(0.0, 0.0, 0.0))
+    state = _state(51.15, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=91.0, ground_speed_kt=91.0,
+                   pitch_deg=fo._pitch_target_deg() - 0.5,
+                   on_ground=True, engines_running=2, engine_count=2,
+                   surface_type=1)
+    fo._phase_takeoff(state, now)
+    pull = fo._dir.elevator.call_args.args[0]
+    assert 0.0 <= pull < 0.2
+
+
+def test_late_rotation_escalates_after_book_speed_has_been_held():
+    fo = _fo()
+    from meridianatc.atc.autonomous import AutonomousPhase
+    now = time.monotonic()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = now - 12.0
+    fo.state.rotate_speed_kt = 90.0
+    fo.state.v1_kt = 80.0
+    fo.state.runway_heading = 0.0
+    fo._rotate_book_at = now - 9.0
+    fo.session = _fo_session(_path(), cleared_takeoff=True)
+    fo._compute_speeds = Mock()
+    fo._takeoff_directional = Mock(return_value=0.0)
+    fo._directional_actuation = Mock(return_value=(0.0, 0.0, 0.0))
+    state = _state(51.15, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=92.0, ground_speed_kt=92.0,
+                   pitch_deg=fo._pitch_target_deg() - 0.5,
+                   on_ground=True, engines_running=2, engine_count=2,
+                   surface_type=1)
+    fo._phase_takeoff(state, now)
+    assert fo._dir.elevator.call_args.args[0] > 0.25

@@ -452,6 +452,8 @@ class PlumbingMixin:
             self._takeoff_pedal_out = 0.0
             self._roll_integral = 0.0
             self._roll_bug_sent = False
+        if sub == "rotate":
+            self._rotate_book_at = 0.0
         if sub in ("taxi", "roll", "rollout", "align", "abort"):
             self._pedal_out = 0.0
             self._roll_pedal_out = 0.0
