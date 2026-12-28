@@ -864,6 +864,10 @@ class ChecklistsMixin(GroundControlMixin):
                 d.send,
                 0.0 if num_val <= 10.0 else num_val,
                 xplane=source_is_xplane(self, state)),
+            "rotor_collective_ratio": lambda: send_collective(
+                d.send,
+                0.0 if num_val <= 0.5 else num_val * 100.0,
+                xplane=source_is_xplane(self, state)),
             "rotor_brake_active": lambda: self._checklist_rotor_brake(
                 state, want_on),
             "rotor_clutch_active": lambda: d.send(
