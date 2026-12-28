@@ -1416,7 +1416,7 @@
           "check": {
             "var": "generator_on",
             "op": "eq",
-            "value": false
+            "value": true
           }
         },
         {

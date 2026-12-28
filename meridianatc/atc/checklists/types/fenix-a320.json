@@ -952,7 +952,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 2
           },
           "execution": "verified"
         },
@@ -974,7 +975,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 1
           },
           "execution": "verified",
           "note": "Right engine first is standard for A320."

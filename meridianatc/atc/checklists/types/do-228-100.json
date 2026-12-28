@@ -1196,7 +1196,8 @@
           "check": {
             "var": "fuel_pump_on",
             "op": "eq",
-            "value": true
+            "value": true,
+            "engine": 1
           },
           "execution": "verified"
         },

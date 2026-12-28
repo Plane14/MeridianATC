@@ -1440,7 +1440,8 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
-            "value": true
+            "value": true,
+            "engine": 1
           },
           "execution": "verified"
         },
@@ -1471,7 +1472,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 1
           },
           "execution": "verified"
         },
@@ -1494,7 +1496,8 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
-            "value": false
+            "value": false,
+            "engine": 1
           },
           "execution": "verified"
         },

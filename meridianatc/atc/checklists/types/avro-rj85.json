@@ -1231,7 +1231,8 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
-            "value": true
+            "value": true,
+            "engine": 4
           },
           "execution": "verified"
         },

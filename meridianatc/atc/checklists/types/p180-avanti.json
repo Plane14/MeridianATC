@@ -567,7 +567,8 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
-            "value": true
+            "value": true,
+            "engine": 2
           },
           "execution": "verified"
         },
@@ -581,8 +582,10 @@
           "execution": "verified",
           "check": {
             "var": "condition_pct",
-            "op": "max",
-            "value": 10
+            "op": "near",
+            "value": 50,
+            "tolerance": 10,
+            "engine": 2
           }
         },
         {
@@ -621,7 +624,8 @@
           "check": {
             "var": "ignition_on",
             "op": "eq",
-            "value": false
+            "value": false,
+            "engine": 2
           },
           "execution": "verified"
         },
@@ -683,8 +687,9 @@
           "execution": "verified",
           "check": {
             "var": "condition_pct",
-            "op": "max",
-            "value": 10
+            "op": "near",
+            "value": 90,
+            "tolerance": 10
           }
         },
         {

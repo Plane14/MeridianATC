@@ -8,6 +8,7 @@ from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
 from ...sim.state import combustion
 from ._shared import (
     _reported_slots,
+    engine_number_from_text,
     holds,
     ip,
     log,
@@ -185,22 +186,36 @@ class ChecklistsMixin(GroundControlMixin):
                     + str(getattr(item, "response", ""))).lower()
 
     @staticmethod
-    def _percent_threshold(text: str) -> float:
-        """A start threshold written as 12%/twelve percent in a line."""
-        digit = re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)", text)
-        if digit:
-            return float(digit.group(1))
+    def _percent_thresholds(text: str) -> list[float]:
+        """Numeric or written turbine-percent thresholds in one line."""
+        found = []
+        for match in re.finditer(
+                r"(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:%|percent)",
+                text):
+            found.append((match.start(), float(match.group(1))))
         normalized = re.sub(r"[^a-z0-9%]+", " ", text.replace("-", " "))
         words = {
             "ten": 10.0, "twelve": 12.0, "thirteen": 13.0,
-            "twenty": 20.0, "twenty five": 25.0, "forty": 40.0,
-            "fifty": 50.0, "fifty one": 51.0, "fifty two": 52.0,
-            "fifty six": 56.0,
+            "fifteen": 15.0, "twenty": 20.0, "twenty five": 25.0,
+            "forty": 40.0, "forty five": 45.0, "fifty": 50.0,
+            "fifty one": 51.0, "fifty two": 52.0, "fifty six": 56.0,
+            "sixty": 60.0, "sixty three": 63.0, "sixty five": 65.0,
         }
-        for phrase, percent in words.items():
-            if f"{phrase} percent" in normalized or f"{phrase} %" in normalized:
-                return percent
-        return 0.0
+        phrases = sorted(words, key=len, reverse=True)
+        pattern = r"\b(" + "|".join(re.escape(p) for p in phrases) + r")\s*(?:percent|%)\b"
+        for match in re.finditer(pattern, normalized):
+            found.append((match.start(), words[match.group(1)]))
+        return [value for _pos, value in sorted(found)]
+
+    @classmethod
+    def _percent_threshold(cls, text: str, completion: bool = False) -> float:
+        """A start threshold written as 12%/twelve percent in a line."""
+        thresholds = cls._percent_thresholds(text)
+        if not thresholds:
+            return 0.0
+        # In a combined "fuel at twenty, cutout at fifty-one" line the
+        # checklist milestone is not complete at the first figure.
+        return thresholds[-1] if completion else thresholds[0]
 
     @staticmethod
     def _check_engine_and_base(check, item_engine):
@@ -215,7 +230,8 @@ class ChecklistsMixin(GroundControlMixin):
 
     def _start_spool_pct(self, state, engine: int, text: str) -> float:
         words = re.sub(r"[^a-z0-9]+", " ", text.replace("-", " "))
-        spool = "n2" if re.search(r"\bn\s*(?:2|two)\b", words) else "n1"
+        high_spool = re.search(r"\bn\s*(?:2|two|3|three)\b|\bhp\s*rpm\b", words)
+        spool = "n2" if high_spool else "n1"
         measure = getattr(self, "_engine_turbine_pct", None)
         if callable(measure):
             return float(measure(state, engine, spool) or 0.0)
@@ -230,8 +246,30 @@ class ChecklistsMixin(GroundControlMixin):
         if getattr(runner, "running", "") != "engine_start":
             return False
         text = self._item_text(item)
-        threshold = self._percent_threshold(text)
+        completion_words = re.search(
+            r"\b(?:cutout|cut\s*off|cutoff|off|release(?:d)?|extinguished|disengaged?)\b",
+            text)
+        threshold = self._percent_threshold(
+            text, completion=bool(completion_words))
         item_engine = self._item_engine(item)
+        procedure = getattr(self, "_engine_start_procedure", None) or {}
+        try:
+            procedure_engine = int(procedure.get("engine", 0) or 0) or None
+        except (TypeError, ValueError, AttributeError):
+            procedure_engine = None
+        threshold_engine = item_engine or procedure_engine or 1
+        if threshold and procedure and self._start_spool_pct(
+                state, threshold_engine, text) < threshold - 0.2:
+            # This hold is deliberately independent of whether inference
+            # found a simvar for the line. Many authoritative cards read
+            # "fuel lever open at fifteen percent N2" as an observational
+            # step; reading it after a fixed few seconds is still racing
+            # the engine even when there is nothing to verify. It applies
+            # only while the start procedure owns an attempt: after that
+            # procedure finishes, a late checklist answer is already after
+            # the milestone rather than a race, and an add-on with no N1/N2
+            # telemetry must not deadlock the card.
+            return True
         expected_of = getattr(runner, "_expected", None)
         for check in getattr(item, "checks", ()) or ():
             try:
@@ -380,29 +418,12 @@ class ChecklistsMixin(GroundControlMixin):
 
     @staticmethod
     def _item_engine(item) -> int | None:
-        """The one engine a line names, or None for a both/all-engines line."""
+        """The one engine a line names, or None for a several/all-engines line."""
         try:
-            challenge = item.challenge_in('en').lower()
-            response = item.response_in('en').lower()
+            text = item.challenge_in('en') + ' ' + item.response_in('en')
         except Exception:
-            challenge = str(getattr(item, 'challenge', '')).lower()
-            response = str(getattr(item, 'response', '')).lower()
-        # A bare "right" in the response can be a tank or lever position
-        # rather than engine two; in the challenge it names the side's
-        # control. Numbered engines count in either half of the line.
-        engine_two = r"eng(?:ine)?\.?\s*(?:2|two)|number\s*(?:2|two)"
-        engine_one = r"eng(?:ine)?\.?\s*(?:1|one)|number\s*(?:1|one)"
-        if (re.search(engine_two, challenge)
-                or re.search(engine_two, response)
-                or re.search(r"\b(right|starboard)\b", challenge)
-                or re.search(r"(?:^|\s)r(?:\s|$)", challenge)):
-            return 2
-        if (re.search(engine_one, challenge)
-                or re.search(engine_one, response)
-                or re.search(r"\b(left|port)\b", challenge)
-                or re.search(r"(?:^|\s)l(?:\s|$)", challenge)):
-            return 1
-        return None
+            text = str(getattr(item, 'challenge', '')) + ' ' + str(getattr(item, 'response', ''))
+        return engine_number_from_text(text)
 
     def _perform_check_item(self, state, item) -> bool:
         """Move the control an item verifies or explicitly owns."""
@@ -484,11 +505,21 @@ class ChecklistsMixin(GroundControlMixin):
                     if stem.startswith(prefix):
                         stem = stem[len(prefix):]
                         break
-            if stem in {
-                "engines_running", "combustion", "condition_pct", "mixture_pct",
-                "throttle_pct", "prop_pct", "starter_active", "ignition_on",
-                "magneto_pos", "fuel_pump_on", "fuel_selector",
-            } or stem.startswith("magneto"):
+            procedure_owned = stem in {
+                "engines_running", "combustion", "throttle_pct", "prop_pct",
+                "starter_active", "ignition_on", "magneto_pos",
+                "fuel_pump_on", "fuel_selector",
+            } or stem.startswith("magneto")
+            if stem in {"condition_pct", "mixture_pct"}:
+                # Low idle/rich are the procedure's fuel-introduction
+                # positions. High/flight idle afterwards belongs to the
+                # checklist line itself: the start procedure is complete
+                # before that line and must not block it forever.
+                try:
+                    procedure_owned = float(expected) in (50.0, 95.0, 100.0)
+                except (TypeError, ValueError):
+                    procedure_owned = True
+            if procedure_owned:
                 # The engine-start procedure owns priming, motoring, fuel
                 # introduction and starter cut. The card verifies those
                 # lines; it must not drag the condition lever or mixture

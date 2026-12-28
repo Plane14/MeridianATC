@@ -899,10 +899,10 @@
           ],
           "note": "747-8 start sequence: 4-3-2-1 (outboard to inboard).",
           "check": {
-            "var": "eng2_ignition_on",
+            "var": "eng4_ignition_on",
             "op": "eq",
             "value": true,
-            "engine": 2
+            "engine": 4
           },
           "execution": "verified"
         },
@@ -924,7 +924,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 4
           },
           "execution": "verified"
         },
@@ -943,10 +944,10 @@
             "check"
           ],
           "check": {
-            "var": "eng2_ignition_on",
+            "var": "eng3_ignition_on",
             "op": "eq",
             "value": true,
-            "engine": 2
+            "engine": 3
           },
           "execution": "verified",
           "note": "747-8 start sequence: 4-3-2-1 (outboard to inboard)."
@@ -969,7 +970,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 3
           },
           "execution": "verified"
         },

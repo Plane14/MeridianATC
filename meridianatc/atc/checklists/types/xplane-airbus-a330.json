@@ -742,22 +742,6 @@
             "value": false
           },
           "execution": "verified"
-        },
-        {
-          "challenge": "Engine two",
-          "response": "start rotary to IGN start; engine start switch on; monitor until stabilized",
-          "accept": [
-            "set",
-            "on"
-          ]
-        },
-        {
-          "challenge": "Engine one",
-          "response": "start switch on; monitor until stabilized",
-          "accept": [
-            "set",
-            "on"
-          ]
         }
       ]
     },

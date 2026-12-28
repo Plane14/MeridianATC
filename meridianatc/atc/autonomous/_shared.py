@@ -61,6 +61,65 @@ def real_adapter(director):
     return adapter if isinstance(adapter, AircraftAdapter) else None
 
 
+_ENGINE_WORDS = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+    "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16,
+}
+_ENGINE_NUMBER_RE = re.compile(
+    r"\beng(?:ine)?\.?\s*(?:master\s*)?(?:number\s*)?"
+    r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen)(?!\s*(?:%|percent))\b")
+_CONTROL_NUMBER_RE = re.compile(
+    r"\b(?:power lever|throttles?|thrust levers?|condition levers?|"
+    r"prop(?:eller)? levers?|(?<!gas )generators?|gens?|boost pumps?|fuel pumps?|"
+    r"ignitions?|starters?|start switches?|hp cocks?|lp cocks?)"
+    r"\s*(?:number|no\.?|#)?\s*"
+    r"(\d+|one|two|three|four|five|six|seven|eight|nine|ten|"
+    r"eleven|twelve|thirteen|fourteen|fifteen|sixteen)(?!\s*(?:%|percent))\b")
+
+
+def engine_number_from_text(text: str) -> int | None:
+    """The single engine a checklist line names, supporting engines 1-16.
+
+    Numbered engines win over left/right because quads number their engines
+    rather than calling every right-hand engine "engine two". A line naming
+    several engines, or both sides, owns no single engine slot.
+    """
+    cleaned = (text or "").lower().replace("&", " and ")
+    cleaned = re.sub(
+        r"\b(throttles?|power levers?)\s+\d+\s*/\s*\d+\s*(?:inch|in\.?)\b",
+        r"\1", cleaned)
+    words = re.sub(r"[^a-z0-9%]+", " ", cleaned)
+    matches = []
+    for match in _ENGINE_NUMBER_RE.finditer(words):
+        token = match.group(1)
+        matches.append(int(token) if token.isdigit() else _ENGINE_WORDS[token])
+    for match in _CONTROL_NUMBER_RE.finditer(words):
+        token = match.group(1)
+        matches.append(int(token) if token.isdigit() else _ENGINE_WORDS[token])
+    if len(set(matches)) == 1:
+        # "Engine master 1, then 2" is a combined line, not engine one's
+        # own control. Percent captures are excluded in the expressions
+        # above, so a gas-generator speed is not generator number thirteen.
+        if re.search(
+                r"\b(?:and|then|&)\s*(?:\d+|one|two|three|four|five|six|"
+                r"seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|"
+                r"fifteen|sixteen)\b", words):
+            return None
+        return matches[0]
+    if matches:
+        return None
+    right = bool(re.search(r"\b(?:right|starboard)\b|(?:^|\s)r(?:\s|$)", words))
+    left = bool(re.search(r"\b(?:left|port)\b|(?:^|\s)l(?:\s|$)", words))
+    if right and not left:
+        return 2
+    if left and not right:
+        return 1
+    return None
+
+
 class AutonomousPhase(StrEnum):
     """Internal autonomous flight phases."""
     INIT = "init"

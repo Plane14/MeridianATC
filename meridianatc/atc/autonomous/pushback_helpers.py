@@ -6,6 +6,7 @@ import re
 from ._shared import (
     AutonomousPhase,
     FlightSession,
+    engine_number_from_text,
     log,
     real_adapter,
     time,
@@ -294,6 +295,20 @@ class PushbackHelpersMixin:
         proc["stage"] = "rest"
         proc["at"] = now
 
+    def _engine_start_item(self):
+        """The active engine-start checklist item, or None when none."""
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        if runner is None:
+            return None
+        if (getattr(runner, "running", "") != "engine_start"
+                and getattr(self, "_checklist_active", "") != "engine_start"):
+            return None
+        try:
+            item, _run_state = runner.pending()
+        except Exception:
+            item = None
+        return item
+
     def _engine_start_line(self) -> str:
         """The active engine-start checklist line, or empty when none."""
         runner = getattr(getattr(self, "crew", None), "checklists", None)
@@ -316,15 +331,41 @@ class PushbackHelpersMixin:
 
     @staticmethod
     def _start_line_side(text: str) -> int | None:
-        if re.search(r"eng(?:ine)?\.?\s*(?:2|two)|\b(?:right|starboard)\b|(?:^|\s)r(?:\s|$)", text):
-            return 2
-        if re.search(r"eng(?:ine)?\.?\s*(?:1|one)|\b(?:left|port)\b|(?:^|\s)l(?:\s|$)", text):
-            return 1
-        return None
+        return engine_number_from_text(text)
 
     @staticmethod
     def _start_line_positive(text: str) -> bool:
-        return not re.search(r"\b(?:off|cut\s*off|cutoff|disengaged?)\b", text)
+        return not re.search(
+            r"\b(?:off|cut\s*off|cutoff|cutout|disengaged?|release(?:d)?|out|feather|shut|closed)\b",
+            text)
+
+    def _item_start_positive(self, item) -> bool:
+        """The first commanded direction of a start line.
+
+        Responses such as "on for two seconds, then off" are activation
+        lines even though they also mention the later release. Looking at
+        the response first prevents the noun "start switch" in the challenge
+        from turning a release line back into an activation line.
+        """
+        try:
+            response = item.response_in("en").lower()
+        except Exception:
+            response = str(getattr(item, "response", "")).lower()
+        try:
+            challenge = item.challenge_in("en").lower()
+        except Exception:
+            challenge = str(getattr(item, "challenge", "")).lower()
+        positive = re.search(
+            r"\b(?:on|start|run|open|engage|press|push|idle|up|ignition)\b",
+            response)
+        negative = re.search(
+            r"\b(?:off|cut\s*off|cutoff|cutout|disengaged?|release(?:d)?|out|feather|shut|closed)\b",
+            response)
+        if positive and (not negative or positive.start() < negative.start()):
+            return True
+        if negative:
+            return False
+        return self._start_line_positive((challenge + " " + response).lower())
 
     def _engine_start_waits_for_line(self, *words: str, engine: int | None = None,
                                      positive: bool | None = None) -> bool:
@@ -342,8 +383,7 @@ class PushbackHelpersMixin:
         active = active or getattr(self, "_checklist_active", "") == "engine_start"
         if not active:
             return True
-        line = self._engine_start_line()
-        if not line:
+        if self._engine_start_item() is None:
             # The card has finished (or has not published its first line
             # yet); there is no later line left to synchronise with.
             return True
@@ -355,15 +395,111 @@ class PushbackHelpersMixin:
                 return (str(getattr(item, "challenge", "")) + " "
                         + str(getattr(item, "response", ""))).lower()
 
-        def candidate(text: str) -> bool:
-            if not any(word in text for word in words):
+        def word_matches(word: str, text: str) -> bool:
+            if word == "engine master":
+                if re.search(r"\b(?:feather|cut\s*off|cutoff|off)\b", text):
+                    return False
+                return bool(re.search(
+                    r"\beng(?:ine)?\s*(?:\d+|one|two|three|four|five|six|seven|eight)?\s*master\b",
+                    text) and re.search(r"\b(?:on|run|start)\b", text))
+            if word == "starter":
+                if positive is False:
+                    if re.search(r"\bmaster\b", text):
+                        return False
+                    return bool(re.search(r"\bstarter\b", text))
+                if re.search(
+                        r"\b(?:air supply|pressure|annunciator|light|duty|"
+                        r"disengag\w*|master|monitor(?:ing|ed)?)\b", text):
+                    return False
+                return bool(re.search(
+                    r"(?:\bstarter\b.*\b(?:engage|on|start|press|push|hold|motor|energiser)\b|"
+                    r"\b(?:engage|press|push|hold)\b.*\bstarter\b)", text))
+            if word == "engine start":
+                # Start controls are named very differently across the
+                # type cards. Monitor/announcement lines mention the same
+                # words but are not the control that arms cranking.
+                if re.search(
+                        r"\b(?:monitor(?:ing|ed)?|announc(?:e|ed)|clearance|"
+                        r"stabilis(?:ed|ing)?|parameter|indication|flag|bleed|source|before)\b", text):
+                    return False
+                if ("selector" in text or "rotary" in text) and ("ign" in text or "norm" in text):
+                    return False
+                numbered = r"(?:\d+|one|two|three|four|five|six|seven|eight)"
+                control = re.search(
+                    r"\b(?:engines?\s+" + numbered + r"(?:\s*[,/]\s*" + numbered + r")*[-\s]+start|"
+                    r"engine\s+start|start[-\s]gen\s+switch|start\s+push|"
+                    r"(?:engine\s+start|starting)\s+selector|start\s+key|start\s+knob|"
+                    r"eng(?:ine)?\s+main\s+switch|"
+                    r"start\s*/\s*stop\s+(?:selector|knob)|"
+                    r"eng\s+start(?:\s+button)?|eng\s+crank|eng(?:ine)?\s*(?:\d+|one|two|three|four)?\s*run\s+switch|engine\s+switch\s+start|"
+                    r"push\s+operating)\b", text)
+                repeat = re.search(
+                    r"\b(?:repeat\s+(?:the\s+)?(?:start\s+)?(?:sequence|steps)|"
+                    r"perform\s+normal\s+engine\s+start|"
+                    r"start\s*,\s*same\s+procedure)\b", text)
+                return bool(control or repeat)
+            if word == "ign":
+                return bool(re.search(r"\bign\b", text))
+            if word in {"ignition", "magneto"} and positive is True:
+                if re.search(r"\b(?:both|check|test)\b", text):
+                    return False
+                return word in text and bool(re.search(
+                    r"\b(?:start|engage|crank)\b", text))
+            if word == "fuel flow":
+                if not re.search(r"\bfuel flow\b", text):
+                    return False
+                if re.search(r"\b(?:zero|none|no fuel flow)\b", text):
+                    return False
+                return bool(re.search(
+                    r"(?:\d+\s*%|percent|\bcutout\b|\brising\b|\bincreasing\b)",
+                    text))
+            if word == "throttle_fuel":
+                control = re.search(
+                    r"\b(?:throttles?|thrust lever|power lever|hp cock|hp fuel valve)\b",
+                    text)
+                if not control:
+                    return False
+                if re.search(r"\b(?:throttles?|power levers?)\b", text) \
+                        and not re.search(r"(?:\d+\s*%|percent|\bfuel\b|cut\s*off|cutoff)", text):
+                    # Power/throttle lever idle positioning before the start
+                    # is not the fuel-introduction action. A plain throttle
+                    # only counts when the card ties it to a spool percent or
+                    # explicitly calls it fuel/cutoff, as the TBM card does.
+                    return False
+                return bool(re.search(
+                    r"(?:\d+\s*%|percent|\bidle\b|\brun\b|\bopen\b|\bstart\b)",
+                    text))
+            return word in text
+
+        def candidate(item) -> bool:
+            text = item_text(item)
+            if not any(word_matches(word, text) for word in words):
                 return False
-            if positive is not None and self._start_line_positive(text) != positive:
+            polarity = self._item_start_positive(item)
+            if positive is True and re.search(
+                    r"\b(?:cut\s*off|cutoff|off)\s+(?:to|then)\s+"
+                    r"(?:fuel\s+)?(?:idle|run|on|open)\b", text):
+                # "Cut off to idle" is fuel introduction, not a cutoff:
+                # the cockpit control leaves cutoff and ends at RUN/IDLE.
+                polarity = True
+            combined_fuel_cut = re.search(r"\bfuel flow\b", text) \
+                and re.search(r"(?:\d+\s*%|percent)", text) \
+                and re.search(r"\b(?:cutout|cut\s*off|cutoff|off)\b", text)
+            if positive is True and not polarity and combined_fuel_cut:
+                # Some cards combine the whole automatic sequence in one
+                # line: "fuel flow and ignition at twenty percent, cutout
+                # at fifty-one". That line is the fuel-introduction cue as
+                # well as the later starter-cut cue.
+                polarity = True
+            elif positive is False and polarity and combined_fuel_cut:
+                polarity = False
+            if positive is not None and polarity != positive:
                 return False
             side = self._start_line_side(text)
             return engine is None or side is None or side == engine
 
-        if candidate(line):
+        line_item = self._engine_start_item()
+        if line_item is not None and candidate(line_item):
             return True
         # A sparse or differently worded card must not deadlock the start
         # procedure. Wait only for a matching line still ahead of the card.
@@ -381,12 +517,135 @@ class PushbackHelpersMixin:
             current_index = 0
         matching = []
         for index, item in enumerate(items):
-            text = item_text(item)
-            if candidate(text):
+            if candidate(item):
                 matching.append(index)
         if not matching:
             return True
         return not any(index > current_index for index in matching)
+
+    def _engine_start_card_threshold(self, engine: int, positive: bool) -> float:
+        """The percent threshold published on this card's fuel/cut line."""
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        book = getattr(runner, "book", None)
+        try:
+            cards = book.for_rules(getattr(runner, "rules", "vfr")) if book is not None else {}
+            card = cards.get("engine_start") if isinstance(cards, dict) else None
+        except Exception:
+            card = None
+        fuel_words = re.compile(
+            r"\b(?:condition lever|fuel control|fuel lever|start lever|"
+            r"eng(?:ine)?\s*(?:\d+\s*)?master|hp cock|hp fuel valve|"
+            r"thrust lever)\b")
+        weak_fuel_words = re.compile(r"\b(?:throttles?|power levers?|fuel flow)\b")
+        cut_words = re.compile(
+            r"\b(?:ignition|ign|starter|start switch)\b")
+        stable_words = re.compile(
+            r"\b(?:light[-\s]?up|idle parameters|engine running|engines stabilised|engines stabilized|"
+            r"engines?\s*(?:\d+|one|two|three|four)?\s*[- ]\s*idle|stable at idle)\b")
+        pending_spool = 0.0
+        for item in getattr(card, "items", ()) or ():
+            try:
+                text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
+            except Exception:
+                text = (str(getattr(item, "challenge", "")) + " "
+                        + str(getattr(item, "response", ""))).lower()
+            if positive and stable_words.search(text):
+                # A stabilised first engine closes its automatic-start
+                # monitor window even when the scan is looking for the next
+                # engine's own control line.
+                pending_spool = 0.0
+            side = engine_number_from_text(text)
+            if side is not None and engine is not None and side != engine:
+                continue
+            parser = getattr(self, "_percent_thresholds", None)
+            if callable(parser):
+                try:
+                    thresholds = list(parser(text))
+                except Exception:
+                    thresholds = []
+            else:
+                thresholds = [float(match.group(1)) for match in re.finditer(
+                    r"(\d+(?:\.\d+)?)(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s*(?:%|percent)",
+                    text)]
+            polarity = self._item_start_positive(item)
+            spool_watch = re.search(
+                r"\b(?:n1|n2|n3|ng|gas generator|hp rpm)\b", text)
+            fuel_control = bool(fuel_words.search(text))
+            if not fuel_control and weak_fuel_words.search(text) \
+                    and (thresholds or pending_spool):
+                # A throttle/power lever is merely a prestart lever position
+                # on several turboprops. Treat it as fuel introduction only
+                # when the card ties it to a spool milestone, as the TBM's
+                # "when Ng around 13%" line does.
+                fuel_control = True
+            if spool_watch and thresholds and not fuel_control:
+                pending_spool = float(thresholds[0])
+            if positive:
+                if not fuel_control and stable_words.search(text):
+                    # Once the card says the first engine is running, later
+                    # power/condition lines are after-start positioning, not
+                    # that engine's fuel-introduction cue.
+                    break
+                if spool_watch and thresholds and not fuel_control:
+                    continue
+                off_to_on = re.search(
+                    r"\b(?:cut\s*off|cutoff|off)\s+(?:to|then)\s+"
+                    r"(?:fuel\s+)?(?:idle|run|on|open)\b", text)
+                if not polarity and not re.search(r"\bfuel flow\b", text) and not off_to_on:
+                    continue
+                if not fuel_control:
+                    continue
+                if not thresholds:
+                    return pending_spool
+                return float(thresholds[0])
+            combined_fuel_cut = re.search(r"\bfuel flow\b", text) \
+                and thresholds \
+                and re.search(r"\b(?:cutout|cut\s*off|cutoff|off)\b", text)
+            if (polarity and not combined_fuel_cut) or not cut_words.search(text):
+                continue
+            if not thresholds:
+                return pending_spool
+            return float(thresholds[-1])
+        if engine is not None:
+            # Several cards detail the first engine fully and then say only
+            # "second engine: repeat"; the symmetric procedure still owns
+            # the later engine even though its number is not repeated.
+            return self._engine_start_card_threshold(None, positive)
+        return 0.0
+
+    def _engine_start_motoring_requirement(self, engine: int) -> tuple[float, float]:
+        """(spool percent, seconds) an explicit motoring line requires."""
+        runner = getattr(getattr(self, "crew", None), "checklists", None)
+        book = getattr(runner, "book", None)
+        try:
+            cards = book.for_rules(getattr(runner, "rules", "vfr")) if book is not None else {}
+            card = cards.get("engine_start") if isinstance(cards, dict) else None
+        except Exception:
+            card = None
+        for item in getattr(card, "items", ()) or ():
+            try:
+                text = (item.challenge_in("en") + " " + item.response_in("en")).lower()
+            except Exception:
+                text = (str(getattr(item, "challenge", "")) + " "
+                        + str(getattr(item, "response", ""))).lower()
+            if "motoring" not in text:
+                continue
+            side = engine_number_from_text(text)
+            if side is not None and engine is not None and side != engine:
+                continue
+            percent = 0.0
+            parser = getattr(self, "_percent_thresholds", None)
+            if callable(parser):
+                try:
+                    values = list(parser(text))
+                except Exception:
+                    values = []
+                percent = float(values[0]) if values else 0.0
+            seconds = re.search(r"(\d+(?:\.\d+)?)\s*(?:seconds?|secs?\b)", text)
+            return percent, float(seconds.group(1)) if seconds else 0.0
+        if engine is not None:
+            return self._engine_start_motoring_requirement(None)
+        return 0.0, 0.0
 
     def _engine_start_order(self, count: int, descending: bool = False):
         """Engine start order, led by the type card when it names one."""
@@ -543,7 +802,7 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 0.0)
             if elapsed >= 1.0 and self._engine_start_waits_for_line(
-                    "starter", "start switch", "engine start",
+                    "starter", "start switch", "engine start", "engine master",
                     engine=engine, positive=True):
                 proc["stage"] = "crank"
                 proc["at"] = now
@@ -552,8 +811,10 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 1.0)
             d.starter(True, engine)
-            if n1 >= 12.0 and self._engine_start_waits_for_line(
+            fuel_pct = self._engine_start_card_threshold(engine, positive=True) or 12.0
+            if n1 >= fuel_pct and self._engine_start_waits_for_line(
                     "condition lever", "fuel control", "fuel lever",
+                    "fuel flow", "throttle_fuel",
                     engine=engine, positive=True):
                 # King Air procedure: condition lever to low idle only
                 # after the turbine is motoring at roughly twelve percent.
@@ -578,10 +839,12 @@ class PushbackHelpersMixin:
                 self._begin_start_rest(proc, now)
             return True
         if stage == "stabilize":
-            if (n1 >= 50.0 or elapsed >= 2.0) \
-                    and self._engine_start_waits_for_line(
-                        "ignition", "starter", "start switch",
-                        engine=engine, positive=False):
+            cut_pct = self._engine_start_card_threshold(engine, positive=False) or 50.0
+            cut_ready = (n1 >= cut_pct or elapsed >= 20.0) \
+                and self._engine_start_waits_for_line(
+                    "ignition", "ign", "starter", "start switch",
+                    engine=engine, positive=False)
+            if cut_ready:
                 d.starter(False, engine)
                 self._engine_lever_write(
                     d, "TURB ENG IGNITION SWITCH", engine, 0.0)
@@ -590,7 +853,7 @@ class PushbackHelpersMixin:
                 unit="Enum")
             if elapsed >= 1.0:
                 d.avionics(True)
-            if elapsed >= 4.0:
+            if elapsed >= 4.0 and cut_ready:
                 self._finish_start_engine(proc)
             return True
         return True
@@ -650,6 +913,8 @@ class PushbackHelpersMixin:
         n2 = self._engine_turbine_pct(state, engine, "n2")
         motoring = max(n2, n1 * 0.8)
         fuel_at, starter_cut = self._jet_start_profile(state)
+        fuel_at = self._engine_start_card_threshold(engine, positive=True) or fuel_at
+        starter_cut = self._engine_start_card_threshold(engine, positive=False) or starter_cut
         if stage == "prepare":
             d.throttle(0.0)
             self._engine_lever_write(
@@ -657,7 +922,7 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 0.0)
             if elapsed >= 1.0 and self._engine_start_waits_for_line(
-                    "starter", "start switch", "engine start",
+                    "starter", "start switch", "engine start", "engine master",
                     engine=engine, positive=True):
                 proc["stage"] = "motor"
                 proc["at"] = now
@@ -666,9 +931,18 @@ class PushbackHelpersMixin:
             self._engine_lever_write(
                 d, "TURB ENG IGNITION SWITCH", engine, 1.0)
             d.starter(True, engine)
+            motor_pct, motor_seconds = self._engine_start_motoring_requirement(engine)
+            if motor_pct and motoring >= motor_pct and not proc.get("motor_ready_at"):
+                proc["motor_ready_at"] = now
+            motoring_done = not motor_seconds or (
+                proc.get("motor_ready_at")
+                and now - float(proc.get("motor_ready_at")) >= motor_seconds)
             if (fuel_at <= 0.0 or motoring >= fuel_at) \
+                    and motoring_done \
                     and self._engine_start_waits_for_line(
-                        "start lever", "fuel control", "fuel lever", "master",
+                        "start lever", "fuel control", "fuel lever",
+                        "engine master", "hp cock", "thrust lever",
+                        "fuel flow", "throttle_fuel",
                         engine=engine, positive=True):
                 # Airbus/FADEC types take the master lever at the start of
                 # the automatic sequence; the BAE 146/Avro RJ introduces
@@ -697,7 +971,7 @@ class PushbackHelpersMixin:
             return True
         if stage == "stabilize":
             spool = max(n2, n1)
-            cut_ready = (spool >= starter_cut or elapsed >= 8.0) \
+            cut_ready = (spool >= starter_cut or elapsed >= 30.0) \
                 and self._engine_start_waits_for_line(
                     "start switch", "ignition", "starter",
                     engine=engine, positive=False)

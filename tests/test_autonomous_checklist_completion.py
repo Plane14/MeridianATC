@@ -642,6 +642,7 @@ def test_engine_start_condition_line_waits_for_its_turbine_threshold():
     low = SimpleNamespace(eng2_n1_pct=5.0, eng2_combustion=False)
     motoring = SimpleNamespace(eng2_n1_pct=12.5, eng2_combustion=False)
     fo = _Harness()
+    fo._engine_start_procedure = {"engine": 2, "stage": "crank"}
     assert fo._engine_start_condition_pending(runner, item, low)
     assert not fo._engine_start_condition_pending(runner, item, motoring)
 
@@ -658,7 +659,102 @@ def test_engine_start_starter_cut_and_generator_wait_for_their_procedure_time():
     motoring = SimpleNamespace(eng2_n1_pct=20.0, eng2_combustion=False)
     running = SimpleNamespace(eng2_n1_pct=52.0, eng2_combustion=True)
     fo = _Harness()
+    fo._engine_start_procedure = {"engine": 2, "stage": "lightoff"}
     assert fo._engine_start_condition_pending(runner, cutoff, motoring)
     assert fo._engine_start_condition_pending(runner, generator, motoring)
     assert not fo._engine_start_condition_pending(runner, cutoff, running)
     assert not fo._engine_start_condition_pending(runner, generator, running)
+
+
+def test_engine_start_manual_threshold_lines_wait_even_without_a_check():
+    runner = SimpleNamespace(running="engine_start")
+    item = Item({"en": "Engine 2 Fuel Lever"}, {"en": "open at 15% n2"})
+    low = SimpleNamespace(eng2_n2_pct=9.0)
+    motoring = SimpleNamespace(eng2_n2_pct=15.4)
+    fo = _Harness()
+    fo._engine_start_procedure = {"engine": 2, "stage": "crank"}
+    assert fo._engine_start_condition_pending(runner, item, low)
+    assert not fo._engine_start_condition_pending(runner, item, motoring)
+
+
+def test_engine_start_combined_cutoff_line_waits_for_the_final_threshold():
+    runner = SimpleNamespace(running="engine_start")
+    item = Item(
+        {"en": "Engine 1 Fuel Flow, Ignition and Cutout"},
+        {"en": "fuel flow and ignition at 18-20% n2, cutout at 51% n2"})
+    fuel_time = SimpleNamespace(eng_n2_pct=20.0)
+    cutout_time = SimpleNamespace(eng_n2_pct=51.2)
+    fo = _Harness()
+    fo._engine_start_procedure = {"engine": 1, "stage": "motor"}
+    assert fo._engine_start_condition_pending(runner, item, fuel_time)
+    assert not fo._engine_start_condition_pending(runner, item, cutout_time)
+
+
+def test_checklist_line_engine_detection_supports_three_and_four_engine_aircraft():
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Engine 4 (Right Outboard) - Start Switch",
+        response_in=lambda lang: "start")
+    assert ChecklistsMixin._item_engine(item) == 4
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Engine Master 1, then 2",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) is None
+
+
+def test_high_idle_after_start_is_a_checklist_control_not_procedure_owned():
+    check = Check("eng2_condition_pct", "near", 90, 10, engine=2)
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.crew = SimpleNamespace(checklists=SimpleNamespace(
+        running="engine_start", _expected=lambda c: c.value))
+    fo.director = Mock()
+    fo._checklist_sent = set()
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
+                            engine_count=2, eng2_condition_pct=50.0)
+    assert fo._move_for_check(state, check, engine=2)
+    fo.director.write.assert_called_with(
+        "TURB ENG CONDITION LEVER POSITION:2", 2.0, unit="Enum")
+
+
+def test_low_idle_fuel_introduction_remains_procedure_owned():
+    check = Check("eng2_condition_pct", "near", 50, 10, engine=2)
+    fo = _Harness()
+    fo.state = AutonomousState()
+    fo.crew = SimpleNamespace(checklists=SimpleNamespace(
+        running="engine_start", _expected=lambda c: c.value))
+    fo.director = Mock()
+    fo._checklist_sent = set()
+    state = SimpleNamespace(on_ground=True, ground_speed_kt=0.0,
+                            engine_count=2, eng2_condition_pct=0.0)
+    assert not fo._move_for_check(state, check, engine=2)
+    fo.director.write.assert_not_called()
+
+
+def test_written_combined_thresholds_keep_their_textual_order():
+    text = ("fuel flow and ignition at twenty percent n-two; "
+            "cutout at fifty-one percent")
+    assert ChecklistsMixin._percent_thresholds(text) == [20.0, 51.0]
+    assert ChecklistsMixin._percent_threshold(text, completion=True) == 51.0
+
+
+def test_control_suffix_engine_detection_and_combined_generators():
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Power Lever 2",
+        response_in=lambda lang: "ground idle")
+    assert ChecklistsMixin._item_engine(item) == 2
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Generator 1 & 2",
+        response_in=lambda lang: "on")
+    assert ChecklistsMixin._item_engine(item) is None
+    item = SimpleNamespace(
+        challenge_in=lambda lang: "Throttle",
+        response_in=lambda lang: "open 1/4 inch")
+    assert ChecklistsMixin._item_engine(item) is None
+
+
+def test_manual_threshold_does_not_deadlock_after_the_procedure_is_done():
+    runner = SimpleNamespace(running="engine_start")
+    item = Item({"en": "Engine 2 Fuel Lever"}, {"en": "open at 15% n2"})
+    fo = _Harness()
+    assert not fo._engine_start_condition_pending(
+        runner, item, SimpleNamespace(eng2_n2_pct=None))

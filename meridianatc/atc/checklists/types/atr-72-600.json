@@ -453,7 +453,8 @@
           "check": {
             "var": "throttle_pct",
             "op": "max",
-            "value": 10
+            "value": 10,
+            "engine": 2
           },
           "execution": "verified"
         },
@@ -484,7 +485,8 @@
           "check": {
             "var": "throttle_pct",
             "op": "max",
-            "value": 10
+            "value": 10,
+            "engine": 1
           },
           "execution": "verified",
           "note": "Move to ground idle when Ng > 60% and ITT stabilized."

@@ -13,6 +13,7 @@ import pytest
 
 from meridianatc.atc import checklist, checklist_files
 from meridianatc.atc.autonomous import AutonomousPhase, AutonomousState
+from meridianatc.atc.autonomous._shared import engine_number_from_text
 from meridianatc.atc.autonomous.checklists import ChecklistsMixin, _want_check_on
 from meridianatc.atc.autonomous.phases_ground import PhasesGroundMixin
 from meridianatc.atc.autonomous.pushback_helpers import PushbackHelpersMixin
@@ -885,3 +886,227 @@ def test_turboprop_start_sequence_waits_for_start_switch_then_condition_line():
     assert proc["stage"] == "lightoff"
     h.director.write.assert_any_call(
         "TURB ENG CONDITION LEVER POSITION:2", 1.0, unit="Enum")
+
+
+def test_engine_start_line_sync_distinguishes_quad_engine_numbers():
+    class H(PushbackHelpersMixin):
+        pass
+
+    card = checklist_files.Checklist("engine_start", {"en": "engine start"}, (
+        checklist_files.Item({"en": "Engine 3 Start Switch"}, {"en": "start"}),
+        checklist_files.Item({"en": "Engine 4 Start Switch"}, {"en": "start"}),
+    ))
+
+    def waits(index, engine):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        runner = SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting"))
+        h = H()
+        h.crew = SimpleNamespace(checklists=runner)
+        h._checklist_active = "engine_start"
+        return h._engine_start_waits_for_line(
+            "start switch", engine=engine, positive=True)
+
+    assert waits(0, 3) is True
+    assert waits(0, 4) is False
+    assert waits(1, 4) is True
+
+
+def test_transitory_start_lines_are_activation_not_cutoff_and_monitors_are_not():
+    def future_blocks(challenge, response, positive=True):
+        class H(PushbackHelpersMixin):
+            pass
+
+        dummy = checklist_files.Item({"en": "Prestart"}, {"en": "set"})
+        item = checklist_files.Item({"en": challenge}, {"en": response})
+        card = checklist_files.Checklist(
+            "engine_start", {"en": "engine start"}, (dummy, item))
+        run = SimpleNamespace(index=0)
+        runner = SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (dummy, "waiting"))
+        h = H()
+        h.crew = SimpleNamespace(checklists=runner)
+        h._checklist_active = "engine_start"
+        return not h._engine_start_waits_for_line(
+            "engine start", "starter", "start switch",
+            engine=None, positive=positive)
+
+    assert future_blocks("STARTER", "on - 2 sec then off", positive=True)
+    assert not future_blocks("STARTER", "on - 2 sec then off", positive=False)
+    assert future_blocks("Second Engine", "repeat the start sequence", positive=True)
+    assert not future_blocks("Engine Start Bleed Source", "determine", positive=True)
+    assert not future_blocks("Engine 2 start sequence", "monitor", positive=True)
+    assert future_blocks("START Switch", "off", positive=False)
+    assert not future_blocks("STARTER MASTER Switch", "off", positive=False)
+
+
+def test_spool_percent_monitors_are_not_fuel_introduction_lines():
+    class H(PushbackHelpersMixin):
+        pass
+
+    book = checklist_files.load(
+        "turboprop_single", "TBM8", title="Black Square TBM 850",
+        simulator="msfs")
+    card = book.checklists["engine_start"]
+
+    def waits(index):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        runner = SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting"))
+        h = H()
+        h.crew = SimpleNamespace(checklists=runner)
+        h._checklist_active = "engine_start"
+        return h._engine_start_waits_for_line(
+            "condition lever", "fuel control", "fuel lever", "fuel flow",
+            "throttle_fuel", engine=1, positive=True)
+
+    # The 13% gas-generator monitor only reports motoring speed. Fuel is
+    # introduced one line later, when the condition lever goes to low idle.
+    assert waits(13) is False
+    assert waits(14) is True
+
+
+def test_card_threshold_reader_uses_written_combined_cutoff_percentages():
+    class H(ChecklistsMixin, PushbackHelpersMixin):
+        pass
+
+    item = checklist_files.Item(
+        {"en": "Engine 1 Fuel Flow, Ignition and Cutout"},
+        {"en": "fuel flow and ignition at twenty percent n-two, cutout at fifty-one percent"})
+    card = checklist_files.Checklist("engine_start", {"en": "engine start"}, (item,))
+    h = H()
+    h.crew = SimpleNamespace(checklists=SimpleNamespace(
+        rules="vfr",
+        book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card})))
+    assert h._engine_start_card_threshold(1, positive=True) == 20.0
+    assert h._engine_start_card_threshold(1, positive=False) == 51.0
+
+
+def test_quad_and_explicit_engine_checks_keep_their_numbered_slots():
+    b747 = checklist_files.load("airliner", "B748", title="Boeing 747-8i", simulator="msfs")
+    items = b747.checklists["engine_start"].items
+    start4 = next(it for it in items if "Engine 4" in _words_en(it.challenge)
+                  and "Start Switch" in _words_en(it.challenge))
+    start3 = next(it for it in items if "Engine 3" in _words_en(it.challenge)
+                  and "Start Switch" in _words_en(it.challenge))
+    assert start4.checks[0].var == "eng4_ignition_on"
+    assert start4.checks[0].engine == 4
+    assert start3.checks[0].var == "eng3_ignition_on"
+    assert start3.checks[0].engine == 3
+
+
+def test_condensed_first_engine_cards_scope_start_controls_to_the_engine_being_started():
+    zibo = checklist_files.load("airliner", "B738", title="Zibo 737-800", simulator="xplane")
+    items = zibo.checklists["engine_start"].items
+    lever = next(it for it in items if "Engine Start Lever" in _words_en(it.challenge))
+    cutoff = next(it for it in items if "off at 56% n2" in str(it.response).lower())
+    assert lever.checks[0].engine == 1
+    assert cutoff.checks[0].engine == 1
+
+
+def test_a220_motoring_time_and_combined_thresholds_are_read_from_the_card():
+    class H(ChecklistsMixin, PushbackHelpersMixin):
+        pass
+
+    book = checklist_files.load("airliner", "A220", title="Synaptic Airbus A220-300", simulator="msfs")
+    card = book.checklists["engine_start"]
+    h = H()
+    h.crew = SimpleNamespace(checklists=SimpleNamespace(
+        rules="vfr",
+        book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card})))
+    assert h._engine_start_motoring_requirement(1) == (12.0, 45.0)
+    assert h._engine_start_motoring_requirement(2) == (12.0, 45.0)
+    assert h._engine_start_card_threshold(1, positive=True) == 18.0
+    assert h._engine_start_card_threshold(1, positive=False) == 51.0
+    assert h._engine_start_card_threshold(2, positive=True) == 18.0
+    assert h._engine_start_card_threshold(2, positive=False) == 51.0
+
+
+def test_spool_percentages_are_not_engine_numbers_and_adjacent_cutoff_rows_inherit_them():
+    assert engine_number_from_text("gas generator 13% or maximum") is None
+    assert engine_number_from_text("generator 13% on") is None
+    assert engine_number_from_text("Generator 1 & 2 on") is None
+
+    class H(ChecklistsMixin, PushbackHelpersMixin):
+        pass
+
+    book = checklist_files.load(
+        "turboprop_single", "KODI", title="SWS Kodiak 100", simulator="msfs")
+    card = book.checklists["engine_start"]
+    h = H()
+    h.crew = SimpleNamespace(checklists=SimpleNamespace(
+        rules="vfr",
+        book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card})))
+    assert h._engine_start_card_threshold(1, positive=True) == 14.0
+    assert h._engine_start_card_threshold(1, positive=False) == 52.0
+
+
+def test_zero_fuel_flow_priming_line_does_not_count_as_fuel_introduction():
+    class H(ChecklistsMixin, PushbackHelpersMixin):
+        pass
+
+    book = checklist_files.load(
+        "turboprop_single", "KODI", title="SWS Kodiak 100", simulator="msfs")
+    card = book.checklists["engine_start"]
+
+    def waits(index):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        runner = SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting"))
+        h = H()
+        h.crew = SimpleNamespace(checklists=runner)
+        h._checklist_active = "engine_start"
+        return h._engine_start_waits_for_line(
+            "condition lever", "fuel control", "fuel lever", "fuel flow",
+            "throttle_fuel", engine=1, positive=True)
+
+    assert waits(8) is False
+    assert waits(11) is True
+
+
+def test_turboprop_start_does_not_finish_before_the_starter_cut_line():
+    class H(PushbackHelpersMixin, ChecklistsMixin):
+        pass
+
+    book = checklist_files.load("turboprop_twin", "BE9L",
+                                title="King Air C90B", simulator="xplane")
+    card = book.checklists["engine_start"]
+    h = H()
+    h.director = Mock()
+    h.director.write.return_value = True
+    h.director.starter.return_value = True
+    state = SimpleNamespace(
+        engines_running=False, eng2_combustion=False,
+        eng2_n1_pct=51.0, eng2_n2_pct=51.0, eng2_rpm=0.0,
+        type_code="BE9L", title="King Air C90B")
+
+    def line(index):
+        item = card.items[index]
+        run = SimpleNamespace(index=index)
+        h.crew = SimpleNamespace(checklists=SimpleNamespace(
+            running="engine_start", rules="vfr", _run=run,
+            book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+            pending=lambda: (item, "waiting")))
+        h._checklist_active = "engine_start"
+
+    h._engine_start_procedure = {
+        "kind": "turboprop", "engine": 2, "stage": "stabilize",
+        "at": time.monotonic() - 5.0    }
+    line(3)  # The right cutoff line is still ahead at index seven.
+    assert h._start_turboprop_procedural(state, 2)
+    assert h._engine_start_procedure is not None
+
+    line(7)  # Right ignition/start switch off at the published 51% N1.
+    assert h._start_turboprop_procedural(state, 2)
+    assert h._engine_start_procedure is None

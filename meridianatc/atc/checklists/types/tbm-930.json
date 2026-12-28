@@ -930,13 +930,8 @@
             "check",
             "off"
           ],
-          "note": "CAUTION: After an aborted engine start wait 1 min / 5 min / 30 min before the 2nd / 3rd / 4th new start attempt.",
-          "execution": "verified",
-          "check": {
-            "var": "ignition_on",
-            "op": "eq",
-            "value": false
-          }
+          "note": "CAUTION: After an aborted engine start wait 1 min / 5 min / 30 min before the 2nd / 3rd / 4th new start attempt. AUTO ignition is a mode not represented by the boolean turbine ignition state.",
+          "execution": "manual"
         },
         {
           "challenge": "AUX BP",
@@ -971,12 +966,8 @@
             "on",
             "value"
           ],
-          "execution": "verified",
-          "check": {
-            "var": "starter_active",
-            "op": "eq",
-            "value": false
-          }
+          "execution": "manual",
+          "note": "Momentary starter engagement followed by automatic release is a timed sequence, not a single boolean cockpit state."
         },
         {
           "challenge": "THROTTLE (when Ng around 13%)",

@@ -794,7 +794,8 @@
           "check": {
             "var": "mixture_pct",
             "op": "min",
-            "value": 95
+            "value": 95,
+            "engine": 4
           },
           "execution": "verified"
         },

@@ -788,22 +788,6 @@
           ],
           "note": "Supplementary. X-Plane manual: after engine start these levers are normally closed, routing engine bleed air to the packs. Ameristar MD-83 After Start: Pneumatic Crossfeeds CLOSED.",
           "execution": "manual"
-        },
-        {
-          "challenge": "Right engine",
-          "response": "start, hold for twenty percent N-two; fuel control lever up",
-          "accept": [
-            "set",
-            "on"
-          ]
-        },
-        {
-          "challenge": "Left engine",
-          "response": "start, hold for twenty percent N-two; fuel control lever up",
-          "accept": [
-            "set",
-            "on"
-          ]
         }
       ]
     },
