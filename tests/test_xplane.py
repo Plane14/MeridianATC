@@ -299,6 +299,29 @@ def test_c90b_ignition_readback_prefers_xlua_switch_detents(xp):
     assert state.eng2_ignition_on is True
 
 
+def test_c90b_generator_readback_uses_xlua_detents_not_stock_writes(xp):
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
+    server.string("sim/aircraft/view/acf_relative_path",
+                  "Aircraft/Laminar Research/Beechcraft King Air C90B/C90B.acf")
+    server.string("sim/aircraft/view/acf_ui_name", "Beechcraft King Air C90B")
+    server.values.update({
+        EXTRA["gen0"]: 1.0,
+        EXTRA["gen1"]: 1.0,
+        "laminar/c90/electrical/switch/gen1_switch_pos": -1.0,
+        "laminar/c90/electrical/switch/gen2_switch_pos": 0.0,
+    })
+    assert link.connect()
+    link.read()
+    eventually(lambda: "alias:generator_on" in link._values
+               and "alias:eng2_generator_on" in link._values)
+    state = link.read()
+    # Stock generator writes can read ON while the physical selectors are
+    # still OFF; -1 is OFF even though a plain nonzero boolean would be true.
+    assert state.generator_on is False
+    assert state.eng2_generator_on is True
+
+
 def test_the_fcu_windows_are_read(xp):
     server, link = xp
     server.values.update({DATAREFS["ap_altitude_ft"][0]: 4000.0,

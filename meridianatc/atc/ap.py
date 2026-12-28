@@ -1208,6 +1208,11 @@ class FlightDirector:
         return self.send(b"KOHLSMAN_SET", int(round(hpa * 16.0)))
 
     def starter(self, on: bool = True, engine: int = 1) -> bool:
+        adapter = self._adapter
+        if adapter is not None:
+            res = adapter.starter(bool(on), int(engine))
+            if res is not None:
+                return res
         return self.send(f"STARTER{engine}_SET".encode(), 1 if on else 0)
 
     def all_starters(self, on: bool = True) -> bool:

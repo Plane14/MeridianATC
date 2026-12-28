@@ -888,6 +888,40 @@ def test_turboprop_start_sequence_waits_for_start_switch_then_condition_line():
         "TURB ENG CONDITION LEVER POSITION:2", 1.0, unit="Enum")
 
 
+def test_turboprop_lightoff_does_not_abandon_the_active_engine_before_cutoff():
+    class H(PushbackHelpersMixin, ChecklistsMixin):
+        pass
+
+    book = checklist_files.load("turboprop_twin", "BE9L",
+                                title="King Air C90B", simulator="xplane")
+    card = book.checklists["engine_start"]
+    h = H()
+    h.director = Mock()
+    h.director.write.return_value = True
+    h.director.starter.return_value = True
+    state = SimpleNamespace(
+        engines_running=False, eng2_combustion=True,
+        eng2_n1_pct=41.0, eng2_n2_pct=20.0, eng2_rpm=0.0,
+        type_code="BE9L", title="King Air C90B")
+    item = card.items[3]  # cutoff line still ahead: the procedure must not finish
+    run = SimpleNamespace(index=3)
+    h.crew = SimpleNamespace(checklists=SimpleNamespace(
+        running="engine_start", rules="vfr", _run=run,
+        book=SimpleNamespace(for_rules=lambda rules: {"engine_start": card}),
+        pending=lambda: (item, "waiting")))
+    h._checklist_active = "engine_start"
+    h._engine_start_procedure = {
+        "kind": "turboprop", "engine": 2, "stage": "lightoff",
+        "at": time.monotonic(), "attempt": 0, "failed": False,
+    }
+
+    assert h._start_turboprop_procedural(state, 2)
+    proc = h._engine_start_procedure
+    assert proc is not None
+    assert proc["engine"] == 2
+    assert proc["stage"] == "stabilize"
+
+
 def test_engine_start_line_sync_distinguishes_quad_engine_numbers():
     class H(PushbackHelpersMixin):
         pass
@@ -1110,3 +1144,5 @@ def test_turboprop_start_does_not_finish_before_the_starter_cut_line():
     line(7)  # Right ignition/start switch off at the published 51% N1.
     assert h._start_turboprop_procedural(state, 2)
     assert h._engine_start_procedure is None
+    h.director.starter.assert_any_call(False, 2)
+    h.director.write.assert_any_call("TURB ENG IGNITION SWITCH:2", 0.0, unit=None)

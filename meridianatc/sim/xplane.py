@@ -1350,7 +1350,7 @@ class XPlaneSource:
             attr = "generator_on" if i == 0 else f"eng{i + 1}_generator_on"
             alias = alias_read(attr)
             if alias is not None:
-                on = bool(alias)
+                on = xp_read_bool(self._model, attr, alias)
             elif f"gen{i}" in values:
                 on = bool(values[f"gen{i}"])
             else:

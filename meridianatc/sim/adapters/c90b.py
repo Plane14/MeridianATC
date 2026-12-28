@@ -20,8 +20,15 @@ _IGNITION_CMDS = {
     2: ("laminar/c90/powerplant/switch/ign_start_up_R",
         "laminar/c90/powerplant/switch/ign_start_dn_R"),
 }
+_GENERATOR_CMDS = {
+    1: ("laminar/c90/electrical/switch/generator1_up",
+        "laminar/c90/electrical/switch/generator1_dn"),
+    2: ("laminar/c90/electrical/switch/generator2_up",
+        "laminar/c90/electrical/switch/generator2_dn"),
+}
 _DEBOUNCE_S = 1.0
 _IGNITION_DEBOUNCE_S = 0.35
+_GENERATOR_DEBOUNCE_S = 0.35
 _INVERTER_PHASES = frozenset((
     "TAXI_OUT", "LINE_UP", "TAKEOFF", "CLIMB", "CRUISE", "DESCENT", "APPROACH",
 ))
@@ -57,6 +64,7 @@ class KingAirC90BAdapter(AircraftAdapter):
         self._last_inv_cmd: float = float("-inf")
         self._last_trim_cmd: float = float("-inf")
         self._last_ign_cmd: dict[int, float] = {}
+        self._last_gen_cmd: dict[int, float] = {}
 
     def reset(self) -> None:
         super().reset()
@@ -65,6 +73,7 @@ class KingAirC90BAdapter(AircraftAdapter):
         self._last_inv_cmd = float("-inf")
         self._last_trim_cmd = float("-inf")
         self._last_ign_cmd.clear()
+        self._last_gen_cmd.clear()
 
     def _read_value(self, key: str):
         sim = self._sim
@@ -174,6 +183,59 @@ class KingAirC90BAdapter(AircraftAdapter):
             return self._command(up)
         return True
 
+    def _generator_pos(self, index: int) -> int | None:
+        attr = "generator_on" if index == 1 else f"eng{index}_generator_on"
+        return _int_pos(self._read_alias_or_value(attr))
+
+    def _move_generator_switch(self, index: int, on: bool) -> bool | None:
+        """Move one three-detent generator selector (-1 OFF, 0 ON, 1 RESET)."""
+        commands = _GENERATOR_CMDS.get(index)
+        if commands is None:
+            return False
+        pos = self._generator_pos(index)
+        if pos is None:
+            return None
+        if on and pos in (0, 1):
+            return True
+        if not on and pos == -1:
+            return True
+        now = time.monotonic()
+        if now - self._last_gen_cmd.get(index, float("-inf")) < _GENERATOR_DEBOUNCE_S:
+            return True
+        self._last_gen_cmd[index] = now
+        up, dn = commands
+        if on:
+            # UP from OFF lands in the steady ON detent and XLua issues the
+            # stock generator-on command. UP from ON is only the momentary
+            # reset, so it is not needed for a normal ON write.
+            return self._command(up)
+        # DOWN always commands the stock generator off. From momentary RESET
+        # the first DOWN only returns to ON, so a second one reaches OFF.
+        if pos == 1:
+            return self._command(dn) and self._command(dn)
+        return self._command(dn)
+
+    def starter(self, on: bool, engine: int) -> bool | None:
+        """Cut the combined ignition/start switch when the starter is cut.
+
+        Starter engagement itself remains on the generic stock path: the
+        C90B's normal ignition write has already selected the XLua detent
+        that both ignites and cranks, and a starter-only call must not
+        invent ignition during a clearing crank. The combined cockpit
+        switch still has to return to OFF when the procedure cuts the
+        starter; otherwise XLua keeps its own sustained starter engaged.
+        """
+        if on:
+            return None
+        if engine not in _IGNITION_CMDS:
+            return False
+        pos = self._ignition_pos(engine)
+        if pos is None:
+            return None
+        if pos == 0:
+            return True
+        return self._move_ignition_switch(engine, False)
+
     def write_system(self, variable: str, value: float) -> bool | None:
         if variable == "AUTOPILOT ELECTRIC TRIM":
             if value not in (0, 1):
@@ -188,6 +250,14 @@ class KingAirC90BAdapter(AircraftAdapter):
             if value not in (0, 1):
                 return False
             return self._move_ignition_switch(index, bool(value))
+        if variable.startswith("GENERAL ENG GENERATOR SWITCH:"):
+            try:
+                index = int(variable.rsplit(":", 1)[1])
+            except ValueError:
+                return False
+            if value not in (0, 1):
+                return False
+            return self._move_generator_switch(index, bool(value))
         return None
 
     def avionics(self, on: bool) -> bool | None:

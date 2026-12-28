@@ -461,6 +461,57 @@ def test_strict_verification_missing_data_is_open_not_agreement():
     assert "before_start" not in fo.state.checklists_finished
 
 
+def test_open_transient_switch_row_reconciles_only_its_exact_later_state():
+    state = SimpleNamespace(ignition_on=True, unavailable=(), engine_count=1)
+    runner = ChecklistRunner(Mock())
+    on_item = Item({"en": "Ignition and Engine Start Switch"}, {"en": "on"},
+                   accept=("on",), checks=(Check("ignition_on", "eq", True),),
+                   execution="verified")
+    off_item = Item({"en": "Ignition and Engine Start Switch"}, {"en": "off at 51% n1"},
+                    accept=("off",), checks=(Check("ignition_on", "eq", False),),
+                    execution="verified")
+    runner.begin(Book("turboprop_multi", "BE9L", {
+        "engine_start": Checklist("engine_start", {"en": "engine start"},
+                                  (on_item, off_item))
+    }))
+    runner.start("engine_start")
+    runner.tick(state)
+
+    # The ON row passes while the switch is selected for the start.
+    assert runner.confirm()
+    runner.tick(state)
+    assert runner._run is not None and runner._run.index == 1
+
+    # The later OFF row is left open while the switch is still ON. The
+    # same-named earlier row currently passing must not close it by accident.
+    assert runner.confirm()
+    runner.tick(state)
+    assert runner.confirm()
+    runner.tick(state)
+    runner.tick(state)
+    assert runner.open_items["engine_start"] == ["Ignition and Engine Start Switch"]
+    runner.tick(state)
+    assert runner.open_items["engine_start"] == ["Ignition and Engine Start Switch"]
+
+    # Once the physical switch is correctly OFF after starter cut, the exact
+    # open row closes even though that makes the earlier transient ON row false.
+    state.ignition_on = False
+    runner.tick(state)
+    assert not runner.open_items
+
+
+def test_a_skipped_item_does_not_reconcile_merely_because_the_switch_is_right():
+    state = SimpleNamespace(battery_master=True, unavailable=(), engine_count=1)
+    runner = _single_check_runner(Check("battery_master", "eq", True), state)
+
+    assert runner.skip()
+    runner.tick(state)
+    runner.tick(state)
+    assert runner.open_items["before_start"] == ["Battery"]
+    runner.tick(state)
+    assert runner.open_items["before_start"] == ["Battery"]
+
+
 def test_strict_verification_accepts_a_verified_multiengine_state():
     state = SimpleNamespace(fuel_pump_on=True, eng2_fuel_pump_on=True,
                             unavailable=(), engine_count=2)

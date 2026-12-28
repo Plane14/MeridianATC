@@ -532,6 +532,11 @@ _COLIMATA_READ: dict[str, tuple[str, float]] = {
 # is 0. Treating every non-zero value as true made a cold aircraft look
 # powered (battery 2 is OFF) and an open bleed look closed (open is 0).
 XP_READ_ON_VALUES: dict[str, dict[str, frozenset[int]]] = {
+    "laminar_c90b": {
+        # -1 is OFF; 0 is ON and 1 is the momentary RESET above it.
+        "generator_on": frozenset({0, 1}),
+        "eng2_generator_on": frozenset({0, 1}),
+    },
     "colimata_concorde": {
         "battery_master": frozenset({0}),
         "parking_brake": frozenset({2}),
@@ -614,6 +619,11 @@ _LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
     # read the aircraft's own switch positions.
     "ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_L", 1),
     "eng2_ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_R", 1),
+    # The generator selectors are three-detent switches: -1 OFF, 0 ON,
+    # and the momentary 1 RESET. Stock generator writes do not move them,
+    # and XLua can restore the physical switch's requested state.
+    "generator_on": ("laminar/c90/electrical/switch/gen1_switch_pos", 1),
+    "eng2_generator_on": ("laminar/c90/electrical/switch/gen2_switch_pos", 1),
     # The pedestal electric-trim interlock. Cold-start XLua leaves this
     # down and drives the elevator-trim failure the autopilot cannot trim
     # through; the stock electric_trim_on dataref does not describe it.

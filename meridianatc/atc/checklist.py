@@ -114,8 +114,14 @@ class _Run:
     # The radio was live while the item waited, and since when it is quiet.
     interrupted: bool = False
     quiet_since: float = 0.0
-    # The items left open, by their English challenge.
+    # The items left open, by their English challenge, plus their exact
+    # row indices: duplicate challenges (an ignition switch first ON and
+    # later OFF) cannot be reconciled by the label alone.
     open: list[str] = field(default_factory=list)
+    open_indices: list[int] = field(default_factory=list)
+    # Only a disagreement the pilot later puts right can reconcile itself;
+    # a skipped or waved-off line remains a procedural omission.
+    open_reconcile: list[bool] = field(default_factory=list)
 
     @property
     def item(self) -> Item:
@@ -343,6 +349,8 @@ class ChecklistRunner:
             # distinguish a clean completion from one the crew carried on
             # through or skipped.
             self.open_items: dict[str, list[str]] = {}
+            self.open_item_refs: dict[str, list[int]] = {}
+            self.open_item_reconcile: dict[str, list[bool]] = {}
             self._run: _Run | None = None
             self._manual_run = False
             self._state = None
@@ -385,6 +393,8 @@ class ChecklistRunner:
             self.done.difference_update(names)
             for name in names:
                 self.open_items.pop(name, None)
+                self.open_item_refs.pop(name, None)
+                self.open_item_reconcile.pop(name, None)
             self._offered.difference_update(names)
             if self._offer and self._offer[0] in names:
                 self._offer = None
@@ -571,6 +581,8 @@ class ChecklistRunner:
         with self._lock:
             self.done.clear()
             self.open_items.clear()
+            self.open_item_refs.clear()
+            self.open_item_reconcile.clear()
             self._offered.clear()
             self._withheld.clear()
             self._last_offer = None
@@ -694,6 +706,7 @@ class ChecklistRunner:
         with self._lock:
             now = self.clock()
             self._state = state
+            self._reconcile_open_items()
             if self._paused_at is not None:
                 gap = now - self._paused_at
                 self._paused_at = None
@@ -891,8 +904,12 @@ class ChecklistRunner:
         self.done.add(run.checklist.name)
         if run.open:
             self.open_items[run.checklist.name] = list(run.open)
+            self.open_item_refs[run.checklist.name] = list(run.open_indices)
+            self.open_item_reconcile[run.checklist.name] = list(run.open_reconcile)
         else:
             self.open_items.pop(run.checklist.name, None)
+            self.open_item_refs.pop(run.checklist.name, None)
+            self.open_item_reconcile.pop(run.checklist.name, None)
         self._note("complete", run, open=list(run.open))
         self._run = None
         self._manual_run = False
@@ -904,6 +921,8 @@ class ChecklistRunner:
 
     def _open(self, run: _Run, why: str) -> None:
         run.open.append(run.item.challenge_in("en"))
+        run.open_indices.append(run.index)
+        run.open_reconcile.append(why == "the aeroplane still disagrees")
         self._note("open", run, why=why)
 
     # -- what was heard ----------------------------------------------------
@@ -948,6 +967,7 @@ class ChecklistRunner:
             self._read(run, why="the pilot asked again")
         elif what == ip.FROM_THE_TOP:
             run.index, run.open = 0, []
+            run.open_indices, run.open_reconcile = [], []
             run.repeated = run.objected = run.disagreed = False
             self._read(run, why="from the top")
         elif what == ip.ANSWER:
@@ -1138,6 +1158,53 @@ class ChecklistRunner:
                 return False
             verified = True
         return verified
+
+    def _reconcile_open_items(self) -> None:
+        """Close completed-card items once the aeroplane physically agrees.
+
+        A procedural switch can be correct only later in the card (ignition
+        ON, then OFF at starter cut). The open entry therefore keeps the
+        exact row index; checking every same-named row would mistake the
+        earlier transient position for the later one. Only rows left open
+        because the aeroplane disagreed can reconcile this way; skipped or
+        waved-off rows and rows with no verifiable check stay open rather
+        than being wished away.
+        """
+        if not self.open_items or self._state is None or self.book is None:
+            return
+        try:
+            cards = self.book.for_rules(self.rules)
+        except Exception:
+            return
+        for name, labels in list(self.open_items.items()):
+            refs = list(self.open_item_refs.get(name, ()))
+            reconcile = list(self.open_item_reconcile.get(name, ()))
+            checklist = cards.get(name)
+            if checklist is None or len(refs) != len(labels) \
+                    or len(reconcile) != len(labels):
+                continue
+            items = checklist.for_rules(self.rules)
+            keep_labels: list[str] = []
+            keep_refs: list[int] = []
+            keep_reconcile: list[bool] = []
+            for label, index, may_reconcile in zip(
+                    labels, refs, reconcile, strict=False):
+                if may_reconcile and 0 <= index < len(items) \
+                        and self._agrees_now(items[index]):
+                    CREW.write("checklist", event="open_put_right",
+                               checklist=name, item=label, index=index + 1)
+                    continue
+                keep_labels.append(label)
+                keep_refs.append(index)
+                keep_reconcile.append(may_reconcile)
+            if keep_labels:
+                self.open_items[name] = keep_labels
+                self.open_item_refs[name] = keep_refs
+                self.open_item_reconcile[name] = keep_reconcile
+            else:
+                self.open_items.pop(name, None)
+                self.open_item_refs.pop(name, None)
+                self.open_item_reconcile.pop(name, None)
 
     def _digits(self, value) -> str:
         table = CHECKLIST_DIGITS.get(self.language, CHECKLIST_DIGITS["en"])

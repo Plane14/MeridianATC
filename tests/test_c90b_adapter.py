@@ -86,6 +86,8 @@ def test_xp_model_key_matches_laminar_c90b_with_windows_and_posix_paths():
         "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
         "ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_L", 1),
         "eng2_ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_R", 1),
+        "generator_on": ("laminar/c90/electrical/switch/gen1_switch_pos", 1),
+        "eng2_generator_on": ("laminar/c90/electrical/switch/gen2_switch_pos", 1),
         "elev_trim_control": ("laminar/c90/fltctrl/switch_pos/elev_trim_control", 1),
     }
     assert "laminar_c90b" not in models.XP_WRITE_ALIASES
@@ -116,6 +118,8 @@ def test_c90b_alias_subscription_is_read_only():
     assert subscribed["alias:c90_inverter_1"] == "sim/cockpit2/electrical/inverter_on[1]"
     assert subscribed["alias:ignition_on"] == "laminar/c90/powerplant/switch/ign_start_pos_L"
     assert subscribed["alias:eng2_ignition_on"] == "laminar/c90/powerplant/switch/ign_start_pos_R"
+    assert subscribed["alias:generator_on"] == "laminar/c90/electrical/switch/gen1_switch_pos"
+    assert subscribed["alias:eng2_generator_on"] == "laminar/c90/electrical/switch/gen2_switch_pos"
     assert subscribed["alias:elev_trim_control"] == "laminar/c90/fltctrl/switch_pos/elev_trim_control"
 
 
@@ -246,6 +250,55 @@ def test_c90b_ignition_writes_move_xlua_switch_detents(monkeypatch):
     # falling through to the wrong stock turbine ignition channel.
     assert director.write("TURB ENG IGNITION SWITCH:3", 1.0) is False
     assert director.write("TURB ENG IGNITION SWITCH:1", 2.0) is False
+
+
+def test_c90b_starter_cut_returns_combined_switch_off(monkeypatch):
+    clock = [550.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    sim = _FakeXPlaneSim()
+    sim._values = {"alias:eng2_ignition_on": 1.0}
+    director = FlightDirector(sim)
+
+    # Engagement remains generic: a starter-only call must not select the
+    # C90B's combined ignition+start detent by itself.
+    assert director.starter(True, 2) is True
+    assert sim.events == [(b"STARTER2_SET", 1)]
+    assert sim.commands == ["sim/starters/engage_starter_2"]
+
+    # Cutting it does own the physical combined switch: XLua stops its
+    # sustained starter only when that detent returns to OFF.
+    sim.events.clear()
+    sim.commands.clear()
+    assert director.starter(False, 2) is True
+    assert sim.commands == ["laminar/c90/powerplant/switch/ign_start_dn_R"]
+    assert sim.events == []
+
+
+def test_c90b_generator_writes_move_physical_three_detent_switches(monkeypatch):
+    clock = [600.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    sim = _FakeXPlaneSim()
+    sim._values = {
+        "alias:generator_on": -1.0,
+        "alias:eng2_generator_on": 0.0,
+    }
+    director = FlightDirector(sim)
+
+    assert director.write("GENERAL ENG GENERATOR SWITCH:1", 1.0) is True
+    assert sim.commands == ["laminar/c90/electrical/switch/generator1_up"]
+
+    clock[0] = 601.0
+    assert director.write("GENERAL ENG GENERATOR SWITCH:2", 0.0) is True
+    assert sim.commands[-1] == "laminar/c90/electrical/switch/generator2_dn"
+
+    # From momentary RESET, two down presses are needed: RESET -> ON -> OFF.
+    sim._values["alias:eng2_generator_on"] = 1.0
+    clock[0] = 602.0
+    assert director.write("GENERAL ENG GENERATOR SWITCH:2", 0.0) is True
+    assert sim.commands[-2:] == [
+        "laminar/c90/electrical/switch/generator2_dn",
+        "laminar/c90/electrical/switch/generator2_dn",
+    ]
 
 
 def test_xplane_altitude_arm_is_guarded_by_vertical_status():

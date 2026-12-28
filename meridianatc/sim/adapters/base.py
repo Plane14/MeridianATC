@@ -107,6 +107,9 @@ class AircraftAdapter:
     def shutdown_engines(self, state=None) -> bool | None:
         return None
 
+    def starter(self, on: bool, engine: int) -> bool | None:
+        return None
+
     def on_takeoff_power(self, state=None) -> bool | None:
         return None
 

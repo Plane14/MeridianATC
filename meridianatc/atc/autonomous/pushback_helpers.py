@@ -249,6 +249,28 @@ class PushbackHelpersMixin:
             self._engine_start_procedure = proc
         return proc
 
+    def _procedural_start_engine(self, state, kind: str, order) -> int:
+        """The engine whose start procedure must run now.
+
+        Combustion is light-off, not completion: a turboprop or jet still
+        has to stabilize and cut its starter after the combustion flag
+        appears. Scanning only for the next non-burning engine at that
+        point abandons the active procedure just before the cutoff, which
+        is exactly how a twin can leave both ignition/start switches on.
+        """
+        active = getattr(self, "_engine_start_procedure", None)
+        if isinstance(active, dict) and active.get("kind") == kind:
+            try:
+                engine = int(active.get("engine", 0) or 0)
+            except (TypeError, ValueError):
+                engine = 0
+            if engine in order:
+                return engine
+        for idx in order:
+            if self._engine_combustion(state, idx) is not True:
+                return idx
+        return 0
+
     def _finish_start_engine(self, proc) -> None:
         proc["stage"] = "done"
         proc["at"] = time.monotonic()
@@ -679,11 +701,8 @@ class PushbackHelpersMixin:
         d = self.director
         source = str(getattr(state, "source", "") or "").lower()
         now = time.monotonic()
-        engine = 0
-        for idx in self._engine_start_order(count):
-            if self._engine_combustion(state, idx) is not True:
-                engine = idx
-                break
+        order = self._engine_start_order(count)
+        engine = self._procedural_start_engine(state, "piston", order)
         if not engine:
             return False
         proc = self._start_procedure("piston", engine)
@@ -779,11 +798,8 @@ class PushbackHelpersMixin:
         """Crank on the starter, then introduce fuel at the published Ng."""
         d = self.director
         now = time.monotonic()
-        engine = 0
-        for idx in self._engine_start_order(count, descending=count > 1):
-            if self._engine_combustion(state, idx) is not True:
-                engine = idx
-                break
+        order = self._engine_start_order(count, descending=count > 1)
+        engine = self._procedural_start_engine(state, "turboprop", order)
         if not engine:
             return False
         proc = self._start_procedure("turboprop", engine)
@@ -897,10 +913,7 @@ class PushbackHelpersMixin:
         title = str(getattr(state, "title", "") or "").lower()
         ascending = code.startswith(("B73", "B38", "B39")) or "737" in title
         order = self._engine_start_order(count, descending=not ascending)
-        for idx in order:
-            if self._engine_combustion(state, idx) is not True:
-                engine = idx
-                break
+        engine = self._procedural_start_engine(state, "jet", order)
         if not engine:
             return False
         proc = self._start_procedure("jet", engine)
