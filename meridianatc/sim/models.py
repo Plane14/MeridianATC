@@ -69,6 +69,8 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
     ("ch-53e", "ch53e"),
+    ("bell 47g-2", "bell47g2"),
+    ("s-97 raider", "s97_raider"),
     ("boeing b747-400", "laminar_b747"),
     ("laminar research/sikorsky s-76", "laminar_s76"),
     ("laminar research/cessna citation x", "laminar_citx"),
@@ -614,6 +616,13 @@ _COLIMATA_WRITE: dict[str, str] = {
     "AUTOPILOT AIRSPEED HOLD VAR": "Colimata/CON_AP_sw_AT_knots_i",
 }
 
+_S97_READ: dict[str, tuple[str, float]] = {
+    # The physical control is moved by the custom up/down commands; this
+    # position readback is what keeps repeated procedure ticks from
+    # stepping straight through every detent.
+    "s97_engine_control": ("MARC/S97/Engine_Control", 1),
+}
+
 _LAMINAR_B747_READ: dict[str, tuple[str, float]] = {
     # Pull-switch positions in the shared toggle array. The on command is a
     # toggle, so the adapter needs the actual cockpit position before it can
@@ -661,6 +670,7 @@ XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
     "toliss": _TOLISS_READ,
+    "s97_raider": _S97_READ,
     "laminar_b747": _LAMINAR_B747_READ,
     "laminar_b738": _LAMINAR_B738_READ,
     "laminar_c90b": _LAMINAR_C90B_READ,

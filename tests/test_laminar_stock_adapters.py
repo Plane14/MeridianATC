@@ -9,11 +9,13 @@ import pytest
 from meridianatc.atc.ap import FlightDirector
 from meridianatc.sim import models
 from meridianatc.sim.adapters import (
+    Bell47G2Adapter,
     CH53EAdapter,
     CitationXAdapter,
     LaminarB738Adapter,
     LaminarB747Adapter,
     LaminarMD82Adapter,
+    S97RaiderAdapter,
     SikorskyS76Adapter,
     VisionSF50Adapter,
     adapter_for,
@@ -332,3 +334,82 @@ def test_b747_starter_cut_uses_the_idempotent_switch_off_command():
     sim._values["alias:b747_start4"] = 0.0
     assert director.starter(False, 4) is True
     assert sim.web_commands == []
+
+
+def test_xp_model_key_matches_bell47g2_with_windows_and_posix_paths():
+    assert models.xp_model_key(
+        "Aircraft/Extra Aircraft/Bell 47G-2/Bell47G2.acf",
+        "Bell 47G-2",
+    ) == "bell47g2"
+    assert models.xp_model_key(
+        r"Aircraft\Extra Aircraft\Bell 47G-2\Bell47G2.acf",
+        "Bell 47G-2",
+    ) == "bell47g2"
+
+
+def test_adapter_for_registers_bell47g2():
+    director = FlightDirector(_FakeXPlaneSim("bell47g2"))
+    assert isinstance(adapter_for("bell47g2", director), Bell47G2Adapter)
+
+
+def test_bell47_fuel_selector_moves_the_physical_custom_fuel_control():
+    sim = _FakeXPlaneSim("bell47g2")
+    director = FlightDirector(sim)
+
+    assert director.write("FUEL TANK SELECTOR:1", 1) is True
+    assert sim.drefs == [
+        ("bretts/bell47g2/fuel_on", 1.0),
+        ("bretts/bell47g2/fuel_lever", 1.0),
+    ]
+
+    sim.drefs.clear()
+    assert director.write("FUEL TANK SELECTOR:1", 0) is True
+    assert sim.drefs == [("bretts/bell47g2/fuel_on", 0.0)]
+
+
+def test_xp_model_key_matches_s97_raider_with_windows_and_posix_paths():
+    assert models.xp_model_key(
+        "Aircraft/Extra Aircraft/S-97 Raider/S97Raider.acf",
+        "S-97 Raider",
+    ) == "s97_raider"
+    assert models.xp_model_key(
+        r"Aircraft\Extra Aircraft\S-97 Raider\S97Raider.acf",
+        "S-97 Raider",
+    ) == "s97_raider"
+
+
+def test_adapter_for_registers_s97_raider():
+    director = FlightDirector(_FakeXPlaneSim("s97_raider"))
+    assert isinstance(adapter_for("s97_raider", director), S97RaiderAdapter)
+
+
+def test_s97_engine_control_steps_one_detent_per_cockpit_readback():
+    sim = _FakeXPlaneSim("s97_raider")
+    director = FlightDirector(sim)
+
+    assert director.write("FUEL TANK SELECTOR:1", 1) is True
+    assert sim.web_commands == [("MARC/S97/Engine_Control_up", 0.0)]
+    assert director.write("FUEL TANK SELECTOR:1", 1) is True
+    assert len(sim.web_commands) == 1
+
+    sim._values["alias:s97_engine_control"] = 0.0
+    adapter = director._adapter
+    adapter._next_step_at = 0.0
+    assert director.write("GENERAL ENG MIXTURE LEVER POSITION:1", 1) is True
+    assert sim.web_commands[-1] == ("MARC/S97/Engine_Control_up", 0.0)
+
+    sim._values["alias:s97_engine_control"] = 1.0
+    adapter._next_step_at = 0.0
+    assert director.throttle(1.0) is True
+    assert sim.web_commands[-1] == ("MARC/S97/Engine_Control_up", 0.0)
+    assert sim.drefs == []
+    assert sim.writes == []
+
+
+def test_s97_shutdown_steps_the_physical_control_back_down():
+    sim = _FakeXPlaneSim("s97_raider")
+    sim._values["alias:s97_engine_control"] = 2.0
+    director = FlightDirector(sim)
+
+    assert director.write("GENERAL ENG MIXTURE LEVER POSITION:1", 0) is True
+    assert sim.web_commands == [("MARC/S97/Engine_Control_dwn", 0.0)]
