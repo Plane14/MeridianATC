@@ -128,8 +128,8 @@ class Performance:
     # takeoff and landing (0..1 of travel). Zero means the class's own
     # figure -- a profile that does not say does not guess. For
     # takeoff_flaps, zero itself *is* a figure -- a flaps-up takeoff a
-    # King Air's POH calls for -- so "not said" is a negative sentinel
-    # and the takeoff configures its first detent instead.
+    # type's own procedure may call for -- so "not said" is a negative
+    # sentinel and the takeoff configures its first detent instead.
     touchdown_kt: float = 0.0
     goaround_kt: float = 0.0
     max_bank_deg: float = 0.0

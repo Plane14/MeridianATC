@@ -153,8 +153,8 @@ def _performance_patch(prof: dict, flaps_detents: int = 0) -> dict:
     for k, v in _FLAP_MAP.items():
         detent = perf.get(k)
         if isinstance(detent, (int, float)) and detent >= 0:
-            # Detent zero is a real answer too -- the flaps-up takeoff
-            # a King Air's POH wants -- not a missing one.
+            # Detent zero is a real answer too -- a flaps-up takeoff a
+            # type's own procedure may prescribe -- not a missing one.
             patch[v] = min(1.0, float(detent) / denom)
     for k, (v, lo, hi) in _G_MAP.items():
         limit = perf.get(k)

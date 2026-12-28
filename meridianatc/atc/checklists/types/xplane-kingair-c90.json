@@ -846,8 +846,14 @@
             "value",
             "check"
           ],
-          "note": "X-Plane manual recommends 5 degrees nose up.",
-          "execution": "manual"
+          "note": "X-Plane manual recommends 5 degrees nose up. X-Plane's trim dataref is elevator travel equivalent: the C90B aircraft file gives 22 degrees of up elevator, so five degrees is about 23 percent.",
+          "check": {
+            "var": "elevator_trim_pct",
+            "op": "near",
+            "value": 23,
+            "tolerance": 3
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Flaps",
@@ -857,8 +863,13 @@
             "value",
             "check"
           ],
-          "note": "The C90B POH takeoff speeds (rotation 97, 104 knots at 50 ft) are for flaps up.",
-          "execution": "manual"
+          "note": "X-Plane manual Before Takeoff: SET TO APPROACH (one notch). The real C90B POH's alternate flaps-up takeoff speeds are not the X-Plane manual procedure being flown here.",
+          "check": {
+            "var": "flaps_index",
+            "op": "eq",
+            "value": 1
+          },
+          "execution": "verified"
         },
         {
           "challenge": "Autopilot",

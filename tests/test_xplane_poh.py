@@ -155,3 +155,23 @@ def test_model_family_fragments_do_not_cross_variants():
         "Piper PA-18 Super Cub", "PA18")}
     assert "xplane-piper-pa18.json" in names
     assert "fa-18e-super-hornet.json" not in names
+
+
+def test_kingair_takeoff_flaps_and_trim_follow_the_xplane_manual():
+    """The C90B manual says approach flap and five degrees nose-up trim;
+    both are physical checklist items, not lines merely read back."""
+    perf = autofly.override("BE9L", "King Air C90B", LIGHT,
+                            flaps_detents=3)
+    assert perf.takeoff_flaps == pytest.approx(0.5)
+
+    path = Path("meridianatc/atc/checklists/types/xplane-kingair-c90.json")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    items = {item["challenge"]: item
+             for item in data["checklists"]["before_takeoff"]["items"]}
+    trim = items["Elevator Trim"]
+    assert trim["execution"] == "verified"
+    assert trim["check"]["var"] == "elevator_trim_pct"
+    assert trim["check"]["value"] == 23
+    flaps = items["Flaps"]
+    assert flaps["execution"] == "verified"
+    assert flaps["check"] == {"var": "flaps_index", "op": "eq", "value": 1}
