@@ -824,13 +824,13 @@ class SimConnectSource:
         # are inverted into the state's trailing-edge-down convention;
         # rudder positive is already trailing-edge right. These are the
         # SDK's own replacements for input-only AILERON POSITION.
-        ("AILERON LEFT DEFLECTION", "left_aileron_deflection_deg", "signed_rad_flip", "fast"),
-        ("AILERON RIGHT DEFLECTION", "right_aileron_deflection_deg", "signed_rad_flip", "fast"),
-        ("ELEVATOR DEFLECTION", "elevator_deflection_deg", "signed_rad_flip", "fast"),
-        ("RUDDER DEFLECTION", "rudder_deflection_deg", "signed_rad", "fast"),
-        ("YOKE X POSITION", "control_roll_ratio", "axis16k", "fast"),
-        ("YOKE Y POSITION", "control_pitch_ratio", "axis16k", "fast"),
-        ("RUDDER PEDAL POSITION", "control_yaw_ratio", "axis16k", "fast"),
+        ("AILERON_LEFT_DEFLECTION", "left_aileron_deflection_deg", "signed_rad_flip", "fast"),
+        ("AILERON_RIGHT_DEFLECTION", "right_aileron_deflection_deg", "signed_rad_flip", "fast"),
+        ("ELEVATOR_DEFLECTION", "elevator_deflection_deg", "signed_rad_flip", "fast"),
+        ("RUDDER_DEFLECTION", "rudder_deflection_deg", "signed_rad", "fast"),
+        ("YOKE_X_POSITION", "control_roll_ratio", "axis16k", "fast"),
+        ("YOKE_Y_POSITION", "control_pitch_ratio", "axis16k", "fast"),
+        ("RUDDER_PEDAL_POSITION", "control_yaw_ratio", "axis16k", "fast"),
         # The callouts. The bank every read, because "bank" is about a
         # moment; the needles and the selected speed in the rotation, a
         # needle coming alive being worth a second or two of lag.

@@ -170,6 +170,13 @@ def test_concorde_model_aliases_use_installed_names():
         "Colimata/CON_CC_BRAKES_lever_i")
 
 
+def test_zibo_battery_alias_uses_the_models_standard_battery_slot():
+    # The installed Zibo xlua code reads sim/cockpit2/electrical/battery_on[1];
+    # laminar/B738/electric/battery_pos is not a published dataref.
+    assert models.XP_READ_ALIASES["zibo_738"]["battery_master"] == (
+        "sim/cockpit2/electrical/battery_on[1]", 1)
+
+
 def test_every_alias_table_names_a_model_the_detect_can_find():
     for table in (models.XP_READ_ALIASES, models.XP_WRITE_ALIASES):
         for key in table:

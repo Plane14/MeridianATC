@@ -436,6 +436,15 @@ def test_adaptive_pid_forwards_external_clamp_and_rejects_nonfinite_limits():
     assert (pid._i, pid._out, pid._vtime, pid._err_ref, pid._assist) == before
 
 
+def test_adaptive_pid_keeps_pid_positional_external_clamp_order():
+    pid = AdaptivePid(
+        "collective", Adaptation(),
+        PidTerms(kp=1.0, low=-10.0, high=10.0),
+        clock=Clock())
+    out = pid.update(-1.0, 0.5, None, None, 1.0, -0.5, 10.0)
+    assert out == pytest.approx(-0.5)
+
+
 def test_adaptive_switch_and_aircraft_identity_rebuild_pids():
     state = AircraftState(connected=True, on_ground=True,
                           type_code="C172", title="Cessna 172")

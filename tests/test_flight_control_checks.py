@@ -101,10 +101,10 @@ def test_surface_readbacks_are_mapped_in_both_simulators():
     assert DATAREFS["elevator_deflection_deg"][0] == "sim/flightmodel2/wing/elevator1_deg[8]"
     assert DATAREFS["rudder_deflection_deg"][0] == "sim/flightmodel2/wing/rudder1_deg[10]"
     msfs_names = {row[1]: row[0] for row in SimConnectSource.REQUESTS}
-    assert msfs_names["left_aileron_deflection_deg"] == "AILERON LEFT DEFLECTION"
-    assert msfs_names["right_aileron_deflection_deg"] == "AILERON RIGHT DEFLECTION"
-    assert msfs_names["elevator_deflection_deg"] == "ELEVATOR DEFLECTION"
-    assert msfs_names["rudder_deflection_deg"] == "RUDDER DEFLECTION"
+    assert msfs_names["left_aileron_deflection_deg"] == "AILERON_LEFT_DEFLECTION"
+    assert msfs_names["right_aileron_deflection_deg"] == "AILERON_RIGHT_DEFLECTION"
+    assert msfs_names["elevator_deflection_deg"] == "ELEVATOR_DEFLECTION"
+    assert msfs_names["rudder_deflection_deg"] == "RUDDER_DEFLECTION"
     assert "AILERON_LEFT_DEFLECTION" in SimConnectSource.OUR_VARIABLES
     assert "RUDDER_PEDAL_POSITION" in SimConnectSource.OUR_VARIABLES
     assert SimConnectSource._convert(16383, "axis16k", "control_roll_ratio") == 1.0

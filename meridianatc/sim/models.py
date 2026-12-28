@@ -245,7 +245,9 @@ _ZIBO_READ: dict[str, tuple[str, float]] = {
     "wing_deice_on": ("laminar/B738/ice/wing_heat_pos", 1),
     "window_heat_on": ("laminar/B738/ice/window_heat_l_fwd_pos", 1),
     "pitot_heat": ("laminar/B738/toggle_switch/capt_probes_pos", 1),
-    "battery_master": ("laminar/B738/electric/battery_pos", 1),
+    # Zibo has no laminar/B738/electric/battery_pos dataref; its own xlua
+    # system code reads the second standard X-Plane battery slot.
+    "battery_master": ("sim/cockpit2/electrical/battery_on[1]", 1),
     "spoilers_armed": ("laminar/B738/annunciator/speedbrake_armed", 1),
     "parking_brake": ("laminar/B738/parking_brake_pos", 1),
     "autopilot": ("laminar/B738/autopilot/cmd_a_status", 1),

@@ -566,9 +566,9 @@ class AdaptivePid(Pid):
                measurement: float | None = None,
                rate: float | None = None,
                effort: float | None = None,
-               learn: bool = True,
                external_low: float | None = None,
-               external_high: float | None = None) -> float:
+               external_high: float | None = None,
+               learn: bool = True) -> float:
         previous = self._out if self._out is not None else 0.0
         # Reject a bad sample before the assist, timers, timestamps or
         # learning see it. The parent PID has the same finite guard, but

@@ -85,7 +85,10 @@ if(BUILD_TESTING)
     add_executable(meridian_pushback_tests tests/PushbackTests.cpp src/Pushback.cpp)
     target_include_directories(meridian_pushback_tests PRIVATE src lib "${XPlaneSDK_DIR}/CHeaders/XPLM")
     if(WIN32)
-        target_compile_definitions(meridian_pushback_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN IBM=1 APL=0 LIN=0 XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1 XPLM302=1 XPLM400=1 XPLM410=1)
+        # The test executable stubs the XPLM entry points itself. XPLM=1 keeps
+        # the SDK headers from declaring those symbols dllimport, which would
+        # otherwise make the stubs unlinkable on Windows.
+        target_compile_definitions(meridian_pushback_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN IBM=1 APL=0 LIN=0 XPLM=1 XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1 XPLM302=1 XPLM400=1 XPLM410=1)
     elseif(APPLE)
         target_compile_definitions(meridian_pushback_tests PRIVATE IBM=0 APL=1 LIN=0 XPLM200=1 XPLM210=1 XPLM300=1 XPLM301=1 XPLM302=1 XPLM400=1 XPLM410=1)
     else()

@@ -100,7 +100,7 @@ def split(path: Path, cls_name: str) -> None:
         segments[-1][1].append(_shift_import(line))
         i += 1
     if not segments[0][1]:
-        segments[0][1] = ["    pass\n"]
+        segments[0][1].append("    pass\n")
 
     pkg = path.with_suffix("")
     stem = pkg.name

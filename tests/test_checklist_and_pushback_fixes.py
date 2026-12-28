@@ -561,6 +561,20 @@ def test_holds_handles_numeric_transponder_codes_and_in_guard():
     assert checklist.holds(in_check, 1, 1) is False
 
 
+def test_reference_unresolved_accepts_in_operator_lists():
+    item = SimpleNamespace(checks=(
+        checklist.Check(var="flaps_index", op="in", value=[0, 1]),
+    ))
+    runner = SimpleNamespace(_expected=lambda check: [0, 1])
+    assert ChecklistsMixin._reference_unresolved(runner, item) is False
+
+    referenced = SimpleNamespace(checks=(
+        checklist.Check(var="autopilot_altitude_ft", op="in", value=["$altitude"]),
+    ))
+    unresolved = SimpleNamespace(_expected=lambda check: None)
+    assert ChecklistsMixin._reference_unresolved(unresolved, referenced) is True
+
+
 def test_storm_converter_cleans_responses_and_detects_digits():
     from tools import convert_storm_checklists as conv
 

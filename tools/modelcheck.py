@@ -1,38 +1,63 @@
 """Validate the plugin's ModelFor selection against the real install.
 
-Mirrors the C++ logic in xplane/plugin/src/Plugin.cpp (acf/_ICAO index,
+Mirrors the C++ logic in xplane/plugin/src/TrafficRenderer.cpp (acf/_ICAO index,
 family aliases, needle table, class fallback) and reports, for every type
 code the traffic generator can spawn, which installed .acf it would draw.
 
 Usage (run from the repo root):
 
-    python tools/modelcheck.py [acf_index.txt]
+    python tools/modelcheck.py [acf_index.txt|xplane12_install_scan.txt]
 
-The index lists every installed .acf, one pipe-separated row per file:
-`icao|topdir|filename|tailnum|sizeKB|desc|fullpath`. Generate it by
-tail-anchored grep of `P acf/_ICAO` plus the file's stat on each .acf
-under `<X-Plane>/Aircraft`, then sorting.
+By default it reads `reports/xplane12_install_scan.txt`. A legacy index
+lists every installed .acf, one pipe-separated row per file:
+`icao|topdir|filename|tailnum|sizeKB|desc|fullpath`.
 """
 import re
 import sys
 from collections import Counter
+from pathlib import Path
 
-from meridianatc.atc import operators
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from meridianatc.atc import operators  # noqa: E402
 
 ICAO = {}
 FILES = []
-INDEX = (sys.argv[1] if len(sys.argv) > 1
-         else r"C:\Users\marti\acf_index.txt")
-with open(INDEX, encoding="utf-8-sig") as _idx:
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_INDEX = REPO_ROOT / "reports" / "xplane12_install_scan.txt"
+AS_SCRIPT = len(sys.argv) > 0 and Path(sys.argv[0]).resolve() == Path(__file__).resolve()
+INDEX = (Path(sys.argv[1]) if AS_SCRIPT and len(sys.argv) > 1
+         else DEFAULT_INDEX)
+with INDEX.open(encoding="utf-8-sig", errors="replace") as _idx:
     LINES = _idx.readlines()
-for line in LINES:
-    icao, topdir, fname, tail, size, desc, path = line.rstrip("\n").split("|")
+
+
+def _add_aircraft(icao: str, path: str) -> None:
     rel = path.split("Aircraft\\", 1)[-1].replace("\\", "/")
     if rel.startswith("Experimental/") or "/plugins/" in rel:
-        continue
+        return
     FILES.append(rel)
     if icao:
         ICAO.setdefault(icao, []).append(rel)
+
+
+if any(line.startswith("X-PLANE 12 STATIC INSTALL SCAN") for line in LINES[:2]):
+    in_aircraft = False
+    for line in LINES:
+        if line.startswith("AIRCRAFT INVENTORY"):
+            in_aircraft = True
+            continue
+        if in_aircraft and line.startswith("PLUGIN/SUPPORT FILE INVENTORY"):
+            break
+        if not in_aircraft or ".acf | " not in line:
+            continue
+        path, fields = line.rstrip("\n").split(" | ", 1)
+        match = re.search(r"(?:^| \| )ICAO=([^|]*) \|", " | " + fields)
+        _add_aircraft(match.group(1).strip() if match else "", path)
+else:
+    for line in LINES:
+        icao, topdir, fname, tail, size, desc, path = line.rstrip("\n").split("|")
+        _add_aircraft(icao, path)
 
 
 def score(rel):
@@ -62,7 +87,7 @@ def best_icao(code, freighter=False):
     return min(cands, key=score)
 
 
-with open("xplane/plugin/src/Plugin.cpp", encoding="utf-8") as _cpp:
+with open(REPO_ROOT / "xplane/plugin/src/TrafficRenderer.cpp", encoding="utf-8") as _cpp:
     FAMILY_SRC = _cpp.read()
 block = re.search(r"family = \{(.*?)\n    \};", FAMILY_SRC, re.S).group(1)
 FAMILY = {}
@@ -72,16 +97,16 @@ for m in re.finditer(r'\{"(\w+)", \{([^}]*)\}\}', block):
 HELI = {"R22", "R44", "R66", "S76", "B407", "B429", "B06", "B412", "AS50",
         "AS55", "AS32", "EC30", "EC35", "EC45", "A109", "A139", "MD52",
         "MD60", "UH1", "H500", "H160", "H145", "H47", "H53", "H64",
-        "H125", "V22", "ALIA", "EVOT"}
-PROP_TWIN = {"AT7", "DH8", "DHC", "SW4", "SF3", "JS4", "E110", "B190"}
+        "H125", "V22", "ALIA"}
+PROP_TWIN = {"AT72", "AT75", "AT76", "DH8A", "DH8B", "DH8C", "DH8D",
+             "DHC6", "SW4", "SF34", "JS31", "JS32", "JS41", "E110", "B190"}
 
 NEEDLES = [("A33", "A330"), ("MD8", "MD-82"), ("SR2", "SR22"),
            ("SF5", "SF50"), ("CIT", "Citation"), ("C75", "Citation"),
            ("B58", "Baron 58"), ("BE5", "Baron"), ("BE9", "King Air"),
            ("C90", "King Air"), ("PA1", "Super Cub"), ("RV1", "RV-10"),
-           ("EVO", "Evolution"), ("A10", "Aerolite"), ("F14", "Tomcat"),
-           ("ASK", "ASK"), ("GLI", "ASK"), ("R22", "R22"), ("R44", "R22"),
-           ("S76", "S-76"), ("EVT", "ALIA"), ("ALI", "ALIA"),
+           ("EVO", "Evolution"), ("F14", "Tomcat"),
+           ("ASK", "ASK"), ("GLI", "ASK"),
            ("C17", "172"), ("C15", "172"), ("C18", "172"), ("PA2", "172"),
            ("P28", "172")]
 
@@ -114,17 +139,16 @@ def model_for(tcode, op=""):
             if (p := find_needle(needle)):
                 return p, "heli-needle"
     first = tcode[:1]
-    if first in "ABEDM" and not any(tcode.startswith(k) for k in PROP_TWIN):
+    if first in "ABEDM" and tcode not in PROP_TWIN:
         needle = "737-800"
-    elif any(tcode.startswith(k) for k in PROP_TWIN) \
-            or tcode.startswith("TBM"):
+    elif tcode in PROP_TWIN or tcode.startswith("TBM"):
         needle = "King Air"
     else:
         needle = "172"
     for n in (needle, "172", "737-800"):
         if (p := find_needle(n)):
             return p, "class"
-    return None, "none"
+    return (FILES[0] if FILES else None), "first"
 
 
 def main():
