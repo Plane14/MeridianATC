@@ -1993,3 +1993,90 @@ def test_aligned_occupancy_stays_off_the_parallel_taxiway():
     onit = _contact(51.0, -0.15, heading=90.0)
     found = on_the_runway(navdb, airport, "09", [taxiing, onit])
     assert [one.contact is onit for one in found] == [True]
+
+
+def test_paved_roll_does_not_enter_soft_field_rotation():
+    """Normal paved-runway procedure rotates at the book speed, not at the
+    soft-field ground-speed lead that unloaded the live King Air's nosewheel."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "roll"
+    fo.state.sub_entered_at = time.monotonic()
+    fo.state.runway_heading = 0.0
+    fo.state.vr_kt = 90.0
+    fo.session = _fo_session(_path(), cleared_takeoff=True)
+    fo._compute_speeds = Mock()
+    fo._set_takeoff_power = Mock()
+    fo._runway_blocked = Mock(return_value=False)
+    state = _state(51.15, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=60.0, ground_speed_kt=60.0,
+                   engines_running=1, engine_count=1, surface_type=0)
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo.state.sub == "roll"
+    assert fo.state.rejected is False
+
+
+def test_soft_field_rotation_is_kept_for_grass():
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "roll"
+    fo.state.sub_entered_at = time.monotonic()
+    fo.state.runway_heading = 0.0
+    fo.state.vr_kt = 90.0
+    fo.session = _fo_session(_path(), cleared_takeoff=True)
+    fo._compute_speeds = Mock()
+    fo._set_takeoff_power = Mock()
+    fo._runway_blocked = Mock(return_value=False)
+    state = _state(51.15, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=60.0, ground_speed_kt=60.0,
+                   engines_running=1, engine_count=1, surface_type=1)
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo.state.sub == "rotate"
+
+
+def test_rotation_keeps_directional_control_while_on_the_wheels():
+    """The rotate phase must not stop writing rudder/tiller: X-Plane keeps
+    the last joystick-axis command latched, so silence is a frozen input."""
+    from meridianatc.atc.autonomous import AutonomousPhase
+    fo = _fo()
+    fo.state.phase = AutonomousPhase.TAKEOFF
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = time.monotonic()
+    fo.state.rotate_speed_kt = 90.0
+    fo.state.v1_kt = 80.0
+    fo.state.runway_heading = 0.0
+    fo.session = _fo_session(_path(), cleared_takeoff=True)
+    fo._compute_speeds = Mock()
+    fo._takeoff_directional = Mock(return_value=0.20)
+    fo._directional_actuation = Mock(return_value=(0.08, 0.0, 0.0))
+    fo._pedal_dir = Mock(return_value=1.0)
+    state = _state(51.15, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=60.0, ground_speed_kt=60.0,
+                   pitch_deg=1.0, engines_running=1, engine_count=1,
+                   surface_type=0)
+    fo._phase_takeoff(state, time.monotonic())
+    fo._dir.rudder.assert_called_with(0.20)
+    fo._dir.steering.assert_called_with(0.08)
+
+
+def test_rotation_aborts_off_the_runway_below_v1():
+    """A rotation is still a takeoff roll while the wheels touch: leaving
+    the pavement below V1 is a reject, not a continued soft-field pull."""
+    fo = _roller()
+    fo.state.sub = "rotate"
+    fo.state.rotate_at = time.monotonic()
+    fo.state.rotate_speed_kt = 90.0
+    fo.state.v1_kt = 80.0
+    fo._takeoff_directional = Mock(return_value=0.0)
+    fo._directional_actuation = Mock(return_value=(0.0, 0.0, 0.0))
+    # About 111 m north of the centreline while still on the wheels.
+    state = _state(51.151, -0.19, heading_true=90.0,
+                   indicated_airspeed_kt=60.0, ground_speed_kt=60.0,
+                   pitch_deg=3.0, engines_running=1, engine_count=1,
+                   surface_type=1)
+    fo._phase_takeoff(state, time.monotonic())
+    assert fo.state.rejected is True
+    assert fo.state.abort_reason == "off the side of the runway"
+    assert fo.state.sub == "abort"

@@ -23,6 +23,7 @@ from .climb_control import (
     compute_climb_command,
     evaluate_handover,
 )
+from .ground_math import surface_kind
 
 
 class PhasesAirMixin:
@@ -887,6 +888,50 @@ class PhasesAirMixin:
                     and not self._runway_blocked():
                 self._transition(AutonomousPhase.TAKEOFF)
 
+    def _takeoff_ground_direction(self, state, ias: float) -> None:
+        """Keep the centreline while any wheel is still on the runway.
+
+        Rotation is not the end of directional control: the pitch-up can
+        take several seconds, and simply stopping the rudder/tiller writes
+        leaves the last ground command latched in the simulator. That frozen
+        input is what carried the live King Air off the paved runway after
+        the soft-field rotation began.
+        """
+        if not getattr(state, "on_ground", False):
+            return
+        d = self.director
+        gs = max(float(getattr(state, "ground_speed_kt", 0.0) or 0.0),
+                 float(ias or 0.0))
+        keep_hdg = float(getattr(self.state, "runway_heading", 0.0) or 0.0)
+        if keep_hdg <= 0.0:
+            keep_hdg = float(getattr(state, "heading_true", 0.0) or 0.0)
+        elif getattr(self.state, "runway_lat", 0.0):
+            cl = auto_nav.align(
+                state.latitude, state.longitude,
+                self.state.runway_lat, self.state.runway_lon,
+                self.state.runway_heading, lookahead_m=200.0)
+            roll_now = time.monotonic()
+            prev_off = getattr(self, "_roll_prev_off", None)
+            prev_at = getattr(self, "_roll_prev_off_at", 0.0)
+            off_now = cl["offset_m"]
+            latrate = 0.0
+            if prev_off is not None and roll_now - prev_at > 0.05:
+                latrate = (off_now - prev_off) / max(0.05, roll_now - prev_at)
+                latrate = max(-10.0, min(10.0, latrate))
+            self._roll_prev_off = off_now
+            self._roll_prev_off_at = roll_now
+            rejoin = -off_now * 0.30 - latrate * 1.8
+            rejoin = max(-5.0, min(5.0, rejoin))
+            keep_hdg = (self.state.runway_heading + rejoin) % 360.0
+        keep = self._takeoff_directional(state, keep_hdg, gs)
+        self._roll_demand = keep
+        d.rudder(keep)
+        pre_demand = keep * self._pedal_dir()
+        steer_cmd, _add_left, _add_right = self._directional_actuation(
+            state, pre_demand, gs, steer_demand=keep)
+        if steer_cmd is not None:
+            d.steering(steer_cmd)
+
     def _phase_takeoff(self, state, now: float) -> None:
         """Takeoff roll, rotation, initial climb."""
         d = self.director
@@ -1245,6 +1290,8 @@ class PhasesAirMixin:
             # nothing: deadband wide, cap low, and done by thirty knots.
             roll_water = (self._on_water(state) if hasattr(self, "_on_water")
                           else int(getattr(state, "surface_type", -1) or -1) == 2)
+            soft_strip = surface_kind(self, state) in {
+                "grass", "dirt", "snow", "ice"}
             if roll_water and hasattr(d, "water_rudder"):
                 d.water_rudder(False, current_down=getattr(state, "water_rudder_down", None))
             brake = 0.0
@@ -1294,21 +1341,12 @@ class PhasesAirMixin:
             else:
                 d.aileron(ail)
                 pitch_now = float(getattr(state, "pitch_deg", 0.0) or 0.0)
-                # Past seventy per cent of the rotate speed the aeroplane
-                # is flown like a soft-field departure: a few degrees of
-                # nose-up unloads the nosewheel while the mains still
-                # carry. XP12's ground model weaves divergently with the
-                # nosewheel loaded at speed -- the campaign's open-loop
-                # series measured it with zero input at all, and every
-                # fatal roll of the campaign died in exactly that band --
-                # but the weave needs weight on the tire to grow in. The
-                # real-world answer is the same one a pilot uses on rough
-                # strip: get the weight off the nose early and keep it
-                # off. Below that band the runway attitude is held: a
-                # nose-up trim or propwash pulling it early is not a
-                # rotation.
+                # On grass or dirt the soft-field technique unloads the
+                # nosewheel early; on pavement a normal takeoff keeps the
+                # nosewheel firmly steered until the book rotation speed.
                 hold_pitch = 0.0
-                if rotate_at > 0.0 and ias >= 0.7 * rotate_at:
+                if (rotate_at > 0.0 and soft_strip
+                        and ias >= 0.7 * rotate_at):
                     if pitch_now < 4.0:
                         hold_pitch = min(0.18, 0.05 * (4.0 - pitch_now))
                     elif pitch_now > 6.0:
@@ -1371,36 +1409,23 @@ class PhasesAirMixin:
             indicated = float(state.indicated_airspeed_kt or 0.0)
             flying_speed = (indicated if indicated >= 8.0
                             else float(state.ground_speed_kt or 0.0))
-            # The soft-field rotation point: the campaign's live evidence
-            # is that XP12's Baron rotates readily at fifty-nine knots
-            # (the open-loop experiment pitched eleven degrees in
-            # seven-tenths of a second) and will not rotate at ninety at
-            # all, however firmly the pull is held -- while every knot
-            # past fifty-eight deepens the ground-model weave that has
-            # killed every fast roll of the campaign. The rough-strip
-            # answer predates the simulator: rotate early, lift the
-            # weight off the wheels in ground effect, accelerate there
-            # and climb out at the book speed. Rotation still fires at
-            # the book figure where the weave never showed -- the early
-            # point only leads it, never replaces it.
+            # Early soft-field rotation belongs to grass, dirt, snow or ice.
+            # A paved runway uses the book rotation speed: rotating a King
+            # Air near fifty knots is not the C90B procedure, and lifting
+            # the nosewheel there removes directional control exactly while
+            # the roll is fastest. The ground-speed lead remains for the
+            # soft strips where the technique is actually flown.
             soft_rotate = 0.68 * rotate_at if rotate_at > 0.0 else 0.0
-            # The weave's onset is a ground-speed phenomenon and the pitot
-            # lags the spool by half a dozen knots: keyed on the needle
-            # alone the trigger fires deep inside the band it exists to
-            # beat. Ground speed leads it instead -- the pull starts at
-            # fifty and the wheels are free before the shimmy's country.
-            # The lead is only the pitot's lag, though, never its
-            # contradiction: a needle a dozen knots behind the wheels is
-            # shear, not lag, and rotating into shear is the balloon and
-            # the settle the books warn about.
             gs_now = float(state.ground_speed_kt or 0.0)
             soft_gs = 0.58 * rotate_at if rotate_at > 0.0 else 0.0
             if flying_speed >= rotate_at or (
-                    rotate_at > 0.0
+                    soft_strip
+                    and rotate_at > 0.0
                     and rotate_at <= 100.0
                     and soft_rotate > 50.0
                     and flying_speed >= soft_rotate) or (
-                    rotate_at > 0.0
+                    soft_strip
+                    and rotate_at > 0.0
                     and rotate_at <= 100.0
                     and soft_gs > 45.0
                     and gs_now >= soft_gs
@@ -1443,6 +1468,13 @@ class PhasesAirMixin:
                 d.aileron(0.0)
                 self._goto_sub("initial_climb")
                 return
+            # Rotation takes seconds, and the wheels are still the
+            # aeroplane's only contact with the runway throughout them.
+            # Keep the roll's centreline servo alive here; stopping these
+            # writes freezes the last rudder/tiller command in X-Plane.
+            self._takeoff_ground_direction(
+                state,
+                float(getattr(state, "indicated_airspeed_kt", 0.0) or 0.0))
             # Still on the wheels the pavement budget still applies,
             # V1 still the line: below it an aeroplane reaching the end
             # lowers the nose and stops; past it the takeoff is
@@ -1473,6 +1505,26 @@ class PhasesAirMixin:
                                "runway", "autonomous.rejected_distance")
                     self._goto_sub("abort")
                     return
+                if ias_now < v1_now:
+                    hdg_off = abs(((state.heading_true or 0.0)
+                                   - self.state.runway_heading + 540.0)
+                                  % 360.0 - 180.0)
+                    off_side = (abs(cl["offset_m"])
+                                > self._runway_half_m() + 10.0)
+                    if hdg_off > 45.0 or off_side:
+                        d.elevator(0.0)
+                        self.state.rejected = True
+                        self.state.abort_reason = (
+                            "off the side of the runway"
+                            if off_side else "directional loss on runway")
+                        self._emit("error",
+                                   "Rejected takeoff: "
+                                   + ("off the side of the runway"
+                                      if off_side else
+                                      "could not keep runway heading"),
+                                   "autonomous.rejected_direction")
+                        self._goto_sub("abort")
+                        return
             # Pull to the rotation attitude and hold it until the wheels
             # are up. ELEVATOR_SET is proportional, so the FO can fly the
             # rotation the way a pilot does: a firm pull, then hands off.
