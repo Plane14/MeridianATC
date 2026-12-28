@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from meridianatc.atc.ap import FlightDirector
 from meridianatc.sim import models
 from meridianatc.sim.adapters import (
+    CH53EAdapter,
     CitationXAdapter,
     LaminarB738Adapter,
+    LaminarB747Adapter,
+    LaminarMD82Adapter,
     SikorskyS76Adapter,
+    VisionSF50Adapter,
     adapter_for,
 )
 
@@ -165,4 +171,164 @@ def test_b738_starter_cut_moves_the_physical_knob_out_of_grd():
     sim.web_commands.clear()
     sim._values["alias:b738_starter2"] = 0.0
     assert director.starter(False, 2) is True
+    assert sim.web_commands == []
+
+
+def test_xp_model_key_matches_laminar_sf50():
+    assert models.xp_model_key(
+        "Aircraft/Laminar Research/Cirrus Vision SF50/SF50.acf",
+        "Cirrus Vision SF50",
+    ) == "laminar_sf50"
+    assert models.xp_model_key(
+        r"Aircraft\Laminar Research\Cirrus Vision SF50\SF50.acf",
+        "SF50",
+    ) == "laminar_sf50"
+
+
+def test_adapter_for_registers_laminar_sf50():
+    director = FlightDirector(_FakeXPlaneSim("laminar_sf50"))
+    assert isinstance(adapter_for("laminar_sf50", director), VisionSF50Adapter)
+
+
+def test_sf50_start_uses_ignition_knob_then_physical_start_button():
+    sim = _FakeXPlaneSim("laminar_sf50")
+    director = FlightDirector(sim)
+
+    assert director.write("TURB ENG IGNITION SWITCH:1", 1.0) is True
+    assert sim.web_commands == [("laminar/SF50/ignition_up", 0.0)]
+
+    sim.web_commands.clear()
+    assert director.starter(True, 1) is True
+    assert sim.web_commands == [
+        ("laminar/SF50/ignition_up", 0.0),
+        ("laminar/SF50/eng_start_stop_toggle", 0.0),
+    ]
+    assert not sim.events
+
+    assert director.starter(True, 1) is True
+    assert len(sim.web_commands) == 2
+
+
+def test_sf50_starter_cut_does_not_turn_the_run_knob_off():
+    sim = _FakeXPlaneSim("laminar_sf50")
+    sim._state = SimpleNamespace(eng_n2_pct=58.0, starter_active=True)
+    director = FlightDirector(sim)
+
+    assert director.write("TURB ENG IGNITION SWITCH:1", 0.0) is True
+    assert director.starter(False, 1) is True
+    assert sim.web_commands == []
+
+
+def test_sf50_aborted_crank_uses_the_ignition_selector():
+    sim = _FakeXPlaneSim("laminar_sf50")
+    sim._state = SimpleNamespace(eng_n2_pct=18.0, starter_active=True)
+    director = FlightDirector(sim)
+
+    assert director.starter(False, 1) is True
+    assert sim.web_commands == [("laminar/SF50/ignition_down", 0.0)]
+
+
+def test_xp_model_key_matches_laminar_md82():
+    assert models.xp_model_key(
+        "Aircraft/Laminar Research/McDonnell Douglas MD-82/MD82.acf",
+        "McDonnell Douglas MD-82",
+    ) == "laminar_md82"
+    assert models.xp_model_key(
+        r"Aircraft\Laminar Research\McDonnell Douglas MD-82\MD82.acf",
+        "MD-82",
+    ) == "laminar_md82"
+
+
+def test_adapter_for_registers_laminar_md82():
+    director = FlightDirector(_FakeXPlaneSim("laminar_md82"))
+    assert isinstance(adapter_for("laminar_md82", director), LaminarMD82Adapter)
+
+
+def test_md82_starter_is_a_short_overlapping_hold_not_a_one_shot():
+    sim = _FakeXPlaneSim("laminar_md82")
+    director = FlightDirector(sim)
+
+    assert director.starter(True, 1) is True
+    assert sim.web_commands == [("sim/starters/engage_starter_1", 2.4)]
+    assert director.starter(True, 1) is True
+    assert sim.web_commands == [("sim/starters/engage_starter_1", 2.4)]
+
+    assert director.starter(False, 1) is True
+    assert sim.web_commands == [("sim/starters/engage_starter_1", 2.4)]
+    assert not sim.events
+
+
+def test_xp_model_key_matches_ch53e():
+    assert models.xp_model_key(
+        "Aircraft/Extra Aircraft/CH-53E-XP12/CH-53E.acf",
+        "CH-53E",
+    ) == "ch53e"
+    assert models.xp_model_key(
+        r"Aircraft\Extra Aircraft\CH-53E-XP12\CH-53E.acf",
+        "CH-53E Sea Stallion",
+    ) == "ch53e"
+
+
+def test_adapter_for_registers_ch53e():
+    director = FlightDirector(_FakeXPlaneSim("ch53e"))
+    assert isinstance(adapter_for("ch53e", director), CH53EAdapter)
+
+
+def test_ch53_starter_holds_the_physical_spring_loaded_selector():
+    sim = _FakeXPlaneSim("ch53e")
+    director = FlightDirector(sim)
+
+    assert director.starter(True, 2) is True
+    assert sim.web_commands == [("CH53/CMND/Engine2_up", 2.4)]
+    assert director.starter(True, 2) is True
+    assert sim.web_commands == [("CH53/CMND/Engine2_up", 2.4)]
+
+    assert director.starter(False, 2) is True
+    assert sim.web_commands == [("CH53/CMND/Engine2_up", 2.4)]
+    assert not sim.events
+
+
+def test_xp_model_key_matches_laminar_b747():
+    assert models.xp_model_key(
+        "Aircraft/Extra Aircraft/Boeing B747-400/B747-400.acf",
+        "Boeing 747-400",
+    ) == "laminar_b747"
+    assert models.xp_model_key(
+        r"Aircraft\Extra Aircraft\Boeing B747-400\B747-400.acf",
+        "747-400",
+    ) == "laminar_b747"
+
+
+def test_adapter_for_registers_laminar_b747():
+    director = FlightDirector(_FakeXPlaneSim("laminar_b747"))
+    assert isinstance(adapter_for("laminar_b747", director), LaminarB747Adapter)
+
+
+def test_b747_repeated_starter_calls_do_not_toggle_the_switch_back_off():
+    sim = _FakeXPlaneSim("laminar_b747")
+    sim._values["alias:b747_start1"] = 0.0
+    director = FlightDirector(sim)
+
+    assert director.starter(True, 1) is True
+    assert sim.web_commands == [
+        ("laminar/B747/toggle_switch/engine_start1", 0.0)]
+
+    sim._values["alias:b747_start1"] = 1.0
+    assert director.starter(True, 1) is True
+    assert sim.web_commands == [
+        ("laminar/B747/toggle_switch/engine_start1", 0.0)]
+
+
+def test_b747_starter_cut_uses_the_idempotent_switch_off_command():
+    sim = _FakeXPlaneSim("laminar_b747")
+    sim._values["alias:b747_start4"] = 1.0
+    director = FlightDirector(sim)
+
+    assert director.starter(False, 4) is True
+    assert sim.web_commands == [
+        ("laminar/B747/toggle_switch/engine_start4_off", 0.0)]
+
+    sim.web_commands.clear()
+    sim._values["alias:b747_start4"] = 0.0
+    assert director.starter(False, 4) is True
     assert sim.web_commands == []

@@ -548,6 +548,10 @@ def test_jet_start_profiles_match_reference_fuel_and_starter_cutoff():
         SimpleNamespace(type_code="A320", title="Airbus A320")) == (0.0, 50.0)
     assert PushbackHelpersMixin._jet_start_profile(
         SimpleNamespace(type_code="B461", title="BAe 146")) == (10.0, 45.0)
+    assert PushbackHelpersMixin._jet_start_profile(
+        SimpleNamespace(type_code="SF50", title="Cirrus Vision SF50")) == (20.0, 54.0)
+    assert PushbackHelpersMixin._jet_start_profile(
+        SimpleNamespace(type_code="B744", title="Boeing 747-400")) == (20.0, 50.0)
 
 
 def test_engine_start_card_does_not_move_procedure_owned_levers_early():

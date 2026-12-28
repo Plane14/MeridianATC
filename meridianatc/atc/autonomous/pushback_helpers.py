@@ -895,6 +895,15 @@ class PushbackHelpersMixin:
             return 10.0, 45.0
         if code.startswith(("B73", "B38", "B39")) or "737" in title:
             return 25.0, 56.0
+        if code.startswith(("B744", "B747", "B748")) or "747" in title:
+            # The Laminar 747 script opens the pneumatic start valve and
+            # cuts the starter/switch at 50% N2.
+            return 20.0, 50.0
+        if code.startswith("SF50") or "vision sf50" in title \
+                or "vision jet" in title:
+            # The stock SF50 XLua sequence keeps the starter until 54% N2
+            # and only then turns its continuous igniter off.
+            return 20.0, 54.0
         if code.startswith(("CL", "BD")) or "challenger" in title \
                 or "global" in title:
             return 0.0, 45.0

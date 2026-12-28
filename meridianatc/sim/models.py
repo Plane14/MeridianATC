@@ -68,9 +68,13 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     ("rotate-md-80", "rotate_md80"), ("rotate md80", "rotate_md80"),
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
+    ("ch-53e", "ch53e"),
+    ("boeing b747-400", "laminar_b747"),
     ("laminar research/sikorsky s-76", "laminar_s76"),
     ("laminar research/cessna citation x", "laminar_citx"),
     ("laminar research/boeing 737-800", "laminar_b738"),
+    ("laminar research/cirrus vision sf50", "laminar_sf50"),
+    ("laminar research/mcdonnell douglas md-82", "laminar_md82"),
     ("laminar research/beechcraft king air c90b", "laminar_c90b"),
     # The B1900D package carries a derivative of the same C90 XLua system,
     # down to the laminar/c90 trim-control, inverter and FD dataref names.
@@ -610,6 +614,16 @@ _COLIMATA_WRITE: dict[str, str] = {
     "AUTOPILOT AIRSPEED HOLD VAR": "Colimata/CON_AP_sw_AT_knots_i",
 }
 
+_LAMINAR_B747_READ: dict[str, tuple[str, float]] = {
+    # Pull-switch positions in the shared toggle array. The on command is a
+    # toggle, so the adapter needs the actual cockpit position before it can
+    # safely answer repeated procedure ticks.
+    "b747_start1": ("laminar/B747/toggle_switch/position[16]", 1),
+    "b747_start2": ("laminar/B747/toggle_switch/position[17]", 1),
+    "b747_start3": ("laminar/B747/toggle_switch/position[18]", 1),
+    "b747_start4": ("laminar/B747/toggle_switch/position[19]", 1),
+}
+
 _LAMINAR_B738_READ: dict[str, tuple[str, float]] = {
     # GRD/OFF/CONT/FLT knob positions (-1/0/1/2). The adapter must not
     # pulse the replaced stock engage command again once GRD is already
@@ -647,6 +661,7 @@ XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
     "toliss": _TOLISS_READ,
+    "laminar_b747": _LAMINAR_B747_READ,
     "laminar_b738": _LAMINAR_B738_READ,
     "laminar_c90b": _LAMINAR_C90B_READ,
 }
