@@ -710,6 +710,23 @@ def test_fuel_selector_off_uses_the_registered_none_command(xp):
     assert "sim/fuel/fuel_selector_off" not in peer.commands
 
 
+def test_twin_all_fuel_selector_means_each_side_on_its_own_tank(xp):
+    """Independent left/right selector systems have no ALL detent; asking
+    both engines to feed from ALL must not crossfeed both from the left."""
+    peer, source = xp
+    source._values["engine_count"] = 2
+    peer.commands.clear()
+
+    assert source.set_variable("FUEL TANK SELECTOR:1", 1)
+    assert source.set_variable("FUEL TANK SELECTOR:2", 1)
+
+    eventually(lambda: "sim/fuel/left_fuel_selector_lft" in peer.commands
+               and "sim/fuel/right_fuel_selector_rgt" in peer.commands)
+    assert "sim/fuel/left_fuel_selector_all" not in peer.commands
+    assert "sim/fuel/right_fuel_selector_all" not in peer.commands
+    assert "sim/fuel/right_fuel_selector_lft" not in peer.commands
+
+
 def test_engine_and_ice_variables(xp):
     peer, source = xp
     for i in range(16):

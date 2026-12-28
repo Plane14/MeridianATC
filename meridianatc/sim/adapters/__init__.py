@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from .airbus import AirbusAdapter
+from .b738 import LaminarB738Adapter
 from .b2707 import B2707Adapter
 from .base import AircraftAdapter
 from .boeing import BoeingAdapter
 from .c90b import KingAirC90BAdapter
+from .citx import CitationXAdapter
 from .concorde import ColimataConcordeAdapter, ConcordeAdapter, DcdConcordeAdapter
 from .rotorcraft import RotorcraftAdapter
+from .s76 import SikorskyS76Adapter
 
 _AIRBUS_MODELS = frozenset({
     "fbw_a32nx", "fbw_a380x", "fenix", "toliss", "mad_a320",
@@ -30,6 +33,12 @@ def adapter_for(model: str, director) -> AircraftAdapter | None:
         return B2707Adapter(director)
     if model == "laminar_c90b":
         return KingAirC90BAdapter(director)
+    if model == "laminar_s76":
+        return SikorskyS76Adapter(director)
+    if model == "laminar_citx":
+        return CitationXAdapter(director)
+    if model == "laminar_b738":
+        return LaminarB738Adapter(director)
     if model in _AIRBUS_MODELS:
         return AirbusAdapter(director, model=model)
     if model in _BOEING_MODELS:
@@ -44,10 +53,13 @@ __all__ = [
     "AirbusAdapter",
     "B2707Adapter",
     "BoeingAdapter",
+    "CitationXAdapter",
     "ColimataConcordeAdapter",
     "ConcordeAdapter",
     "DcdConcordeAdapter",
     "KingAirC90BAdapter",
+    "LaminarB738Adapter",
     "RotorcraftAdapter",
+    "SikorskyS76Adapter",
     "adapter_for",
 ]

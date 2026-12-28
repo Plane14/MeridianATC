@@ -652,6 +652,15 @@ class XPlaneControls:
                 if pos in (3, 5, 11, 20):
                     return self.source._command(prefix + "rgt")
                 if pos in (1, 16):
+                    # Independent left/right selector systems usually have
+                    # no ALL detent: the S-76 and Baron are examples. The
+                    # operational equivalent of ALL/BOTH there is each
+                    # engine on its own direct tank -- not both engines
+                    # crossfeeding the left one because an ALL command the
+                    # airframe blocks never happened.
+                    if eng_count >= 2 and index in (0, 1):
+                        return self.source._command(
+                            prefix + ("lft" if index == 0 else "rgt"))
                     ok = self.source._command(prefix + "lft")
                     self.source._command(prefix + "all")
                     return ok

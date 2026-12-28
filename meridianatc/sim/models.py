@@ -68,6 +68,9 @@ XP_MODELS: tuple[tuple[str, str], ...] = (
     ("rotate-md-80", "rotate_md80"), ("rotate md80", "rotate_md80"),
     ("cl650", "hotstart_cl650"), ("hotstart", "hotstart"),
     ("taog", "taog"), ("nemeth", "nemeth"), ("cowansim", "cowansim"),
+    ("laminar research/sikorsky s-76", "laminar_s76"),
+    ("laminar research/cessna citation x", "laminar_citx"),
+    ("laminar research/boeing 737-800", "laminar_b738"),
     ("laminar research/beechcraft king air c90b", "laminar_c90b"),
     # The B1900D package carries a derivative of the same C90 XLua system,
     # down to the laminar/c90 trim-control, inverter and FD dataref names.
@@ -607,6 +610,14 @@ _COLIMATA_WRITE: dict[str, str] = {
     "AUTOPILOT AIRSPEED HOLD VAR": "Colimata/CON_AP_sw_AT_knots_i",
 }
 
+_LAMINAR_B738_READ: dict[str, tuple[str, float]] = {
+    # GRD/OFF/CONT/FLT knob positions (-1/0/1/2). The adapter must not
+    # pulse the replaced stock engage command again once GRD is already
+    # latched: the replacement toggles back out on the second press.
+    "b738_starter1": ("laminar/B738/spring_knob/starter_1", 1),
+    "b738_starter2": ("laminar/B738/spring_knob/starter_2", 1),
+}
+
 _LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
     # Read-only custom datarefs (no DRhandler in C90_sys.lua); do not add to XP_WRITE_ALIASES.
     "c90_fd_switch": ("laminar/c90/avionics/EFIS/switch_pos/fd", 1),
@@ -636,6 +647,7 @@ XP_READ_ALIASES: dict[str, dict[str, tuple[str, float]]] = {
     "zibo_738": _ZIBO_READ,
     "devinci_b2707": _B2707_READ,
     "toliss": _TOLISS_READ,
+    "laminar_b738": _LAMINAR_B738_READ,
     "laminar_c90b": _LAMINAR_C90B_READ,
 }
 

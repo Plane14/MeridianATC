@@ -256,7 +256,8 @@ def test_water_gear_refusal_spoilers_gate_and_motion_budget():
     assert motion.WRITES_PER_FRAME <= 20
     assert motion.MAX_WRITES_PER_S <= 100
 
-    # XP12 fuel selector: 16 (BOTH) maps to all, twin uses per-side commands, OFF reads control: key.
+    # XP12 fuel selector: BOTH on an independent twin means each direct
+    # tank through the per-side commands; OFF reads the control: key.
     cmds: list[str] = []
     xp_src = SimpleNamespace(
         _lock=threading.Lock(),
@@ -269,7 +270,6 @@ def test_water_gear_refusal_spoilers_gate_and_motion_budget():
     assert ctl.set_variable("FUEL TANK SELECTOR:2", 0.0) is True
     assert cmds == [
         "sim/fuel/left_fuel_selector_lft",
-        "sim/fuel/left_fuel_selector_all",
         "sim/fuel/right_fuel_selector_none",
     ]
 

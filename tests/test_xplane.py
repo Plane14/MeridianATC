@@ -509,6 +509,21 @@ def test_fuel_selector_enum(xp, xp_value, msfs):
     assert link.read().fuel_selector == msfs
 
 
+def test_twin_fuel_selectors_read_their_own_side_positions(xp):
+    """On a twin the scalar selector must not masquerade as either side:
+    the left/right actuators are the real per-engine positions."""
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
+    server.values["sim/cockpit2/fuel/fuel_tank_selector_left"] = 1    # XP left
+    server.values["sim/cockpit2/fuel/fuel_tank_selector_right"] = 3   # XP right
+    assert link.connect()
+    eventually(lambda: "control:fuel_selector_left" in link._values
+               and "control:fuel_selector_right" in link._values)
+    state = link.read()
+    assert state.fuel_selector == 2                   # SimConnect left
+    assert state.eng2_fuel_selector == 3              # SimConnect right
+
+
 def test_fuel_selector_write_translates(xp):
     # The cockpit2 selector datarefs are re-derived by the fuel system
     # every frame, so writes vanish: the translation is the panel
@@ -1150,6 +1165,7 @@ class _WebStubSession:
     def __init__(self, versions):
         self.versions = versions
         self.requests = []
+        self.posts = []
 
     def get(self, url, params=None, timeout=None):
         self.requests.append(("GET", url))
@@ -1162,6 +1178,7 @@ class _WebStubSession:
 
     def post(self, url, json=None, timeout=None):
         self.requests.append(("POST", url))
+        self.posts.append((url, json))
         return _WebReply(200)
 
 
@@ -1179,6 +1196,22 @@ def test_web_command_fallback_negotiates_the_served_api_version():
         assert api_calls and all("/api/v2/" in url for url in api_calls)
         assert not any("/api/v3/" in url for _, url in source._http.requests)
     finally:
+        source._web_api = ""
+
+
+def test_timed_xplane_command_uses_web_activation_duration():
+    source = XPlaneSource(discovery_s=0, timeout_s=.2, web_port=8086)
+    source._http.close()
+    source._http = _WebStubSession(["v2"])
+    source._socket = object()
+    source._answered.set()
+    source._last_packet = time.monotonic()
+    try:
+        assert source._command("sim/ground_ops/pushback_stop", 0.3)
+        assert source._http.posts
+        assert source._http.posts[-1][1] == {"duration": 0.3}
+    finally:
+        source._socket = None
         source._web_api = ""
 
 

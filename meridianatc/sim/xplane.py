@@ -236,6 +236,15 @@ def _engine_type(raw):
     except (TypeError, ValueError, OverflowError):
         return -1
 
+
+def _xp_fuel_selector(raw) -> int:
+    """X-Plane's tank enum onto the SimConnect-compatible state enum."""
+    try:
+        return {0: 0, 1: 2, 2: 6, 3: 3, 4: 1, 5: 8}.get(int(raw), -1)
+    except (TypeError, ValueError, OverflowError):
+        return -1
+
+
 def _state_field_kinds() -> tuple[frozenset[str], frozenset[str]]:
     """Return ``(bool_fields, int_fields)`` declared on ``AircraftState``."""
     bool_fields: set[str] = set()
@@ -1522,10 +1531,22 @@ class XPlaneSource:
         # 3 right, 4 all, 5 aft); the state carries the SimConnect one.
         alias = alias_read("fuel_selector")
         if alias is None:
-            state.fuel_selector = {0: 0, 1: 2, 2: 6, 3: 3, 4: 1, 5: 8}.get(
-                int(values.get("fuel_selector", -1)), -1)
+            state.fuel_selector = _xp_fuel_selector(
+                values.get("fuel_selector", -1))
         else:
             state.fuel_selector = int(alias)
+        if state.engine_count >= 2:
+            # A twin's scalar selector is not evidence of either side's
+            # cockpit lever. The left/right actuators are the real fuel
+            # system inputs, and custom XLua aircraft overwrite them from
+            # their own levers. Mapping both sides also fills the state's
+            # eng2_fuel_selector instead of leaving twin verification blind.
+            if "control:fuel_selector_left" in values:
+                state.fuel_selector = _xp_fuel_selector(
+                    values["control:fuel_selector_left"])
+            if "control:fuel_selector_right" in values:
+                state.eng2_fuel_selector = _xp_fuel_selector(
+                    values["control:fuel_selector_right"])
         if "elev_trim_control" in self._alias_factors \
                 and "alias:elev_trim_control" not in values:
             # On the C90B the stock electric-trim dataref is a different
@@ -1938,12 +1959,14 @@ class XPlaneSource:
         if self.connected:
             self._subscribe(index, path, frequency or self.frequency)
 
-    def _web_command(self, command) -> bool:
+    def _web_command(self, command, duration: float = 0.0) -> bool:
         """Activate one command through X-Plane 12's Web API.
 
         UDP CMND is fire-and-forget; the Web API activation is acknowledged
-        but too slow to be the control loop's every-tick transport. It is
-        kept for the cases where the UDP datagram itself cannot be sent.
+        and can hold a custom pushbutton for ``duration`` seconds. It is too
+        slow to be the control loop's every-tick transport, so ordinary
+        commands still use it only when the UDP datagram itself cannot be
+        sent.
         """
         if not self.web_port:
             return False
@@ -1981,7 +2004,8 @@ class XPlaneSource:
                     self._command_ids[command] = ident
                 answer = self._http.post(
                     f"{api}/command/{ident}/activate",
-                    json={"duration": 0}, timeout=timeout)
+                    json={"duration": max(0.0, float(duration))},
+                    timeout=timeout)
                 if 200 <= answer.status_code < 300:
                     return True
                 if answer.status_code in (400, 404):
@@ -1995,9 +2019,14 @@ class XPlaneSource:
         self._web_commands_down_until = now + 5.0
         return False
 
-    def _command(self, command):
+    def _command(self, command, duration: float = 0.0):
         if not self.connected:
             return False
+        if duration > 0.0:
+            # UDP CMND is only a one-shot press. A custom cockpit button
+            # whose handler checks the held phase needs the Web API's
+            # timed activation instead.
+            return self._web_command(command, duration)
         bridge = getattr(self, "_plugin_bridge", None)
         if (bridge is not None and getattr(bridge, "supports_v2", False)
                 and bridge.send_command(command)):
