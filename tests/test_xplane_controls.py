@@ -587,7 +587,8 @@ def test_the_condition_lever_rides_the_mixture_channel(xp):
     eventually(lambda: wrote(act + "mixture_ratio[0]", 1.0)
                and wrote(eng + "ENGN_mixt[0]", 1.0))
     # Low idle, engine two: half a lever. A stop off the scale is refused.
-    assert source.set_variable("TURB ENG CONDITION LEVER POSITION:2", 1)
+    assert source.set_variable(
+        "TURB ENG CONDITION LEVER POSITION:2", 1, unit="Enum")
     eventually(lambda: wrote(act + "mixture_ratio[1]", .5))
     assert not source.set_variable(
         "TURB ENG CONDITION LEVER POSITION:1", 3)

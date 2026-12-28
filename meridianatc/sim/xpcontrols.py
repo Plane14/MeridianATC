@@ -628,7 +628,8 @@ class XPlaneControls:
 
     def set_variable(self, name, value, unit=None):
         if unit is not None and str(unit).strip().lower() not in (
-                "", "percent", "number", "bool", "boolean", "position", "ratio"):
+                "", "percent", "number", "bool", "boolean", "position", "ratio",
+                "enum"):
             return False
         if name == "AUTOPILOT VERTICAL HOLD VAR":
             # The FO's capture shaping slews the demand continuously. Passing
