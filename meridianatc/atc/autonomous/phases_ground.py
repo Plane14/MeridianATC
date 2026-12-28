@@ -244,7 +244,12 @@ class PhasesGroundMixin:
             else:
                 # The episode is over: the cranking bookkeeping is the
                 # episode's, and a restart years of taxi later must not
-                # inherit the attempts the departure spent.
+                # inherit the attempts the departure spent. A typed
+                # procedure is different: combustion is only light-off,
+                # so it keeps ticking through stabilization and the
+                # starter cut even though every engine now reports running.
+                procedure_active = isinstance(
+                    getattr(self, "_engine_start_procedure", None), dict)
                 self.state.crank_attempts = 0
                 self.state.crank_engaged = False
                 self.state.crank_cycle_at = 0.0
@@ -259,6 +264,9 @@ class PhasesGroundMixin:
                     # wreck that was already moving.
                     d.throttle(0.0)
                     self._crank_throttle_cracked = False
+                if procedure_active:
+                    self._start_engines(state)
+                    return
                 if hasattr(self, "_checklist_ready") \
                         and not self._checklist_ready("engine_start"):
                     return

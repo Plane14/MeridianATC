@@ -952,6 +952,38 @@ def test_all_engines_lit_does_not_clear_the_active_turboprop_cutoff():
     assert h._engine_start_procedure is None
 
 
+def test_pushback_keeps_ticking_an_active_typed_start_after_lightoff():
+    class H(PhasesGroundMixin, AutonomousEmergenciesMixin):
+        pass
+
+    h = H()
+    h.director = Mock()
+    h.brain = SimpleNamespace(ground=None)
+    h.session = SimpleNamespace(phase=SimpleNamespace(value="preflight"))
+    h.state = AutonomousState(
+        phase=AutonomousPhase.PUSHBACK, sub="engines",
+        engines_started_at=time.monotonic())
+    h._engine_start_procedure = {
+        "kind": "turboprop", "engine": 1, "stage": "stabilize",
+        "at": time.monotonic(), "attempt": 0, "failed": False,
+    }
+    h._stand_clear = lambda: (True, "")
+    h._checklists_ready = Mock(return_value=True)
+    h._checklist_ready = Mock(return_value=False)
+    h._run_checklist_for_phase = Mock()
+    h._ground_brake = Mock()
+    h._start_engines = Mock()
+    h._goto_sub = Mock()
+    state = AircraftState(
+        source="xplane", on_ground=True, engine_count=2,
+        engines_running=True, eng2_combustion=True)
+
+    h._phase_pushback(state, time.monotonic())
+
+    h._start_engines.assert_called_once_with(state)
+    h._goto_sub.assert_not_called()
+
+
 def test_engine_start_line_sync_distinguishes_quad_engine_numbers():
     class H(PushbackHelpersMixin):
         pass
