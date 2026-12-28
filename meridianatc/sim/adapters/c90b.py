@@ -14,7 +14,14 @@ _SERVOS_FDIR_OFF = "sim/autopilot/servos_fdir_off"
 _INVERTER_UP = "laminar/c90/electrical/switch/inverter_selector_up"
 _TRIM_UP = "laminar/c90/fltctrl/switch/elev_trim_control_up"
 _TRIM_DN = "laminar/c90/fltctrl/switch/elev_trim_control_dn"
+_IGNITION_CMDS = {
+    1: ("laminar/c90/powerplant/switch/ign_start_up_L",
+        "laminar/c90/powerplant/switch/ign_start_dn_L"),
+    2: ("laminar/c90/powerplant/switch/ign_start_up_R",
+        "laminar/c90/powerplant/switch/ign_start_dn_R"),
+}
 _DEBOUNCE_S = 1.0
+_IGNITION_DEBOUNCE_S = 0.35
 _INVERTER_PHASES = frozenset((
     "TAXI_OUT", "LINE_UP", "TAKEOFF", "CLIMB", "CRUISE", "DESCENT", "APPROACH",
 ))
@@ -49,6 +56,7 @@ class KingAirC90BAdapter(AircraftAdapter):
         self._last_ap_cmd: float = float("-inf")
         self._last_inv_cmd: float = float("-inf")
         self._last_trim_cmd: float = float("-inf")
+        self._last_ign_cmd: dict[int, float] = {}
 
     def reset(self) -> None:
         super().reset()
@@ -56,6 +64,7 @@ class KingAirC90BAdapter(AircraftAdapter):
         self._last_ap_cmd = float("-inf")
         self._last_inv_cmd = float("-inf")
         self._last_trim_cmd = float("-inf")
+        self._last_ign_cmd.clear()
 
     def _read_value(self, key: str):
         sim = self._sim
@@ -128,12 +137,57 @@ class KingAirC90BAdapter(AircraftAdapter):
             self._command(_TRIM_UP if on else _TRIM_DN)
         return True
 
+    def _ignition_pos(self, index: int) -> int | None:
+        attr = "ignition_on" if index == 1 else f"eng{index}_ignition_on"
+        return _int_pos(self._read_alias_or_value(attr))
+
+    def _move_ignition_switch(self, index: int, on: bool) -> bool | None:
+        """Move XLua's three-detent ignition/start switch for one engine.
+
+        UP from OFF selects ignition plus starter (1); DOWN from there
+        returns OFF (0) and stops both. DOWN from OFF selects the momentary
+        starter-only detent (-1), whose release is UP back to OFF. Driving
+        the physical detents is necessary because the stock ignition dataref
+        can stay in its start position after the C90B cockpit switch is OFF.
+        """
+        commands = _IGNITION_CMDS.get(index)
+        if commands is None:
+            return False
+        pos = self._ignition_pos(index)
+        if pos is None:
+            return None
+        desired = 1 if on else 0
+        if pos == desired:
+            return True
+        now = time.monotonic()
+        if now - self._last_ign_cmd.get(index, float("-inf")) < _IGNITION_DEBOUNCE_S:
+            return True
+        self._last_ign_cmd[index] = now
+        up, dn = commands
+        if on:
+            if pos == -1:
+                return self._command(up) and self._command(up)
+            return self._command(up)
+        if pos == 1:
+            return self._command(dn)
+        if pos == -1:
+            return self._command(up)
+        return True
+
     def write_system(self, variable: str, value: float) -> bool | None:
         if variable == "AUTOPILOT ELECTRIC TRIM":
             if value not in (0, 1):
                 return False
             self._ensure_trim_control(bool(value))
             return True
+        if variable.startswith("TURB ENG IGNITION SWITCH:"):
+            try:
+                index = int(variable.rsplit(":", 1)[1])
+            except ValueError:
+                return False
+            if value not in (0, 1):
+                return False
+            return self._move_ignition_switch(index, bool(value))
         return None
 
     def avionics(self, on: bool) -> bool | None:

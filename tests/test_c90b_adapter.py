@@ -84,6 +84,8 @@ def test_xp_model_key_matches_laminar_c90b_with_windows_and_posix_paths():
         "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
         "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
         "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
+        "ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_L", 1),
+        "eng2_ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_R", 1),
         "elev_trim_control": ("laminar/c90/fltctrl/switch_pos/elev_trim_control", 1),
     }
     assert "laminar_c90b" not in models.XP_WRITE_ALIASES
@@ -112,6 +114,8 @@ def test_c90b_alias_subscription_is_read_only():
     assert subscribed["alias:c90_inverter_pos"] == "laminar/c90/electrical/switch/inverter_pos"
     assert subscribed["alias:c90_inverter_0"] == "sim/cockpit2/electrical/inverter_on[0]"
     assert subscribed["alias:c90_inverter_1"] == "sim/cockpit2/electrical/inverter_on[1]"
+    assert subscribed["alias:ignition_on"] == "laminar/c90/powerplant/switch/ign_start_pos_L"
+    assert subscribed["alias:eng2_ignition_on"] == "laminar/c90/powerplant/switch/ign_start_pos_R"
     assert subscribed["alias:elev_trim_control"] == "laminar/c90/fltctrl/switch_pos/elev_trim_control"
 
 
@@ -206,6 +210,42 @@ def test_c90b_elevator_trim_control_is_ensured_and_checklist_writable(monkeypatc
     clock[0] = 401.2
     assert director.autopilot(True) is True
     assert "laminar/c90/fltctrl/switch/elev_trim_control_up" not in sim.commands
+
+
+def test_c90b_ignition_writes_move_xlua_switch_detents(monkeypatch):
+    clock = [500.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+
+    sim = _FakeXPlaneSim()
+    sim._values = {
+        "alias:ignition_on": 0.0,
+        "alias:eng2_ignition_on": 0.0,
+    }
+    director = FlightDirector(sim)
+
+    # OFF -> ON is one up command: XLua selects ignition + starter at detent 1.
+    assert director.write("TURB ENG IGNITION SWITCH:1", 1.0) is True
+    assert sim.commands == ["laminar/c90/powerplant/switch/ign_start_up_L"]
+    sim._values["alias:ignition_on"] = 1.0
+
+    # ON -> OFF is one down command, which also stops igniter and starter.
+    clock[0] = 501.0
+    assert director.write("TURB ENG IGNITION SWITCH:1", 0.0) is True
+    assert sim.commands[-1] == "laminar/c90/powerplant/switch/ign_start_dn_L"
+
+    # The momentary starter-only detent (-1) needs UP to OFF then UP to ON.
+    sim._values["alias:eng2_ignition_on"] = -1.0
+    clock[0] = 502.0
+    assert director.write("TURB ENG IGNITION SWITCH:2", 1.0) is True
+    assert sim.commands[-2:] == [
+        "laminar/c90/powerplant/switch/ign_start_up_R",
+        "laminar/c90/powerplant/switch/ign_start_up_R",
+    ]
+
+    # Non-C90 engine slots and nonboolean values are rejected instead of
+    # falling through to the wrong stock turbine ignition channel.
+    assert director.write("TURB ENG IGNITION SWITCH:3", 1.0) is False
+    assert director.write("TURB ENG IGNITION SWITCH:1", 2.0) is False
 
 
 def test_xplane_altitude_arm_is_guarded_by_vertical_status():

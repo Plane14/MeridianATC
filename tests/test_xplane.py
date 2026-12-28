@@ -250,6 +250,55 @@ def test_the_prop_lever_is_only_named_on_fixed_wing_props(
     assert ("prop_pct" in state.unavailable) == unavailable
 
 
+def test_constant_speed_prop_percent_reads_the_requested_speed_channel(xp):
+    # On XP's constant-speed props prop_ratio can stay zero even with the
+    # blue lever full; prop_rotation_speed_rad_sec is the lever input the
+    # governor consumes and therefore the channel checklist verification needs.
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
+    server.values.update({
+        EXTRA["xp_engine_type"]: 9,
+        EXTRA["helicopter"]: 0,
+        DATAREFS["collective_position"][0]: 0.0,
+        EXTRA["prop_type0"]: 1.0,
+        EXTRA["prop_type1"]: 1.0,
+        EXTRA["rsc0"]: 230.0,
+        EXTRA["rsc1"]: 172.5,
+        EXTRA["acf_rsc_mingov"]: 115.0,
+        EXTRA["acf_rsc_redline"]: 230.0,
+        EXTRA["prop1"]: 0.0,
+    })
+    assert link.connect()
+    eventually(lambda: "acf_rsc_redline" in link._values
+               and "prop_type1" in link._values)
+    state = link.read()
+    assert state.prop_pct == pytest.approx(100.0)
+    assert state.eng2_prop_pct == pytest.approx(50.0)
+
+
+def test_c90b_ignition_readback_prefers_xlua_switch_detents(xp):
+    # The stock ignition channel can stay in its start position after the
+    # physical C90 switch is OFF. Verification uses the model-owned detents.
+    server, link = xp
+    server.values[DATAREFS["engine_count"][0]] = 2
+    server.string("sim/aircraft/view/acf_relative_path",
+                  "Aircraft/Laminar Research/Beechcraft King Air C90B/C90B.acf")
+    server.string("sim/aircraft/view/acf_ui_name", "Beechcraft King Air C90B")
+    server.values.update({
+        EXTRA["ignition_on0"]: 1.0,
+        EXTRA["ignition_on1"]: 1.0,
+        "laminar/c90/powerplant/switch/ign_start_pos_L": 0.0,
+        "laminar/c90/powerplant/switch/ign_start_pos_R": 1.0,
+    })
+    assert link.connect()
+    link.read()
+    eventually(lambda: "alias:ignition_on" in link._values
+               and "alias:eng2_ignition_on" in link._values)
+    state = link.read()
+    assert state.ignition_on is False
+    assert state.eng2_ignition_on is True
+
+
 def test_the_fcu_windows_are_read(xp):
     server, link = xp
     server.values.update({DATAREFS["ap_altitude_ft"][0]: 4000.0,

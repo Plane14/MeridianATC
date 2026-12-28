@@ -190,6 +190,39 @@ def _slot(key):
     return 0
 
 
+def _prop_lever_pct(values, index: int, fallback):
+    """Constant-speed blue-lever percent from its requested prop speed.
+
+    On X-Plane's constant-speed props ``prop_ratio`` is not the governor's
+    lever input and can read zero while the requested-speed channel is full.
+    Verification has to read the channel the lever actually commands.
+    """
+    requested = values.get(f"rsc{index}")
+    prop_type = values.get(f"prop_type{index}")
+    try:
+        prop_type = int(round(prop_type)) if prop_type is not None else None
+    except (TypeError, ValueError, OverflowError):
+        prop_type = None
+    if requested is None or prop_type != 1:
+        return fallback
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+    if requested <= 0.05:
+        return 0.0
+    lo = values.get("acf_rsc_mingov")
+    hi = values.get("acf_rsc_redline")
+    if lo is None or hi is None or not float(lo) < float(hi):
+        design = values.get(f"acf_des_rpm{index}")
+        if design is None or float(design) <= 1.0:
+            return fallback
+        hi = float(design) * math.tau / 60.0
+        lo = hi * 0.5
+    ratio = (requested - float(lo)) / (float(hi) - float(lo))
+    return max(0.0, min(100.0, ratio * 100.0))
+
+
 def _engine_type(raw):
     """X-Plane's ``acf_en_type`` onto the state's SimConnect enum.
 
@@ -513,6 +546,8 @@ for _engine in range(16):
         f"sim/cockpit2/engine/indicators/prop_speed_rpm[{_engine}]"
     EXTRA[f"acf_des_rpm{_engine}"] = \
         f"sim/aircraft/prop/acf_des_rpm_prp[{_engine}]"
+    EXTRA[f"rsc{_engine}"] = \
+        f"sim/cockpit2/engine/actuators/prop_rotation_speed_rad_sec[{_engine}]"
 for _engine in range(1, 16):
     # Engines two through sixteen's own gauges and levers: engine one's
     # figures keep the scalar names in DATAREFS, these land under the
@@ -611,6 +646,11 @@ for _engine in range(16):
     # the tail rotor channel).
     EXTRA[f"prop_type{_engine}"] = (
         f"sim/aircraft/prop/acf_prop_type[{_engine}]")
+# Constant-speed propeller governing limits in radians/second. The blue
+# lever's real input is the requested speed between these stops; the
+# normalized cockpit ratio alone is not what the governor listens to.
+EXTRA["acf_rsc_mingov"] = "sim/aircraft/controls/acf_RSC_mingov_prp"
+EXTRA["acf_rsc_redline"] = "sim/aircraft/controls/acf_RSC_redline_prp"
 
 for _bus in range(6):
     # bus_volts is a set of independent rails, not one guaranteed main
@@ -1287,7 +1327,8 @@ class XPlaneSource:
         # is the prop control; jets have neither lever and a helicopter
         # keeps the collective's name for it.
         if state.category != "Helicopter" and state.engine_type in (0, 5) and "collective_position" in values:
-            state.prop_pct = state.collective_position
+            state.prop_pct = _prop_lever_pct(
+                values, 0, state.collective_position)
         # The checklists' remaining cockpit, per engine first: fuel
         # pumps, generators (the one electrical switch answers the
         # piston alternator's name too), bleeds, the magneto keys'
@@ -1341,7 +1382,10 @@ class XPlaneSource:
             if i and state.engine_count <= i:
                 break
             attr = "ignition_on" if i == 0 else f"eng{i + 1}_ignition_on"
-            if f"ignition_on{i}" in values:
+            alias = alias_read(attr)
+            if alias is not None:
+                setattr(state, attr, xp_read_bool(self._model, attr, alias))
+            elif f"ignition_on{i}" in values:
                 setattr(state, attr, bool(values[f"ignition_on{i}"]))
         # The doors: per-exit reads plus the most-open figure a
         # "doors ... closed" item checks.
@@ -1621,7 +1665,7 @@ class XPlaneSource:
                             values[f"mix{i}"] * 100.0)
             if f"prop{i}" in values and state.engine_type in (0, 5):
                 setattr(state, f"{eng}_prop_pct",
-                        values[f"prop{i}"] * 100.0)
+                        _prop_lever_pct(values, i, values[f"prop{i}"] * 100.0))
             if f"trq_nm{i}" in values:
                 setattr(state, f"{eng}_torque_nm", values[f"trq_nm{i}"])
                 if reference_nm > 0.0:
@@ -1830,10 +1874,6 @@ class XPlaneSource:
                     self._relocated_until = now + 2.0
             self._last_geo = (state.latitude, state.longitude, now)
         state.relocated = now < self._relocated_until
-        # The prop governor's tick: the override the lever writes latch
-        # carries no RPM limiting, so the controls walk the blade angle
-        # toward the lever's commanded RPM every read.
-        self._controls.govern_props()
         self._controls.tick_starters()
         return state
 

@@ -1,13 +1,11 @@
 """Regression coverage for simulator control/source realism fixes.
 
 Covers the X-Plane centre-vs-brake handoff, precipitation/surface mapping,
-main-rotor Nr and rotor-brake availability, software prop-governor cadence,
-and artificial-stability override policy across aircraft/handoff.
+main-rotor Nr and rotor-brake availability, and artificial-stability
+override policy across aircraft/handoff.
 """
 
 from __future__ import annotations
-
-import threading
 
 import pytest
 from test_xplane import DATAREFS, EXTRA, FakeXPlane, eventually
@@ -21,7 +19,6 @@ from meridianatc.sim.xpcontrols import (
     JSTICK,
     OVR,
     READS,
-    XPlaneControls,
 )
 from meridianatc.sim.xplane import (
     XPlaneSource,
@@ -249,63 +246,7 @@ def test_xplane_rotor_brake_available_from_config_or_handle(tmp_path, xp_link):
     assert "rotor_brake_available" not in source.read().unavailable
 
 
-# -- 4. software prop governor cadence independence ------------------------
-
-
-class _GovernorSource:
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._values = {
-            "prop_type0": 1.0,
-            "prop_rpm0": 800.0,
-            "acf_des_rpm0": 2700.0,
-            "acf_min_pitch0": 8.0,
-            "acf_max_pitch0": 45.0,
-        }
-        self.writes = []
-
-    def _dref(self, path, value):
-        self.writes.append((path, value))
-        return True
-
-
-def _governor_run(rate_hz: float, elapsed: float = 1.0) -> float:
-    source = _GovernorSource()
-    controls = XPlaneControls(source)
-    now = [1000.0]
-    controls._clock = lambda: now[0]
-    assert controls.set_variable(
-        "GENERAL ENG PROPELLER LEVER POSITION:1", 100)
-    controls.govern_props()                # first call, default dt
-    steps = int(round(rate_hz * elapsed))
-    for _ in range(steps):
-        now[0] += 1.0 / rate_hz
-        controls.govern_props()
-    return controls._prop_deg[0]
-
-
-def test_prop_governor_is_cadence_independent():
-    slow = _governor_run(20.0)
-    fast = _governor_run(200.0)
-    assert slow == pytest.approx(fast, abs=1e-6)
-    assert slow != 8.0  # moved, but not saturated, so the compare is meaningful
-
-
-def test_prop_governor_does_not_advance_without_elapsed_time():
-    source = _GovernorSource()
-    controls = XPlaneControls(source)
-    now = [2000.0]
-    controls._clock = lambda: now[0]
-    assert controls.set_variable(
-        "GENERAL ENG PROPELLER LEVER POSITION:1", 100)
-    controls.govern_props()
-    held = controls._prop_deg[0]
-    for _ in range(100):
-        controls.govern_props()
-    assert controls._prop_deg[0] == pytest.approx(held)
-
-
-# -- 5. artificial-stability override policy across aircraft/handoffs ------
+# -- 4. artificial-stability override policy across aircraft/handoffs ------
 
 
 def test_xplane_artstab_policy_resets_across_bare_and_equipped(xp_link):

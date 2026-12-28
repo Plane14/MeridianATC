@@ -608,6 +608,12 @@ _LAMINAR_C90B_READ: dict[str, tuple[str, float]] = {
     "c90_inverter_pos": ("laminar/c90/electrical/switch/inverter_pos", 1),
     "c90_inverter_0": ("sim/cockpit2/electrical/inverter_on[0]", 1),
     "c90_inverter_1": ("sim/cockpit2/electrical/inverter_on[1]", 1),
+    # XLua owns these ignition/start switch detents. The stock
+    # ignition_on channels can remain in their start positions after the
+    # physical C90B switches return to OFF, so checklist verification must
+    # read the aircraft's own switch positions.
+    "ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_L", 1),
+    "eng2_ignition_on": ("laminar/c90/powerplant/switch/ign_start_pos_R", 1),
     # The pedestal electric-trim interlock. Cold-start XLua leaves this
     # down and drives the elevator-trim failure the autopilot cannot trim
     # through; the stock electric_trim_on dataref does not describe it.

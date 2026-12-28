@@ -224,15 +224,6 @@ class XPlaneControls:
         self.source = source
         self.pending = {}
         self.autothrottle = None
-        # The prop lever's commanded ratio and the blade angle the
-        # software governor is currently holding per engine -- the
-        # loop in ``govern_props`` owns them while the prop override
-        # is latched.
-        self._prop_lever = {}
-        self._prop_deg = {}
-        self._govern_at: float | None = None
-        # Optional test clock; None means the monotonic wall clock.
-        self._clock = None
         # True only while a bare-airframe rotorcraft's Meridian-written
         # artstab gains are the inner loop and must not be overridden.
         self._xplane_artstab_flies = False
@@ -326,9 +317,6 @@ class XPlaneControls:
             self.source._dref(OVR + flag, 0)
         self._latched_overrides.clear()
         self._last_collective_ratio = None
-        self._prop_lever.clear()
-        self._prop_deg.clear()
-        self._govern_at = None
         self.reset_artstab_policy()
 
     def _release_stick_overrides(self, release_brakes: bool = True):
@@ -379,8 +367,50 @@ class XPlaneControls:
                        for i in range(16))
         return self.source._dref(f"{THRO_USE}[{index}]", ratio)
 
+    def _prop_speed_range(self, index):
+        """Constant-speed governing limits in radians/second."""
+        with self.source._lock:
+            lo = self.source._values.get("acf_rsc_mingov")
+            hi = self.source._values.get("acf_rsc_redline")
+            design_rpm = self.source._values.get(f"acf_des_rpm{index}")
+        if lo is not None and hi is not None and 0.0 <= float(lo) < float(hi):
+            return float(lo), float(hi)
+        if design_rpm is not None and float(design_rpm) > 1.0:
+            high = float(design_rpm) * math.tau / 60.0
+            return high * 0.5, high
+        return 100.0, 260.0
+
+    def _native_prop_lever(self, index, ratio, prop_type):
+        """Move a fixed-wing prop lever through X-Plane's native prop logic.
+
+        ``override_prop_pitch`` bypasses exactly the systems this lever needs:
+        automatic feathering, alpha/beta mode handling and the constant-speed
+        governor. A prop-lever write therefore uses the documented cockpit
+        inputs instead -- requested speed for constant-speed props and direct
+        angle for manual-pitch props -- rather than owning blade pitch itself.
+        """
+        ok = self.source._dref(f"{ACT}prop_ratio[{index}]", ratio)
+        if prop_type == 2:  # manual-pitch propeller
+            lo, hi = self._pitch_range(index)
+            deg = lo + ratio * (hi - lo)
+            return self.source._dref(
+                f"{ACT}prop_angle_degrees[{index}]", deg) and ok
+        if prop_type in (3, 5, 6, 7):
+            # Rotors, lift fans and cyclic VTOL props are not constant-speed
+            # blue levers; their dedicated control paths own them.
+            return ok
+        if ratio <= 0.01:
+            ok = self.source._dref(
+                f"{ACT}prop_rotation_speed_rad_sec[{index}]", 0.0) and ok
+            return self.source._dref(f"{ACT}prop_mode[{index}]", 0) and ok
+        lo, hi = self._prop_speed_range(index)
+        target = lo + ratio * (hi - lo)
+        ok = self.source._dref(f"{ACT}prop_mode[{index}]", 1) and ok
+        return self.source._dref(
+            f"{ACT}prop_rotation_speed_rad_sec[{index}]", target) and ok
+
     def _pitch_range(self, index):
-        """The governor's pitch stops for a prop, as the .acf publishes."""
+        """The pitch stops for a prop, as the .acf publishes."""
         with self.source._lock:
             lo = self.source._values.get(f"acf_min_pitch{index}")
             hi = self.source._values.get(f"acf_max_pitch{index}")
@@ -389,100 +419,11 @@ class XPlaneControls:
             return 8.0, 45.0
         return float(lo), float(hi)
 
-    def _pitch_seed(self, index, ratio):
-        """The blade angle the governor starts a lever's demand from:
-        coarse side of fine, so a demand the loop has not yet wound
-        under-revs rather than over-revs."""
+    def _pitch_use(self, index, ratio):
+        """The direct blade angle a rotor collective writes under its override."""
         lo, hi = self._pitch_range(index)
-        return lo + (hi - lo) * (0.15 + 0.55 * max(0.0, 1.0 - ratio))
-
-    def _pitch_use(self, index, ratio, lever=True):
-        """The blade angle the engine reads under the prop override.
-
-        A collective is a blade-angle lever -- up asks more pitch, and
-        the write lands raw. A prop lever is an RPM lever, and the
-        override carries none of the governor that normally answers
-        it: ``govern_props`` walks this angle toward the lever's
-        commanded RPM every read, so what is written here is only the
-        seed the loop takes over from -- writing the governor's
-        minimum stop directly was the parked Baron's 3000-plus RPM.
-        """
-        if not lever:
-            lo, hi = self._pitch_range(index)
-            deg = lo + ratio * (hi - lo)
-            return self.source._dref(f"{PITCH_USE}[{index}]", deg)
-        self._prop_lever[index] = ratio
-        if index not in self._prop_deg:
-            self._prop_deg[index] = self._pitch_seed(index, ratio)
-        return self.source._dref(f"{PITCH_USE}[{index}]",
-                                 self._prop_deg[index])
-
-    # The governor's slew limits: fast enough to take a lever from
-    # flight-idle to takeoff inside a couple of seconds, slow enough
-    # that one tick's RPM readback does not ring through the next.
-    _GOV_GAIN = 0.004          # degrees of pitch per RPM error per nominal step
-    _GOV_STEP = 0.6            # degrees per nominal step at most
-    _GOV_DEADBAND = 25.0       # RPM close enough to commanded
-    _GOV_MIN_RPM = 200.0       # below this the engine is not turning yet
-    _GOV_RATED_RPM = 2700.0    # prop design point when acf does not publish one
-    _GOV_NOMINAL_DT = 0.25     # the control-loop step the gains are sized for
-    _GOV_DEFAULT_DT = 0.05     # first tick: no elapsed time is known yet
-    _GOV_MAX_DT = 0.5          # cap a long pause so the governor cannot jump
-
-    def _govern_clock(self) -> float:
-        clock = getattr(self, "_clock", None)
-        return clock() if callable(clock) else time.monotonic()
-
-    def govern_props(self):
-        """One step of the prop governor the override replaced.
-
-        ``override_prop_pitch`` hands the engines a raw blade angle
-        with nothing behind it: a fixed angle overspeeds at power and
-        lugs in the descent. The lever asks an RPM -- full lever is
-        the prop's design point -- and this walks the angle the way
-        the real governor does until the prop is there. It runs from
-        the source's ``read``, which is the flight model's own tick,
-        and only on engines a prop lever has ever been written for:
-        a collective's blade-angle writes are already direct control
-        and keep them.
-        """
-        if not self._prop_lever:
-            return
-        now = self._govern_clock()
-        dt = self._GOV_DEFAULT_DT if self._govern_at is None else now - self._govern_at
-        self._govern_at = now
-        if not math.isfinite(dt) or dt < 0.0:
-            dt = 0.0
-        dt = min(self._GOV_MAX_DT, dt)
-        scale_dt = dt / self._GOV_NOMINAL_DT
-        with self.source._lock:
-            values = dict(self.source._values)
-        for index, ratio in list(self._prop_lever.items()):
-            deg = self._prop_deg.get(index)
-            if deg is None:
-                deg = self._prop_deg[index] = self._pitch_seed(index, ratio)
-            rpm = values.get(f"prop_rpm{index}")
-            if rpm is None or rpm < self._GOV_MIN_RPM:
-                # Not turning: a stopped or starting engine wants the
-                # seed's fine pitch, not a governor winding to the stop.
-                deg = self._prop_deg[index] = self._pitch_seed(index, ratio)
-                self.source._dref(f"{PITCH_USE}[{index}]", deg)
-                continue
-            design = values.get(f"acf_des_rpm{index}") \
-                or self._GOV_RATED_RPM
-            err = ratio * design - rpm
-            if abs(err) <= self._GOV_DEADBAND:
-                continue
-            lo, hi = self._pitch_range(index)
-            step = max(
-                -self._GOV_STEP * scale_dt,
-                min(self._GOV_STEP * scale_dt, err * self._GOV_GAIN * scale_dt),
-            )
-            # Under speed the angle fines, over speed it coarsens.
-            deg = max(lo, min(hi, deg - step))
-            if deg != self._prop_deg[index]:
-                self._prop_deg[index] = deg
-                self.source._dref(f"{PITCH_USE}[{index}]", deg)
+        deg = lo + ratio * (hi - lo)
+        return self.source._dref(f"{PITCH_USE}[{index}]", deg)
 
     def _main_rotor_indices(self) -> list[int]:
         if hasattr(self.source, "main_rotor_indices"):
@@ -514,8 +455,8 @@ class XPlaneControls:
             else:
                 self.source._dref(f"{ACT}ignition_key[{index}]", 4)
 
-    def _pitch_use_all(self, ratio, lever=False):
-        return all(self._pitch_use(i, ratio, lever) for i in self._main_rotor_indices())
+    def _pitch_use_all(self, ratio):
+        return all(self._pitch_use(i, ratio) for i in self._main_rotor_indices())
 
     def _clear_axis_pending(self, axis, keep=None):
         for other, _engage, _disengage, other_axis, _threshold in MODES.values():
@@ -781,14 +722,20 @@ class XPlaneControls:
                     return False
                 if path == ACT + "prop_ratio":
                     with self.source._lock:
-                        prop_type = self.source._values.get(f"prop_type{index}")
-                    if prop_type is not None and int(round(prop_type)) == 0:
-                        # A fixed-pitch propeller has no rpm lever and no
-                        # governor for the override to replace. Latching
-                        # override_prop_pitch on the stock C172 turns its
-                        # structural blade angle into a software-controlled
-                        # one and the aeroplane cannot make takeoff power.
+                        prop_type_raw = self.source._values.get(f"prop_type{index}")
+                    prop_type = (int(round(prop_type_raw))
+                                 if prop_type_raw is not None else None)
+                    if prop_type == 0:
+                        # A fixed-pitch propeller has no rpm lever.
                         return True
+                    # A prop lever is an input to X-Plane's governor, not
+                    # direct blade pitch. Never leave a stale pitch override
+                    # active here: with it up X-Plane disables unfeathering
+                    # and constant-speed governing, which is what trapped the
+                    # live King Air's blades at the 45-degree feather stop.
+                    self.release_override("override_prop_pitch")
+                    return self._native_prop_lever(
+                        index, value / 100, prop_type)
                 if flag:
                     self._latch_override(flag)
                 ok = self.source._dref(f"{path}[{index}]", value / 100)
@@ -798,8 +745,6 @@ class XPlaneControls:
                 if path == ACT + "mixture_ratio":
                     ok = self.source._dref(
                         f"{MIX_USE}[{index}]", value / 100) and ok
-                elif path == ACT + "prop_ratio":
-                    ok = self._pitch_use(index, value / 100) and ok
                 elif path == ACT + "cowl_flap_ratio":
                     # The actuator is only the cockpit handle; ENGN_cowl
                     # is what the engine actually cools against. Without
@@ -1107,7 +1052,7 @@ class XPlaneControls:
             ok = source._dref(ACT + "prop_ratio_all", ratio)
             # Up on a collective is more blade angle, the prop lever's
             # other way round -- lo..hi of the rotor's own range.
-            return self._pitch_use_all(ratio, lever=False) and ok
+            return self._pitch_use_all(ratio) and ok
         if name in ("HELICOPTER_COLLECTIVE_SET", "COLLECTIVE_SET"):
             # The named forms are unipolar, 0..16384.
             if not 0 <= value <= 16384:
@@ -1119,7 +1064,7 @@ class XPlaneControls:
                 return source._dref(ACT + "prop_ratio_all", ratio)
             self._latch_override("override_prop_pitch")
             ok = source._dref(ACT + "prop_ratio_all", ratio)
-            return self._pitch_use_all(ratio, lever=False) and ok
+            return self._pitch_use_all(ratio) and ok
         if name in ("THRUST_VECTOR_SET", "NACELLE_TILT_SET", "AXIS_THRUST_VECTOR_SET"):
             if name == "AXIS_THRUST_VECTOR_SET":
                 if not 0 <= value <= 16384:

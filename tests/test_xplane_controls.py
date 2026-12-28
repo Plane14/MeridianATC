@@ -472,10 +472,9 @@ def test_director_center_controls_does_not_relatch_pitch_override(xp):
 
 
 def test_engine_levers_latch_and_release_their_overrides(xp):
-    # The takeoff's "power to idle at liftoff" was this: the levers were
-    # written while the pilot's throttle quadrant still owned the
-    # actuator, and X-Plane re-read the hardware the frame a write
-    # stopped. The levers latch the same override flags the stick does.
+    # Throttle and mixture still own their use paths through X-Plane's
+    # overrides. Propeller levers deliberately do not: overriding prop pitch
+    # disables the native feather/constant-speed logic they are inputs to.
     peer, source = xp
     for i in range(16):
         peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
@@ -487,8 +486,9 @@ def test_engine_levers_latch_and_release_their_overrides(xp):
     assert source._send(b"FLAPS_SET", 8192)
     assert source._send(b"SPOILERS_SET", 8192)
     assert source.set_variable("RECIP ENG COWL FLAP POSITION:1", 50)
-    latched = ("override_throttles", "override_mixture",
-               "override_prop_pitch")
+    latched = ("override_throttles", "override_mixture")
+    assert not any(path == override + "override_prop_pitch" and value == 1
+                   for path, value in peer.writes)
     invented = ("override_flap_handle", "override_speedbrakes",
                 "override_cowl_flaps")
     eventually(lambda: all((override + flag, 1) in peer.writes
@@ -521,8 +521,11 @@ def test_lever_writes_reach_the_engines_use_path(xp):
         peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
         peer.values[f"sim/aircraft/prop/acf_min_pitch[{i}]"] = 8.0
         peer.values[f"sim/aircraft/prop/acf_max_pitch[{i}]"] = 45.0
+    peer.values["sim/aircraft/controls/acf_RSC_mingov_prp"] = 100.0
+    peer.values["sim/aircraft/controls/acf_RSC_redline_prp"] = 260.0
     eventually(lambda: source._values.get("acf_max_pitch1") == 45.0
-               and source._values.get("prop_type1") == 1.0)
+               and source._values.get("prop_type1") == 1.0
+               and source._values.get("acf_rsc_redline") == 260.0)
     assert source.set_variable("GENERAL ENG THROTTLE LEVER POSITION:1", 75)
     assert source.set_variable("GENERAL ENG THROTTLE LEVER POSITION:2", 75)
     assert source.set_variable("GENERAL ENG MIXTURE LEVER POSITION:1", 90)
@@ -533,14 +536,15 @@ def test_lever_writes_reach_the_engines_use_path(xp):
         return any(p == path and v == pytest.approx(expected)
                    for p, v in peer.writes)
 
+    act = "sim/cockpit2/engine/actuators/"
     eventually(lambda: wrote(eng + "ENGN_thro_use[0]", .75)
                and wrote(eng + "ENGN_thro_use[1]", .75)
                and wrote(eng + "ENGN_mixt[0]", .9)
-               # Lever forward seeds the governor's blade angle on
-               # the coarse side of fine -- the loop walks it to the
-               # lever's RPM from there, never the bare minimum stop.
-               and wrote(eng + "POINT_pitch_deg_use[0]",
-                         8 + 37 * 0.15))
+               # A constant-speed prop lever commands alpha mode and the
+               # governing-speed channel; Meridian does not replace the
+               # governor by owning blade pitch.
+               and wrote(act + "prop_mode[0]", 1)
+               and wrote(act + "prop_rotation_speed_rad_sec[0]", 260.0))
     # The levers still move -- the cockpit's handle and the engine's
     # ear are written together.
     act = "sim/cockpit2/engine/actuators/"
@@ -551,6 +555,8 @@ def test_lever_writes_reach_the_engines_use_path(xp):
     # THROTTLE_SET fans out to every engine, and collective up is more
     # blade, the RPM lever's other direction.
     assert source._send(b"THROTTLE_SET", 8192)
+    assert not any(path == "sim/operation/override/override_prop_pitch" and value == 1
+                   for path, value in peer.writes)
     assert source._send(b"AXIS_COLLECTIVE_SET", 8192)
     eventually(lambda: wrote(eng + "ENGN_thro_use[7]", 8192 / 16383)
                and wrote(eng + "POINT_pitch_deg_use[0]",
@@ -561,12 +567,10 @@ def test_lever_writes_reach_the_engines_use_path(xp):
         peer.missing.add(f"sim/aircraft/prop/acf_max_pitch[{i}]")
         source._values.pop(f"acf_min_pitch{i}", None)
         source._values.pop(f"acf_max_pitch{i}", None)
-    # Re-seeded from scratch, the half lever's seed is the fallback
-    # range's same coarse-side angle.
-    source._controls._prop_deg.clear()
+    # Half lever is the midpoint of the constant-speed governing range,
+    # again without a blade-pitch override write.
     assert source.set_variable("GENERAL ENG PROPELLER LEVER POSITION:1", 50)
-    eventually(lambda: wrote(eng + "POINT_pitch_deg_use[0]",
-                             8 + 37 * (0.15 + 0.55 * 0.5)))
+    eventually(lambda: wrote(act + "prop_rotation_speed_rad_sec[0]", 180.0))
 
 
 def test_the_condition_lever_rides_the_mixture_channel(xp):
@@ -594,62 +598,38 @@ def test_the_condition_lever_rides_the_mixture_channel(xp):
         "TURB ENG CONDITION LEVER POSITION:1", 3)
 
 
-def test_the_software_governor_holds_the_levers_rpm(xp):
-    # The override carries no governor: the lever asks an RPM and the
-    # loop walks the blade angle to it. The parked Baron's 3000-plus
-    # RPM was the fixed angle left at the fine stop under power.
+def test_constant_speed_prop_lever_uses_native_governor_inputs(xp):
+    # X-Plane's prop-pitch override disables unfeathering and the native
+    # constant-speed governor. The blue lever therefore writes alpha mode
+    # and requested speed, the inputs that governor actually consumes.
     peer, source = xp
     for i in range(16):
         peer.values[f"sim/aircraft/prop/acf_prop_type[{i}]"] = 1.0
-        peer.values[f"sim/aircraft/prop/acf_min_pitch[{i}]"] = 8.0
-        peer.values[f"sim/aircraft/prop/acf_max_pitch[{i}]"] = 45.0
-        peer.values[f"sim/aircraft/prop/acf_des_rpm_prp[{i}]"] = 2700.0
-        peer.values[
-            f"sim/cockpit2/engine/indicators/prop_speed_rpm[{i}]"] = 800.0
-    eventually(lambda: source._values.get("acf_des_rpm0") == 2700.0
-               and source._values.get("prop_rpm0") == 800.0)
+    peer.values["sim/aircraft/controls/acf_RSC_mingov_prp"] = 100.0
+    peer.values["sim/aircraft/controls/acf_RSC_redline_prp"] = 260.0
+    eventually(lambda: source._values.get("prop_type0") == 1.0
+               and source._values.get("acf_rsc_redline") == 260.0)
+    act = "sim/cockpit2/engine/actuators/"
+
     assert source.set_variable(
         "GENERAL ENG PROPELLER LEVER POSITION:1", 100)
-    eng = "sim/flightmodel/engine/"
 
-    def last():
-        return [v for p, v in peer.writes
-                if p == eng + "POINT_pitch_deg_use[0]"][-1]
+    def wrote(path, expected):
+        return any(p == path and v == pytest.approx(expected)
+                   for p, v in peer.writes)
 
-    eventually(lambda: any(p == eng + "POINT_pitch_deg_use[0]"
-                           for p, _v in peer.writes))
-    seed = source._controls._prop_deg[0]
-    # The governor advances strictly by elapsed time: drive it with an
-    # injected clock instead of a wall-clock tight loop.
-    clock = [100.0]
-    source._controls._clock = lambda: clock[0]
+    eventually(lambda: wrote(act + "prop_mode[0]", 1)
+               and wrote(act + "prop_rotation_speed_rad_sec[0]", 260.0)
+               and wrote(act + "prop_ratio[0]", 1.0))
+    assert not any(path == "sim/operation/override/override_prop_pitch" and value == 1
+                   for path, value in peer.writes)
+    assert not any(path.startswith("sim/flightmodel/engine/POINT_pitch_deg_use")
+                   for path, _value in peer.writes)
 
-    def tick(count):
-        for _ in range(count):
-            clock[0] += 0.25
-            source._controls.govern_props()
-    # 800 RPM against a 2700 ask: the angle fines up, the only way a
-    # governor adds RPM.
-    tick(40)
-    assert source._controls._prop_deg[0] < seed
-    assert source._controls._prop_deg[0] == pytest.approx(8.0)
-    # 3000 on the clock -- the overspeed the fixed angle drew -- and
-    # it coarsens back past the seed instead.
-    peer.values[
-        "sim/cockpit2/engine/indicators/prop_speed_rpm[0]"] = 3000.0
-    eventually(lambda: source._values.get("prop_rpm0") == 3000.0)
-    tick(60)
-    assert source._controls._prop_deg[0] > seed
-    # Lever back is the feather ask: the angle winds the whole way to
-    # the coarse stop and stays there.
     assert source.set_variable(
         "GENERAL ENG PROPELLER LEVER POSITION:1", 0)
-    tick(120)
-    assert source._controls._prop_deg[0] == pytest.approx(45.0)
-    # The handoff's release stands the governor down with the override.
-    source._send(b"RELEASE_OVERRIDES", 0)
-    assert not source._controls._prop_lever
-    assert not source._controls._prop_deg
+    eventually(lambda: wrote(act + "prop_mode[0]", 0)
+               and wrote(act + "prop_rotation_speed_rad_sec[0]", 0.0))
 
 
 def test_steering_scales_by_nosewheel_authority(xp):
