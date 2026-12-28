@@ -1626,6 +1626,7 @@ class GroundControlMixin:
         if s_turn is not None:
             s_turn.reset()
         gs = state.ground_speed_kt or 0.0
+        control_check = bool(getattr(self, "_flight_control_check_active", False))
         on_water = (self._on_water(state) if hasattr(self, "_on_water")
                     else int(getattr(state, "surface_type", -1) or -1) == 2)
         grip = brake_grip_scale_for(self, state)
@@ -1639,13 +1640,14 @@ class GroundControlMixin:
             self._stop_since = since
             self._rolling_stop_since = None
             self._reset_steer_memory()
-            d.rudder(0.0)
-            d.steering(0.0)
-            # Centre first: X-Plane's CENTER_AILER_RUDDER writes the
-            # brake ratios to zero and releases the toe-brake override,
-            # so the holding brake written before it was erased the same
-            # tick. The final brake application follows the centring.
-            d.center_controls()
+            if not control_check:
+                d.rudder(0.0)
+                d.steering(0.0)
+                # Centre first: X-Plane's CENTER_AILER_RUDDER writes the
+                # brake ratios to zero and releases the toe-brake override,
+                # so the holding brake written before it was erased the same
+                # tick. The final brake application follows the centring.
+                d.center_controls()
             if not on_water:
                 if now - since >= 15.0:
                     self._ground_brake(state, True)
@@ -1661,7 +1663,8 @@ class GroundControlMixin:
             if not on_water:
                 press = 1.0 if (now - roll_since >= 3.0) else min(1.0, 0.35 + gs * 0.04)
                 d.brakes(min(1.0, press * grip))
-            d.rudder(0.0)
-            d.steering(0.0)
-            d.elevator(0.0)
-            d.aileron(0.0)
+            if not control_check:
+                d.rudder(0.0)
+                d.steering(0.0)
+                d.elevator(0.0)
+                d.aileron(0.0)

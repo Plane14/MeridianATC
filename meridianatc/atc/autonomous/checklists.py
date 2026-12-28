@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 
 from ...sim.adapters.rotorcraft import send_collective, source_is_xplane
 from ...sim.state import combustion
@@ -168,11 +169,22 @@ class ChecklistsMixin(GroundControlMixin):
             self._checklist_item_since = now
             self._checklist_perform_since = now
             return
+        if self._flight_control_check_pending(
+                state, item, running or active, now):
+            # "Flight controls ... free and correct" is a flown physical
+            # check, not a voice answer. The sweep owns the axes until the
+            # independent surface/control readbacks prove full travel in
+            # the correct direction.
+            self._checklist_item_since = now
+            self._checklist_perform_since = now
+            return
         if self._perform_check_item(state, item) \
                 and now - self._checklist_perform_since < 4.0:
             self._checklist_item_since = now
             return
-        answer_after = 3.5 if getattr(item, "execution", "") == "manual" else 2.0
+        control_checked = getattr(self, "_flight_control_check_completed_item", None) == id(item)
+        answer_after = 0.0 if control_checked else (
+            3.5 if getattr(item, "execution", "") == "manual" else 2.0)
         if now - self._checklist_item_since >= answer_after:
             runner.fo_answer()
             self._checklist_item_since = now
@@ -411,6 +423,9 @@ class ChecklistsMixin(GroundControlMixin):
             if isinstance(done, (set, frozenset)) and name in done:
                 continue
             runner.start(name)
+            self._flight_control_check = None
+            self._flight_control_check_completed_item = 0
+            self._flight_control_check_active = False
             # Requests live here; completion belongs to the runner's done set.
             self.state.checklists_completed.add(name)
             self._checklist_active = name
@@ -424,6 +439,182 @@ class ChecklistsMixin(GroundControlMixin):
         except Exception:
             text = str(getattr(item, 'challenge', '')) + ' ' + str(getattr(item, 'response', ''))
         return engine_number_from_text(text)
+
+    def _flight_control_check_item(self, state, item, card: str) -> bool:
+        """Whether this checklist line is the real free-and-correct check."""
+        if card not in {"before_start", "taxi", "before_takeoff"}:
+            return False
+        text = self._item_text(item)
+        if self._is_rotorcraft_state(state):
+            return (card == "before_start" and "cyclic" in text
+                    and ("collective" in text or "pedal" in text)
+                    and ("full" in text or "free" in text or "travel" in text))
+        return (card in {"taxi", "before_takeoff"}
+                and "flight control" in text
+                and not any(word in text for word in ("lock", "gust")))
+
+    @staticmethod
+    def _control_check_steps(rotorcraft: bool):
+        if rotorcraft:
+            return (
+                ("collective_up", {"collective": 100.0}, "collective_up"),
+                ("collective_down", {"collective": 0.0}, "collective_down"),
+                ("cyclic_right", {"aileron": 1.0}, "roll_right"),
+                ("cyclic_left", {"aileron": -1.0}, "roll_left"),
+                ("cyclic_aft", {"elevator": 1.0}, "pitch_up"),
+                ("cyclic_forward", {"elevator": -1.0}, "pitch_down"),
+                ("pedal_right", {"rudder": 1.0}, "yaw_right"),
+                ("pedal_left", {"rudder": -1.0}, "yaw_left"),
+                ("centre", {}, None),
+            )
+        return (
+            ("centre", {}, None),
+            ("roll_right", {"aileron": 1.0}, "roll_right"),
+            ("roll_left", {"aileron": -1.0}, "roll_left"),
+            ("pitch_up", {"elevator": 1.0}, "pitch_up"),
+            ("pitch_down", {"elevator": -1.0}, "pitch_down"),
+            ("rudder_right", {"rudder": 1.0}, "yaw_right"),
+            ("rudder_left", {"rudder": -1.0}, "yaw_left"),
+            ("centre", {}, None),
+        )
+
+    @staticmethod
+    def _control_positions(state):
+        return {
+            "left": float(getattr(state, "left_aileron_deflection_deg", 0.0) or 0.0),
+            "right": float(getattr(state, "right_aileron_deflection_deg", 0.0) or 0.0),
+            "elevator": float(getattr(state, "elevator_deflection_deg", 0.0) or 0.0),
+            "rudder": float(getattr(state, "rudder_deflection_deg", 0.0) or 0.0),
+            "control_roll": float(getattr(state, "control_roll_ratio", 0.0) or 0.0),
+            "control_pitch": float(getattr(state, "control_pitch_ratio", 0.0) or 0.0),
+            "control_yaw": float(getattr(state, "control_yaw_ratio", 0.0) or 0.0),
+            "collective": float(getattr(state, "collective_position", 0.0) or 0.0),
+        }
+
+    def _control_direction_correct(self, kind: str, positions, baseline,
+                                   rotorcraft: bool) -> bool:
+        """The real-world direction test against independent readbacks.
+
+        State surface angles are normalised to positive trailing-edge down
+        for aileron/elevator and positive trailing-edge right for rudder.
+        Thus right roll is left surface down/right surface up; a pull is
+        elevator trailing-edge up; right pedal is rudder trailing-edge right.
+        Rotorcraft have no fixed surface readback, so their cyclic/pedal
+        travel is verified at the cockpit input channels and collective at
+        its own lever channel.
+        """
+        if rotorcraft:
+            limit = 0.8
+            return {
+                "roll_right": positions["control_roll"] >= limit,
+                "roll_left": positions["control_roll"] <= -limit,
+                "pitch_up": positions["control_pitch"] >= limit,
+                "pitch_down": positions["control_pitch"] <= -limit,
+                "yaw_right": positions["control_yaw"] >= limit,
+                "yaw_left": positions["control_yaw"] <= -limit,
+                "collective_up": positions["collective"] >= 80.0,
+                "collective_down": positions["collective"] <= 20.0,
+            }.get(kind, True)
+        threshold = 5.0
+        dl = positions["left"] - baseline.get("left", 0.0)
+        dr = positions["right"] - baseline.get("right", 0.0)
+        de = positions["elevator"] - baseline.get("elevator", 0.0)
+        drud = positions["rudder"] - baseline.get("rudder", 0.0)
+        return {
+            "roll_right": dl >= threshold and dr <= -threshold,
+            "roll_left": dl <= -threshold and dr >= threshold,
+            "pitch_up": de <= -threshold,
+            "pitch_down": de >= threshold,
+            "yaw_right": drud >= threshold,
+            "yaw_left": drud <= -threshold,
+        }.get(kind, True)
+
+    def _write_control_check_step(self, state, commands) -> None:
+        d = self.director
+        aileron = float(commands.get("aileron", 0.0))
+        elevator = float(commands.get("elevator", 0.0))
+        rudder = float(commands.get("rudder", 0.0))
+        d.aileron(aileron, immediate=True)
+        d.elevator(elevator, immediate=True)
+        d.rudder(rudder, immediate=True)
+        if "collective" in commands:
+            send_collective(d.send, float(commands["collective"]),
+                            xplane=source_is_xplane(self, state))
+
+    def _flight_control_check_pending(self, state, item, card: str,
+                                      now: float) -> bool:
+        """Drive and verify the physical control sweep for this line.
+
+        Completion is physical evidence, not the FO's voice: fixed-wing
+        lines wait for independent surface deflection in the correct
+        direction through both sides of the travel, and rotorcraft lines
+        wait for full collective/cyclic/pedal travel at the control
+        channels. A control that never moves, or moves the wrong way,
+        leaves the line open because the aircraft is not airworthy.
+        """
+        if not self._flight_control_check_item(state, item, card):
+            self._flight_control_check_active = False
+            return False
+        rotorcraft = self._is_rotorcraft_state(state)
+        key = (card, id(item), rotorcraft)
+        check = getattr(self, "_flight_control_check", None)
+        if not isinstance(check, dict) or check.get("key") != key:
+            check = {
+                "key": key, "step": 0, "since": now, "done": False,
+                "failed": "", "baseline": {},
+            }
+            self._flight_control_check = check
+        if check.get("done"):
+            self._flight_control_check_active = False
+            return False
+        steps = self._control_check_steps(rotorcraft)
+        index = int(check.get("step", 0))
+        if index >= len(steps):
+            check["done"] = True
+            self._flight_control_check_completed_item = id(item)
+            self._flight_control_check_active = False
+            self._write_control_check_step(state, {})
+            # Centring is also the simulator control handback: on X-Plane
+            # the sweep writes through joystick overrides, and leaving
+            # them latched at zero would make the pilot's yoke dead even
+            # though every surface was proved free and correct.
+            self.director.center_controls()
+            return False
+        name, commands, verify = steps[index]
+        self._flight_control_check_active = True
+        self._write_control_check_step(state, commands)
+        elapsed = now - float(check.get("since", now) or now)
+        positions = self._control_positions(state)
+        if index == 0 and not rotorcraft:
+            # First centre the controls and capture the trim/neutral
+            # offsets. Correct direction is judged relative to that
+            # neutral, not to an assumed zero surface angle.
+            if elapsed < 0.7:
+                return True
+            check["baseline"] = positions
+            check["step"] = 1
+            check["since"] = now
+            return True
+        if elapsed >= 0.8:
+            correct = verify is None or self._control_direction_correct(
+                verify, positions, check.get("baseline", {}), rotorcraft)
+            if correct:
+                check["step"] = index + 1
+                check["since"] = now
+                return True
+        if elapsed < 3.0:
+            return True
+        if verify is not None and not check.get("failed"):
+            check["failed"] = str(verify)
+            with suppress(Exception):
+                self._emit(
+                    "warning",
+                    f"Flight-control check failed: {str(verify).replace('_', ' ')} did not move correctly; holding the checklist",
+                    key="flight-control-check")
+            log.warning("flight-control check failed at %s", verify)
+        # A failed control check is a real unairworthy condition: do not
+        # silently answer the line and continue towards takeoff.
+        return True
 
     def _perform_check_item(self, state, item) -> bool:
         """Move the control an item verifies or explicitly owns."""

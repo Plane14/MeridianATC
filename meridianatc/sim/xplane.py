@@ -365,6 +365,15 @@ DATAREFS = {
     # on its way", so pushback_wait is never set here.
     "pushback_attached": ("sim/flightmodel2/misc/tow_in_progress", 1),
     "collective_position": ("sim/cockpit2/engine/actuators/prop_ratio[0]", 100),
+    # X-Plane's surface datarefs already use trailing-edge-down/right as
+    # positive. The standard wing indices are left/right ailerons 0/1,
+    # left elevator 8, and rudder 10.
+    "left_aileron_deflection_deg": ("sim/flightmodel2/wing/aileron1_deg[0]", 1),
+    "right_aileron_deflection_deg": ("sim/flightmodel2/wing/aileron1_deg[1]", 1),
+    "elevator_deflection_deg": ("sim/flightmodel2/wing/elevator1_deg[8]", 1),
+    "rudder_deflection_deg": ("sim/flightmodel2/wing/rudder1_deg[10]", 1),
+    "control_roll_ratio": ("sim/cockpit2/controls/yoke_roll_ratio", 1),
+    "control_pitch_ratio": ("sim/cockpit2/controls/yoke_pitch_ratio", 1),
     "fuel_selector": ("sim/cockpit2/fuel/fuel_tank_selector", 1),
     # The engine watch's instruments (atc.powerplant): gas-producer/fan
     # and power-turbine per cent, the turbine temperature (X-Plane's
@@ -1439,6 +1448,7 @@ class XPlaneSource:
                     100.0 if values["gov_0"] else 0.0
             if "pedal_yaw" in values:
                 state.tail_rotor_pedal_position = values["pedal_yaw"] * 100.0
+                state.control_yaw_ratio = values["pedal_yaw"]
             # Rotor brake availability: Plane Maker's configuration is
             # authoritative where present; otherwise a live brake or a
             # non-zero handle ratio proves the channel is fitted.  A zero
@@ -1840,7 +1850,8 @@ class XPlaneSource:
                 known.add("rotor_brake_available")
             for attr, src in (("rotor_governor_on", "gov_0"),
                               ("rotor_gov_target_pct", "gov_0"),
-                              ("tail_rotor_pedal_position", "pedal_yaw")):
+                              ("tail_rotor_pedal_position", "pedal_yaw"),
+                              ("control_yaw_ratio", "pedal_yaw")):
                 if src in values:
                     known.add(attr)
         if "rain_rate" in values or "rain" in values:

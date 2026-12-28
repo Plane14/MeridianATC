@@ -205,6 +205,12 @@ class TaxiMixin:
         does not invent a taxiway.
         """
         from .. import tailwheel as _tw
+        if getattr(self, "_flight_control_check_active", False):
+            # The free-and-correct check owns all three axes while it is
+            # sweeping them. Taxi holds still and brakes; it must not
+            # centre or steer through the evidence being gathered.
+            self._stop(state)
+            return
         path = list(getattr(self.session, "taxi_path", None) or [])
         if not getattr(state, "taxi_light", False):
             # The light a moving aeroplane shows, whatever the checklist

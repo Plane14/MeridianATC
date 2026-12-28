@@ -818,6 +818,19 @@ class SimConnectSource:
         ("ELEVATOR_TRIM_PCT", "elevator_trim_pct", "pct_ratio", "slow"),
         ("AILERON_TRIM_PCT", "aileron_trim_pct", "pct_ratio", "slow"),
         ("RUDDER_TRIM_PCT", "rudder_trim_pct", "pct_ratio", "slow"),
+        # Independent surface positions and cockpit input positions for
+        # the free-and-correct control check. MSFS/FSX positive surface
+        # travel is surface-up for elevator and ailerons, so those two
+        # are inverted into the state's trailing-edge-down convention;
+        # rudder positive is already trailing-edge right. These are the
+        # SDK's own replacements for input-only AILERON POSITION.
+        ("AILERON LEFT DEFLECTION", "left_aileron_deflection_deg", "signed_rad_flip", "fast"),
+        ("AILERON RIGHT DEFLECTION", "right_aileron_deflection_deg", "signed_rad_flip", "fast"),
+        ("ELEVATOR DEFLECTION", "elevator_deflection_deg", "signed_rad_flip", "fast"),
+        ("RUDDER DEFLECTION", "rudder_deflection_deg", "signed_rad", "fast"),
+        ("YOKE X POSITION", "control_roll_ratio", "axis16k", "fast"),
+        ("YOKE Y POSITION", "control_pitch_ratio", "axis16k", "fast"),
+        ("RUDDER PEDAL POSITION", "control_yaw_ratio", "axis16k", "fast"),
         # The callouts. The bank every read, because "bank" is about a
         # moment; the needles and the selected speed in the rotation, a
         # needle coming alive being worth a second or two of lag.
@@ -1688,6 +1701,32 @@ class SimConnectSource:
         "LOCAL TIME": [
             "Seconds since midnight local",
             b"LOCAL TIME", b"Seconds", "N"],
+        # Independent control positions and surface deflections for the
+        # physical free-and-correct checklist execution. The left/right
+        # aileron variables are the SDK's documented replacement for the
+        # input-only AILERON POSITION on aircraft whose own controls are
+        # driven by a computer or another pilot model.
+        "AILERON_LEFT_DEFLECTION": [
+            "Left aileron surface deflection",
+            b"AILERON LEFT DEFLECTION", b"Radians", "N"],
+        "AILERON_RIGHT_DEFLECTION": [
+            "Right aileron surface deflection",
+            b"AILERON RIGHT DEFLECTION", b"Radians", "N"],
+        "ELEVATOR_DEFLECTION": [
+            "Elevator surface deflection",
+            b"ELEVATOR DEFLECTION", b"Radians", "N"],
+        "RUDDER_DEFLECTION": [
+            "Rudder surface deflection",
+            b"RUDDER DEFLECTION", b"Radians", "N"],
+        "YOKE_X_POSITION": [
+            "Cockpit roll-control position",
+            b"YOKE X POSITION", b"Position", "N"],
+        "YOKE_Y_POSITION": [
+            "Cockpit pitch-control position",
+            b"YOKE Y POSITION", b"Position", "N"],
+        "RUDDER_PEDAL_POSITION": [
+            "Cockpit rudder-pedal position",
+            b"RUDDER PEDAL POSITION", b"Position", "N"],
     }
 
     # Entries in the wrapper's own tables whose unit the simulator has
@@ -2150,6 +2189,12 @@ class SimConnectSource:
             return -math.degrees(float(raw))
         if kind == "deg":
             return normalize_angle(float(raw), source_is_radians=False)
+        if kind == "axis16k":
+            # MSFS Position inputs are signed 16K full scale: -1 left or
+            # pushed/forward, +1 right or pulled/aft. Some wrapper paths
+            # already answer a ratio; preserve either representation.
+            value = float(raw)
+            return max(-1.0, min(1.0, value / 16383.0 if abs(value) > 1.5 else value))
         if kind == "pct_ratio":
             # Asked for in "Percent over 100": the honest answer is a
             # fraction, 0.5 being 50 per cent. A magnitude over one can

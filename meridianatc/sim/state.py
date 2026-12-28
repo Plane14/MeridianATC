@@ -410,6 +410,19 @@ class AircraftState(_ExtraEngines):
     eng2_condition_pct: float | None = None
     eng3_condition_pct: float | None = None
     eng4_condition_pct: float | None = None
+    # Independent primary-control surface positions, signed degrees. The
+    # simulator-native signs are normalised by the source: positive is
+    # trailing-edge down for ailerons and elevator, trailing-edge right
+    # for rudder. Input positions use the pilot's axes: roll/turn right
+    # and pull/aft positive. These channels let a control check verify
+    # correct movement instead of merely answering the line.
+    left_aileron_deflection_deg: float = 0.0
+    right_aileron_deflection_deg: float = 0.0
+    elevator_deflection_deg: float = 0.0
+    rudder_deflection_deg: float = 0.0
+    control_roll_ratio: float = 0.0
+    control_pitch_ratio: float = 0.0
+    control_yaw_ratio: float = 0.0
     # What a helicopter's instruments say (MSFS 2024 "Helicopter
     # Variables"): the collective lever, per cent depressed; the main
     # rotor's per cent of rated RPM; how many main rotors the model has;

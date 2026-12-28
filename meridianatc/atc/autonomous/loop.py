@@ -227,6 +227,14 @@ class LoopMixin:
             if was_stalling:
                 self._fly_stall_recovery(state, now)
             return
+        if getattr(self, "_flight_control_check_active", False) \
+                and (self._heli is not None
+                     or getattr(self, "_powered_lift", None) is not None
+                     or getattr(self, "_specialty", None) is not None):
+            # Rotorcraft and powered-lift controllers write the same axes
+            # every fast tick. While the checklist is proving full and
+            # correct control travel, the sweep is the sole pilot.
+            return
         if self._heli is not None:
             self._heli.tick(state)
             return
