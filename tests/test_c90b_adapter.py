@@ -494,3 +494,16 @@ def test_flight_director_skips_blind_toggle_fallbacks_on_xplane_only():
     assert other_dir.autopilot(True) is False
     assert (b"TOGGLE_FLIGHT_DIRECTOR", 0) in other_sim.events
     assert (b"AP_MASTER", 0) in other_sim.events
+
+
+def test_c90b_gear_writes_the_xlua_owning_handle():
+    sim = _FakeXPlaneSim()
+    director = FlightDirector(sim)
+
+    assert director.gear(True) is True
+    assert sim.drefs == [("laminar/c90/gear/handle", 1.0)]
+    assert sim.events == []
+
+    assert director.gear(False) is True
+    assert sim.drefs[-1] == ("laminar/c90/gear/handle", 0.0)
+    assert sim.events == []

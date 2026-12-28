@@ -20,6 +20,7 @@ _IGNITION_CMDS = {
     2: ("laminar/c90/powerplant/switch/ign_start_up_R",
         "laminar/c90/powerplant/switch/ign_start_dn_R"),
 }
+_GEAR_HANDLE = "laminar/c90/gear/handle"
 _GENERATOR_CMDS = {
     1: ("laminar/c90/electrical/switch/generator1_up",
         "laminar/c90/electrical/switch/generator1_dn"),
@@ -259,6 +260,17 @@ class KingAirC90BAdapter(AircraftAdapter):
                 return False
             return self._move_generator_switch(index, bool(value))
         return None
+
+    def gear(self, down: bool) -> bool | None:
+        """Move XLua's owning gear-handle variable, not only the stock handle.
+
+        ``C90_sys.lua`` replaces X-Plane's gear commands and copies this
+        custom handle into ``sim/cockpit2/controls/gear_handle_down`` every
+        frame. Writing only the stock handle is therefore reverted before
+        the gear ever moves; writing the owning variable is the same path
+        the cockpit lever and the replaced command use.
+        """
+        return True if self._dref(_GEAR_HANDLE, 1.0 if down else 0.0) else None
 
     def avionics(self, on: bool) -> bool | None:
         if on:
